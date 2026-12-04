@@ -83,9 +83,9 @@ export const UNIT_TYPES: UnitType[] = [
   { id: 'fighter', name: 'Fighter', cls: 'aircraft', line: 'fighter', level: 44 },
   { id: 'bomber', name: 'Bomber', cls: 'aircraft', line: 'fighter', level: 46, siege: true },
   // common units (04.031-04.033): black counters
-  { id: 'elephant', name: 'Elephant', cls: 'elephant', line: 'elephant', level: 1 },
-  { id: 'nuke', name: 'Nuke', cls: 'nuke', line: 'nuke', level: 46 },
-  { id: 'starwars', name: 'Star Wars', cls: 'starwars', line: 'starwars', level: 48 },
+  { id: 'elephant', name: 'Elephant', cls: 'elephant', line: 'elephant', level: 10 },
+  { id: 'nuke', name: 'Nuke', cls: 'nuke', line: 'nuke', level: 47 },
+  { id: 'starwars', name: 'Star Wars', cls: 'starwars', line: 'starwars', level: 49 },
 ]
 
 type Row = [front: number, support: number, move: number]

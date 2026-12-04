@@ -22,6 +22,7 @@
     "@game-platform/magna-grecia": "*",
     "@game-platform/rise-and-fall": "*",
     "@game-platform/sdk": "*",
+    "@game-platform/seven-ages": "*",
     "@game-platform/shark": "*",
     "@game-platform/texas-holdem": "*",
     "@game-platform/unique-pick": "*",

@@ -1,7 +1,6 @@
 // The Progress track and the charts printed under it on the map: ages, Dark
-// ages, maximum city values and unit costs. The real map wasn't supplied, so
-// the dark spaces and costs here are PLACEHOLDERS (RULES.md AMBIG-1) — edit
-// them to match the printed track. Nothing else in the engine hard-codes
+// ages, maximum city values and unit costs, as printed on the 7 Ages CE
+// world map (VASSAL module 1.0.8). Nothing else in the engine hard-codes
 // these numbers.
 
 import type { UnitClass } from '../types.ts'
@@ -23,11 +22,8 @@ export function firstLevelOf(age: number): number {
   return (age - 1) * LEVELS_PER_AGE + 1
 }
 
-/**
- * Dark age spaces (10.002) — PLACEHOLDER. Age 4 has none (rules index issue
- * #15 reasons from that).
- */
-export const DARK_LEVELS: number[] = [6, 7, 12, 13, 14, 19, 20, 33, 34]
+/** Dark age spaces (10.002): the shaded spaces of the printed track. Age 4 has none (rules index issue #15 reasons from that). */
+export const DARK_LEVELS: number[] = [7, 13, 15, 18, 19, 21, 33, 37, 41, 43, 45, 49]
 
 export function isDark(level: number): boolean {
   return DARK_LEVELS.includes(level)
@@ -56,16 +52,16 @@ export function previousCityValue(value: number): number {
   return 0
 }
 
-/** Unit costs printed under the Progress track (04.024) — PLACEHOLDER values. */
+/** Unit costs printed under the Progress track (04.024). Elephants are cavalry; nukes and Star Wars are aircraft. */
 export const UNIT_COST: Record<UnitClass, number> = {
   infantry: 2,
-  cavalry: 3,
   missile: 3,
-  ship: 4,
-  aircraft: 6,
+  cavalry: 4,
+  ship: 5,
+  aircraft: 7,
   elephant: 4,
-  nuke: 10,
-  starwars: 10,
+  nuke: 7,
+  starwars: 7,
 }
 
 export const FORT_COST = 5

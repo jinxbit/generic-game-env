@@ -9,6 +9,7 @@
     "@game-platform/magic/rules": "../../packages/magic/src/rules.ts",
     "@game-platform/magna-grecia/rules": "../../packages/magna-grecia/src/rules.ts",
     "@game-platform/rise-and-fall/rules": "../../packages/rise-and-fall/src/rules.ts",
+    "@game-platform/seven-ages/rules": "../../packages/seven-ages/src/rules.ts",
     "@game-platform/shark/rules": "../../packages/shark/src/rules.ts",
     "@game-platform/texas-holdem/rules": "../../packages/texas-holdem/src/rules.ts",
     "@game-platform/unique-pick/rules": "../../packages/unique-pick/src/rules.ts"

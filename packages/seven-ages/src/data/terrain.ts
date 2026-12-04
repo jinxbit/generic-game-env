@@ -1,10 +1,14 @@
-// The Terrain Effects Chart (printed on the map) — movement cost, defence
-// modifier and income by terrain and age. PLACEHOLDER values (RULES.md
-// AMBIG-1), chosen so the rulebook's own worked examples come out right:
-//   - Egypt, fertile with grain and a value-1 city, earns 6 (04.001 example);
-//   - Germany, forest with grain and a value-3 city, earns 5 before age 5,
-//     7 in age 5 and 8 in ages 6-7 because forest becomes fertile (04.002);
-//   - Armenia, mountain, defence 3 (06.030 example); Epirus mountain + river 4.
+// The Terrain Effects Chart printed on the map — movement cost, defence
+// modifier and income by terrain. Values from the 7 Ages CE world map
+// (VASSAL module 1.0.8, "7Ages CE Worldmap 21 Jun 2026"), with its notes:
+//   1. all forests become fertile for age 6 and 7 empires;
+//   2. aircraft, naval and cavalry units in forest, jungle or mountains -1
+//      front and support;
+//   3. tundra and desert don't count during Harvest glory;
+//   6. +1 defence if any units enter directly across a river or crossing
+//      arrow (+2 if both);
+//   9. non-fertile grain only earns (and counts) in ages 5-7.
+// Sea 3 and ocean 2 income are in engine/production.ts.
 
 import type { Terrain } from '../types.ts'
 
@@ -16,12 +20,12 @@ export interface TerrainRow {
 
 const BASE: Record<Terrain, TerrainRow> = {
   fertile: { move: 1, defence: 0, income: 3 },
-  forest: { move: 2, defence: 1, income: 2 },
-  jungle: { move: 3, defence: 2, income: 1 },
-  mountain: { move: 3, defence: 3, income: 1 },
-  steppe: { move: 1, defence: 0, income: 1 },
-  tundra: { move: 2, defence: 1, income: 0 },
-  desert: { move: 2, defence: 1, income: 0 },
+  forest: { move: 1, defence: 1, income: 2 },
+  jungle: { move: 2, defence: 2, income: 2 },
+  mountain: { move: 2, defence: 3, income: 2 },
+  steppe: { move: 1, defence: 0, income: 2 },
+  tundra: { move: 2, defence: 1, income: 1 },
+  desert: { move: 1, defence: 0, income: 0 },
 }
 
 /** Terrain an area counts as in an age (forest becomes fertile in age 6, 04.002), and after climate collapse (04.015). */
@@ -43,7 +47,7 @@ export function terrainRow(terrain: Terrain, age: number, climateCollapsed = fal
 /** Grain income: always for fertile areas, non-fertile only in ages 5-7 (04.003). */
 export const GRAIN_INCOME = 2
 /** Oil income: age 7 only (04.004). */
-export const OIL_INCOME = 3
+export const OIL_INCOME = 4
 /** Crossing a river or crossing arrow into an area: +1 defence (06.038). */
 export const RIVER_DEFENCE = 1
 /** Cavalry, ships and aircraft fight at -1 front and support in forest, jungle and mountain (rules index issue #14). */

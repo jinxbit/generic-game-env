@@ -9,7 +9,7 @@
 import { ARTEFACT_BY_ID, ARTEFACTS } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
-import { counterSetId, parseCounterSet, SHADES } from '../data/units.ts'
+import { COLOURS, counterSetId, parseCounterSet, SHADES } from '../data/units.ts'
 import type { ActionMarker, AreaId, Card, Empire, PlayerId } from '../types.ts'
 import { chronicle, fail, newId, playerName, say, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
@@ -52,14 +52,12 @@ export function freeCounterSets(ctx: Ctx): string[] {
   const used = new Set(Object.values(ctx.g.empires).map((e) => e.counterSet))
   const out: string[] = []
   for (const p of Object.values(ctx.g.players)) void p
-  const colours = [...new Set(Object.values(ctx.g.players).map((p) => p.colour).filter((c): c is string => !!c))]
-  void colours
   for (const colour of allColours(ctx)) for (const shade of SHADES) if (!used.has(counterSetId(colour, shade))) out.push(counterSetId(colour, shade))
   return out
 }
 
 function allColours(ctx: Ctx): string[] {
-  return ['red', 'blue', 'green', 'yellow', 'purple', 'brown', 'white'].slice(0, ctx.opts.colours)
+  return COLOURS.slice(0, ctx.opts.colours)
 }
 
 /** Sets a player may choose: their dedicated colour if any is free (03.007), else any free set not dedicated to someone else. */

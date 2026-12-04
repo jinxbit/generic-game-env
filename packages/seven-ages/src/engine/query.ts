@@ -286,7 +286,7 @@ export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]
 
 export function poolSize(set: string, line: string): number {
   const { colour, shade } = parseCounterSet(set)
-  return COLOUR_MIX_OVERRIDES[colour]?.[line] ?? COUNTER_MIX[shade][line] ?? 0
+  return COLOUR_MIX_OVERRIDES[`${colour}-${shade}`]?.[line] ?? COUNTER_MIX[shade][line] ?? 0
 }
 
 export function poolLeft(ctx: Ctx, e: Empire, line: string): number {

@@ -112,7 +112,7 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
         break
       }
       const units = Object.values(g.units).filter((u) => u.empireId === e.id).length
-      if (units < 4) for (const a of cardById(e.cardId).empire.starts) for (const t of ['spear', 'archer', 'sword', 'pike', 'musket', 'rifle']) add({ type: 'BUILD', unitType: t, area: a })
+      if (units < 4) for (const a of cardById(e.cardId).empire.starts) for (const t of ['spear', 'archer', 'sword', 'rifle']) add({ type: 'BUILD', unitType: t, area: a })
       add({ type: 'END_ACTION' })
       break
     }
@@ -133,7 +133,7 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       const placed = Object.values(s.placed).reduce((a, b) => a + b, 0)
       if (placed < 2 && e.money > 6) {
         const areas = [e.capital, ...Object.entries(g.areas).filter(([, a]) => a.heldBy === e.id).map(([id]) => id)].filter((a): a is string => Boolean(a))
-        for (const a of areas.slice(0, 3)) for (const t of ['rifle', 'musket', 'pike', 'legion', 'sword', 'spear', 'archer']) add({ type: 'BUILD', unitType: t, area: a })
+        for (const a of areas.slice(0, 3)) for (const t of ['rifle', 'sword', 'spear', 'archer']) add({ type: 'BUILD', unitType: t, area: a })
       }
       add({ type: 'END_ACTION' })
       break

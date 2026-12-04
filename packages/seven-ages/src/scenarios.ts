@@ -82,7 +82,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     minPlayers: 2,
     options: { pursuit: true },
     empires: [
-      { seat: 0, cardId: 12, level: 12, money: 20, capital: 'latium', units: { latium: ['legion', 'legion'], padania: ['legion', 'legion', 'archer', 'ltHorse'] }, cities: { latium: 3 }, leaders: [{ area: 'padania', types: ['tactician'] }] },
+      { seat: 0, cardId: 12, level: 12, money: 20, capital: 'latium', units: { latium: ['sword', 'sword'], padania: ['sword', 'sword', 'archer', 'ltHorse'] }, cities: { latium: 3 }, leaders: [{ area: 'padania', types: ['tactician'] }] },
       { seat: 1, cardId: 9, level: 10, money: 15, capital: 'gallia', units: { gallia: ['sword', 'sword'], burgundy: ['sword', 'sword', 'archer', 'chariot'], germania: ['spear'] }, cities: { gallia: 1 }, leaders: [{ area: 'burgundy', types: ['strategist'] }] },
       { seat: 2, cardId: 14, level: 11, money: 12, capital: 'thracia', units: { thracia: ['sword', 'ltHorse', 'ltHorse'], epirus: ['spear'] }, cities: { thracia: 1 } },
       { seat: 3, cardId: 4, level: 10, money: 12, capital: 'anatolia', units: { anatolia: ['spear', 'chariot', 'chariot'] }, cities: { anatolia: 1 } },
@@ -96,10 +96,10 @@ export const SCENARIOS: Record<string, Scenario> = {
     options: { artefactEffects: true },
     hands: { 0: [27, 33, 41], 1: [21, 38, 42], 2: [28, 45], 3: [36, 63] },
     empires: [
-      { seat: 0, cardId: 34, level: 26, money: 40, capital: 'gallia', units: { gallia: ['musket', 'musket'], burgundy: ['musket', 'knight'] }, cities: { gallia: 5, burgundy: 1 }, leaders: [{ area: 'gallia', types: ['scientist'] }], mapArtefacts: { burgundy: ['renaissance'] }, cardArtefacts: ['christianity'] },
-      { seat: 1, cardId: 32, level: 24, money: 35, capital: 'castile', units: { castile: ['musket', 'musket'], andalucia: ['pike'], westMed: ['shipOfTheLine'] }, cities: { castile: 3, andalucia: 3 }, leaders: [{ area: 'castile', types: ['artist'] }], cardArtefacts: ['christianity'] },
-      { seat: 2, cardId: 31, level: 25, money: 30, capital: 'anatolia', units: { anatolia: ['musket', 'knight'], thracia: ['pike', 'pike'] }, cities: { anatolia: 3, thracia: 3 }, mapArtefacts: { thracia: ['pavedRoads'] }, cardArtefacts: ['islam'] },
-      { seat: 3, cardId: 37, level: 27, money: 30, capital: 'huangHe', units: { huangHe: ['musket', 'musket'], yangtze: ['pike'] }, cities: { huangHe: 5, yangtze: 3 }, leaders: [{ area: 'huangHe', types: ['philosopher'] }], cardArtefacts: ['confucianism'] },
+      { seat: 0, cardId: 34, level: 26, money: 40, capital: 'gallia', units: { gallia: ['spear', 'spear'], burgundy: ['spear', 'knight'] }, cities: { gallia: 5, burgundy: 1 }, leaders: [{ area: 'gallia', types: ['scientist'] }], mapArtefacts: { burgundy: ['renaissance'] }, cardArtefacts: ['christianity'] },
+      { seat: 1, cardId: 32, level: 24, money: 35, capital: 'castile', units: { castile: ['spear', 'spear'], andalucia: ['spear'], westMed: ['shipOfTheLine'] }, cities: { castile: 3, andalucia: 3 }, leaders: [{ area: 'castile', types: ['artist'] }], cardArtefacts: ['christianity'] },
+      { seat: 2, cardId: 31, level: 25, money: 30, capital: 'anatolia', units: { anatolia: ['spear', 'knight'], thracia: ['spear', 'spear'] }, cities: { anatolia: 3, thracia: 3 }, mapArtefacts: { thracia: ['pavedRoads'] }, cardArtefacts: ['islam'] },
+      { seat: 3, cardId: 37, level: 27, money: 30, capital: 'huangHe', units: { huangHe: ['spear', 'spear'], yangtze: ['spear'] }, cities: { huangHe: 5, yangtze: 3 }, leaders: [{ area: 'huangHe', types: ['philosopher'] }], cardArtefacts: ['confucianism'] },
     ],
   },
   'deus-vult': {
@@ -110,10 +110,10 @@ export const SCENARIOS: Record<string, Scenario> = {
     options: { deusVult: true, artefactEffects: true },
     hands: { 0: [64, 22], 1: [53, 23], 2: [54, 19], 3: [30, 21] },
     empires: [
-      { seat: 0, cardId: 22, level: 16, money: 25, capital: 'thracia', units: { thracia: ['pike', 'pike'], anatolia: ['pike', 'knight'] }, cities: { thracia: 5, anatolia: 1 }, leaders: [{ area: 'thracia', types: ['religious'] }], cardArtefacts: ['christianity', 'defenderOfFaith'], temples: { thracia: 'christianity', anatolia: 'christianity' } },
-      { seat: 1, cardId: 53, level: 17, money: 25, capital: 'mesopotamia', units: { mesopotamia: ['pike', 'pike'], arabia: ['spear'], mecca: ['spear'] }, cities: { mesopotamia: 3 }, cardArtefacts: ['islam'], temples: { mesopotamia: 'islam', mecca: 'islam' } },
-      { seat: 2, cardId: 54, level: 15, money: 15, capital: 'caucasus', units: { caucasus: ['pike', 'knight'], palestine: ['spear'] }, cities: { caucasus: 1, palestine: 1 }, leaders: [{ area: 'palestine', types: ['religious'] }], cardArtefacts: ['judaism'], temples: { palestine: 'judaism' } },
-      { seat: 3, cardId: 21, level: 15, money: 20, capital: 'gallia', units: { gallia: ['pike', 'knight'], burgundy: ['pike'] }, cities: { gallia: 3 }, cardArtefacts: ['christianity'], temples: { gallia: 'christianity' } },
+      { seat: 0, cardId: 22, level: 16, money: 25, capital: 'thracia', units: { thracia: ['spear', 'spear'], anatolia: ['spear', 'knight'] }, cities: { thracia: 5, anatolia: 1 }, leaders: [{ area: 'thracia', types: ['religious'] }], cardArtefacts: ['christianity', 'defenderOfFaith'], temples: { thracia: 'christianity', anatolia: 'christianity' } },
+      { seat: 1, cardId: 53, level: 17, money: 25, capital: 'mesopotamia', units: { mesopotamia: ['spear', 'spear'], arabia: ['spear'], mecca: ['spear'] }, cities: { mesopotamia: 3 }, cardArtefacts: ['islam'], temples: { mesopotamia: 'islam', mecca: 'islam' } },
+      { seat: 2, cardId: 54, level: 15, money: 15, capital: 'caucasus', units: { caucasus: ['spear', 'knight'], palestine: ['spear'] }, cities: { caucasus: 1, palestine: 1 }, leaders: [{ area: 'palestine', types: ['religious'] }], cardArtefacts: ['judaism'], temples: { palestine: 'judaism' } },
+      { seat: 3, cardId: 21, level: 15, money: 20, capital: 'gallia', units: { gallia: ['spear', 'knight'], burgundy: ['spear'] }, cities: { gallia: 3 }, cardArtefacts: ['christianity'], temples: { gallia: 'christianity' } },
     ],
   },
   endgame: {

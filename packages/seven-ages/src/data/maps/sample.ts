@@ -1,7 +1,7 @@
 // A SAMPLE map: a schematic Old World (Europe, North Africa, the Middle
 // East, India, China) plus a corner of the Americas across the Atlantic, so
 // that oceans, Rutters and ships-of-the-line have somewhere to go. The real
-// 7 Ages map (~250 areas) wasn't supplied (RULES.md AMBIG-1).
+// 7 Ages map (~250 areas) exists only as an image in the CE module (RULES.md AMBIG-1).
 //
 // The map is plain data (`MapData`, types.ts). To change it you can:
 //   1. edit this file, or add another map file next to it and list it in

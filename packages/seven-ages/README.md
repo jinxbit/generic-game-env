@@ -1,0 +1,120 @@
+# 7 Ages
+
+Empires rise and fall across seven ages of history. Each player runs
+several empires at once, over a world map of land, sea and ocean areas, and
+scores glory for them. A persistent **chronicle** turns the game into a
+written history as it goes.
+
+- Rules spec, rule ids and every place the engine had to choose:
+  [`RULES.md`](RULES.md).
+- Test plan and focus groups: [`TEST_PLAN.md`](TEST_PLAN.md).
+- Platform contract (GameDefinition / GameUi): `packages/unique-pick/README.md`.
+
+## Layout
+
+```
+src/rules.ts        GameDefinition (id 'seven-ages'): options, dispatch, redaction, describe, chronicle export
+src/types.ts        GameData, actions, options
+src/engine/         one file per part of the turn: turn, start, setup, production, trade,
+                    manoeuvre, conflict, destiny, civilise, harvest, events, upkeep, powers
+src/data/           the components as data: units, leaders, artefacts, progress track,
+                    terrain chart, cards/, maps/
+src/scenarios.ts    focus-group starting positions
+src/chronicle.ts    the chronicle export (Markdown for Claude)
+src/expansions.ts   the hook registry for fan expansions
+src/bots.ts         the test bot (candidate moves) used by tests and the action panel's quick picks
+src/view/           React: board, action panel, chronicle tab, options editor, map asset editor
+```
+
+## Where the data came from
+
+The 7 Ages CE VASSAL module (v1.0.8) supplied:
+
+| Data | File | Notes |
+|---|---|---|
+| Unit stats, counter pairs, counter mix per colour and shade, kingdom mix | `data/units.ts` | 7 colours × 3 shades; stats repeat per shade across colours |
+| All 165 cards | `data/cards/ce/printed.ts` | transcribed as printed; `ce/index.ts` turns them into engine cards |
+| Leader cup and named leaders' abilities | `data/leaders.ts` | 33 unnamed + 7 "no leader"; 132 named counters |
+| Terrain Effects Chart | `data/terrain.ts` | from the world map |
+| Progress track (ages, dark ages), unit costs | `data/progress.ts` | from the world map |
+
+Still missing:
+
+- **The world map's areas.** The module has the map only as an image (no
+  area or border data). Until it is digitised the game runs on the sample
+  map (`data/maps/sample.ts`), and the `ce` card set (whose start areas are
+  real map areas) is not in the default deck.
+- Lincoln, Whitlam and Zelensky are named on cards but have no counter.
+- Elephants come in several strengths in the module; the engine has one.
+- Card events and empire specials are kept as text and are not run by the
+  engine yet, except the ones the rules themselves define (see RULES.md).
+
+## Adding cards
+
+Each card set is a file (or folder) in `src/data/cards/`, listed in
+`data/cards/index.ts`. The deck is the union of the sets named in the
+`cardSets` option.
+
+- **Typing cards in as printed** (preferred): copy the shape of
+  `data/cards/ce/printed.ts` — one object per card, text fields verbatim.
+  `ce/index.ts` shows how a printed card becomes an engine card; reuse its
+  `toCard` for a new set.
+- **Compact notation**: `data/cards/sample.ts` writes glory as tokens
+  (`cities2 area:europe:land1 !winTrade1`), parsed by `notation.ts`.
+
+Card ids must be unique across sets (`ce` uses 1000 + card number).
+`ceCards.test.ts` fails if a card doesn't parse.
+
+## Maps
+
+A map is data (`MapData` in `types.ts`): areas (id, name, grid ref, kind
+land/sea/ocean, terrain, resources, religious site, regions, x/y for
+drawing), borders (rivers, crossing arrows, canals) and regions. A room
+can start from a saved map: the game declares a `map` asset kind, so the
+platform's asset library can store maps, and the map editor in the asset
+library takes the JSON and previews it. `normalizeMap` (`engine/map.ts`)
+validates it, at genesis too.
+
+Card start areas refer to map area ids. The `ce` cards use ids derived
+from the printed names (`areaIdOf`: "Black Forest" → `blackForest`), so a
+digitised CE map should use the same ids.
+
+Work-in-progress tooling for digitising the CE map from the module image
+lives outside the repo (project files, `seven-ages-map/`).
+
+## Units
+
+`data/units.ts`: `UNIT_TYPES` (type, class, counter `line`, the progress
+level it becomes available), `STAT_ROWS` (front, support and move for
+light, striped and dark counters), `COUNTER_MIX` per shade with
+`COLOUR_MIX_OVERRIDES` per counter set. Each counter is double-sided (spear
+and rifle are one counter); the pool is counted per counter and modernising
+flips it.
+
+## The chronicle
+
+The chronicle does not affect the rules. As the game runs, the engine
+appends events (empires founded, wars, artefacts, harvests, undos) to
+`game.chronicle`. Players write chapters on top of those events, each
+building on the earlier chapters:
+
+1. The chronicle tab's **Copy for Claude** button (or the platform's game
+   export, via `GameDefinition.chronicle`) produces a Markdown brief: the
+   chapters so far, the events since the last chapter, table talk from the
+   chat, undone moves, players' public notes (private notes once the game
+   is over) and a snapshot of the world.
+2. Paste it into Claude and ask for the next chapter.
+3. Post the result back with **Post chapter**. It is stored with the range
+   of events it covers, so the next brief starts where it ended.
+
+## Fan expansions
+
+`src/expansions.ts` is the extension point. An expansion registers itself
+with an id, name and description, and can bring:
+
+- `eventHooks`: card event effects by hook id (a card's `event.hook`);
+- `empireHooks`: empire specials by hook id;
+- its own card set (add it to `CARD_SETS`, as `data/cards/fan/` shows).
+
+Switch an expansion on per room with the `expansions` option. Rules that
+change how existing games replay need a new `rulesVersion`.

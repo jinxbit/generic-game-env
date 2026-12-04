@@ -1,6 +1,6 @@
 // Event cards (08.002-08.006). Only the sample events with a `hook` do
 // anything; the rest are announced and discarded (card effects are to come,
-// see data/cards/README.md). An event may be played by the player acting in
+// see the package README, "Adding cards"). An event may be played by the player acting in
 // Civilise (08.001), or in Destiny for a Destiny event; other timings (∞,
 // during another player's action) are not offered yet (RULES.md AMBIG-15).
 

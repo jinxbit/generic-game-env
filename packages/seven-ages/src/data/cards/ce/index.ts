@@ -1,0 +1,219 @@
+// The 7 Ages CE deck as engine cards: turns each printed card (./printed.ts)
+// into a `Card` (types.ts). Everything the engine models is parsed out of
+// the printed text; whatever it doesn't model yet (conditional ages, most
+// specials, card-specific immediate glory, event effects) stays on the card
+// as text (`specialText`, `event.text`) so the view still shows it and a
+// later change can implement it without re-reading the cards.
+//
+// Start areas are area ids derived from the printed area names
+// (`areaIdOf`, e.g. 'Black Forest' → 'blackForest'). They only resolve on a
+// map whose areas use those ids — the real CE world map — so the 'ce' set is
+// not in the default deck while the sample map is (see ../README.md).
+
+import { ARTEFACTS } from '../../artefacts.ts'
+import type { ActionKind, Card, EmpireSide, EventSide } from '../../../types.ts'
+import { parseGlory } from '../notation.ts'
+import { PRINTED_CARDS, type PrintedCard } from './printed.ts'
+
+export const CE_SET = 'ce'
+
+/** CE card N has id 1000 + N, so the set can sit beside the sample cards (ids 1-99) in one registry. */
+export const CE_ID_BASE = 1000
+
+/** Printed region abbreviations → map region ids (the world map's regions use these ids). */
+export const CE_REGIONS: Record<string, string> = {
+  AFR: 'africa',
+  AMR: 'americas',
+  NTHAMR: 'northAmerica',
+  STHAMR: 'southAmerica',
+  ASIA: 'asia',
+  NEASIA: 'neAsia',
+  SEASIA: 'seAsia',
+  CHN: 'china',
+  EUR: 'europe',
+  IND: 'india',
+  ITA: 'italy',
+  BRIT: 'britain',
+  HISP: 'hispania',
+  AUST: 'australasia',
+  World: 'world',
+}
+
+const TIMING: Record<string, ActionKind | 'any' | 'harvest'> = {
+  C: 'civilise',
+  S: 'start',
+  P: 'production',
+  T: 'trade',
+  M: 'manoeuvre',
+  D: 'destiny',
+  H: 'harvest',
+  E: 'discard',
+  B: 'any', // before actions (action marker placement)
+  F: 'any', // free progress
+  '∞': 'any',
+}
+
+/** 'Black Forest' → 'blackForest', 'Rio Grande Do Sul' → 'rioGrandeDoSul'. */
+export function areaIdOf(name: string): string {
+  const words = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z ]/g, ' ').split(/\s+/).filter(Boolean)
+  return words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join('')
+}
+
+/** Named start areas: every 'Name (grid)' plus names joined to one by 'or', 'and', '&' or ','. Generic starts ('any steppe area') give none. */
+export function parseStarts(printed: string): string[] {
+  if (/^any\b/i.test(printed.trim())) return []
+  const text = printed.replace(/and\/or/g, 'or').replace(/\s(?:and all|& all|or all|and one|& one|adjacent)\b.*$/, '')
+  const out: string[] = []
+  for (const m of text.matchAll(/([A-Z][A-Za-z .'’]*?(?:(?:,| or| and| &|\/) [A-Z][A-Za-z .'’]*?)*) \(([A-Z]\d)\)/g)) {
+    for (const part of m[1].split(/,| or | and | & |\//)) {
+      const name = part.trim()
+      if (name && /^[A-Z]/.test(name) && !/^(The|All|Any|Up)$/.test(name)) out.push(areaIdOf(name))
+    }
+  }
+  return [...new Set(out)]
+}
+
+function ageNumbers(text: string): number[] {
+  const out = new Set<number>()
+  for (const m of text.matchAll(/(\d)\s*~\s*(\d)|(\d)/g)) {
+    if (m[1]) for (let a = Number(m[1]); a <= Number(m[2]); a++) out.add(a)
+    else out.add(Number(m[3]))
+  }
+  return [...out].sort()
+}
+
+/** Unconditional ages: the part before any bracket ('any' = 1-7). */
+export function parseAges(text: string): number[] {
+  const head = text.split('(')[0]
+  if (/any/i.test(head)) return [1, 2, 3, 4, 5, 6, 7]
+  return ageNumbers(head)
+}
+
+function leadingInt(text: string): number | null {
+  const m = /^\s*([+-]?\d+)/.exec(text.replace('–', '-'))
+  return m ? Number(m[1]) : null
+}
+
+export function parseMoney(text: string): { money: number; moneyPerAge?: number } {
+  let m = /^(\d+)\s*x\s*age/.exec(text)
+  if (m) return { money: 0, moneyPerAge: Number(m[1]) }
+  m = /^(\d+)\s*([+-])\s*age/.exec(text)
+  if (m) return { money: Number(m[1]), moneyPerAge: m[2] === '+' ? 1 : -1 }
+  return { money: leadingInt(text) ?? 0 }
+}
+
+/** '+0 (+1 in ages 4, 5)', '-1 (+1 ages 4~6, +2 age 7)', '+2 (+0 from age 5 onwards)'. */
+export function parseTrade(text: string): { trade: number; tradeByAge?: Record<number, number> } {
+  const trade = leadingInt(text) ?? 0
+  const bracket = /\((.*)\)/.exec(text)?.[1]
+  if (!bracket) return { trade }
+  const byAge: Record<number, number> = {}
+  for (const seg of bracket.split(/,\s*(?=[+-]\d)/)) {
+    const value = leadingInt(seg)
+    if (value === null) continue
+    const rest = seg.replace(/^\s*[+-]?\d+/, '')
+    const ages = /onwards/.test(rest) ? ageNumbers(rest).flatMap((a) => Array.from({ length: 8 - a }, (_, i) => a + i)) : ageNumbers(rest)
+    for (const a of ages) byAge[a] = value
+  }
+  return Object.keys(byAge).length ? { trade, tradeByAge: byAge } : { trade }
+}
+
+export function parseLeaders(text: string): { leaders: number; namedLeaders?: EmpireSide['namedLeaders'] } {
+  const leaders = leadingInt(text) ?? 0
+  const named: NonNullable<EmpireSide['namedLeaders']> = []
+  for (const m of (/\((.*)\)/.exec(text.replace(/\s*\(c\d+\)/g, ''))?.[1] ?? '').matchAll(/([^,~()]+?)\s*~\s*(\d|all)/g)) {
+    const name = m[1].replace(/^\s*(?:and|or)\s+/, '').trim()
+    if (m[2] === 'all') for (let age = 1; age <= 7; age++) named.push({ age, name, types: [] })
+    else named.push({ age: Number(m[2]), name, types: [] })
+  }
+  return named.length ? { leaders, namedLeaders: named } : { leaders }
+}
+
+/** The printed glory tokens in card notation (./notation.ts). */
+export function gloryNotation(text: string): string {
+  return text
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((raw) => {
+      const token = raw.replace(/\?$/, '')
+      let m = /^([A-Za-z]+):(land|sea|all)([123])$/.exec(token)
+      if (m && CE_REGIONS[m[1]]) return `area:${CE_REGIONS[m[1]]}:${m[2]}${m[3]}`
+      m = /^notEurope([123])$/.exec(token)
+      if (m) return `nonEuropean${m[1]}`
+      m = /^religion:([a-z]+)([123])$/.exec(token)
+      if (m) return token
+      m = /^(cities|ships|land|cavalry|money|progress|artefacts) ?([123])$/.exec(token)
+      if (m) return `${m[1]}${m[2]}`
+      if (token === 'homeland' || token.startsWith('res:')) return token
+      return null
+    })
+    .filter((t): t is string => t !== null)
+    .join(' ')
+}
+
+const ARTEFACT_ALIASES: Record<string, string> = {
+  indrevolution: 'industrialRevolution',
+  univsuffrage: 'universalSuffrage',
+  concownership: 'concentratedOwnership',
+  pharos: 'pharos',
+  colossus: 'colossus',
+  environment: 'environmentalSustainability',
+  defenderofthefaith: 'defenderOfFaith',
+}
+
+function squash(s: string): string {
+  return s.toLowerCase().replace(/[^a-z]/g, '')
+}
+
+const ARTEFACT_BY_NAME = new Map<string, string>(ARTEFACTS.map((a) => [squash(a.name), a.id]))
+
+export function artefactIdOf(printed: string): string {
+  const key = squash(printed.replace(/[*†]/g, ''))
+  const id = ARTEFACT_ALIASES[key] ?? ARTEFACT_BY_NAME.get(key) ?? [...ARTEFACT_BY_NAME].find(([name]) => name.startsWith(key) || key.startsWith(name))?.[1]
+  if (!id) throw new Error(`Card artefact "${printed}" matches no artefact in data/artefacts.ts.`)
+  return id
+}
+
+function immediateNotation(text: string | undefined): string {
+  const m = text && /^(\d)\/trade won$/.exec(text)
+  return m ? `!winTrade${m[1]}` : ''
+}
+
+export function toCard(p: PrintedCard): Card {
+  const ages = parseAges(p.ages)
+  const { glory, immediate } = parseGlory(`${gloryNotation(p.glory)} ${immediateNotation(p.immediate)}`)
+  const prohibits = (p.prohibits ?? []).map((x) => x.replace(/\?$/, ''))
+  const barbarianUntil = prohibits.map((x) => /^cities<(\d)$/.exec(x)?.[1]).find(Boolean)
+  const notes = [
+    p.ages.includes('(') ? `Ages: ${p.ages}.` : '',
+    !/^[+-]?\d+$/.test(p.setup.trim()) ? `Set-up: ${p.setup}.` : '',
+    p.special && p.special !== 'None' ? p.special : '',
+    p.immediate && !immediateNotation(p.immediate) ? `Immediate glory: ${p.immediate}.` : '',
+    parseStarts(p.starts).length ? '' : `Starts: ${p.starts}.`,
+  ].filter(Boolean)
+  const empire: EmpireSide = {
+    name: p.name,
+    ages,
+    gold: ages.includes(1) || undefined,
+    setup: leadingInt(p.setup) ?? 0,
+    starts: parseStarts(p.starts),
+    ...parseMoney(p.money),
+    ...parseTrade(p.trade),
+    ...parseLeaders(p.leaders),
+    glory,
+    ...(immediate.length ? { immediateGlory: immediate } : {}),
+    ...(barbarianUntil ? { barbarianAges: Array.from({ length: Number(barbarianUntil) - 1 }, (_, i) => i + 1) } : {}),
+    ...(prohibits.includes('cavalry') ? { noCavalry: true } : {}),
+    ...(prohibits.includes('ships') ? { noShips: true } : {}),
+    ...(notes.length ? { specialText: notes.join(' ') } : {}),
+  }
+  if (!empire.gold) delete empire.gold
+  const event: EventSide = {
+    name: p.event.name,
+    timing: [...new Set([...p.event.when].map((ch) => TIMING[ch]).filter(Boolean))],
+    text: p.event.text,
+  }
+  return { id: CE_ID_BASE + p.no, value: p.value, empire, artefact: artefactIdOf(p.artefact.name), event, set: CE_SET }
+}
+
+export const CE_CARDS: Card[] = PRINTED_CARDS.map(toCard)

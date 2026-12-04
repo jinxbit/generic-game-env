@@ -6,9 +6,12 @@
 import type { Card } from '../../types.ts'
 import { SAMPLE_CARDS } from './sample.ts'
 import { FAN_CARDS } from './fan/index.ts'
+import { CE_CARDS } from './ce/index.ts'
 
 export const CARD_SETS: Record<string, { name: string; cards: Card[] }> = {
   'core-sample': { name: 'Core (sample cards)', cards: SAMPLE_CARDS },
+  // The real 7 Ages CE deck (165 cards), transcribed from the VASSAL module. Needs the CE world map.
+  ce: { name: '7 Ages CE (165 cards, needs the CE world map)', cards: CE_CARDS },
   ...FAN_CARDS,
 }
 

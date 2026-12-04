@@ -374,6 +374,8 @@ export interface ActionMarker {
   flipped: boolean
   /** What it did once flipped (a Wild card's chosen action, or 'pass' for Forum). */
   usedAs: ActionKind | 'pass' | 'vote' | null
+  /** Set on a redacted copy: another player's unflipped marker (its face is not shown). */
+  hidden?: boolean
 }
 
 export interface PlayerData {
@@ -641,7 +643,7 @@ export type GameAction =
   // 3 trade
   | (Base & { type: 'TRADE_WITH'; partner: EmpireId | 'deck' })
   | (Base & { type: 'TRADE_CARD'; prompt: number; cardId: number | 'deck' | 'none' })
-  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number })
+  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number })
   // 4 manoeuvre
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
   | (Base & { type: 'REMOVE_DISORDER'; area: AreaId })

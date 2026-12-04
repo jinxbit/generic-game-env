@@ -1,0 +1,692 @@
+// Rules for 7 Ages — this package's `rules` entry point, implementing the
+// GameDefinition contract from @game-platform/sdk. RULES.md is the source of
+// truth; the ids it cites (`04.016`) are the designer's rules index.
+//
+// How it's organised:
+//   - data/      static data: units, terrain, the Progress track, artefacts,
+//                leaders, maps (data/maps) and cards (data/cards). Card, map
+//                and unit data are SAMPLES — see README.md for adding real ones.
+//   - engine/    one module per part of the turn (setup, turn, start,
+//                production, trade, manoeuvre, conflict, destiny, civilise,
+//                harvest). Each action handler gets a `Ctx` holding a private
+//                copy of the game and mutates it; nothing outside the copy is
+//                touched, so `applyAction` stays pure.
+//   - expansions.ts  hooks for fan expansions and card effects.
+//   - chronicle.ts   the narrative digest Claude writes the chronicle from.
+//   - scenarios.ts   focus-group starting positions (the `scenario` option).
+//
+// `GameData.step` says exactly what the game is waiting for; the envelope
+// (`phase`, `activePlayerId`, `pendingPlayerIds`) is derived from it in one
+// place (`withEnvelope`), so it can't go stale.
+//
+// Secrets: hands, unflipped action markers, simultaneous secret choices (bids,
+// trade cards, conflict commitments — each tied to an open "prompt"), private
+// peeks, private journal notes and, with Option 11, glory totals.
+//
+// Pure and deterministic — imported by the Edge Functions too, so keep the
+// `.ts` extensions on relative imports and never import React here.
+
+import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
+import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
+import { SAMPLE_MAP } from './data/maps/sample.ts'
+import { COLOURS } from './data/units.ts'
+import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
+import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
+import { commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
+import { destiny, destinyDiscard } from './engine/destiny.ts'
+import { playEvent } from './engine/events.ts'
+import { endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
+import { normalizeMap } from './engine/map.ts'
+import { preAction } from './engine/powers.ts'
+import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
+import { discardEmpire } from './engine/upkeep.ts'
+import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
+import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engine/start.ts'
+import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
+import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, usePlusGo, winners } from './engine/turn.ts'
+import { chronicleExport } from './chronicle.ts'
+import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
+import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
+
+export type * from './types.ts'
+
+/** This game's GameState. */
+export type GameState = PlatformGameState<GameData, GameOptions>
+
+export const DEFAULT_GAME_OPTIONS: GameOptions = {
+  colours: 7,
+  totalHistory: false,
+  notFullDeck: false,
+  subDeckSize: 6,
+  redemption: false,
+  enhancedStart: false,
+  enhancedPlay: false,
+  pursuit: false,
+  technology: false,
+  takeThat: 'off',
+  cadencedProgress: false,
+  neutralKingdoms: false,
+  secretVictory: false,
+  secretVictoryPool: 400,
+  deusVult: false,
+  quickConflict: false,
+  marines: false,
+  hocking: false,
+  artefactEffects: false,
+  kingdomsUnits: false,
+  endAfterTurn: 0,
+  endAtGlory: 0,
+  endAtAge: 0,
+  cardSets: ['core-sample'],
+  expansions: [],
+  scenario: null,
+  privateNotes: true,
+}
+
+function int(v: unknown, min: number, max: number, fallback: number): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : fallback
+}
+
+export function normalizeGameOptions(raw: unknown): GameOptions {
+  const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  const d = DEFAULT_GAME_OPTIONS
+  const bool = (k: keyof GameOptions) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (d[k] as boolean))
+  const sets = Array.isArray(o.cardSets) ? o.cardSets.filter((s): s is string => typeof s === 'string' && s in CARD_SETS) : d.cardSets
+  return {
+    colours: int(o.colours, 3, COLOURS.length, d.colours),
+    totalHistory: bool('totalHistory'),
+    notFullDeck: bool('notFullDeck'),
+    subDeckSize: int(o.subDeckSize, 2, 20, d.subDeckSize),
+    redemption: bool('redemption'),
+    enhancedStart: bool('enhancedStart'),
+    enhancedPlay: bool('enhancedPlay'),
+    pursuit: bool('pursuit'),
+    technology: bool('technology'),
+    takeThat: o.takeThat === 'on' || o.takeThat === 'strict' ? o.takeThat : 'off',
+    cadencedProgress: bool('cadencedProgress'),
+    neutralKingdoms: bool('neutralKingdoms'),
+    secretVictory: bool('secretVictory'),
+    secretVictoryPool: int(o.secretVictoryPool, 20, 2000, d.secretVictoryPool),
+    deusVult: bool('deusVult'),
+    quickConflict: bool('quickConflict'),
+    marines: bool('marines'),
+    hocking: bool('hocking'),
+    artefactEffects: bool('artefactEffects'),
+    kingdomsUnits: bool('kingdomsUnits'),
+    endAfterTurn: int(o.endAfterTurn, 0, 99, 0),
+    endAtGlory: int(o.endAtGlory, 0, 999, 0),
+    endAtAge: int(o.endAtAge, 0, 7, 0),
+    cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
+    expansions: Array.isArray(o.expansions) ? o.expansions.filter((s): s is string => typeof s === 'string') : [],
+    scenario: typeof o.scenario === 'string' && o.scenario in SCENARIOS ? o.scenario : null,
+    privateNotes: bool('privateNotes'),
+  }
+}
+
+const OPTION_LABELS: [keyof GameOptions, string][] = [
+  ['totalHistory', 'Total history'],
+  ['notFullDeck', 'Not the full deck'],
+  ['redemption', 'Redemption'],
+  ['enhancedStart', 'Enhanced start'],
+  ['enhancedPlay', 'Enhanced play'],
+  ['pursuit', 'Pursuit'],
+  ['technology', 'Technology'],
+  ['cadencedProgress', 'Cadenced progress'],
+  ['neutralKingdoms', 'Neutral kingdoms'],
+  ['secretVictory', 'Secret victory'],
+  ['deusVult', 'Deus Vult!'],
+  ['quickConflict', 'Quick conflict'],
+  ['marines', 'Marines'],
+  ['hocking', 'Hocking'],
+  ['artefactEffects', 'Artefact effects'],
+]
+
+export function describeGameOptions(o: GameOptions): string {
+  const parts = [o.colours >= 7 ? 'Deluxe' : `${o.colours} colours`]
+  for (const [k, label] of OPTION_LABELS) if (o[k]) parts.push(label)
+  if (o.takeThat !== 'off') parts.push(o.takeThat === 'strict' ? 'Take that! (strict)' : 'Take that!')
+  if (o.scenario) parts.push(`scenario: ${SCENARIOS[o.scenario]?.title ?? o.scenario}`)
+  return parts.join(' · ')
+}
+
+// ---------------------------------------------------------------- envelope
+
+/** Who may act now (invariant 5). */
+export function pendingOf(g: GameData): PlayerId[] {
+  const s = g.step
+  switch (s.kind) {
+    case 'subdeck':
+    case 'markers':
+    case 'bid':
+    case 'heresyVote':
+      return [...s.waiting]
+    case 'trade': {
+      const t = s.trade
+      if (t.waiting.length) return [...t.waiting]
+      if (t.settling.length) return [...t.settling]
+      return [s.player]
+    }
+    case 'conflicts': {
+      const c = s.conflict
+      if (!c) return [s.player]
+      if (c.sub === 'pursuit' && c.pursuitOwed) return [c[c.pursuitOwed.side].player]
+      const retreat = pendingRetreatSide(c)
+      if (retreat) return [c[retreat].player]
+      const red = pendingRedrawSide(c)
+      if (red) return [c[red].player]
+      const commits = commitPending(c)
+      return commits.length ? commits : [s.player]
+    }
+    case 'gameOver':
+      return []
+    default:
+      return [s.player]
+  }
+}
+
+const PHASE_OF: Record<Step['kind'], string> = {
+  subdeck: 'setup',
+  redemption: 'setup',
+  bid: 'setup',
+  colour: 'setup',
+  enhancedDiscard: 'setup',
+  draft: 'markers',
+  markers: 'markers',
+  cadence: 'markers',
+  flip: 'flip',
+  preAction: 'flip',
+  heresyVote: 'flip',
+  startEmpire: 'start',
+  setup: 'start',
+  maintain: 'production',
+  build: 'production',
+  tradePartner: 'trade',
+  trade: 'trade',
+  move: 'manoeuvre',
+  conflicts: 'manoeuvre',
+  destiny: 'destiny',
+  destinyDiscard: 'destiny',
+  civilise: 'civilise',
+  cadenceChoice: 'harvest',
+  buyGlory: 'harvest',
+  hocking: 'harvest',
+  gameOver: 'over',
+}
+
+/** The phase label: the action being flipped/carried out where there is one. */
+export function phaseOf(g: GameData): string {
+  if (g.step.kind === 'flip' || g.step.kind === 'preAction') return g.step.action
+  return PHASE_OF[g.step.kind]
+}
+
+export function withEnvelope(state: GameState, game: GameData): GameState {
+  if (game.step.kind === 'gameOver') {
+    const ctx = contextFor({ ...state, game }, null)
+    return { ...state, game, turn: game.turn, status: 'completed', phase: null, activePlayerId: null, pendingPlayerIds: [], winnerPlayerIds: winners(ctx) }
+  }
+  const pending = pendingOf(game).filter((p) => state.turnOrder.includes(p))
+  return { ...state, game, turn: game.turn, phase: phaseOf(game), activePlayerId: pending.length === 1 ? pending[0] : null, pendingPlayerIds: pending }
+}
+
+/** A context over the state's game (a COPY — mutate freely). For the view and tests too. */
+export function contextFor(state: GameState, random: Random | null): Ctx {
+  const noRandom = {
+    next: () => fail('No randomness here.'),
+    int: () => fail('No randomness here.'),
+    pick: () => fail('No randomness here.'),
+    shuffle: () => fail('No randomness here.'),
+  } as unknown as Random
+  return {
+    g: clone(state.game),
+    rng: random ?? noRandom,
+    opts: state.options,
+    seats: state.turnOrder,
+    names: Object.fromEntries(state.players.map((p) => [p.id, p.displayName])),
+  }
+}
+
+// ---------------------------------------------------------------- setup
+
+function freshArea(city: number): AreaState {
+  return { heldBy: null, city, capitalOf: null, fort: false, disordered: false, artefacts: [], temple: null, greatTemple: null }
+}
+
+export function initialGame(map: MapData, options: GameOptions, seats: PlayerId[]): GameData {
+  const players: Record<PlayerId, PlayerData> = Object.fromEntries(seats.map((id) => [id, { id, hand: [], glory: 0, colour: null, bids: [], extraMarkers: [] }]))
+  return {
+    map,
+    cardIds: cardsInSets(options.cardSets),
+    discard: [],
+    removed: [],
+    subdecks: null,
+    colourOrder: [],
+    lastActed: null,
+    flipMemory: null,
+    cadenceBonus: null,
+    boughtGlory: null,
+    endGloryPaid: null,
+    winnerOverride: null,
+    peeks: [],
+    disorderRemovedThisPass: false,
+    manoeuvred: null,
+    moveMemory: null,
+    table: [],
+    players,
+    firstPlayer: seats[0],
+    turn: 0,
+    empires: {},
+    fallen: [],
+    units: {},
+    leaders: {},
+    namedUsed: [],
+    areas: Object.fromEntries(map.areas.map((a) => [a.id, freshArea(a.kind === 'land' ? a.city ?? 0 : 0)])),
+    markers: [],
+    cadence: null,
+    blueMarkers: {},
+    worldWar: null,
+    climateClock: null,
+    climateCollapsed: false,
+    climateStreak: 0,
+    irrigatedRivers: [],
+    peaceTreaties: [],
+    holyWars: [],
+    canals: [],
+    unitedNations: null,
+    step: { kind: 'gameOver' },
+    promptSeq: 0,
+    openPrompts: [],
+    secrets: {},
+    nextId: 1,
+    progressSeq: 0,
+    chronicle: [],
+    chronicleEntries: [],
+    journal: [],
+    lastEvents: [],
+    lastHarvest: null,
+    gloryBank: options.secretVictory ? options.secretVictoryPool : null,
+    ended: null,
+  }
+}
+
+export function mapFromAssets(assets: Record<string, unknown> | undefined): MapData {
+  const map = assets?.map ? normalizeMap(assets.map) : null
+  return map ?? SAMPLE_MAP
+}
+
+// ---------------------------------------------------------------- actions
+
+function apply(state: GameState, action: GameAction, random: Random): GameState {
+  const ctx = contextFor(state, random)
+  const g = ctx.g
+  g.lastEvents = []
+  if (!state.turnOrder.includes(action.playerId)) fail('You are not playing in this game.')
+  dispatch(ctx, action)
+  return withEnvelope(state, g)
+}
+
+function dispatch(ctx: Ctx, a: GameAction): void {
+  const p = a.playerId
+  const g = ctx.g
+  switch (a.type) {
+    case 'NOTE':
+      return note(ctx, p, a.text, a.private, a.empireId ?? null)
+    case 'CHRONICLE':
+      return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent)
+    case 'SUBDECK_PICK':
+      return subdeckPick(ctx, p, a.middle, a.discard, a.happy)
+    case 'REDEEM':
+      return redeem(ctx, p, a.discard)
+    case 'BID':
+      return bid(ctx, p, a.cardId)
+    case 'CHOOSE_COLOUR':
+      return chooseColour(ctx, p, a.colour)
+    case 'DISCARD_TO_LIMIT':
+      return discardToLimit(ctx, p, a.discard)
+    case 'DRAFT_MARKER':
+      return draftMarker(ctx, p, a.face)
+    case 'PLACE_MARKERS':
+      return placeMarkers(ctx, p, a.prompt, a.placements)
+    case 'PLACE_CADENCE':
+      return placeCadence(ctx, p, a.noProgress, a.noProgressIfTradeNeg, a.extraIfTradeHigh)
+    case 'FLIP':
+      return flip(ctx, p, a.markerId, a.as, Boolean(a.forumPass))
+    case 'PASS_ACTION':
+      return passAction(ctx, p)
+    case 'PRE_ACTION':
+      return preAction(ctx, p, a.power, { area: a.area, unitId: a.unitId, target: a.target, cards: a.cards })
+    case 'HERESY_PROPOSE':
+      return heresyPropose(ctx, p, a.removeWithLeader, a.proposal)
+    case 'HERESY_VOTE':
+      return heresyVote(ctx, p, a.prompt, a.yes)
+    case 'USE_PLUS_GO':
+      return usePlusGo(ctx, p, a.as, a.empireId)
+    case 'START_EMPIRE':
+      return startEmpire(ctx, p, a.cardId, a.counterSet)
+    case 'SETUP_LEADER':
+      return setupLeader(ctx, p, a.name, a.area)
+    case 'SETUP_CAPITAL':
+      return setupCapital(ctx, p, a.area)
+    case 'DISBAND':
+      return disband(ctx, p, a.unitIds)
+    case 'BUILD':
+      return build(ctx, p, a.unitType, a.area, a.count ?? 1)
+    case 'BUILD_FORT':
+      return buildFort(ctx, p, a.area)
+    case 'BUILD_ELITE':
+      return buildElite(ctx, p)
+    case 'TRADE_WITH':
+      return tradeWith(ctx, p, a.partner)
+    case 'TRADE_CARD':
+      return tradeCard(ctx, p, a.prompt, a.cardId)
+    case 'TRADE_SETTLE':
+      return tradeSettle(ctx, p, a.gift, a.keep, a.advance)
+    case 'MOVE':
+      return move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)
+    case 'REMOVE_DISORDER':
+      return removeDisorder(ctx, p, a.area)
+    case 'END_MOVEMENT':
+      return endMovement(ctx, p)
+    case 'RESOLVE_CONFLICT':
+      return resolveConflict(ctx, p, a.area)
+    case 'RETREAT':
+      return retreatDecision(ctx, p, a.retreat, a.to)
+    case 'REDRAW':
+      return redraw(ctx, p, a.redraw)
+    case 'COMMIT':
+      return commit(ctx, p, a.prompt, a.unitIds, a.tactician, Boolean(a.destroyNuke))
+    case 'PURSUIT_LOSSES':
+      return fail('Pursuit losses are taken automatically (weakest units first).')
+    case 'CENSURE':
+      return fail('United Nations censure is not supported yet (RULES.md).')
+    case 'DESTINY':
+      return destiny(ctx, p, a.discard)
+    case 'DESTINY_DISCARD':
+      return destinyDiscard(ctx, p, a.discard)
+    case 'PLAY_ARTEFACT':
+      return playArtefact(ctx, p, a.cardId, a.empireId, a.area, a.secondEmpireId, a.secondArea)
+    case 'PLAY_EVENT':
+      return g.step.kind === 'civilise' ? civiliseEvent(ctx, p, a.cardId, a.target) : playEvent(ctx, p, a.cardId, a.target)
+    case 'REMOVE_LEADER':
+      return removeLeader(ctx, p, a.leaderId)
+    case 'PROMOTE_NAMED':
+      return promoteNamed(ctx, p, a.name, a.area)
+    case 'DRAW_LEADER':
+      return drawLeader(ctx, p)
+    case 'KEEP_LEADER':
+      return keepLeader(ctx, p, a.keep, a.area)
+    case 'ADOPT':
+      return adopt(ctx, p, a.artefact, a.fromEmpireId, a.order)
+    case 'PLACE_HOLY_WAR':
+      return placeHolyWar(ctx, p, a.area)
+    case 'DISCARD_FAITH':
+      return discardFaith(ctx, p, a.artefact, a.cardId)
+    case 'VOTE_DEFENDER':
+      return voteDefender(ctx, p)
+    case 'MODERNISE':
+      return modernise(ctx, p, a.unitIds, a.toType)
+    case 'PAY_DISORDER':
+      return payDisorder(ctx, p, a.areas)
+    case 'FREE_DISORDER':
+      return freeDisorder(ctx, p, a.via, a.area)
+    case 'URBANISE':
+      return urbanise(ctx, p, a.areas)
+    case 'BUILDER':
+      return builder(ctx, p, a.area, a.what)
+    case 'BUILD_TEMPLE':
+      return buildTemple(ctx, p, a.area, a.religion)
+    case 'DESTROY_TEMPLE':
+      return destroyTemple(ctx, p, a.area)
+    case 'SET_HOMELAND':
+      return setHomeland(ctx, p)
+    case 'END_ACTION':
+      return endAction(ctx, p)
+    case 'DISCARD_EMPIRE':
+      return fail('Discard an empire by flipping its Discard marker.')
+    case 'CADENCE_BONUS':
+      return cadenceBonus(ctx, p, a.empireId)
+    case 'BUY_GLORY':
+      return buyGlory(ctx, p, a.purchases)
+    case 'HOCK':
+      return hock(ctx, p, a.sales)
+  }
+  fail(`Unknown action ${(a as { type: string }).type}.`)
+}
+
+/** END_ACTION finishes whichever open-ended part of an action the player is in. */
+function endAction(ctx: Ctx, p: PlayerId): void {
+  const s = ctx.g.step
+  switch (s.kind) {
+    case 'startEmpire':
+      // Starting no empire after all (a Start empire marker may be wasted).
+      if (s.player !== p) fail('It is not your action.')
+      return finishMarker(ctx, ctx.g.markers.find((m) => m.id === s.marker)!)
+    case 'setup':
+      return finishSetupStage(ctx, p)
+    case 'build':
+      return endProduction(ctx, p)
+    case 'move':
+      return endMovement(ctx, p)
+    case 'civilise':
+      return endCivilise(ctx, p)
+    default:
+      fail('There is nothing to end now.')
+  }
+}
+
+// ---------------------------------------------------------------- narrative (never affects the rules)
+
+const MAX_TEXT = 20000
+
+function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empireId: string | null): void {
+  const g = ctx.g
+  const body = String(text ?? '').trim()
+  if (!body) fail('Write something first.')
+  if (body.length > MAX_TEXT) fail(`Notes are limited to ${MAX_TEXT} characters.`)
+  if (isPrivate && !ctx.opts.privateNotes) fail('Private notes are switched off in this game.')
+  if (empireId && g.empires[empireId]?.owner !== player) fail('Write in character only for your own empires.')
+  const seq = (g.journal[g.journal.length - 1]?.seq ?? 0) + 1
+  g.journal.push({ seq, turn: g.turn, author: player, text: body, private: isPrivate, empireId })
+  g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
+}
+
+function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number): void {
+  const g = ctx.g
+  const body = String(text ?? '').trim()
+  if (!body) fail('The chapter is empty.')
+  if (body.length > MAX_TEXT * 3) fail('That chapter is too long.')
+  const last = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
+  const prev = g.chronicleEntries[g.chronicleEntries.length - 1]?.coversThroughEvent ?? 0
+  if (!Number.isInteger(through) || through < prev || through > last) fail(`A new chapter covers events up to ${last}, from after ${prev}.`)
+  const seq = (g.chronicleEntries[g.chronicleEntries.length - 1]?.seq ?? 0) + 1
+  g.chronicleEntries.push({ seq, turn: g.turn, author: player, title: String(title ?? '').trim().slice(0, 200) || `Chapter ${seq}`, text: body, coversThroughEvent: through })
+  g.lastEvents.push(`A new chapter of the chronicle: “${g.chronicleEntries[g.chronicleEntries.length - 1].title}”.`)
+}
+
+// ---------------------------------------------------------------- concede
+
+function eliminate(state: GameState, playerId: PlayerId, random: Random): GameState {
+  const ctx = contextFor(state, random)
+  ctx.seats = state.turnOrder.filter((p) => p !== playerId)
+  const g = ctx.g
+  g.lastEvents = []
+  for (const e of Object.values(g.empires)) if (e.owner === playerId) discardEmpire(ctx, e, `${ctx.names[playerId] ?? playerId} left the game`)
+  g.markers = g.markers.filter((m) => m.owner !== playerId || m.flipped)
+  const s = g.step
+  if ('waiting' in s && Array.isArray(s.waiting)) {
+    s.waiting = s.waiting.filter((p) => p !== playerId)
+  }
+  if (g.firstPlayer === playerId) g.firstPlayer = ctx.seats[0]
+  const stuck = pendingOf(g).includes(playerId) || (('waiting' in s) && s.waiting.length === 0)
+  if (stuck) {
+    if (s.kind === 'flip') {
+      s.passed = [...s.passed, playerId]
+      advanceFlip(ctx)
+    } else if ('marker' in s && s.marker) {
+      const marker = g.markers.find((m) => m.id === s.marker)
+      if (marker) finishMarker(ctx, marker)
+      else g.ended = { reason: `${ctx.names[playerId] ?? playerId} left mid-action.` }
+    } else {
+      g.ended = { reason: `${ctx.names[playerId] ?? playerId} left the game.` }
+    }
+  }
+  if (g.ended && g.step.kind !== 'gameOver') finishGame(ctx)
+  return withEnvelope({ ...state, turnOrder: ctx.seats }, g)
+}
+
+// ---------------------------------------------------------------- redaction
+
+const HIDDEN_CARD = 0
+
+export function redact(state: GameState, viewer: PlayerId | null): GameData {
+  const g = clone(state.game)
+  if (state.status === 'completed') return g
+  for (const p of Object.values(g.players)) {
+    if (p.id === viewer) continue
+    p.hand = p.hand.map(() => HIDDEN_CARD)
+    p.extraMarkers = p.extraMarkers.map(() => 'wild')
+    if (g.gloryBank !== null) p.glory = -1
+  }
+  if (g.subdecks) for (const [p, cards] of Object.entries(g.subdecks)) if (p !== viewer) g.subdecks[p] = cards.map(() => HIDDEN_CARD)
+  for (const m of g.markers) {
+    if (m.owner !== viewer && !m.flipped) {
+      m.face = 'wild'
+      m.hidden = true
+    }
+  }
+  for (const [prompt, byPlayer] of Object.entries(g.secrets)) {
+    g.secrets[prompt] = Object.fromEntries(Object.entries(byPlayer).filter(([p]) => p === viewer))
+  }
+  g.peeks = g.peeks.filter((pk) => pk.player === viewer)
+  g.journal = g.journal.filter((n) => !n.private || n.author === viewer)
+  if (g.gloryBank !== null) g.lastHarvest = null
+  const s = g.step
+  if (s.kind === 'trade') {
+    const t = s.trade
+    if (t.waiting.length) for (const [k, cards] of Object.entries(t.cards)) {
+      const owner = k === 'deck' ? null : g.empires[k]?.owner
+      if (owner !== viewer) t.cards[k] = cards.map(() => HIDDEN_CARD)
+    }
+    if (t.scientistDraw && g.empires[t.empireId]?.owner !== viewer && t.result?.winner !== null && g.empires[String(t.result?.winner)]?.owner !== viewer) t.scientistDraw = t.scientistDraw.map(() => HIDDEN_CARD)
+  }
+  if (s.kind === 'conflicts' && s.conflict && (s.conflict.sub === 'redraw' || s.conflict.sub === 'commit')) {
+    for (const side of [s.conflict.active, s.conflict.defender]) if (side.player !== viewer) side.card = null
+  }
+  // Cards on the table are face-down until used.
+  g.table = g.table.map(() => HIDDEN_CARD)
+  return g
+}
+
+function actionPrompt(a: GameAction): number | null {
+  return 'prompt' in a && typeof a.prompt === 'number' ? a.prompt : null
+}
+
+export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: PlayerId | null): boolean {
+  if (state.status === 'completed') return false
+  const a = entry.action as GameAction
+  if (a.playerId === viewer) return false
+  if (a.type === 'NOTE' && a.private) return true
+  const prompt = actionPrompt(a)
+  return prompt !== null && state.game.openPrompts.includes(prompt)
+}
+
+// ---------------------------------------------------------------- description
+
+const PHASE_LABEL: Record<string, string> = {
+  setup: 'Setting up',
+  markers: 'Placing action markers',
+  start: 'Start empire',
+  production: 'Production',
+  trade: 'Trade',
+  manoeuvre: 'Manoeuvre',
+  destiny: 'Destiny',
+  civilise: 'Civilise',
+  discard: 'Discard empire',
+  harvest: 'Harvest glory',
+  flip: 'Flipping markers',
+  over: 'Game over',
+}
+
+function describe(action: GameAction, before: GameState, after: GameState): ActionDescription {
+  const who = before.players.find((p) => p.id === action.playerId)?.displayName ?? action.playerId
+  const events = after.game.lastEvents
+  const head = events.length ? events.join(' ') : `${who}: ${action.type.toLowerCase().replace(/_/g, ' ')}.`
+  const redacted = actionPrompt(action) !== null || (action.type === 'NOTE' && action.private) ? `${who} made a secret choice.` : undefined
+  return { message: head, redactedMessage: redacted }
+}
+
+// ---------------------------------------------------------------- definition
+
+export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
+  id: 'seven-ages',
+  rulesVersion: 1,
+  title: '7 Ages',
+  turnLabel: 'Turn',
+  minPlayers: 2,
+  maxPlayers: 7,
+
+  defaultOptions: DEFAULT_GAME_OPTIONS,
+  normalizeOptions: normalizeGameOptions,
+  describeOptions: describeGameOptions,
+
+  setup(lobby: LobbyState<GameOptions>, random: Random) {
+    const base = normalizeGameOptions(lobby.options)
+    const options = { ...base, ...scenarioOptions(base.scenario) }
+    const seats = [...lobby.turnOrder]
+    const game = initialGame(mapFromAssets(lobby.assets), options, seats)
+    const state = { ...lobby, options, status: 'active', game } as GameState
+    const ctx = contextFor(state, random)
+    if (options.scenario) applyScenario(ctx, options.scenario)
+    else beginSetup(ctx)
+    ctx.g.lastEvents = []
+    return withEnvelope(state, ctx.g)
+  },
+
+  applyAction(state, action, random): ActionResult<GameState> {
+    if (state.status !== 'active') return { ok: false, error: 'The game is over.' }
+    try {
+      return { ok: true, state: apply(state, action, random) }
+    } catch (error) {
+      if (error instanceof RuleError) return { ok: false, error: error.message }
+      throw error
+    }
+  },
+
+  onPlayerEliminated(state, playerId, random) {
+    if (state.status !== 'active') return state
+    return eliminate(state, playerId, random)
+  },
+
+  nextForcedAction() {
+    return null
+  },
+
+  redactGame(state, viewerId) {
+    return redact(state, viewerId)
+  },
+
+  isActionSecret(entry, state, viewerId) {
+    return actionIsSecret(entry, state, viewerId)
+  },
+
+  describeAction(action, before, after) {
+    return describe(action, before, after)
+  },
+
+  describePhase(phase) {
+    return phase ? PHASE_LABEL[phase] ?? phase : 'In progress'
+  },
+
+  chronicle(state, extras) {
+    return chronicleExport(state, extras)
+  },
+
+  assetKinds: {
+    map: {
+      label: 'Map',
+      description: 'The world map: areas, terrain, borders, regions (replaces the sample map).',
+      normalize: normalizeMap,
+      playerRange: () => ({ min: 2, max: 7 }),
+      extract: (state) => state.game.map,
+    },
+  },
+}

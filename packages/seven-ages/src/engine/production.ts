@@ -45,16 +45,34 @@ export interface IncomeBreakdown {
   total: number
 }
 
-export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
+/**
+ * One land area's income for an empire before total halvings (04.003-04.013),
+ * unrounded. `ignoreDisorder`/`ignoreLeaders` serve the cost of removing
+ * disorder (08.039: "undisordered net income, ignoring leaders").
+ */
+export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?: boolean } = {}): number {
   const g = ctx.g
   const m = ix(ctx)
   const age = ageOfEmpire(e)
   const collapsed = g.climateCollapsed
-  const irrigated = new Set<AreaId>()
-  for (const r of g.irrigatedRivers) {
-    irrigated.add(r.a)
-    irrigated.add(r.b)
-  }
+  const def = m.area.get(id)!
+  const st = g.areas[id]
+  const row = terrainRow(def.terrain!, age, collapsed)
+  let v = row.income
+  const fertile = effectiveTerrain(def.terrain!, age, collapsed) === 'fertile'
+  if (!collapsed && def.resources?.includes('grain') && (fertile || age >= 5)) v += GRAIN_INCOME
+  if (!collapsed && def.resources?.includes('oil') && age >= 7) v += OIL_INCOME
+  v += st.city * (hasEffect(ctx, e.id, 'industrialRevolution') ? 2 : 1)
+  // Irrigation (04.013): +1 next to an irrigated river, at most +1.
+  if (ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) v += 1
+  if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
+  if (ctx.opts.deusVult && st.temple) v /= 2
+  return v
+}
+
+export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
+  const g = ctx.g
+  const m = ix(ctx)
   const diana = Object.entries(g.areas).find(([, a]) => a.artefacts.some((mk) => mk.id === 'templeOfDiana' && mk.empireId === e.id))?.[0]
   const areas: { area: AreaId; value: number }[] = []
   for (const id of areasOf(ctx, e.id)) {
@@ -62,23 +80,13 @@ export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
     if (def.kind !== 'land') continue
     const st = g.areas[id]
     if (st.disordered && !(diana && hasEffect(ctx, e.id, 'templeOfDiana') && inRangeFrom(ctx, e, diana, [id]))) continue
-    const row = terrainRow(def.terrain!, age, collapsed)
-    let v = row.income
-    const fertile = effectiveTerrain(def.terrain!, age, collapsed) === 'fertile'
-    if (!collapsed && def.resources?.includes('grain') && (fertile || age >= 5)) v += GRAIN_INCOME
-    if (!collapsed && def.resources?.includes('oil') && age >= 7) v += OIL_INCOME
-    v += st.city * (hasEffect(ctx, e.id, 'industrialRevolution') ? 2 : 1)
-    // Irrigation (04.013): +1 next to an irrigated river, at most +1.
-    if (ctx.opts.artefactEffects && irrigated.has(id) && [...irrigated].some((other) => other !== id && borderBetween(m, id, other)?.river)) v += 1
-    if (hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
-    if (ctx.opts.deusVult && st.temple) v /= 2
-    areas.push({ area: id, value: v })
+    areas.push({ area: id, value: areaIncome(ctx, e, id) })
   }
   const halvings: string[] = []
   if (!e.capital) halvings.push('no capital')
   if (hasEffect(ctx, e.id, 'autocracy')) halvings.push('Autocracy')
   if (g.climateClock !== null && hasEffect(ctx, e.id, 'environmentalSustainability')) halvings.push('Environmental sustainability')
-  if (collapsed) halvings.push('climate collapse')
+  if (g.climateCollapsed) halvings.push('climate collapse')
   const sum = areas.reduce((a, b) => a + b.value, 0)
   return { areas, halvings, total: halve(sum, halvings.length) }
 }

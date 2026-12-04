@@ -58,7 +58,7 @@ export function say(ctx: Ctx, text: string): void {
 export function chronicle(ctx: Ctx, event: Omit<ChronicleEvent, 'seq' | 'turn' | 'when'> & { when?: string }): void {
   const g = ctx.g
   const seq = (g.chronicle[g.chronicle.length - 1]?.seq ?? 0) + 1
-  g.chronicle.push({ seq, turn: g.turn, when: event.when ?? whenOf(ctx), ...event })
+  g.chronicle.push({ seq, turn: g.turn, ...event, when: event.when ?? whenOf(ctx) })
   g.lastEvents.push(event.text)
 }
 

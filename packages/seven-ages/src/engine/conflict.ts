@@ -18,7 +18,7 @@ import { cardById } from '../data/cards/index.ts'
 import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Conflict, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, halve, nextPlayer, playerName, say, type Ctx } from './context.ts'
+import { chronicle, fail, halve, nextPlayer, say, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
@@ -187,7 +187,7 @@ function advanceRetreat(ctx: Ctx): void {
   advanceRedraw(ctx)
 }
 
-export function pendingRetreatSide(ctx: Ctx, c: Conflict): 'active' | 'defender' | null {
+export function pendingRetreatSide(c: Conflict): 'active' | 'defender' | null {
   if (c.sub !== 'retreat') return null
   if (!c.retreatAsked.active) return 'active'
   if (!c.retreatAsked.defender) return 'defender'
@@ -196,7 +196,7 @@ export function pendingRetreatSide(ctx: Ctx, c: Conflict): 'active' | 'defender'
 
 export function retreatDecision(ctx: Ctx, player: PlayerId, retreat: boolean, to: Record<UnitId, AreaId> | undefined): void {
   const c = current(ctx)
-  const which = pendingRetreatSide(ctx, c)
+  const which = pendingRetreatSide(c)
   if (!which || c[which].player !== player) fail('You have no retreat decision now.')
   c.retreatAsked[which] = true
   if (!retreat) return advanceRetreat(ctx)
@@ -288,7 +288,7 @@ function advanceRedraw(ctx: Ctx): void {
   // Kingdom units are committed by the player running them; nothing is automatic.
 }
 
-export function pendingRedrawSide(ctx: Ctx, c: Conflict): 'active' | 'defender' | null {
+export function pendingRedrawSide(c: Conflict): 'active' | 'defender' | null {
   if (c.sub !== 'redraw') return null
   if (!c.active.ready) return 'active'
   if (!c.defender.ready) return 'defender'
@@ -297,7 +297,7 @@ export function pendingRedrawSide(ctx: Ctx, c: Conflict): 'active' | 'defender' 
 
 export function redraw(ctx: Ctx, player: PlayerId, again: boolean): void {
   const c = current(ctx)
-  const which = pendingRedrawSide(ctx, c)
+  const which = pendingRedrawSide(c)
   if (!which || c[which].player !== player) fail('You have no card to pick again.')
   const side = c[which]
   if (again && side.card !== null) {

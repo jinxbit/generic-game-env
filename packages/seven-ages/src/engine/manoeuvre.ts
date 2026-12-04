@@ -97,8 +97,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   if (starwars.length && starwars.length !== units.length) fail('Star Wars units move on their own.')
   if (leaders.length && units.every((u) => cls(u) === 'starwars' || cls(u) === 'nuke')) fail('Leaders can’t accompany Star Wars or Nukes (06.008).')
   const ships = units.filter((u) => cls(u) === 'ship')
-  const cargo = units.filter((u) => isCargo(u) || (cls(u) === 'aircraft' && ships.length > 0 && path.some((a) => isWater(m, a)) && false))
-  const air = units.filter((u) => cls(u) === 'aircraft' || cls(u) === 'nuke')
+  const cargo = units.filter((u) => isCargo(u))
   const allAreas = [from, ...path]
   for (const a of path) if (!m.area.has(a)) fail(`Unknown area ${a}.`)
   const touchesWater = path.some((a) => isWater(m, a))

@@ -43,7 +43,7 @@ import { discardEmpire } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
 import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engine/start.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
-import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, usePlusGo, winners } from './engine/turn.ts'
+import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
@@ -359,7 +359,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'HERESY_VOTE':
       return heresyVote(ctx, p, a.prompt, a.yes)
     case 'USE_PLUS_GO':
-      return usePlusGo(ctx, p, a.as, a.empireId)
+      return takePlusGo(ctx, p, a.as, a.empireId)
     case 'START_EMPIRE':
       return startEmpire(ctx, p, a.cardId, a.counterSet)
     case 'SETUP_LEADER':

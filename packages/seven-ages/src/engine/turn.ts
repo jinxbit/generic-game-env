@@ -248,7 +248,7 @@ export function flip(ctx: Ctx, player: PlayerId, markerId: string, as: ActionKin
 }
 
 /** Forum's '+1 go' (02.012): a second, different action straight after this one. */
-export function usePlusGo(ctx: Ctx, player: PlayerId, as: ActionKind, empireId: EmpireId): void {
+export function takePlusGo(ctx: Ctx, player: PlayerId, as: ActionKind, empireId: EmpireId): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'flip' || step.player !== player || !plusGoAvailable(ctx, player)) fail('You have no +1 go to spend now.')

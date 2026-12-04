@@ -39,7 +39,7 @@ describe('7 Ages CE deck', () => {
     expect(parseTrade('+0 (+1 in age 1)')).toEqual({ trade: 0, tradeByAge: { 1: 1 } })
     expect(parseTrade('-1 (+1 ages 4~6, +2 age 7)')).toEqual({ trade: -1, tradeByAge: { 4: 1, 5: 1, 6: 1, 7: 2 } })
     expect(parseTrade('+2 (+0 from age 5 onwards)')).toEqual({ trade: 2, tradeByAge: { 5: 0, 6: 0, 7: 0 } })
-    expect(parseLeaders('4 (Caesar~2, Jesus~2)')).toEqual({ leaders: 4, namedLeaders: [{ age: 2, name: 'Caesar', types: [] }, { age: 2, name: 'Jesus', types: [] }] })
+    expect(parseLeaders('4 (Caesar~2, Jesus~2)')).toEqual({ leaders: 4, namedLeaders: [{ age: 2, name: 'Caesar', types: ['populist', 'strategist', 'tactician'] }, { age: 2, name: 'Jesus', types: ['philosopher', 'religious'] }] })
   })
 
   it('reads named start areas and leaves generic ones as text', () => {
@@ -63,5 +63,14 @@ describe('7 Ages CE deck', () => {
     const aztecs = cardById(CE_ID_BASE + 10).empire
     expect(aztecs.noCavalry).toBe(true)
     expect(aztecs.noShips).toBe(true)
+  })
+})
+
+describe('7 Ages CE leaders', () => {
+  it('gives every named leader on a card the abilities on its counter', () => {
+    // The module has no counter for these three (data gap, README).
+    const noCounter = ['Lincoln', 'Whitlam', 'Zelensky']
+    const missing = CE_CARDS.flatMap((c) => (c.empire.namedLeaders ?? []).filter((l) => l.types.length === 0 && !noCounter.includes(l.name)).map((l) => `${c.empire.name}: ${l.name}`))
+    expect(missing).toEqual([])
   })
 })

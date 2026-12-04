@@ -11,6 +11,7 @@
 // not in the default deck while the sample map is (see ../README.md).
 
 import { ARTEFACTS } from '../../artefacts.ts'
+import { namedLeaderTypes } from '../../leaders.ts'
 import type { ActionKind, Card, EmpireSide, EventSide } from '../../../types.ts'
 import { parseGlory } from '../notation.ts'
 import { PRINTED_CARDS, type PrintedCard } from './printed.ts'
@@ -123,8 +124,8 @@ export function parseLeaders(text: string): { leaders: number; namedLeaders?: Em
   const named: NonNullable<EmpireSide['namedLeaders']> = []
   for (const m of (/\((.*)\)/.exec(text.replace(/\s*\(c\d+\)/g, ''))?.[1] ?? '').matchAll(/([^,~()]+?)\s*~\s*(\d|all)/g)) {
     const name = m[1].replace(/^\s*(?:and|or)\s+/, '').trim()
-    if (m[2] === 'all') for (let age = 1; age <= 7; age++) named.push({ age, name, types: [] })
-    else named.push({ age: Number(m[2]), name, types: [] })
+    if (m[2] === 'all') for (let age = 1; age <= 7; age++) named.push({ age, name, types: namedLeaderTypes(name) })
+    else named.push({ age: Number(m[2]), name, types: namedLeaderTypes(name) })
   }
   return named.length ? { leaders, namedLeaders: named } : { leaders }
 }

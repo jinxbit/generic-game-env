@@ -1,0 +1,686 @@
+// Types for 7 Ages. RULES.md is the source of truth; the rule ids in comments
+// (`04.016`, `06.041`, ...) are the ids of the designer-supplied rules index,
+// which RULES.md mirrors.
+//
+// Three kinds of thing live here:
+//   - static data shapes (cards, the map, unit types, artefacts) — what the
+//     `data/` directory and a saved map asset contain;
+//   - the game state (`GameData`), which is everything a running game needs,
+//     including a copy of the map it started from, so an export is
+//     self-contained;
+//   - the action union.
+
+export type PlayerId = string
+export type AreaId = string
+export type EmpireId = string
+export type UnitId = string
+export type LeaderId = string
+
+// ---------------------------------------------------------------- actions
+
+/** The seven actions, in the order they are carried out each turn (02.001). */
+export type ActionKind = 'start' | 'production' | 'trade' | 'manoeuvre' | 'destiny' | 'civilise' | 'discard'
+/** What can be printed on an action marker: one of the seven actions or the Wild card (01.005). */
+export type MarkerFace = ActionKind | 'wild'
+
+// ---------------------------------------------------------------- map
+
+export type Terrain = 'fertile' | 'forest' | 'jungle' | 'mountain' | 'steppe' | 'tundra' | 'desert'
+export type AreaKind = 'land' | 'sea' | 'ocean'
+export type Resource = 'grain' | 'oil' | 'elephant' | 'gold' | 'horses' | 'spice'
+export type Religion = 'buddhism' | 'christianity' | 'confucianism' | 'hinduism' | 'islam' | 'judaism' | 'pantheism'
+
+export interface MapArea {
+  id: AreaId
+  name: string
+  /** Grid reference as printed on the map ("M6"); card start areas cite it. */
+  grid: string
+  kind: AreaKind
+  /** Land areas only. */
+  terrain?: Terrain
+  resources?: Resource[]
+  /** Printed religious site (11.014) — land areas only. */
+  religiousSite?: Religion
+  /** Value of a city printed/standing here at the start of the game (0 or absent = none). */
+  city?: number
+  /** Regions (and continents — every continent is also a region, 11.012) the area belongs to. */
+  regions: string[]
+  /** For drawing: position on a 0..1000 x 0..600 canvas. */
+  x: number
+  y: number
+}
+
+export interface MapBorder {
+  a: AreaId
+  b: AreaId
+  /** A river runs along this border: +1 terrain defence for units entering across it (06.038). */
+  river?: boolean
+  /** Areas joined by a crossing arrow (06.001/06.022); `seas` are the sea areas the arrow crosses. */
+  arrow?: { seas: AreaId[] }
+  /** Canal (Panama/Suez/Kiel style) joining two seas for age 5-7 ships (06.013). */
+  canal?: string
+}
+
+export interface MapRegion {
+  id: string
+  name: string
+  /** Continents are regions too; `continent` is the continent a region belongs to (itself for a continent). */
+  continent: string
+  isContinent?: boolean
+}
+
+export interface MapData {
+  id: string
+  name: string
+  areas: MapArea[]
+  borders: MapBorder[]
+  regions: MapRegion[]
+  /** The continent whose capitals make an empire "European" for non-European glory (11.013). */
+  europe?: string
+}
+
+// ---------------------------------------------------------------- units
+
+export type UnitClass = 'infantry' | 'cavalry' | 'missile' | 'ship' | 'aircraft' | 'elephant' | 'nuke' | 'starwars'
+export type Shade = 'light' | 'striped' | 'dark'
+
+export interface UnitType {
+  id: string
+  name: string
+  cls: UnitClass
+  /** Upgrade line: units modernise to any type of the same line their empire may build (08.038). */
+  line: string
+  /** Progress level at which the unit becomes available (the circled number, 04.023). */
+  level: number
+  /** Siege unit: the defender's city value doesn't count when it is committed (06.037). */
+  siege?: boolean
+  /** A galley: can't enter oceans; lost away from friendly coasts (06.014). */
+  galley?: boolean
+  /** Ship-of-the-line: lets an empire count Range into oceans (05.003). */
+  shipOfTheLine?: boolean
+  /** Tank: 1 pursuit loss (06.047). */
+  tank?: boolean
+}
+
+export interface UnitStats {
+  front: number
+  support: number
+  move: number
+}
+
+// ---------------------------------------------------------------- leaders
+
+export type LeaderType = 'administrator' | 'artist' | 'builder' | 'explorer' | 'philosopher' | 'populist' | 'religious' | 'scientist' | 'strategist' | 'tactician'
+
+export interface LeaderCounter {
+  /** Stable counter id. Unnamed leaders are drawn from the Leader cup; 'no leader' markers have no types. */
+  id: string
+  name: string
+  types: LeaderType[]
+  named: boolean
+}
+
+// ---------------------------------------------------------------- artefacts
+
+export type ArtefactColour = 'green' | 'blue' | 'red' | 'black'
+export type ArtefactPlacement = 'card' | 'map'
+
+export interface ArtefactDef {
+  id: string
+  name: string
+  colour: ArtefactColour
+  /** Ages the artefact may be played on an empire in (08.010); null = any. */
+  ages: number[] | null
+  /** Where the marker goes: on the empire's card, or in one of its land areas. */
+  placement: ArtefactPlacement
+  kind?: 'religion' | 'government'
+  religion?: Religion
+  /** '*' — needs other artefacts first (option 16). */
+  requires?: string[]
+  /** How many markers exist; the artefact can't be played once all are in play (08.015). */
+  markers: number
+  /** Option 16 prerequisite description, for the UI. */
+  condition?: string
+  /** Glory-category bonus (11.020). */
+  gloryBonus?: GloryKind
+}
+
+// ---------------------------------------------------------------- cards
+
+export type GloryKind = 'cities' | 'ships' | 'cavalry' | 'landUnits' | 'artefacts' | 'progress' | 'money' | 'homeland' | 'nonEuropean' | 'religion' | 'resource' | 'areas'
+
+export interface GloryCategory {
+  kind: GloryKind
+  /** 1, 2 or 3 (11.003). Resources ignore it (1 glory per resource, 11.011). Homeland ignores it (+1/-1, 11.015). */
+  n?: 1 | 2 | 3
+  resource?: Resource
+  /** For 'areas': which region (or continent, or 'world'). */
+  region?: string
+  /** For 'areas' and 'nonEuropean': land (green), sea (blue) or all (both) — 11.012. */
+  areaKind?: 'land' | 'sea' | 'all'
+  /** For 'religion': which religion's glory (a religion icon). */
+  religion?: Religion
+}
+
+/**
+ * Immediate glory (13.001) — the conditions in a gold box. A small vocabulary
+ * the engine understands; cards needing something else can add a hook
+ * (expansions.ts).
+ */
+export interface ImmediateGlory {
+  on: 'progress' | 'winTrade' | 'tieTrade' | 'liberateCity' | 'takeArea' | 'buildCity' | 'artefact'
+  glory: number
+}
+
+export interface EmpireSide {
+  name: string
+  /** Ages the empire may start in unconditionally (03.004). */
+  ages: number[]
+  /** Ages it may also start in while another empire is (or isn't) on the map. */
+  conditionalAges?: { ages: number[]; ifEmpireOnMap?: string[]; ifEmpireNotOnMap?: string[] }[]
+  /** Gold name: an unconditional age-1 empire (Option 1). */
+  gold?: boolean
+  /** Progress offset from the most advanced empire (03.008). */
+  setup: number
+  /** Start areas, by map area id (03.009). */
+  starts: AreaId[]
+  /** Starting money; `perAge` adds that many per starting age (03.010). */
+  money: number
+  moneyPerAge?: number
+  /** Trade number; `byAge` overrides it in particular ages. */
+  trade: number
+  tradeByAge?: Record<number, number>
+  /** Leader number (08.025). */
+  leaders: number
+  /** Named leaders available by age (03.011, 08.026). */
+  namedLeaders?: { age: number; name: string; types: LeaderType[] }[]
+  glory: GloryCategory[]
+  immediateGlory?: ImmediateGlory[]
+  /** Ages in which the empire is Barbarian (the 'no cities' icon, 13.009). */
+  barbarianAges?: number[]
+  noCavalry?: boolean
+  noShips?: boolean
+  /** Elite markers placed at set-up (03.013). */
+  elites?: number
+  freeForts?: number
+  /** Convert units of other empires in the start areas (03.014). */
+  convert?: boolean
+  /** Free Manoeuvre actions straight after set-up (03.021). */
+  specialManoeuvres?: number
+  /** Galleys may enter oceans (06.014). */
+  galleysInOcean?: boolean
+  /** Desert and tundra count for area glory (11.012). */
+  countDesertTundra?: boolean
+  /** Two religious glory categories → up to two religions (08.014). */
+  twoReligions?: boolean
+  /** Initial unit cost changes (03.020), by unit class. */
+  initialCostModifier?: Partial<Record<UnitClass, number>>
+  /** Anything the engine doesn't interpret (yet) — shown on the card. */
+  specialText?: string
+  /** Optional hook id for a special the engine runs (expansions.ts). */
+  specialHook?: string
+}
+
+export interface EventSide {
+  name: string
+  /** Quick-guide letters: when the event may be played (08.002). 'any' = ∞. */
+  timing: (ActionKind | 'any' | 'harvest')[]
+  text: string
+  /** Hook id the engine runs when the event resolves; absent = not implemented yet (logged only). */
+  hook?: string
+}
+
+export interface Card {
+  id: number
+  /** 0-7 (Terms of play: Card deck). */
+  value: number
+  empire: EmpireSide
+  /** Id of the artefact (data/artefacts.ts) this card can be played as. */
+  artefact: string
+  event: EventSide
+  /** Which card set it belongs to ('core-sample', a fan expansion id, ...). */
+  set: string
+}
+
+// ---------------------------------------------------------------- options
+
+export type ConflictMode = 'standard' | 'quick'
+
+export interface GameOptions {
+  /** Colours in play (each colour is 3 counter sets: light, striped, dark). 7 = Deluxe (21 empires), 5 = Classic (15). */
+  colours: number
+  /** Optional rules 1-16 (Players' guide). */
+  totalHistory: boolean // 1
+  notFullDeck: boolean // 2
+  subDeckSize: number // 2: cards dealt into sub-decks per player
+  redemption: boolean // 3
+  enhancedStart: boolean // 4
+  enhancedPlay: boolean // 5
+  pursuit: boolean // 6
+  technology: boolean // 7
+  takeThat: 'off' | 'on' | 'strict' // 8
+  cadencedProgress: boolean // 9
+  neutralKingdoms: boolean // 10
+  secretVictory: boolean // 11
+  /** Option 11: glory markers available; the game ends when they run out. */
+  secretVictoryPool: number
+  deusVult: boolean // 12
+  quickConflict: boolean // 13
+  marines: boolean // 14
+  hocking: boolean // 15
+  artefactEffects: boolean // 16
+  /** Kingdoms expansion units (elephants, nukes, Star Wars). */
+  kingdomsUnits: boolean
+  /** Alternative game end (12.001): stop after this turn / at this glory / when an empire reaches this age (0 = off). */
+  endAfterTurn: number
+  endAtGlory: number
+  endAtAge: number
+  /** Card sets in the deck (data/cards). */
+  cardSets: string[]
+  /** Fan expansions switched on (expansions.ts). */
+  expansions: string[]
+  /** A focus-group scenario to start from instead of a normal set-up (scenarios.ts). */
+  scenario: string | null
+  /** Let players write private notes (deliberations) that are revealed when the game ends. */
+  privateNotes: boolean
+}
+
+// ---------------------------------------------------------------- state
+
+export interface Unit {
+  id: UnitId
+  /** Owning empire, or 'kingdom' for neutral kingdom units (Option 10). */
+  empireId: EmpireId | 'kingdom'
+  type: string
+  /** The counter set it comes from (colour + shade), for stats. Kingdom units use 'kingdom'. */
+  set: string
+  area: AreaId
+  /** Movement points used this action. */
+  mp: number
+  /** Ship it is aboard (naval transport, Marines). */
+  aboard?: UnitId
+  /** Moved off a ship this action — can't move again (06.010). */
+  landed?: boolean
+}
+
+export interface Leader {
+  id: LeaderId
+  counter: string
+  name: string
+  types: LeaderType[]
+  named: boolean
+  empireId: EmpireId
+  area: AreaId
+}
+
+export interface AreaState {
+  /** Who controls the area (13.008). Kept explicitly so a contested area keeps its owner until its conflict is resolved. */
+  heldBy: EmpireId | 'kingdom' | null
+  city: number
+  capitalOf: EmpireId | null
+  fort: boolean
+  disordered: boolean
+  /** Green artefact markers in the area (08.016). */
+  artefacts: { id: string; empireId: EmpireId }[]
+  /** Option 12 temple. */
+  temple: { religion: Religion; empireId: EmpireId } | null
+  /** Option 16 Great Temple: area becomes a religious site. */
+  greatTemple: Religion | null
+}
+
+export interface Empire {
+  id: EmpireId
+  cardId: number
+  owner: PlayerId
+  counterSet: string
+  name: string
+  level: number
+  money: number
+  capital: AreaId | null
+  homeland: AreaId | null
+  elites: number
+  /** Artefacts on the card (red markers, religions, governments, option-16 card artefacts). Religions in dominance order. */
+  cardArtefacts: string[]
+  /** Artefact ids this empire benefits from but that aren't markers (e.g. blue-track benefits are derived, not stored). */
+  plusGo: number
+  plusGoUsedTurn: number
+  noCavalry: boolean
+  noShips: boolean
+  usedWildTurn: number
+  tradedTurn: number
+  startedTurn: number
+  startAge: number
+  /** Turn it last lost an area to another player's empire (Democracy). */
+  lostAreaTurn: number
+  /** Empires it defended against, by turn (Democracy penalty exemption). */
+  defendedAgainst: { empireId: EmpireId; turn: number }[]
+  /** Removed from Opt 12 religion glory after a discard without the card. */
+  renouncedReligions: Religion[]
+  /** Progressed past level 49 at this sequence number (tie-break, 00.013). */
+  passed49At: number | null
+  /** Named leaders that appeared for this empire (each named leader appears once per game, 08.026). */
+  holyWarOnCard?: Religion
+  defenderOfFaith?: Religion
+  heresy?: boolean
+  religiousStrife?: boolean
+}
+
+export interface ActionMarker {
+  id: string
+  owner: PlayerId
+  face: MarkerFace
+  /** Empire it's on, or null for the non-empire marker (01.003). */
+  empireId: EmpireId | null
+  flipped: boolean
+  /** What it did once flipped (a Wild card's chosen action, or 'pass' for Forum). */
+  usedAs: ActionKind | 'pass' | 'vote' | null
+}
+
+export interface PlayerData {
+  id: PlayerId
+  hand: number[]
+  glory: number
+  /** Counter colours dedicated to this player (00.011). */
+  colour: string | null
+  /** Bid in the first-player bid (00.008), revealed. */
+  bids: number[]
+  /** Extra markers picked in the Enhanced Play draft this turn (Option 5). */
+  extraMarkers: MarkerFace[]
+}
+
+export interface ConflictSide {
+  empireId: EmpireId | 'kingdom'
+  /** Player who decides for this side. */
+  player: PlayerId
+  card: number | null
+  redrawn: boolean
+  committed: UnitId[]
+  /** Committed this round and survived — set aside (06.042). */
+  setAside: UnitId[]
+  tactician: boolean
+  conflictDisorder: number
+  lost: number
+  total: number | null
+  /** Submitted for this round. */
+  ready: boolean
+  /** Quick conflict reserves (Option 13) — derived from committed. */
+}
+
+export interface Conflict {
+  area: AreaId
+  round: number
+  active: ConflictSide
+  defender: ConflictSide
+  /** Sub-step: 'retreat' (offer), 'redraw' (tactician), 'commit' (secret), 'pursuit' (choose losses). */
+  sub: 'retreat' | 'redraw' | 'commit' | 'pursuit'
+  /** The prompt id secret commits must quote. */
+  prompt: number
+  /** Retreat offers made this round. */
+  retreatAsked: { active: boolean; defender: boolean }
+  /** Pursuit losses owed by the retreating side (Option 6). */
+  pursuitOwed?: { side: 'active' | 'defender'; losses: number }
+  log: ConflictRound[]
+  duringStart: boolean
+  controllerBefore: EmpireId | 'kingdom' | null
+}
+
+export interface ConflictRound {
+  round: number
+  active: { card: number; units: string[]; total: number; tactician: boolean }
+  defender: { card: number; units: string[]; total: number; tactician: boolean }
+  loser: 'active' | 'defender' | 'both' | 'none'
+}
+
+export interface TradeState {
+  empireId: EmpireId
+  partner: EmpireId | 'deck'
+  /** Both chose trade (05.005). */
+  partnerChoseTrade: boolean
+  prompt: number
+  cards: Record<string, number[]>
+  /** Players who still must play a card (both sides play in secret). */
+  waiting: PlayerId[]
+  /** Renaissance second card round. */
+  round: 1 | 2
+  /** Scientist draw: cards to choose one from. */
+  scientistDraw: number[] | null
+  result: TradeResult | null
+  /** Players who still may gift/settle. */
+  settling: PlayerId[]
+  computingDeck: Record<string, boolean>
+}
+
+export interface TradeResult {
+  values: Record<string, number>
+  winner: EmpireId | 'deck' | null
+  advanced: Record<string, number>
+  income: Record<string, number>
+}
+
+/** Where in the turn the game is. Every prompt the engine needs is one of these. */
+export type Step =
+  | { kind: 'subdeck'; prompt: number; round: number; waiting: PlayerId[] }
+  | { kind: 'redemption'; player: PlayerId }
+  | { kind: 'bid'; prompt: number; waiting: PlayerId[]; contenders: PlayerId[] }
+  | { kind: 'colour'; player: PlayerId; order: PlayerId[] }
+  | { kind: 'enhancedDiscard'; player: PlayerId }
+  | { kind: 'draft'; player: PlayerId; pool: MarkerFace[]; rounds: number }
+  | { kind: 'markers'; prompt: number; waiting: PlayerId[] }
+  | { kind: 'cadence'; player: PlayerId }
+  | { kind: 'flip'; action: ActionKind; player: PlayerId; passed: PlayerId[] }
+  | { kind: 'preAction'; marker: string; action: ActionKind; player: PlayerId; used: string[] }
+  | { kind: 'heresyVote'; marker: string; player: PlayerId; prompt: number; pick: number; proposal: Record<EmpireId, number> | null; votes: Record<PlayerId, boolean>; waiting: PlayerId[] }
+  | { kind: 'startEmpire'; marker: string; player: PlayerId }
+  | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; stage: 'build' | 'capital' | 'manoeuvre' }
+  | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
+  | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number> }
+  | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId }
+  | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
+  | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; censured: boolean }
+  | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
+  | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
+  | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[] }
+  | { kind: 'cadenceChoice'; player: PlayerId }
+  | { kind: 'buyGlory'; player: PlayerId }
+  | { kind: 'hocking'; player: PlayerId }
+  | { kind: 'gameOver' }
+
+export interface ChronicleEvent {
+  seq: number
+  turn: number
+  /** Which part of the turn ('setup', 'start', 'production', ..., 'harvest'). */
+  when: string
+  kind: string
+  /** Free text, written for a historian: "The Romans took Gallia from the Gauls". */
+  text: string
+  players?: PlayerId[]
+  empires?: EmpireId[]
+  areas?: AreaId[]
+  data?: Record<string, unknown>
+}
+
+/** A chapter of the persistent chronicle — written (by Claude or a player) and kept for the rest of the game. */
+export interface ChronicleEntry {
+  seq: number
+  turn: number
+  author: PlayerId
+  title: string
+  text: string
+  /** The last chronicle event (ChronicleEvent.seq) this chapter covers; the next chapter starts after it. */
+  coversThroughEvent: number
+}
+
+/** A note a player wrote for the narrative — their deliberations, a speech, an in-character letter. */
+export interface JournalNote {
+  seq: number
+  turn: number
+  author: PlayerId
+  text: string
+  /** Private notes stay hidden from the other players until the game ends. */
+  private: boolean
+  /** Empire it's written for (in-character), if any. */
+  empireId: EmpireId | null
+}
+
+export interface GameData {
+  map: MapData
+  /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
+  cardIds: number[]
+  discard: number[]
+  /** Removed from the game (Option 2 discards). */
+  removed: number[]
+  /** Option 2: each player's sub-deck during the pre-game draft. */
+  subdecks: Record<PlayerId, number[]> | null
+  /** Bid order for choosing colours (00.011). */
+  colourOrder: PlayerId[]
+  /** The last action a player took, for Forum's '+1 go' (02.012). */
+  lastActed: { player: PlayerId; empireId: EmpireId; action: ActionKind; turn: number } | null
+  /** Where flipping stood when a marker's action began, to resume after it. */
+  flipMemory: { action: ActionKind; passed: PlayerId[] } | null
+  /** Option 9 (b) bonus choices this turn. */
+  cadenceBonus: Record<PlayerId, EmpireId> | null
+  /** Glory bought this Harvest, per player (added to the total before events, 11.017). */
+  boughtGlory: Record<PlayerId, number> | null
+  /** Empires whose passing level 49 has been paid its 7 glory. */
+  endGloryPaid: EmpireId[] | null
+  /** General AI names the winner outright (13.021). */
+  winnerOverride: PlayerId[] | null
+  /** Private looks at other players' cards (Oracle, Satellites, events), visible only to the looker. */
+  peeks: { player: PlayerId; target: PlayerId; cards: number[]; turn: number; source: string }[]
+  /** Manoeuvre bookkeeping: no more moves once disorder removal starts; who manoeuvred this action (holy war, 06.076); the pass to resume after conflicts. */
+  disorderRemovedThisPass: boolean
+  manoeuvred: Record<EmpireId, boolean> | null
+  moveMemory: { pass: number; strategistOnly: boolean; specialLeft: number; invaded: AreaId[]; crossed: AreaId[]; startControl: AreaId[] } | null
+  /** Cards face-down on the table for the moment (conflict cards, a scientist's draw) — not in the deck. */
+  table: number[]
+  players: Record<PlayerId, PlayerData>
+  firstPlayer: PlayerId
+  turn: number
+  empires: Record<EmpireId, Empire>
+  /** Retired empires, kept for the chronicle. */
+  fallen: Empire[]
+  units: Record<UnitId, Unit>
+  leaders: Record<LeaderId, Leader>
+  /** Named leaders that have already appeared (08.026). */
+  namedUsed: string[]
+  areas: Record<AreaId, AreaState>
+  markers: ActionMarker[]
+  /** Option 9: cadence markers on the track this turn. */
+  cadence: { noProgress: MarkerFace; noProgressIfTradeNeg: MarkerFace; extraIfTradeHigh: MarkerFace } | null
+  /** Blue artefact markers on the progress track (option 16), by artefact id. */
+  blueMarkers: Record<string, number>
+  /** World war black marker level (option 16). */
+  worldWar: number | null
+  /** Option 16 state that isn't per area/empire. */
+  climateClock: number | null
+  climateCollapsed: boolean
+  /** Consecutive halvings counted for the climate clock (04.015). */
+  climateStreak: number
+  irrigatedRivers: { a: AreaId; b: AreaId }[]
+  peaceTreaties: { a: EmpireId; b: EmpireId; areaA: AreaId; areaB: AreaId }[]
+  holyWars: { religion: Religion; area: AreaId }[]
+  canals: { canal: string; area: AreaId; empireId: EmpireId }[]
+  unitedNations: EmpireId | null
+  step: Step
+  /** Ids for secret prompts (see redaction in rules.ts). */
+  promptSeq: number
+  /** Prompts whose secrets are still hidden. */
+  openPrompts: number[]
+  /** Secret submissions for open prompts, by player. */
+  secrets: Record<string, Record<PlayerId, unknown>>
+  /** Counters for ids. */
+  nextId: number
+  progressSeq: number
+  /** Areas each empire lost this action to another player (Christianity penalty). */
+  chronicle: ChronicleEvent[]
+  chronicleEntries: ChronicleEntry[]
+  journal: JournalNote[]
+  /** One-shot narration of what the last action did, for describeAction. */
+  lastEvents: string[]
+  /** Glory scored last Harvest, per player (for the view/chronicle). */
+  lastHarvest: Record<PlayerId, number> | null
+  /** Option 11: glory markers left in the bank. */
+  gloryBank: number | null
+  ended: { reason: string } | null
+}
+
+// ---------------------------------------------------------------- actions
+
+interface Base {
+  playerId: PlayerId
+}
+
+export type GameAction =
+  // set-up
+  | (Base & { type: 'SUBDECK_PICK'; prompt: number; middle: number; discard: number; happy: boolean })
+  | (Base & { type: 'REDEEM'; discard: number[] })
+  | (Base & { type: 'BID'; prompt: number; cardId: number })
+  | (Base & { type: 'CHOOSE_COLOUR'; colour: string })
+  | (Base & { type: 'DISCARD_TO_LIMIT'; discard: number[] })
+  // turn start
+  | (Base & { type: 'DRAFT_MARKER'; face: MarkerFace })
+  | (Base & { type: 'PLACE_MARKERS'; prompt: number; placements: { empireId: EmpireId | null; face: MarkerFace }[] })
+  | (Base & { type: 'PLACE_CADENCE'; noProgress: MarkerFace; noProgressIfTradeNeg: MarkerFace; extraIfTradeHigh: MarkerFace })
+  // every action
+  | (Base & { type: 'FLIP'; markerId: string; as?: ActionKind; forumPass?: boolean })
+  | (Base & { type: 'PASS_ACTION' })
+  | (Base & { type: 'PRE_ACTION'; power: 'christianityConvert' | 'christianityDisorder' | 'buddhismCalm' | 'populistCalm' | 'oracle' | 'satellites' | 'none'; area?: AreaId; unitId?: UnitId; target?: PlayerId; cards?: number })
+  | (Base & { type: 'HERESY_PROPOSE'; removeWithLeader: boolean; proposal?: Record<EmpireId, number> })
+  | (Base & { type: 'HERESY_VOTE'; prompt: number; yes: boolean })
+  | (Base & { type: 'USE_PLUS_GO'; as: ActionKind; empireId: EmpireId })
+  // 1 start empire
+  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId })
+  | (Base & { type: 'SETUP_LEADER'; name: string; area: AreaId })
+  | (Base & { type: 'SETUP_CAPITAL'; area: AreaId })
+  // 2 production
+  | (Base & { type: 'DISBAND'; unitIds: UnitId[] })
+  | (Base & { type: 'BUILD'; unitType: string; area: AreaId; count?: number })
+  | (Base & { type: 'BUILD_FORT'; area: AreaId })
+  | (Base & { type: 'BUILD_ELITE' })
+  // 3 trade
+  | (Base & { type: 'TRADE_WITH'; partner: EmpireId | 'deck' })
+  | (Base & { type: 'TRADE_CARD'; prompt: number; cardId: number | 'deck' | 'none' })
+  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number })
+  // 4 manoeuvre
+  | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
+  | (Base & { type: 'REMOVE_DISORDER'; area: AreaId })
+  | (Base & { type: 'END_MOVEMENT' })
+  | (Base & { type: 'RESOLVE_CONFLICT'; area: AreaId })
+  | (Base & { type: 'RETREAT'; retreat: boolean; to?: Record<UnitId, AreaId> })
+  | (Base & { type: 'REDRAW'; redraw: boolean })
+  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean })
+  | (Base & { type: 'PURSUIT_LOSSES'; unitIds: UnitId[] })
+  | (Base & { type: 'CENSURE'; call: boolean })
+  // 5 destiny
+  | (Base & { type: 'DESTINY'; discard: number[] })
+  | (Base & { type: 'DESTINY_DISCARD'; discard: number[] })
+  // 6 civilise
+  | (Base & { type: 'PLAY_ARTEFACT'; cardId: number; empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId })
+  | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string })
+  | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
+  | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
+  | (Base & { type: 'DRAW_LEADER' })
+  | (Base & { type: 'KEEP_LEADER'; keep: boolean; area?: AreaId })
+  | (Base & { type: 'ADOPT'; artefact: string; fromEmpireId: EmpireId; order?: string[] })
+  | (Base & { type: 'PLACE_HOLY_WAR'; area: AreaId })
+  | (Base & { type: 'DISCARD_FAITH'; artefact: string; cardId?: number })
+  | (Base & { type: 'VOTE_DEFENDER' })
+  | (Base & { type: 'MODERNISE'; unitIds: UnitId[]; toType: string })
+  | (Base & { type: 'PAY_DISORDER'; areas: AreaId[] })
+  | (Base & { type: 'FREE_DISORDER'; via: 'greatPyramid' | 'summerPalace'; area: AreaId })
+  | (Base & { type: 'URBANISE'; areas: AreaId[] })
+  | (Base & { type: 'BUILDER'; area: AreaId; what: 'fort' | 'city' })
+  | (Base & { type: 'BUILD_TEMPLE'; area: AreaId; religion: Religion })
+  | (Base & { type: 'DESTROY_TEMPLE'; area: AreaId })
+  | (Base & { type: 'SET_HOMELAND' })
+  | (Base & { type: 'END_ACTION' })
+  // 7 discard
+  | (Base & { type: 'DISCARD_EMPIRE' })
+  // end of turn
+  | (Base & { type: 'CADENCE_BONUS'; empireId: EmpireId })
+  | (Base & { type: 'BUY_GLORY'; purchases: Record<EmpireId, number> })
+  | (Base & { type: 'HOCK'; sales: Record<EmpireId, number> })
+  // narrative (never affects the rules)
+  | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
+  | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number })

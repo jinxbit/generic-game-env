@@ -1,0 +1,559 @@
+// Read-mostly helpers over the game: who controls what, what an empire may
+// build, its Trade/Leader numbers and Range, which artefact effects apply.
+// Plus the few mutations every action shares (money, glory, disorder,
+// removing units and leaders, moving along the Progress track) so the rules
+// for them live in one place.
+
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { cardById } from '../data/cards/index.ts'
+import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
+import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
+import type { AreaId, Card, Empire, EmpireId, Leader, LeaderType, PlayerId, Religion, Unit, UnitStats, UnitType } from '../types.ts'
+import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
+import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
+
+export const UNIT_TYPE: Record<string, UnitType> = Object.fromEntries(UNIT_TYPES.map((t) => [t.id, t]))
+
+export function ix(ctx: Ctx): MapIndex {
+  return indexMap(ctx.g.map)
+}
+
+export function empire(ctx: Ctx, id: EmpireId): Empire {
+  const e = ctx.g.empires[id]
+  if (!e) fail('That empire is not in play.')
+  return e
+}
+
+export function cardOf(e: Empire): Card {
+  return cardById(e.cardId)
+}
+
+export function ageOfEmpire(e: Empire): number {
+  return ageOf(e.level)
+}
+
+/** The game age: the age of the most advanced empire (03.004). 1 with none on the map. */
+export function gameAge(ctx: Ctx): number {
+  return Math.max(1, ...Object.values(ctx.g.empires).map(ageOfEmpire))
+}
+
+export function mostAdvancedLevel(ctx: Ctx): number | null {
+  const levels = Object.values(ctx.g.empires).map((e) => e.level)
+  return levels.length ? Math.max(...levels) : null
+}
+
+export function ownerOf(ctx: Ctx, empireId: EmpireId | 'kingdom'): PlayerId | null {
+  if (empireId === 'kingdom') return null
+  return ctx.g.empires[empireId]?.owner ?? null
+}
+
+export function empiresOf(ctx: Ctx, player: PlayerId): Empire[] {
+  return Object.values(ctx.g.empires).filter((e) => e.owner === player)
+}
+
+// ---------------------------------------------------------------- units & areas
+
+export function unitType(type: string): UnitType {
+  const t = UNIT_TYPE[type]
+  if (!t) fail(`Unknown unit type ${type}.`)
+  return t
+}
+
+export function statsOf(unit: Unit): UnitStats {
+  const shade = unit.set === 'kingdom' ? 'striped' : parseCounterSet(unit.set).shade
+  return STATS[unit.type]?.[shade] ?? { front: 0, support: 0, move: 0 }
+}
+
+export function unitsIn(ctx: Ctx, area: AreaId, empireId?: EmpireId | 'kingdom'): Unit[] {
+  return Object.values(ctx.g.units).filter((u) => u.area === area && (empireId === undefined || u.empireId === empireId))
+}
+
+export function unitsOf(ctx: Ctx, empireId: EmpireId | 'kingdom'): Unit[] {
+  return Object.values(ctx.g.units).filter((u) => u.empireId === empireId)
+}
+
+export function leadersOf(ctx: Ctx, empireId: EmpireId): Leader[] {
+  return Object.values(ctx.g.leaders).filter((l) => l.empireId === empireId)
+}
+
+export function leadersIn(ctx: Ctx, area: AreaId, empireId?: EmpireId): Leader[] {
+  return Object.values(ctx.g.leaders).filter((l) => l.area === area && (empireId === undefined || l.empireId === empireId))
+}
+
+/** Empires (and 'kingdom') with units in an area. */
+export function presentIn(ctx: Ctx, area: AreaId): (EmpireId | 'kingdom')[] {
+  const out: (EmpireId | 'kingdom')[] = []
+  for (const u of Object.values(ctx.g.units)) if (u.area === area && !out.includes(u.empireId)) out.push(u.empireId)
+  return out
+}
+
+/** Who controls an area (13.008): the empire holding it while its units are there. */
+export function controller(ctx: Ctx, area: AreaId): EmpireId | 'kingdom' | null {
+  const present = presentIn(ctx, area)
+  if (present.length === 0) return null
+  const held = ctx.g.areas[area]?.heldBy
+  if (held && present.includes(held)) return held
+  return present.length === 1 ? present[0] : null
+}
+
+export function areasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
+  return ctx.g.map.areas.map((a) => a.id).filter((a) => controller(ctx, a) === empireId)
+}
+
+export function landAreasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
+  const m = ix(ctx)
+  return areasOf(ctx, empireId).filter((a) => isLand(m, a))
+}
+
+/** Neutral: vacant or only kingdom units (Terms: Neutral area). */
+export function isNeutral(ctx: Ctx, area: AreaId): boolean {
+  const c = controller(ctx, area)
+  return c === null || c === 'kingdom'
+}
+
+export function isBarbarian(e: Empire): boolean {
+  return cardOf(e).empire.barbarianAges?.includes(ageOfEmpire(e)) ?? false
+}
+
+/** Number of distinct areas holding a leader of `type` — only one of each type benefits an area (08.029). */
+export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType): number {
+  const areas = new Set<AreaId>()
+  for (const l of leadersOf(ctx, empireId)) if (l.types.includes(type) || (type === 'philosopher' && l.types.includes('religious') && hasEffect(ctx, empireId, 'judaism'))) areas.add(l.area)
+  return areas.size
+}
+
+export function hasLeaderIn(ctx: Ctx, empireId: EmpireId, type: LeaderType, area: AreaId): boolean {
+  return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type))
+}
+
+/** Leaders counted for events and common units: an Administrator counts 2 (08.008, 04.033). */
+export function leaderWeight(ctx: Ctx, empireId: EmpireId): number {
+  return leadersOf(ctx, empireId).reduce((n, l) => n + (l.types.includes('administrator') ? 2 : 1), 0)
+}
+
+// ---------------------------------------------------------------- artefacts (option 16)
+
+/** The artefact markers an empire holds (card + its map areas), whatever option 16 says. */
+export function artefactMarkers(ctx: Ctx, empireId: EmpireId): string[] {
+  const e = ctx.g.empires[empireId]
+  if (!e) return []
+  const out = [...e.cardArtefacts]
+  for (const [, a] of Object.entries(ctx.g.areas)) for (const m of a.artefacts) if (m.empireId === empireId) out.push(m.id)
+  return out
+}
+
+/** Whether an empire holds an artefact marker (for prerequisites and glory). Blue benefits count (08.023). */
+export function holds(ctx: Ctx, empireId: EmpireId, id: string): boolean {
+  if (artefactMarkers(ctx, empireId).includes(id)) return true
+  const e = ctx.g.empires[empireId]
+  const blue = ctx.g.blueMarkers[id]
+  return Boolean(e && ctx.opts.artefactEffects && blue !== undefined && e.level >= blue)
+}
+
+/**
+ * Whether an artefact's EFFECTS apply to an empire: only with option 16
+ * (08.021). Religions: only the dominant one (08.022), not under Religious
+ * strife (13.016 — penalties still apply, see `religionPenalty`), and never
+ * for a Socialist (13.015).
+ */
+export function hasEffect(ctx: Ctx, empireId: EmpireId, id: string): boolean {
+  if (!ctx.opts.artefactEffects) return false
+  const def = ARTEFACT_BY_ID[id]
+  if (def?.kind === 'religion') {
+    const e = ctx.g.empires[empireId]
+    if (!e || dominantReligion(ctx, e) !== def.religion) return false
+    if (e.religiousStrife) return false
+    if (holds(ctx, empireId, 'socialism') && id !== 'socialism') return false
+    return true
+  }
+  return holds(ctx, empireId, id)
+}
+
+/** A religion's penalty applies to its (dominant) empire even under strife, but not to Socialists (13.015). */
+export function religionPenalty(ctx: Ctx, empireId: EmpireId, religion: Religion): boolean {
+  if (!ctx.opts.artefactEffects) return false
+  const e = ctx.g.empires[empireId]
+  if (!e || dominantReligion(ctx, e) !== religion) return false
+  return !holds(ctx, empireId, 'socialism')
+}
+
+export function religionsOf(e: Empire): Religion[] {
+  return e.cardArtefacts.map((id) => ARTEFACT_BY_ID[id]).filter((a) => a?.kind === 'religion').map((a) => a.religion!)
+}
+
+export function dominantReligion(_ctx: Ctx, e: Empire): Religion | null {
+  return religionsOf(e)[0] ?? null
+}
+
+export function governmentOf(e: Empire): string | null {
+  return e.cardArtefacts.find((id) => ARTEFACT_BY_ID[id]?.kind === 'government') ?? null
+}
+
+/** Hindu empires ignore adverse powers of other religions (13.014); Socialists ignore all (13.015). */
+export function immuneToReligion(ctx: Ctx, target: EmpireId): boolean {
+  return hasEffect(ctx, target, 'hinduism') || hasEffect(ctx, target, 'socialism')
+}
+
+// ---------------------------------------------------------------- numbers on the card
+
+export function tradeNumber(ctx: Ctx, e: Empire): number {
+  const card = cardOf(e).empire
+  let n = card.tradeByAge?.[ageOfEmpire(e)] ?? card.trade
+  if (religionPenalty(ctx, e.id, 'confucianism')) n -= 1
+  if (hasEffect(ctx, e.id, 'pharos')) n += 1
+  if (hasEffect(ctx, e.id, 'printing')) n += 1
+  n += universities(ctx, e.id)
+  return n
+}
+
+export function universities(ctx: Ctx, empireId: EmpireId): number {
+  if (!ctx.opts.artefactEffects) return 0
+  let n = 0
+  for (const a of Object.values(ctx.g.areas)) for (const m of a.artefacts) if (m.id === 'greatUniversity' && m.empireId === empireId) n++
+  return n
+}
+
+export function leaderNumber(ctx: Ctx, e: Empire): number {
+  return cardOf(e).empire.leaders + (hasEffect(ctx, e.id, 'democracy') ? 1 : 0)
+}
+
+/** Range in areas (05.002): the empire's age, +1 Judaism, +1 Railways. Satellites: everything (05.033). */
+export function rangeOf(ctx: Ctx, e: Empire): number {
+  if (hasEffect(ctx, e.id, 'satellites')) return 999
+  return ageOfEmpire(e) + (hasEffect(ctx, e.id, 'judaism') ? 1 : 0) + (hasEffect(ctx, e.id, 'railways') ? 1 : 0)
+}
+
+export function canCountIntoOcean(ctx: Ctx, e: Empire): boolean {
+  const sotl = e.level >= 23 || hasEffect(ctx, e.id, 'rutters')
+  if (!sotl || e.noShips) return false
+  return ctx.opts.artefactEffects ? hasEffect(ctx, e.id, 'rutters') : true
+}
+
+/**
+ * Smallest number of areas from `from` to any of `targets` (05.002): you may
+ * count into, but not through, another empire's areas (unless Radio), and into
+ * oceans only if the empire may (05.003). Returns Infinity when unreachable.
+ */
+export function distance(ctx: Ctx, e: Empire, from: AreaId, targets: Set<AreaId>, limit: number): number {
+  if (targets.has(from)) return 0
+  const m = ix(ctx)
+  const oceans = canCountIntoOcean(ctx, e)
+  const radio = hasEffect(ctx, e.id, 'radio')
+  const seen = new Set<AreaId>([from])
+  let frontier = [from]
+  for (let d = 1; d <= limit && frontier.length; d++) {
+    const next: AreaId[] = []
+    for (const a of frontier) {
+      for (const n of m.neighbours.get(a) ?? []) {
+        if (seen.has(n)) continue
+        if (isOcean(m, n) && !oceans) continue
+        seen.add(n)
+        if (targets.has(n)) return d
+        const c = controller(ctx, n)
+        const blocked = c !== null && c !== 'kingdom' && c !== e.id && !radio
+        if (!blocked) next.push(n)
+      }
+    }
+    frontier = next
+  }
+  return Infinity
+}
+
+/** Whether any of `targets` is within Range of the empire (Explorer doubles Range from its area, 05.004). */
+export function inRangeOfAreas(ctx: Ctx, e: Empire, targets: AreaId[]): boolean {
+  if (hasEffect(ctx, e.id, 'satellites')) return true
+  const set = new Set(targets)
+  const base = rangeOf(ctx, e)
+  for (const a of areasOf(ctx, e.id)) {
+    const limit = hasLeaderIn(ctx, e.id, 'explorer', a) ? base * 2 : base
+    if (distance(ctx, e, a, set, limit) <= limit) return true
+  }
+  return false
+}
+
+export function inRangeOfEmpire(ctx: Ctx, e: Empire, other: EmpireId): boolean {
+  return inRangeOfAreas(ctx, e, areasOf(ctx, other))
+}
+
+/** Range from a single area (an artefact or leader) using the owning empire's Range (Oracle, Pharos, Temple of Diana, Scientists/Artists). */
+export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]): boolean {
+  if (hasEffect(ctx, e.id, 'satellites')) return true
+  const limit = rangeOf(ctx, e)
+  return distance(ctx, e, from, new Set(targets), limit) <= limit
+}
+
+// ---------------------------------------------------------------- unit pool
+
+export function poolSize(set: string, line: string): number {
+  const { colour, shade } = parseCounterSet(set)
+  return COLOUR_MIX_OVERRIDES[colour]?.[line] ?? COUNTER_MIX[shade][line] ?? 0
+}
+
+export function poolLeft(ctx: Ctx, e: Empire, line: string): number {
+  const used = Object.values(ctx.g.units).filter((u) => u.set === e.counterSet && UNIT_TYPE[u.type]?.line === line).length
+  return poolSize(e.counterSet, line) - used
+}
+
+/** Highest progress level whose units the empire may build (Great University +1 each, 04.038). */
+export function buildLevel(ctx: Ctx, e: Empire): number {
+  return e.level + universities(ctx, e.id)
+}
+
+export function mayBuildType(ctx: Ctx, e: Empire, type: UnitType): string | null {
+  if (type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars') return null // common units: see production.ts
+  const sotlByRutters = type.shipOfTheLine && hasEffect(ctx, e.id, 'rutters')
+  if (type.level > buildLevel(ctx, e) && !sotlByRutters) return `${type.name} needs progress level ${type.level}.`
+  if (type.cls === 'cavalry' && e.noCavalry) return `${e.name} can't build cavalry until it trades with an empire that can (04.028).`
+  if (type.cls === 'ship' && e.noShips) return `${e.name} can't build ships until it trades with an empire that can (04.028).`
+  if (poolLeft(ctx, e, type.line) < 1) return `No ${type.name} counters left in the ${e.counterSet} unit pool.`
+  return null
+}
+
+// ---------------------------------------------------------------- mutations shared by every action
+
+export function addMoney(e: Empire, amount: number): void {
+  e.money = Math.max(0, Math.min(MONEY_CAP, e.money + amount))
+}
+
+/** Glory for a player (can't go below 0, 11.006). Option 11: comes out of the glory bank. */
+export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string): void {
+  if (amount === 0) return
+  const p = ctx.g.players[player]
+  if (!p) return
+  let delta = amount
+  if (delta < 0) delta = -Math.min(p.glory, -delta)
+  if (ctx.g.gloryBank !== null && delta > 0) {
+    delta = Math.min(delta, ctx.g.gloryBank)
+    ctx.g.gloryBank -= delta
+    if (ctx.g.gloryBank <= 0 && !ctx.g.ended) ctx.g.ended = { reason: 'The glory markers ran out (Option 11).' }
+  } else if (ctx.g.gloryBank !== null && delta < 0) {
+    ctx.g.gloryBank -= delta
+  }
+  p.glory += delta
+  if (delta !== 0) say(ctx, `${playerName(ctx, player)} ${delta > 0 ? 'gains' : 'loses'} ${Math.abs(delta)} glory (${why}).`)
+}
+
+export function empireGlory(ctx: Ctx, e: Empire, amount: number, why: string): void {
+  addGlory(ctx, e.owner, amount, `${e.name}: ${why}`)
+}
+
+/**
+ * Disorder a land area (13.007). Neutral areas can't be; Pantheist leaders
+ * protect their areas (13.011); Just rule and Confucianism may avoid it with a
+ * card pick (13.012-13.013). Returns whether the area is now disordered.
+ */
+export function disorder(ctx: Ctx, area: AreaId, why: string): boolean {
+  const a = ctx.g.areas[area]
+  const m = ix(ctx)
+  if (!a || !isLand(m, area) || a.disordered) return false
+  const c = controller(ctx, area)
+  if (c === null || c === 'kingdom') return false
+  const e = ctx.g.empires[c]
+  if (hasEffect(ctx, c, 'pantheism') && leadersIn(ctx, area, c).length > 0) {
+    say(ctx, `${ix(ctx).area.get(area)!.name} is spared disorder: a Pantheist leader is there.`)
+    return false
+  }
+  if (ctx.opts.artefactEffects && e.cardArtefacts.includes('justRule')) {
+    const pick = drawCheck(ctx)
+    if (pick <= leadersOf(ctx, c).length) {
+      say(ctx, `Just rule spares ${m.area.get(area)!.name} from disorder (picked ${pick}).`)
+      return false
+    }
+  }
+  if (hasEffect(ctx, c, 'confucianism')) {
+    const pick = drawCheck(ctx)
+    if (pick >= ageOfEmpire(e)) {
+      say(ctx, `Confucian order spares ${m.area.get(area)!.name} from disorder (picked ${pick}).`)
+      return false
+    }
+  }
+  a.disordered = true
+  say(ctx, `${m.area.get(area)!.name} is disordered (${why}).`)
+  return true
+}
+
+/** Pick the top card of the deck for a check and discard it (08.004). Returns its value. */
+export function drawCheck(ctx: Ctx): number {
+  const id = drawCard(ctx)
+  if (id === null) return 0
+  ctx.g.discard.push(id)
+  return cardById(id).value
+}
+
+/** The deck: every card of the game not in a hand, the discard pile, play or out of the game (13.005: an empty deck reshuffles the discards). */
+export function deck(ctx: Ctx): number[] {
+  const g = ctx.g
+  const out = new Set<number>([...g.discard, ...g.removed, ...g.table])
+  for (const p of Object.values(g.players)) for (const c of p.hand) out.add(c)
+  for (const e of Object.values(g.empires)) out.add(e.cardId)
+  for (const prompt of Object.values(g.secrets)) for (const v of Object.values(prompt)) collectCards(v, out)
+  return g.cardIds.filter((c) => !out.has(c))
+}
+
+function collectCards(v: unknown, out: Set<number>): void {
+  if (typeof v === 'number') out.add(v)
+  else if (Array.isArray(v)) for (const x of v) collectCards(x, out)
+  else if (v && typeof v === 'object' && 'cards' in v) collectCards((v as { cards: unknown }).cards, out)
+}
+
+/** Draw one card at random from the deck (reshuffling the discards when it runs out), or null if there are no cards at all. */
+export function drawCard(ctx: Ctx): number | null {
+  let pool = deck(ctx)
+  if (pool.length === 0 && ctx.g.discard.length > 0) {
+    ctx.g.discard = []
+    pool = deck(ctx)
+    say(ctx, 'The deck ran out; the discard pile is shuffled into a new deck.')
+  }
+  if (pool.length === 0) return null
+  return ctx.rng.pick(pool)
+}
+
+export function drawInto(ctx: Ctx, player: PlayerId, count: number): number[] {
+  const drawn: number[] = []
+  for (let i = 0; i < count; i++) {
+    const c = drawCard(ctx)
+    if (c === null) break
+    ctx.g.players[player].hand.push(c)
+    drawn.push(c)
+  }
+  return drawn
+}
+
+export function takeFromHand(ctx: Ctx, player: PlayerId, cardId: number): void {
+  const hand = ctx.g.players[player].hand
+  const i = hand.indexOf(cardId)
+  if (i < 0) fail('That card is not in your hand.')
+  hand.splice(i, 1)
+}
+
+/** Remove a unit to its pool (lost, disbanded, discarded). Socialists gain 1 money (04.022). Elephants return to the common pool (04.019). */
+export function removeUnit(ctx: Ctx, unitId: string): void {
+  const u = ctx.g.units[unitId]
+  if (!u) return
+  delete ctx.g.units[unitId]
+  for (const other of Object.values(ctx.g.units)) if (other.aboard === unitId) delete other.aboard
+  if (u.empireId !== 'kingdom') {
+    const e = ctx.g.empires[u.empireId]
+    if (e && hasEffect(ctx, e.id, 'socialism')) addMoney(e, 1)
+  }
+  removeLoneLeaders(ctx)
+}
+
+/** A leader is lost when no unit of its empire is in its area (13.004). */
+export function removeLoneLeaders(ctx: Ctx): void {
+  for (const l of Object.values(ctx.g.leaders)) {
+    if (!Object.values(ctx.g.units).some((u) => u.area === l.area && u.empireId === l.empireId)) loseLeader(ctx, l.id, 'left without troops')
+  }
+}
+
+/** Named leaders leave the game; unnamed go back to the cup (06.041, 08.024). */
+export function loseLeader(ctx: Ctx, leaderId: string, why: string): void {
+  const l = ctx.g.leaders[leaderId]
+  if (!l) return
+  delete ctx.g.leaders[leaderId]
+  const e = ctx.g.empires[l.empireId]
+  chronicle(ctx, { kind: 'leaderLost', text: `${l.name}${l.named ? '' : ` (${e?.name ?? 'an empire'})`} is gone: ${why}.`, empires: [l.empireId], areas: [l.area], data: { leader: l.name, named: l.named, types: l.types } })
+  // Just rule is removed when the empire has no leaders (13.013); Defender of the faith too (13.018).
+  if (e && leadersOf(ctx, e.id).length === 0) {
+    if (e.cardArtefacts.includes('justRule')) e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'justRule')
+    if (e.defenderOfFaith) discardDefender(ctx, e)
+  }
+}
+
+export function discardDefender(ctx: Ctx, e: Empire): void {
+  if (!e.defenderOfFaith) return
+  const religion = e.defenderOfFaith
+  e.defenderOfFaith = undefined
+  e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'defenderOfFaith')
+  ctx.g.holyWars = ctx.g.holyWars.filter((h) => h.religion !== religion)
+  say(ctx, `${e.name} is no longer Defender of the faith.`)
+}
+
+/**
+ * Move an empire along the Progress track (05.008, 10.001). Beyond 49 it
+ * stays (05.014). Changing age clears its leaders (05.015) and the
+ * artefacts that end with the age; entering age 7 removes all elephants
+ * (04.031).
+ */
+export function setLevel(ctx: Ctx, e: Empire, target: number, why: string): void {
+  const before = e.level
+  if (before >= BEYOND && target < before) return
+  let level = Math.max(1, Math.min(BEYOND, target))
+  if (level === before) return
+  e.level = level
+  const oldAge = ageOf(before)
+  const newAge = ageOf(level)
+  const delta = level - before
+  if (level > LAST_LEVEL && before <= LAST_LEVEL) {
+    ctx.g.progressSeq += 1
+    e.passed49At = ctx.g.progressSeq
+    chronicle(ctx, { kind: 'pastHistory', text: `${e.name} pass beyond the last level of history.`, empires: [e.id] })
+  }
+  say(ctx, `${e.name} ${delta > 0 ? 'advance' : 'fall back'} ${Math.abs(delta)} level${Math.abs(delta) === 1 ? '' : 's'} to ${Math.min(level, LAST_LEVEL)}${level > LAST_LEVEL ? '+' : ''} (${why}).`)
+  if (delta > 0) immediateGlory(ctx, e, 'progress', delta)
+  if (newAge !== oldAge) onAgeChange(ctx, e, oldAge, newAge)
+  level = e.level
+}
+
+function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void {
+  chronicle(ctx, { kind: 'newAge', text: `${e.name} enter age ${newAge}.`, empires: [e.id], data: { from: oldAge, to: newAge } })
+  for (const l of leadersOf(ctx, e.id)) loseLeader(ctx, l.id, `${e.name} left age ${oldAge}`)
+  if (newAge >= 7 && ctx.opts.kingdomsUnits) {
+    for (const u of Object.values(ctx.g.units)) if (u.type === 'elephant') delete ctx.g.units[u.id]
+  }
+  // Artefacts that end with the age.
+  const drop = (id: string) => (e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id))
+  if (ctx.opts.artefactEffects) {
+    drop('concentratedOwnership')
+    drop('revolution')
+    e.religiousStrife = false
+    drop('religiousStrife')
+    if (e.holyWarOnCard) e.holyWarOnCard = undefined
+    ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => t.a !== e.id && t.b !== e.id)
+    // World war ends when an empire enters a higher age than the black marker (13.020).
+    if (ctx.g.worldWar !== null && newAge > ageOf(ctx.g.worldWar)) endWorldWar(ctx, e.id)
+  } else {
+    // Without option 16 red artefacts may be discarded when the empire leaves its age (08.021).
+    e.cardArtefacts = e.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.colour !== 'red')
+  }
+  // Green artefacts outside their age range are discarded (08.020).
+  for (const [areaId, a] of Object.entries(ctx.g.areas)) {
+    a.artefacts = a.artefacts.filter((m) => {
+      if (m.empireId !== e.id) return true
+      const ages = ARTEFACT_BY_ID[m.id]?.ages
+      const keep = !ages || ages.includes(newAge) || ARTEFACT_BY_ID[m.id]?.colour === 'blue'
+      if (!keep) say(ctx, `${ARTEFACT_BY_ID[m.id]?.name ?? m.id} in ${ix(ctx).area.get(areaId)!.name} passes into history.`)
+      return keep
+    })
+  }
+  e.cardArtefacts = e.cardArtefacts.filter((id) => {
+    const def = ARTEFACT_BY_ID[id]
+    if (!def || def.colour !== 'green' || def.kind) return true
+    return !def.ages || def.ages.includes(newAge)
+  })
+}
+
+export function endWorldWar(ctx: Ctx, endedBy: EmpireId | null): void {
+  if (ctx.g.worldWar === null) return
+  ctx.g.worldWar = null
+  for (const e of Object.values(ctx.g.empires)) e.cardArtefacts = e.cardArtefacts.filter((x) => x !== 'worldWar')
+  chronicle(ctx, { kind: 'worldWarEnds', text: 'The world war ends.' })
+  const m = ix(ctx)
+  for (const e of Object.values(ctx.g.empires)) {
+    if (e.id === endedBy) continue
+    const fertile = landAreasOf(ctx, e.id).filter((a) => m.area.get(a)!.terrain === 'fertile').length
+    if (fertile) empireGlory(ctx, e, fertile, 'peace dividend')
+  }
+}
+
+/** Immediate glory conditions on the empire's card (13.001). Never during Harvest glory. */
+export function immediateGlory(ctx: Ctx, e: Empire, on: string, times = 1): void {
+  if (ctx.g.step.kind === 'buyGlory' || ctx.g.step.kind === 'hocking') return
+  for (const ig of cardOf(e).empire.immediateGlory ?? []) {
+    if (ig.on === on && times > 0) empireGlory(ctx, e, ig.glory * times, `immediate glory: ${on}`)
+  }
+}
+
+export function homelandOf(e: Empire): AreaId | null {
+  return e.homeland
+}

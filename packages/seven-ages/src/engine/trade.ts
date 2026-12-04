@@ -1,0 +1,337 @@
+// 3. Trade and progress (05.001-05.033).
+//
+//   TRADE_WITH (an empire of another player in Range, or the deck when none
+//   is) → both sides play a card in secret (TRADE_CARD; Computing may use the
+//   deck; Renaissance a second card) → reveal and work out the result →
+//   both sides settle (TRADE_SETTLE: levels to take, which Scientist card to
+//   keep, gifts) → the cards change hands.
+
+import { cardById } from '../data/cards/index.ts'
+import type { ActionMarker, Empire, EmpireId, PlayerId, TradeState } from '../types.ts'
+import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
+import { closePrompt, openPrompt } from './setup.ts'
+import {
+  addMoney,
+  areasOf,
+  drawCard,
+  empireGlory,
+  hasEffect,
+  immediateGlory,
+  inRangeOfEmpire,
+  leaderTypeCount,
+  setLevel,
+  takeFromHand,
+  tradeNumber,
+} from './query.ts'
+import { finishMarker } from './turn.ts'
+
+/** Empires of other players this empire may trade with (05.001-05.003), preferring ones that haven't traded this turn. */
+export function tradePartners(ctx: Ctx, e: Empire): EmpireId[] {
+  const inRange = Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner && inRangeOfEmpire(ctx, e, x.id))
+  const fresh = inRange.filter((x) => x.tradedTurn !== ctx.g.turn)
+  return (fresh.length ? fresh : inRange).map((x) => x.id)
+}
+
+export function beginTrade(ctx: Ctx, marker: ActionMarker, e: Empire): void {
+  ctx.g.step = { kind: 'tradePartner', marker: marker.id, player: marker.owner, empireId: e.id }
+}
+
+function choseTrade(ctx: Ctx, empireId: EmpireId): boolean {
+  return ctx.g.markers.some((m) => m.empireId === empireId && (m.face === 'trade' || m.usedAs === 'trade'))
+}
+
+export function tradeWith(ctx: Ctx, player: PlayerId, partner: EmpireId | 'deck'): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'tradePartner' || step.player !== player) fail('You are not choosing a trade partner.')
+  const e = g.empires[step.empireId]
+  const options = tradePartners(ctx, e)
+  if (partner === 'deck') {
+    if (options.length) fail('An empire is within Range: you must trade with an empire (05.001).')
+  } else if (!options.includes(partner)) {
+    fail('Choose an empire of another player within Range (one that hasn’t traded this turn, if possible).')
+  }
+  let partnerChoseTrade = false
+  if (partner !== 'deck') {
+    partnerChoseTrade = choseTrade(ctx, partner)
+    // 05.005: a partner that chose Trade flips its marker now; this trade completes both actions.
+    const theirs = g.markers.find((m) => m.empireId === partner && m.face === 'trade' && !m.flipped)
+    if (theirs) {
+      theirs.flipped = true
+      theirs.usedAs = 'trade'
+      say(ctx, `${g.empires[partner].name} had chosen to trade too; this trade completes both actions.`)
+    }
+  }
+  const waiting = [player]
+  if (partner !== 'deck') waiting.push(g.empires[partner].owner)
+  const trade: TradeState = {
+    empireId: e.id,
+    partner,
+    partnerChoseTrade,
+    prompt: openPrompt(ctx),
+    cards: {},
+    waiting: [...new Set(waiting)],
+    round: 1,
+    scientistDraw: null,
+    result: null,
+    settling: [],
+    computingDeck: {},
+  }
+  g.step = { kind: 'trade', marker: step.marker, player, trade }
+  say(ctx, `${e.name} trade with ${partner === 'deck' ? 'the deck' : g.empires[partner].name}.`)
+  autoPlayEmptyHands(ctx)
+}
+
+function sideEmpire(ctx: Ctx, t: TradeState, player: PlayerId): Empire {
+  const g = ctx.g
+  const e = g.empires[t.empireId]
+  if (e.owner === player) return e
+  return g.empires[t.partner as EmpireId]
+}
+
+/** Empty hand: play the top card of the deck (05.006). */
+function autoPlayEmptyHands(ctx: Ctx): void {
+  const step = ctx.g.step
+  if (step.kind !== 'trade') return
+  const t = step.trade
+  for (const p of [...t.waiting]) {
+    if (ctx.g.players[p].hand.length > 0) continue
+    if (t.round === 2) {
+      t.waiting = t.waiting.filter((x) => x !== p)
+      continue
+    }
+    const c = drawCard(ctx)
+    if (c !== null) {
+      ctx.g.table.push(c)
+      t.cards[p] = [...(t.cards[p] ?? []), c]
+    }
+    t.waiting = t.waiting.filter((x) => x !== p)
+  }
+  if (t.waiting.length === 0) afterCardRound(ctx)
+}
+
+export function tradeCard(ctx: Ctx, player: PlayerId, prompt: number, cardId: number | 'deck' | 'none'): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'trade' || !step.trade.waiting.includes(player)) fail('You have no trade card to play now.')
+  const t = step.trade
+  if (prompt !== t.prompt) fail('That card was for another trade.')
+  const e = sideEmpire(ctx, t, player)
+  if (cardId === 'none') {
+    if (t.round !== 2) fail('Play a card to trade.')
+  } else if (cardId === 'deck') {
+    if (t.round !== 1 || !hasEffect(ctx, e.id, 'computing')) fail('Only an empire with Computing may trade with a card from the deck (05.021).')
+    const c = drawCard(ctx)
+    if (c !== null) {
+      g.table.push(c)
+      t.cards[player] = [...(t.cards[player] ?? []), c]
+    }
+  } else {
+    takeFromHand(ctx, player, cardId)
+    g.table.push(cardId)
+    t.cards[player] = [...(t.cards[player] ?? []), cardId]
+  }
+  t.waiting = t.waiting.filter((p) => p !== player)
+  if (t.waiting.length === 0) afterCardRound(ctx)
+}
+
+function afterCardRound(ctx: Ctx): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'trade') return
+  const t = step.trade
+  if (t.round === 1) {
+    // Renaissance (05.027): a second card from hand.
+    const sides = sidesOf(ctx, t)
+    const second = sides.filter((s) => s.empire && hasEffect(ctx, s.empire.id, 'renaissance') && g.players[s.player].hand.length > 0).map((s) => s.player)
+    if (second.length) {
+      t.round = 2
+      t.waiting = second
+      return
+    }
+  }
+  reveal(ctx)
+}
+
+interface Side {
+  player: PlayerId
+  empire: Empire | null
+}
+
+function sidesOf(ctx: Ctx, t: TradeState): Side[] {
+  const g = ctx.g
+  const e = g.empires[t.empireId]
+  const sides: Side[] = [{ player: e.owner, empire: e }]
+  if (t.partner !== 'deck') sides.push({ player: g.empires[t.partner].owner, empire: g.empires[t.partner] })
+  return sides
+}
+
+function reveal(ctx: Ctx): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'trade') return
+  const t = step.trade
+  const e = g.empires[t.empireId]
+  const partner = t.partner === 'deck' ? null : g.empires[t.partner]
+  const deckCard = partner ? null : drawCard(ctx)
+  if (deckCard !== null) {
+    g.table.push(deckCard)
+    t.cards.deck = [deckCard]
+  }
+  const sum = (cards: number[] | undefined) => (cards ?? []).reduce((a, c) => a + cardById(c).value, 0)
+  const disordered = (x: Empire) => areasOf(ctx, x.id).filter((a) => g.areas[a].disordered).length
+  const valueOf = (x: Empire, cards: number[] | undefined) => sum(cards) + tradeNumber(ctx, x) + leaderTypeCount(ctx, x.id, 'scientist') - disordered(x)
+  // When one player owns both sides, keep the cards apart by empire (can't happen: partners belong to other players).
+  const mine = t.cards[e.owner]
+  const theirs = partner ? t.cards[partner.owner] : deckCard !== null ? [deckCard] : []
+  const values: Record<string, number> = { [e.id]: valueOf(e, mine) }
+  const partnerKey = partner ? partner.id : 'deck'
+  values[partnerKey] = partner ? valueOf(partner, theirs) : sum(theirs)
+  closePrompt(ctx, t.prompt)
+  let winner: EmpireId | 'deck' | null = null
+  if (values[e.id] > values[partnerKey]) winner = e.id
+  else if (values[partnerKey] > values[e.id]) winner = partnerKey
+  const advanced: Record<string, number> = {}
+  const max = (x: Empire, initiator: boolean, other: Empire | null, margin: number) => {
+    let n = 1
+    const chose = initiator || t.partnerChoseTrade
+    if (chose) n += 1
+    if (other && other.level > x.level) n += 1
+    if (hasEffect(ctx, x.id, 'printing') && margin >= 7) n += 1
+    if (initiator && hasEffect(ctx, x.id, 'autocracy')) n -= 1
+    if (ctx.opts.artefactEffects && g.worldWar !== null) n = Math.min(n, 1)
+    return Math.max(0, n)
+  }
+  if (winner === e.id) advanced[e.id] = max(e, true, partner, values[e.id] - values[partnerKey])
+  else if (winner && partner && winner === partner.id) advanced[partner.id] = max(partner, false, e, values[partner.id] - values[e.id])
+  else if (winner === null) {
+    // Tie (05.010).
+    if (partner && t.partnerChoseTrade) {
+      if (e.level < partner.level) advanced[e.id] = 1
+      else if (partner.level < e.level) advanced[partner.id] = 1
+    } else advanced[e.id] = 1
+  }
+  const income: Record<string, number> = {}
+  const lowest = (cards: number[]) => (cards.length ? Math.min(...cards.map((c) => cardById(c).value)) : 0)
+  for (const [x, own, other] of [[e, mine ?? [], theirs ?? []], ...(partner ? [[partner, theirs ?? [], mine ?? []]] : [])] as [Empire, number[], number[]][]) {
+    if (advanced[x.id]) continue
+    let inc = sum(other)
+    if (hasEffect(ctx, x.id, 'capitalism') && winner !== x.id) inc += lowest(other)
+    if (hasEffect(ctx, x.id, 'universalSuffrage')) inc = sum(other) + sum(own) + (hasEffect(ctx, x.id, 'capitalism') && winner !== x.id ? lowest(other) : 0)
+    income[x.id] = inc
+  }
+  t.result = { values, winner, advanced, income }
+  say(ctx, `Trade revealed: ${e.name} ${values[e.id]} vs ${partner ? partner.name : 'the deck'} ${values[partnerKey]}${winner ? ` — ${winner === 'deck' ? 'the deck' : g.empires[winner].name} win` : ' — a tie'}.`)
+  // Scientists draw for the winner (05.009).
+  if (winner && winner !== 'deck') {
+    const w = g.empires[winner]
+    const n = leaderTypeCount(ctx, w.id, 'scientist')
+    if (n > 0) {
+      const drawn: number[] = []
+      for (let i = 0; i < n; i++) {
+        const c = drawCard(ctx)
+        if (c !== null) {
+          drawn.push(c)
+          g.table.push(c)
+        }
+      }
+      t.scientistDraw = drawn
+    }
+  }
+  t.settling = sidesOf(ctx, t).map((s) => s.player)
+}
+
+/** Each side: levels to take (if it won), the Scientist card to keep, and any gift (05.008-05.013). */
+export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: number | undefined, advance: number | undefined): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'trade' || !step.trade.result || !step.trade.settling.includes(player)) fail('You have no trade to settle.')
+  const t = step.trade
+  const r = t.result!
+  const me = sideEmpire(ctx, t, player)
+  const other = t.partner === 'deck' ? null : me.id === t.empireId ? g.empires[t.partner] : g.empires[t.empireId]
+  if (!Number.isInteger(gift) || gift < 0 || gift > me.money) fail(`Gift between 0 and ${me.money}.`)
+  if (gift > 0 && !other) fail('There is no one to gift money to.')
+  if (r.advanced[me.id] !== undefined && advance !== undefined) {
+    if (!Number.isInteger(advance) || advance < 1 || advance > r.advanced[me.id]) fail(`Advance between 1 and ${r.advanced[me.id]} levels.`)
+    r.advanced[me.id] = advance
+  }
+  if (t.scientistDraw && r.winner === me.id) {
+    const choice = keep ?? t.scientistDraw[0]
+    if (!t.scientistDraw.includes(choice)) fail('Keep one of the cards your Scientists drew.')
+    g.players[player].hand.push(choice)
+    g.table = g.table.filter((c) => !t.scientistDraw!.includes(c))
+    g.discard.push(...t.scientistDraw.filter((c) => c !== choice))
+    t.scientistDraw = null
+  }
+  if (gift > 0 && other) {
+    addMoney(me, -gift)
+    addMoney(other, gift)
+    say(ctx, `${me.name} gift ${gift} money to the ${other.name}.`)
+  }
+  t.settling = t.settling.filter((p) => p !== player)
+  if (t.settling.length) return
+  completeTrade(ctx)
+}
+
+function completeTrade(ctx: Ctx): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'trade') return
+  const t = step.trade
+  const r = t.result!
+  const e = g.empires[t.empireId]
+  const partner = t.partner === 'deck' ? null : g.empires[t.partner]
+  const mine = t.cards[e.owner] ?? []
+  const theirs = partner ? t.cards[partner.owner] ?? [] : t.cards.deck ?? []
+  // Swap cards (05.012); with the deck, discard yours and keep the deck's.
+  g.table = g.table.filter((c) => !mine.includes(c) && !theirs.includes(c))
+  if (partner) {
+    g.players[e.owner].hand.push(...theirs)
+    g.players[partner.owner].hand.push(...mine)
+  } else {
+    g.discard.push(...mine)
+    g.players[e.owner].hand.push(...theirs)
+  }
+  for (const [id, n] of Object.entries(r.advanced)) {
+    const x = g.empires[id]
+    if (x && n > 0) setLevel(ctx, x, x.level + n, 'trade')
+  }
+  for (const [id, inc] of Object.entries(r.income)) {
+    const x = g.empires[id]
+    if (x && inc > 0) {
+      addMoney(x, inc)
+      say(ctx, `${x.name} earn ${inc} from the trade.`)
+    }
+  }
+  for (const x of [e, partner]) {
+    if (!x) continue
+    x.tradedTurn = g.turn
+    if (r.winner === x.id) {
+      immediateGlory(ctx, x, 'winTrade')
+      if (hasEffect(ctx, x.id, 'capitalism')) empireGlory(ctx, x, 1, 'Capitalism wins a trade')
+    }
+    if (r.winner === null) immediateGlory(ctx, x, 'tieTrade')
+  }
+  // Trading with an unrestricted empire lifts no-cavalry / no-ships (05.016).
+  if (partner) {
+    if (e.noCavalry && !partner.noCavalry) e.noCavalry = false
+    if (e.noShips && !partner.noShips) e.noShips = false
+    if (partner.noCavalry && !e.noCavalry) partner.noCavalry = false
+    if (partner.noShips && !e.noShips) partner.noShips = false
+    // Democracies trading (05.023): +1 money per card traded by both.
+    if (hasEffect(ctx, e.id, 'democracy') && hasEffect(ctx, partner.id, 'democracy')) {
+      const n = mine.length + theirs.length
+      addMoney(e, n)
+      addMoney(partner, n)
+    }
+  }
+  chronicle(ctx, {
+    kind: 'trade',
+    text: `${e.name} trade with ${partner ? `the ${partner.name} of ${playerName(ctx, partner.owner)}` : 'distant lands'}${r.winner ? `; the ${r.winner === 'deck' ? 'foreigners' : g.empires[r.winner].name} gain the most` : '; neither side gains the upper hand'}.`,
+    players: partner ? [e.owner, partner.owner] : [e.owner],
+    empires: partner ? [e.id, partner.id] : [e.id],
+    data: { values: r.values, winner: r.winner, advanced: r.advanced },
+  })
+  finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
+}

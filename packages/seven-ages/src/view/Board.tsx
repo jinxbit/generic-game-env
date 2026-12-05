@@ -1,8 +1,10 @@
 // The world map, drawn from the map data's area positions (MapArea.x/y on the
 // map's canvas, 1000×600 unless the map says otherwise). A map with traced
 // outlines (view/mapShapes.ts, e.g. the CE world map) is drawn as its areas,
-// filled by terrain, with each area's marker at its label point and only
-// rivers, crossing arrows and canals drawn as lines; any other map is drawn
+// filled by terrain, with each area's marker at its label point; rivers run
+// along the two areas' shared edge (MAP_EDGES), and crossing arrows and
+// canals span the narrowest gap between the two areas (MAP_LINKS).
+// Any other map is drawn
 // as nodes joined by its borders (rivers blue, crossing arrows dashed, canals
 // gold). Seas are blue. Units are coloured
 // pips by counter set; cities, capitals, forts, temples, leaders, artefacts
@@ -16,7 +18,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData } from '../types.ts'
-import { MAP_SHAPES } from './mapShapes.ts'
+import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 
 const TERRAIN_FILL: Record<string, string> = {
   fertile: '#4d7c0f',
@@ -159,6 +161,8 @@ function ScrollableMap(props: MapProps) {
 function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
   const pos = new Map(map.areas.map((a) => [a.id, a]))
   const shapes = MAP_SHAPES[map.id]
+  const edges = MAP_EDGES[map.id]
+  const links = MAP_LINKS[map.id]
   // Outlined maps are dense: smaller markers and labels.
   const k = shapes ? 0.45 : 1
   return (
@@ -184,6 +188,12 @@ function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
         if (!a || !c || b.wrap) return null
         if (shapes && !b.river && !b.arrow && !b.canal) return null
         const stroke = b.canal ? '#facc15' : b.river ? '#38bdf8' : b.arrow ? '#e5e7eb' : '#475569'
+        // A river on an outlined map runs along the two areas' shared edge.
+        const edge = b.river ? (edges?.[`${b.a}|${b.b}`] ?? edges?.[`${b.b}|${b.a}`]) : undefined
+        if (edge) return <path key={i} d={edge} stroke={stroke} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+        // A crossing or canal spans the narrowest gap between the two areas.
+        const link = !b.river ? (links?.[`${b.a}|${b.b}`] ?? links?.[`${b.b}|${b.a}`]) : undefined
+        if (link) return <path key={i} d={link} stroke={stroke} strokeWidth={b.canal ? 2.5 : 1.8} fill="none" strokeLinecap="round" strokeDasharray={b.arrow ? '3 2' : undefined} pointerEvents="none" />
         return <line key={i} x1={a.x} y1={a.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={b.river || b.canal ? 3 : 1.5} strokeDasharray={b.arrow ? '6 4' : undefined} opacity={0.8} />
       })}
       {map.areas.map((a) => {

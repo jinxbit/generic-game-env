@@ -382,7 +382,16 @@ export function drawLeader(ctx: Ctx, player: PlayerId): void {
   step.drawnLeader = ctx.rng.pick(cup)
   step.leaderDraws += 1
   const c = LEADER_CUP.find((x) => x.id === step.drawnLeader)!
-  say(ctx, `The ${e.name} draw ${c.types.length ? `a ${c.name}` : '“no leader”'} from the Leader cup.`)
+  say(ctx, `The ${e.name} draw ${c.types.length ? article(c.name) : '“no leader”'} from the Leader cup.`)
+}
+
+/** 'a Builder', 'an Explorer'. */
+function article(name: string): string {
+  return `${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: AreaId | undefined): void {
@@ -402,7 +411,7 @@ export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: Area
   step.used.push('promote')
   const id = newId(ctx, 'l')
   g.leaders[id] = { id, counter: c.id, name: c.name, types: c.types, named: false, empireId: e.id, area: at }
-  chronicle(ctx, { kind: 'leaderRises', text: `A ${c.name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: c.name, types: c.types, named: false } })
+  chronicle(ctx, { kind: 'leaderRises', text: `${capitalise(article(c.name))} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: c.name, types: c.types, named: false } })
 }
 
 // ---------------------------------------------------------------- adopt / holy war

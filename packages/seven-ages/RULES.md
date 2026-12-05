@@ -83,7 +83,7 @@ Card events and specials beyond the rules are kept as text on the card.
 ## AMBIG list — choices the implementation made
 
 - **AMBIG-1 (map) — digitised.** The CE world map is now data
-  (`data/maps/ce.ts`, 341 areas, 942 borders), traced from the VASSAL module's
+  (`data/maps/ce.ts`, 341 areas, 943 borders), traced from the VASSAL module's
   map image by a seeded watershed plus a manual pass. Pick it with the `map`
   option. Scenarios and tests keep the schematic sample map. Areas can hold
   several religious sites (`religiousSites`, read through `siteReligions`).
@@ -96,7 +96,12 @@ Card events and specials beyond the rules are kept as text on the card.
   - Pacific islands with no bracketed region have none, as the rules say;
   - elephants, grain (22 areas) and oil (18, incl. Persian Gulf and North Sea)
     were detected by icon matching; steppe came out at only 7 areas;
-  - grid letters are display only, and about 17 card grid references disagree.
+  - grid letters are display only, and about 17 card grid references disagree;
+  - fixed after a player's report (2026-12-05): the watershed had split the
+    Pacific edge strip wrongly, so Galapagos took the inner Gulf of California.
+    Clarion now borders Galapagos down the map's edge; Baja, Sonora, Grand
+    Canyon and Mexico border the Gulf of California, not Galapagos; and the
+    Gulf of California borders the Gulf of Panama.
 - **AMBIG-2 (artefact marker counts).** The Players' guide gives each
   artefact's age, colour and prerequisites but not how many markers there are,
   so the counts in `data/artefacts.ts` are invented.

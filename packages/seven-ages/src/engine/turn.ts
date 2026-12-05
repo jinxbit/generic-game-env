@@ -244,6 +244,9 @@ export function flip(ctx: Ctx, player: PlayerId, markerId: string, as: ActionKin
     return
   }
   say(ctx, `${playerName(ctx, player)} flips ${ACTION_LABEL[action]}${e ? ` for ${e.name}` : ' (no empire)'}${marker.face === 'wild' ? ' (Wild card)' : ''}.`)
+  // The chronicler narrates every empire's chosen action, quiet ones too (chronicleGuide.ts).
+  if (e) chronicle(ctx, { kind: 'action', text: `The ${e.name} turn to ${ACTION_LABEL[action]}.`, players: [player], empires: [e.id], data: { action } })
+  if (e) ctx.g.lastEvents.pop() // already said above
   beforeAction(ctx, marker, action)
 }
 

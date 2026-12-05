@@ -1,10 +1,13 @@
 // The Chronicle tab: the chapters written so far, the events since the last
-// one, the players' journal, and the tools to continue the story — write a
-// note (public, private, or in character), copy the export for Claude, and
-// post the chapter Claude wrote back into the game.
+// one, the game's chronicle notebook (cast, places, nicknames...), the
+// players' journal, and the tools to continue the story — write a note
+// (public, private, or in character), copy the export for Claude, paste
+// Claude's reply back (chapter and updated notebook in one go), or edit the
+// notebook by hand.
 
 import { useState } from 'react'
-import { chronicleExport } from '../chronicle.ts'
+import { chronicleExport, splitChronicleReply } from '../chronicle.ts'
+import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction, PlayerId } from '../types.ts'
 
@@ -19,6 +22,9 @@ export function ChroniclePanel({ state, me, submitting, onAction }: { state: Gam
   const [chapterTitle, setChapterTitle] = useState('')
   const [chapterText, setChapterText] = useState('')
   const [copied, setCopied] = useState(false)
+  const notebook = g.chronicleNotebook ?? NOTEBOOK_TEMPLATE
+  const [editingNotebook, setEditingNotebook] = useState<string | null>(null)
+  const reply = splitChronicleReply(chapterText)
   const last = g.chronicleEntries[g.chronicleEntries.length - 1]
   const since = g.chronicle.filter((e) => e.seq > (last?.coversThroughEvent ?? 0))
   const through = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
@@ -62,13 +68,14 @@ export function ChroniclePanel({ state, me, submitting, onAction }: { state: Gam
       {canAct && (
         <section className="flex flex-col gap-1">
           <h3 className="font-semibold">Post the next chapter</h3>
-          <input className={input} placeholder="Title" value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)} />
-          <textarea className={`${input} h-32`} placeholder="The chapter Claude wrote" value={chapterText} onChange={(e) => setChapterText(e.target.value)} />
+          <input className={input} placeholder={reply.title || 'Title'} value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)} />
+          <textarea className={`${input} h-32`} placeholder="Paste Claude’s whole reply: the chapter, then its “## Notebook”" value={chapterText} onChange={(e) => setChapterText(e.target.value)} />
+          {reply.notebook && <span className="text-xs text-neutral-400">The reply carries an updated notebook; it replaces the current one.</span>}
           <button
             className={`${button} self-start`}
-            disabled={submitting || !chapterText.trim()}
+            disabled={submitting || !reply.text.trim()}
             onClick={() => {
-              onAction({ type: 'CHRONICLE', playerId: me, title: chapterTitle, text: chapterText, coversThroughEvent: through })
+              onAction({ type: 'CHRONICLE', playerId: me, title: chapterTitle || reply.title, text: reply.text, coversThroughEvent: through, ...(reply.notebook ? { notebook: reply.notebook } : {}) })
               setChapterText('')
               setChapterTitle('')
             }}
@@ -77,6 +84,41 @@ export function ChroniclePanel({ state, me, submitting, onAction }: { state: Gam
           </button>
         </section>
       )}
+      <section className="flex flex-col gap-1">
+        <details>
+          <summary className="cursor-pointer font-semibold">Chronicle notebook (cast, places, nicknames, records)</summary>
+          {editingNotebook === null ? (
+            <>
+              <p className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-neutral-300">{notebook}</p>
+              {canAct && (
+                <button className={`${button} mt-1`} onClick={() => setEditingNotebook(notebook)}>
+                  Edit notebook
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <textarea className={`${input} mt-1 h-64 w-full`} value={editingNotebook} onChange={(e) => setEditingNotebook(e.target.value)} />
+              <div className="mt-1 flex gap-2">
+                <button
+                  className={button}
+                  disabled={submitting || !editingNotebook.trim() || me === null}
+                  onClick={() => {
+                    if (me === null) return
+                    onAction({ type: 'NOTEBOOK', playerId: me, text: editingNotebook })
+                    setEditingNotebook(null)
+                  }}
+                >
+                  Save notebook
+                </button>
+                <button className="text-xs text-neutral-400 underline" onClick={() => setEditingNotebook(null)}>
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+        </details>
+      </section>
       <section className="flex flex-col gap-1">
         <h3 className="font-semibold">Journal</h3>
         <ul className="max-h-48 overflow-auto text-xs">

@@ -45,6 +45,7 @@ import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engi
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
+import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
 
@@ -303,6 +304,7 @@ export function initialGame(map: MapData, options: GameOptions, seats: PlayerId[
     progressSeq: 0,
     chronicle: [],
     chronicleEntries: [],
+    chronicleNotebook: NOTEBOOK_TEMPLATE,
     journal: [],
     lastEvents: [],
     lastHarvest: null,
@@ -335,7 +337,9 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'NOTE':
       return note(ctx, p, a.text, a.private, a.empireId ?? null)
     case 'CHRONICLE':
-      return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent)
+      return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook)
+    case 'NOTEBOOK':
+      return writeNotebook(ctx, p, a.text)
     case 'SUBDECK_PICK':
       return subdeckPick(ctx, p, a.middle, a.discard, a.happy)
     case 'REDEEM':
@@ -493,7 +497,7 @@ function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empi
   g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
 }
 
-function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number): void {
+function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number, notebook: string | undefined): void {
   const g = ctx.g
   const body = String(text ?? '').trim()
   if (!body) fail('The chapter is empty.')
@@ -504,6 +508,16 @@ function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string,
   const seq = (g.chronicleEntries[g.chronicleEntries.length - 1]?.seq ?? 0) + 1
   g.chronicleEntries.push({ seq, turn: g.turn, author: player, title: String(title ?? '').trim().slice(0, 200) || `Chapter ${seq}`, text: body, coversThroughEvent: through })
   g.lastEvents.push(`A new chapter of the chronicle: “${g.chronicleEntries[g.chronicleEntries.length - 1].title}”.`)
+  if (notebook !== undefined && String(notebook).trim()) writeNotebook(ctx, player, notebook)
+}
+
+/** Replace the chronicle notebook (chronicleGuide.ts): Claude's update with a chapter, or a player's edit. */
+function writeNotebook(ctx: Ctx, player: PlayerId, text: string): void {
+  const body = String(text ?? '').trim()
+  if (!body) fail('The notebook is empty.')
+  if (body.length > MAX_TEXT * 3) fail('That notebook is too long.')
+  ctx.g.chronicleNotebook = body
+  ctx.g.lastEvents.push(`${ctx.names[player] ?? player} update the chronicle notebook.`)
 }
 
 // ---------------------------------------------------------------- concede

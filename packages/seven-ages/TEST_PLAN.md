@@ -16,6 +16,7 @@ Two layers:
 | `fuzz.test.ts` (FG-0) | Bots play whole games with 2 and 4 players, under the core rules and under option sets that between them switch on every optional rule except Not the full deck (2). Every game must end without an illegal state, and its replay must match. |
 | `focusGroups.test.ts` (FG-1 to FG-6) | Each scenario starts with its empires, options and chronicle entry. It then plays 400 bot moves and replays deterministically. |
 | `ceCards.test.ts` | The CE deck is read correctly: all 165 cards, their ages, money, trade, leaders, start areas, glory icons and no-cavalry/no-ships markers. Every named leader gets the abilities on its counter. |
+| `chronicle.test.ts` | The chronicle export carries the standing instructions and the game's notebook; empires' chosen actions are recorded; a pasted reply is split into title, chapter and notebook; the notebook can be edited. |
 | `ceMap.test.ts` | The CE map is valid and connected, has its arrows, canals and regions, and every CE card's start areas exist on it. FG-0 on the real map: a 4-player bot game with the CE deck runs and replays. |
 
 Run one group: `npx vitest run packages/seven-ages -t "FG-5"`.

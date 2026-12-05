@@ -606,6 +606,13 @@ export interface GameData {
   /** Areas each empire lost this action to another player (Christianity penalty). */
   chronicle: ChronicleEvent[]
   chronicleEntries: ChronicleEntry[]
+  /**
+   * The game's chronicle notebook (Markdown): its cast, places, objects,
+   * nicknames, record-keeping profiles, threads and table preferences, which
+   * Claude carries forward with each chapter (chronicleGuide.ts). Optional
+   * only so states saved before it existed still load.
+   */
+  chronicleNotebook?: string
   journal: JournalNote[]
   /** One-shot narration of what the last action did, for describeAction. */
   lastEvents: string[]
@@ -694,4 +701,5 @@ export type GameAction =
   | (Base & { type: 'HOCK'; sales: Record<EmpireId, number> })
   // narrative (never affects the rules)
   | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
-  | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number })
+  | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string })
+  | (Base & { type: 'NOTEBOOK'; text: string })

@@ -21,6 +21,7 @@ src/data/           the components as data: units, leaders, artefacts, progress 
                     terrain chart, cards/, maps/
 src/scenarios.ts    focus-group starting positions
 src/chronicle.ts    the chronicle export (Markdown for Claude)
+src/chronicleGuide.ts the chronicler's standing instructions + the empty notebook
 src/expansions.ts   the hook registry for fan expansions
 src/bots.ts         the test bot (candidate moves) used by tests and the action panel's quick picks
 src/view/           React: board, action panel, chronicle tab, options editor, map asset editor
@@ -100,18 +101,34 @@ flips it.
 ## The chronicle
 
 The chronicle does not affect the rules. As the game runs, the engine
-appends events (empires founded, wars, artefacts, harvests, undos) to
-`game.chronicle`. Players write chapters on top of those events, each
-building on the earlier chapters:
+appends events (empires founded, each empire's chosen action, wars,
+artefacts, harvests, undos) to `game.chronicle`. Players write chapters on
+top of those events, each building on the earlier chapters:
 
 1. The chronicle tab's **Copy for Claude** button (or the platform's game
    export, via `GameDefinition.chronicle`) produces a Markdown brief: the
-   chapters so far, the events since the last chapter, table talk from the
-   chat, undone moves, players' public notes (private notes once the game
-   is over) and a snapshot of the world.
+   chronicler's standing instructions, the game's notebook, the chapters so
+   far, the events since the last chapter, table talk from the chat, undone
+   moves, players' public notes (private notes once the game is over) and a
+   snapshot of the world (with leader ids and printed Leader numbers).
 2. Paste it into Claude and ask for the next chapter.
-3. Post the result back with **Post chapter**. It is stored with the range
-   of events it covers, so the next brief starts where it ended.
+3. Paste Claude's whole reply back and **Add chapter**. The chapter is stored
+   with the range of events it covers, so the next brief starts where it
+   ended, and the updated notebook after its `## Notebook` line replaces
+   the old one.
+
+The standing instructions (`src/chronicleGuide.ts`) are the storytelling
+rules the player wrote for Claude: history page, political layer and one
+personal story per empire; abstract rather than literal; leaders as named
+characters; hard decisions told from the players' own deliberations;
+mythicising older stories; each empire's record-keeping; modern historians
+without access to the truth. They hold for every game.
+
+What belongs to one game lives in its **notebook** (`game.chronicleNotebook`):
+table preferences, cast (which leader is which character, nicknames by
+source), invented places and objects, each empire's record-keeping profile,
+world-wide threads and modern-day stories. Claude rewrites it with each
+chapter; players can edit it in the tab (`NOTEBOOK` action).
 
 ## Fan expansions
 

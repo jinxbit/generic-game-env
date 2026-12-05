@@ -2,8 +2,10 @@
 // lists candidate actions in order of preference and returns the first the
 // rules accept. It isn't clever — it exists so the fuzz test can play whole
 // games through every part of the turn — but it does found empires, build,
-// trade, march into neighbouring areas and urbanise, so games have history.
+// trade, march into neighbouring areas, play artefacts, promote leaders and
+// urbanise, so games have history.
 
+import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { cardById } from './data/cards/index.ts'
 import { MARKER_SET } from './engine/turn.ts'
 import { allowedCounterSets, startAge } from './engine/start.ts'
@@ -201,12 +203,24 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       add({ type: 'DESTINY_DISCARD', discard: hand.slice(s.limit) })
       break
     case 'civilise': {
+      // In the rulebook's order (cards, leaders, ..., urbanise), since the
+      // engine never goes back a stage: one good artefact while the hand is
+      // large enough to keep bidding, then a leader, then a city.
       const e = s.empireId ? g.empires[s.empireId] : null
-      if (e && !s.used.includes('urbanise')) {
-        const lands = Object.entries(g.areas).filter(([id, a]) => a.heldBy === e.id && ix(ctx).area.get(id)?.kind === 'land').map(([id]) => id)
-        for (const a of lands) add({ type: 'URBANISE', areas: [a] })
+      const lands = e ? Object.entries(g.areas).filter(([id, a]) => a.heldBy === e.id && ix(ctx).area.get(id)?.kind === 'land').map(([id]) => id) : []
+      if (e && s.drawnLeader) {
+        for (const a of lands) add({ type: 'KEEP_LEADER', keep: true, area: a })
+        add({ type: 'KEEP_LEADER', keep: false })
+        break
       }
-      if (e) for (const c of hand) add({ type: 'PLAY_ARTEFACT', cardId: c, empireId: e.id, area: e.capital ?? undefined })
+      if (e && s.stage === 0 && hand.length > 4) {
+        for (const c of hand) {
+          if (ARTEFACT_BY_ID[cardById(c).artefact]?.colour === 'red') continue
+          for (const a of [...new Set([...(e.capital ? [e.capital] : []), ...lands])]) add({ type: 'PLAY_ARTEFACT', cardId: c, empireId: e.id, area: a })
+        }
+      }
+      if (e && !s.used.includes('promote')) add({ type: 'DRAW_LEADER' })
+      if (e && !s.used.includes('urbanise')) for (const a of lands) add({ type: 'URBANISE', areas: [a] })
       add({ type: 'END_ACTION' })
       break
     }

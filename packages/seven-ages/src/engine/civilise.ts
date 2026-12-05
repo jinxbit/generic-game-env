@@ -23,7 +23,7 @@ import { effectiveTerrain } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, PlayerId, Religion, Step } from '../types.ts'
 import { chronicle, fail, newId, say, type Ctx } from './context.ts'
 import { playEvent } from './events.ts'
-import { borderBetween, isLand } from './map.ts'
+import { borderBetween, isLand, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
 import {
   addMoney,
@@ -123,7 +123,7 @@ function controlsRegionLand(ctx: Ctx, e: Empire, regions: string[]): boolean {
 }
 
 function siteArea(ctx: Ctx, religion: Religion): AreaId[] {
-  return ix(ctx).map.areas.filter((a) => a.religiousSite === religion).map((a) => a.id)
+  return ix(ctx).map.areas.filter((a) => siteReligions(a).includes(religion)).map((a) => a.id)
 }
 
 /**
@@ -174,7 +174,7 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
       const r = religionsOf(e)[0]
       if (!r) return 'The Great Temple needs a Religious empire.'
       if (Object.values(ctx.g.empires).filter((x) => religionsOf(x).includes(r)).length < 2) return 'Its religion must be shared by 2+ empires.'
-      return area && !m.area.get(area)!.religiousSite ? null : 'Not on a religious site.'
+      return area && !siteReligions(m.area.get(area)!).length ? null : 'Not on a religious site.'
     }
     case 'irrigation':
       return area && m.neighbours.get(area)!.some((n) => borderBetween(m, area, n)?.river) ? null : 'Irrigation goes on a River area.'
@@ -382,7 +382,16 @@ export function drawLeader(ctx: Ctx, player: PlayerId): void {
   step.drawnLeader = ctx.rng.pick(cup)
   step.leaderDraws += 1
   const c = LEADER_CUP.find((x) => x.id === step.drawnLeader)!
-  say(ctx, `The ${e.name} draw ${c.types.length ? `a ${c.name}` : '“no leader”'} from the Leader cup.`)
+  say(ctx, `The ${e.name} draw ${c.types.length ? article(c.name) : '“no leader”'} from the Leader cup.`)
+}
+
+/** 'a Builder', 'an Explorer'. */
+function article(name: string): string {
+  return `${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: AreaId | undefined): void {
@@ -402,7 +411,7 @@ export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: Area
   step.used.push('promote')
   const id = newId(ctx, 'l')
   g.leaders[id] = { id, counter: c.id, name: c.name, types: c.types, named: false, empireId: e.id, area: at }
-  chronicle(ctx, { kind: 'leaderRises', text: `A ${c.name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: c.name, types: c.types, named: false } })
+  chronicle(ctx, { kind: 'leaderRises', text: `${capitalise(article(c.name))} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: c.name, types: c.types, named: false } })
 }
 
 // ---------------------------------------------------------------- adopt / holy war

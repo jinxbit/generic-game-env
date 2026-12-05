@@ -2,6 +2,7 @@ import type { GameOptionsEditorProps } from '@game-platform/sdk/ui'
 import { CARD_SETS } from '../data/cards/index.ts'
 import { listExpansions } from '../expansions.ts'
 import { SCENARIOS } from '../scenarios.ts'
+import { MAPS } from '../data/maps/index.ts'
 import type { GameOptions } from '../types.ts'
 
 /**
@@ -55,6 +56,26 @@ export function OptionsEditor({ value, onChange, disabled = false }: GameOptions
             <option value="off">off</option>
             <option value="on">on</option>
             <option value="strict">strict</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2" title="The CE world map plays with the CE deck; the sample map with the sample cards. Scenarios use the sample map.">
+          Map
+          <select
+            className={box}
+            disabled={disabled}
+            value={value.map}
+            onChange={(e) => {
+              const map = e.target.value
+              // Each deck's start areas are on its own map, so switch the deck with the map.
+              const cardSets = map === 'ce' ? ['ce', ...value.cardSets.filter((s) => s !== 'core-sample' && s !== 'ce')] : ['core-sample', ...value.cardSets.filter((s) => s !== 'core-sample' && s !== 'ce')]
+              onChange({ ...value, map, cardSets })
+            }}
+          >
+            {Object.entries(MAPS).map(([id, m]) => (
+              <option key={id} value={id}>
+                {m.name}
+              </option>
+            ))}
           </select>
         </label>
         <label className="flex items-center gap-2">

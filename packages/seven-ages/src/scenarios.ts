@@ -198,9 +198,10 @@ function placeEmpire(ctx: Ctx, player: PlayerId, s: ScenarioEmpire): Empire {
   return e
 }
 
-/** Options a scenario switches on (applied by `setup` before anything else). */
+/** Options a scenario switches on (applied by `setup` before anything else). Scenarios are laid out on the sample map. */
 export function scenarioOptions(id: string | null): Partial<GameOptions> {
-  return (id && SCENARIOS[id]?.options) || {}
+  if (!id || !SCENARIOS[id]) return {}
+  return { map: 'sample', ...SCENARIOS[id].options }
 }
 
 /** Builds the scenario's position on a fresh game and begins turn 1. */

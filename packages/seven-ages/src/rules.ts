@@ -28,7 +28,7 @@
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
 import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
-import { SAMPLE_MAP } from './data/maps/sample.ts'
+import { DEFAULT_MAP, MAPS } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
 import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
@@ -45,6 +45,7 @@ import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engi
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
+import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
 
@@ -77,6 +78,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   endAfterTurn: 0,
   endAtGlory: 0,
   endAtAge: 0,
+  map: DEFAULT_MAP,
   cardSets: ['core-sample'],
   expansions: [],
   scenario: null,
@@ -116,6 +118,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     endAfterTurn: int(o.endAfterTurn, 0, 99, 0),
     endAtGlory: int(o.endAtGlory, 0, 999, 0),
     endAtAge: int(o.endAtAge, 0, 7, 0),
+    map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
     expansions: Array.isArray(o.expansions) ? o.expansions.filter((s): s is string => typeof s === 'string') : [],
     scenario: typeof o.scenario === 'string' && o.scenario in SCENARIOS ? o.scenario : null,
@@ -143,6 +146,7 @@ const OPTION_LABELS: [keyof GameOptions, string][] = [
 
 export function describeGameOptions(o: GameOptions): string {
   const parts = [o.colours >= 7 ? 'Deluxe' : `${o.colours} colours`]
+  if (o.map !== DEFAULT_MAP) parts.push(MAPS[o.map]?.name ?? o.map)
   for (const [k, label] of OPTION_LABELS) if (o[k]) parts.push(label)
   if (o.takeThat !== 'off') parts.push(o.takeThat === 'strict' ? 'Take that! (strict)' : 'Take that!')
   if (o.scenario) parts.push(`scenario: ${SCENARIOS[o.scenario]?.title ?? o.scenario}`)
@@ -300,6 +304,7 @@ export function initialGame(map: MapData, options: GameOptions, seats: PlayerId[
     progressSeq: 0,
     chronicle: [],
     chronicleEntries: [],
+    chronicleNotebook: NOTEBOOK_TEMPLATE,
     journal: [],
     lastEvents: [],
     lastHarvest: null,
@@ -308,9 +313,10 @@ export function initialGame(map: MapData, options: GameOptions, seats: PlayerId[
   }
 }
 
-export function mapFromAssets(assets: Record<string, unknown> | undefined): MapData {
+/** The room's map asset if it has one, else the built-in map the `map` option names. */
+export function mapFromAssets(assets: Record<string, unknown> | undefined, mapId: string = DEFAULT_MAP): MapData {
   const map = assets?.map ? normalizeMap(assets.map) : null
-  return map ?? SAMPLE_MAP
+  return map ?? (MAPS[mapId] ?? MAPS[DEFAULT_MAP]).map
 }
 
 // ---------------------------------------------------------------- actions
@@ -331,7 +337,9 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'NOTE':
       return note(ctx, p, a.text, a.private, a.empireId ?? null)
     case 'CHRONICLE':
-      return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent)
+      return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook)
+    case 'NOTEBOOK':
+      return writeNotebook(ctx, p, a.text)
     case 'SUBDECK_PICK':
       return subdeckPick(ctx, p, a.middle, a.discard, a.happy)
     case 'REDEEM':
@@ -489,7 +497,7 @@ function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empi
   g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
 }
 
-function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number): void {
+function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number, notebook: string | undefined): void {
   const g = ctx.g
   const body = String(text ?? '').trim()
   if (!body) fail('The chapter is empty.')
@@ -500,6 +508,16 @@ function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string,
   const seq = (g.chronicleEntries[g.chronicleEntries.length - 1]?.seq ?? 0) + 1
   g.chronicleEntries.push({ seq, turn: g.turn, author: player, title: String(title ?? '').trim().slice(0, 200) || `Chapter ${seq}`, text: body, coversThroughEvent: through })
   g.lastEvents.push(`A new chapter of the chronicle: “${g.chronicleEntries[g.chronicleEntries.length - 1].title}”.`)
+  if (notebook !== undefined && String(notebook).trim()) writeNotebook(ctx, player, notebook)
+}
+
+/** Replace the chronicle notebook (chronicleGuide.ts): Claude's update with a chapter, or a player's edit. */
+function writeNotebook(ctx: Ctx, player: PlayerId, text: string): void {
+  const body = String(text ?? '').trim()
+  if (!body) fail('The notebook is empty.')
+  if (body.length > MAX_TEXT * 3) fail('That notebook is too long.')
+  ctx.g.chronicleNotebook = body
+  ctx.g.lastEvents.push(`${ctx.names[player] ?? player} update the chronicle notebook.`)
 }
 
 // ---------------------------------------------------------------- concede
@@ -632,7 +650,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     const base = normalizeGameOptions(lobby.options)
     const options = { ...base, ...scenarioOptions(base.scenario) }
     const seats = [...lobby.turnOrder]
-    const game = initialGame(mapFromAssets(lobby.assets), options, seats)
+    const game = initialGame(mapFromAssets(lobby.assets, options.map), options, seats)
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -683,7 +701,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
   assetKinds: {
     map: {
       label: 'Map',
-      description: 'The world map: areas, terrain, borders, regions (replaces the sample map).',
+      description: 'The world map: areas, terrain, borders, regions (replaces the built-in map).',
       normalize: normalizeMap,
       playerRange: () => ({ min: 2, max: 7 }),
       extract: (state) => state.game.map,

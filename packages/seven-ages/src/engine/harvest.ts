@@ -6,7 +6,7 @@ import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, GloryKind, PlayerId, Religion } from '../types.ts'
 import { chronicle, playerOrder, type Ctx } from './context.ts'
-import { inRegion, isLand, isWater } from './map.ts'
+import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
 import { addGlory, ageOfEmpire, areasOf, cardOf, gameAge, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
 
@@ -218,7 +218,7 @@ function religionLines(ctx: Ctx): HarvestLine[] {
       if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) continue
       if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
       if (!cardOf(e).empire.glory.some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
-      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (m.area.get(a)!.religiousSite === r || (ctx.opts.artefactEffects && g.areas[a].greatTemple === r))).length
+      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (siteReligions(m.area.get(a)!).includes(r) || (ctx.opts.artefactEffects && g.areas[a].greatTemple === r))).length
       if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites })
     }
   }

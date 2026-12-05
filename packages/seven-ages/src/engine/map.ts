@@ -2,7 +2,7 @@
 // to a region, 11.012) and validation of a map payload (a saved map asset
 // comes from a client-writable row, so it must accept anything).
 
-import type { AreaId, MapArea, MapBorder, MapData } from '../types.ts'
+import type { AreaId, MapArea, MapBorder, MapData, Religion } from '../types.ts'
 
 export interface MapIndex {
   map: MapData
@@ -87,6 +87,11 @@ export function inRegion(ix: MapIndex, a: AreaId, region: string): boolean {
 }
 
 /** Areas of a river: land areas on a river border (Irrigation, "River area"). */
+/** Every religion whose site is printed on the area (11.014). */
+export function siteReligions(a: MapArea): Religion[] {
+  return a.religiousSites ?? (a.religiousSite ? [a.religiousSite] : [])
+}
+
 export function riverAreas(ix: MapIndex): Set<AreaId> {
   const out = new Set<AreaId>()
   for (const b of ix.map.borders) if (b.river) {

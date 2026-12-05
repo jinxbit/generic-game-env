@@ -21,6 +21,7 @@ src/data/           the components as data: units, leaders, artefacts, progress 
                     terrain chart, cards/, maps/
 src/scenarios.ts    focus-group starting positions
 src/chronicle.ts    the chronicle export (Markdown for Claude)
+src/chronicleGuide.ts the chronicler's standing instructions + the empty notebook
 src/expansions.ts   the hook registry for fan expansions
 src/bots.ts         the test bot (candidate moves) used by tests and the action panel's quick picks
 src/view/           React: board, action panel, chronicle tab, options editor, map asset editor
@@ -40,10 +41,6 @@ The 7 Ages CE VASSAL module (v1.0.8) supplied:
 
 Still missing:
 
-- **The world map's areas.** The module has the map only as an image (no
-  area or border data). Until it is digitised the game runs on the sample
-  map (`data/maps/sample.ts`), and the `ce` card set (whose start areas are
-  real map areas) is not in the default deck.
 - Lincoln, Whitlam and Zelensky are named on cards but have no counter.
 - Elephants come in several strengths in the module; the engine has one.
 - Card events and empire specials are kept as text and are not run by the
@@ -75,12 +72,22 @@ platform's asset library can store maps, and the map editor in the asset
 library takes the JSON and previews it. `normalizeMap` (`engine/map.ts`)
 validates it, at genesis too.
 
-Card start areas refer to map area ids. The `ce` cards use ids derived
-from the printed names (`areaIdOf`: "Black Forest" → `blackForest`), so a
-digitised CE map should use the same ids.
+Two maps are built in (`data/maps/index.ts`), chosen with the `map` option:
 
-Work-in-progress tooling for digitising the CE map from the module image
-lives outside the repo (project files, `seven-ages-map/`).
+- `sample`: a schematic Old World of 60 areas. Scenarios and most tests use it.
+- `ce`: the real CE world map, 341 areas and 942 borders (`data/maps/ce.ts`),
+  traced from the module's map image. Its area outlines are view-only
+  (`view/mapShapes.ts`), so they never enter `GameState`. Choosing it in the
+  options editor also switches the deck to the `ce` cards. Points to check
+  against the printed map are listed under AMBIG-1 in `RULES.md`.
+
+Card start areas refer to map area ids. The `ce` cards use ids derived
+from the printed names (`areaIdOf`: "Black Forest" → `blackForest`), which
+the CE map uses too.
+
+The scripts that traced the map (segmentation, adjacency, icons, regions,
+the generator of `ce.ts`) live outside the repo, in project files under
+`seven-ages-map/`.
 
 ## Units
 
@@ -94,18 +101,34 @@ flips it.
 ## The chronicle
 
 The chronicle does not affect the rules. As the game runs, the engine
-appends events (empires founded, wars, artefacts, harvests, undos) to
-`game.chronicle`. Players write chapters on top of those events, each
-building on the earlier chapters:
+appends events (empires founded, each empire's chosen action, wars,
+artefacts, harvests, undos) to `game.chronicle`. Players write chapters on
+top of those events, each building on the earlier chapters:
 
 1. The chronicle tab's **Copy for Claude** button (or the platform's game
    export, via `GameDefinition.chronicle`) produces a Markdown brief: the
-   chapters so far, the events since the last chapter, table talk from the
-   chat, undone moves, players' public notes (private notes once the game
-   is over) and a snapshot of the world.
+   chronicler's standing instructions, the game's notebook, the chapters so
+   far, the events since the last chapter, table talk from the chat, undone
+   moves, players' public notes (private notes once the game is over) and a
+   snapshot of the world (with leader ids and printed Leader numbers).
 2. Paste it into Claude and ask for the next chapter.
-3. Post the result back with **Post chapter**. It is stored with the range
-   of events it covers, so the next brief starts where it ended.
+3. Paste Claude's whole reply back and **Add chapter**. The chapter is stored
+   with the range of events it covers, so the next brief starts where it
+   ended, and the updated notebook after its `## Notebook` line replaces
+   the old one.
+
+The standing instructions (`src/chronicleGuide.ts`) are the storytelling
+rules the player wrote for Claude: history page, political layer and one
+personal story per empire; abstract rather than literal; leaders as named
+characters; hard decisions told from the players' own deliberations;
+mythicising older stories; each empire's record-keeping; modern historians
+without access to the truth. They hold for every game.
+
+What belongs to one game lives in its **notebook** (`game.chronicleNotebook`):
+table preferences, cast (which leader is which character, nicknames by
+source), invented places and objects, each empire's record-keeping profile,
+world-wide threads and modern-day stories. Claude rewrites it with each
+chapter; players can edit it in the tab (`NOTEBOOK` action).
 
 ## Fan expansions
 

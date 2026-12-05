@@ -1,0 +1,118 @@
+// Pure map geometry: adjacency, coasts, regions (incl. the seas that belong
+// to a region, 11.012) and validation of a map payload (a saved map asset
+// comes from a client-writable row, so it must accept anything).
+
+import type { AreaId, MapArea, MapBorder, MapData } from '../types.ts'
+
+export interface MapIndex {
+  map: MapData
+  area: Map<AreaId, MapArea>
+  neighbours: Map<AreaId, AreaId[]>
+  border: Map<string, MapBorder>
+  coastal: Set<AreaId>
+  /** Regions per area, with seas joined to the regions of the land areas they touch (11.012). */
+  regionsOf: Map<AreaId, Set<string>>
+  /** Continent of each region id. */
+  continentOf: Map<string, string>
+}
+
+const CACHE = new WeakMap<MapData, MapIndex>()
+
+function key(a: AreaId, b: AreaId): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`
+}
+
+export function indexMap(map: MapData): MapIndex {
+  const cached = CACHE.get(map)
+  if (cached) return cached
+  const area = new Map(map.areas.map((a) => [a.id, a]))
+  const neighbours = new Map<AreaId, AreaId[]>(map.areas.map((a) => [a.id, []]))
+  const border = new Map<string, MapBorder>()
+  for (const b of map.borders) {
+    if (!area.has(b.a) || !area.has(b.b) || b.a === b.b) continue
+    if (border.has(key(b.a, b.b))) continue
+    border.set(key(b.a, b.b), b)
+    neighbours.get(b.a)!.push(b.b)
+    neighbours.get(b.b)!.push(b.a)
+  }
+  const coastal = new Set<AreaId>()
+  for (const a of map.areas) {
+    if (a.kind !== 'land') continue
+    if (neighbours.get(a.id)!.some((n) => area.get(n)!.kind !== 'land')) coastal.add(a.id)
+  }
+  const continentOf = new Map(map.regions.map((r) => [r.id, r.continent]))
+  const regionsOf = new Map<AreaId, Set<string>>()
+  for (const a of map.areas) {
+    const set = new Set<string>()
+    for (const r of a.regions) {
+      set.add(r)
+      const c = continentOf.get(r)
+      if (c) set.add(c)
+    }
+    regionsOf.set(a.id, set)
+  }
+  for (const a of map.areas) {
+    if (a.kind === 'land') continue
+    const set = regionsOf.get(a.id)!
+    for (const n of neighbours.get(a.id)!) {
+      if (area.get(n)!.kind !== 'land') continue
+      for (const r of regionsOf.get(n)!) set.add(r)
+    }
+  }
+  const index: MapIndex = { map, area, neighbours, border, coastal, regionsOf, continentOf }
+  CACHE.set(map, index)
+  return index
+}
+
+export function borderBetween(ix: MapIndex, a: AreaId, b: AreaId): MapBorder | undefined {
+  return ix.border.get(key(a, b))
+}
+
+export function isLand(ix: MapIndex, a: AreaId): boolean {
+  return ix.area.get(a)?.kind === 'land'
+}
+
+export function isOcean(ix: MapIndex, a: AreaId): boolean {
+  return ix.area.get(a)?.kind === 'ocean'
+}
+
+export function isWater(ix: MapIndex, a: AreaId): boolean {
+  const k = ix.area.get(a)?.kind
+  return k === 'sea' || k === 'ocean'
+}
+
+export function inRegion(ix: MapIndex, a: AreaId, region: string): boolean {
+  if (region === 'world') return true
+  return ix.regionsOf.get(a)?.has(region) ?? false
+}
+
+/** Areas of a river: land areas on a river border (Irrigation, "River area"). */
+export function riverAreas(ix: MapIndex): Set<AreaId> {
+  const out = new Set<AreaId>()
+  for (const b of ix.map.borders) if (b.river) {
+    out.add(b.a)
+    out.add(b.b)
+  }
+  return out
+}
+
+/** Check a map payload; returns null when it isn't usable. */
+export function normalizeMap(raw: unknown): MapData | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const m = raw as Partial<MapData>
+  if (typeof m.id !== 'string' || typeof m.name !== 'string' || !Array.isArray(m.areas) || !Array.isArray(m.borders) || !Array.isArray(m.regions)) return null
+  const ids = new Set<string>()
+  for (const a of m.areas) {
+    if (typeof a !== 'object' || a === null) return null
+    if (typeof a.id !== 'string' || !a.id || ids.has(a.id)) return null
+    if (a.kind !== 'land' && a.kind !== 'sea' && a.kind !== 'ocean') return null
+    if (a.kind === 'land' && !['fertile', 'forest', 'jungle', 'mountain', 'steppe', 'tundra', 'desert'].includes(a.terrain as string)) return null
+    if (typeof a.x !== 'number' || typeof a.y !== 'number' || !Array.isArray(a.regions)) return null
+    ids.add(a.id)
+  }
+  for (const b of m.borders) {
+    if (typeof b !== 'object' || b === null || !ids.has(b.a) || !ids.has(b.b)) return null
+  }
+  if (ids.size < 2) return null
+  return JSON.parse(JSON.stringify(m)) as MapData
+}

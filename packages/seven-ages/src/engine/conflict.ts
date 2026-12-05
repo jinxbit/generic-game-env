@@ -1,0 +1,713 @@
+// Resolving conflict (06.032-06.073), with Pursuit (Option 6), Quick
+// conflict resolution (Option 13), Marines (Option 14), Neutral Kingdoms
+// (Option 10) and the option-16 conflict modifiers.
+//
+// Each round: offer retreats (06.046) → each side picks a card in secret;
+// a side with a Tactician may pick again (06.033) → both commit units in
+// secret (06.034) → reveal and total (06.036-06.040) → the lower side loses
+// what it committed (06.041) → set survivors aside, repeat with the rest;
+// a side that has committed everything gets a conflict disorder marker and
+// starts over (06.044). Then end-of-conflict effects (06.057-06.072).
+//
+// Where the rulebook says "your choice" about which units are lost or which
+// unit goes in front, the engine picks for the player to keep the game
+// moving: the front line is the assignment that maximises the total, and
+// losses take the weakest units first (RULES.md AMBIG-6).
+
+import { cardById } from '../data/cards/index.ts'
+import { previousCityValue } from '../data/progress.ts'
+import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
+import type { AreaId, Conflict, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
+import { chronicle, fail, halve, nextPlayer, say, type Ctx } from './context.ts'
+import { isLand, isWater } from './map.ts'
+import { afterConflicts } from './manoeuvre.ts'
+import { closePrompt, openPrompt } from './setup.ts'
+import { afterStartConflicts } from './start.ts'
+import {
+  addGlory,
+  addMoney,
+  ageOfEmpire,
+  areasOf,
+  cardOf,
+  controller,
+  disorder,
+  distance,
+  drawCard,
+  empireGlory,
+  hasEffect,
+  hasLeaderIn,
+  immediateGlory,
+  inRangeFrom,
+  isBarbarian,
+  ix,
+  leadersIn,
+  loseLeader,
+  presentIn,
+  religionPenalty,
+  religionsOf,
+  removeUnit,
+  setLevel,
+  statsOf,
+  unitsIn,
+  UNIT_TYPE,
+  discardDefender,
+} from './query.ts'
+import { endOfAction } from './upkeep.ts'
+
+type Who = EmpireId | 'kingdom'
+
+export function startConflicts(ctx: Ctx, markerId: string, player: PlayerId, e: Empire, areas: AreaId[], after: 'move' | 'setup'): void {
+  ctx.g.step = { kind: 'conflicts', marker: markerId, player, empireId: e.id, areas: [...areas], conflict: null, after }
+  if (areas.length === 1) beginConflict(ctx, areas[0])
+}
+
+export function resolveConflict(ctx: Ctx, player: PlayerId, area: AreaId): void {
+  const step = ctx.g.step
+  if (step.kind !== 'conflicts' || step.player !== player || step.conflict) fail('Choose a conflict only between conflicts.')
+  if (!step.areas.includes(area)) fail('There is no conflict to resolve there.')
+  beginConflict(ctx, area)
+}
+
+/** The player who runs a defending side: its owner; for a kingdom the nearest other player (06.050); for your own empire the next player (06.032). */
+function sidePlayer(ctx: Ctx, who: Who, area: AreaId, active: Empire): PlayerId {
+  if (who !== 'kingdom') {
+    const owner = ctx.g.empires[who].owner
+    return owner === active.owner ? nextPlayer(ctx, active.owner) : owner
+  }
+  let best: { p: PlayerId; d: number; seat: number } | null = null
+  const order = ctx.seats
+  const activeSeat = order.indexOf(active.owner)
+  for (const e of Object.values(ctx.g.empires)) {
+    if (e.owner === active.owner) continue
+    const d = Math.min(...areasOf(ctx, e.id).map((a) => distance(ctx, e, a, new Set([area]), 20)))
+    const seat = (order.indexOf(e.owner) - activeSeat + order.length) % order.length
+    if (!best || d < best.d || (d === best.d && seat < best.seat)) best = { p: e.owner, d, seat }
+  }
+  return best?.p ?? nextPlayer(ctx, active.owner)
+}
+
+function newSide(ctx: Ctx, who: Who, player: PlayerId): ConflictSide {
+  void ctx
+  return { empireId: who, player, card: null, redrawn: false, committed: [], setAside: [], tactician: false, conflictDisorder: 0, lost: 0, total: null, ready: false }
+}
+
+function beginConflict(ctx: Ctx, area: AreaId): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'conflicts') return
+  const e = g.empires[step.empireId]
+  const others = presentIn(ctx, area).filter((x) => x !== e.id)
+  if (!others.length || !unitsIn(ctx, area, e.id).length) {
+    step.areas = step.areas.filter((a) => a !== area)
+    return nextConflict(ctx)
+  }
+  const held = g.areas[area].heldBy
+  const defender: Who = held && held !== e.id && others.includes(held) ? held : others.sort((a, b) => unitsIn(ctx, area, b).length - unitsIn(ctx, area, a).length)[0]
+  const conflict: Conflict = {
+    area,
+    round: 1,
+    active: newSide(ctx, e.id, step.player),
+    defender: newSide(ctx, defender, sidePlayer(ctx, defender, area, e)),
+    sub: 'retreat',
+    prompt: 0,
+    retreatAsked: { active: false, defender: false },
+    log: [],
+    duringStart: step.after === 'setup',
+    controllerBefore: controller(ctx, area) ?? held,
+  }
+  step.conflict = conflict
+  if (defender !== 'kingdom') {
+    const d = g.empires[defender]
+    d.defendedAgainst = [...d.defendedAgainst.filter((x) => x.turn >= g.turn - 1), { empireId: e.id, turn: g.turn }]
+  }
+  say(ctx, `Conflict in ${ix(ctx).area.get(area)!.name}: ${e.name} against ${defender === 'kingdom' ? 'a neutral kingdom' : g.empires[defender].name}.`)
+  startRound(ctx)
+}
+
+// ---------------------------------------------------------------- per round
+
+function uncommitted(ctx: Ctx, c: Conflict, side: ConflictSide): Unit[] {
+  return unitsIn(ctx, c.area, side.empireId).filter((u) => !side.setAside.includes(u.id))
+}
+
+function tacticianIn(ctx: Ctx, c: Conflict, side: ConflictSide, adjacentToo: boolean): boolean {
+  if (side.empireId === 'kingdom') return false
+  if (hasLeaderIn(ctx, side.empireId, 'tactician', c.area)) return true
+  if (adjacentToo && hasEffect(ctx, side.empireId, 'radio')) {
+    return (ix(ctx).neighbours.get(c.area) ?? []).some((a) => hasLeaderIn(ctx, side.empireId as EmpireId, 'tactician', a))
+  }
+  return false
+}
+
+function mayRetreat(ctx: Ctx, c: Conflict, me: ConflictSide, them: ConflictSide): boolean {
+  if (me.empireId === 'kingdom') return false
+  if (ctx.opts.artefactEffects && machuPichuNear(ctx, c.area, me.empireId)) return true
+  if (them.conflictDisorder > 0) return true
+  return tacticianIn(ctx, c, me, true) && me.conflictDisorder + them.conflictDisorder > 0
+}
+
+function machuPichuNear(ctx: Ctx, area: AreaId, empireId: EmpireId): boolean {
+  const near = [area, ...(ix(ctx).neighbours.get(area) ?? [])]
+  return near.some((a) => ctx.g.areas[a]?.artefacts.some((mk) => mk.id === 'machuPichu' && mk.empireId === empireId))
+}
+
+function startRound(ctx: Ctx): void {
+  const c = current(ctx)
+  c.retreatAsked = { active: false, defender: false }
+  c.active.ready = false
+  c.defender.ready = false
+  c.active.card = null
+  c.defender.card = null
+  c.active.redrawn = false
+  c.defender.redrawn = false
+  c.sub = 'retreat'
+  advanceRetreat(ctx)
+}
+
+function current(ctx: Ctx): Conflict {
+  const step = ctx.g.step
+  if (step.kind !== 'conflicts' || !step.conflict) fail('There is no conflict now.')
+  return step.conflict
+}
+
+/** Retreat offers, active first (06.046). */
+function advanceRetreat(ctx: Ctx): void {
+  const c = current(ctx)
+  if (!c.retreatAsked.active && mayRetreat(ctx, c, c.active, c.defender)) return
+  c.retreatAsked.active = true
+  if (!c.retreatAsked.defender && mayRetreat(ctx, c, c.defender, c.active)) return
+  c.retreatAsked.defender = true
+  // Pick cards (06.033) — face-down; drawn now so each side sees its own.
+  for (const side of [c.active, c.defender]) {
+    const card = drawCard(ctx)
+    side.card = card
+    if (card !== null) ctx.g.table.push(card)
+  }
+  c.sub = 'redraw'
+  advanceRedraw(ctx)
+}
+
+export function pendingRetreatSide(c: Conflict): 'active' | 'defender' | null {
+  if (c.sub !== 'retreat') return null
+  if (!c.retreatAsked.active) return 'active'
+  if (!c.retreatAsked.defender) return 'defender'
+  return null
+}
+
+export function retreatDecision(ctx: Ctx, player: PlayerId, retreat: boolean, to: Record<UnitId, AreaId> | undefined): void {
+  const c = current(ctx)
+  const which = pendingRetreatSide(c)
+  if (!which || c[which].player !== player) fail('You have no retreat decision now.')
+  c.retreatAsked[which] = true
+  if (!retreat) return advanceRetreat(ctx)
+  const side = c[which]
+  const other = which === 'active' ? c.defender : c.active
+  doRetreat(ctx, c, side, other, to ?? {})
+  endConflict(ctx)
+}
+
+/** Adjacent areas a unit may retreat to (06.046): controlled by its empire, no other empire's units, enterable (no naval transport). */
+export function retreatOptions(ctx: Ctx, area: AreaId, u: Unit): AreaId[] {
+  const m = ix(ctx)
+  const cls = UNIT_TYPE[u.type].cls
+  return (m.neighbours.get(area) ?? []).filter((a) => {
+    if (controller(ctx, a) !== u.empireId) return false
+    if (presentIn(ctx, a).some((x) => x !== u.empireId)) return false
+    if ((cls === 'infantry' || cls === 'cavalry' || cls === 'missile' || cls === 'elephant') && !isLand(m, a)) return false
+    if (cls === 'ship' && isLand(m, a) && !m.coastal.has(a)) return false
+    return true
+  })
+}
+
+function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, to: Record<UnitId, AreaId>): void {
+  const g = ctx.g
+  const m = ix(ctx)
+  let units = unitsIn(ctx, c.area, side.empireId)
+  // Pursuit (Option 6, 06.047).
+  if (ctx.opts.pursuit && other.empireId !== 'kingdom') {
+    const pursuers = ctx.opts.quickConflict ? unitsIn(ctx, c.area, other.empireId).filter((u) => !other.committed.includes(u.id)) : unitsIn(ctx, c.area, other.empireId)
+    let owed = 0
+    let cavalry = 0
+    for (const u of pursuers) {
+      const t = UNIT_TYPE[u.type]
+      if (t.cls === 'aircraft') owed += 2
+      else if (t.tank) owed += 1
+      else if (t.cls === 'cavalry') cavalry++
+    }
+    owed += Math.floor(cavalry / 2)
+    const terrain = m.area.get(c.area)!.terrain
+    if (terrain === 'mountain') owed = halve(owed)
+    if (terrain === 'forest') owed = Math.max(0, owed - 1)
+    const best = Math.max(0, ...unitsIn(ctx, c.area, other.empireId).map((u) => UNIT_TYPE[u.type].level))
+    const weight = (u: Unit) => {
+      const t = UNIT_TYPE[u.type]
+      const fast = t.cls === 'cavalry' || t.cls === 'aircraft'
+      const higher = t.level > best
+      return higher ? (fast ? 3 : 2) : fast ? 2 : 1
+    }
+    // Lose units until the owed losses are satisfied — weakest first.
+    const pool = [...units].sort((a, b) => statsOf(a).front - statsOf(b).front)
+    while (owed > 0 && pool.length) {
+      const u = pool.shift()!
+      owed -= weight(u)
+      side.lost += 1
+      removeUnit(ctx, u.id)
+    }
+    units = unitsIn(ctx, c.area, side.empireId)
+  }
+  for (const u of units) {
+    const options = retreatOptions(ctx, c.area, u)
+    const dest = to[u.id] && options.includes(to[u.id]) ? to[u.id] : options[0]
+    if (!dest) {
+      side.lost += 1
+      removeUnit(ctx, u.id)
+      continue
+    }
+    g.units[u.id].area = dest
+    delete g.units[u.id].aboard
+  }
+  for (const l of leadersIn(ctx, c.area, side.empireId === 'kingdom' ? undefined : side.empireId)) {
+    if (l.empireId !== side.empireId) continue
+    const dest = [...new Set(units.map((u) => g.units[u.id]?.area).filter(Boolean))][0]
+    if (dest) l.area = dest
+  }
+  say(ctx, `${sideName(ctx, side)} retreat from ${m.area.get(c.area)!.name}.`)
+}
+
+function advanceRedraw(ctx: Ctx): void {
+  const c = current(ctx)
+  c.sub = 'redraw'
+  if (!c.active.redrawn && tacticianIn(ctx, c, c.active, true) && !c.active.ready) return
+  c.active.ready = true
+  if (!c.defender.redrawn && tacticianIn(ctx, c, c.defender, true) && !c.defender.ready) return
+  c.defender.ready = true
+  c.active.ready = false
+  c.defender.ready = false
+  c.sub = 'commit'
+  c.prompt = openPrompt(ctx)
+  // Kingdom units are committed by the player running them; nothing is automatic.
+}
+
+export function pendingRedrawSide(c: Conflict): 'active' | 'defender' | null {
+  if (c.sub !== 'redraw') return null
+  if (!c.active.ready) return 'active'
+  if (!c.defender.ready) return 'defender'
+  return null
+}
+
+export function redraw(ctx: Ctx, player: PlayerId, again: boolean): void {
+  const c = current(ctx)
+  const which = pendingRedrawSide(c)
+  if (!which || c[which].player !== player) fail('You have no card to pick again.')
+  const side = c[which]
+  if (again && side.card !== null) {
+    ctx.g.table = ctx.g.table.filter((x) => x !== side.card)
+    ctx.g.discard.push(side.card)
+    const card = drawCard(ctx)
+    side.card = card
+    if (card !== null) ctx.g.table.push(card)
+    side.redrawn = true
+  }
+  side.ready = true
+  advanceRedraw(ctx)
+}
+
+export function commitPending(c: Conflict): PlayerId[] {
+  if (c.sub !== 'commit') return []
+  const out: PlayerId[] = []
+  if (!c.active.ready) out.push(c.active.player)
+  if (!c.defender.ready && !out.includes(c.defender.player)) out.push(c.defender.player)
+  return out
+}
+
+/** Secret commitment (06.034). One player may run both sides (a kingdom, or your own defender): then commit the active side first. */
+export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: UnitId[], tactician: boolean, destroyNuke: boolean): void {
+  const g = ctx.g
+  const c = current(ctx)
+  if (c.sub !== 'commit' || prompt !== c.prompt) fail('There is nothing to commit now.')
+  const side = !c.active.ready && c.active.player === player ? c.active : !c.defender.ready && c.defender.player === player ? c.defender : null
+  if (!side) fail('You have nothing to commit now.')
+  const free = uncommitted(ctx, c, side)
+  if (destroyNuke) {
+    // 06.045: a lone nuke may be destroyed before the round.
+    if (free.length !== 1 || UNIT_TYPE[free[0].type].cls !== 'nuke') fail('Only a lone uncommitted nuke may be destroyed.')
+    removeUnit(ctx, free[0].id)
+    side.conflictDisorder += 1
+    side.setAside = []
+    side.committed = []
+    side.ready = true
+    return maybeResolve(ctx)
+  }
+  if (!unitIds.length) fail('Commit at least one unit (06.034).')
+  if (unitIds.some((id) => !free.some((u) => u.id === id))) fail('Commit only your uncommitted units in this area.')
+  // Marines in a sea conflict (06.049): infantry/missiles only with their ships.
+  if (isWater(ix(ctx), c.area)) {
+    for (const id of unitIds) {
+      const u = g.units[id]
+      const cls = UNIT_TYPE[u.type].cls
+      if ((cls === 'infantry' || cls === 'missile') && (!u.aboard || !unitIds.includes(u.aboard))) fail('Marines are committed with the ships carrying them (06.049).')
+    }
+  }
+  if (tactician && !(side.empireId !== 'kingdom' && hasLeaderIn(ctx, side.empireId, 'tactician', c.area))) fail('No Tactician in the area to commit.')
+  side.committed = unitIds
+  side.tactician = tactician
+  side.ready = true
+  g.secrets[String(c.prompt)] = { ...(g.secrets[String(c.prompt)] ?? {}), [side === c.active ? 'active' : 'defender']: unitIds }
+  maybeResolve(ctx)
+}
+
+function maybeResolve(ctx: Ctx): void {
+  const c = current(ctx)
+  if (!c.active.ready || !c.defender.ready) return
+  closePrompt(ctx, c.prompt)
+  resolveRound(ctx)
+}
+
+function sideName(ctx: Ctx, side: ConflictSide): string {
+  return side.empireId === 'kingdom' ? 'The kingdom' : ctx.g.empires[side.empireId]?.name ?? 'An empire'
+}
+
+function sideAge(ctx: Ctx, side: ConflictSide, other: ConflictSide): number {
+  if (side.empireId === 'kingdom') return other.empireId === 'kingdom' ? 1 : ageOfEmpire(ctx.g.empires[other.empireId])
+  return ageOfEmpire(ctx.g.empires[side.empireId])
+}
+
+/** A unit's front and support in this conflict, after terrain and artefact modifiers. */
+function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, otherCommitted: Unit[]): { front: number; support: number } {
+  const m = ix(ctx)
+  const t = UNIT_TYPE[u.type]
+  const s = statsOf(u)
+  let front = s.front
+  let support = s.support
+  const terrain = m.area.get(c.area)!.terrain
+  if (terrain && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, sideAge(ctx, side, side), ctx.g.climateCollapsed)) && (t.cls === 'cavalry' || t.cls === 'ship' || t.cls === 'aircraft')) {
+    front = Math.max(0, front - 1)
+    support = Math.max(0, support - 1)
+  }
+  if (side.empireId !== 'kingdom') {
+    const e = ctx.g.empires[side.empireId]
+    if (t.cls === 'ship' && hasEffect(ctx, e.id, 'pharos')) {
+      const pharos = Object.entries(ctx.g.areas).find(([, a]) => a.artefacts.some((mk) => mk.id === 'pharos' && mk.empireId === e.id))?.[0]
+      if (pharos && inRangeFrom(ctx, e, pharos, [c.area])) {
+        front++
+        support++
+      }
+    }
+    if (ctx.opts.artefactEffects && !hasEffect(ctx, e.id, 'renaissance') && !hasEffect(ctx, e.id, 'socialism')) {
+      const religion = religionsOf(e)[0]
+      for (const hw of ctx.g.holyWars) {
+        if (hw.religion === religion && (hw.area === c.area || (m.neighbours.get(hw.area) ?? []).includes(c.area))) {
+          front++
+          support++
+        }
+      }
+    }
+  }
+  if ((t.cls === 'infantry' || t.cls === 'missile') && isWater(m, c.area)) {
+    front = halve(front)
+    support = halve(support)
+  }
+  if (['chariot', 'ltHorse', 'hsArcher'].includes(u.type) && otherCommitted.some((o) => UNIT_TYPE[o.type].cls === 'elephant')) front = 0
+  return { front, support }
+}
+
+function total(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, isDefender: boolean): number {
+  const g = ctx.g
+  const m = ix(ctx)
+  const mine = side.committed.map((id) => g.units[id]).filter(Boolean)
+  const theirs = other.committed.map((id) => g.units[id]).filter(Boolean)
+  const values = mine.map((u) => modified(ctx, c, side, u, theirs))
+  // Front for half (rounded up) — the best assignment — support for the rest (06.036).
+  const halfUp = Math.ceil(values.length / 2)
+  const sorted = [...values].sort((a, b) => b.front - b.support - (a.front - a.support))
+  const allFoot = mine.every((u) => ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls))
+  const allFast = theirs.length > 0 && theirs.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
+  const frontMul = mine.length > 0 && allFoot && allFast ? 0.5 : 1
+  let unitSum = 0
+  sorted.forEach((v, i) => (unitSum += i < halfUp ? v.front * frontMul : v.support))
+  let n = (side.card !== null ? cardById(side.card).value : 0) + Math.floor(unitSum + 0.5)
+  if (side.empireId !== 'kingdom') n += g.empires[side.empireId].elites
+  const ahead = sideAge(ctx, side, other) - sideAge(ctx, other, side)
+  if (ahead > 0) n += ahead
+  if (other.conflictDisorder > 0 && values.length) n += other.conflictDisorder * (Math.max(...values.map((v) => v.front)) + Math.max(...values.map((v) => v.support)))
+  if (isDefender) {
+    const def = m.area.get(c.area)!
+    const step = g.step
+    const crossed = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.crossed.includes(c.area) : false
+    const invaded = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.invaded.includes(c.area) : false
+    if (def.terrain) n += terrainRow(def.terrain, sideAge(ctx, side, other), g.climateCollapsed).defence
+    if (crossed) n += RIVER_DEFENCE
+    if (fortified(ctx, c.area, side)) n += 2
+    if (invaded) n += 2
+    const siege = theirs.some((u) => UNIT_TYPE[u.type].siege)
+    if (!siege) n += g.areas[c.area].city
+  }
+  return n
+}
+
+/** A fort, or the Great Wall's area and the land areas next to it (06.051). */
+function fortified(ctx: Ctx, area: AreaId, side: ConflictSide): boolean {
+  if (ctx.g.areas[area].fort) return true
+  if (!ctx.opts.artefactEffects || side.empireId === 'kingdom') return false
+  const m = ix(ctx)
+  for (const [id, a] of Object.entries(ctx.g.areas)) {
+    if (!a.artefacts.some((mk) => mk.id === 'greatWall' && mk.empireId === side.empireId)) continue
+    if (id === area || ((m.neighbours.get(id) ?? []).includes(area) && isLand(m, area))) return true
+  }
+  return false
+}
+
+function resolveRound(ctx: Ctx): void {
+  const g = ctx.g
+  const c = current(ctx)
+  const a = c.active
+  const d = c.defender
+  // Nukes (06.045).
+  for (const [side, other] of [[a, d], [d, a]] as const) {
+    const nukes = side.committed.filter((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'nuke')
+    if (!nukes.length) continue
+    if (side.empireId !== 'kingdom') addGlory(ctx, g.empires[side.empireId].owner, -7 * nukes.length, 'committing a nuke')
+    if (other.committed.some((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'starwars')) {
+      for (const id of nukes) removeUnit(ctx, id)
+      side.committed = side.committed.filter((id) => !nukes.includes(id))
+      say(ctx, 'Star Wars shoots down the nuke.')
+    } else {
+      const owner = controller(ctx, c.area)
+      for (const u of unitsIn(ctx, c.area)) {
+        if (u.empireId === a.empireId) a.lost++
+        else d.lost++
+        removeUnit(ctx, u.id)
+      }
+      if (owner && owner !== 'kingdom') setLevel(ctx, g.empires[owner], g.empires[owner].level - 1, 'nuclear devastation')
+      chronicle(ctx, { kind: 'nuke', text: `${ix(ctx).area.get(c.area)!.name} is destroyed by a nuclear strike.`, areas: [c.area] })
+      return endConflict(ctx)
+    }
+  }
+  a.total = total(ctx, c, a, d, false)
+  d.total = total(ctx, c, d, a, true)
+  const round = {
+    round: c.round,
+    active: { card: a.card !== null ? cardById(a.card).value : 0, units: a.committed.map((id) => g.units[id]?.type), total: a.total, tactician: a.tactician },
+    defender: { card: d.card !== null ? cardById(d.card).value : 0, units: d.committed.map((id) => g.units[id]?.type), total: d.total, tactician: d.tactician },
+    loser: (a.total < d.total ? 'active' : d.total < a.total ? 'defender' : 'both') as 'active' | 'defender' | 'both',
+  }
+  c.log.push(round)
+  g.table = g.table.filter((x) => x !== a.card && x !== d.card)
+  if (a.card !== null) g.discard.push(a.card)
+  if (d.card !== null) g.discard.push(d.card)
+  say(ctx, `Round ${c.round} in ${ix(ctx).area.get(c.area)!.name}: ${sideName(ctx, a)} ${a.total} vs ${sideName(ctx, d)} ${d.total}.`)
+  if (ctx.opts.quickConflict) return quickOutcome(ctx, c)
+  const losers = round.loser === 'both' ? [a, d].filter((s) => !s.tactician) : [round.loser === 'active' ? a : d]
+  let elephantLost: ConflictSide | null = null
+  for (const side of losers) {
+    for (const id of side.committed) {
+      if (UNIT_TYPE[g.units[id]?.type]?.cls === 'elephant') elephantLost = side
+      side.lost += 1
+      removeUnit(ctx, id)
+    }
+    if (side.tactician && side.empireId !== 'kingdom') {
+      const t = leadersIn(ctx, c.area, side.empireId).find((l) => l.types.includes('tactician'))
+      if (t) loseLeader(ctx, t.id, 'fell leading the charge')
+    }
+    side.committed = []
+  }
+  for (const side of [a, d]) {
+    side.setAside = [...side.setAside, ...side.committed.filter((id) => g.units[id])]
+    side.committed = []
+    side.tactician = false
+  }
+  // 06.043: an elephant lost — the rest of its side retreats at once.
+  if (elephantLost && unitsIn(ctx, c.area, elephantLost.empireId).length) {
+    doRetreat(ctx, c, elephantLost, elephantLost === a ? d : a, {})
+    return endConflict(ctx)
+  }
+  if (!unitsIn(ctx, c.area, a.empireId).length || !unitsIn(ctx, c.area, d.empireId).length) return endConflict(ctx)
+  // 06.044: everything committed → conflict disorder and start over.
+  for (const side of [a, d]) {
+    if (uncommitted(ctx, c, side).length === 0) {
+      side.conflictDisorder += 1
+      side.setAside = []
+    }
+  }
+  c.round += 1
+  startRound(ctx)
+}
+
+/** Option 13 (06.048): one round, committed vs reserves. */
+function quickOutcome(ctx: Ctx, c: Conflict): void {
+  const g = ctx.g
+  const a = c.active
+  const d = c.defender
+  const weakest = (units: UnitId[]) => [...units].sort((x, y) => statsOf(g.units[x]).front - statsOf(g.units[y]).front)
+  const lose = (side: ConflictSide, ids: UnitId[]) => {
+    for (const id of ids) if (g.units[id]) {
+      side.lost += 1
+      removeUnit(ctx, id)
+    }
+  }
+  const reserves = (side: ConflictSide) => unitsIn(ctx, c.area, side.empireId).filter((u) => !side.committed.includes(u.id)).map((u) => u.id)
+  if (a.total === d.total) {
+    if (!a.tactician) lose(a, a.committed)
+    if (!d.tactician) lose(d, d.committed)
+    if (unitsIn(ctx, c.area, d.empireId).length && unitsIn(ctx, c.area, a.empireId).length) doRetreat(ctx, c, a, d, {})
+    return endConflict(ctx)
+  }
+  const [win, loseSide] = a.total! > d.total! ? [a, d] : [d, a]
+  if (win.total! >= 3 * loseSide.total!) {
+    lose(loseSide, unitsIn(ctx, c.area, loseSide.empireId).map((u) => u.id))
+    return endConflict(ctx)
+  }
+  const winnerReserves = reserves(win).length
+  lose(loseSide, loseSide.committed)
+  const winLoss = halve(Math.min(win.committed.length, loseSide.committed.length) / 1) === 0 ? 0 : Math.floor(Math.min(win.committed.length, loseSide.committed.length) / 2 + 0.5)
+  lose(win, weakest(win.committed).slice(0, winLoss))
+  const left = unitsIn(ctx, c.area, loseSide.empireId).map((u) => u.id)
+  lose(loseSide, weakest(left).slice(0, halve(winnerReserves)))
+  if (unitsIn(ctx, c.area, loseSide.empireId).length && loseSide.empireId !== 'kingdom') doRetreat(ctx, c, loseSide, win, {})
+  else if (loseSide.empireId === 'kingdom') lose(loseSide, unitsIn(ctx, c.area, 'kingdom').map((u) => u.id))
+  endConflict(ctx)
+}
+
+// ---------------------------------------------------------------- end of conflict
+
+function endConflict(ctx: Ctx): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'conflicts' || !step.conflict) return
+  const c = step.conflict
+  const m = ix(ctx)
+  const name = m.area.get(c.area)!.name
+  closePrompt(ctx, c.prompt)
+  // Elite check (06.058).
+  for (const side of [c.active, c.defender]) {
+    if (side.empireId === 'kingdom') continue
+    const e = g.empires[side.empireId]
+    if (!e || e.elites === 0 || side.lost < 2) continue
+    const card = drawCard(ctx)
+    const value = card === null ? 0 : cardById(card).value
+    if (card !== null) g.discard.push(card)
+    if (value < side.lost) {
+      e.elites -= 1
+      say(ctx, `${e.name} lose an elite marker (picked ${value}, lost ${side.lost}).`)
+    }
+  }
+  const aLeft = unitsIn(ctx, c.area, c.active.empireId).length
+  const dLeft = unitsIn(ctx, c.area, c.defender.empireId).length
+  const before = c.controllerBefore
+  let after: Who | null = null
+  if (aLeft && !dLeft) after = c.active.empireId
+  else if (dLeft && !aLeft) after = c.defender.empireId
+  else if (aLeft && dLeft) after = before ?? c.defender.empireId
+  if (c.active.lost > 0 && c.defender.lost > 0 && after) disorder(ctx, c.area, 'the fighting')
+  const winnerName = after ? (after === 'kingdom' ? 'the kingdom' : g.empires[after]?.name) : null
+  chronicle(ctx, {
+    kind: 'battle',
+    text: `Battle of ${name}: ${sideName(ctx, c.active)} against ${sideName(ctx, c.defender).replace('The kingdom', 'a neutral kingdom')} — ${after === null ? 'both armies destroyed' : `${winnerName} hold the field`} (losses ${c.active.lost} and ${c.defender.lost}).`,
+    empires: [c.active.empireId, c.defender.empireId].filter((x) => x !== 'kingdom') as EmpireId[],
+    areas: [c.area],
+    data: { rounds: c.log, losses: { active: c.active.lost, defender: c.defender.lost } },
+  })
+  if (after && after !== before) changeControl(ctx, c, before, after)
+  g.areas[c.area].heldBy = after
+  step.conflict = null
+  step.areas = step.areas.filter((a) => a !== c.area)
+  // More empires still in the area? Fight the next one.
+  if (unitsIn(ctx, c.area, step.empireId).length && presentIn(ctx, c.area).length > 1) step.areas.unshift(c.area)
+  endOfAction(ctx)
+  nextConflict(ctx)
+}
+
+/** Control changes hands (06.061-06.072). */
+function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): void {
+  const g = ctx.g
+  const m = ix(ctx)
+  const st = g.areas[c.area]
+  const area = c.area
+  const land = isLand(m, area)
+  const winner = after === 'kingdom' ? null : g.empires[after]
+  const loser = before && before !== 'kingdom' ? g.empires[before] : null
+  if (winner) {
+    if (st.city > 0) immediateGlory(ctx, winner, 'liberateCity')
+    if (land && before) immediateGlory(ctx, winner, 'takeArea')
+  }
+  // Capital lost (06.063): all saved money lost, half to the new controller.
+  if (loser && (loser.capital === area || (!loser.capital && false))) {
+    const money = loser.money
+    loser.money = 0
+    loser.capital = null
+    if (winner) addMoney(winner, Math.floor(money / 2))
+    chronicle(ctx, { kind: 'capitalFalls', text: `${m.area.get(area)!.name}, capital of the ${loser.name}, falls${winner ? ` to the ${winner.name}` : ''}; its treasury is plundered.`, empires: [loser.id, ...(winner ? [winner.id] : [])], areas: [area] })
+  }
+  if (st.capitalOf) st.capitalOf = null
+  const builder = winner ? hasLeaderIn(ctx, winner.id, 'builder', area) : false
+  if (winner && isBarbarian(winner) && st.city > 0 && c.duringStart) st.city = 0
+  else if (!builder) st.city = previousCityValue(st.city)
+  // Artefacts and fort go (06.061); a Great Temple and a canal stay (option 16).
+  st.artefacts = st.artefacts.filter((mk) => {
+    if (ctx.opts.artefactEffects && (mk.id === 'greatTemple' || mk.id === 'greatCanal') && winner) {
+      mk.empireId = winner.id
+      return true
+    }
+    return false
+  })
+  st.fort = false
+  if (loser) loser.lostAreaTurn = winner && winner.owner !== loser.owner ? g.turn : loser.lostAreaTurn
+  if (!winner || !land) return
+  const fromEmpire = loser
+  // Democracy penalty (06.069).
+  if (fromEmpire && hasEffect(ctx, winner.id, 'democracy') && !winner.defendedAgainst.some((x) => x.empireId === fromEmpire.id && x.turn >= g.turn - 1)) empireGlory(ctx, winner, -1, 'a democracy conquers')
+  // Islam (06.070).
+  if (fromEmpire && hasEffect(ctx, winner.id, 'islam')) {
+    if (religionsOf(fromEmpire)[0] === 'islam') empireGlory(ctx, winner, -1, 'conquering fellow Muslims')
+    else empireGlory(ctx, winner, 1, 'Islam spreads')
+  }
+  // Confucian conquest (06.068): the conqueror is disordered unless it adopts Confucianism — it keeps its faith here.
+  if (fromEmpire && hasEffect(ctx, fromEmpire.id, 'confucianism') && !religionsOf(winner).includes('confucianism')) disorder(ctx, area, 'Confucian unrest')
+  // Christianity penalty (06.067): a Christian empire losing a fertile area disorders its capital.
+  if (fromEmpire && m.area.get(area)!.terrain === 'fertile' && religionPenalty(ctx, fromEmpire.id, 'christianity')) {
+    const target = fromEmpire.capital && !g.areas[fromEmpire.capital].disordered ? fromEmpire.capital : areasOf(ctx, fromEmpire.id).find((a) => g.areas[a].city > 0 && !g.areas[a].disordered) ?? areasOf(ctx, fromEmpire.id).find((a) => !g.areas[a].disordered)
+    if (target) disorder(ctx, target, 'Christian penance for lost lands')
+  }
+  // Buddhism (06.066): the liberated Buddhist disorders an area of the liberator within its Range.
+  if (fromEmpire && hasEffect(ctx, fromEmpire.id, 'buddhism') && !hasEffect(ctx, winner.id, 'hinduism')) {
+    const target = areasOf(ctx, winner.id).find((a) => isLand(m, a) && !g.areas[a].disordered && areasOf(ctx, fromEmpire.id).some((own) => inRangeFrom(ctx, fromEmpire, own, [a])))
+    if (target) disorder(ctx, target, 'Buddhist resistance')
+  }
+  // Defender of the faith & holy war (06.071-06.072).
+  if (ctx.opts.artefactEffects) {
+    const site = m.area.get(area)!.religiousSite ?? (st.greatTemple ?? undefined)
+    const wRel = religionsOf(winner)[0]
+    for (const e of Object.values(g.empires)) {
+      if (!e.defenderOfFaith) continue
+      const lastArea = fromEmpire && areasOf(ctx, fromEmpire.id).length === 0
+      if (e.id === winner.id && fromEmpire && religionsOf(fromEmpire)[0] !== e.defenderOfFaith && (site === e.defenderOfFaith || lastArea)) empireGlory(ctx, e, 1, 'Defender of the faith liberates')
+      if (fromEmpire && wRel !== e.defenderOfFaith && (site === e.defenderOfFaith || (lastArea && religionsOf(fromEmpire)[0] === e.defenderOfFaith))) empireGlory(ctx, e, -1, 'the faith suffers a loss')
+      if (fromEmpire && fromEmpire.id === e.id && site === e.defenderOfFaith) discardDefender(ctx, e)
+    }
+    const hw = g.holyWars.find((h) => h.area === area)
+    if (hw && wRel === hw.religion) {
+      let glory = 1
+      if (st.city > 0) glory++
+      if (site === hw.religion) glory++
+      empireGlory(ctx, winner, Math.min(3, glory), 'holy war liberation')
+      g.holyWars = g.holyWars.filter((h) => h !== hw)
+      winner.holyWarOnCard = hw.religion
+    }
+    // A Great Temple whose religion has fewer than 2 empires is discarded (13.019) — checked at harvest.
+  }
+  void cardOf
+}
+
+function nextConflict(ctx: Ctx): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'conflicts') return
+  if (step.conflict) return
+  // Drop areas whose conflict has dissolved.
+  step.areas = step.areas.filter((a) => unitsIn(ctx, a, step.empireId).length > 0 && presentIn(ctx, a).length > 1)
+  if (step.areas.length === 1) return beginConflict(ctx, step.areas[0])
+  if (step.areas.length > 1) return
+  // All resolved.
+  if (step.after === 'setup') return afterStartConflicts(ctx, step.marker, step.player, step.empireId)
+  afterConflicts(ctx, step.marker, step.player, step.empireId)
+}

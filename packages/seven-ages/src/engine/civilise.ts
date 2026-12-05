@@ -1,0 +1,720 @@
+// 6. Civilise (08.001-08.050). The acting empire works through the parts of
+// the action in the rulebook's order; each part may be skipped, but the
+// engine won't go back to an earlier part (`step.stage`):
+//
+//   0 cards      play events and artefacts (08.001-08.023)
+//   1 leaders    remove one, promote one (named, or drawn from the cup) (08.024-08.030)
+//   2 adopt      adopt a religion/government in Range, or place a holy war (08.031-08.034)
+//   3 discard    discard a religion/government, or vote against the defender (08.035-08.037)
+//   4 modernise  (08.038)
+//   5 disorder   pay to remove it, or Great Pyramid / Summer Palace (08.039-08.041)
+//   6 urbanise   cities, Builder (08.042-08.046, 08.048)
+//   7 temples    Option 12 (08.047)
+//   8 homeland   (08.049)
+//
+// A Civilise marker not on an empire (the non-empire marker, or a discarded
+// empire's, 02.003) can only play cards.
+
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { cardById } from '../data/cards/index.ts'
+import { LEADER_CUP } from '../data/leaders.ts'
+import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/progress.ts'
+import { effectiveTerrain } from '../data/terrain.ts'
+import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, PlayerId, Religion, Step } from '../types.ts'
+import { chronicle, fail, newId, say, type Ctx } from './context.ts'
+import { playEvent } from './events.ts'
+import { borderBetween, isLand } from './map.ts'
+import { areaIncome } from './production.ts'
+import {
+  addMoney,
+  ageOfEmpire,
+  areasOf,
+  cardOf,
+  controller,
+  disorder,
+  discardDefender,
+  empireGlory,
+  governmentOf,
+  hasEffect,
+  hasLeaderIn,
+  holds,
+  immediateGlory,
+  inRangeFrom,
+  inRangeOfAreas,
+  inRangeOfEmpire,
+  isBarbarian,
+  ix,
+  landAreasOf,
+  leaderNumber,
+  leadersIn,
+  leadersOf,
+  loseLeader,
+  mayBuildType,
+  religionsOf,
+  takeFromHand,
+  unitsOf,
+  unitType,
+} from './query.ts'
+import { finishMarker } from './turn.ts'
+
+type CiviliseStep = Extract<Step, { kind: 'civilise' }>
+
+export const STAGES = ['cards', 'leaders', 'adopt', 'discard', 'modernise', 'disorder', 'urbanise', 'temples', 'homeland'] as const
+export type Stage = (typeof STAGES)[number]
+
+export function beginCivilise(ctx: Ctx, marker: ActionMarker, e: Empire | null): void {
+  ctx.g.step = { kind: 'civilise', marker: marker.id, player: marker.owner, empireId: e?.id ?? null, stage: 0, used: [], leaderDraws: 0, drawnLeader: null, urbanised: [] }
+  if (e && hasEffect(ctx, e.id, 'moonLanding')) empireGlory(ctx, e, 1, 'Moon landing (08.050)')
+}
+
+/** The Civilise step for this player, moved on to `stage` (never back). */
+function enter(ctx: Ctx, player: PlayerId, stage: Stage, needsEmpire = true): { step: CiviliseStep; e: Empire } {
+  const step = ctx.g.step
+  if (step.kind !== 'civilise' || step.player !== player) fail('You are not civilising.')
+  const n = STAGES.indexOf(stage)
+  if (n < step.stage) fail(`Too late to ${stage} — Civilise goes cards, leaders, adopt, discard, modernise, disorder, urbanise, temples, homeland.`)
+  if (step.drawnLeader && stage !== 'leaders') fail('Keep or return the leader you drew first.')
+  const e = step.empireId ? ctx.g.empires[step.empireId] : null
+  if (needsEmpire && !e) fail('This Civilise marker is not on an empire: it can only play cards (02.003).')
+  step.stage = n
+  return { step, e: e! }
+}
+
+function once(step: CiviliseStep, key: string, message: string): void {
+  if (step.used.includes(key)) fail(message)
+  step.used.push(key)
+}
+
+function areaName(ctx: Ctx, area: AreaId): string {
+  return ix(ctx).area.get(area)?.name ?? area
+}
+
+// ---------------------------------------------------------------- cards
+
+export function civiliseEvent(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined): void {
+  if (ctx.g.step.kind === 'civilise') enter(ctx, player, 'cards', false)
+  playEvent(ctx, player, cardId, target)
+}
+
+/** How many markers of an artefact are in play (08.015). */
+export function markersInPlay(ctx: Ctx, id: string): number {
+  let n = 0
+  for (const e of Object.values(ctx.g.empires)) n += e.cardArtefacts.filter((x) => x === id).length
+  for (const a of Object.values(ctx.g.areas)) n += a.artefacts.filter((m) => m.id === id).length
+  return n
+}
+
+/** Whether the empire's age allows the artefact (08.010); '†' artefacts may come early with option 16. */
+function ageAllows(ctx: Ctx, def: ArtefactDef, e: Empire): boolean {
+  const age = ageOfEmpire(e)
+  if (!def.ages || def.ages.includes(age)) return true
+  if (ctx.opts.artefactEffects && def.id === 'industrialRevolution' && age === 5 && holds(ctx, e.id, 'printing')) return true
+  if (ctx.opts.artefactEffects && def.id === 'worldWar' && holds(ctx, e.id, 'industrialRevolution')) return true
+  return false
+}
+
+function religionCap(ctx: Ctx, e: Empire): number {
+  return cardOf(e).empire.twoReligions || ctx.opts.deusVult ? 2 : 1
+}
+
+function controlsRegionLand(ctx: Ctx, e: Empire, regions: string[]): boolean {
+  const m = ix(ctx)
+  return landAreasOf(ctx, e.id).some((a) => regions.some((r) => m.area.get(a)!.regions.includes(r)))
+}
+
+function siteArea(ctx: Ctx, religion: Religion): AreaId[] {
+  return ix(ctx).map.areas.filter((a) => a.religiousSite === religion).map((a) => a.id)
+}
+
+/**
+ * Whether a religion's set-up condition holds (core in age 1, 08.011; every
+ * age with option 16, 08.021). Adopting ignores area conditions (08.032).
+ */
+function religionConditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, adopting: boolean): string | null {
+  const age = ageOfEmpire(e)
+  const religion = def.religion!
+  if (age === 1 && !['pantheism', 'hinduism', 'judaism'].includes(religion)) return 'In age 1 only Pantheism, Hinduism and Judaism can be played (08.011).'
+  if (!ctx.opts.artefactEffects && age !== 1) return null
+  if (adopting && ctx.opts.artefactEffects) return null
+  switch (religion) {
+    case 'hinduism':
+      return controlsRegionLand(ctx, e, ['india']) ? null : 'Hinduism needs an Indian land area.'
+    case 'confucianism':
+      return controlsRegionLand(ctx, e, ['china', 'seAsia']) ? null : 'Confucianism needs a Chinese or S.E. Asian land area.'
+    case 'judaism':
+    case 'christianity':
+      return inRangeOfAreas(ctx, e, siteArea(ctx, 'christianity').concat(siteArea(ctx, 'judaism'))) ? null : `${def.name} needs Range of Palestine.`
+    case 'islam':
+      return inRangeOfAreas(ctx, e, siteArea(ctx, 'islam')) ? null : 'Islam needs Range of Mecca.'
+    case 'buddhism':
+      return inRangeOfAreas(ctx, e, ix(ctx).map.areas.filter((a) => a.regions.includes('india')).map((a) => a.id)) ? null : 'Buddhism needs Range of India.'
+    default:
+      return null
+  }
+}
+
+/** Option 16 conditions that aren't ages or prerequisites (the 'Only on ...' line). */
+function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | undefined): string | null {
+  if (!ctx.opts.artefactEffects) return null
+  const m = ix(ctx)
+  const st = area ? ctx.g.areas[area] : null
+  switch (def.id) {
+    case 'colossus':
+    case 'pharos':
+      return area && m.coastal.has(area) ? null : `${def.name} goes on a coastal area.`
+    case 'forum':
+      return st && st.city > 0 && !st.disordered ? null : 'The Forum goes on an undisordered area with a city.'
+    case 'greatShipyard': {
+      if (!area || !m.coastal.has(area)) return 'The Great Shipyard goes on a coastal area.'
+      const ships = (a: AreaId) => unitsOf(ctx, e.id).filter((u) => u.area === a && unitType(u.type).cls === 'ship').length
+      const most = Math.max(0, ...[...m.coastal].map(ships))
+      return ships(area) >= most ? null : 'The Great Shipyard goes where the empire has the most ships.'
+    }
+    case 'greatTemple': {
+      const r = religionsOf(e)[0]
+      if (!r) return 'The Great Temple needs a Religious empire.'
+      if (Object.values(ctx.g.empires).filter((x) => religionsOf(x).includes(r)).length < 2) return 'Its religion must be shared by 2+ empires.'
+      return area && !m.area.get(area)!.religiousSite ? null : 'Not on a religious site.'
+    }
+    case 'irrigation':
+      return area && m.neighbours.get(area)!.some((n) => borderBetween(m, area, n)?.river) ? null : 'Irrigation goes on a River area.'
+    case 'machuPichu': {
+      const t = area ? effectiveTerrain(m.area.get(area)!.terrain!, ageOfEmpire(e), ctx.g.climateCollapsed) : null
+      return t && ['forest', 'jungle', 'mountain'].includes(t) ? null : 'Machu Pichu goes on forest, jungle or mountain.'
+    }
+    case 'greatCanal':
+      return area && m.neighbours.get(area)!.some((n) => m.map.borders.some((b) => b.canal && (b.a === n || b.b === n))) ? null : 'The Great Canal goes next to a canal.'
+    case 'defenderOfFaith': {
+      const r = religionsOf(e)[0]
+      if (!r || leadersOf(ctx, e.id).length === 0) return 'Defender of the faith needs a religion and a leader.'
+      return Object.values(ctx.g.empires).some((x) => x.defenderOfFaith === r) ? 'That religion already has a defender.' : null
+    }
+    case 'justRule':
+      return leadersOf(ctx, e.id).length ? null : 'Just rule needs a leader.'
+    case 'heresy':
+      return religionsOf(e).length ? null : 'Heresy goes on a Religious empire.'
+    case 'religiousStrife':
+      return religionsOf(e).length && leadersOf(ctx, e.id).every((l) => !l.types.includes('religious')) ? null : 'Religious strife needs a religion and no Religious leader.'
+    case 'revolution':
+      return areasOf(ctx, e.id).some((a) => ctx.g.areas[a].disordered) ? null : 'Revolution needs a disordered area.'
+    case 'worldWar':
+      return ctx.g.unitedNations ? 'Not while the United Nations is in play.' : null
+    case 'unitedNations':
+      return ctx.g.worldWar !== null ? null : 'Only while there is a world war.'
+    case 'rutters':
+      return e.noShips ? 'Only on an empire that may build ships.' : null
+    case 'universalSuffrage':
+      return ['capitalism', 'democracy', 'socialism'].some((x) => holds(ctx, e.id, x)) ? null : 'Only on a Capitalist, Democratic or Socialist empire.'
+    default:
+      return null
+  }
+}
+
+/** Why the artefact can't go on this empire now, or null (shared by playing and adopting). */
+export function artefactProblem(ctx: Ctx, def: ArtefactDef, e: Empire, opts: { area?: AreaId; adopting?: boolean } = {}): string | null {
+  if (!ageAllows(ctx, def, e)) return `${def.name} can only be played on an empire in age ${def.ages!.join('/')} (08.010).`
+  // Without option 16 black artefacts (and the rules that need option 16) aren't used (08.021).
+  if (!ctx.opts.artefactEffects && (def.colour === 'black' || def.id === 'unitedNations' || def.id === 'worldWar')) return `${def.name} is only used with option 16.`
+  if (def.colour !== 'black' && markersInPlay(ctx, def.id) >= def.markers) return `All ${def.name} markers are in play (08.015).`
+  if (ctx.opts.artefactEffects && def.requires?.some((r) => !holds(ctx, e.id, r))) return `${def.name} needs ${def.requires.map((r) => ARTEFACT_BY_ID[r]?.name ?? r).join(' and ')} first (08.022).`
+  if (def.kind === 'religion') {
+    if (religionsOf(e).includes(def.religion!)) return `${e.name} already follow ${def.name}.`
+    if (ctx.opts.deusVult && e.renouncedReligions.includes(def.religion!)) return `${e.name} renounced ${def.name}.`
+    if (religionsOf(e).length >= religionCap(ctx, e)) return `${e.name} can’t take another religion (08.014).`
+    const p = religionConditionProblem(ctx, def, e, Boolean(opts.adopting))
+    if (p) return p
+  }
+  if (def.kind === 'government' && governmentOf(e)) return `${e.name} already have a government (08.013).`
+  if (def.kind !== 'religion' && def.colour !== 'black' && e.cardArtefacts.includes(def.id) && def.placement === 'card') return `${e.name} already have ${def.name}.`
+  return conditionProblem(ctx, def, e, opts.area)
+}
+
+function firstEver(ctx: Ctx, id: string): boolean {
+  return !ctx.g.chronicle.some((ev) => (ev.kind === 'artefact' || ev.kind === 'adopt') && ev.data?.artefact === id)
+}
+
+/** 08.016-08.017, 08.023: glory and markers for an artefact arriving on an empire. */
+function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | undefined, how: 'artefact' | 'adopt'): void {
+  const g = ctx.g
+  const first = (def.kind === 'religion' || def.kind === 'government') && firstEver(ctx, def.id)
+  const onMap = def.placement === 'map' || (!ctx.opts.artefactEffects && def.colour !== 'red' && def.colour !== 'black' && !def.kind && def.id !== 'defenderOfFaith' && def.id !== 'justRule')
+  if (def.colour === 'black') e.cardArtefacts.push(def.id)
+  else if (onMap) {
+    if (!area) fail(`Choose a land area of the ${e.name} for ${def.name}.`)
+    g.areas[area].artefacts.push({ id: def.id, empireId: e.id })
+  } else if (def.kind === 'religion' || def.kind === 'government') e.cardArtefacts.push(def.id)
+  else e.cardArtefacts.push(def.id)
+  // Option 16: special state the artefact sets up.
+  if (ctx.opts.artefactEffects) {
+    if (def.colour === 'blue' && g.blueMarkers[def.id] === undefined) g.blueMarkers[def.id] = Math.min(50, e.level + (7 - ageOfEmpire(e)))
+    if (def.id === 'heresy') e.heresy = true
+    if (def.id === 'religiousStrife') e.religiousStrife = true
+    if (def.id === 'defenderOfFaith') e.defenderOfFaith = religionsOf(e)[0]
+    if (def.id === 'worldWar') g.worldWar = e.level
+    if (def.id === 'unitedNations') g.unitedNations = e.id
+    if (def.id === 'greatTemple' && area) g.areas[area].greatTemple = religionsOf(e)[0] ?? null
+    if (def.id === 'irrigation' && area) {
+      const m = ix(ctx)
+      const other = m.neighbours.get(area)!.find((n) => borderBetween(m, area, n)?.river)
+      if (other) g.irrigatedRivers.push({ a: area, b: other })
+    }
+    if (def.id === 'greatCanal' && area) {
+      const m = ix(ctx)
+      const canal = m.map.borders.find((b) => b.canal && m.neighbours.get(area)!.some((n) => b.a === n || b.b === n))
+      if (canal?.canal) g.canals.push({ canal: canal.canal, area, empireId: e.id })
+    }
+    if (def.id === 'environmentalSustainability' && g.climateClock === null && !g.climateCollapsed) g.climateClock = 5
+  }
+  // Glory.
+  if (def.colour === 'red') empireGlory(ctx, e, -1, `${def.name} (08.017)`)
+  else if (def.colour !== 'black') {
+    empireGlory(ctx, e, 1, how === 'adopt' ? `adopting ${def.name}` : def.name)
+    if (first) empireGlory(ctx, e, 1, `first with ${def.name}`)
+    const helper = def.colour === 'blue' ? 'scientist' : 'artist'
+    for (const l of Object.values(g.leaders)) {
+      if (!l.types.includes(helper)) continue
+      const owner = g.empires[l.empireId]
+      if (!owner) continue
+      const inRange = area ? inRangeFrom(ctx, owner, l.area, [area]) : inRangeFrom(ctx, owner, l.area, areasOf(ctx, e.id))
+      if (inRange) empireGlory(ctx, owner, 1, `${l.name} near ${def.name}`)
+    }
+    immediateGlory(ctx, e, 'artefact')
+  }
+  chronicle(ctx, {
+    kind: how,
+    text: how === 'adopt' ? `The ${e.name} adopt ${def.name}.` : `${def.name} ${def.colour === 'red' ? 'befalls' : 'arises among'} the ${e.name}${area ? ` in ${areaName(ctx, area)}` : ''}.`,
+    empires: [e.id],
+    areas: area ? [area] : undefined,
+    data: { artefact: def.id, colour: def.colour, first },
+  })
+}
+
+export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined): void {
+  const g = ctx.g
+  const { step } = enter(ctx, player, 'cards', false)
+  const acting = step.empireId ? g.empires[step.empireId] ?? null : null
+  if (!g.players[player].hand.includes(cardId)) fail('That card is not in your hand.')
+  const card = cardById(cardId)
+  const def = ARTEFACT_BY_ID[card.artefact]
+  if (!def) fail('This card has no artefact.')
+  const e = g.empires[empireId]
+  if (!e) fail('Play the artefact on an empire on the map.')
+  if (def.kind === 'religion') once(step, 'religion', 'Only one religion may be played each Civilise (08.011).')
+  if (def.kind === 'government') once(step, 'government', 'Only one government may be played each Civilise (08.013).')
+  // Option 8 (08.009).
+  if (ctx.opts.takeThat !== 'off' && e.owner !== player) {
+    if (!acting || !inRangeOfEmpire(ctx, acting, e.id)) fail('Take that!: the target empire is out of the acting empire’s Range.')
+    if (ctx.opts.takeThat === 'strict' && def.colour !== 'red') fail('Take that! (strict): black, blue and green artefacts only on your own empires.')
+  }
+  const onMap = def.placement === 'map' || (!ctx.opts.artefactEffects && def.colour === 'green' && !def.kind && def.id !== 'defenderOfFaith' && def.id !== 'justRule') || def.colour === 'blue'
+  if (onMap) {
+    if (!area || !landAreasOf(ctx, e.id).includes(area)) fail(`Put ${def.name} in a land area of the ${e.name} (08.016).`)
+    const st = g.areas[area]
+    // 08.019: one artefact per area, unless a Scientist (blue) or Artist (green) is there.
+    if (st.artefacts.length) {
+      const helper = def.colour === 'blue' ? 'scientist' : 'artist'
+      if (!hasLeaderIn(ctx, e.id, helper, area)) fail(`${areaName(ctx, area)} already has an artefact; another ${def.colour} one needs a${helper === 'artist' ? 'n Artist' : ' Scientist'} there (08.019).`)
+    }
+    // 08.023: a blue artefact on an empire in a Dark age needs a Scientist, in the Scientist's area.
+    if (ctx.opts.artefactEffects && def.colour === 'blue' && isDark(e.level) && !hasLeaderIn(ctx, e.id, 'scientist', area)) fail('In a Dark age a blue artefact needs a Scientist, in the Scientist’s area (08.023).')
+  }
+  const problem = artefactProblem(ctx, def, e, { area })
+  if (problem) fail(problem)
+  if (def.id === 'peaceTreaty' && ctx.opts.artefactEffects) {
+    const other = secondEmpireId ? g.empires[secondEmpireId] : null
+    if (!other || other.id === e.id || !secondArea || !landAreasOf(ctx, other.id).includes(secondArea)) fail('A peace treaty needs a second empire and one of its land areas.')
+    g.peaceTreaties.push({ a: e.id, b: other.id, areaA: area!, areaB: secondArea })
+  }
+  takeFromHand(ctx, player, cardId)
+  g.discard.push(cardId)
+  placeArtefact(ctx, def, e, onMap ? area : undefined, 'artefact')
+}
+
+// ---------------------------------------------------------------- leaders
+
+export function removeLeader(ctx: Ctx, player: PlayerId, leaderId: string): void {
+  const { step, e } = enter(ctx, player, 'leaders')
+  const l = ctx.g.leaders[leaderId]
+  if (!l || l.empireId !== e.id) fail('Remove one of this empire’s leaders.')
+  once(step, 'removeLeader', 'Only one leader may be removed each Civilise (08.024).')
+  loseLeader(ctx, leaderId, `retired by the ${e.name}`)
+}
+
+function promoteRoom(ctx: Ctx, step: CiviliseStep, e: Empire): void {
+  if (step.used.includes('promote')) fail('Only one leader may be promoted each Civilise (08.025).')
+  if (leadersOf(ctx, e.id).length >= leaderNumber(ctx, e)) fail(`${e.name} already have as many leaders as their Leader number (08.025).`)
+}
+
+function placeLeaderArea(ctx: Ctx, e: Empire, area: AreaId | undefined): AreaId {
+  if (!area || !areasOf(ctx, e.id).includes(area)) fail('Place the leader in an area the empire controls (08.028).')
+  if (!unitsOf(ctx, e.id).some((u) => u.area === area)) fail('A leader needs the empire’s units in its area (13.004).')
+  return area
+}
+
+export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: AreaId): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'leaders')
+  promoteRoom(ctx, step, e)
+  const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name && l.age === ageOfEmpire(e))
+  if (!named) fail(`${name} isn’t a leader of the ${e.name} in age ${ageOfEmpire(e)} (08.026).`)
+  if (g.namedUsed.includes(name)) fail(`${name} has already appeared in this game (08.026).`)
+  const at = placeLeaderArea(ctx, e, area)
+  step.used.push('promote')
+  const id = newId(ctx, 'l')
+  g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area: at }
+  g.namedUsed.push(name)
+  chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: name, types: named.types, named: true } })
+}
+
+/** Unnamed leaders in the cup: every cup counter not on the map (08.027). */
+export function cupContents(ctx: Ctx): string[] {
+  const out = new Set(Object.values(ctx.g.leaders).map((l) => l.counter))
+  return LEADER_CUP.map((c) => c.id).filter((id) => !out.has(id))
+}
+
+export function drawLeader(ctx: Ctx, player: PlayerId): void {
+  const { step, e } = enter(ctx, player, 'leaders')
+  if (step.drawnLeader) fail('Keep or return the leader you drew first.')
+  promoteRoom(ctx, step, e)
+  if (step.leaderDraws >= leaderNumber(ctx, e)) fail(`${e.name} may draw at most ${leaderNumber(ctx, e)} times (08.027).`)
+  const cup = cupContents(ctx)
+  if (!cup.length) fail('The Leader cup is empty.')
+  step.drawnLeader = ctx.rng.pick(cup)
+  step.leaderDraws += 1
+  const c = LEADER_CUP.find((x) => x.id === step.drawnLeader)!
+  say(ctx, `The ${e.name} draw ${c.types.length ? `a ${c.name}` : '“no leader”'} from the Leader cup.`)
+}
+
+export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: AreaId | undefined): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'civilise' || step.player !== player || !step.drawnLeader) fail('You haven’t drawn a leader.')
+  const e = g.empires[step.empireId!]
+  const c = LEADER_CUP.find((x) => x.id === step.drawnLeader)!
+  if (!keep) {
+    step.drawnLeader = null
+    say(ctx, `The ${e.name} return the ${c.types.length ? c.name : '“no leader”'} to the cup.`)
+    return
+  }
+  if (!c.types.length) fail('A “no leader” marker must be returned (08.027).')
+  const at = placeLeaderArea(ctx, e, area)
+  step.drawnLeader = null
+  step.used.push('promote')
+  const id = newId(ctx, 'l')
+  g.leaders[id] = { id, counter: c.id, name: c.name, types: c.types, named: false, empireId: e.id, area: at }
+  chronicle(ctx, { kind: 'leaderRises', text: `A ${c.name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: c.name, types: c.types, named: false } })
+}
+
+// ---------------------------------------------------------------- adopt / holy war
+
+export function adopt(ctx: Ctx, player: PlayerId, artefact: string, fromEmpireId: EmpireId, order: string[] | undefined): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'adopt')
+  const def = ARTEFACT_BY_ID[artefact]
+  if (!def || (def.kind !== 'religion' && def.kind !== 'government')) fail('Only a religion or a government can be adopted (08.031).')
+  const from = g.empires[fromEmpireId]
+  if (!from || from.id === e.id || !from.cardArtefacts.includes(artefact)) fail(`The ${from?.name ?? 'other empire'} don’t have ${def.name}.`)
+  if (!inRangeOfEmpire(ctx, e, from.id)) fail(`The ${from.name} are out of Range.`)
+  if (areasOf(ctx, e.id).some((a) => g.areas[a].disordered)) fail('No area of the adopting empire may be disordered (08.031).')
+  if (def.kind === 'religion' && step.used.includes('religion')) fail('You already played a religion this Civilise (08.031).')
+  once(step, 'adopt', 'Only one adoption each Civilise (08.031).')
+  const problem = artefactProblem(ctx, def, e, { adopting: true })
+  if (problem) fail(problem)
+  placeArtefact(ctx, def, e, undefined, 'adopt')
+  if (order && ctx.opts.artefactEffects) reorderReligions(e, order)
+}
+
+/** 08.033: reorder religions (the leftmost is dominant). */
+function reorderReligions(e: Empire, order: string[]): void {
+  const religions = e.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion')
+  if (order.length !== religions.length || !order.every((r) => religions.includes(r))) fail('Reorder exactly the empire’s religions.')
+  const others = e.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind !== 'religion')
+  e.cardArtefacts = [...order, ...others]
+}
+
+export function placeHolyWar(ctx: Ctx, player: PlayerId, area: AreaId): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'adopt')
+  if (!ctx.opts.artefactEffects || !e.defenderOfFaith) fail('Only the Defender of the faith may declare a holy war (08.034).')
+  if (ageOfEmpire(e) > 6) fail('No holy wars in age 7.')
+  const target = controller(ctx, area)
+  const victim = target && target !== 'kingdom' ? g.empires[target] : null
+  if (!victim || !isLand(ix(ctx), area) || !religionsOf(victim).length || religionsOf(victim)[0] === e.defenderOfFaith) fail('A holy war goes in a land area of a Religious empire of another religion.')
+  once(step, 'adopt', 'Declaring a holy war replaces adopting (08.034).')
+  g.holyWars = g.holyWars.filter((h) => h.religion !== e.defenderOfFaith).concat({ religion: e.defenderOfFaith, area })
+  chronicle(ctx, { kind: 'holyWar', text: `The ${e.name}, defenders of ${e.defenderOfFaith}, declare a holy war on ${areaName(ctx, area)} of the ${victim.name}.`, empires: [e.id, victim.id], areas: [area], data: { religion: e.defenderOfFaith } })
+}
+
+// ---------------------------------------------------------------- discard religion / government
+
+export function discardFaith(ctx: Ctx, player: PlayerId, artefact: string, cardId: number | undefined): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'discard')
+  const def = ARTEFACT_BY_ID[artefact]
+  if (!def || (def.kind !== 'religion' && def.kind !== 'government') || !e.cardArtefacts.includes(artefact)) fail('Discard one of the empire’s religions or its government.')
+  once(step, 'discard', 'Only one religion or government may be discarded each Civilise (08.035).')
+  e.cardArtefacts = e.cardArtefacts.filter((x) => x !== artefact)
+  if (cardId !== undefined) {
+    if (cardById(cardId).artefact !== artefact) fail(`That card isn’t ${def.name}.`)
+    takeFromHand(ctx, player, cardId)
+    g.discard.push(cardId)
+  } else if (ctx.opts.deusVult && def.religion) {
+    // 08.036: disorder each area with that religion's temple and no Religious leader; stop counting for its glory.
+    for (const a of areasOf(ctx, e.id)) {
+      const t = g.areas[a].temple
+      if (t && t.religion === def.religion && !hasLeaderIn(ctx, e.id, 'religious', a)) disorder(ctx, a, `${def.name} renounced`)
+    }
+    e.renouncedReligions.push(def.religion)
+  } else {
+    // 08.035: disorder every land area with a city but no leader, or a leader but no city.
+    for (const a of landAreasOf(ctx, e.id)) {
+      const city = g.areas[a].city > 0
+      const leader = leadersIn(ctx, a, e.id).length > 0
+      if (city !== leader) disorder(ctx, a, `${def.name} abandoned`)
+    }
+  }
+  if (def.religion && e.defenderOfFaith === def.religion) discardDefender(ctx, e)
+  chronicle(ctx, { kind: 'abandon', text: `The ${e.name} abandon ${def.name}${cardId !== undefined ? ' peacefully' : ', and unrest follows'}.`, empires: [e.id], data: { artefact, withCard: cardId !== undefined } })
+}
+
+/**
+ * 08.037: instead of discarding, an empire of the defender's religion calls a
+ * vote. Votes are cast automatically (RULES.md AMBIG-16): every empire of that
+ * religion except the defender votes against, the defender for; each
+ * undisordered religious site of the religion adds a vote for its controller's side.
+ */
+export function voteDefender(ctx: Ctx, player: PlayerId): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'discard')
+  const religion = religionsOf(e)[0]
+  const defender = Object.values(g.empires).find((x) => x.defenderOfFaith && x.defenderOfFaith === religion)
+  if (!ctx.opts.artefactEffects || !religion || !defender || defender.id === e.id) fail('There is no Defender of your faith to vote against.')
+  once(step, 'discard', 'Calling the vote replaces discarding (08.037).')
+  let against = 0
+  let support = 0
+  for (const x of Object.values(g.empires)) {
+    if (religionsOf(x)[0] !== religion) continue
+    if (x.id === defender.id) support += 1
+    else against += 1
+  }
+  for (const site of siteArea(ctx, religion)) {
+    const c = controller(ctx, site)
+    if (!c || c === 'kingdom' || g.areas[site].disordered) continue
+    if (c === defender.id) support += 1
+    else if (religionsOf(g.empires[c])[0] === religion) against += 1
+  }
+  if (against > support) {
+    chronicle(ctx, { kind: 'defenderDeposed', text: `The faithful of ${religion} depose the ${defender.name} as their defender (${against}–${support}).`, empires: [e.id, defender.id] })
+    discardDefender(ctx, defender)
+  } else {
+    chronicle(ctx, { kind: 'defenderUpheld', text: `The ${e.name} fail to depose the ${defender.name} (${against}–${support}).`, empires: [e.id, defender.id] })
+    empireGlory(ctx, e, -1, 'failed vote against the defender')
+  }
+}
+
+// ---------------------------------------------------------------- modernise
+
+export function modernise(ctx: Ctx, player: PlayerId, unitIds: string[], toType: string): void {
+  const g = ctx.g
+  const { e } = enter(ctx, player, 'modernise')
+  const to = unitType(toType)
+  for (const id of unitIds) {
+    const u = g.units[id]
+    if (!u || u.empireId !== e.id) fail('Modernise only this empire’s units.')
+    const from = unitType(u.type)
+    if (from.line !== to.line) fail(`${from.name} can’t become ${to.name}: not the same kind of counter (08.038).`)
+  }
+  // The pool is counted per line, and flipping keeps the counter: only the level matters.
+  if (to.level > e.level && !(to.shipOfTheLine && hasEffect(ctx, e.id, 'rutters'))) {
+    const problem = mayBuildType(ctx, e, to)
+    if (problem) fail(problem)
+  }
+  for (const id of unitIds) g.units[id].type = toType
+  say(ctx, `The ${e.name} modernise ${unitIds.length} unit${unitIds.length === 1 ? '' : 's'} to ${to.name}.`)
+}
+
+// ---------------------------------------------------------------- disorder
+
+/** 08.039: each area's undisordered net income ignoring leaders, at least 5 each; totalled, then rounded. */
+export function disorderCost(ctx: Ctx, e: Empire, areas: AreaId[]): number {
+  let sum = 0
+  for (const a of areas) sum += Math.max(DISORDER_MIN_COST, areaIncome(ctx, e, a, { ignoreLeaders: true }))
+  return Math.floor(sum + 0.5)
+}
+
+export function payDisorder(ctx: Ctx, player: PlayerId, areas: AreaId[]): void {
+  const g = ctx.g
+  const { e } = enter(ctx, player, 'disorder')
+  if (new Set(areas).size !== areas.length || !areas.length) fail('Choose disordered areas, each once.')
+  for (const a of areas) if (!areasOf(ctx, e.id).includes(a) || !g.areas[a].disordered) fail(`${areaName(ctx, a)} isn’t a disordered area of the ${e.name}.`)
+  const cost = disorderCost(ctx, e, areas)
+  if (cost > e.money) fail(`Removing that disorder costs ${cost}; the ${e.name} have ${e.money}.`)
+  addMoney(e, -cost)
+  for (const a of areas) g.areas[a].disordered = false
+  say(ctx, `The ${e.name} pay ${cost} to restore order in ${areas.map((a) => areaName(ctx, a)).join(', ')}.`)
+}
+
+export function freeDisorder(ctx: Ctx, player: PlayerId, via: 'greatPyramid' | 'summerPalace', area: AreaId): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'disorder')
+  if (!hasEffect(ctx, e.id, via)) fail(`The ${e.name} don’t have the ${via === 'greatPyramid' ? 'Great Pyramid' : 'Summer Palace'}.`)
+  once(step, via, 'Already used this Civilise.')
+  const at = Object.entries(g.areas).find(([, a]) => a.artefacts.some((m) => m.id === via && m.empireId === e.id))?.[0]
+  if (!at) fail('Its marker isn’t on the map.')
+  if (via === 'greatPyramid') {
+    // 08.040: its area and every adjacent area.
+    for (const a of [at, ...ix(ctx).neighbours.get(at)!]) if (areasOf(ctx, e.id).includes(a)) g.areas[a].disordered = false
+    say(ctx, 'The Great Pyramid calms the land around it.')
+  } else {
+    if (!areasOf(ctx, e.id).includes(area) || !g.areas[area].disordered || !inRangeFrom(ctx, e, at, [area])) fail('The Summer Palace calms one disordered area of yours within Range (08.041).')
+    g.areas[area].disordered = false
+    say(ctx, `The Summer Palace calms ${areaName(ctx, area)}.`)
+  }
+}
+
+// ---------------------------------------------------------------- urbanise
+
+/** The value a city here would reach (08.043-08.044, 08.048 Capitalism, 08.046 Builder one age early). */
+function improvedValue(ctx: Ctx, e: Empire, current: number, builder: boolean): number {
+  const limit = maxCityValue(ageOfEmpire(e) + (builder ? 1 : 0))
+  let v = nextCityValue(current)
+  if (hasEffect(ctx, e.id, 'capitalism')) v = nextCityValue(v)
+  return Math.min(v, Math.max(limit, current))
+}
+
+function buildCity(ctx: Ctx, e: Empire, area: AreaId, builder: boolean): void {
+  const st = ctx.g.areas[area]
+  const before = st.city
+  const after = improvedValue(ctx, e, before, builder)
+  if (after <= before) fail(`The city in ${areaName(ctx, area)} can’t grow further in age ${ageOfEmpire(e)} (08.044).`)
+  st.city = after
+  if (!before) immediateGlory(ctx, e, 'buildCity')
+  // 08.045: with no capital, the first city built becomes the capital.
+  if (!e.capital) {
+    e.capital = area
+    st.capitalOf = e.id
+  }
+  chronicle(ctx, { kind: before ? 'cityGrows' : 'cityFounded', text: before ? `The ${e.name} enlarge their city in ${areaName(ctx, area)} (${before} → ${after}).` : `The ${e.name} found a city in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { before, after } })
+}
+
+function urbanisable(ctx: Ctx, e: Empire, area: AreaId): void {
+  const st = ctx.g.areas[area]
+  if (!landAreasOf(ctx, e.id).includes(area)) fail(`${areaName(ctx, area)} isn’t a land area of the ${e.name}.`)
+  if (st.disordered) fail(`${areaName(ctx, area)} is disordered (08.042).`)
+}
+
+export function urbanise(ctx: Ctx, player: PlayerId, areas: AreaId[]): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'urbanise')
+  if (isBarbarian(e)) fail('Barbarians don’t build cities (08.042).')
+  once(step, 'urbanise', 'The empire has already urbanised this Civilise.')
+  if (new Set(areas).size !== areas.length) fail('One city per area (08.042).')
+  const m = ix(ctx)
+  const fertile = (a: AreaId) => effectiveTerrain(m.area.get(a)!.terrain!, ageOfEmpire(e), g.climateCollapsed) === 'fertile'
+  const ok = (areas.length === 1) || (areas.length === 2 && areas.every(fertile))
+  if (!ok) fail('Urbanise either 2 fertile areas or 1 other land area (08.042).')
+  for (const a of areas) urbanisable(ctx, e, a)
+  for (const a of areas) {
+    buildCity(ctx, e, a, false)
+    step.urbanised.push(a)
+  }
+  // 08.045: with no capital, a city it controls becomes one.
+  ensureCapital(ctx, e)
+}
+
+function ensureCapital(ctx: Ctx, e: Empire): void {
+  if (e.capital) return
+  const best = landAreasOf(ctx, e.id).filter((a) => ctx.g.areas[a].city > 0).sort((a, b) => ctx.g.areas[b].city - ctx.g.areas[a].city)[0]
+  if (!best) return
+  e.capital = best
+  ctx.g.areas[best].capitalOf = e.id
+  say(ctx, `${areaName(ctx, best)} becomes the capital of the ${e.name} (08.045).`)
+}
+
+export function builder(ctx: Ctx, player: PlayerId, area: AreaId, what: 'fort' | 'city'): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'urbanise')
+  const b = leadersIn(ctx, area, e.id).find((l) => l.types.includes('builder') && !step.used.includes(`builder:${l.id}`))
+  if (!b) fail(`No unused Builder of the ${e.name} in ${areaName(ctx, area)} (08.046).`)
+  urbanisable(ctx, e, area)
+  if (what === 'fort') {
+    if (g.areas[area].fort) fail('There is already a fort there.')
+    g.areas[area].fort = true
+    say(ctx, `${b.name} builds a fort in ${areaName(ctx, area)}.`)
+  } else {
+    if (step.urbanised.includes(area)) fail('That city was already built or improved this action (08.046).')
+    buildCity(ctx, e, area, true)
+    step.urbanised.push(area)
+    ensureCapital(ctx, e)
+  }
+  step.used.push(`builder:${b.id}`)
+}
+
+// ---------------------------------------------------------------- temples (option 12)
+
+export function buildTemple(ctx: Ctx, player: PlayerId, area: AreaId, religion: Religion): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'temples')
+  if (!ctx.opts.deusVult) fail('Temples are Option 12 (Deus Vult!).')
+  if (!religionsOf(e).includes(religion)) fail(`The ${e.name} don’t follow ${religion}.`)
+  if (!landAreasOf(ctx, e.id).includes(area)) fail('Build a temple in one of the empire’s land areas.')
+  if (g.areas[area].temple) fail('Only one temple per area (08.047).')
+  const built = step.used.filter((u) => u === 'temple').length
+  const religiousLeader = leadersOf(ctx, e.id).some((l) => l.types.includes('religious') && l.area !== area)
+  if (built >= 1 + (religiousLeader ? 1 : 0)) fail(`The ${e.name} may build ${religiousLeader ? 'two temples (a Religious leader elsewhere)' : 'one temple'} this Civilise (08.047).`)
+  step.used.push('temple')
+  g.areas[area].temple = { religion, empireId: e.id }
+  chronicle(ctx, { kind: 'temple', text: `The ${e.name} raise a temple of ${religion} in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { religion } })
+  for (const n of ix(ctx).neighbours.get(area)!) {
+    const t = g.areas[n]?.temple
+    if (t && t.religion !== religion && areasOf(ctx, e.id).includes(n)) disorder(ctx, n, 'a rival temple next door')
+  }
+}
+
+export function destroyTemple(ctx: Ctx, player: PlayerId, area: AreaId): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'temples')
+  if (!ctx.opts.deusVult) fail('Temples are Option 12 (Deus Vult!).')
+  const t = g.areas[area]?.temple
+  if (!t || !areasOf(ctx, e.id).includes(area)) fail('Destroy a temple in one of the empire’s areas.')
+  const done = step.used.filter((u) => u === 'destroyTemple').length
+  if (done >= 1 + (hasLeaderIn(ctx, e.id, 'religious', area) && done === 1 ? 1 : 0)) fail('Only one temple may be destroyed (a second needs a Religious leader there, 08.047).')
+  step.used.push('destroyTemple')
+  g.areas[area].temple = null
+  chronicle(ctx, { kind: 'templeDestroyed', text: `The ${e.name} tear down the temple of ${t.religion} in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { religion: t.religion } })
+  disorder(ctx, area, 'temple destroyed')
+  for (const n of ix(ctx).neighbours.get(area)!) {
+    const other = g.areas[n]?.temple
+    if (other && other.religion === t.religion && areasOf(ctx, e.id).includes(n)) disorder(ctx, n, 'outrage at a destroyed temple')
+  }
+}
+
+// ---------------------------------------------------------------- homeland, end
+
+export function setHomeland(ctx: Ctx, player: PlayerId): void {
+  const { step, e } = enter(ctx, player, 'homeland')
+  if (!e.capital || !e.homeland || e.capital === e.homeland || !areasOf(ctx, e.id).includes(e.homeland)) fail('The capital can become the homeland only while the empire controls its homeland elsewhere (08.049).')
+  once(step, 'homeland', 'Already done.')
+  e.homeland = e.capital
+  chronicle(ctx, { kind: 'homeland', text: `The ${e.name} make ${areaName(ctx, e.capital)} their new homeland.`, empires: [e.id], areas: [e.capital] })
+}
+
+export function endCivilise(ctx: Ctx, player: PlayerId): void {
+  const step = ctx.g.step
+  if (step.kind !== 'civilise' || step.player !== player) fail('You are not civilising.')
+  if (step.drawnLeader) fail('Keep or return the leader you drew first.')
+  finishMarker(ctx, ctx.g.markers.find((m) => m.id === step.marker)!)
+}
+
+/** For the UI: artefacts the player could play from hand on an empire. */
+export function playableArtefacts(ctx: Ctx, player: PlayerId, e: Empire): number[] {
+  return ctx.g.players[player].hand.filter((c) => {
+    const def = ARTEFACT_BY_ID[cardById(c).artefact]
+    return def && !artefactProblem(ctx, def, e, { area: landAreasOf(ctx, e.id)[0] })
+  })
+}
+
+export function describeStage(n: number): string {
+  return STAGES[n] ?? 'done'
+}
+

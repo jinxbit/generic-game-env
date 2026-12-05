@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:seven-ages": "vitest run packages/seven-ages",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "generate:pwa-icons": "node scripts/generate-pwa-icons.mjs",
     "seed:preview": "vitest run --config vitest.seed.config.ts"
@@ -22,6 +23,7 @@
     "@game-platform/magna-grecia": "*",
     "@game-platform/rise-and-fall": "*",
     "@game-platform/sdk": "*",
+    "@game-platform/seven-ages": "*",
     "@game-platform/shark": "*",
     "@game-platform/texas-holdem": "*",
     "@game-platform/unique-pick": "*",

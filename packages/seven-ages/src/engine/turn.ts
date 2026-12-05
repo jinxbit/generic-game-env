@@ -1,0 +1,659 @@
+// The turn sequence (01.001-02.013, 10.001-12.002):
+//
+//   (Option 5 marker draft) → everyone places action markers in secret →
+//   (Option 9 cadence markers) → for each of the 7 actions, in order, each
+//   player from the First player clockwise flips the markers they want for
+//   that action and carries it out → Free progress → Harvest glory (buy,
+//   score, Option 15 hocking) → game end check → pass the turn marker.
+//
+// Flipping is where a marker becomes an action: a Wild card names its action
+// (01.005); Forum may turn it into a pass (02.011); Heresy into a Vote
+// (02.013); "before action" powers run first (02.005-02.010).
+
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
+import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId } from '../types.ts'
+import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, say, type Ctx } from './context.ts'
+import { beginCivilise } from './civilise.ts'
+import { beginDestiny } from './destiny.ts'
+import { harvestScoring } from './harvest.ts'
+import { beginManoeuvre, holyWarIdlePenalty } from './manoeuvre.ts'
+import { availablePreActions } from './powers.ts'
+import { beginProduction } from './production.ts'
+import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
+import { closePrompt, openPrompt } from './setup.ts'
+import { beginStart } from './start.ts'
+import { beginTrade } from './trade.ts'
+import { discardEmpire, endOfAction } from './upkeep.ts'
+
+export const ACTIONS: ActionKind[] = ['start', 'production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
+export const MARKER_SET: MarkerFace[] = [...ACTIONS, 'wild']
+
+export const ACTION_LABEL: Record<ActionKind, string> = {
+  start: 'Start empire',
+  production: 'Production',
+  trade: 'Trade and progress',
+  manoeuvre: 'Manoeuvre',
+  destiny: 'Destiny',
+  civilise: 'Civilise',
+  discard: 'Discard empire',
+}
+
+/** Your maximum empires: empires in the game ÷ players, rounded up (01.002). */
+export function maxEmpires(ctx: Ctx): number {
+  return Math.ceil((ctx.opts.colours * 3) / Math.max(1, ctx.seats.length))
+}
+
+function deluxe(ctx: Ctx): boolean {
+  return ctx.opts.colours >= 7
+}
+
+/** Option 5: how many spare marker sets go round (0, 1 or 2), or 'double' when everyone plays with two full sets (01.006, rules issue #1). */
+export function enhancedSets(ctx: Ctx): 0 | 1 | 2 | 'double' {
+  if (!ctx.opts.enhancedPlay) return 0
+  const n = ctx.seats.length
+  if (deluxe(ctx)) return n === 6 ? 1 : n >= 4 && n <= 5 ? 2 : n < 4 ? 'double' : 0
+  return n === 4 ? 1 : n === 3 ? 2 : n < 3 ? 'double' : 0
+}
+
+/** The marker faces a player has this turn. */
+export function markerFaces(ctx: Ctx, player: PlayerId): MarkerFace[] {
+  const sets = enhancedSets(ctx) === 'double' ? 2 : 1
+  const faces: MarkerFace[] = []
+  for (let i = 0; i < sets; i++) faces.push(...MARKER_SET)
+  return [...faces, ...ctx.g.players[player].extraMarkers]
+}
+
+export function nonEmpireAllowance(ctx: Ctx, player: PlayerId): number {
+  const empires = empiresOf(ctx, player).length
+  const max = maxEmpires(ctx)
+  if (ctx.opts.enhancedPlay && empires <= max - 2) return 2
+  return empires < max ? 1 : 0
+}
+
+// ---------------------------------------------------------------- turn start
+
+export function beginTurn(ctx: Ctx): void {
+  const g = ctx.g
+  g.turn += 1
+  g.markers = []
+  g.cadence = null
+  for (const p of Object.values(g.players)) p.extraMarkers = []
+  chronicle(ctx, { kind: 'turn', when: 'turn', text: `Turn ${g.turn} begins; ${playerName(ctx, g.firstPlayer)} holds the turn marker.` })
+  const sets = enhancedSets(ctx)
+  if (sets === 1 || sets === 2) {
+    const pool: MarkerFace[] = []
+    for (let i = 0; i < sets; i++) pool.push(...MARKER_SET)
+    g.step = { kind: 'draft', player: g.firstPlayer, pool, rounds: sets }
+    return
+  }
+  startMarkerPlacement(ctx)
+}
+
+/** Option 5 draft (01.006): each player secretly keeps one spare marker and passes the rest left. */
+export function draftMarker(ctx: Ctx, player: PlayerId, face: MarkerFace): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'draft' || step.player !== player) fail('It is not your turn to draft a marker.')
+  const i = step.pool.indexOf(face)
+  if (i < 0) fail('That marker is not in the pool.')
+  const pool = [...step.pool]
+  pool.splice(i, 1)
+  g.players[player].extraMarkers.push(face)
+  const next = nextPlayer(ctx, player)
+  const roundDone = next === g.firstPlayer
+  const rounds = roundDone ? step.rounds - 1 : step.rounds
+  if (rounds <= 0 || pool.length === 0) {
+    startMarkerPlacement(ctx)
+    return
+  }
+  g.step = { kind: 'draft', player: next, pool, rounds }
+}
+
+function startMarkerPlacement(ctx: Ctx): void {
+  ctx.g.step = { kind: 'markers', prompt: openPrompt(ctx), waiting: [...ctx.seats] }
+}
+
+/** 01.001-01.007: one marker on each empire, plus the non-empire marker(s). Secret until flipped. */
+export function placeMarkers(ctx: Ctx, player: PlayerId, prompt: number, placements: { empireId: EmpireId | null; face: MarkerFace }[]): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'markers' || !step.waiting.includes(player)) fail('You have no markers to place now.')
+  if (prompt !== step.prompt) fail('Those markers were for an earlier turn.')
+  const mine = empiresOf(ctx, player).map((e) => e.id)
+  const onEmpires = placements.filter((p) => p.empireId !== null)
+  const loose = placements.filter((p) => p.empireId === null)
+  for (const id of mine) if (onEmpires.filter((p) => p.empireId === id).length !== 1) fail(`Place exactly one marker on ${g.empires[id].name}.`)
+  if (onEmpires.some((p) => !mine.includes(p.empireId!))) fail('You may only place markers on your own empires.')
+  if (loose.length > nonEmpireAllowance(ctx, player)) fail(nonEmpireAllowance(ctx, player) === 0 ? 'You already have your maximum number of empires: no marker in front of you (01.003).' : `You may place at most ${nonEmpireAllowance(ctx, player)} marker(s) in front of you.`)
+  const left = [...markerFaces(ctx, player)]
+  for (const p of placements) {
+    const i = left.indexOf(p.face)
+    if (i < 0) fail(`You don't have a spare ${p.face} marker.`)
+    left.splice(i, 1)
+  }
+  for (const p of placements) {
+    g.markers.push({ id: newId(ctx, 'm'), owner: player, face: p.face, empireId: p.empireId, flipped: false, usedAs: null })
+  }
+  step.waiting = step.waiting.filter((p) => p !== player)
+  if (step.waiting.length) return
+  // The prompt stays open (markers stay secret) until the turn ends.
+  if (ctx.opts.cadencedProgress) {
+    g.step = { kind: 'cadence', player: g.firstPlayer }
+    return
+  }
+  startAction(ctx, 'start')
+}
+
+/** Option 9 (01.008): the First player puts 3 cadence markers face-down. */
+export function placeCadence(ctx: Ctx, player: PlayerId, noProgress: MarkerFace, neg: MarkerFace, high: MarkerFace): void {
+  const step = ctx.g.step
+  if (step.kind !== 'cadence' || step.player !== player) fail('It is not your turn to place cadence markers.')
+  const all = [noProgress, neg, high]
+  if (new Set(all).size !== 3 || all.some((f) => !ACTIONS.includes(f as ActionKind))) fail('Place three different action cadence markers.')
+  ctx.g.cadence = { noProgress, noProgressIfTradeNeg: neg, extraIfTradeHigh: high }
+  startAction(ctx, 'start')
+}
+
+// ---------------------------------------------------------------- actions
+
+function startAction(ctx: Ctx, action: ActionKind): void {
+  ctx.g.step = { kind: 'flip', action, player: ctx.g.firstPlayer, passed: [] }
+  advanceFlip(ctx)
+}
+
+/** Unflipped markers a player could flip now for `action`. */
+export function candidates(ctx: Ctx, player: PlayerId, action: ActionKind): ActionMarker[] {
+  return ctx.g.markers.filter((m) => m.owner === player && !m.flipped && (m.face === action || m.face === 'wild'))
+}
+
+function plusGoAvailable(ctx: Ctx, player: PlayerId): boolean {
+  const last = ctx.g.lastActed
+  if (!last || last.player !== player || last.turn !== ctx.g.turn) return false
+  const e = ctx.g.empires[last.empireId]
+  return Boolean(e && e.plusGo > 0 && e.plusGoUsedTurn !== ctx.g.turn && hasEffect(ctx, e.id, 'forum'))
+}
+
+/**
+ * Settle whose go it is: skip players with nothing to flip for this action
+ * (02.004) and move on to the next action when everyone is done. Only public
+ * facts decide a skip: whether a player still holds a face-down marker of
+ * this action — which the physical game shows too, as nobody flips one.
+ */
+export function advanceFlip(ctx: Ctx): void {
+  const g = ctx.g
+  for (let guard = 0; guard < 200; guard++) {
+    const step = g.step
+    if (step.kind !== 'flip') return
+    const order = playerOrder(ctx)
+    const remaining = order.filter((p) => !step.passed.includes(p))
+    if (remaining.length === 0) {
+      const i = ACTIONS.indexOf(step.action)
+      if (step.action === 'manoeuvre') holyWarIdlePenalty(ctx)
+      if (i + 1 < ACTIONS.length) {
+        g.step = { kind: 'flip', action: ACTIONS[i + 1], player: g.firstPlayer, passed: [] }
+        continue
+      }
+      endOfTurn(ctx)
+      return
+    }
+    if (step.passed.includes(step.player) || !remaining.includes(step.player)) {
+      step.player = remaining.find((p) => order.indexOf(p) > order.indexOf(step.player)) ?? remaining[0]
+    }
+    if (candidates(ctx, step.player, step.action).length > 0 || plusGoAvailable(ctx, step.player)) return
+    step.passed.push(step.player)
+  }
+}
+
+export function passAction(ctx: Ctx, player: PlayerId): void {
+  const step = ctx.g.step
+  if (step.kind !== 'flip' || step.player !== player) fail('It is not your turn.')
+  step.passed.push(player)
+  ctx.g.lastActed = null
+  advanceFlip(ctx)
+}
+
+/** Flip a marker for the current action (02.002). */
+export function flip(ctx: Ctx, player: PlayerId, markerId: string, as: ActionKind | undefined, forumPass: boolean): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'flip' || step.player !== player) fail('It is not your turn to flip a marker.')
+  const marker = g.markers.find((m) => m.id === markerId)
+  if (!marker || marker.owner !== player || marker.flipped) fail('That marker is not yours to flip.')
+  const action = step.action
+  if (marker.face !== action && marker.face !== 'wild') fail(`That marker is not a ${ACTION_LABEL[action]} marker.`)
+  if (marker.face === 'wild' && as !== undefined && as !== action) fail(`A Wild card flipped now becomes ${ACTION_LABEL[action]}.`)
+  marker.flipped = true
+  marker.usedAs = action
+  g.flipMemory = { action, passed: [...step.passed] }
+  const e = marker.empireId ? g.empires[marker.empireId] : null
+  if (marker.face === 'wild' && e) e.usedWildTurn = g.turn
+  g.lastActed = null
+  // Forum (02.011): turn the action into a pass and bank a '+1 go'.
+  if (forumPass) {
+    if (!e || !hasEffect(ctx, e.id, 'forum')) fail('Only an empire with a Forum may pass for a +1 go.')
+    marker.usedAs = 'pass'
+    e.plusGo += 1
+    say(ctx, `${e.name} pass this action and bank a +1 go (Forum).`)
+    advanceFlip(ctx)
+    return
+  }
+  if (e && heresyApplies(ctx, e)) {
+    marker.usedAs = 'vote'
+    startHeresyVote(ctx, marker, e)
+    return
+  }
+  say(ctx, `${playerName(ctx, player)} flips ${ACTION_LABEL[action]}${e ? ` for ${e.name}` : ' (no empire)'}${marker.face === 'wild' ? ' (Wild card)' : ''}.`)
+  beforeAction(ctx, marker, action)
+}
+
+/** Forum's '+1 go' (02.012): a second, different action straight after this one. */
+export function takePlusGo(ctx: Ctx, player: PlayerId, as: ActionKind, empireId: EmpireId): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'flip' || step.player !== player || !plusGoAvailable(ctx, player)) fail('You have no +1 go to spend now.')
+  const last = g.lastActed!
+  if (last.empireId !== empireId) fail('Spend the +1 go on the empire that just acted.')
+  if (as === last.action) fail('The second action must differ from the first.')
+  const e = g.empires[empireId]
+  g.flipMemory = { action: step.action, passed: [...step.passed] }
+  e.plusGo -= 1
+  e.plusGoUsedTurn = g.turn
+  const marker: ActionMarker = { id: newId(ctx, 'go'), owner: player, face: as, empireId, flipped: true, usedAs: as }
+  g.markers.push(marker)
+  say(ctx, `${e.name} spend a +1 go on ${ACTION_LABEL[as]}.`)
+  beforeAction(ctx, marker, as)
+}
+
+/** "Before action" powers, then the action itself. */
+export function beforeAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): void {
+  const e = marker.empireId ? ctx.g.empires[marker.empireId] : null
+  if (e && hasEffect(ctx, e.id, 'marsLanding')) empireGlory(ctx, e, 1, 'Mars landing')
+  if (e && availablePreActions(ctx, e, []).length > 0) {
+    ctx.g.step = { kind: 'preAction', marker: marker.id, action, player: marker.owner, used: [] }
+    return
+  }
+  runAction(ctx, marker, action)
+}
+
+export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): void {
+  const g = ctx.g
+  const e = marker.empireId ? g.empires[marker.empireId] ?? null : null
+  // A marker on an empire acts only for that empire (01.004); on a discarded empire only Destiny and Civilise's cards still do something (02.003).
+  switch (action) {
+    case 'start':
+      if (marker.empireId !== null) {
+        say(ctx, 'Start empire on an existing empire does nothing (01.004).')
+        return finishMarker(ctx, marker)
+      }
+      return beginStart(ctx, marker)
+    case 'production':
+      return e ? beginProduction(ctx, marker, e) : finishMarker(ctx, marker)
+    case 'trade':
+      return e ? beginTrade(ctx, marker, e) : finishMarker(ctx, marker)
+    case 'manoeuvre':
+      return e ? beginManoeuvre(ctx, marker, e) : finishMarker(ctx, marker)
+    case 'destiny':
+      return beginDestiny(ctx, marker)
+    case 'civilise':
+      return beginCivilise(ctx, marker, e)
+    case 'discard':
+      if (e) discardEmpire(ctx, e, 'discarded by its player')
+      return finishMarker(ctx, marker)
+  }
+}
+
+/** A marker's action is over: end-of-action checks, then back to flipping. */
+export function finishMarker(ctx: Ctx, marker: ActionMarker): void {
+  const g = ctx.g
+  endOfAction(ctx)
+  if (g.ended && g.step.kind !== 'gameOver') return finishGame(ctx)
+  const action = marker.usedAs as ActionKind
+  if (marker.empireId && g.empires[marker.empireId] && ACTIONS.includes(action)) {
+    g.lastActed = { player: marker.owner, empireId: marker.empireId, action, turn: g.turn }
+  } else g.lastActed = null
+  const memory = g.flipMemory ?? { action: 'start' as ActionKind, passed: [] }
+  const step = { kind: 'flip' as const, action: memory.action, player: marker.owner, passed: [...memory.passed] }
+  // Option 5 (06.078): in Manoeuvre, players take one marker each in turn.
+  if (ctx.opts.enhancedPlay && step.action === 'manoeuvre') step.player = nextPlayer(ctx, marker.owner)
+  g.step = step
+  advanceFlip(ctx)
+}
+
+// ---------------------------------------------------------------- Heresy (option 16, 02.013)
+
+export function heresyApplies(ctx: Ctx, e: Empire): boolean {
+  if (!ctx.opts.artefactEffects) return false
+  const religion = religionsOf(e)[0]
+  if (!religion || hasEffect(ctx, e.id, 'socialism')) return false
+  return Object.values(ctx.g.empires).some((x) => x.heresy && religionsOf(x)[0] === religion)
+}
+
+function startHeresyVote(ctx: Ctx, marker: ActionMarker, e: Empire): void {
+  // The card is picked when the vote is called; the active empire then proposes how to share the losses.
+  const pick = drawCheck(ctx)
+  ctx.g.step = { kind: 'heresyVote', marker: marker.id, player: marker.owner, prompt: openPrompt(ctx), pick, proposal: null, votes: {}, waiting: [marker.owner] }
+  say(ctx, `Heresy! ${e.name}'s action becomes a Vote; the faithful must lose ${pick} level${pick === 1 ? '' : 's'} between them.`)
+}
+
+export function heresyEmpires(ctx: Ctx, e: Empire): Empire[] {
+  const religion = religionsOf(e)[0]
+  return Object.values(ctx.g.empires).filter((x) => religionsOf(x)[0] === religion && !hasEffect(ctx, x.id, 'socialism'))
+}
+
+export function heresyPropose(ctx: Ctx, player: PlayerId, removeWithLeader: boolean, proposal: Record<EmpireId, number> | undefined): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'heresyVote' || step.player !== player || step.proposal) fail('There is no heresy vote for you to call.')
+  const marker = g.markers.find((m) => m.id === step.marker)!
+  const e = g.empires[marker.empireId!]
+  const affected = heresyEmpires(ctx, e)
+  if (removeWithLeader) {
+    if (!leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) fail('Only an empire with a Religious leader may simply remove the Heresy.')
+    clearHeresy(ctx, e)
+    closePrompt(ctx, step.prompt)
+    return finishMarker(ctx, marker)
+  }
+  const pick = step.pick
+  const p = proposal ?? {}
+  const total = Object.values(p).reduce((a, b) => a + b, 0)
+  if (total !== pick) fail(`The card drawn is a ${pick}: propose exactly ${pick} level${pick === 1 ? '' : 's'} of losses.`)
+  for (const id of Object.keys(p)) if (!affected.some((x) => x.id === id)) fail('Only empires of the heretical religion can lose levels.')
+  step.proposal = p
+  const voters = pick === 0 ? [player] : [...new Set(affected.filter((x) => (p[x.id] ?? 0) > 0).map((x) => x.owner))]
+  step.waiting = voters
+  step.votes = {}
+  say(ctx, `${playerName(ctx, player)} proposes how the faithful should atone for ${pick} level${pick === 1 ? '' : 's'}.`)
+}
+
+export function heresyVote(ctx: Ctx, player: PlayerId, prompt: number, yes: boolean): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'heresyVote' || step.prompt !== prompt || !step.proposal || !step.waiting.includes(player)) fail('There is no vote for you now.')
+  step.votes[player] = yes
+  step.waiting = step.waiting.filter((p) => p !== player)
+  if (step.waiting.length) return
+  const marker = g.markers.find((m) => m.id === step.marker)!
+  const e = g.empires[marker.empireId!]
+  // Each empire that would lose levels gets one vote per level (0 levels: only the active empire votes).
+  let yesVotes = 0
+  let allVotes = 0
+  const proposal = step.proposal
+  const total = Object.values(proposal).reduce((a, b) => a + b, 0)
+  if (total === 0) {
+    allVotes = 1
+    yesVotes = step.votes[marker.owner] ? 1 : 0
+  } else {
+    for (const [id, n] of Object.entries(proposal)) {
+      const owner = g.empires[id]?.owner
+      if (!owner || n <= 0) continue
+      allVotes += n
+      if (step.votes[owner]) yesVotes += n
+    }
+  }
+  closePrompt(ctx, step.prompt)
+  if (yesVotes * 2 > allVotes) {
+    for (const [id, n] of Object.entries(proposal)) {
+      const x = g.empires[id]
+      if (x && n > 0) setLevel(ctx, x, x.level - n, 'atoning for heresy')
+    }
+    clearHeresy(ctx, e)
+    for (const x of heresyEmpires(ctx, e)) if (x.religiousStrife) {
+      x.religiousStrife = false
+      x.cardArtefacts = x.cardArtefacts.filter((a) => a !== 'religiousStrife')
+    }
+    chronicle(ctx, { kind: 'heresyResolved', text: `The faithful of ${religionsOf(e)[0]} settle the heresy.`, empires: Object.keys(proposal) })
+  } else {
+    say(ctx, 'The vote fails; the heresy festers.')
+  }
+  finishMarker(ctx, marker)
+}
+
+function clearHeresy(ctx: Ctx, e: Empire): void {
+  const religion = religionsOf(e)[0]
+  for (const x of Object.values(ctx.g.empires)) {
+    if (x.heresy && religionsOf(x)[0] === religion) {
+      x.heresy = false
+      x.cardArtefacts = x.cardArtefacts.filter((a) => a !== 'heresy')
+    }
+  }
+  say(ctx, 'The heresy is ended.')
+}
+
+// ---------------------------------------------------------------- end of turn
+
+function endOfTurn(ctx: Ctx): void {
+  const g = ctx.g
+  // Markers are all face-up now.
+  for (const prompt of [...g.openPrompts]) closePrompt(ctx, prompt)
+  if (ctx.opts.cadencedProgress && g.cadence) {
+    const owed = cadenceBonusOwed(ctx)
+    if (owed.length) {
+      g.step = { kind: 'cadenceChoice', player: owed[0] }
+      return
+    }
+  }
+  freeProgress(ctx, {})
+  startHarvest(ctx)
+}
+
+/** Option 9 (10.004 b): players whose discarded empire met (a) choose one empire for +1. */
+function cadenceBonusOwed(ctx: Ctx): PlayerId[] {
+  const g = ctx.g
+  const owed: PlayerId[] = []
+  for (const m of g.markers) {
+    if (!m.empireId || g.empires[m.empireId]) continue
+    const fallen = g.fallen.find((f) => f.id === m.empireId)
+    if (!fallen || !g.cadence) continue
+    const met = m.usedAs === g.cadence.extraIfTradeHigh && tradeNumber(ctx, fallen) >= 2
+    if (met && empiresOf(ctx, m.owner).length && !owed.includes(m.owner)) owed.push(m.owner)
+  }
+  return owed.filter((p) => !(g.cadenceBonus ?? {})[p])
+}
+
+export function cadenceBonus(ctx: Ctx, player: PlayerId, empireId: EmpireId): void {
+  const g = ctx.g
+  if (g.step.kind !== 'cadenceChoice' || g.step.player !== player) fail('You have no cadence bonus to place.')
+  if (g.empires[empireId]?.owner !== player) fail('Choose one of your own empires.')
+  g.cadenceBonus = { ...(g.cadenceBonus ?? {}), [player]: empireId }
+  const owed = cadenceBonusOwed(ctx)
+  if (owed.length) {
+    g.step = { kind: 'cadenceChoice', player: owed[0] }
+    return
+  }
+  freeProgress(ctx, g.cadenceBonus)
+  startHarvest(ctx)
+}
+
+/** Free progress (10.001-10.005). */
+function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
+  const g = ctx.g
+  if (ctx.opts.artefactEffects && g.worldWar !== null) {
+    say(ctx, 'No free progress while the world war rages (10.005).')
+    return
+  }
+  for (const e of Object.values(g.empires)) {
+    const scientist = leaderTypeCount(ctx, e.id, 'scientist') > 0
+    const admin = leadersOf(ctx, e.id).some((l) => l.types.includes('administrator'))
+    const wildNoAdmin = e.usedWildTurn === g.turn && !admin
+    if (!ctx.opts.cadencedProgress || !g.cadence) {
+      if (isDark(e.level) && !scientist) continue
+      if (wildNoAdmin) continue
+      setLevel(ctx, e, e.level + 1, 'free progress')
+      continue
+    }
+    // Option 9 (10.004).
+    const c = g.cadence
+    const chose = g.markers.filter((m) => m.empireId === e.id && m.flipped).map((m) => m.usedAs)
+    const tn = tradeNumber(ctx, e)
+    let n = 1
+    if (tn >= 2 && chose.includes(c.extraIfTradeHigh as ActionKind)) n += 1
+    if (bonus[e.owner] === e.id) n += 1
+    if (chose.includes(c.noProgress as ActionKind)) n -= 1
+    if (tn < 0 && chose.includes(c.noProgressIfTradeNeg as ActionKind)) n -= 1
+    if (discardedPenalty(ctx, e.owner)) n -= 1
+    if (wildNoAdmin) n -= 1
+    if (n > 0 && isDark(e.level) && !scientist) n = 0
+    if (n !== 0) setLevel(ctx, e, e.level + n, 'cadenced progress')
+  }
+  g.cadenceBonus = null
+}
+
+function discardedPenalty(ctx: Ctx, player: PlayerId): boolean {
+  const g = ctx.g
+  const c = g.cadence
+  if (!c) return false
+  return g.markers.some((m) => {
+    if (m.owner !== player || !m.empireId || g.empires[m.empireId]) return false
+    const fallen = g.fallen.find((f) => f.id === m.empireId)
+    if (!fallen) return false
+    return m.usedAs === c.noProgress || (m.usedAs === c.noProgressIfTradeNeg && tradeNumber(ctx, fallen) < 0)
+  })
+}
+
+function startHarvest(ctx: Ctx): void {
+  const first = nextBuyer(ctx, null)
+  if (first) {
+    ctx.g.step = { kind: 'buyGlory', player: first }
+    return
+  }
+  scoreAndContinue(ctx)
+}
+
+export function gloryPrice(ctx: Ctx, e: Empire): number {
+  return hasEffect(ctx, e.id, 'renaissance') ? GLORY_COST_RENAISSANCE : GLORY_COST
+}
+
+/** Players who could buy glory, in turn order after `after` (11.001). Money is public, so skipping is too. */
+function nextBuyer(ctx: Ctx, after: PlayerId | null): PlayerId | null {
+  const order = playerOrder(ctx)
+  const start = after === null ? 0 : order.indexOf(after) + 1
+  for (const p of order.slice(start)) if (empiresOf(ctx, p).some((e) => e.money >= gloryPrice(ctx, e))) return p
+  return null
+}
+
+export function buyGlory(ctx: Ctx, player: PlayerId, purchases: Record<EmpireId, number>): void {
+  const g = ctx.g
+  if (g.step.kind !== 'buyGlory' || g.step.player !== player) fail('It is not your turn to buy glory.')
+  for (const [id, n] of Object.entries(purchases)) {
+    const e = g.empires[id]
+    if (!e || e.owner !== player) fail('Buy glory only with your own empires.')
+    if (!Number.isInteger(n) || n < 0) fail('Buy a whole number of glory.')
+    const cost = n * gloryPrice(ctx, e)
+    if (cost > e.money) fail(`${e.name} can't afford ${n} glory.`)
+    if (n > 0) {
+      addMoney(e, -cost)
+      g.boughtGlory = { ...(g.boughtGlory ?? {}), [player]: ((g.boughtGlory ?? {})[player] ?? 0) + n }
+      say(ctx, `${e.name} buy ${n} glory for ${cost}.`)
+    }
+  }
+  const next = nextBuyer(ctx, player)
+  if (next) {
+    g.step = { kind: 'buyGlory', player: next }
+    return
+  }
+  scoreAndContinue(ctx)
+}
+
+function scoreAndContinue(ctx: Ctx): void {
+  harvestScoring(ctx)
+  ctx.g.boughtGlory = null
+  if (ctx.opts.hocking) {
+    const first = nextHocker(ctx, null)
+    if (first) {
+      ctx.g.step = { kind: 'hocking', player: first }
+      return
+    }
+  }
+  turnEnd(ctx)
+}
+
+function undisorderedCities(ctx: Ctx, e: Empire): number {
+  return Object.entries(ctx.g.areas).filter(([id, a]) => a.city > 0 && !a.disordered && unitsIn(ctx, id, e.id).length > 0 && ctx.g.areas[id].heldBy === e.id).length
+}
+
+function nextHocker(ctx: Ctx, after: PlayerId | null): PlayerId | null {
+  const order = playerOrder(ctx)
+  const start = after === null ? 0 : order.indexOf(after) + 1
+  for (const p of order.slice(start)) if (ctx.g.players[p].glory > 0 && empiresOf(ctx, p).some((e) => undisorderedCities(ctx, e) > 0)) return p
+  return null
+}
+
+/** Option 15 (11.019): sell glory for 5 money each, up to each empire's undisordered cities. */
+export function hock(ctx: Ctx, player: PlayerId, sales: Record<EmpireId, number>): void {
+  const g = ctx.g
+  if (g.step.kind !== 'hocking' || g.step.player !== player) fail('It is not your turn to hock the crown jewels.')
+  let total = 0
+  for (const [id, n] of Object.entries(sales)) {
+    const e = g.empires[id]
+    if (!e || e.owner !== player) fail('Sell glory only for your own empires.')
+    if (!Number.isInteger(n) || n < 0 || n > undisorderedCities(ctx, e)) fail(`${e.name} may sell at most ${undisorderedCities(ctx, e)} glory.`)
+    total += n
+  }
+  if (total > g.players[player].glory) fail('You can’t sell more glory than you have.')
+  for (const [id, n] of Object.entries(sales)) {
+    if (n <= 0) continue
+    const e = g.empires[id]
+    addGlory(ctx, player, -n, 'hocking the crown jewels')
+    addMoney(e, n * HOCK_PRICE)
+  }
+  const next = nextHocker(ctx, player)
+  if (next) {
+    g.step = { kind: 'hocking', player: next }
+    return
+  }
+  turnEnd(ctx)
+}
+
+/** 12.001-12.002: the game ends after a turn in which an empire passed level 49 (or an agreed limit); else pass the turn marker. */
+function turnEnd(ctx: Ctx): void {
+  const g = ctx.g
+  const passed = Object.values(g.empires).filter((e) => e.level > LAST_LEVEL && e.passed49At !== null)
+  const newlyPassed = passed.filter((e) => !g.endGloryPaid?.includes(e.id))
+  if (newlyPassed.length) {
+    for (const e of newlyPassed) {
+      empireGlory(ctx, e, END_GLORY, 'passing the last level of history')
+      if (hasEffect(ctx, e.id, 'moonLanding')) empireGlory(ctx, e, 7, 'Moon landing ends the game')
+    }
+    g.endGloryPaid = [...(g.endGloryPaid ?? []), ...newlyPassed.map((e) => e.id)]
+    g.ended = { reason: `${newlyPassed.map((e) => e.name).join(' and ')} passed level 49.` }
+  }
+  if (!g.ended && ctx.opts.endAfterTurn > 0 && g.turn >= ctx.opts.endAfterTurn) g.ended = { reason: `The agreed last turn (${ctx.opts.endAfterTurn}) is over.` }
+  if (!g.ended && ctx.opts.endAtGlory > 0 && Object.values(g.players).some((p) => p.glory >= ctx.opts.endAtGlory)) g.ended = { reason: `A player reached ${ctx.opts.endAtGlory} glory.` }
+  if (!g.ended && ctx.opts.endAtAge > 0 && Object.values(g.empires).some((e) => ageOf(e.level) >= ctx.opts.endAtAge)) g.ended = { reason: `An empire reached age ${ctx.opts.endAtAge}.` }
+  if (g.ended) return finishGame(ctx)
+  g.firstPlayer = nextPlayer(ctx, g.firstPlayer)
+  beginTurn(ctx)
+}
+
+/** Winner (00.013): most glory; tie → most advanced empire (first past 49); else shared. */
+export function finishGame(ctx: Ctx): void {
+  const g = ctx.g
+  for (const prompt of [...g.openPrompts]) closePrompt(ctx, prompt)
+  g.step = { kind: 'gameOver' }
+  chronicle(ctx, { kind: 'gameOver', when: 'end', text: `History ends: ${g.ended?.reason ?? 'the game is over'}` })
+}
+
+export function winners(ctx: Ctx): PlayerId[] {
+  const g = ctx.g
+  if (g.winnerOverride?.length) return g.winnerOverride
+  const best = Math.max(...ctx.seats.map((p) => g.players[p].glory))
+  let top = ctx.seats.filter((p) => g.players[p].glory === best)
+  if (top.length > 1) {
+    const score = (p: PlayerId) => {
+      const es = empiresOf(ctx, p)
+      const passed = es.filter((e) => e.passed49At !== null).map((e) => -e.passed49At!)
+      const level = Math.max(0, ...es.map((e) => e.level))
+      return passed.length ? 1000 + Math.max(...passed) : level
+    }
+    const bestScore = Math.max(...top.map(score))
+    top = top.filter((p) => score(p) === bestScore)
+  }
+  return top
+}
+
+export function isArtefactId(id: string): boolean {
+  return Boolean(ARTEFACT_BY_ID[id])
+}
+
+export { hasLeaderIn, cardOf, ix }

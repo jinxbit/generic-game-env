@@ -1,0 +1,349 @@
+// 2. Production (04.001-04.042): income, maintenance, then building.
+//
+// Rounding follows Modifiers (04.008): per-area doubling (Populist,
+// Industrial Revolution's cities) and halving (temples) are applied to each
+// area's value unrounded; total halvings (no capital, Autocracy,
+// Environmental sustainability, climate collapse) are applied to the total;
+// one rounding at the very end, .5 up.
+
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
+import { effectiveTerrain, GRAIN_INCOME, OIL_INCOME, terrainRow } from '../data/terrain.ts'
+import { COMMON_POOL } from '../data/units.ts'
+import type { ActionMarker, AreaId, Empire, PlayerId, UnitType } from '../types.ts'
+import { chronicle, fail, halve, newId, say, type Ctx } from './context.ts'
+import { borderBetween, isLand, isOcean, isWater } from './map.ts'
+import {
+  addMoney,
+  ageOfEmpire,
+  areasOf,
+  cardOf,
+  controller,
+  disorder,
+  empireGlory,
+  hasEffect,
+  hasLeaderIn,
+  inRangeFrom,
+  isBarbarian,
+  ix,
+  leaderWeight,
+  leadersIn,
+  mayBuildType,
+  removeUnit,
+  unitsIn,
+  unitsOf,
+  unitType,
+  UNIT_TYPE,
+} from './query.ts'
+import { finishMarker } from './turn.ts'
+
+// ---------------------------------------------------------------- income
+
+export interface IncomeBreakdown {
+  areas: { area: AreaId; value: number }[]
+  halvings: string[]
+  total: number
+}
+
+/**
+ * One land area's income for an empire before total halvings (04.003-04.013),
+ * unrounded. `ignoreDisorder`/`ignoreLeaders` serve the cost of removing
+ * disorder (08.039: "undisordered net income, ignoring leaders").
+ */
+export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeaders?: boolean } = {}): number {
+  const g = ctx.g
+  const m = ix(ctx)
+  const age = ageOfEmpire(e)
+  const collapsed = g.climateCollapsed
+  const def = m.area.get(id)!
+  const st = g.areas[id]
+  const row = terrainRow(def.terrain!, age, collapsed)
+  let v = row.income
+  const fertile = effectiveTerrain(def.terrain!, age, collapsed) === 'fertile'
+  if (!collapsed && def.resources?.includes('grain') && (fertile || age >= 5)) v += GRAIN_INCOME
+  if (!collapsed && def.resources?.includes('oil') && age >= 7) v += OIL_INCOME
+  v += st.city * (hasEffect(ctx, e.id, 'industrialRevolution') ? 2 : 1)
+  // Irrigation (04.013): +1 next to an irrigated river, at most +1.
+  if (ctx.opts.artefactEffects && g.irrigatedRivers.some((r) => (r.a === id || r.b === id) && borderBetween(m, r.a, r.b)?.river)) v += 1
+  if (!opts.ignoreLeaders && hasLeaderIn(ctx, e.id, 'populist', id)) v *= 2
+  if (ctx.opts.deusVult && st.temple) v /= 2
+  return v
+}
+
+export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
+  const g = ctx.g
+  const m = ix(ctx)
+  const diana = Object.entries(g.areas).find(([, a]) => a.artefacts.some((mk) => mk.id === 'templeOfDiana' && mk.empireId === e.id))?.[0]
+  const areas: { area: AreaId; value: number }[] = []
+  for (const id of areasOf(ctx, e.id)) {
+    const def = m.area.get(id)!
+    if (def.kind !== 'land') continue
+    const st = g.areas[id]
+    if (st.disordered && !(diana && hasEffect(ctx, e.id, 'templeOfDiana') && inRangeFrom(ctx, e, diana, [id]))) continue
+    areas.push({ area: id, value: areaIncome(ctx, e, id) })
+  }
+  const halvings: string[] = []
+  if (!e.capital) halvings.push('no capital')
+  if (hasEffect(ctx, e.id, 'autocracy')) halvings.push('Autocracy')
+  if (g.climateClock !== null && hasEffect(ctx, e.id, 'environmentalSustainability')) halvings.push('Environmental sustainability')
+  if (g.climateCollapsed) halvings.push('climate collapse')
+  const sum = areas.reduce((a, b) => a + b.value, 0)
+  return { areas, halvings, total: halve(sum, halvings.length) }
+}
+
+export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void {
+  const g = ctx.g
+  const income = incomeOf(ctx, e)
+  addMoney(e, income.total)
+  say(ctx, `${e.name} earn ${income.total} income${income.halvings.length ? ` (halved: ${income.halvings.join(', ')})` : ''}.`)
+  // Environmental sustainability (04.015).
+  if (g.climateClock !== null) {
+    const halvedForClimate = hasEffect(ctx, e.id, 'environmentalSustainability')
+    if (halvedForClimate) {
+      empireGlory(ctx, e, 1, 'environmental pathfinder')
+      g.climateStreak += 1
+      if (g.climateStreak % 2 === 0) g.climateClock += 1
+    } else {
+      g.climateStreak = 0
+      g.climateClock -= 1
+    }
+    if (g.climateClock >= 10) {
+      g.climateClock = null
+      chronicle(ctx, { kind: 'climate', text: 'The climate is restored: environmental stability returns.' })
+    } else if (g.climateClock <= 0) {
+      g.climateClock = 0
+      if (!g.climateCollapsed) {
+        g.climateCollapsed = true
+        chronicle(ctx, { kind: 'climate', text: 'The climate collapses: forests become desert and every empire’s income is halved for ever.' })
+      }
+    }
+  } else if (hasEffect(ctx, e.id, 'environmentalSustainability')) empireGlory(ctx, e, 1, 'environmental pathfinder')
+  const cost = maintenanceCost(ctx, e)
+  if (cost <= e.money) {
+    addMoney(e, -cost)
+    if (cost) say(ctx, `${e.name} pay ${cost} to maintain their units.`)
+    g.step = { kind: 'build', marker: marker.id, player: marker.owner, empireId: e.id, eliteBuilt: false, commonBuilt: 0, placed: {} }
+    return
+  }
+  g.step = { kind: 'maintain', marker: marker.id, player: marker.owner, empireId: e.id }
+}
+
+/** 1 money per unit (04.016); Barbarians and Autocracies pay nothing (13.009, 04.020); Universal suffrage discounts by city (04.021). */
+export function maintenanceCost(ctx: Ctx, e: Empire, without: Set<string> = new Set()): number {
+  if (isBarbarian(e) || hasEffect(ctx, e.id, 'autocracy')) return 0
+  const suffrage = hasEffect(ctx, e.id, 'universalSuffrage') && !hasEffect(ctx, e.id, 'autocracy')
+  const perArea = new Map<AreaId, number>()
+  for (const u of unitsOf(ctx, e.id)) if (!without.has(u.id)) perArea.set(u.area, (perArea.get(u.area) ?? 0) + 1)
+  let total = 0
+  for (const [area, n] of perArea) {
+    const st = ctx.g.areas[area]
+    total += suffrage && st.city > 0 && !st.disordered ? Math.max(1, n - st.city) : n
+  }
+  return total
+}
+
+/** Choose units not to maintain (04.016-04.018). They go back to the pool and disorder their land areas. */
+export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'maintain' || step.player !== player) fail('You have no units to disband now.')
+  const e = g.empires[step.empireId]
+  const drop = new Set(unitIds)
+  for (const id of drop) if (g.units[id]?.empireId !== e.id) fail('Disband only your own units.')
+  const cost = maintenanceCost(ctx, e, drop)
+  if (cost > e.money) fail(`Maintaining the rest still costs ${cost}; ${e.name} have ${e.money}.`)
+  // If you can maintain them, you must (04.016): no disbanding more than needed.
+  for (const id of drop) {
+    const fewer = new Set(drop)
+    fewer.delete(id)
+    if (maintenanceCost(ctx, e, fewer) <= e.money) fail('You can afford to maintain more of those units; you must.')
+  }
+  const m = ix(ctx)
+  const touched = new Map<AreaId, number>()
+  for (const id of drop) {
+    const u = g.units[id]
+    touched.set(u.area, (touched.get(u.area) ?? 0) + 1)
+  }
+  addMoney(e, -cost)
+  const removedTypes = new Map<AreaId, string[]>()
+  for (const id of drop) {
+    const u = g.units[id]
+    removedTypes.set(u.area, [...(removedTypes.get(u.area) ?? []), u.type])
+    removeUnit(ctx, id)
+  }
+  say(ctx, `${e.name} can't maintain ${drop.size} unit${drop.size === 1 ? '' : 's'}.`)
+  for (const [area, types] of removedTypes) {
+    if (!isLand(m, area)) continue
+    const left = unitsIn(ctx, area, e.id).length
+    if (left === 0 && ctx.opts.neutralKingdoms) {
+      // Option 10 (04.018): the area becomes a neutral kingdom.
+      const st = g.areas[area]
+      st.fort = false
+      st.artefacts = []
+      st.disordered = false
+      for (const t of types) {
+        const id = newId(ctx, 'k')
+        g.units[id] = { id, empireId: 'kingdom', type: t, set: 'kingdom', area, mp: 0 }
+      }
+      st.heldBy = 'kingdom'
+      chronicle(ctx, { kind: 'kingdomRises', text: `${m.area.get(area)!.name} breaks away from the ${e.name} as a neutral kingdom.`, empires: [e.id], areas: [area] })
+    } else if (left > 0) disorder(ctx, area, 'unpaid troops')
+  }
+  g.step = { kind: 'build', marker: step.marker, player, empireId: e.id, eliteBuilt: false, commonBuilt: 0, placed: {} }
+}
+
+// ---------------------------------------------------------------- building
+
+/** Unit cost (04.024-04.041) before any total halving. */
+export function unitCost(ctx: Ctx, e: Empire, type: UnitType, area: AreaId, setup = false): number {
+  let cost = UNIT_COST[type.cls]
+  const card = cardOf(e).empire
+  if ((setup || ageOfEmpire(e) === e.startAge) && card.initialCostModifier?.[type.cls] !== undefined) cost += card.initialCostModifier[type.cls]!
+  const admin = hasLeaderIn(ctx, e.id, 'administrator', area)
+  if (admin && (type.cls !== 'infantry' || (!setup && e.capital === area))) cost -= 1
+  if (hasEffect(ctx, e.id, 'autocracy') && (type.cls === 'infantry' || type.cls === 'cavalry')) cost -= 1
+  if (hasEffect(ctx, e.id, 'concentratedOwnership')) cost += 1
+  if (hasEffect(ctx, e.id, 'revolution')) {
+    if (type.cls === 'infantry') cost -= 1
+    if (type.cls === 'ship' || type.cls === 'aircraft') cost += 1
+  }
+  if (type.cls === 'ship' && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id) && ctx.opts.artefactEffects) cost = Math.max(2, cost - 1)
+  return Math.max(1, cost)
+}
+
+/** Total-cost halvings: Democracy after losing an area (04.036), World war (04.041). */
+export function costHalvings(ctx: Ctx, e: Empire): number {
+  let n = 0
+  if (hasEffect(ctx, e.id, 'democracy') && e.lostAreaTurn >= ctx.g.turn - 1 && e.lostAreaTurn > 0) n++
+  if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) n++
+  return n
+}
+
+/** Placement limit per area this Production (04.027). */
+export function placementLimit(ctx: Ctx, e: Empire, area: AreaId, type: UnitType): number {
+  if (hasLeaderIn(ctx, e.id, 'administrator', area)) return Infinity
+  if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) return Infinity
+  if (type.cls === 'ship' && ctx.opts.artefactEffects && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id)) return Infinity
+  const city = ctx.g.areas[area]?.city ?? 0
+  return city > 0 ? city : 1
+}
+
+/** Where a unit may be built (04.026): ships in own coastal land or sea areas (not ocean); the rest in own land areas. */
+export function buildAreaProblem(ctx: Ctx, e: Empire, type: UnitType, area: AreaId, allowed?: AreaId[]): string | null {
+  const m = ix(ctx)
+  if (!m.area.has(area)) return 'Unknown area.'
+  if (allowed && !allowed.includes(area)) return 'Build in your start areas.'
+  if (!allowed && controller(ctx, area) !== e.id) return 'Build only in areas the empire controls.'
+  if (type.cls === 'ship') {
+    if (isOcean(m, area)) return 'Ships can’t be built in ocean areas.'
+    if (isLand(m, area) && !m.coastal.has(area)) return 'Ships can only be built in coastal areas.'
+    return null
+  }
+  if (!isLand(m, area)) return 'Only ships may be built at sea.'
+  return null
+}
+
+export function commonUnitProblem(ctx: Ctx, e: Empire, type: UnitType, commonBuilt: number): string | null {
+  if (!ctx.opts.kingdomsUnits) return 'Common units need the Kingdoms expansion option.'
+  const onMap = Object.values(ctx.g.units).filter((u) => u.type === type.id).length
+  const poolSize = type.cls === 'elephant' ? COMMON_POOL.elephant : type.cls === 'nuke' ? COMMON_POOL.nuke : COMMON_POOL.starwars
+  if (onMap >= poolSize) return `No ${type.name} left in the common pool.`
+  if (e.level < type.level) return `${type.name} needs progress level ${type.level}.`
+  if (type.cls === 'elephant') {
+    if (Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7)) return 'Elephants left the game when an empire entered age 7.'
+    const m = ix(ctx)
+    if (!areasOf(ctx, e.id).some((a) => m.area.get(a)!.resources?.includes('elephant'))) return 'Elephants need an elephant area in your pool (control one at level 10+).'
+  }
+  if (commonBuilt + 1 > leaderWeight(ctx, e.id)) return 'Build no more elephants, nukes and Star Wars than your leaders (Administrator counts 2) per Production (04.033).'
+  return null
+}
+
+export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, count: number): void {
+  const g = ctx.g
+  const step = g.step
+  const inSetup = step.kind === 'setup' && step.stage === 'build'
+  if (!(step.kind === 'build' || inSetup) || step.player !== player) fail('You can’t build now.')
+  const e = g.empires[step.empireId]
+  const type = unitType(typeId)
+  if (!Number.isInteger(count) || count < 1 || count > 50) fail('Build between 1 and 50 units at a time.')
+  const allowed = inSetup ? cardOf(e).empire.starts : undefined
+  const where = buildAreaProblem(ctx, e, type, area, allowed)
+  if (where) fail(where)
+  const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
+  for (let i = 0; i < count; i++) {
+    const problem = common ? commonUnitProblem(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : mayBuildType(ctx, e, type)
+    if (problem) fail(problem)
+    if (!inSetup && step.kind === 'build') {
+      const placed = step.placed[area] ?? 0
+      if (placed + 1 > placementLimit(ctx, e, area, type)) fail(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
+    }
+    const cost = halve(unitCost(ctx, e, type, area, inSetup), costHalvings(ctx, e))
+    if (cost > e.money) fail(`${type.name} costs ${cost}; ${e.name} have ${e.money}.`)
+    addMoney(e, -cost)
+    const id = newId(ctx, 'u')
+    g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }
+    if (!g.areas[area].heldBy || unitsIn(ctx, area).every((u) => u.empireId === e.id)) g.areas[area].heldBy = e.id
+    if (step.kind === 'build') {
+      step.placed[area] = (step.placed[area] ?? 0) + 1
+      if (common) step.commonBuilt += 1
+    }
+  }
+  say(ctx, `${e.name} build ${count} ${type.name}${count === 1 ? '' : 's'} in ${ix(ctx).area.get(area)!.name}.`)
+}
+
+export function buildFort(ctx: Ctx, player: PlayerId, area: AreaId): void {
+  const g = ctx.g
+  const step = g.step
+  const inSetup = step.kind === 'setup'
+  if (!(step.kind === 'build' || inSetup) || step.player !== player) fail('You can’t build a fort now.')
+  const e = g.empires[step.empireId]
+  if (isBarbarian(e)) fail('Barbarians can’t build forts (13.009).')
+  if (inSetup && !cardOf(e).empire.starts.includes(area)) fail('Fortify only start areas during set-up.')
+  if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) fail('Build forts only in your land areas.')
+  if (g.areas[area].fort) fail('There is already a fort there.')
+  if (e.money < FORT_COST) fail(`A fort costs ${FORT_COST}.`)
+  addMoney(e, -FORT_COST)
+  g.areas[area].fort = true
+  say(ctx, `${e.name} fortify ${ix(ctx).area.get(area)!.name}.`)
+}
+
+/** Elite marker (04.030): one per Production, max 3, cost max(3, units on the map not with a Tactician). */
+export function eliteCost(ctx: Ctx, e: Empire): number {
+  const units = unitsOf(ctx, e.id).filter((u) => !leadersIn(ctx, u.area, e.id).some((l) => l.types.includes('tactician'))).length
+  return Math.max(3, units)
+}
+
+export function buildElite(ctx: Ctx, player: PlayerId): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'build' || step.player !== player) fail('You can’t build an elite marker now.')
+  const e = g.empires[step.empireId]
+  if (step.eliteBuilt) fail('Only one elite marker per Production.')
+  if (e.elites >= 3) fail('An empire may have at most 3 elite markers.')
+  const cost = eliteCost(ctx, e)
+  if (cost > e.money) fail(`An elite marker costs ${cost}.`)
+  addMoney(e, -cost)
+  e.elites += 1
+  step.eliteBuilt = true
+  say(ctx, `${e.name} train an elite (${cost}).`)
+}
+
+export function endProduction(ctx: Ctx, player: PlayerId): void {
+  const step = ctx.g.step
+  if (step.kind !== 'build' || step.player !== player) fail('You are not producing.')
+  finishMarker(ctx, ctx.g.markers.find((m) => m.id === step.marker)!)
+}
+
+export function capitalValue(ctx: Ctx, e: Empire, area: AreaId): number {
+  return Math.max(ctx.g.areas[area].city, maxCityValue(ageOfEmpire(e)))
+}
+
+export function isWaterArea(ctx: Ctx, area: AreaId): boolean {
+  return isWater(ix(ctx), area)
+}
+
+export const BUILDABLE = (ctx: Ctx, e: Empire): UnitType[] => Object.values(UNIT_TYPE).filter((t) => mayBuildType(ctx, e, t) === null)
+
+export function artefactName(id: string): string {
+  return ARTEFACT_BY_ID[id]?.name ?? id
+}

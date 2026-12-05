@@ -1,0 +1,258 @@
+// Harvest glory (11.002-11.022): every empire scores the glory icons on its
+// card against every other empire on the map. Bought glory (11.001) and
+// Hocking (11.019) are in turn.ts, around this.
+
+import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
+import { effectiveTerrain } from '../data/terrain.ts'
+import type { AreaId, Empire, EmpireId, GloryCategory, GloryKind, PlayerId, Religion } from '../types.ts'
+import { chronicle, playerOrder, type Ctx } from './context.ts'
+import { inRegion, isLand, isWater } from './map.ts'
+import { areaIncome } from './production.ts'
+import { addGlory, ageOfEmpire, areasOf, cardOf, gameAge, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
+
+/** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
+export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
+  const g = ctx.g
+  const diana = hasEffect(ctx, e.id, 'templeOfDiana') ? Object.entries(g.areas).find(([, a]) => a.artefacts.some((m) => m.id === 'templeOfDiana' && m.empireId === e.id))?.[0] : undefined
+  return areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered || a === e.homeland || (diana && inRangeFrom(ctx, e, diana, [a])))
+}
+
+function countsAsArea(ctx: Ctx, e: Empire, area: AreaId): boolean {
+  const m = ix(ctx)
+  const def = m.area.get(area)!
+  if (def.kind !== 'land') return true
+  const t = effectiveTerrain(def.terrain!, ageOfEmpire(e), ctx.g.climateCollapsed)
+  return (t !== 'desert' && t !== 'tundra') || Boolean(cardOf(e).empire.countDesertTundra)
+}
+
+function inEurope(ctx: Ctx, area: AreaId): boolean {
+  const m = ix(ctx)
+  const europe = m.map.europe
+  return Boolean(europe && inRegion(m, area, europe))
+}
+
+/** Religious value under option 12 (11.016): income of undisordered temple areas of that religion; a Religious leader doubles its area. */
+export function religiousValue(ctx: Ctx, e: Empire, religion: Religion): number {
+  let v = 0
+  for (const a of areasOf(ctx, e.id)) {
+    const st = ctx.g.areas[a]
+    if (st.disordered || st.temple?.religion !== religion) continue
+    const income = areaIncome(ctx, e, a)
+    v += hasLeaderIn(ctx, e.id, 'religious', a) ? income * 2 : income
+  }
+  return v
+}
+
+/** An empire's value in a glory category, compared with every other empire (11.002-11.016). null = can't compete. */
+export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number | null {
+  const g = ctx.g
+  const m = ix(ctx)
+  const areas = gloryAreas(ctx, e)
+  switch (cat.kind) {
+    case 'cities':
+      return areas.reduce((n, a) => n + g.areas[a].city, 0)
+    case 'ships':
+      return unitsOf(ctx, e.id).filter((u) => unitType(u.type).cls === 'ship').length
+    case 'cavalry':
+      return unitsOf(ctx, e.id).filter((u) => unitType(u.type).cls === 'cavalry').length
+    case 'landUnits':
+      return unitsOf(ctx, e.id).filter((u) => !['ship', 'aircraft', 'nuke', 'starwars'].includes(unitType(u.type).cls)).length
+    case 'artefacts': {
+      // 11.009: green − red; double blue with a Scientist / other green with an Artist there; +1 per Artist.
+      let v = 0
+      for (const a of areas) {
+        for (const mk of g.areas[a].artefacts) {
+          if (mk.empireId !== e.id) continue
+          const def = ARTEFACT_BY_ID[mk.id]
+          const helper = def?.colour === 'blue' ? 'scientist' : 'artist'
+          v += hasLeaderIn(ctx, e.id, helper, a) ? 2 : 1
+        }
+      }
+      for (const id of e.cardArtefacts) {
+        const def = ARTEFACT_BY_ID[id]
+        if (def?.colour === 'red') v -= 1
+        else if (def?.colour === 'green') v += 1
+      }
+      v += leadersOf(ctx, e.id).filter((l) => l.types.includes('artist')).length
+      return v
+    }
+    case 'progress':
+      return e.level
+    case 'money':
+      return e.money
+    case 'areas':
+      return areas.filter((a) => {
+        if (!countsAsArea(ctx, e, a)) return false
+        const def = m.area.get(a)!
+        if (cat.areaKind === 'land' && def.kind !== 'land') return false
+        if (cat.areaKind === 'sea' && def.kind === 'land') return false
+        return inRegion(m, a, cat.region ?? 'world')
+      }).length
+    case 'nonEuropean': {
+      if (!e.capital || !inEurope(ctx, e.capital)) return null
+      return areas.filter((a) => {
+        if (inEurope(ctx, a) || !countsAsArea(ctx, e, a)) return false
+        if (cat.areaKind === 'land') return isLand(m, a)
+        if (cat.areaKind === 'sea') return isWater(m, a)
+        return true
+      }).length
+    }
+    case 'religion': {
+      const r = cat.religion ?? religionsOf(e)[0]
+      if (!r || !religionsOf(e).includes(r) || e.renouncedReligions.includes(r)) return null
+      if (ctx.opts.deusVult) return religiousValue(ctx, e, r)
+      // Core (11.014): eligible areas, +1 per Religious leader (+ its city's value).
+      let v = areas.filter((a) => countsAsArea(ctx, e, a) && isLand(m, a)).length
+      for (const l of leadersOf(ctx, e.id)) if (l.types.includes('religious')) v += 1 + g.areas[l.area].city
+      return v
+    }
+    default:
+      return null
+  }
+}
+
+/** Philosophers (in different areas) break ties, then seat order from the First player (11.005). */
+function tieOrder(ctx: Ctx): (a: Empire, b: Empire) => number {
+  const order = playerOrder(ctx)
+  return (a, b) => leaderTypeCount(ctx, b.id, 'philosopher') - leaderTypeCount(ctx, a.id, 'philosopher') || order.indexOf(a.owner) - order.indexOf(b.owner)
+}
+
+/** Rank of `e` (0 = most) among the competitors with a value > 0, or null if it scores nothing. */
+function rankOf(ctx: Ctx, e: Empire, values: Map<EmpireId, number>): number | null {
+  const mine = values.get(e.id)
+  if (mine === undefined || mine <= 0) return null
+  const sorted = Object.values(ctx.g.empires).filter((x) => (values.get(x.id) ?? 0) > 0).sort((a, b) => values.get(b.id)! - values.get(a.id)! || tieOrder(ctx)(a, b))
+  return sorted.findIndex((x) => x.id === e.id)
+}
+
+const BONUS: Partial<Record<GloryKind, string>> = { ships: 'colossus', artefacts: 'hangingGardens', progress: 'greatLibrary', money: 'greatZimbabwe', cities: 'forbiddenCity' }
+
+export interface HarvestLine {
+  empireId: EmpireId
+  what: string
+  glory: number
+}
+
+/** Score one empire's categories (11.002-11.016, 11.020); returns the lines. */
+export function scoreEmpire(ctx: Ctx, e: Empire): HarvestLine[] {
+  const g = ctx.g
+  const m = ix(ctx)
+  const lines: HarvestLine[] = []
+  const cats = [...cardOf(e).empire.glory]
+  // 11.020: +1 glory categories (value 1 if none).
+  if (ctx.opts.artefactEffects) {
+    for (const [kind, art] of Object.entries(BONUS)) {
+      if (!hasEffect(ctx, e.id, art!)) continue
+      const i = cats.findIndex((c) => c.kind === kind)
+      if (i >= 0) cats[i] = { ...cats[i], n: Math.min(3, (cats[i].n ?? 1) + 1) as 1 | 2 | 3 }
+      else cats.push({ kind: kind as GloryKind, n: 1 })
+    }
+  }
+  for (const cat of cats) {
+    if (cat.kind === 'homeland') {
+      const held = e.homeland !== null && areasOf(ctx, e.id).includes(e.homeland)
+      lines.push({ empireId: e.id, what: 'homeland', glory: held ? 1 : -1 })
+      continue
+    }
+    if (cat.kind === 'resource') {
+      const anyAge7 = Object.values(g.empires).some((x) => ageOfEmpire(x) >= 7)
+      const n = gloryAreas(ctx, e).filter((a) => {
+        const def = m.area.get(a)!
+        if (!def.resources?.includes(cat.resource!)) return false
+        if (cat.resource === 'elephant') return !anyAge7
+        if (cat.resource === 'oil') return ageOfEmpire(e) >= 7
+        if (cat.resource === 'grain') return effectiveTerrain(def.terrain!, ageOfEmpire(e), g.climateCollapsed) === 'fertile' || ageOfEmpire(e) >= 5
+        return true
+      }).length
+      if (n) lines.push({ empireId: e.id, what: `${cat.resource}`, glory: n })
+      continue
+    }
+    const competitors = Object.values(g.empires)
+    const values = new Map<EmpireId, number>()
+    for (const x of competitors) {
+      if (cat.kind === 'religion') {
+        // Only empires sharing the religion compete (11.014).
+        const r = cat.religion ?? religionsOf(e)[0]
+        if (!r || !religionsOf(x).includes(r)) continue
+        const v = categoryValue(ctx, x, { ...cat, religion: r })
+        if (v !== null) values.set(x.id, v)
+        continue
+      }
+      const v = categoryValue(ctx, x, cat)
+      if (v !== null) values.set(x.id, v)
+    }
+    const rank = rankOf(ctx, e, values)
+    const n = cat.n ?? 1
+    if (rank !== null && rank < n) lines.push({ empireId: e.id, what: label(cat), glory: n - rank })
+  }
+  return lines
+}
+
+function label(cat: GloryCategory): string {
+  if (cat.kind === 'areas') return `${cat.areaKind ?? 'all'} areas in ${cat.region ?? 'the world'}`
+  if (cat.kind === 'religion') return `${cat.religion ?? 'religion'}`
+  if (cat.kind === 'nonEuropean') return 'non-European areas'
+  return cat.kind
+}
+
+/** Option 12 temple glory (11.016b), and +1 per undisordered religious site (11.014). */
+function religionLines(ctx: Ctx): HarvestLine[] {
+  const g = ctx.g
+  const lines: HarvestLine[] = []
+  const m = ix(ctx)
+  const religions = new Set<Religion>()
+  for (const e of Object.values(g.empires)) for (const r of religionsOf(e)) religions.add(r)
+  for (const r of religions) {
+    const faithful = Object.values(g.empires).filter((e) => religionsOf(e).includes(r) && !e.renouncedReligions.includes(r))
+    if (ctx.opts.deusVult) {
+      const values = new Map(faithful.map((e) => [e.id, religiousValue(ctx, e, r)]))
+      for (const e of faithful) {
+        const rank = rankOf(ctx, e, values)
+        if (rank === null) continue
+        const glory = templeGlory(faithful.length, rank)
+        if (glory) lines.push({ empireId: e.id, what: `temples of ${r}`, glory })
+      }
+    }
+    // Religious sites: option 16 counts the dominant religion only, and Great Temples (11.014).
+    for (const e of faithful) {
+      if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) continue
+      if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
+      if (!cardOf(e).empire.glory.some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
+      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (m.area.get(a)!.religiousSite === r || (ctx.opts.artefactEffects && g.areas[a].greatTemple === r))).length
+      if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites })
+    }
+  }
+  return lines
+}
+
+/** Harvest glory scoring (after any glory buying). */
+export function harvestScoring(ctx: Ctx): void {
+  const g = ctx.g
+  const lines: HarvestLine[] = []
+  for (const e of Object.values(g.empires)) lines.push(...scoreEmpire(ctx, e))
+  lines.push(...religionLines(ctx))
+  const perEmpire = new Map<EmpireId, number>()
+  for (const l of lines) perEmpire.set(l.empireId, (perEmpire.get(l.empireId) ?? 0) + l.glory)
+  // 11.021 Hinduism: ≤1 → +1, ≥7 → −1.
+  for (const e of Object.values(g.empires)) {
+    if (!hasEffect(ctx, e.id, 'hinduism')) continue
+    const n = perEmpire.get(e.id) ?? 0
+    const adj = n <= 1 ? 1 : n >= 7 ? -1 : 0
+    if (adj) {
+      lines.push({ empireId: e.id, what: 'Hinduism', glory: adj })
+      perEmpire.set(e.id, n + adj)
+    }
+  }
+  const perPlayer: Record<PlayerId, number> = {}
+  for (const p of Object.keys(g.players)) perPlayer[p] = g.boughtGlory?.[p] ?? 0
+  for (const [id, n] of perEmpire) perPlayer[g.empires[id].owner] += n
+  for (const p of playerOrder(ctx)) addGlory(ctx, p, perPlayer[p], 'Harvest glory')
+  g.lastHarvest = perPlayer
+  const empires = Object.values(g.empires)
+  chronicle(ctx, {
+    kind: 'harvest',
+    when: 'harvest',
+    text: `Harvest of turn ${g.turn} (age ${gameAge(ctx)}): ${empires.map((e) => `${e.name} ${perEmpire.get(e.id) ?? 0}`).join(', ') || 'no empires'}.`,
+    data: { lines, perPlayer },
+  })
+}

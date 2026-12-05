@@ -1,0 +1,17 @@
+{
+  "name": "@game-platform/seven-ages",
+  "version": "0.1.0",
+  "description": "7 Ages — empires rise and fall across seven ages of history; a persistent chronicle tells their story.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./rules": "./src/rules.ts",
+    "./view": "./src/view.ts",
+    "./testing": "./src/testing.ts",
+    "./chronicle": "./src/chronicle.ts"
+  },
+  "peerDependencies": {
+    "@game-platform/sdk": "*",
+    "react": "^19"
+  }
+}

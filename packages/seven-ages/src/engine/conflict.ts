@@ -19,7 +19,7 @@ import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Conflict, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
 import { chronicle, fail, halve, nextPlayer, say, type Ctx } from './context.ts'
-import { isLand, isWater } from './map.ts'
+import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { afterStartConflicts } from './start.ts'
@@ -675,20 +675,20 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): v
   }
   // Defender of the faith & holy war (06.071-06.072).
   if (ctx.opts.artefactEffects) {
-    const site = m.area.get(area)!.religiousSite ?? (st.greatTemple ?? undefined)
+    const sites: string[] = [...siteReligions(m.area.get(area)!), ...(st.greatTemple ? [st.greatTemple] : [])]
     const wRel = religionsOf(winner)[0]
     for (const e of Object.values(g.empires)) {
       if (!e.defenderOfFaith) continue
       const lastArea = fromEmpire && areasOf(ctx, fromEmpire.id).length === 0
-      if (e.id === winner.id && fromEmpire && religionsOf(fromEmpire)[0] !== e.defenderOfFaith && (site === e.defenderOfFaith || lastArea)) empireGlory(ctx, e, 1, 'Defender of the faith liberates')
-      if (fromEmpire && wRel !== e.defenderOfFaith && (site === e.defenderOfFaith || (lastArea && religionsOf(fromEmpire)[0] === e.defenderOfFaith))) empireGlory(ctx, e, -1, 'the faith suffers a loss')
-      if (fromEmpire && fromEmpire.id === e.id && site === e.defenderOfFaith) discardDefender(ctx, e)
+      if (e.id === winner.id && fromEmpire && religionsOf(fromEmpire)[0] !== e.defenderOfFaith && (sites.includes(e.defenderOfFaith) || lastArea)) empireGlory(ctx, e, 1, 'Defender of the faith liberates')
+      if (fromEmpire && wRel !== e.defenderOfFaith && (sites.includes(e.defenderOfFaith) || (lastArea && religionsOf(fromEmpire)[0] === e.defenderOfFaith))) empireGlory(ctx, e, -1, 'the faith suffers a loss')
+      if (fromEmpire && fromEmpire.id === e.id && sites.includes(e.defenderOfFaith)) discardDefender(ctx, e)
     }
     const hw = g.holyWars.find((h) => h.area === area)
     if (hw && wRel === hw.religion) {
       let glory = 1
       if (st.city > 0) glory++
-      if (site === hw.religion) glory++
+      if (sites.includes(hw.religion)) glory++
       empireGlory(ctx, winner, Math.min(3, glory), 'holy war liberation')
       g.holyWars = g.holyWars.filter((h) => h !== hw)
       winner.holyWarOnCard = hw.religion

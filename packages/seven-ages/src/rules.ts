@@ -28,7 +28,7 @@
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
 import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
-import { SAMPLE_MAP } from './data/maps/sample.ts'
+import { DEFAULT_MAP, MAPS } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
 import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
@@ -77,6 +77,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   endAfterTurn: 0,
   endAtGlory: 0,
   endAtAge: 0,
+  map: DEFAULT_MAP,
   cardSets: ['core-sample'],
   expansions: [],
   scenario: null,
@@ -116,6 +117,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     endAfterTurn: int(o.endAfterTurn, 0, 99, 0),
     endAtGlory: int(o.endAtGlory, 0, 999, 0),
     endAtAge: int(o.endAtAge, 0, 7, 0),
+    map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
     expansions: Array.isArray(o.expansions) ? o.expansions.filter((s): s is string => typeof s === 'string') : [],
     scenario: typeof o.scenario === 'string' && o.scenario in SCENARIOS ? o.scenario : null,
@@ -143,6 +145,7 @@ const OPTION_LABELS: [keyof GameOptions, string][] = [
 
 export function describeGameOptions(o: GameOptions): string {
   const parts = [o.colours >= 7 ? 'Deluxe' : `${o.colours} colours`]
+  if (o.map !== DEFAULT_MAP) parts.push(MAPS[o.map]?.name ?? o.map)
   for (const [k, label] of OPTION_LABELS) if (o[k]) parts.push(label)
   if (o.takeThat !== 'off') parts.push(o.takeThat === 'strict' ? 'Take that! (strict)' : 'Take that!')
   if (o.scenario) parts.push(`scenario: ${SCENARIOS[o.scenario]?.title ?? o.scenario}`)
@@ -308,9 +311,10 @@ export function initialGame(map: MapData, options: GameOptions, seats: PlayerId[
   }
 }
 
-export function mapFromAssets(assets: Record<string, unknown> | undefined): MapData {
+/** The room's map asset if it has one, else the built-in map the `map` option names. */
+export function mapFromAssets(assets: Record<string, unknown> | undefined, mapId: string = DEFAULT_MAP): MapData {
   const map = assets?.map ? normalizeMap(assets.map) : null
-  return map ?? SAMPLE_MAP
+  return map ?? (MAPS[mapId] ?? MAPS[DEFAULT_MAP]).map
 }
 
 // ---------------------------------------------------------------- actions
@@ -632,7 +636,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     const base = normalizeGameOptions(lobby.options)
     const options = { ...base, ...scenarioOptions(base.scenario) }
     const seats = [...lobby.turnOrder]
-    const game = initialGame(mapFromAssets(lobby.assets), options, seats)
+    const game = initialGame(mapFromAssets(lobby.assets, options.map), options, seats)
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -683,7 +687,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
   assetKinds: {
     map: {
       label: 'Map',
-      description: 'The world map: areas, terrain, borders, regions (replaces the sample map).',
+      description: 'The world map: areas, terrain, borders, regions (replaces the built-in map).',
       normalize: normalizeMap,
       playerRange: () => ({ min: 2, max: 7 }),
       extract: (state) => state.game.map,

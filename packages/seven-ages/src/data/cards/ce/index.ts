@@ -7,8 +7,9 @@
 //
 // Start areas are area ids derived from the printed area names
 // (`areaIdOf`, e.g. 'Black Forest' → 'blackForest'). They only resolve on a
-// map whose areas use those ids — the real CE world map — so the 'ce' set is
-// not in the default deck while the sample map is (see ../README.md).
+// map whose areas use those ids — the CE world map (data/maps/ce.ts), which
+// a room picks with the `map` option — so the 'ce' set is not in the default
+// deck, which plays on the sample map.
 
 import { ARTEFACTS } from '../../artefacts.ts'
 import { namedLeaderTypes } from '../../leaders.ts'
@@ -54,10 +55,16 @@ const TIMING: Record<string, ActionKind | 'any' | 'harvest'> = {
   '∞': 'any',
 }
 
+/** Card spellings that differ from the map's area ids. */
+const AREA_ALIASES: Record<string, string> = {
+  eastMediterraneanSeaArea: 'easternMediterranean',
+}
+
 /** 'Black Forest' → 'blackForest', 'Rio Grande Do Sul' → 'rioGrandeDoSul'. */
 export function areaIdOf(name: string): string {
   const words = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z ]/g, ' ').split(/\s+/).filter(Boolean)
-  return words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join('')
+  const id = words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join('')
+  return AREA_ALIASES[id] ?? id
 }
 
 /** Named start areas: every 'Name (grid)' plus names joined to one by 'or', 'and', '&' or ','. Generic starts ('any steppe area') give none. */

@@ -41,11 +41,13 @@ export interface MapArea {
   resources?: Resource[]
   /** Printed religious site (11.014) — land areas only. */
   religiousSite?: Religion
+  /** Every religion printed on the area, when there is more than one (Palestine: Christianity and Judaism); `religiousSite` is the first. Read both through `siteReligions` (engine/map.ts). */
+  religiousSites?: Religion[]
   /** Value of a city printed/standing here at the start of the game (0 or absent = none). */
   city?: number
   /** Regions (and continents — every continent is also a region, 11.012) the area belongs to. */
   regions: string[]
-  /** For drawing: position on a 0..1000 x 0..600 canvas. */
+  /** For drawing: position on the map's canvas (`MapData.width` x `height`, 1000 x 600 when absent). */
   x: number
   y: number
 }
@@ -59,6 +61,8 @@ export interface MapBorder {
   arrow?: { seas: AreaId[] }
   /** Canal (Panama/Suez/Kiel style) joining two seas for age 5-7 ships (06.013). */
   canal?: string
+  /** The two areas meet round the edge of the map (the Pacific wraps); for drawing only. */
+  wrap?: boolean
 }
 
 export interface MapRegion {
@@ -77,6 +81,9 @@ export interface MapData {
   regions: MapRegion[]
   /** The continent whose capitals make an empire "European" for non-European glory (11.013). */
   europe?: string
+  /** Drawing canvas size (default 1000 x 600). */
+  width?: number
+  height?: number
 }
 
 // ---------------------------------------------------------------- units
@@ -275,6 +282,8 @@ export interface GameOptions {
   endAfterTurn: number
   endAtGlory: number
   endAtAge: number
+  /** Built-in map to play on (data/maps); a map asset chosen for the room replaces it. */
+  map: string
   /** Card sets in the deck (data/cards). */
   cardSets: string[]
   /** Fan expansions switched on (expansions.ts). */

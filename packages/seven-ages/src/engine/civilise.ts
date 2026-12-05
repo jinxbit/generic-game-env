@@ -23,7 +23,7 @@ import { effectiveTerrain } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, PlayerId, Religion, Step } from '../types.ts'
 import { chronicle, fail, newId, say, type Ctx } from './context.ts'
 import { playEvent } from './events.ts'
-import { borderBetween, isLand } from './map.ts'
+import { borderBetween, isLand, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
 import {
   addMoney,
@@ -123,7 +123,7 @@ function controlsRegionLand(ctx: Ctx, e: Empire, regions: string[]): boolean {
 }
 
 function siteArea(ctx: Ctx, religion: Religion): AreaId[] {
-  return ix(ctx).map.areas.filter((a) => a.religiousSite === religion).map((a) => a.id)
+  return ix(ctx).map.areas.filter((a) => siteReligions(a).includes(religion)).map((a) => a.id)
 }
 
 /**
@@ -174,7 +174,7 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
       const r = religionsOf(e)[0]
       if (!r) return 'The Great Temple needs a Religious empire.'
       if (Object.values(ctx.g.empires).filter((x) => religionsOf(x).includes(r)).length < 2) return 'Its religion must be shared by 2+ empires.'
-      return area && !m.area.get(area)!.religiousSite ? null : 'Not on a religious site.'
+      return area && !siteReligions(m.area.get(area)!).length ? null : 'Not on a religious site.'
     }
     case 'irrigation':
       return area && m.neighbours.get(area)!.some((n) => borderBetween(m, area, n)?.river) ? null : 'Irrigation goes on a River area.'

@@ -82,9 +82,21 @@ Card events and specials beyond the rules are kept as text on the card.
 
 ## AMBIG list — choices the implementation made
 
-- **AMBIG-1 (map).** The real map's areas aren't available as data, so the
-  sample map stands in. Terrain, progress and costs are now the real values,
-  so only the map remains open.
+- **AMBIG-1 (map) — digitised.** The CE world map is now data
+  (`data/maps/ce.ts`, 341 areas, 942 borders), traced from the VASSAL module's
+  map image by a seeded watershed plus a manual pass. Pick it with the `map`
+  option. Scenarios and tests keep the schematic sample map. Areas can hold
+  several religious sites (`religiousSites`, read through `siteReligions`).
+  Items to check against the printed map:
+  - terrain on tiny islands: Kurile Islands and Maldives are jungle, Crete is mountain;
+  - religious sites: Deccan buddhism + hinduism, Palestine christianity + judaism,
+    Kiangsi confucianism, Mecca islam; no pantheism site is printed;
+  - Japan (Honshu, Mt. Fuji) is placed in North-East Asia; Ireland in Britain;
+    Sumatra in South-East Asia;
+  - Pacific islands with no bracketed region have none, as the rules say;
+  - elephants, grain (22 areas) and oil (18, incl. Persian Gulf and North Sea)
+    were detected by icon matching; steppe came out at only 7 areas;
+  - grid letters are display only, and about 17 card grid references disagree.
 - **AMBIG-2 (artefact marker counts).** The Players' guide gives each
   artefact's age, colour and prerequisites but not how many markers there are,
   so the counts in `data/artefacts.ts` are invented.

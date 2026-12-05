@@ -40,10 +40,6 @@ The 7 Ages CE VASSAL module (v1.0.8) supplied:
 
 Still missing:
 
-- **The world map's areas.** The module has the map only as an image (no
-  area or border data). Until it is digitised the game runs on the sample
-  map (`data/maps/sample.ts`), and the `ce` card set (whose start areas are
-  real map areas) is not in the default deck.
 - Lincoln, Whitlam and Zelensky are named on cards but have no counter.
 - Elephants come in several strengths in the module; the engine has one.
 - Card events and empire specials are kept as text and are not run by the
@@ -75,12 +71,22 @@ platform's asset library can store maps, and the map editor in the asset
 library takes the JSON and previews it. `normalizeMap` (`engine/map.ts`)
 validates it, at genesis too.
 
-Card start areas refer to map area ids. The `ce` cards use ids derived
-from the printed names (`areaIdOf`: "Black Forest" → `blackForest`), so a
-digitised CE map should use the same ids.
+Two maps are built in (`data/maps/index.ts`), chosen with the `map` option:
 
-Work-in-progress tooling for digitising the CE map from the module image
-lives outside the repo (project files, `seven-ages-map/`).
+- `sample`: a schematic Old World of 60 areas. Scenarios and most tests use it.
+- `ce`: the real CE world map, 341 areas and 942 borders (`data/maps/ce.ts`),
+  traced from the module's map image. Its area outlines are view-only
+  (`view/mapShapes.ts`), so they never enter `GameState`. Choosing it in the
+  options editor also switches the deck to the `ce` cards. Points to check
+  against the printed map are listed under AMBIG-1 in `RULES.md`.
+
+Card start areas refer to map area ids. The `ce` cards use ids derived
+from the printed names (`areaIdOf`: "Black Forest" → `blackForest`), which
+the CE map uses too.
+
+The scripts that traced the map (segmentation, adjacency, icons, regions,
+the generator of `ce.ts`) live outside the repo, in project files under
+`seven-ages-map/`.
 
 ## Units
 

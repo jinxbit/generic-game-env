@@ -168,7 +168,9 @@ function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
   return (
     <svg viewBox={`0 0 ${map.width ?? 1000} ${map.height ?? 600}`} className="block h-auto w-full rounded-lg bg-sky-950" role="img" aria-label={`Map: ${map.name}`}>
       {shapes &&
-        map.areas.map((a) =>
+        // Seas first: a sea's outline is traced with its islands filled in,
+        // so drawn after an island it would paint over it.
+        [...map.areas].sort((a, b) => Number(a.kind === 'land') - Number(b.kind === 'land')).map((a) =>
           shapes[a.id] ? (
             <path
               key={`shape-${a.id}`}

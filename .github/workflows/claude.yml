@@ -38,7 +38,7 @@ jobs:
       # pull cost on every @claude mention regardless of whether it touches
       # supabase/.
       # Both are conveniences, not requirements: Claude only needs them if the
-      # task touches supabase/. `version: latest` resolves through an
+      # task touches supabase/. Resolving the CLI version goes through an
       # unauthenticated GitHub API call, which hit the rate limit on
       # 2026-09-09 and killed the whole run eight seconds in, before Claude
       # started — and since claude-queue.yml holds the queue on an in-progress
@@ -49,7 +49,9 @@ jobs:
         continue-on-error: true
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pinned to the last 2.x CLI: 3.0 made db commands target the local stack
+          # unless given --remote, which broke every deploy (Dec 2026).
+          version: 2.122.1
 
       - name: Install Deno
         continue-on-error: true

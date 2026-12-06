@@ -50,7 +50,10 @@ The Orders panel is meant to play the whole game without the map or a mouse
 - **Visible disabled reasons.** Why a button is greyed (builds, actions) is in
   its tooltip; show it inline when there is no hover.
 - **Pinned area card.** A way to keep an area's card open while choosing.
-- **Hand-card text.** A card's text in the hand needs a hover to read.
+- **Hand-card text.** A card's full text (special, artefact, event) is only in
+  its tooltip (view/table/CardTip.tsx) — in the hand tray and in the Orders
+  panel's card buttons alike, which open no details panel when picked. On a
+  phone it needs tap-to-show.
 - **Retire the fallback fields.** Once every action has its own buttons, drop
   the generic typed-id forms (ActionPanel's fallback).
 

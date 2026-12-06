@@ -37,6 +37,8 @@ import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
+import { EventPicker } from './EventPicker.tsx'
+import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
 
 // ------------------------------------------------------------------ pieces
@@ -520,15 +522,9 @@ function StartFlow({ t }: { t: Table }) {
   const counterSet = set && sets.includes(set) ? set : sets[0]
   return (
     <div>
-      <Question sub="Pick a card in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
-      <div className="flex flex-wrap gap-1">
-        {startable.map((id) => (
-          <button key={id} type="button" className={chip(pick === id)} onClick={() => t.setHandPick(pick === id ? [] : [id])}>
-            {cardById(id).empire.name} <span className="opacity-70">· age {(startAge(t.ctx, cardById(id)) as { age: number }).age}</span>
-          </button>
-        ))}
-        {startable.length === 0 && <span className="text-xs text-neutral-500">No card in your hand can start now.</span>}
-      </div>
+      <Question sub="Pick a card — below or in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
+      {startable.length === 0 && <p className="mb-1 text-xs text-neutral-500">No card in your hand can start now.</p>}
+      <CardChoices t={t} many={false} label="Cards to start" why={(id) => { const a = startAge(t.ctx, cardById(id)); return 'problem' in a ? a.problem : null }} />
       {card && age && (
         <div className="mt-2 rounded border border-emerald-800 bg-emerald-950/30 p-2">
           <div className="flex items-center gap-2">
@@ -894,7 +890,20 @@ function TradeOrders({ t }: { t: Table }) {
       <Question sub="Play and settle at the trade table on the map.">
         Trade: {t.empireName(tr.empireId)} and {tr.partner === 'deck' ? 'distant lands' : t.empireName(tr.partner)}
       </Question>
-      <p className="text-xs text-neutral-400">{tr.waiting.includes(t.me!) ? 'Pick a card in your hand and play it face-down.' : tr.settling.includes(t.me!) ? 'Settle: levels, gifts.' : 'Waiting for the other side.'}</p>
+      <p className="text-xs text-neutral-400">{tr.waiting.includes(t.me!) ? 'Pick a card — below or in your hand — and play it face-down.' : tr.settling.includes(t.me!) ? 'Settle: levels, gifts.' : 'Waiting for the other side.'}</p>
+      {tr.waiting.includes(t.me!) && (
+        <>
+          <CardChoices t={t} many={false} label="Trade card" why={(id) => why(t, { type: 'TRADE_CARD', prompt: tr.prompt, cardId: id })} />
+          {(() => {
+            const staged = t.handPick.find((id) => t.g.players[t.me!]?.hand.includes(id))
+            return staged ? (
+              <Act t={t} kind="primary" action={{ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged }}>
+                Play {cardById(staged).empire.name} face-down
+              </Act>
+            ) : null
+          })()}
+        </>
+      )}
       <AllOptions t={t} />
     </div>
   )
@@ -1215,7 +1224,8 @@ function DestinyFlow({ t }: { t: Table }) {
           />
         }
       >
-        <Question sub={`Pick ${need} card${need === 1 ? '' : 's'} in your hand.`}>Discard down to {s.limit}</Question>
+        <Question sub={`Pick ${need} card${need === 1 ? '' : 's'} — below or in your hand.`}>Discard down to {s.limit}</Question>
+        <CardChoices t={t} many label="Cards to discard" />
       </PlanFlow>
     )
   }
@@ -1235,8 +1245,12 @@ function DestinyFlow({ t }: { t: Table }) {
         />
       }
     >
-      <Question sub="Pick the cards to throw away in your hand, then draw.">Destiny: discard, then draw</Question>
-      <AllOptions t={t} label="Play a Destiny event" />
+      <Question sub="Pick the cards to throw away — below or in your hand — then draw.">Destiny: discard, then draw</Question>
+      <CardChoices t={t} many label="Cards to discard" />
+      <div className="mt-2 border-t border-neutral-800 pt-2">
+        <div className="mb-1 text-xs font-semibold text-neutral-300">Play a Destiny event</div>
+        <EventPicker t={t} timing="destiny" />
+      </div>
     </PlanFlow>
   )
 }
@@ -1601,7 +1615,8 @@ function HandPickFlow({ t }: { t: Table }) {
         />
       }
     >
-      <Question sub="Pick in your hand at the bottom of the map.">{mode?.label ?? 'Pick cards'}</Question>
+      <Question sub="Pick below or in your hand at the bottom of the map.">{mode?.label ?? 'Pick cards'}</Question>
+      <CardChoices t={t} many={mode?.many ?? true} label={s.kind === 'bid' ? 'Card to bid' : 'Cards to discard'} why={s.kind === 'bid' ? (id) => why(t, { type: 'BID', prompt: s.prompt, cardId: id }) : undefined} />
     </PlanFlow>
   )
 }

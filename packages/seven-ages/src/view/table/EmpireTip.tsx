@@ -16,6 +16,7 @@
 // another player's token is shown face down until it is flipped, even where
 // the face is known (hotseat).
 
+import { cardById, hasCard } from '../../data/cards/index.ts'
 import type { MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ageOf } from '../../data/progress.ts'
@@ -85,6 +86,11 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
         {areas.length} area{areas.length === 1 ? '' : 's'} · {cities} cit{cities === 1 ? 'y' : 'ies'} · {leaders.have}/{leaders.number} leaders
         {cards.length ? ` · ${cards.join(' · ')}` : ''}
       </div>
+      {e.cardId && hasCard(e.cardId) && (
+        <div className="text-neutral-400">
+          Card: {cardById(e.cardId).empire.name} #{e.cardId} · value {cardById(e.cardId).value} · artefact {ARTEFACT_BY_ID[cardById(e.cardId).artefact]?.name ?? cardById(e.cardId).artefact} · event {cardById(e.cardId).event.name}
+        </div>
+      )}
       <div className="text-neutral-300">{tokenText(g.markers.find((m) => m.empireId === e.id), t.me)}</div>
       <div className="border-t border-neutral-800 pt-1">
         <div className="flex justify-between font-semibold">

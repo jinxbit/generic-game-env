@@ -1,0 +1,186 @@
+// Card choices and events from the Orders panel, without the hand tray:
+// the hand as buttons in every step that asks for cards (in step with the
+// tray), Destiny events, and Civilise events with the targets the rules
+// accept — and a Civilise plan that survives an event played meanwhile.
+
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import type { PlatformSlots } from '@game-platform/sdk/ui'
+import { afterEach, describe, expect, it } from 'vitest'
+import { areasOf } from '../engine/query.ts'
+import { startAge } from '../engine/start.ts'
+import { cardById } from '../data/cards/index.ts'
+import { contextFor, type GameState } from '../rules.ts'
+import { arrange, newGame, play, simplestMove } from '../testing.ts'
+import type { CivilisePart, GameAction } from '../types.ts'
+import { eventTargets } from '../view/eventTargets.ts'
+import { GameView } from '../view/GameView.tsx'
+import { problem } from '../view/probe.ts'
+import { useCivilisePlan } from '../view/table/useCivilisePlan.ts'
+
+const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
+// Sample cards: their events have effects (data/cards/sample.ts).
+const GOLD_MINE = 2 // civilise, needs an empire
+const PLAGUE = 4 // civilise, needs an area of an empire
+const KISMET = 7 // destiny, no target
+
+afterEach(cleanup)
+
+// jsdom has no ResizeObserver; the resizable docks need one.
+if (!('ResizeObserver' in globalThis)) {
+  ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
+function until(kind: 'destiny' | 'civilise'): GameState {
+  let s = newGame({ players: 2 })
+  for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+    const st = s.game.step
+    if (st.kind === kind && (kind !== 'civilise' || (st.kind === 'civilise' && st.empireId && !st.drawnLeader))) return s
+    s = play(s, simplestMove(s, 1), i)
+  }
+  throw new Error(`no ${kind} reached`)
+}
+
+const withHand = (s: GameState, me: string, cards: number[]) =>
+  arrange(s, (g) => {
+    g.players[me].hand = [...g.players[me].hand.filter((c) => !cards.includes(c as number)), ...cards]
+    g.cardIds = [...new Set([...g.cardIds, ...cards])]
+  })
+
+const view = (s: GameState, me: string, sent: GameAction[]) => <GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />
+
+describe('cards from the Orders panel', () => {
+  it('Destiny: the hand as buttons, picked as in the tray, and a Destiny event played from a button', () => {
+    let s = until('destiny')
+    const st = s.game.step
+    if (st.kind !== 'destiny') throw new Error('not Destiny')
+    const me = st.player
+    s = withHand(s, me, [KISMET])
+    const sent: GameAction[] = []
+    render(view(s, me, sent))
+    const box = screen.getByRole('group', { name: 'Cards to discard' })
+    const hand = s.game.players[me].hand.filter(Boolean)
+    expect(within(box).getAllByRole('button', { pressed: false })).toHaveLength(hand.length)
+    const first = within(box).getAllByRole('button')[0]
+    fireEvent.click(first)
+    expect(first.getAttribute('aria-pressed')).toBe('true')
+    // No details panel opens in the planner (the tooltip has them); the tray shows the same pick.
+    expect(screen.queryByLabelText(/^About /)).toBeNull()
+    expect(within(screen.getByLabelText('Your hand')).getAllByRole('button', { pressed: true })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Discard 1 and draw' })).toBeEnabled()
+    // Hovering a card shows the whole card, here and in the tray.
+    const card = cardById(hand.filter((c): c is number => Boolean(c)).sort((a, b) => Math.min(...cardById(a).empire.ages) - Math.min(...cardById(b).empire.ages) || a - b)[0])
+    fireEvent.mouseMove(first, { clientX: 10, clientY: 10 })
+    const tip = screen.getByRole('tooltip', { name: `${card.empire.name} card` })
+    expect(tip.textContent).toContain(card.event.text.slice(0, 20))
+    fireEvent.mouseLeave(first)
+    expect(screen.queryByRole('tooltip', { name: `${card.empire.name} card` })).toBeNull()
+    // Kismet needs no target: one click to choose it, one to play it.
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    fireEvent.click(within(events).getByRole('button', { name: /^Kismet!/ }))
+    fireEvent.click(within(events).getByRole('button', { name: 'Play Kismet!' }))
+    expect(sent.at(-1)).toMatchObject({ type: 'PLAY_EVENT', cardId: KISMET })
+    expect(sent.at(-1)).not.toHaveProperty('target')
+  }, 30000)
+
+  it('Civilise: events offer exactly the targets the rules accept', () => {
+    let s = until('civilise')
+    const st = s.game.step
+    if (st.kind !== 'civilise') throw new Error('not Civilise')
+    const me = st.player
+    s = withHand(s, me, [GOLD_MINE, PLAGUE])
+    const gold = eventTargets(s, me, GOLD_MINE)
+    expect(gold.free).toBe(false)
+    expect(gold.empires.sort()).toEqual(Object.keys(s.game.empires).filter((e) => !problem(s, { type: 'PLAY_EVENT', playerId: me, cardId: GOLD_MINE, target: e })).sort())
+    expect(gold.empires.length).toBeGreaterThan(0)
+    expect(gold.areas).toEqual([])
+    const plague = eventTargets(s, me, PLAGUE)
+    const held = [...new Set(Object.keys(s.game.empires).flatMap((e) => areasOf(contextFor(s, null), e)))].filter((a) => s.game.map.areas.find((m) => m.id === a)?.kind === 'land')
+    expect(plague.areas.sort()).toEqual(held.sort())
+    expect(plague.empires).toEqual([])
+    // In the planner: Gold mine, then an empire.
+    const sent: GameAction[] = []
+    render(view(s, me, sent))
+    fireEvent.click(screen.getByText('Play an event'))
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    fireEvent.click(within(events).getByRole('button', { name: 'Gold mine (the Sumerians card)' }))
+    const targets = within(events).getAllByRole('button', { name: /^Play Gold mine on / })
+    expect(targets).toHaveLength(gold.empires.length)
+    fireEvent.click(targets[0])
+    expect(sent.at(-1)).toMatchObject({ type: 'PLAY_EVENT', cardId: GOLD_MINE })
+    expect(gold.empires).toContain((sent.at(-1) as { target: string }).target)
+  }, 30000)
+
+  it('Civilise: an event played meanwhile keeps the plan so far', () => {
+    let s = until('civilise')
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('not Civilise')
+    const me = st.player
+    const e = st.empireId
+    // Something to plan: a disordered area, and money to pay for it.
+    const area = areasOf(contextFor(s, null), e)[0]
+    s = withHand(
+      arrange(s, (g) => {
+        g.areas[area].disordered = true
+        g.empires[e].money = 50
+      }),
+      me,
+      [GOLD_MINE],
+    )
+    const { result, rerender } = renderHook(({ state }) => useCivilisePlan(state, me), { initialProps: { state: s } })
+    const part: CivilisePart = { type: 'PAY_DISORDER', areas: [area] }
+    expect(result.current!.check(part)).toBeNull()
+    act(() => result.current!.add(part))
+    expect(result.current!.parts).toEqual([part])
+    const after = play(s, { type: 'PLAY_EVENT', playerId: me, cardId: GOLD_MINE, target: e })
+    rerender({ state: after })
+    expect(result.current!.parts).toEqual([part])
+    // Any other action still starts the plan afresh.
+    const other = play(after, { type: 'CIVILISE', playerId: me, parts: [part], end: false })
+    rerender({ state: other })
+    expect(result.current?.parts ?? []).toEqual([])
+  }, 30000)
+
+  it('Start and Trade: cards the step can’t take are disabled with the rules’ reason; a pick plays from the panel', () => {
+    // Start an empire.
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && s.status === 'active' && s.game.step.kind !== 'startEmpire'; i++) s = play(s, simplestMove(s, 1), i)
+    const st = s.game.step
+    if (st.kind !== 'startEmpire') throw new Error('no Start reached')
+    const me = s.pendingPlayerIds[0]
+    render(view(s, me, []))
+    const box = screen.getByRole('group', { name: 'Cards to start' })
+    const ctx = contextFor(s, null)
+    for (const id of new Set(s.game.players[me].hand.filter((c): c is number => Boolean(c)))) {
+      const c = cardById(id)
+      const a = startAge(ctx, c)
+      const b = within(box).getByRole('button', { name: new RegExp(`^${c.empire.name.replace(/[()]/g, '.')}, value `) })
+      expect(b.hasAttribute('disabled'), c.empire.name).toBe('problem' in a)
+      if ('problem' in a) expect(within(box).getAllByText(a.problem).length).toBeGreaterThan(0)
+    }
+    cleanup()
+    // A trade card.
+    let x = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && x.status === 'active'; i++) {
+      const t = x.game.step
+      if (t.kind === 'trade' && t.trade.waiting.length) break
+      x = play(x, simplestMove(x, 1), i)
+    }
+    const tr = x.game.step
+    if (tr.kind !== 'trade') throw new Error('no trade reached')
+    const who = tr.trade.waiting[0]
+    const sent: GameAction[] = []
+    render(view(x, who, sent))
+    const cards = screen.getByRole('group', { name: 'Trade card' })
+    const ok = within(cards).getAllByRole('button').filter((b) => !b.hasAttribute('disabled'))
+    const legal = [...new Set(x.game.players[who].hand.filter((c): c is number => Boolean(c)))].filter((id) => !problem(x, { type: 'TRADE_CARD', playerId: who, prompt: tr.trade.prompt, cardId: id }))
+    expect(ok).toHaveLength(legal.length)
+    fireEvent.click(ok[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Play .+ face-down$/ }))
+    expect(sent.at(-1)).toMatchObject({ type: 'TRADE_CARD', prompt: tr.trade.prompt })
+    expect(legal).toContain((sent.at(-1) as { cardId: number }).cardId)
+  }, 30000)
+})

@@ -1,0 +1,60 @@
+// Picking cards from the Orders panel, not only the hand tray: every step
+// that asks for cards (Destiny's discards, discarding to the limit,
+// redemption, the empire to start, a bid, a trade card) lists the hand here
+// as buttons — the starting age first, the value, the empire, the event and
+// when it may be played — kept in step with the tray (both read and write
+// `t.handPick`). A card the step can't take is disabled with the rules'
+// reason beside it. A card's full text is in its tooltip (./CardTip.tsx);
+// on a phone that needs tap-to-show (todo.md, "Phone / no-hover").
+
+import { cardById } from '../../data/cards/index.ts'
+import { AgeBadge } from '../HandCard.tsx'
+import { TIMING_LETTER, type Table } from './context.ts'
+import { cardHover } from './CardTip.tsx'
+
+export function CardChoices({ t, many, why, label = 'Your hand' }: { t: Table; many: boolean; why?: (id: number) => string | null; label?: string }) {
+  const hand = (t.me ? (t.g.players[t.me]?.hand ?? []) : []).filter((id): id is number => Boolean(id))
+  const cards = [...new Set(hand)].map(cardById).sort((x, y) => Math.min(...x.empire.ages) - Math.min(...y.empire.ages) || x.id - y.id)
+  if (!cards.length) return <span className="text-xs text-neutral-500">Your hand is empty.</span>
+  const toggle = (id: number) => {
+    const on = t.handPick.includes(id)
+    t.setHandPick(many ? (on ? t.handPick.filter((x) => x !== id) : [...t.handPick, id]) : on ? [] : [id])
+  }
+  return (
+    <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label={label}>
+      <div className="flex flex-col gap-1">
+        {cards.map((c) => {
+          const reason = why?.(c.id) ?? null
+          const on = t.handPick.includes(c.id)
+          return (
+            <div key={c.id} className="flex flex-col">
+              <button
+                type="button"
+                disabled={Boolean(reason)}
+                aria-pressed={on}
+                aria-label={`${c.empire.name}, value ${c.value}, ages ${c.empire.ages.join(' ')}: ${c.event.name}`}
+                onClick={() => toggle(c.id)}
+                {...cardHover(t, c.id)}
+                className={`flex items-center gap-2 rounded border px-1.5 py-1 text-left text-xs disabled:cursor-not-allowed disabled:opacity-45 ${on ? 'border-amber-400 bg-amber-900/50' : 'border-neutral-700 hover:bg-neutral-800'}`}
+              >
+                <AgeBadge ages={c.empire.ages} />
+                <span className="rounded bg-neutral-800 px-1.5 font-bold text-amber-200" title="Card value">
+                  {c.value}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-neutral-100">{c.empire.name}</span>
+                  <span className="block truncate text-[10px] text-sky-300">
+                    {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>
+                    <span className="text-neutral-400"> — {c.event.text}</span>
+                  </span>
+                </span>
+                {on && <span className="text-amber-300">✓</span>}
+              </button>
+              {reason && <span className="ml-1 text-[11px] text-rose-300">{reason}</span>}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

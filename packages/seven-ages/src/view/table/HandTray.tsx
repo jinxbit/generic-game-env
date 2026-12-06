@@ -20,6 +20,7 @@ import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
 import { SpecialText } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
+import { cardHover } from './CardTip.tsx'
 
 /** What the step wants from the hand: nothing, one card or several. */
 export function handPickMode(t: Table): { many: boolean; label: string } | null {
@@ -122,7 +123,8 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
               type="button"
               onClick={() => click(c.id)}
               aria-pressed={mode ? picked : focus === c.id}
-              title={`${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name}${startable.has(c.id) ? ' · can start now' : ''}`}
+              aria-label={`${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name}${startable.has(c.id) ? ' · can start now' : ''}`}
+              {...cardHover(t, c.id)}
               className={`flex w-32 shrink-0 flex-col gap-1 rounded-md border bg-neutral-900 p-1.5 text-left transition ${picked ? '-translate-y-2 border-amber-300 ring-2 ring-amber-300' : focus === c.id ? 'border-sky-400' : usable ? 'border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.55)]' : 'border-neutral-700'} hover:-translate-y-1`}
             >
               <span className="flex items-start gap-1">

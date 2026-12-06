@@ -23,6 +23,8 @@ import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
+import { EventPicker } from './EventPicker.tsx'
+import { eventCards } from '../eventTargets.ts'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -485,6 +487,15 @@ export function CivilisePlanner({ t }: { t: Table }) {
           <h3 className="text-base font-semibold">Civilise{e ? ` ${e.name}` : ''}</h3>
           <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
         </div>
+        {/* Events may be played at any point of your Civilise (08.001): one is played at once, and the plan so far is kept. */}
+        {t.me && eventCards(t.state, t.me, 'civilise').length > 0 && (
+          <details className="rounded border border-neutral-800 px-1.5 py-1">
+            <summary className="cursor-pointer text-xs font-semibold text-neutral-300">Play an event</summary>
+            <div className="mt-1.5">
+              <EventPicker t={t} timing="civilise" />
+            </div>
+          </details>
+        )}
         <Section n={0} now={now}>
           {pe ? <ArtefactPicker t={t} e={pe} /> : <span className="text-xs text-neutral-500">This marker isn’t on an empire: cards only.</span>}
         </Section>

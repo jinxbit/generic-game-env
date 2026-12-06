@@ -1,0 +1,96 @@
+// The card tooltip: a whole card under the cursor, wherever a card shows —
+// the hand tray, the Orders panel's card buttons and event picker, cards
+// face up on the trade table. Like the empire tooltip (./EmpireTip.tsx) an
+// element spreads `cardHover(t, id)` on itself and MapTable shows this card
+// at the pointer (../tooltip.tsx: near the cursor, hidden while Shift is
+// held). Only cards the viewer can see get one: a hidden card is a null in
+// the redacted hand, and has nothing to hover.
+//
+// The card: its empire face (ages, value, the age and level it would start
+// at now or why it can't, money, trade number, leaders, start areas, the
+// special with what the engine runs), its artefact and its event (when it
+// may be played, its text, and whether this version runs it).
+
+import type { MouseEvent } from 'react'
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { cardById, hasCard } from '../../data/cards/index.ts'
+import { startAge } from '../../engine/start.ts'
+import { AgeBadge } from '../HandCard.tsx'
+import { SpecialText } from '../SpecialText.tsx'
+import { TIMING_LETTER, type Table } from './context.ts'
+
+export interface CardPeek {
+  card: number
+  x: number
+  y: number
+}
+
+/** Spread on anything that shows a card: hovered, the card's tooltip shows. */
+export function cardHover(t: Table, card: number | null | undefined) {
+  if (!card || !hasCard(card)) return {}
+  return {
+    onMouseMove: (e: MouseEvent) => t.setCardPeek({ card, x: e.clientX, y: e.clientY }),
+    onMouseLeave: () => t.setCardPeek(null),
+    onMouseDown: (e: MouseEvent) => {
+      if (e.button === 0) t.setCardPeek(null)
+    },
+  }
+}
+
+export function CardTipCard({ t, id }: { t: Table; id: number }) {
+  const c = cardById(id)
+  const e = c.empire
+  let start: ReturnType<typeof startAge> | null = null
+  try {
+    start = startAge(t.ctx, c)
+  } catch {
+    start = null
+  }
+  const art = ARTEFACT_BY_ID[c.artefact]
+  const starts = e.starts.map((a) => t.areaName(a)).join(', ')
+  return (
+    <div className="flex w-80 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`${e.name} card`}>
+      <div className="flex items-center gap-1.5">
+        <AgeBadge ages={e.ages} />
+        <strong className="text-sm">{e.name}</strong>
+        <span className="text-neutral-500">#{c.id}</span>
+        <span className="ml-auto rounded bg-neutral-800 px-1.5 font-bold text-amber-200" title="Card value">
+          {c.value}
+        </span>
+      </div>
+      <div className="text-neutral-300">
+        Empire · age{e.ages.length === 1 ? '' : 's'} {e.ages.join(', ')}
+        {e.conditionalAges?.length ? ` (also ${e.conditionalAges.flatMap((x) => x.ages).join(', ')} on conditions)` : ''}
+      </div>
+      {start && ('age' in start ? <div className="text-emerald-300">Could start now: age {start.age}, level {start.level}</div> : <div className="text-neutral-400">{start.problem}</div>)}
+      <div className="text-neutral-400">
+        ${e.money}
+        {e.moneyPerAge ? ` +${e.moneyPerAge}/age` : ''} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
+        {e.setup ? ` · set-up ${e.setup > 0 ? '+' : ''}${e.setup}` : ''}
+      </div>
+      {starts && <div className="text-neutral-400">Starts in {starts}</div>}
+      {e.namedLeaders?.length ? <div className="text-neutral-400">Named leaders: {e.namedLeaders.map((l) => `${l.name} (age ${l.age})`).join(', ')}</div> : null}
+      {e.specialText && (
+        <div className="border-t border-neutral-800 pt-1">
+          <span className="text-amber-200">Special: </span>
+          <SpecialText card={c} on={Boolean(t.g.specials)} compact />
+        </div>
+      )}
+      <div className="border-t border-neutral-800 pt-1 text-emerald-300">
+        Artefact: {art?.name ?? c.artefact}
+        <span className="text-neutral-400">
+          {art?.kind ? ` · ${art.kind}` : ''}
+          {art?.ages ? ` · ages ${art.ages.join(', ')}` : ''}
+          {art?.condition ? ` · ${art.condition}` : ''}
+        </span>
+      </div>
+      <div className="border-t border-neutral-800 pt-1">
+        <div className="text-sky-300">
+          Event: {c.event.name} <span className="text-neutral-500">({c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})</span>
+        </div>
+        <div className="whitespace-pre-line text-neutral-300">{c.event.text}</div>
+        <div className="text-[11px] text-neutral-500">{c.event.hook ? 'The rules apply this event.' : 'Logged only in this version: apply it yourselves.'}</div>
+      </div>
+    </div>
+  )
+}

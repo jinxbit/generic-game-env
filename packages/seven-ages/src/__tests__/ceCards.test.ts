@@ -56,6 +56,9 @@ describe('7 Ages CE deck', () => {
     expect(egypt.gold).toBe(true)
     const vikings = cardById(CE_ID_BASE + 30).empire
     expect(vikings.barbarianAges).toEqual([1, 2, 3])
+    // The 'no cities' icon with no age on it: Barbarian throughout (c94 Early Finns, c7 Aryans).
+    expect(cardById(CE_ID_BASE + 94).empire.barbarianAges).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(cardById(CE_ID_BASE + 7).empire.barbarianAges).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(vikings.glory.some((g) => g.kind === 'nonEuropean')).toBe(true)
   })
 

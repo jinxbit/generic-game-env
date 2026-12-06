@@ -6,10 +6,24 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { productionOutlook } from '../engine/production.ts'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { contextFor } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 
 describe('productionOutlook', () => {
+  it('charges a Barbarian empire no upkeep (13.009): the Early Finns', () => {
+    let s = newGame({ players: 2, seed: 3 })
+    for (let i = 0; i < 2000 && s.status === 'active' && !Object.values(s.game.empires).some((e) => Object.values(s.game.units).some((u) => u.empireId === e.id)); i++) s = play(s, simplestMove(s, 3), i)
+    const e = Object.values(s.game.empires).find((x) => Object.values(s.game.units).some((u) => u.empireId === x.id))!
+    const before = productionOutlook(contextFor(s, null), e)
+    expect(before.maintenance).toBeGreaterThan(0)
+    s = structuredClone(s)
+    s.game.empires[e.id].cardId = CE_ID_BASE + 94
+    const finns = productionOutlook(contextFor(s, null), s.game.empires[e.id])
+    expect(finns.units).toBeGreaterThan(0)
+    expect(finns.maintenance).toBe(0)
+  })
+
   for (const options of [{ endAfterTurn: 4 }, { endAfterTurn: 4, artefactEffects: true }]) {
     it(`matches the treasury Production leaves (${options.artefactEffects ? 'artefact effects' : 'core rules'})`, () => {
       let s = newGame({ players: 3, seed: 4, options })

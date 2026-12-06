@@ -96,6 +96,11 @@ interface ChatPanelProps {
    */
   open?: boolean
   /**
+   * Fill the container's height (a full-window game's chat tab) instead of
+   * the compact message list the page layout uses.
+   */
+  fill?: boolean
+  /**
    * Fires whenever the unread count changes — lets a caller
    * that supplies `open` show a matching badge on its own external toggle
    * button. Never called for site-wide chat, which never has an unread
@@ -111,7 +116,7 @@ interface ChatPanelProps {
  * (§2, "out of scope"). Manages its own auth/kill-switch state internally so
  * a caller only ever has to pass `gameId`.
  */
-export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCountChange }: ChatPanelProps) {
+export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCountChange, fill = false }: ChatPanelProps) {
   const { session } = useAuth()
   const userId = session?.user.id ?? null
   const { displayName: ownDisplayName } = useDisplayName(session?.user ?? null)
@@ -465,9 +470,9 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
       : -1
 
   return (
-    <section className="font-typewriter flex flex-col gap-2 rounded-md border border-neutral-800 bg-neutral-900 p-3">
+    <section className={`font-typewriter flex flex-col gap-2 rounded-md border border-neutral-800 bg-neutral-900 p-3 ${fill ? 'h-full min-h-0' : ''}`}>
       {error && <ErrorBanner message={error.message} details={error.details} onDismiss={() => setError(null)} />}
-      <div ref={listRef} onScroll={handleListScroll} className="flex max-h-48 flex-col gap-1 overflow-y-auto text-sm">
+      <div ref={listRef} onScroll={handleListScroll} className={`flex flex-col gap-1 overflow-y-auto text-sm ${fill ? 'min-h-0 flex-1' : 'max-h-48'}`}>
         {loadingOlder && <p className="text-center text-neutral-500">Loading older messages…</p>}
         {messages === null && <p className="text-neutral-500">Loading chat…</p>}
         {messages !== null && messages.length === 0 && <p className="text-neutral-500">No messages yet.</p>}

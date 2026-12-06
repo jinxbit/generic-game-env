@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChatPanel } from '../components/ChatPanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { applyAction, buildGameLog, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameUiFor } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useIsAdmin } from '../hooks/useIsAdmin'
@@ -810,382 +811,341 @@ export function GamePage() {
     }
   }
 
-  return (
-    <div
-      className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-8"
-      onClick={(event) => {
-        // Any click outside the review banner (or the log, whose lines jump to their move) exits history review.
-        if (!isReviewingHistory) return
-        if (reviewBannerRef.current?.contains(event.target as Node)) return
-        if (logPanelRef.current?.contains(event.target as Node)) return
-        setReviewIndex(null)
-      }}
-    >
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div ref={menuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              title="Menu"
-              className="rounded-md border border-neutral-700 p-2 hover:border-neutral-500"
-            >
-              <svg viewBox="0 0 20 20" className="h-5 w-5 fill-current" aria-hidden="true">
-                <rect x="2" y="4" width="16" height="2" rx="1" />
-                <rect x="2" y="9" width="16" height="2" rx="1" />
-                <rect x="2" y="14" width="16" height="2" rx="1" />
-              </svg>
-            </button>
-            {menuOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 top-full z-10 mt-2 flex w-56 flex-col overflow-hidden rounded-md border border-neutral-700 bg-neutral-900 py-1 text-sm shadow-lg"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    navigate('/')
-                  }}
-                  title="Return to the main menu — the game keeps going, and you can come back from the room code."
-                  className={menuItemClass}
-                >
-                  Main menu
-                </button>
-                {canConcede && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isReviewingHistory}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      void handleConcede()
-                    }}
-                    title="Concede this game — you'll be out of the game and can no longer act."
-                    className={`${menuItemClass} text-red-400`}
-                  >
-                    Concede
-                  </button>
-                )}
-                <div role="separator" className="my-1 border-t border-neutral-800" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!gameState}
-                  onClick={() => {
-                    setMenuOpen(false)
-                    void handleCopyStateExport()
-                  }}
-                  title="Copies a game state export (a small JSON file) to the clipboard — paste it into a bug report, or save it as a test fixture."
-                  className={menuItemClass}
-                >
-                  Copy game export
-                </button>
-                {gameState &&
-                  session &&
-                  Object.entries(gameDefinition?.assetKinds ?? {}).map(([kind, assetKind]) =>
-                    assetKind.extract && assetKind.extract(gameState) !== null ? (
-                      <button
-                        key={kind}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false)
-                          void handleSaveAsset(kind, assetKind.label)
-                        }}
-                        title={`Save this game's ${assetKind.label.toLowerCase()} to your library, to start other games from.`}
-                        className={menuItemClass}
-                      >
-                        Save this {assetKind.label.toLowerCase()}
-                      </button>
-                    ) : null,
-                  )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!gameState}
-                  onClick={() => {
-                    setMenuOpen(false)
-                    setShowStateJson((v) => !v)
-                  }}
-                  title="Inspect the raw game state JSON."
-                  className={menuItemClass}
-                >
-                  {showStateJson ? 'Hide' : 'Show'} game state JSON
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!gameState || duplicating}
-                  onClick={() => {
-                    setMenuOpen(false)
-                    void handleDuplicateAsHotseat()
-                  }}
-                  title="Copy this game's current state into a brand-new hot seat room you own. This game keeps going untouched."
-                  className={menuItemClass}
-                >
-                  {duplicating ? 'Duplicating…' : 'Duplicate as hot seat'}
-                </button>
-                {canEditVisibility && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={lifecycleBusy}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      void handleToggleVisibility()
-                    }}
-                    title="Toggle whether this room is listed on the Public rooms screen."
-                    className={menuItemClass}
-                  >
-                    Make {game.visibility === 'public' ? 'private' : 'public'}
-                  </button>
-                )}
-                {canAdminOverride && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-pressed={adminModeActive}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      void handleToggleAdminMode()
-                    }}
-                    title="Admin mode: act on behalf of whichever player the game is waiting on, and allow discarding another player's undone action. Room owner and site admins only — logged while on."
-                    className={`${menuItemClass} ${adminModeActive ? 'text-amber-400' : ''}`}
-                  >
-                    {adminModeActive ? 'Admin mode: ON' : 'Admin mode'}
-                  </button>
-                )}
-                {isAdmin && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-pressed={showRoomConfig}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      setShowRoomConfig((v) => !v)
-                    }}
-                    title="Show this room's configuration. Site admins only."
-                    className={`${menuItemClass} ${showRoomConfig ? 'text-amber-400' : ''}`}
-                  >
-                    {showRoomConfig ? 'Hide' : 'Show'} room configuration
-                  </button>
-                )}
-                {isAdmin && (
-                  <div title="Cumulative network traffic to and from Supabase this session (excluding realtime)." className="px-3 py-2 text-left text-neutral-500">
-                    Session traffic: {trafficStats}
-                  </div>
-                )}
-                {(canCancel || canDelete) && <div role="separator" className="my-1 border-t border-neutral-800" />}
-                {canCancel && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={lifecycleBusy}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      void handleCancelRoom()
-                    }}
-                    title="Cancel this room — disables further play; it stays visible for reference until deleted."
-                    className={`${menuItemClass} text-red-400`}
-                  >
-                    Cancel room
-                  </button>
-                )}
-                {canDelete && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={lifecycleBusy}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      void handleDeleteRoom()
-                    }}
-                    title="Permanently delete this room."
-                    className={`${menuItemClass} text-red-400`}
-                  >
-                    Delete room
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-          <h1 className="text-2xl font-semibold">{game.name}</h1>
+  /** Chat, rendered open or closed; it stays mounted either way so it can count unread messages. */
+  const renderChat = (open: boolean, fill = false) => <ChatPanel gameId={game.id} players={players} canPost={!!ownSeat} open={open} onUnreadCountChange={setChatUnreadCount} fill={fill} />
+  const menuNode = (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setMenuOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title="Menu"
+        className="rounded-md border border-neutral-700 p-2 hover:border-neutral-500"
+      >
+        <svg viewBox="0 0 20 20" className="h-5 w-5 fill-current" aria-hidden="true">
+          <rect x="2" y="4" width="16" height="2" rx="1" />
+          <rect x="2" y="9" width="16" height="2" rx="1" />
+          <rect x="2" y="14" width="16" height="2" rx="1" />
+        </svg>
+      </button>
+      {menuOpen && (
+        <div
+          role="menu"
+          className="absolute left-0 top-full z-50 mt-2 flex w-56 flex-col overflow-hidden rounded-md border border-neutral-700 bg-neutral-900 py-1 text-sm shadow-lg"
+        >
           <button
             type="button"
-            disabled={!nextGameNeedingInput}
+            role="menuitem"
             onClick={() => {
-              if (nextGameNeedingInput) navigate(gamePath(nextGameNeedingInput))
+              setMenuOpen(false)
+              navigate('/')
             }}
-            title={nextGameNeedingInput ? `${nextGameNeedingInput.game.name} is waiting on you — click to switch to it.` : 'No other game is waiting on you right now.'}
-            className={`rounded-md border px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50 ${
-              nextGameNeedingInput ? 'border-amber-500 text-amber-400' : 'border-neutral-700'
-            }`}
+            title="Return to the main menu — the game keeps going, and you can come back from the room code."
+            className={menuItemClass}
           >
-            Next game
+            Main menu
           </button>
-        </div>
-
-        <ul className="flex flex-wrap items-center gap-3 text-sm text-neutral-400">
-          {chatEnabled && (
-            <li>
-              <button
-                type="button"
-                onClick={() => setChatOpen((v) => !v)}
-                aria-expanded={chatOpen}
-                title={chatOpen ? 'Hide chat' : 'Show chat'}
-                className="relative rounded-md border border-neutral-700 p-2 hover:border-neutral-500"
-              >
-                <svg viewBox="0 0 20 20" className="h-5 w-5 fill-current" aria-hidden="true">
-                  <path d="M3 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1.5v3.25a.75.75 0 0 0 1.28.53L9.31 14H17a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H3Z" />
-                </svg>
-                {chatUnreadCount > 0 && (
-                  <span
-                    className="absolute -right-1 -top-1 rounded-full bg-sky-600 px-1.5 py-0.5 text-xs font-semibold leading-none text-white"
-                    aria-label={`${chatUnreadCount} unread message${chatUnreadCount === 1 ? '' : 's'}`}
-                  >
-                    {formatUnreadBadge(chatUnreadCount)}
-                  </span>
-                )}
-              </button>
-            </li>
+          {canConcede && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isReviewingHistory}
+              onClick={() => {
+                setMenuOpen(false)
+                void handleConcede()
+              }}
+              title="Concede this game — you'll be out of the game and can no longer act."
+              className={`${menuItemClass} text-red-400`}
+            >
+              Concede
+            </button>
           )}
-          {[...headerPlayers, ...eliminatedPlayers].map((p) => {
-            const enginePlayer = displayState?.players.find((ep) => ep.id === p.id)
-            // "Not pending" is always public (redaction never touches
-            // pendingPlayerIds), so it's a safe "already moved" marker.
-            const hasActed = displayState?.status === 'active' && enginePlayer && !enginePlayer.eliminated ? !displayState.pendingPlayerIds.includes(p.id) : false
-            return (
-              <li key={p.id} className={`flex items-center gap-1 ${enginePlayer?.eliminated ? 'opacity-40' : hasActed ? 'opacity-60' : ''}`}>
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
-                {p.display_name}
-                {hasActed && (
-                  <span title="Already moved" className="text-emerald-400">
-                    ✓
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-
-        {displayState && (
-          <span className="text-sm text-neutral-400">
-            {displayState.status === 'completed' ? 'Game over' : `${turnLabel} ${displayState.turn} · ${gameDefinition?.describePhase(displayState.phase) ?? 'In progress'}`}
-          </span>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          {submitting && <span className="text-xs text-neutral-500">Sending…</span>}
+          <div role="separator" className="my-1 border-t border-neutral-800" />
           <button
             type="button"
-            disabled={undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal}
-            onClick={() => void handleUndo()}
-            title={
-              undoBlockedByReveal
-                ? 'That move revealed information to the players, so only the room owner or an admin, with admin mode on, can undo it.'
-                : 'Undo the last action — any player can do this, at any time, even after the game has ended.'
-            }
-            className="rounded-md border border-neutral-700 px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50"
+            role="menuitem"
+            disabled={!gameState}
+            onClick={() => {
+              setMenuOpen(false)
+              void handleCopyStateExport()
+            }}
+            title="Copies a game state export (a small JSON file) to the clipboard — paste it into a bug report, or save it as a test fixture."
+            className={menuItemClass}
           >
-            {undoing ? 'Undoing…' : 'Undo'}
+            Copy game export
           </button>
-          <button
-            type="button"
-            disabled={redoing || isReviewingHistory || !historyPointer.canRedo}
-            onClick={() => void handleRedo()}
-            title="Redo the last undone action."
-            className="rounded-md border border-neutral-700 px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50"
-          >
-            {redoing ? 'Redoing…' : 'Redo'}
-          </button>
-          <button
-            type="button"
-            disabled={!gameState || reviewMaxIndex === 0}
-            onClick={() => (isReviewingHistory ? setReviewIndex(null) : openReview())}
-            title="Step through the game's history, a turn or a move at a time, starting right after your own last turn. Unlike Undo, this never touches the live game."
-            className={`rounded-md border px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50 ${
-              isReviewingHistory ? 'border-amber-500 text-amber-400' : 'border-neutral-700'
-            }`}
-          >
-            {isReviewingHistory ? 'Exit review' : 'Review history'}
-          </button>
-        </div>
-      </header>
-
-      <ChatPanel gameId={game.id} players={players} canPost={!!ownSeat} open={chatOpen} onUnreadCountChange={setChatUnreadCount} />
-
-      {isReviewingHistory && (
-        <div ref={reviewBannerRef} className="flex flex-wrap items-center gap-3 rounded-md border border-amber-700/40 bg-amber-500/10 p-3 text-sm text-amber-200">
-          <span className="font-medium">Reviewing history</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={reviewIndex === sinceLastTurn}
-              onClick={() => setReviewIndex(sinceLastTurn)}
-              title="Jump to right after your own last move — what everyone else did since."
-              className="rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400 disabled:opacity-40"
-            >
-              Since your last turn
-            </button>
-            <button
-              type="button"
-              disabled={reviewIndex === null || previousStop(reviewStops, reviewIndex) === null}
-              onClick={() => setReviewIndex((i) => (i === null ? i : (previousStop(reviewStops, i) ?? i)))}
-              className="rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400 disabled:opacity-40"
-            >
-              ← Prev
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={reviewStops.length - 1}
-              value={reviewPosition}
-              onChange={(e) => setReviewIndex(reviewStops[Number(e.target.value)] ?? 0)}
-              aria-label={reviewGranularity === 'turn' ? 'Turn' : 'Move'}
-              className="w-40"
-            />
-            <button
-              type="button"
-              disabled={reviewIndex === null || nextStop(reviewStops, reviewIndex) === null}
-              onClick={() => setReviewIndex((i) => (i === null ? i : (nextStop(reviewStops, i) ?? i)))}
-              className="rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400 disabled:opacity-40"
-            >
-              Next →
-            </button>
-          </div>
-          <span>
-            {reviewLabel}
-            {reviewIndex !== null && reviewIndex > 0 && (
-              <span className="text-amber-300/70">
-                {' '}
-                ({reviewPosition} of {reviewStops.length - 1})
-              </span>
+          {gameState &&
+            session &&
+            Object.entries(gameDefinition?.assetKinds ?? {}).map(([kind, assetKind]) =>
+              assetKind.extract && assetKind.extract(gameState) !== null ? (
+                <button
+                  key={kind}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    void handleSaveAsset(kind, assetKind.label)
+                  }}
+                  title={`Save this game's ${assetKind.label.toLowerCase()} to your library, to start other games from.`}
+                  className={menuItemClass}
+                >
+                  Save this {assetKind.label.toLowerCase()}
+                </button>
+              ) : null,
             )}
-          </span>
-          <div role="group" aria-label="Step size" className="flex overflow-hidden rounded-md border border-amber-700/60 text-xs">
-            {(['turn', 'move'] as const).map((granularity) => (
-              <button
-                key={granularity}
-                type="button"
-                aria-pressed={reviewGranularity === granularity}
-                onClick={() => setGranularity(granularity)}
-                title={granularity === 'turn' ? 'Step a whole turn at a time.' : 'Step one logged move at a time.'}
-                className={`px-2 py-0.5 ${reviewGranularity === granularity ? 'bg-amber-500/20 text-amber-100' : 'hover:bg-amber-500/10'}`}
-              >
-                {granularity === 'turn' ? 'Turns' : 'Moves'}
-              </button>
-            ))}
-          </div>
-          <button type="button" onClick={() => setReviewIndex(null)} className="ml-auto rounded-md border border-amber-700/60 px-3 py-1 font-medium hover:border-amber-400">
-            Back to live
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!gameState}
+            onClick={() => {
+              setMenuOpen(false)
+              setShowStateJson((v) => !v)
+            }}
+            title="Inspect the raw game state JSON."
+            className={menuItemClass}
+          >
+            {showStateJson ? 'Hide' : 'Show'} game state JSON
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!gameState || duplicating}
+            onClick={() => {
+              setMenuOpen(false)
+              void handleDuplicateAsHotseat()
+            }}
+            title="Copy this game's current state into a brand-new hot seat room you own. This game keeps going untouched."
+            className={menuItemClass}
+          >
+            {duplicating ? 'Duplicating…' : 'Duplicate as hot seat'}
+          </button>
+          {canEditVisibility && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={lifecycleBusy}
+              onClick={() => {
+                setMenuOpen(false)
+                void handleToggleVisibility()
+              }}
+              title="Toggle whether this room is listed on the Public rooms screen."
+              className={menuItemClass}
+            >
+              Make {game.visibility === 'public' ? 'private' : 'public'}
+            </button>
+          )}
+          {canAdminOverride && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-pressed={adminModeActive}
+              onClick={() => {
+                setMenuOpen(false)
+                void handleToggleAdminMode()
+              }}
+              title="Admin mode: act on behalf of whichever player the game is waiting on, and allow discarding another player's undone action. Room owner and site admins only — logged while on."
+              className={`${menuItemClass} ${adminModeActive ? 'text-amber-400' : ''}`}
+            >
+              {adminModeActive ? 'Admin mode: ON' : 'Admin mode'}
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-pressed={showRoomConfig}
+              onClick={() => {
+                setMenuOpen(false)
+                setShowRoomConfig((v) => !v)
+              }}
+              title="Show this room's configuration. Site admins only."
+              className={`${menuItemClass} ${showRoomConfig ? 'text-amber-400' : ''}`}
+            >
+              {showRoomConfig ? 'Hide' : 'Show'} room configuration
+            </button>
+          )}
+          {isAdmin && (
+            <div title="Cumulative network traffic to and from Supabase this session (excluding realtime)." className="px-3 py-2 text-left text-neutral-500">
+              Session traffic: {trafficStats}
+            </div>
+          )}
+          {(canCancel || canDelete) && <div role="separator" className="my-1 border-t border-neutral-800" />}
+          {canCancel && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={lifecycleBusy}
+              onClick={() => {
+                setMenuOpen(false)
+                void handleCancelRoom()
+              }}
+              title="Cancel this room — disables further play; it stays visible for reference until deleted."
+              className={`${menuItemClass} text-red-400`}
+            >
+              Cancel room
+            </button>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={lifecycleBusy}
+              onClick={() => {
+                setMenuOpen(false)
+                void handleDeleteRoom()
+              }}
+              title="Permanently delete this room."
+              className={`${menuItemClass} text-red-400`}
+            >
+              Delete room
+            </button>
+          )}
         </div>
       )}
-
+    </div>
+  )
+  const nextGameNode = (
+    <button
+      type="button"
+      disabled={!nextGameNeedingInput}
+      onClick={() => {
+        if (nextGameNeedingInput) navigate(gamePath(nextGameNeedingInput))
+      }}
+      title={nextGameNeedingInput ? `${nextGameNeedingInput.game.name} is waiting on you — click to switch to it.` : 'No other game is waiting on you right now.'}
+      className={`rounded-md border px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50 ${
+        nextGameNeedingInput ? 'border-amber-500 text-amber-400' : 'border-neutral-700'
+      }`}
+    >
+      Next game
+    </button>
+  )
+  const historyNode = (
+    <div className="flex flex-wrap items-center gap-2">
+      {submitting && <span className="text-xs text-neutral-500">Sending…</span>}
+      <button
+        type="button"
+        disabled={undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal}
+        onClick={() => void handleUndo()}
+        title={
+          undoBlockedByReveal
+            ? 'That move revealed information to the players, so only the room owner or an admin, with admin mode on, can undo it.'
+            : 'Undo the last action — any player can do this, at any time, even after the game has ended.'
+        }
+        className="rounded-md border border-neutral-700 px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50"
+      >
+        {undoing ? 'Undoing…' : 'Undo'}
+      </button>
+      <button
+        type="button"
+        disabled={redoing || isReviewingHistory || !historyPointer.canRedo}
+        onClick={() => void handleRedo()}
+        title="Redo the last undone action."
+        className="rounded-md border border-neutral-700 px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50"
+      >
+        {redoing ? 'Redoing…' : 'Redo'}
+      </button>
+      <button
+        type="button"
+        disabled={!gameState || reviewMaxIndex === 0}
+        onClick={() => (isReviewingHistory ? setReviewIndex(null) : openReview())}
+        title="Step through the game's history, a turn or a move at a time, starting right after your own last turn. Unlike Undo, this never touches the live game."
+        className={`rounded-md border px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50 ${
+          isReviewingHistory ? 'border-amber-500 text-amber-400' : 'border-neutral-700'
+        }`}
+      >
+        {isReviewingHistory ? 'Exit review' : 'Review history'}
+      </button>
+    </div>
+  )
+  const reviewBannerNode = isReviewingHistory ? (
+    <div ref={reviewBannerRef} className="flex flex-wrap items-center gap-3 rounded-md border border-amber-700/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+      <span className="font-medium">Reviewing history</span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={reviewIndex === sinceLastTurn}
+          onClick={() => setReviewIndex(sinceLastTurn)}
+          title="Jump to right after your own last move — what everyone else did since."
+          className="rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400 disabled:opacity-40"
+        >
+          Since your last turn
+        </button>
+        <button
+          type="button"
+          disabled={reviewIndex === null || previousStop(reviewStops, reviewIndex) === null}
+          onClick={() => setReviewIndex((i) => (i === null ? i : (previousStop(reviewStops, i) ?? i)))}
+          className="rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400 disabled:opacity-40"
+        >
+          ← Prev
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={reviewStops.length - 1}
+          value={reviewPosition}
+          onChange={(e) => setReviewIndex(reviewStops[Number(e.target.value)] ?? 0)}
+          aria-label={reviewGranularity === 'turn' ? 'Turn' : 'Move'}
+          className="w-40"
+        />
+        <button
+          type="button"
+          disabled={reviewIndex === null || nextStop(reviewStops, reviewIndex) === null}
+          onClick={() => setReviewIndex((i) => (i === null ? i : (nextStop(reviewStops, i) ?? i)))}
+          className="rounded-md border border-amber-700/60 px-2 py-0.5 hover:border-amber-400 disabled:opacity-40"
+        >
+          Next →
+        </button>
+      </div>
+      <span>
+        {reviewLabel}
+        {reviewIndex !== null && reviewIndex > 0 && (
+          <span className="text-amber-300/70">
+            {' '}
+            ({reviewPosition} of {reviewStops.length - 1})
+          </span>
+        )}
+      </span>
+      <div role="group" aria-label="Step size" className="flex overflow-hidden rounded-md border border-amber-700/60 text-xs">
+        {(['turn', 'move'] as const).map((granularity) => (
+          <button
+            key={granularity}
+            type="button"
+            aria-pressed={reviewGranularity === granularity}
+            onClick={() => setGranularity(granularity)}
+            title={granularity === 'turn' ? 'Step a whole turn at a time.' : 'Step one logged move at a time.'}
+            className={`px-2 py-0.5 ${reviewGranularity === granularity ? 'bg-amber-500/20 text-amber-100' : 'hover:bg-amber-500/10'}`}
+          >
+            {granularity === 'turn' ? 'Turns' : 'Moves'}
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={() => setReviewIndex(null)} className="ml-auto rounded-md border border-amber-700/60 px-3 py-1 font-medium hover:border-amber-400">
+        Back to live
+      </button>
+    </div>
+  ) : null
+  const logNode = (fill: boolean) => (
+    <div ref={logPanelRef} className={fill ? 'h-full min-h-0' : undefined}>
+      <GameLogPanel
+        fill={fill}
+        events={visibleGameLog}
+        players={players}
+        review={isReviewingHistory && reviewIndex !== null ? { from: reviewStepStart ?? reviewIndex, to: reviewIndex } : undefined}
+        onSelectEntry={
+          gameState && gameState.actionHistory.length > 0
+            ? (entryIndex) => {
+                setReviewGranularity('move')
+                setReviewIndex(entryIndex + 1)
+              }
+            : undefined
+        }
+      />
+    </div>
+  )
+  /** Everything the platform reports above the game: errors, notices, the room configuration, the state JSON, the winner. */
+  const noticesNode = (
+    <>
       {stateExportError && <ErrorBanner message={stateExportError.message} details={stateExportError.details} onDismiss={() => setStateExportError(null)} />}
       {copiedStateExport && !showStateJson && <div className="rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-400">Game export copied to clipboard!</div>}
       {duplicateError && <ErrorBanner message={duplicateError.message} details={duplicateError.details} onDismiss={() => setDuplicateError(null)} />}
@@ -1260,7 +1220,12 @@ export function GamePage() {
           </p>
         </div>
       )}
-
+    </>
+  )
+  const hasNotices = Boolean(stateExportError || copiedStateExport || duplicateError || lifecycleError || game.status === 'canceled' || (showRoomConfig && isAdmin) || (showStateJson && gameState) || actionError || (adminModeActive && canAdminOverride) || !gameState || displayState?.status === 'completed')
+  /** The game's view (or the hotseat hand-off), with the platform's pieces when it lays itself out full-window. */
+  const gameNode = (platform?: PlatformSlots) => (
+    <>
       {needsHotseatGate && pendingActorId && !isReviewingHistory ? (
         <div className="flex flex-col items-center gap-4 rounded-md border border-neutral-800 p-12 text-center">
           <p className="text-sm text-neutral-400">Pass the device to</p>
@@ -1278,6 +1243,7 @@ export function GamePage() {
             myPlayerId={isReviewingHistory || game.status === 'canceled' ? null : (me?.id ?? null)}
             submitting={submitting}
             onAction={(action) => void submitAction(action)}
+            platform={platform}
             review={
               isReviewingHistory && reviewBefore && reviewStepEntries.length > 0
                 ? { before: reviewBefore, entries: reviewStepEntries, granularity: reviewGranularity }
@@ -1290,22 +1256,107 @@ export function GamePage() {
           </p>
         ))
       )}
+    </>
+  )
+  /** Any click outside the review banner (or the log, whose lines jump to their move) exits history review. */
+  const exitReviewOnOutsideClick = (event: ReactMouseEvent) => {
+    if (!isReviewingHistory) return
+    if (reviewBannerRef.current?.contains(event.target as Node)) return
+    if (logPanelRef.current?.contains(event.target as Node)) return
+    setReviewIndex(null)
+  }
 
-      <div ref={logPanelRef}>
-        <GameLogPanel
-          events={visibleGameLog}
-          players={players}
-          review={isReviewingHistory && reviewIndex !== null ? { from: reviewStepStart ?? reviewIndex, to: reviewIndex } : undefined}
-          onSelectEntry={
-            gameState && gameState.actionHistory.length > 0
-              ? (entryIndex) => {
-                  setReviewGranularity('move')
-                  setReviewIndex(entryIndex + 1)
-                }
-              : undefined
-          }
-        />
+  // A full-window game lays out the whole screen itself and docks the platform's pieces (GameUi.layout).
+  if (gameUi?.layout === 'fullWindow') {
+    const slots: PlatformSlots = {
+      title: game.name,
+      menu: menuNode,
+      nextGame: nextGameNode,
+      history: historyNode,
+      reviewBanner: reviewBannerNode,
+      notices: hasNotices ? <div className="flex flex-col gap-2">{noticesNode}</div> : null,
+      chat: chatEnabled ? (open) => renderChat(open, true) : null,
+      chatUnread: chatUnreadCount,
+      log: logNode(true),
+      undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),
+    }
+    return (
+      <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100" onClick={exitReviewOnOutsideClick}>
+        {gameNode(slots)}
       </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-8" onClick={exitReviewOnOutsideClick}>
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {menuNode}
+          <h1 className="text-2xl font-semibold">{game.name}</h1>
+          {nextGameNode}
+        </div>
+
+        <ul className="flex flex-wrap items-center gap-3 text-sm text-neutral-400">
+          {chatEnabled && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setChatOpen((v) => !v)}
+                aria-expanded={chatOpen}
+                title={chatOpen ? 'Hide chat' : 'Show chat'}
+                className="relative rounded-md border border-neutral-700 p-2 hover:border-neutral-500"
+              >
+                <svg viewBox="0 0 20 20" className="h-5 w-5 fill-current" aria-hidden="true">
+                  <path d="M3 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1.5v3.25a.75.75 0 0 0 1.28.53L9.31 14H17a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H3Z" />
+                </svg>
+                {chatUnreadCount > 0 && (
+                  <span
+                    className="absolute -right-1 -top-1 rounded-full bg-sky-600 px-1.5 py-0.5 text-xs font-semibold leading-none text-white"
+                    aria-label={`${chatUnreadCount} unread message${chatUnreadCount === 1 ? '' : 's'}`}
+                  >
+                    {formatUnreadBadge(chatUnreadCount)}
+                  </span>
+                )}
+              </button>
+            </li>
+          )}
+          {[...headerPlayers, ...eliminatedPlayers].map((p) => {
+            const enginePlayer = displayState?.players.find((ep) => ep.id === p.id)
+            // "Not pending" is always public (redaction never touches
+            // pendingPlayerIds), so it's a safe "already moved" marker.
+            const hasActed = displayState?.status === 'active' && enginePlayer && !enginePlayer.eliminated ? !displayState.pendingPlayerIds.includes(p.id) : false
+            return (
+              <li key={p.id} className={`flex items-center gap-1 ${enginePlayer?.eliminated ? 'opacity-40' : hasActed ? 'opacity-60' : ''}`}>
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
+                {p.display_name}
+                {hasActed && (
+                  <span title="Already moved" className="text-emerald-400">
+                    ✓
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+
+        {displayState && (
+          <span className="text-sm text-neutral-400">
+            {displayState.status === 'completed' ? 'Game over' : `${turnLabel} ${displayState.turn} · ${gameDefinition?.describePhase(displayState.phase) ?? 'In progress'}`}
+          </span>
+        )}
+
+        {historyNode}
+      </header>
+
+      {renderChat(chatOpen)}
+
+      {reviewBannerNode}
+
+      {noticesNode}
+
+      {gameNode()}
+
+      {logNode(false)}
     </div>
   )
 }

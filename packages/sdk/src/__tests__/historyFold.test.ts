@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Action, LoggedAction } from '../actions'
-import { redoableTail, resolveHistory } from '../historyFold'
+import { lastUndoneOwnAction, redoableTail, resolveHistory } from '../historyFold'
 import { pickAction } from './helpers'
 
 // Hand-built logs: resolveHistory is pure bookkeeping over entries and never
@@ -95,5 +95,24 @@ describe('redoableTail', () => {
   it('never contains a SET_ADMIN_MODE entry', () => {
     const a = pickBy('p1', 1)
     expect(redoableTail([a, admin(true), undo()])).toEqual([a])
+  })
+})
+
+describe('lastUndoneOwnAction', () => {
+  it('is the viewer’s own action an Undo just took back', () => {
+    const a = pickBy('p1', 1)
+    const b = pickBy('p1', 2)
+    expect(lastUndoneOwnAction([a, b, undo()], 'p1')).toEqual(b.action)
+    // Two undos: the one a Redo restores first — submitted from the state now in effect.
+    expect(lastUndoneOwnAction([a, b, undo(), undo()], 'p1')).toEqual(a.action)
+  })
+
+  it('is null for someone else’s action, a hidden one, no viewer, or nothing undone', () => {
+    const a = pickBy('p2', 1)
+    expect(lastUndoneOwnAction([a, undo()], 'p1')).toBeNull()
+    expect(lastUndoneOwnAction([entry({ type: 'HIDDEN_ACTION', playerId: 'p1' } as never), undo()], 'p1')).toBeNull()
+    expect(lastUndoneOwnAction([pickBy('p1', 1), undo()], null)).toBeNull()
+    expect(lastUndoneOwnAction([pickBy('p1', 1)], 'p1')).toBeNull()
+    expect(lastUndoneOwnAction([pickBy('p1', 1), undo(), pickBy('p1', 2)], 'p1')).toBeNull()
   })
 })

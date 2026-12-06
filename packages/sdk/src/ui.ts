@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { GameActionBase, LoggedAction } from './actions.ts'
 import type { GameState } from './types.ts'
 
@@ -37,6 +37,50 @@ export interface GameViewProps<TData = unknown, TOptions = unknown, TAction exte
    * (./reviewStops.ts); a view that ignores this still works.
    */
   review?: ReviewStep<TData, TOptions>
+  /**
+   * Only for a game whose GameUi asks for `layout: 'fullWindow'`: the
+   * platform's own pieces of the in-game screen, for the game to dock where
+   * it likes (a top bar, a side panel's tabs). The platform still owns them —
+   * their state, their actions, history review — the game only places them.
+   * Absent in the default page layout, where the platform draws them itself.
+   */
+  platform?: PlatformSlots
+}
+
+/**
+ * The platform's pieces of the in-game screen, handed to a full-window game
+ * (GameUi.layout). Each is ready to render; a null one is switched off here
+ * (no chat in this room, no review in progress, nothing to report).
+ */
+export interface PlatformSlots {
+  /** The room's name. */
+  title: string
+  /** The menu button and its dropdown (main menu, concede, export, admin mode, room lifecycle). */
+  menu: ReactNode
+  /** The "Next game" button: another room waiting on this user. */
+  nextGame: ReactNode
+  /** Undo, Redo and Review history, plus the "Sending…" badge — a compact row of buttons. */
+  history: ReactNode
+  /** The history-review stepper while the viewer is reviewing history, else null. Clicks elsewhere end the review. */
+  reviewBanner: ReactNode | null
+  /** Errors, admin-mode and canceled-room notices, the winner banner, the state JSON — else null. */
+  notices: ReactNode | null
+  /**
+   * The room's chat, or null when chat is off. Keep it mounted whether or not
+   * it is on screen and pass whether it is (`open`): it counts unread
+   * messages while closed (`chatUnread`) and marks them read once open. It
+   * fills its container.
+   */
+  chat: ((open: boolean) => ReactNode) | null
+  /** Unread chat messages while the chat is closed. */
+  chatUnread: number
+  /** The narration log (newest first; its lines open history review). It fills its container. */
+  log: ReactNode
+  /**
+   * Undo the last action, the same as the history row's Undo button — for a
+   * game's own "Undo last" control. Null when undo isn't available now.
+   */
+  undo?: (() => void) | null
 }
 
 /** One step of history review — see GameViewProps.review. */
@@ -97,6 +141,15 @@ export interface GameUi<TData = unknown, TOptions = unknown, TAction extends Gam
   /** One line for the create-game screen's game picker. */
   tagline: string
   View: ComponentType<GameViewProps<TData, TOptions, TAction>>
+  /**
+   * How the platform lays out the in-game screen. 'page' (the default): a
+   * centred column — header, menu, undo/redo, review banner, chat, then the
+   * game's view, then the log. 'fullWindow': the game's view fills the whole
+   * window (no page scroll) and gets the platform's pieces as
+   * `GameViewProps.platform` to dock itself — for games whose board wants
+   * every pixel (a world map with docks around it).
+   */
+  layout?: 'page' | 'fullWindow'
   OptionsEditor: ComponentType<GameOptionsEditorProps<TOptions>>
   /** Views for the game's asset kinds, keyed like GameDefinition.assetKinds. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

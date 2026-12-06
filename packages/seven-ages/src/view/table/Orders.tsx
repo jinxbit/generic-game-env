@@ -1,0 +1,1255 @@
+// The Orders panel: what the game is asking you, as one question, one primary
+// button and a few secondary ones — never a dropdown, and only what the rules
+// would accept (every button is dry-run through the rules first, ../probe.ts;
+// an illegal one is hidden or faded with the reason). The map and the hand
+// tray take part: an area clicked on the map, cards picked in the tray.
+//
+// Each step of the game has its own flow below. Rarer steps (and the less
+// common choices inside a flow) fall back to the generic forms of
+// ../ActionPanel.tsx, behind "All options" — they too are buttons, not menus.
+
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { cardById } from '../../data/cards/index.ts'
+import { contextFor } from '../../rules.ts'
+import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
+import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
+import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
+import { allowedCounterSets, startAge } from '../../engine/start.ts'
+import { tradePartners } from '../../engine/trade.ts'
+import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
+import type { AreaId, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, UnitId } from '../../types.ts'
+import { ActionPanel } from '../ActionPanel.tsx'
+import { unitColour } from '../Board.tsx'
+import type { BuildChoice } from '../buildOptions.ts'
+import { problem } from '../probe.ts'
+import type { ActionBody, Table } from './context.ts'
+import { handPickMode } from './HandTray.tsx'
+import { CivilisePlanner } from './CivilisePlanner.tsx'
+import { undone } from '../undone.ts'
+import { Restored } from './Restored.tsx'
+
+// ------------------------------------------------------------------ pieces
+
+const primary = 'rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white shadow hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-40'
+const secondary = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40'
+const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
+
+function Question({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="mb-2">
+      <h3 className="text-base leading-snug font-semibold text-neutral-50">{children}</h3>
+      {sub && <p className="mt-0.5 text-xs text-neutral-400">{sub}</p>}
+    </div>
+  )
+}
+
+/** A button for one complete action: disabled with the rules' reason when they'd refuse it. */
+function Act({ t, action, children, kind = 'secondary', className }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string }) {
+  const full = { ...action, playerId: t.me ?? '' } as GameAction
+  const why = t.me ? problem(t.state, full) : 'You are not seated.'
+  return (
+    <button type="button" className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? undefined} onClick={() => t.act(action)}>
+      {children}
+    </button>
+  )
+}
+
+/** An Act that is only there when the rules would accept it. */
+function Opt(props: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string }) {
+  return why(props.t, props.action) ? null : <Act {...props} />
+}
+
+/** Why the primary button is disabled, under it. */
+function Reason({ why }: { why: string | null }) {
+  return why ? <p className="mt-1 text-xs text-rose-300">{why}</p> : null
+}
+
+function why(t: Table, action: ActionBody): string | null {
+  return t.me ? problem(t.state, { ...action, playerId: t.me } as GameAction) : 'You are not seated.'
+}
+
+/** The generic forms, folded away. */
+function AllOptions({ t, open: initial = false, label = 'All options' }: { t: Table; open?: boolean; label?: string }) {
+  const [open, setOpen] = useState(initial)
+  if (!t.me) return null
+  return (
+    <div className="mt-3 border-t border-neutral-800 pt-2">
+      <button type="button" className="text-xs text-neutral-400 hover:text-neutral-200" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? '▾' : '▸'} {label}
+      </button>
+      {open && (
+        <div className="mt-2">
+          <ActionPanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} selected={t.selected} onSelect={t.setSelected} hide={t.moving ? ['MOVE', 'MOVES'] : []} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ entry
+
+export function Orders({ t }: { t: Table }) {
+  const s = t.g.step
+  if (t.state.status !== 'active' || s.kind === 'gameOver') return <GameOverOrders t={t} />
+  if (!t.me) return <Waiting t={t} />
+  // Simultaneous steps say who is done even while you are.
+  if (s.kind === 'markers') return <MarkersFlow t={t} />
+  if (!t.myTurn) return <Waiting t={t} />
+  switch (s.kind) {
+    case 'flip':
+      return <FlipFlow t={t} />
+    case 'preAction':
+      return <PreActionFlow t={t} />
+    case 'startEmpire':
+      return <StartFlow t={t} />
+    case 'setup':
+      return s.stage === 'capital' ? <CapitalFlow t={t} /> : s.stage === 'build' ? <BuildFlow t={t} /> : <MoveFlow t={t} />
+    case 'build':
+      return <BuildFlow t={t} />
+    case 'maintain':
+      return <BuildFlow t={t} />
+    case 'tradePartner':
+      return <TradePartnerFlow t={t} />
+    case 'trade':
+      return <TradeOrders t={t} />
+    case 'move':
+      return <MoveFlow t={t} />
+    case 'conflicts':
+      return <ConflictOrders t={t} />
+    case 'destiny':
+    case 'destinyDiscard':
+      return <DestinyFlow t={t} />
+    case 'civilise':
+      return <CivilisePlanner t={t} />
+    case 'cadenceChoice':
+      return <CadenceChoiceFlow t={t} />
+    case 'heresyVote':
+      return <HeresyFlow t={t} />
+    case 'subdeck':
+      return <SubdeckFlow t={t} />
+    case 'cadence':
+      return <CadenceFlow t={t} />
+    case 'buyGlory':
+    case 'hocking':
+      return <GlorySheet t={t} />
+    case 'colour':
+      return <ColourFlow t={t} />
+    case 'draft':
+      return <DraftFlow t={t} />
+    case 'bid':
+    case 'redemption':
+    case 'enhancedDiscard':
+      return <HandPickFlow t={t} />
+    default:
+      return (
+        <div>
+          <Question>{t.state.players.find((p) => p.id === t.me)?.displayName}, it is your move</Question>
+          <AllOptions t={t} open />
+        </div>
+      )
+  }
+}
+
+function Waiting({ t }: { t: Table }) {
+  const s = t.g.step
+  const who = t.state.pendingPlayerIds.map(t.name)
+  return (
+    <div>
+      <Question sub={t.g.lastEvents.length ? t.g.lastEvents.slice(-3).join(' ') : undefined}>{who.length ? `Waiting for ${who.join(', ')}` : 'Nothing to do right now'}</Question>
+      {'player' in s && <p className="text-xs text-neutral-500">{describeStep(t)}</p>}
+    </div>
+  )
+}
+
+function describeStep(t: Table): string {
+  const s = t.g.step
+  switch (s.kind) {
+    case 'flip':
+      return `${ACTION_LABEL[s.action]}: ${t.name(s.player)} may flip a marker.`
+    case 'build':
+      return `${t.empireName(s.empireId)} is building.`
+    case 'move':
+      return `${t.empireName(s.empireId)} is manoeuvring.`
+    case 'conflicts':
+      return s.conflict ? `Battle in ${t.areaName(s.conflict.area)}, round ${s.conflict.round}.` : `${t.empireName(s.empireId)} chooses which conflict to resolve.`
+    case 'trade':
+      return `${t.empireName(s.trade.empireId)} trades with ${s.trade.partner === 'deck' ? 'distant lands' : t.empireName(s.trade.partner)}.`
+    case 'civilise':
+      return `${s.empireId ? t.empireName(s.empireId) : t.name(s.player)} is civilising.`
+    default:
+      return ''
+  }
+}
+
+function GameOverOrders({ t }: { t: Table }) {
+  const ranking = [...t.state.turnOrder].sort((a, b) => (t.g.players[b]?.glory ?? 0) - (t.g.players[a]?.glory ?? 0))
+  return (
+    <div>
+      <Question sub={t.g.ended?.reason}>The game is over</Question>
+      <ol className="flex flex-col gap-1 text-sm">
+        {ranking.map((p, i) => (
+          <li key={p} className="flex justify-between">
+            <span>
+              {i + 1}. {t.name(p)}
+            </span>
+            <strong className="text-amber-200">{t.g.players[p]?.glory} glory</strong>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ markers
+
+const FACES: { face: MarkerFace; letter: string; label: string }[] = [
+  { face: 'start', letter: 'S', label: 'Start' },
+  { face: 'production', letter: 'P', label: 'Production' },
+  { face: 'trade', letter: 'T', label: 'Trade' },
+  { face: 'manoeuvre', letter: 'M', label: 'Manoeuvre' },
+  { face: 'destiny', letter: 'D', label: 'Destiny' },
+  { face: 'civilise', letter: 'C', label: 'Civilise' },
+  { face: 'discard', letter: 'X', label: 'Discard' },
+  { face: 'wild', letter: 'W', label: 'Wild' },
+]
+
+/** Placing markers: a face for each of your empires and the ones in front of you, secret until flipped. */
+function MarkersFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  const me = t.me!
+  const mine = useMemo(() => Object.values(t.g.empires).filter((e) => e.owner === me), [t.g.empires, me])
+  const pool = useMemo(() => markerFaces(t.ctx, me), [t.ctx, me])
+  const allowance = nonEmpireAllowance(t.ctx, me)
+  // After an Undo of these markers, start from the faces undone.
+  const again = undone(t.state, me, 'PLACE_MARKERS')
+  const [faces, setFaces] = useState<Record<string, MarkerFace | null>>(() => Object.fromEntries((again?.placements ?? []).filter((p) => p.empireId).map((p) => [p.empireId!, p.face])))
+  const [loose, setLoose] = useState<(MarkerFace | null)[]>(() => {
+    const placed = (again?.placements ?? []).filter((p) => !p.empireId).map((p) => p.face as MarkerFace | null)
+    return placed.length ? placed : allowance > 0 ? [null] : []
+  })
+  if (s.kind !== 'markers') return null
+  const waitingMe = s.waiting.includes(me)
+  const done = t.state.turnOrder.filter((p) => !s.waiting.includes(p))
+  const status = (
+    <ul className="mt-3 flex flex-wrap gap-1 text-xs">
+      {t.state.turnOrder.map((p) => (
+        <li key={p} className={`rounded px-2 py-0.5 ${s.waiting.includes(p) ? 'bg-neutral-800 text-neutral-400' : 'bg-emerald-900/70 text-emerald-200'}`}>
+          {t.name(p)} {s.waiting.includes(p) ? '· placing' : '· done ✓'}
+        </li>
+      ))}
+    </ul>
+  )
+  if (!waitingMe) {
+    return (
+      <div>
+        <Question sub="Your markers are locked in. They stay face-down until flipped.">Waiting for the others to place their markers</Question>
+        <p className="text-xs text-neutral-400">{done.length} of {t.state.turnOrder.length} done.</p>
+        {status}
+      </div>
+    )
+  }
+  const used = [...mine.map((e) => faces[e.id] ?? null), ...loose].filter((f): f is MarkerFace => f !== null)
+  const left = (face: MarkerFace) => pool.filter((f) => f === face).length - used.filter((f) => f === face).length
+  const remaining = pool.length - used.length
+  const placements = [...mine.map((e) => ({ empireId: e.id as EmpireId | null, face: faces[e.id] ?? null })), ...loose.map((f) => ({ empireId: null, face: f }))]
+  const missing = mine.find((e) => !faces[e.id])
+  const action: ActionBody = { type: 'PLACE_MARKERS', prompt: s.prompt, placements: placements.filter((p) => p.face).map((p) => ({ empireId: p.empireId, face: p.face! })) }
+  const reason = missing ? `Choose a marker for ${missing.name}.` : loose.some((f) => !f) ? 'Choose a face for the marker in front of you, or remove it.' : why(t, action)
+  const row = (label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode) => (
+    <div className="flex flex-col gap-1 rounded border border-neutral-800 p-1.5">
+      <div className="flex items-center gap-1 text-xs text-neutral-300">
+        {label}
+        {extra}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {FACES.filter((f) => pool.includes(f.face)).map((f) => (
+          <button key={f.face} type="button" title={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} onClick={() => set(value === f.face ? null : f.face)}>
+            {f.letter}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  return (
+    <div>
+      <Question sub="Secret: nobody sees your faces until you flip them. Map: Political mode.">Place your action markers</Question>
+      <p className="mb-2 text-xs text-neutral-400">
+        <strong className="text-neutral-200">{remaining}</strong> marker{remaining === 1 ? '' : 's'} left · S P T M D C X W = Start, Production, Trade, Manoeuvre, Destiny, Civilise, Discard, Wild
+      </p>
+      <div className="flex flex-col gap-1.5">
+        {mine.map((e) => row(<><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong>{e.name}</strong></>, faces[e.id] ?? null, (f) => setFaces({ ...faces, [e.id]: f })))}
+        {loose.map((f, i) =>
+          row(
+            <span>In front of you</span>,
+            f,
+            (v) => setLoose(loose.map((x, j) => (j === i ? v : x))),
+            <button type="button" className="ml-auto text-neutral-500 hover:text-rose-300" onClick={() => setLoose(loose.filter((_, j) => j !== i))} aria-label="Remove this marker">
+              ✕
+            </button>,
+          ),
+        )}
+        {loose.length < allowance && (
+          <button type="button" className={secondary} onClick={() => setLoose([...loose, null])}>
+            + Marker in front of you ({allowance - loose.length} more allowed)
+          </button>
+        )}
+      </div>
+      <div className="mt-3">
+        <button type="button" className={primary} disabled={t.submitting || Boolean(reason)} onClick={() => t.act(action)}>
+          Lock in markers
+        </button>
+        <Reason why={reason} />
+      </div>
+      {status}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ flip
+
+function FlipFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'flip') return null
+  const ms = candidates(t.ctx, t.me!, s.action)
+  const plusGo = plusGoAvailable(t.ctx, t.me!) ? t.g.lastActed : null
+  return (
+    <div>
+      <Question sub="Flip a marker to take the action with that empire now, or wait for a later go.">{ACTION_LABEL[s.action]}: act now?</Question>
+      <div className="flex flex-col gap-1.5">
+        {ms.map((m) => (
+          <div key={m.id} className="flex items-center gap-2 rounded border border-neutral-800 p-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
+            <span className="text-sm">
+              <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
+              <span className="text-xs text-neutral-400"> · {m.face === 'wild' ? 'Wild' : ACTION_LABEL[m.face]}</span>
+            </span>
+            <span className="ml-auto flex gap-1">
+              <Opt t={t} action={{ type: 'FLIP', markerId: m.id, forumPass: true, ...(m.face === 'wild' ? { as: s.action } : {}) }}>
+                Pass, bank a +1 go
+              </Opt>
+              <Act t={t} kind="primary" action={{ type: 'FLIP', markerId: m.id, ...(m.face === 'wild' ? { as: s.action } : {}) }}>
+                Flip and act
+              </Act>
+            </span>
+          </div>
+        ))}
+      </div>
+      {plusGo && (
+        <div className="mt-2 rounded border border-amber-800/60 p-1.5">
+          <div className="mb-1 text-xs text-neutral-300">
+            Forum: spend a +1 go — <strong>{t.empireName(plusGo.empireId)}</strong> take a second, different action now
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {ACTIONS.filter((a) => a !== plusGo.action).map((a) => (
+              <Opt key={a} t={t} kind="chip" action={{ type: 'USE_PLUS_GO', as: a, empireId: plusGo.empireId }}>
+                {ACTION_LABEL[a]}
+              </Opt>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="mt-2 flex gap-2">
+        <Act t={t} action={{ type: 'PASS_ACTION' }}>
+          Not yet
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+const POWER_LABEL: Record<string, string> = {
+  christianityConvert: 'Christianity: convert',
+  christianityDisorder: 'Christianity: disorder',
+  buddhismCalm: 'Buddhism: calm disorder',
+  populistCalm: 'Populist: calm disorder',
+  oracle: 'Oracle',
+  satellites: 'Satellites',
+}
+
+/**
+ * Powers that act before the action, each with its target as buttons: an
+ * area (lit on the map too), a unit to send in, a player to look at, how many
+ * cards Satellites buy. A power with one choice to make is one click; the
+ * conversion (area, then unit) and Satellites (player, then cards) are a
+ * small plan with one button to send.
+ */
+function PreActionFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  const [plan, setPlan] = useState<{ power: string | null; area: AreaId | null; target: PlayerId | null; cards: number }>({ power: null, area: null, target: null, cards: 1 })
+  if (s.kind !== 'preAction') return null
+  const m = t.g.markers.find((x) => x.id === s.marker)
+  const e = m?.empireId ? t.g.empires[m.empireId] : null
+  const powers = e ? availablePreActions(t.ctx, e, s.used) : []
+  const christian = e && (powers.includes('christianityConvert') || powers.includes('christianityDisorder')) ? christianityTargets(t.ctx, e) : null
+  const disordered = e ? areasOf(t.ctx, e.id).filter((a) => t.g.areas[a].disordered) : []
+  const others = t.state.players.filter((p) => p.id !== t.me)
+  const pick = (power: string) => setPlan({ power: plan.power === power ? null : power, area: null, target: null, cards: 1 })
+  const head = (power: string, label: string) => (
+    <button type="button" className={chip(plan.power === power)} onClick={() => pick(power)}>
+      {label}
+    </button>
+  )
+  return (
+    <div>
+      <Question sub={`Powers that act before ${ACTION_LABEL[s.action]}. Pick one, then its target.`}>Use a power first?</Question>
+      <div className="flex flex-wrap gap-1.5">{powers.map((p) => <span key={p}>{head(p, POWER_LABEL[p] ?? p)}</span>)}</div>
+      <div className="mt-2 flex flex-wrap gap-1">
+        {plan.power === 'christianityConvert' &&
+          christian?.convert.map((c) => (
+            <button key={c.area} type="button" className={chip(plan.area === c.area)} onClick={() => setPlan({ ...plan, area: c.area })}>
+              → {t.areaName(c.area)}
+            </button>
+          ))}
+        {plan.power === 'christianityConvert' && plan.area && (
+          <div className="mt-1 flex w-full flex-wrap items-center gap-1">
+            <span className="text-[11px] text-neutral-500">send</span>
+            {christian?.convert
+              .find((c) => c.area === plan.area)
+              ?.units.map((id) => (
+                <Opt key={id} t={t} kind="chip" action={{ type: 'PRE_ACTION', power: 'christianityConvert', area: plan.area!, unitId: id }}>
+                  {UNIT_TYPE[t.g.units[id]?.type]?.name ?? 'unit'} from {t.areaName(t.g.units[id]?.area)}
+                </Opt>
+              ))}
+          </div>
+        )}
+        {plan.power === 'christianityDisorder' &&
+          christian?.disorder.map((a) => (
+            <Opt key={a} t={t} kind="chip" action={{ type: 'PRE_ACTION', power: 'christianityDisorder', area: a }}>
+              Disorder {t.areaName(a)}
+            </Opt>
+          ))}
+        {(plan.power === 'buddhismCalm' || plan.power === 'populistCalm') &&
+          disordered.map((a) => (
+            <Opt key={a} t={t} kind="chip" action={{ type: 'PRE_ACTION', power: plan.power as 'buddhismCalm' | 'populistCalm', area: a }}>
+              Calm {t.areaName(a)}
+            </Opt>
+          ))}
+        {plan.power === 'oracle' &&
+          e &&
+          oracleTargets(t.ctx, e).map((p) => (
+            <Opt key={p} t={t} kind="chip" action={{ type: 'PRE_ACTION', power: 'oracle', target: p }}>
+              Look at {t.name(p)}’s hand
+            </Opt>
+          ))}
+        {plan.power === 'satellites' && e && (
+          <div className="flex w-full flex-col gap-1">
+            <div className="flex flex-wrap gap-1">
+              {others.map((p) => (
+                <button key={p.id} type="button" className={chip(plan.target === p.id)} onClick={() => setPlan({ ...plan, target: p.id })}>
+                  {t.name(p.id)}
+                </button>
+              ))}
+            </div>
+            {plan.target && (
+              <div className="flex items-center gap-1 text-xs">
+                <button type="button" className={secondary} disabled={plan.cards <= 1} onClick={() => setPlan({ ...plan, cards: plan.cards - 1 })} aria-label="One card fewer">
+                  −
+                </button>
+                <span className="w-28 text-center">
+                  {plan.cards} card{plan.cards === 1 ? '' : 's'} · ${plan.cards}
+                </span>
+                <button type="button" className={secondary} disabled={plan.cards >= Math.min(e.money, t.g.players[plan.target]?.hand.length ?? 0)} onClick={() => setPlan({ ...plan, cards: plan.cards + 1 })} aria-label="One card more">
+                  +
+                </button>
+                <Opt t={t} kind="primary" action={{ type: 'PRE_ACTION', power: 'satellites', target: plan.target, cards: plan.cards }}>
+                  Spy
+                </Opt>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="mt-3">
+        <Act t={t} kind="primary" action={{ type: 'PRE_ACTION', power: 'none' }}>
+          Go on to {ACTION_LABEL[s.action]}
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ start
+
+function StartFlow({ t }: { t: Table }) {
+  const me = t.me!
+  const hand = (t.g.players[me]?.hand ?? []).filter(Boolean)
+  const sets = allowedCounterSets(t.ctx, me)
+  const [set, setSet] = useState<string | null>(null)
+  const startable = hand.filter((id) => 'age' in startAge(t.ctx, cardById(id)))
+  const pick = t.handPick.find((id) => hand.includes(id)) ?? null
+  const card = pick ? cardById(pick) : null
+  const age = card ? startAge(t.ctx, card) : null
+  const counterSet = set && sets.includes(set) ? set : sets[0]
+  return (
+    <div>
+      <Question sub="Pick a card in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
+      <div className="flex flex-wrap gap-1">
+        {startable.map((id) => (
+          <button key={id} type="button" className={chip(pick === id)} onClick={() => t.setHandPick(pick === id ? [] : [id])}>
+            {cardById(id).empire.name} <span className="opacity-70">· age {(startAge(t.ctx, cardById(id)) as { age: number }).age}</span>
+          </button>
+        ))}
+        {startable.length === 0 && <span className="text-xs text-neutral-500">No card in your hand can start now.</span>}
+      </div>
+      {card && age && (
+        <div className="mt-2 rounded border border-emerald-800 bg-emerald-950/30 p-2">
+          <div className="flex items-center gap-2">
+            {'age' in age ? <span className="rounded bg-emerald-700 px-2 py-1 text-lg font-bold text-white">Age {age.age}</span> : null}
+            <div>
+              <strong>{card.empire.name}</strong>
+              <div className="text-xs text-neutral-400">{'age' in age ? `enters at level ${age.level}` : age.problem}</div>
+            </div>
+          </div>
+          <div className="mt-2 text-xs text-neutral-400">Counters</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {sets.map((cs) => (
+              <button key={cs} type="button" className={chip(cs === counterSet)} onClick={() => setSet(cs)}>
+                <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(cs) }} />
+                {cs.replace('-', ' ')}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2">
+            <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
+              Start {card.empire.name}
+            </Act>
+          </div>
+        </div>
+      )}
+      <div className="mt-3">
+        <Act t={t} action={{ type: 'END_ACTION' }}>
+          Start no empire
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+function CapitalFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'setup') return null
+  const areas = areasOf(t.ctx, s.empireId).filter((a) => !why(t, { type: 'SETUP_CAPITAL', area: a }))
+  return (
+    <div>
+      <Question sub="Click an outlined area on the map, or a button.">Where is {t.empireName(s.empireId)}’s capital?</Question>
+      <div className="flex flex-wrap gap-1">
+        {areas.map((a) => (
+          <Act key={a} t={t} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'SETUP_CAPITAL', area: a }}>
+            {t.areaName(a)}
+          </Act>
+        ))}
+      </div>
+      <AllOptions t={t} />
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ build
+
+/** What each planned build is and cost, for the plan list. */
+const plannedPrice = new WeakMap<BuildPlanPart, { what: string; price: number }>()
+
+/** Add a planned build (with its name and price for the list). */
+function plan(t: Table, part: BuildPlanPart, what: string, price: number): void {
+  plannedPrice.set(part, { what, price })
+  t.buildPlan?.add(part)
+}
+
+/**
+ * Add a choice in an area to the build plan (set-up or Production), sent
+ * with the step's finish button. Exported for the radial menu on the map.
+ */
+export function buildNow(t: Table, area: AreaId, c: BuildChoice): void {
+  const part: BuildPlanPart = c.kind === 'unit' ? { type: 'BUILD', unitType: c.id, area, count: 1 } : c.kind === 'fort' ? { type: 'BUILD_FORT', area } : { type: 'SETUP_LEADER', name: c.id, area }
+  plan(t, part, c.name, c.cost)
+}
+
+function partName(t: Table, p: BuildPlanPart): string {
+  const known = plannedPrice.get(p)?.what
+  if (p.type === 'BUILD_ELITE') return known ?? 'Elite marker'
+  if (p.type === 'DISBAND') return `${p.unitIds.length} unit(s) not maintained`
+  const what = known ?? (p.type === 'BUILD' ? (UNIT_TYPE[p.unitType]?.name ?? p.unitType) : p.type === 'BUILD_FORT' ? 'Fort' : p.name)
+  return `${what} in ${t.areaName(p.area)}`
+}
+
+/**
+ * Building — a new empire's set-up or a Production — is a plan: every unit,
+ * fort, leader or elite clicked joins a list (✕ drops one), the treasury, the
+ * map and the choices follow the plan, and one button sends it all and ends
+ * the build.
+ */
+/**
+ * Upkeep, first in a Production's plan (04.016-04.018): one line when every
+ * unit can be paid for; otherwise the units to leave unpaid, picked by
+ * clicking them (they leave the map, and their land areas fall into
+ * disorder, in the plan's preview) — no more than the treasury needs.
+ */
+function Upkeep({ t }: { t: Table }) {
+  const live = t.g.step
+  const bp = t.buildPlan
+  if (!bp || (live.kind !== 'build' && live.kind !== 'maintain')) return null
+  const e = t.g.empires[live.empireId]
+  if (!e) return null
+  const income = incomeOf(t.ctx, e)
+  const box = 'mb-2 rounded border border-neutral-800 bg-neutral-900 p-2 text-xs text-neutral-300'
+  const head = (
+    <>
+      Income this turn: <strong className="text-emerald-300">+${income.total}</strong>
+      <span className="text-neutral-500"> from {income.areas.length} area{income.areas.length === 1 ? '' : 's'}{income.halvings.length ? ` · halved: ${income.halvings.join(', ')}` : ''}</span>
+    </>
+  )
+  if (live.kind === 'build') {
+    const paid = maintenanceCost(t.ctx, e)
+    return (
+      <div className={box}>
+        {head}
+        <div>
+          Upkeep of every unit: <strong className="text-rose-300">−${paid}</strong>
+        </div>
+      </div>
+    )
+  }
+  const picked = bp.notMaintained
+  const cost = maintenanceCost(t.ctx, e, new Set(picked))
+  const short = cost - e.money
+  const units = Object.values(t.g.units).filter((u) => u.empireId === e.id)
+  const areas = [...new Set(units.map((u) => u.area))]
+  const toggle = (id: UnitId) => bp.setNotMaintained(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
+  return (
+    <div className={box}>
+      {head}
+      <div className="mt-1 font-semibold text-neutral-100">Upkeep: ${maintenanceCost(t.ctx, e)} for every unit, treasury ${e.money}</div>
+      <p className="mb-1 text-neutral-400">
+        {short > 0 ? (
+          <span className="text-amber-300">Leave units unpaid until upkeep fits: ${short} still short.</span>
+        ) : (
+          <>
+            Upkeep now <strong className="text-rose-300">−${cost}</strong> → ${e.money - cost}. Unpaid units go back to the pool; their land areas fall into disorder.
+          </>
+        )}
+      </p>
+      <div className="flex flex-col gap-1">
+        {areas.map((a) => (
+          <div key={a} className="flex flex-wrap items-center gap-1">
+            <span className="w-28 truncate text-neutral-400">{t.areaName(a)}</span>
+            {units
+              .filter((u) => u.area === a)
+              .map((u) => (
+                <button key={u.id} type="button" className={`${chip(picked.includes(u.id))} ${picked.includes(u.id) ? 'line-through' : ''}`} onClick={() => toggle(u.id)} title={picked.includes(u.id) ? 'Keep paying for it' : 'Leave it unpaid'}>
+                  {UNIT_TYPE[u.type]?.name ?? u.type}
+                </button>
+              ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function BuildFlow({ t }: { t: Table }) {
+  const b = t.building
+  const bp = t.buildPlan
+  const pg = bp?.preview.game ?? t.g
+  const s = pg.step
+  if (bp && t.g.step.kind === 'maintain' && s.kind === 'maintain') {
+    // The units not maintained aren't settled yet: nothing to build until they are.
+    return (
+      <div>
+        <Question sub="Pay upkeep first: the units you can't keep leave the map. Then plan the builds; nothing is sent until you finish.">Production for {t.empireName(t.g.step.empireId)}</Question>
+        <Upkeep t={t} />
+        {bp.notMaintained.length > 0 && bp.error && <Reason why={bp.error} />}
+        <button type="button" className={primary} disabled>
+          Finish building
+        </button>
+      </div>
+    )
+  }
+  if (!b || !bp || (s.kind !== 'build' && s.kind !== 'setup')) return null
+  const e = pg.empires[s.empireId]
+  const area = b.areas.find((a) => a.id === t.selected) ?? null
+  const elite = s.kind === 'build' && e && !problem(bp.preview, { type: 'BUILD_ELITE', playerId: t.me ?? '' } as GameAction) ? eliteCost(contextFor(bp.preview, null), e) : null
+  return (
+    <div>
+      <Restored show={bp.restored} onClear={bp.clear} />
+      <Upkeep t={t} />
+      <div className="mb-2 flex items-end justify-between">
+        <Question sub={area ? `Click a unit to add it to the plan in ${area.name}.` : 'Click a pink area on the map (or below) — a ring of priced units opens. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
+        <div className="text-right leading-none">
+          <span className="text-[10px] text-neutral-500 uppercase">Treasury{bp.parts.length ? ' after' : ''}</span>
+          <div className="text-3xl font-bold text-amber-300">${b.money}</div>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {b.areas.map((a) => {
+          const full = a.choices.length === 0
+          return (
+            <button key={a.id} type="button" disabled={full} onClick={() => t.setSelected(t.selected === a.id ? null : a.id)} className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''}`} title={full ? 'Nothing more can be built here' : undefined}>
+              {a.name}
+              {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
+            </button>
+          )
+        })}
+      </div>
+      {area && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {area.choices.map((c) => (
+            <button key={`${c.kind}-${c.id}`} type="button" disabled={t.submitting || c.cost > b.money} className={secondary} onClick={() => buildNow(t, area.id, c)}>
+              {c.name} <strong className="text-amber-300">${c.cost}</strong>
+            </button>
+          ))}
+          {area.choices.length === 0 && <span className="text-xs text-neutral-500">Nothing more can be built in {area.name}.</span>}
+        </div>
+      )}
+      {elite !== null && (
+        <div className="mt-2">
+          <button type="button" className={secondary} disabled={t.submitting} onClick={() => plan(t, { type: 'BUILD_ELITE' }, 'Elite marker', elite)}>
+            Add an elite <strong className="text-amber-300">${elite}</strong>
+          </button>
+        </div>
+      )}
+      <div className="mt-2 rounded border border-neutral-800 p-1.5 text-xs text-neutral-300">
+        {bp.parts.some((p) => p.type !== 'DISBAND') ? (
+          <ol className="flex flex-col gap-0.5">
+            {bp.parts.map((p, i) =>
+              p.type === 'DISBAND' ? null : (
+              <li key={i} className="flex items-center gap-1">
+                <button type="button" className="rounded px-1 text-neutral-500 hover:text-rose-300" onClick={() => bp.remove(i)} aria-label={`Drop ${partName(t, p)}`}>
+                  ✕
+                </button>
+                <span>{partName(t, p)}</span>
+                {plannedPrice.get(p)?.price ? <span className="ml-auto text-rose-300 tabular-nums">−${plannedPrice.get(p)!.price}</span> : null}
+              </li>
+              ),
+            )}
+          </ol>
+        ) : (
+          <p className="text-neutral-500">Nothing planned yet. Builds stay a plan — drop any with ✕ — until you finish.</p>
+        )}
+        {bp.error && <p className="mt-1 text-rose-300">{bp.error}</p>}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <button type="button" className={primary} disabled={t.submitting || Boolean(bp.error)} onClick={() => t.onAction(bp.action(true))}>
+          {b.inSetup ? 'Finish the set-up build' : 'Finish building'}
+          {bp.parts.length ? ` (${bp.parts.length})` : ''}
+        </button>
+        {bp.parts.length > 0 && (
+          <button type="button" className={secondary} onClick={() => bp.clear()}>
+            Clear
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ trade
+
+function TradePartnerFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  useEffect(() => {
+    if (t.mode !== 'range') t.setMode('range')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  if (s.kind !== 'tradePartner') return null
+  const e = t.g.empires[s.empireId]
+  const partners = e ? tradePartners(t.ctx, e) : []
+  return (
+    <div>
+      <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: empires in range are lit.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
+      <div className="flex flex-wrap gap-1.5">
+        {partners.map((p) => (
+          <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }}>
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(t.g.empires[p]?.counterSet ?? '') }} />
+            {t.empireName(p)} <span className="opacity-60">({t.name(t.g.empires[p]?.owner ?? '')})</span>
+          </Act>
+        ))}
+        <Act t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: 'deck' }}>
+          Distant lands (the deck)
+        </Act>
+        {s.again && (
+          <Act t={t} kind="chip" action={{ type: 'END_ACTION' }}>
+            No second trade
+          </Act>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Trade: the trade table itself is an overlay on the map (TradeTable.tsx); here the summary. */
+function TradeOrders({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'trade') return null
+  const tr = s.trade
+  return (
+    <div>
+      <Question sub="Play and settle at the trade table on the map.">
+        Trade: {t.empireName(tr.empireId)} and {tr.partner === 'deck' ? 'distant lands' : t.empireName(tr.partner)}
+      </Question>
+      <p className="text-xs text-neutral-400">{tr.waiting.includes(t.me!) ? 'Pick a card in your hand and play it face-down.' : tr.settling.includes(t.me!) ? 'Settle: levels, gifts.' : 'Waiting for the other side.'}</p>
+      <AllOptions t={t} />
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ manoeuvre
+
+function MoveFlow({ t }: { t: Table }) {
+  const p = t.moving
+  const s = t.g.step
+  if (!p) {
+    return (
+      <div>
+        <Question>Manoeuvre</Question>
+        <AllOptions t={t} open />
+      </div>
+    )
+  }
+  const g = p.preview
+  const name = (id: string) => g.map.areas.find((a) => a.id === id)?.name ?? id
+  const submit: ActionBody = { type: 'MOVES', moves: p.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) }
+  const conflicts = p.arrows.filter((a) => a.danger).length
+  return (
+    <div>
+      <Restored show={p.restored} onClear={p.clear} />
+      <Question
+        sub={
+          !p.origin
+            ? 'Click an outlined area with your units. Click an arrow to pick its units again; drag its head to send them elsewhere. Nothing is final until you submit.'
+            : !p.units.length
+              ? `Pick units in the ring around ${name(p.origin)}.`
+              : p.targets.size
+                ? 'Click an outlined area to send them there.'
+                : 'These units can’t go anywhere together.'
+        }
+      >
+        {s.kind === 'setup' ? 'Move the starting units' : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
+      </Question>
+      {p.plan.length > 0 ? (
+        <ol className="flex flex-col gap-0.5 text-xs text-neutral-300">
+          {p.plan.map((mv, i) => (
+            <li key={i} className={`flex items-center gap-1 rounded px-1 ${p.arrows[i]?.danger ? 'bg-rose-950/50' : ''}`}>
+              <button type="button" className="rounded px-1 text-neutral-500 hover:bg-neutral-800 hover:text-rose-300" onClick={() => p.removeMove(i)} aria-label={`Drop move ${i + 1}`} title="Drop this move">
+                ✕
+              </button>
+              <span>
+                {i + 1}. {mv.unitIds.length} unit{mv.unitIds.length === 1 ? '' : 's'}
+                {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''}: {[mv.from, ...mv.path].filter((a): a is string => Boolean(a)).map(name).join(' → ')}
+              </span>
+              {p.arrows[i]?.danger && <span className="ml-auto text-rose-300">conflict</span>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-xs text-neutral-500">No moves planned yet.</p>
+      )}
+      {p.narration.length > 0 && (
+        <div className="mt-2 rounded border border-neutral-800 bg-neutral-900 p-1.5 text-xs text-neutral-300">
+          <div className="mb-0.5 font-semibold text-neutral-400">What this will do{conflicts ? ` · ${conflicts} conflict${conflicts === 1 ? '' : 's'}` : ''}</div>
+          {p.narration.slice(-8).map((x, i) => (
+            <div key={i}>{x}</div>
+          ))}
+        </div>
+      )}
+      {p.error && <p className="mt-1 text-xs text-rose-400">{p.error}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {p.plan.length > 0 ? (
+          <button type="button" className={primary} disabled={t.submitting || Boolean(p.error)} onClick={() => t.act(submit)}>
+            Submit {p.plan.length} move{p.plan.length === 1 ? '' : 's'}
+          </button>
+        ) : (
+          <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
+            End manoeuvre
+          </Act>
+        )}
+        {p.origin && (
+          <button type="button" className={secondary} onClick={p.cancel}>
+            Cancel pick
+          </button>
+        )}
+        {p.pickedPlanned && (
+          <button type="button" className={secondary} onClick={p.sendBack}>
+            Send back
+          </button>
+        )}
+        {p.plan.length > 0 && (
+          <button type="button" className={secondary} onClick={p.clear}>
+            Clear all
+          </button>
+        )}
+        {t.selected && s.kind === 'move' && !p.plan.length && !why(t, { type: 'REMOVE_DISORDER', area: t.selected }) && (
+          <Act t={t} action={{ type: 'REMOVE_DISORDER', area: t.selected }}>
+            Remove disorder in {t.areaName(t.selected)}
+          </Act>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ conflicts
+
+function ConflictOrders({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'conflicts') return null
+  const c = s.conflict
+  if (!c) {
+    return (
+      <div>
+        <Question sub="Contested areas are outlined in red on the map.">Which conflict first?</Question>
+        <div className="flex flex-wrap gap-1.5">
+          {s.areas.map((a) => (
+            <Act key={a} t={t} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'RESOLVE_CONFLICT', area: a }}>
+              {t.areaName(a)}
+            </Act>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <Question sub={`Round ${c.round}. The battle board is over the map.`}>Battle in {t.areaName(c.area)}</Question>
+      {!t.combatOpen && (
+        <button type="button" className={primary} onClick={() => t.setCombatOpen(true)}>
+          Open the battle board
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ destiny
+
+function DestinyFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  const me = t.me!
+  if (s.kind !== 'destiny' && s.kind !== 'destinyDiscard') return null
+  const hand = t.g.players[me]?.hand ?? []
+  const picked = t.handPick.filter((id) => hand.includes(id))
+  const names = picked.map((id) => cardById(id).empire.name).join(', ')
+  if (s.kind === 'destinyDiscard') {
+    const need = Math.max(0, hand.length - s.limit)
+    const action: ActionBody = { type: 'DESTINY_DISCARD', discard: picked }
+    return (
+      <div>
+        <Question sub={`Pick ${need} card${need === 1 ? '' : 's'} in your hand.`}>Discard down to {s.limit}</Question>
+        <p className="text-xs text-neutral-400">Picked: {names || 'none'}</p>
+        <div className="mt-3">
+          <button type="button" className={primary} disabled={t.submitting || Boolean(why(t, action))} onClick={() => t.act(action)}>
+            Discard {picked.length}
+          </button>
+          <Reason why={picked.length ? why(t, action) : null} />
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <Question sub="Pick the cards to throw away in your hand, then draw.">Destiny: discard, then draw</Question>
+      <p className="text-xs text-neutral-400">Picked: {names || 'none'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Act t={t} kind="primary" action={{ type: 'DESTINY', discard: picked }}>
+          {picked.length ? `Discard ${picked.length} and draw` : 'Keep my hand and draw'}
+        </Act>
+      </div>
+      <AllOptions t={t} label="Play a Destiny event" />
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ civilise
+
+// ------------------------------------------------------------------ harvest & set-up
+
+function CadenceChoiceFlow({ t }: { t: Table }) {
+  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me)
+  return (
+    <div>
+      <Question>Which empire takes the cadence bonus?</Question>
+      <div className="flex flex-wrap gap-1.5">
+        {mine.map((e) => (
+          <Act key={e.id} t={t} kind="chip" action={{ type: 'CADENCE_BONUS', empireId: e.id }}>
+            {e.name}
+          </Act>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Harvest: buy glory (or hock it) per empire, with the price on every button. */
+function GlorySheet({ t }: { t: Table }) {
+  const s = t.g.step
+  const hocking = s.kind === 'hocking'
+  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me)
+  const [n, setN] = useState<Record<EmpireId, number>>({})
+  const price = (e: (typeof mine)[number]) => (hocking ? 5 : gloryPrice(t.ctx, e))
+  const total = mine.reduce((sum, e) => sum + (n[e.id] ?? 0) * price(e), 0)
+  const count = mine.reduce((sum, e) => sum + (n[e.id] ?? 0), 0)
+  const body: Record<EmpireId, number> = Object.fromEntries(mine.filter((e) => n[e.id]).map((e) => [e.id, n[e.id]]))
+  const action: ActionBody = hocking ? { type: 'HOCK', sales: body } : { type: 'BUY_GLORY', purchases: body }
+  return (
+    <div>
+      <Question sub={hocking ? 'Sell glory for $5 each, up to each empire’s undisordered cities.' : 'Each glory costs its price from that empire’s treasury.'}>{hocking ? 'Hock the crown jewels?' : 'Buy glory?'}</Question>
+      <table className="w-full text-xs">
+        <tbody>
+          {mine.map((e) => {
+            const k = n[e.id] ?? 0
+            const next: ActionBody = hocking ? { type: 'HOCK', sales: { ...body, [e.id]: k + 1 } } : { type: 'BUY_GLORY', purchases: { ...body, [e.id]: k + 1 } }
+            return (
+              <tr key={e.id} className="border-b border-neutral-800">
+                <td className="py-1">
+                  <strong>{e.name}</strong>
+                  <div className="text-neutral-500">treasury ${e.money}</div>
+                </td>
+                <td className="py-1 text-right">
+                  <button type="button" className={secondary} disabled={k === 0} onClick={() => setN({ ...n, [e.id]: k - 1 })} aria-label="One fewer">
+                    −
+                  </button>
+                  <span className="mx-2 font-bold tabular-nums">{k}</span>
+                  <button type="button" className={secondary} disabled={Boolean(why(t, next))} title={why(t, next) ?? undefined} onClick={() => setN({ ...n, [e.id]: k + 1 })}>
+                    {hocking ? 'Sell' : 'Buy'} glory ${price(e)}
+                  </button>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Act t={t} kind="primary" action={action}>
+          {count ? `${hocking ? 'Sell' : 'Buy'} ${count} glory for $${total}` : hocking ? 'Sell none' : 'Buy none'}
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+function ColourFlow({ t }: { t: Table }) {
+  const colours = ['red', 'blue', 'green', 'yellow', 'purple', 'brown', 'white']
+  return (
+    <div>
+      <Question>Choose your colour</Question>
+      <div className="flex flex-wrap gap-1.5">
+        {colours
+          .filter((c) => !why(t, { type: 'CHOOSE_COLOUR', colour: c }))
+          .map((c) => (
+            <Act key={c} t={t} kind="chip" action={{ type: 'CHOOSE_COLOUR', colour: c }}>
+              <span className="mr-1 inline-block h-3 w-3 rounded-sm align-middle" style={{ background: unitColour(`${c}-light`) }} />
+              {c}
+            </Act>
+          ))}
+      </div>
+    </div>
+  )
+}
+
+function DraftFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'draft') return null
+  return (
+    <div>
+      <Question>Draft a marker</Question>
+      <div className="flex flex-wrap gap-1.5">
+        {[...new Set(s.pool)].map((f) => (
+          <Act key={f} t={t} kind="chip" action={{ type: 'DRAFT_MARKER', face: f }}>
+            {FACES.find((x) => x.face === f)?.label ?? f}
+          </Act>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Heresy (08.024): the active player either ends it with a Religious leader
+ * or plans who loses how many levels (exactly the card's number), then sends
+ * the proposal; the empires losing levels vote on it.
+ */
+function HeresyFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  const [plan, setPlan] = useState<{ at: number; p: Record<EmpireId, number> }>({ at: -1, p: {} })
+  if (s.kind !== 'heresyVote') return null
+  const m = t.g.markers.find((x) => x.id === s.marker)
+  const e = m?.empireId ? t.g.empires[m.empireId] : null
+  if (s.proposal) {
+    const lines = Object.entries(s.proposal).filter(([, n]) => n > 0)
+    return (
+      <div>
+        <Question sub={`The card drawn is a ${s.pick}.`}>Heresy: accept the atonement?</Question>
+        <ul className="mb-2 text-sm">
+          {lines.length ? (
+            lines.map(([id, n]) => (
+              <li key={id}>
+                {t.empireName(id)} lose <strong>{n}</strong> level{n === 1 ? '' : 's'}
+              </li>
+            ))
+          ) : (
+            <li>Nobody loses a level.</li>
+          )}
+        </ul>
+        <div className="flex gap-2">
+          <Act t={t} kind="primary" action={{ type: 'HERESY_VOTE', prompt: s.prompt, yes: true }}>
+            Yes
+          </Act>
+          <Act t={t} action={{ type: 'HERESY_VOTE', prompt: s.prompt, yes: false }}>
+            No
+          </Act>
+        </div>
+      </div>
+    )
+  }
+  const affected = e ? heresyEmpires(t.ctx, e) : []
+  // After an Undo of this proposal, start from it.
+  const again = undone(t.state, t.me, 'HERESY_PROPOSE')
+  const p = plan.at === s.prompt ? plan.p : (again?.proposal ?? {})
+  const total = Object.values(p).reduce((a, b) => a + b, 0)
+  const set = (id: EmpireId, n: number) => setPlan({ at: s.prompt, p: { ...p, [id]: Math.max(0, n) } })
+  return (
+    <div>
+      <Question sub={`The card drawn is a ${s.pick}: share out exactly ${s.pick} level${s.pick === 1 ? '' : 's'} of losses among the faithful, then put it to a vote.`}>Heresy{e ? ` among the ${e.name}` : ''}</Question>
+      <Opt t={t} action={{ type: 'HERESY_PROPOSE', removeWithLeader: true }}>
+        End it with your Religious leader
+      </Opt>
+      <div className="my-2 flex flex-col gap-1">
+        {affected.map((x) => (
+          <div key={x.id} className="flex items-center gap-1 text-sm">
+            <span className="w-40 truncate">{x.name}</span>
+            <button type="button" className={secondary} disabled={!(p[x.id] > 0)} onClick={() => set(x.id, (p[x.id] ?? 0) - 1)} aria-label={`One level fewer for ${x.name}`}>
+              −
+            </button>
+            <span className="w-6 text-center tabular-nums">{p[x.id] ?? 0}</span>
+            <button type="button" className={secondary} disabled={total >= s.pick} onClick={() => set(x.id, (p[x.id] ?? 0) + 1)} aria-label={`One level more for ${x.name}`}>
+              +
+            </button>
+            <span className="text-xs text-neutral-500">level {x.level}</span>
+          </div>
+        ))}
+      </div>
+      <Act t={t} kind="primary" action={{ type: 'HERESY_PROPOSE', removeWithLeader: false, proposal: p }}>
+        Propose ({total} of {s.pick})
+      </Act>
+      <Reason why={why(t, { type: 'HERESY_PROPOSE', removeWithLeader: false, proposal: p })} />
+    </div>
+  )
+}
+
+/** Option 2's sub-deck draft: a card for the middle, one out of the game, and whether you are happy — then send. */
+function SubdeckFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  const [plan, setPlan] = useState<{ at: number; middle: number | null; discard: number | null; happy: boolean }>({ at: -1, middle: null, discard: null, happy: false })
+  if (s.kind !== 'subdeck') return null
+  const again = undone(t.state, t.me, 'SUBDECK_PICK')
+  const p = plan.at === s.prompt ? plan : again && again.prompt === s.prompt ? { at: s.prompt, middle: again.middle, discard: again.discard, happy: again.happy } : { at: s.prompt, middle: null, discard: null, happy: false }
+  const mine = (t.me && t.g.subdecks?.[t.me]) || []
+  const set = (x: Partial<typeof p>) => setPlan({ ...p, ...x })
+  const row = (label: string, key: 'middle' | 'discard', other: number | null) => (
+    <div className="mb-2">
+      <div className="mb-1 text-xs text-neutral-400">{label}</div>
+      <div className="flex flex-wrap gap-1">
+        {mine.map((id) => (
+          <button key={id} type="button" disabled={id === other} className={chip(p[key] === id)} onClick={() => set({ [key]: p[key] === id ? null : id })}>
+            {cardById(id).empire.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  return (
+    <div>
+      <Question sub={`Round ${s.round}. The rest passes to your left.`}>Shape the deck</Question>
+      {row('Keep in the middle (it goes into the deck)', 'middle', p.discard)}
+      {row('Take out of the game', 'discard', p.middle)}
+      <div className="mb-3 flex gap-1">
+        <button type="button" className={chip(!p.happy)} onClick={() => set({ happy: false })}>
+          Keep drafting
+        </button>
+        <button type="button" className={chip(p.happy)} onClick={() => set({ happy: true })}>
+          I’m happy with the deck
+        </button>
+      </div>
+      {p.middle !== null && p.discard !== null ? (
+        <Act t={t} kind="primary" action={{ type: 'SUBDECK_PICK', prompt: s.prompt, middle: p.middle, discard: p.discard, happy: p.happy }}>
+          Send
+        </Act>
+      ) : (
+        <button type="button" className={primary} disabled>
+          Pick a card for each
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Option 9: the First player sets three different cadence markers face-down. */
+function CadenceFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  const [plan, setPlan] = useState<{ noProgress: MarkerFace | null; neg: MarkerFace | null; high: MarkerFace | null }>(() => {
+    const again = undone(t.state, t.me, 'PLACE_CADENCE')
+    return again ? { noProgress: again.noProgress, neg: again.noProgressIfTradeNeg, high: again.extraIfTradeHigh } : { noProgress: null, neg: null, high: null }
+  })
+  if (s.kind !== 'cadence') return null
+  const rows: { key: keyof typeof plan; label: string }[] = [
+    { key: 'noProgress', label: 'No progress' },
+    { key: 'neg', label: 'No progress if trade is negative' },
+    { key: 'high', label: 'Extra if trade is high' },
+  ]
+  const faces = FACES.filter((f) => f.face !== 'wild')
+  return (
+    <div>
+      <Question sub="Three different actions, secret until the end of the turn.">Place the cadence markers</Question>
+      {rows.map((r) => (
+        <div key={r.key} className="mb-2">
+          <div className="mb-1 text-xs text-neutral-400">{r.label}</div>
+          <div className="flex flex-wrap gap-1">
+            {faces.map((f) => {
+              const taken = rows.some((o) => o.key !== r.key && plan[o.key] === f.face)
+              return (
+                <button key={f.face} type="button" disabled={taken} className={chip(plan[r.key] === f.face)} onClick={() => setPlan({ ...plan, [r.key]: f.face })}>
+                  {f.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+      {plan.noProgress && plan.neg && plan.high ? (
+        <Act t={t} kind="primary" action={{ type: 'PLACE_CADENCE', noProgress: plan.noProgress, noProgressIfTradeNeg: plan.neg, extraIfTradeHigh: plan.high }}>
+          Place them
+        </Act>
+      ) : (
+        <button type="button" className={primary} disabled>
+          Pick one for each
+        </button>
+      )}
+    </div>
+  )
+}
+
+function HandPickFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  const mode = handPickMode(t)
+  const picked = t.handPick
+  let action: ActionBody | null = null
+  if (s.kind === 'bid' && picked[0]) action = { type: 'BID', prompt: s.prompt, cardId: picked[0] }
+  if (s.kind === 'redemption') action = { type: 'REDEEM', discard: picked }
+  if (s.kind === 'enhancedDiscard') action = { type: 'DISCARD_TO_LIMIT', discard: picked }
+  return (
+    <div>
+      <Question sub="Pick in your hand at the bottom of the map.">{mode?.label ?? 'Pick cards'}</Question>
+      <p className="text-xs text-neutral-400">Picked: {picked.map((id) => cardById(id).empire.name).join(', ') || 'none'}</p>
+      <div className="mt-3">
+        {action ? (
+          <Act t={t} kind="primary" action={action}>
+            {s.kind === 'bid' ? 'Bid this card' : `Discard ${picked.length}`}
+          </Act>
+        ) : (
+          <button type="button" className={primary} disabled>
+            Pick a card first
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

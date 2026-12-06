@@ -51,6 +51,7 @@ import {
   loseLeader,
   mayBuildType,
   religionsOf,
+  specialsOf,
   takeFromHand,
   unitsOf,
   unitType,
@@ -234,6 +235,13 @@ function firstEver(ctx: Ctx, id: string): boolean {
 }
 
 /** 08.016-08.017, 08.023: glory and markers for an artefact arriving on an empire. */
+/** An empire special's starting artefact (Soviet Union, Crusaders: c134, c146): placed with its glory, as if played. */
+export function startWithArtefact(ctx: Ctx, e: Empire, artefactId: string): void {
+  const def = ARTEFACT_BY_ID[artefactId]
+  if (!def || e.cardArtefacts.includes(artefactId)) return
+  placeArtefact(ctx, def, e, undefined, 'artefact')
+}
+
 function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | undefined, how: 'artefact' | 'adopt'): void {
   const g = ctx.g
   const first = (def.kind === 'religion' || def.kind === 'government') && firstEver(ctx, def.id)
@@ -306,7 +314,7 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
     if (!acting || !inRangeOfEmpire(ctx, acting, e.id)) fail('Take that!: the target empire is out of the acting empire’s Range.')
     if (ctx.opts.takeThat === 'strict' && def.colour !== 'red') fail('Take that! (strict): black, blue and green artefacts only on your own empires.')
   }
-  const onMap = def.placement === 'map' || (!ctx.opts.artefactEffects && def.colour === 'green' && !def.kind && def.id !== 'defenderOfFaith' && def.id !== 'justRule') || def.colour === 'blue'
+  const onMap = artefactOnMap(ctx, def)
   if (onMap) {
     if (!area || !landAreasOf(ctx, e.id).includes(area)) fail(`Put ${def.name} in a land area of the ${e.name} (08.016).`)
     const st = g.areas[area]
@@ -330,6 +338,11 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
   placeArtefact(ctx, def, e, onMap ? area : undefined, 'artefact')
 }
 
+/** Whether an artefact is placed in an area on the map (rather than on the empire card, 08.016). */
+export function artefactOnMap(ctx: Ctx, def: ArtefactDef): boolean {
+  return def.placement === 'map' || (!ctx.opts.artefactEffects && def.colour === 'green' && !def.kind && def.id !== 'defenderOfFaith' && def.id !== 'justRule') || def.colour === 'blue'
+}
+
 // ---------------------------------------------------------------- leaders
 
 export function removeLeader(ctx: Ctx, player: PlayerId, leaderId: string): void {
@@ -337,7 +350,7 @@ export function removeLeader(ctx: Ctx, player: PlayerId, leaderId: string): void
   const l = ctx.g.leaders[leaderId]
   if (!l || l.empireId !== e.id) fail('Remove one of this empire’s leaders.')
   once(step, 'removeLeader', 'Only one leader may be removed each Civilise (08.024).')
-  loseLeader(ctx, leaderId, `retired by the ${e.name}`)
+  loseLeader(ctx, leaderId, `retired by the ${e.name}`, false)
 }
 
 function promoteRoom(ctx: Ctx, step: CiviliseStep, e: Empire): void {
@@ -583,9 +596,10 @@ export function freeDisorder(ctx: Ctx, player: PlayerId, via: 'greatPyramid' | '
 
 // ---------------------------------------------------------------- urbanise
 
-/** The value a city here would reach (08.043-08.044, 08.048 Capitalism, 08.046 Builder one age early). */
-function improvedValue(ctx: Ctx, e: Empire, current: number, builder: boolean): number {
-  const limit = maxCityValue(ageOfEmpire(e) + (builder ? 1 : 0))
+/** The value a city here would reach (08.043-08.044, 08.048 Capitalism, 08.046 Builder one age early; a capital one level higher with the special of c57, c107). */
+function improvedValue(ctx: Ctx, e: Empire, current: number, builder: boolean, area?: AreaId): number {
+  const higher = area !== undefined && e.capital === area && specialsOf(ctx, e).capitalOneHigher
+  const limit = maxCityValue(ageOfEmpire(e) + (builder || higher ? 1 : 0))
   let v = nextCityValue(current)
   if (hasEffect(ctx, e.id, 'capitalism')) v = nextCityValue(v)
   return Math.min(v, Math.max(limit, current))
@@ -594,7 +608,7 @@ function improvedValue(ctx: Ctx, e: Empire, current: number, builder: boolean): 
 function buildCity(ctx: Ctx, e: Empire, area: AreaId, builder: boolean): void {
   const st = ctx.g.areas[area]
   const before = st.city
-  const after = improvedValue(ctx, e, before, builder)
+  const after = improvedValue(ctx, e, before, builder, area)
   if (after <= before) fail(`The city in ${areaName(ctx, area)} can’t grow further in age ${ageOfEmpire(e)} (08.044).`)
   st.city = after
   if (!before) immediateGlory(ctx, e, 'buildCity')
@@ -619,7 +633,12 @@ export function urbanise(ctx: Ctx, player: PlayerId, areas: AreaId[]): void {
   once(step, 'urbanise', 'The empire has already urbanised this Civilise.')
   if (new Set(areas).size !== areas.length) fail('One city per area (08.042).')
   const m = ix(ctx)
-  const fertile = (a: AreaId) => effectiveTerrain(m.area.get(a)!.terrain!, ageOfEmpire(e), g.climateCollapsed) === 'fertile'
+  // Specials treat some terrain (or every land area) as fertile when urbanising.
+  const asFertile = specialsOf(ctx, e).urbaniseFertile
+  const fertile = (a: AreaId) => {
+    const t = effectiveTerrain(m.area.get(a)!.terrain!, ageOfEmpire(e), g.climateCollapsed)
+    return t === 'fertile' || asFertile === 'all' || Boolean(asFertile?.includes(t))
+  }
   const ok = (areas.length === 1) || (areas.length === 2 && areas.every(fertile))
   if (!ok) fail('Urbanise either 2 fertile areas or 1 other land area (08.042).')
   for (const a of areas) urbanisable(ctx, e, a)

@@ -10,12 +10,15 @@ import { ARTEFACT_BY_ID, ARTEFACTS } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES } from '../data/units.ts'
-import type { ActionMarker, AreaId, Card, Empire, PlayerId } from '../types.ts'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId } from '../types.ts'
 import { chronicle, fail, newId, playerName, say, type Ctx } from './context.ts'
+import { startWithArtefact } from './civilise.ts'
 import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
-import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leadersIn, mostAdvancedLevel, presentIn, takeFromHand, unitsIn } from './query.ts'
+import { inRegion } from './map.ts'
+import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leadersIn, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, takeFromHand, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -83,6 +86,7 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   takeFromHand(ctx, player, cardId)
   const id = newId(ctx, 'e')
   const c = card.empire
+  const sp = specialsOfCard(g, card)
   const e: Empire = {
     id,
     cardId,
@@ -93,7 +97,8 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     money: c.money + (c.moneyPerAge ?? 0) * when.age,
     capital: null,
     homeland: null,
-    elites: c.elites ?? 0,
+    // Elite markers (03.013): the special's, by starting age where it says so.
+    elites: sp.elitesByAge?.[when.age] ?? sp.elites ?? 0,
     cardArtefacts: [],
     plusGo: 0,
     plusGoUsedTurn: 0,
@@ -111,7 +116,8 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   g.empires[id] = e
   chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${c.starts.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: c.starts, data: { card: cardId, level: when.level } })
   if (firstEmpireOfGame && ctx.opts.artefactEffects) placeLateStartBlueMarkers(ctx, when.age)
-  if (c.convert) convertStartAreas(ctx, e)
+  if (sp.convert) convertStartAreas(ctx, e, sp.convert)
+  for (const artefact of sp.startsWith ?? []) startWithArtefact(ctx, e, artefact)
   g.step = { kind: 'setup', marker: step.marker, player, empireId: id, stage: 'build' }
 }
 
@@ -124,19 +130,49 @@ function placeLateStartBlueMarkers(ctx: Ctx, age: number): void {
   }
 }
 
-/** 03.014: convert other empires' units (and their fort, city, artefacts, temples, unnamed leaders) in the start areas. */
-function convertStartAreas(ctx: Ctx, e: Empire): void {
+/**
+ * Whether a converting empire takes over another empire's units in one of its
+ * start areas: all of them, or only those its special names — by card,
+ * religion, where their capital is, leaderless units, or a disordered area.
+ */
+export function convertible(ctx: Ctx, rule: true | ConvertRule, area: AreaId, owner: EmpireId | 'kingdom'): boolean {
+  if (rule === true) return true
+  if (rule.disordered && !ctx.g.areas[area].disordered) return false
+  if (rule.leaderless && owner !== 'kingdom' && leadersIn(ctx, area, owner).length) return false
+  const picky = rule.cards || rule.religion || rule.capitalOutside || rule.capitalIn
+  if (owner === 'kingdom') return !picky
+  const x = ctx.g.empires[owner]
+  if (!x) return false
+  if (rule.cards && !rule.cards.includes(x.cardId - CE_ID_BASE)) return false
+  if (rule.religion && !religionsOf(x).includes(rule.religion)) return false
+  const home = x.capital ?? x.homeland
+  const m = ix(ctx)
+  if (rule.capitalOutside && (!home || rule.capitalOutside.some((r) => inRegion(m, home, r)))) return false
+  if (rule.capitalIn && (!home || !inRegion(m, home, rule.capitalIn))) return false
+  return true
+}
+
+/**
+ * 03.014: convert other empires' units in the start areas — all of them, or
+ * those the special names (`convertible`). Where nobody else is left, the
+ * area's fort, city, artefacts, temple and unnamed leaders go with them.
+ */
+function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void {
   const g = ctx.g
   const barbarian = isBarbarian(e)
   for (const area of cardOf(e).empire.starts) {
-    const others = unitsIn(ctx, area).filter((u) => u.empireId !== e.id)
+    const others = unitsIn(ctx, area).filter((u) => u.empireId !== e.id && convertible(ctx, rule, area, u.empireId))
     if (!others.length) continue
-    const from = new Set(others.map((u) => u.empireId))
+    const from = new Set<string>(others.map((u) => u.empireId))
     for (const u of others) {
       u.empireId = e.id
       u.set = e.counterSet
     }
     const st = g.areas[area]
+    if (unitsIn(ctx, area).some((u) => u.empireId !== e.id)) {
+      say(ctx, `${e.name} convert units in ${ix(ctx).area.get(area)!.name}.`)
+      continue
+    }
     st.heldBy = e.id
     if (barbarian) {
       st.fort = false
@@ -150,7 +186,7 @@ function convertStartAreas(ctx: Ctx, e: Empire): void {
     for (const mk of st.artefacts) mk.empireId = e.id
     if (st.temple) st.temple = { ...st.temple, empireId: e.id }
     for (const l of leadersIn(ctx, area)) {
-      if (l.empireId === e.id) continue
+      if (l.empireId === e.id || (rule !== true && !from.has(l.empireId))) continue
       if (!l.named) l.empireId = e.id
       else {
         // Named leaders move to the nearest area of their empire.
@@ -248,8 +284,9 @@ function placeCapital(ctx: Ctx, e: Empire, area: AreaId): void {
 function afterCapital(ctx: Ctx, markerId: string, player: PlayerId, e: Empire): void {
   const g = ctx.g
   const card = cardOf(e).empire
+  const sp = specialsOf(ctx, e)
   // Free forts (03.019) — placed in start areas without one, in card order.
-  let free = card.freeForts ?? 0
+  let free = sp.freeForts ?? 0
   for (const a of card.starts) {
     if (free <= 0) break
     if (controller(ctx, a) === e.id && !g.areas[a].fort) {
@@ -257,7 +294,9 @@ function afterCapital(ctx: Ctx, markerId: string, player: PlayerId, e: Empire): 
       free--
     }
   }
-  if ((card.specialManoeuvres ?? 0) > 0) return startSpecialManoeuvre(ctx, markerId, player, e, card.specialManoeuvres!)
+  // Free Manoeuvres (03.021): the special's, by starting age where it says so.
+  const manoeuvres = sp.manoeuvresByAge?.[e.startAge] ?? sp.manoeuvres ?? 0
+  if (manoeuvres > 0) return startSpecialManoeuvre(ctx, markerId, player, e, manoeuvres)
   finishMarker(ctx, g.markers.find((m) => m.id === markerId)!)
 }
 

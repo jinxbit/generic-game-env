@@ -1,0 +1,260 @@
+// The battle board: a conflict being fought, over the map. Two columns, the
+// attacker's and the defender's; a header with the round and the modifiers
+// that count; the last round as a chip; your card (only yours — the other
+// side's stays face-down until both have committed).
+//
+// Committing: your troops in the area sit in three zones — front line,
+// support, held back. Click a shield to move one unit along: held back →
+// front → support → held back (past the last it wraps to none committed).
+// The front line starts as the engine's own best one (bestFront) and follows
+// your clicks once you move a unit out of it; COMMIT sends `front` only then.
+// The total is previewed live with every modifier (previewCommit). Losses
+// are taken automatically (weakest first), and every round goes to the
+// Combat tab. Retreat, when the rules offer it, is a plan too: the areas
+// units may fall back to are lit, each kind of unit has its destination
+// (the first one by default) as buttons, and Retreat sends them all. Minimise (or Esc) to look at the map; the Orders panel
+// brings the board back.
+
+import { useEffect, useMemo, useState } from 'react'
+import { cardById } from '../../data/cards/index.ts'
+import { bestFront, commitChoices, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
+import { statsOf } from '../../engine/query.ts'
+import type { AreaId, ConflictSide, Unit, UnitId } from '../../types.ts'
+import { CombatRounds } from '../CombatLog.tsx'
+import { problem } from '../probe.ts'
+import { UnitShield } from '../UnitShield.tsx'
+import type { ActionBody, Table } from './context.ts'
+import { undone } from '../undone.ts'
+
+type Zone = 'front' | 'support' | 'held'
+
+/** Units in `ids` grouped by what they look like (type, counter set, values). */
+function groups(units: Unit[]): Unit[][] {
+  const out: Unit[][] = []
+  for (const u of units) {
+    const s = statsOf(u)
+    const hit = out.find((g) => g[0].type === u.type && g[0].set === u.set && statsOf(g[0]).front === s.front && statsOf(g[0]).support === s.support)
+    if (hit) hit.push(u)
+    else out.push([u])
+  }
+  return out
+}
+
+export function CombatBoard({ t }: { t: Table }) {
+  const s = t.g.step
+  const c = s.kind === 'conflicts' ? s.conflict : null
+  const at = t.state.actionHistory.length
+  // The plan for this commit: units committed, and the front line if you set one.
+  const [plan, setPlan] = useState<{ at: number; committed: UnitId[]; front: UnitId[] | null; tactician: boolean }>({ at, committed: [], front: null, tactician: false })
+  // After an Undo of this commit (or retreat), start from what was undone.
+  const again = undone(t.state, t.me, 'COMMIT')
+  const againRetreat = undone(t.state, t.me, 'RETREAT')
+  const draft = plan.at === at ? plan : again && c && again.prompt === c.prompt ? { at, committed: again.unitIds, front: again.front ?? null, tactician: again.tactician } : { at, committed: [], front: null, tactician: false }
+  // Where each retreating unit goes (unset: the first area it may go to).
+  const [retreatPlan, setRetreatPlan] = useState<{ at: number; to: Record<UnitId, AreaId> }>({ at, to: {} })
+  const retreatTo = retreatPlan.at === at ? retreatPlan.to : (againRetreat?.to ?? {})
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') t.setCombatOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [t])
+  const mine = c ? ([c.active, c.defender].find((x) => x.player === t.me && !x.ready) ?? null) : null
+  const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id) && !u.aboard) : []), [c, mine, t.g.units])
+  if (!c) return null
+  const committing = c.sub === 'commit' && mine !== null
+  const autoFront = bestFront(draft.committed.map((id) => ({ id, ...statsOf(t.g.units[id]) })))
+  const front = draft.front ?? autoFront
+  const zoneOf = (id: UnitId): Zone => (!draft.committed.includes(id) ? 'held' : front.includes(id) ? 'front' : 'support')
+  const preview = committing && t.me && draft.committed.length ? previewCommit(t.ctx, t.me, draft.committed, draft.front ?? undefined) : null
+  const choices = committing && t.me ? commitChoices(t.ctx, t.me) : null
+  const step = (u: Unit) => {
+    const z = zoneOf(u.id)
+    if (z === 'held') {
+      const committed = [...draft.committed, u.id]
+      setPlan({ ...draft, committed, front: draft.front ? [...draft.front, u.id] : null })
+    } else if (z === 'front') setPlan({ ...draft, front: front.filter((x) => x !== u.id) })
+    else setPlan({ ...draft, committed: draft.committed.filter((x) => x !== u.id), front: draft.front ? draft.front.filter((x) => x !== u.id) : front.filter((x) => x !== u.id) })
+  }
+  const commit: ActionBody = { type: 'COMMIT', prompt: c.prompt, unitIds: draft.committed, tactician: draft.tactician, ...(draft.front ? { front: draft.front } : {}) }
+  const commitWhy = t.me && committing ? problem(t.state, { ...commit, playerId: t.me } as never) : null
+  const last = c.log[c.log.length - 1]
+  const retreatSide = pendingRetreatSide(c)
+  const myRetreat = retreatSide && c[retreatSide].player === t.me
+  const retreating = myRetreat ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === c[retreatSide].empireId) : []
+  const retreatGroups = groups(retreating).map((g) => ({ units: g, options: retreatOptions(t.ctx, c.area, g[0]) }))
+  const destOf = (g: { units: Unit[]; options: AreaId[] }) => retreatTo[g.units[0].id] ?? g.options[0]
+  const to: Record<UnitId, AreaId> = {}
+  for (const g of retreatGroups) if (destOf(g)) for (const u of g.units) to[u.id] = destOf(g)
+  const redrawSide = pendingRedrawSide(c)
+  const myRedraw = redrawSide && c[redrawSide].player === t.me
+  const name = (side: ConflictSide) => t.empireName(side.empireId)
+  const zone = (z: Zone, label: string) => {
+    const units = free.filter((u) => zoneOf(u.id) === z)
+    return (
+      <div className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
+        <div className="mb-1 text-[10px] font-semibold tracking-wide text-neutral-400 uppercase">{label}</div>
+        <div className="flex flex-wrap gap-1.5">
+          {groups(units).map((g) => {
+            const st = statsOf(g[0])
+            return (
+              <button key={g[0].id} type="button" onClick={() => step(g[0])} className="relative rounded hover:brightness-110" title={z === 'held' ? 'Commit one (to the front line)' : z === 'front' ? 'Move one to support' : 'Hold one back'}>
+                <UnitShield type={g[0].type} set={g[0].set} front={st.front} support={st.support} role={z === 'held' ? undefined : z} />
+                {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-xs font-bold text-white ring-1 ring-neutral-600">{g.length}×</span>}
+              </button>
+            )
+          })}
+          {units.length === 0 && <span className="text-xs text-neutral-600">—</span>}
+        </div>
+      </div>
+    )
+  }
+  const column = (side: ConflictSide, role: string) => {
+    const me = side.player === t.me
+    const card = me && side.card ? cardById(side.card) : null
+    const troops = Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === side.empireId && !u.aboard)
+    return (
+      <div className={`flex flex-col gap-2 rounded-lg border p-2 ${me ? 'border-amber-500/70 bg-amber-950/20' : 'border-neutral-700 bg-neutral-900/60'}`}>
+        <div className="flex items-center gap-2">
+          <div className={`flex h-14 w-10 shrink-0 items-center justify-center rounded text-xl font-bold ${card ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`} title={card ? `#${card.id} ${card.empire.name}` : 'Face-down'}>
+            {card ? card.value : '?'}
+          </div>
+          <div className="min-w-0">
+            <div className="text-[10px] text-neutral-500 uppercase">{role}</div>
+            <strong className="block truncate">{name(side)}</strong>
+            <div className="text-xs text-neutral-400">
+              {t.name(side.player)}
+              {me ? ' (you)' : ''} · {side.ready ? 'committed ✓' : c.sub === 'commit' ? 'choosing…' : ''}
+            </div>
+            {side.conflictDisorder > 0 && <div className="text-xs text-rose-300">{side.conflictDisorder} conflict disorder</div>}
+          </div>
+        </div>
+        {me && committing ? (
+          <>
+            {zone('front', 'Front line')}
+            {zone('support', 'Support')}
+            {zone('held', 'Held back')}
+          </>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {groups(troops.filter((u) => !side.setAside.includes(u.id))).map((g) => (
+              <span key={g[0].id} className="relative">
+                <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} small />
+                {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-[10px] font-bold text-white">{g.length}×</span>}
+              </span>
+            ))}
+            {side.setAside.length > 0 && <span className="text-xs text-neutral-500">+{side.setAside.length} set aside</span>}
+          </div>
+        )}
+      </div>
+    )
+  }
+  if (!t.combatOpen) return null
+  return (
+    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Battle in ${t.areaName(c.area)}`}>
+      <div className="flex items-center gap-3 border-b border-neutral-800 px-3 py-2">
+        <strong className="text-base">⚔ Battle in {t.areaName(c.area)}</strong>
+        <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs">Round {c.round}</span>
+        {last && (
+          <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300" title="The previous round">
+            Last round: {last.active.total} – {last.defender.total} · {last.loser === 'none' ? 'no losses' : last.loser === 'both' ? 'both lost' : `${last.loser === 'active' ? name(c.active) : name(c.defender)} lost`}
+          </span>
+        )}
+        <button type="button" className="ml-auto rounded px-2 py-0.5 text-xs text-neutral-400 hover:bg-neutral-800" onClick={() => t.setCombatOpen(false)} title="Minimise (Esc)">
+          ▁ Minimise
+        </button>
+      </div>
+      <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-3 md:grid-cols-2">
+        {column(c.active, 'Attacker')}
+        {column(c.defender, 'Defender')}
+      </div>
+      <div className="border-t border-neutral-800 px-3 py-2">
+        {committing && (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-sm">
+              Total{' '}
+              <strong className="text-2xl text-amber-300 tabular-nums">{preview ? preview.total : '—'}</strong>
+              {preview && (
+                <span className="ml-2 text-xs text-neutral-400">
+                  card {preview.cardValue} + units {preview.unitTotal}
+                  {preview.modifiers.filter((m) => m.value).map((m) => ` ${m.value > 0 ? '+' : '−'} ${Math.abs(m.value)} ${m.label}`)}
+                </span>
+              )}
+            </div>
+            {draft.front && (
+              <button type="button" className="text-xs text-neutral-400 underline" onClick={() => setPlan({ ...draft, front: null })}>
+                Best front line
+              </button>
+            )}
+            {choices?.tactician && (
+              <button type="button" className={`rounded border px-2 py-1 text-xs ${draft.tactician ? 'border-amber-400 bg-amber-900/60' : 'border-neutral-600'}`} onClick={() => setPlan({ ...draft, tactician: !draft.tactician })} aria-pressed={draft.tactician}>
+                Use Tactician
+              </button>
+            )}
+            {choices?.destroyNuke && (
+              <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" disabled={t.submitting} onClick={() => t.act({ type: 'COMMIT', prompt: c.prompt, unitIds: [], tactician: false, destroyNuke: true })}>
+                Destroy the nuke
+              </button>
+            )}
+            <span className="ml-auto flex flex-col items-end">
+              <button type="button" className="rounded bg-rose-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-40" disabled={t.submitting || Boolean(commitWhy)} onClick={() => t.act(commit)}>
+                Commit {draft.committed.length || ''}
+              </button>
+              {commitWhy && draft.committed.length > 0 && <span className="text-xs text-rose-300">{commitWhy}</span>}
+              {!draft.committed.length && <span className="text-xs text-neutral-500">Click your shields to commit units.</span>}
+            </span>
+          </div>
+        )}
+        {myRetreat && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm">Retreat? Areas you can fall back to are lit on the map.</span>
+            {retreatGroups.length > 0 && (
+              <div className="flex w-full flex-col gap-1">
+                {retreatGroups.map((g) => (
+                  <div key={g.units[0].id} className="flex flex-wrap items-center gap-1 text-xs">
+                    <UnitShield type={g.units[0].type} set={g.units[0].set} front={statsOf(g.units[0]).front} support={statsOf(g.units[0]).support} />
+                    <span className="w-6 text-neutral-400">×{g.units.length}</span>
+                    {g.options.length ? (
+                      g.options.map((a) => (
+                        <button key={a} type="button" className={`rounded border px-2 py-0.5 ${destOf(g) === a ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-600 hover:bg-neutral-800'}`} onClick={() => setRetreatPlan({ at, to: { ...retreatTo, ...Object.fromEntries(g.units.map((u) => [u.id, a])) } })}>
+                          → {t.areaName(a)}
+                        </button>
+                      ))
+                    ) : (
+                      <span className="text-rose-300">nowhere to go: lost if you retreat</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            <button type="button" className="ml-auto rounded border border-neutral-600 px-3 py-1 text-sm" disabled={t.submitting} onClick={() => t.act({ type: 'RETREAT', retreat: true, to })}>
+              Retreat
+            </button>
+            <button type="button" className="rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white" disabled={t.submitting} onClick={() => t.act({ type: 'RETREAT', retreat: false })}>
+              Stand and fight
+            </button>
+          </div>
+        )}
+        {myRedraw && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm">Your Tactician may pick the card again.</span>
+            <button type="button" className="ml-auto rounded border border-neutral-600 px-3 py-1 text-sm" disabled={t.submitting} onClick={() => t.act({ type: 'REDRAW', redraw: true })}>
+              Pick again
+            </button>
+            <button type="button" className="rounded bg-amber-600 px-3 py-1 text-sm font-semibold text-white" disabled={t.submitting} onClick={() => t.act({ type: 'REDRAW', redraw: false })}>
+              Keep this card
+            </button>
+          </div>
+        )}
+        {!committing && !myRetreat && !myRedraw && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
+      </div>
+      {c.log.length > 0 && (
+        <details className="border-t border-neutral-800 px-3 py-2 text-xs">
+          <summary className="cursor-pointer text-neutral-400">Earlier rounds ({c.log.length})</summary>
+          <CombatRounds rounds={c.log} names={{ active: name(c.active), defender: name(c.defender) }} />
+        </details>
+      )}
+    </div>
+  )
+}

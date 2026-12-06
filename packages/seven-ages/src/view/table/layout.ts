@@ -1,0 +1,154 @@
+// The map table's panels and where they sit — a small registry, so every
+// panel has a stable id, a title and a home, and the player can move it:
+// to the left, right or bottom dock, floating over the map, or popped out
+// into a second window. Presets set them all at once; Reset layout goes back
+// to the default. The arrangement, the docks' sizes and the map's layer
+// toggles are saved in this browser per game type (localStorage).
+
+import { useCallback, useEffect, useState } from 'react'
+import { DEFAULT_LAYERS, type Layers } from '../MapPieces.tsx'
+
+export type PanelId = 'orders' | 'empires' | 'log' | 'combat' | 'chat' | 'chronicle' | 'cards'
+export type Dock = 'left' | 'right' | 'bottom' | 'float' | 'popout'
+export type Preset = 'table' | 'commander' | 'twoScreens'
+
+export const PANELS: { id: PanelId; title: string }[] = [
+  { id: 'orders', title: 'Orders' },
+  { id: 'empires', title: 'Empires' },
+  { id: 'log', title: 'Log' },
+  { id: 'combat', title: 'Combat' },
+  { id: 'chat', title: 'Chat' },
+  { id: 'chronicle', title: 'Chronicle' },
+  { id: 'cards', title: 'Cards & reference' },
+]
+
+export const PANEL_TITLE = Object.fromEntries(PANELS.map((p) => [p.id, p.title])) as Record<PanelId, string>
+
+export const PRESETS: Record<Preset, { label: string; help: string; dock: Record<PanelId, Dock> }> = {
+  table: {
+    label: 'Table',
+    help: 'Empires on the left, Orders and the tabs on the right, the map in between.',
+    dock: { orders: 'right', empires: 'left', log: 'right', combat: 'right', chat: 'right', chronicle: 'right', cards: 'right' },
+  },
+  commander: {
+    label: 'Commander',
+    help: 'For wide screens: both docks wide, the Chronicle and cards on the left with the empires.',
+    dock: { orders: 'right', empires: 'left', log: 'right', combat: 'right', chat: 'right', chronicle: 'left', cards: 'left' },
+  },
+  twoScreens: {
+    label: 'Two screens',
+    help: 'The map and your Orders here; the log, combat, chat, chronicle and cards in a second window.',
+    dock: { orders: 'right', empires: 'left', log: 'popout', combat: 'popout', chat: 'popout', chronicle: 'popout', cards: 'popout' },
+  },
+}
+
+/** Dock widths (percent of the window) per preset. */
+export const PRESET_SIZES: Record<Preset, { left: number; right: number; bottom: number }> = {
+  table: { left: 17, right: 25, bottom: 28 },
+  commander: { left: 24, right: 30, bottom: 28 },
+  twoScreens: { left: 17, right: 25, bottom: 28 },
+}
+
+export interface FloatRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface TableLayout {
+  preset: Preset
+  dock: Record<PanelId, Dock>
+  /** The tab shown in each dock that holds several panels. */
+  tab: Partial<Record<Dock, PanelId>>
+  float: Partial<Record<PanelId, FloatRect>>
+  layers: Layers
+  /** Keep my stacks fanned out on the map. */
+  openStacks: boolean
+}
+
+const STORE = (gameType: string) => `${gameType}:tableLayout`
+
+function initial(preset: Preset = 'table'): TableLayout {
+  return { preset, dock: { ...PRESETS[preset].dock }, tab: {}, float: {}, layers: { ...DEFAULT_LAYERS }, openStacks: false }
+}
+
+function load(gameType: string): TableLayout {
+  try {
+    const raw = localStorage.getItem(STORE(gameType))
+    if (!raw) return initial()
+    const saved = JSON.parse(raw) as Partial<TableLayout>
+    const base = initial(saved.preset && PRESETS[saved.preset] ? saved.preset : 'table')
+    return { ...base, ...saved, dock: { ...base.dock, ...saved.dock }, layers: { ...base.layers, ...saved.layers } }
+  } catch {
+    return initial()
+  }
+}
+
+/** The panels in a dock, in registry order. */
+export function panelsIn(layout: TableLayout, dock: Dock): PanelId[] {
+  return PANELS.map((p) => p.id).filter((id) => layout.dock[id] === dock)
+}
+
+/** Saved dock sizes for one Group, keyed by preset and which panels it holds. */
+export function savedSizes(gameType: string, key: string): Record<string, number> | undefined {
+  try {
+    const raw = localStorage.getItem(`${gameType}:sizes:${key}`)
+    return raw ? (JSON.parse(raw) as Record<string, number>) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function saveSizes(gameType: string, key: string, layout: Record<string, number>): void {
+  try {
+    localStorage.setItem(`${gameType}:sizes:${key}`, JSON.stringify(layout))
+  } catch {
+    // private mode: sizes just aren't remembered
+  }
+}
+
+export function clearSizes(gameType: string): void {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k?.startsWith(`${gameType}:sizes:`)) localStorage.removeItem(k)
+    }
+  } catch {
+    // nothing saved
+  }
+}
+
+export function useTableLayout(gameType: string) {
+  const [layout, setLayout] = useState<TableLayout>(() => load(gameType))
+  // Bumped when a preset or Reset replaces the sizes, so the docks remount at the new ones.
+  const [generation, setGeneration] = useState(0)
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORE(gameType), JSON.stringify(layout))
+    } catch {
+      // private mode: the layout isn't remembered
+    }
+  }, [gameType, layout])
+  const move = useCallback((id: PanelId, dock: Dock) => setLayout((l) => ({ ...l, dock: { ...l.dock, [id]: dock }, tab: { ...l.tab, [dock]: id } })), [])
+  const showTab = useCallback((dock: Dock, id: PanelId) => setLayout((l) => ({ ...l, tab: { ...l.tab, [dock]: id } })), [])
+  const setFloat = useCallback((id: PanelId, rect: FloatRect) => setLayout((l) => ({ ...l, float: { ...l.float, [id]: rect } })), [])
+  const setLayers = useCallback((layers: Layers) => setLayout((l) => ({ ...l, layers })), [])
+  const setOpenStacks = useCallback((openStacks: boolean) => setLayout((l) => ({ ...l, openStacks })), [])
+  const applyPreset = useCallback(
+    (preset: Preset) => {
+      clearSizes(gameType)
+      setLayout((l) => ({ ...initial(preset), layers: l.layers, openStacks: l.openStacks }))
+      setGeneration((n) => n + 1)
+    },
+    [gameType],
+  )
+  const reset = useCallback(() => {
+    clearSizes(gameType)
+    setLayout(initial())
+    setGeneration((n) => n + 1)
+  }, [gameType])
+  return { layout, generation, move, showTab, setFloat, setLayers, setOpenStacks, applyPreset, reset }
+}
+
+export type TableLayoutApi = ReturnType<typeof useTableLayout>

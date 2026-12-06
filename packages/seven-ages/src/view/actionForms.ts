@@ -6,6 +6,8 @@
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
+import { agesText } from './agesText.ts'
+import { pendingRedrawSide, pendingRetreatSide } from '../engine/conflict.ts'
 import type { GameData, GameAction, PlayerId, Religion } from '../types.ts'
 
 export type FieldKind = 'card' | 'cards' | 'area' | 'path' | 'empire' | 'myEmpire' | 'units' | 'unitType' | 'number' | 'bool' | 'face' | 'text' | 'longText' | 'religion' | 'leader' | 'select' | 'numbers'
@@ -38,7 +40,7 @@ const opt = (xs: string[]) => xs.map((x) => ({ value: x, label: x }))
 export function cardLabel(id: number): string {
   if (!id) return 'hidden card'
   const c = cardById(id)
-  return `#${c.id} ${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name} (value ${c.value})`
+  return `#${c.id} ${c.empire.name} [age${c.empire.ages.length > 1 ? 's' : ''} ${agesText(c.empire.ages)}] · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name} (value ${c.value})`
 }
 
 /** Specs for the forms the viewer could use now. */
@@ -121,9 +123,14 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
     case 'conflicts': {
       const c = s.conflict
       if (!c) out.push({ type: 'RESOLVE_CONFLICT', label: 'Resolve a conflict', fields: [{ key: 'area', label: 'Area', kind: 'select', options: s.areas.map((a) => ({ value: a, label: g.map.areas.find((x) => x.id === a)?.name ?? a })) }] })
-      else if (c.sub === 'retreat') out.push({ type: 'RETREAT', label: 'Retreat?', fields: [{ key: 'retreat', label: 'Retreat', kind: 'bool' }] })
-      else if (c.sub === 'redraw') out.push({ type: 'REDRAW', label: 'Pick again (Tactician)?', fields: [{ key: 'redraw', label: 'Pick again', kind: 'bool' }] })
-      else if (c.sub === 'commit') out.push({ type: 'COMMIT', label: `Commit units to ${g.map.areas.find((x) => x.id === c.area)?.name}`, fixed: { prompt: c.prompt }, fields: [{ key: 'unitIds', label: 'Units', kind: 'units' }, { key: 'tactician', label: 'Use Tactician', kind: 'bool' }, { key: 'destroyNuke', label: 'Destroy a nuke (Star Wars)', kind: 'bool', optional: true }] })
+      // Only the side being asked sees each choice: a retreat is offered only to a side that may retreat (06.046).
+      else if (c.sub === 'retreat') {
+        const which = pendingRetreatSide(c)
+        if (which && c[which].player === me) out.push({ type: 'RETREAT', label: 'Retreat?', fields: [{ key: 'retreat', label: 'Retreat', kind: 'bool' }] })
+      } else if (c.sub === 'redraw') {
+        const which = pendingRedrawSide(c)
+        if (which && c[which].player === me) out.push({ type: 'REDRAW', label: 'Pick again (Tactician)?', fields: [{ key: 'redraw', label: 'Pick again', kind: 'bool' }] })
+      } else if (c.sub === 'commit' && [c.active, c.defender].some((side) => side.player === me && !side.ready)) out.push({ type: 'COMMIT', label: `Commit units to ${g.map.areas.find((x) => x.id === c.area)?.name}`, fixed: { prompt: c.prompt }, fields: [{ key: 'unitIds', label: 'Units', kind: 'units' }, { key: 'tactician', label: 'Use Tactician', kind: 'bool', default: false }, { key: 'destroyNuke', label: 'Destroy a nuke (Star Wars)', kind: 'bool', optional: true }] })
       break
     }
     case 'destiny':

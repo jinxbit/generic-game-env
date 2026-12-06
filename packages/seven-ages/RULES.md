@@ -24,6 +24,7 @@ the implementation had to choose (the `AMBIG-n` list — grep for it).
 | Harvest, glory | `engine/harvest.ts` |
 | Game end (and the alternative endings) | `engine/harvest.ts`, `rules.ts` |
 | Events and card specials | `engine/events.ts`, `engine/powers.ts`, `expansions.ts` |
+| CE empire specials (rules version 2) | `data/cards/ce/specials.ts` (the table), `data/cards/ce/specialFamilies.ts` (clauses), read through `specialsOf` in `engine/query.ts` |
 | Terrain Effects Chart | `data/terrain.ts` |
 | Unit chart and counter mix | `data/units.ts` |
 
@@ -78,7 +79,9 @@ come from the 7 Ages CE VASSAL module (see `README.md`).
 The map is the one gap. The module ships the map only as an image, so the game
 plays on a **sample map** (`data/maps/sample.ts`). The `ce` card set needs the
 real map, and its start areas are left as text until the map is digitised.
-Card events and specials beyond the rules are kept as text on the card.
+Card events beyond the rules are kept as text on the card. Empire specials
+are structured data from rules version 2 (below); the few the engine doesn't
+run stay text (AMBIG-17).
 
 ## AMBIG list — choices the implementation made
 
@@ -108,8 +111,11 @@ Card events and specials beyond the rules are kept as text on the card.
 - **AMBIG-3 (sample cards).** The `sample` card set is invented and placed on
   the sample map, so the game is playable without the real map. The real deck
   is the `ce` set.
-- **AMBIG-6 (conflict).** The front line is picked automatically, and losses
-  fall on the weakest units first. The rulebook leaves both to the owner.
+- **AMBIG-6 (conflict).** The owner picks the front line when committing
+  (COMMIT's `front`, half the committed units rounded up); left out, the
+  engine picks the assignment that maximises the total, as it always did.
+  Losses still fall on the weakest units first. The rulebook leaves both to
+  the owner.
 - **AMBIG-12 (temple glory).** The glory table (p.16) was read from the
   PDF's text layer. Its two-empire row reads 1/1, so with two empires of a
   religion each scores 1. Check this against the printed table.
@@ -123,3 +129,48 @@ Card events and specials beyond the rules are kept as text on the card.
   every empire of the religion except the defender votes against, the defender
   votes for, and each undisordered religious site adds a vote for its
   controller's side.
+
+## Empire specials (rules version 2)
+
+Each CE card's special box is a row of `data/cards/ce/specials.ts`, keyed by
+card number, in typed fields (`EmpireSpecials`, `types.ts`). The engine applies
+each family where its rule happens: unit costs (04.024, 03.020), units from a
+lower level (04.025), elites (03.013), free forts (03.019), free Manoeuvres
+(03.021), convert (03.014), Range (05.002), income (04.003), desert/tundra glory
+(11.012), front and support (06.036), vacating (06.021), fertile terrain
+(08.042, 06.002), galleys in oceans (06.014), capitals (03.016, 08.044),
+liberation (06.061), trade (05.008-05.013). Games started under version 1 keep
+the specials as text (`GameData.specials` absent), so they replay unchanged.
+`npx tsx scripts/listSpecials.ts` prints the families and what stays text.
+
+- **AMBIG-17 (empire specials).** Readings the engine chose:
+  - *Initial* costs and "no initial cavalry" apply while the empire is in its
+    starting age (as `initialCostModifier` already did). Elites and free
+    Manoeuvres "in age N" are given when the empire starts in that age.
+  - "Replace one lost enemy unit you could build" (c6, c10): the engine
+    takes the costliest such unit, then the most advanced; the rules leave
+    the pick to the winner.
+  - Romans (c12): the elite is gained at the end of the Manoeuvre action; a
+    leader "dies" whenever it is lost, except leaving at an age change or
+    being retired.
+  - "Lower … progress by 1 if you liberate one or more land areas from it this
+    turn" (c19, c130) counts once per empire per turn; the Sea People (c144)
+    once per empire per Manoeuvre action, any area.
+  - Free infantry (c47, c131) is the most advanced infantry the empire may
+    build from its pool. A city "of a different religion" is one whose loser
+    has a first religion other than the winner's.
+  - Korean Destiny money (c71) halves each city with the usual rounding.
+  - Papal tithe (c89): the producing Christian empire must be within the
+    Papal States' Range, and pays only if it has money.
+  - "May keep all traded cards when you lose" (c27, c97): the loser keeps its
+    own cards and takes the winner's; the winner gets none.
+  - Text only — the players apply them, the cards show them unmarked:
+    c5 and c159 may start with democracy (a choice the set-up has no step
+    for); c9 Phoenicians' bribe; c14 Celts' riders; c23 Saxons' two land units
+    per ship (their age-2 ship cost runs); c46 Hapsburgs' marriage marker;
+    c84 Vietnamese retreat before conflict; c89 and c148 promotions; c98 Pirate
+    State's prize ships; c99 and c162 inherited specials and c99's promotion;
+    c109 assassination; c114 Numidians' cavalry swap; c125 Alaric; c140
+    ocean income (sea and ocean income isn't modelled); c151 and c152
+    disorder an adjacent area; c154 Iran adopts a religion.
+

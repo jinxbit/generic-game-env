@@ -9,16 +9,18 @@
 // a side that has committed everything gets a conflict disorder marker and
 // starts over (06.044). Then end-of-conflict effects (06.057-06.072).
 //
-// Where the rulebook says "your choice" about which units are lost or which
-// unit goes in front, the engine picks for the player to keep the game
-// moving: the front line is the assignment that maximises the total, and
-// losses take the weakest units first (RULES.md AMBIG-6).
+// The owner of a side picks its front line when committing (COMMIT's
+// `front`); left out, the engine picks the assignment that maximises the
+// total. Losses take the weakest units first — the rulebook leaves that to
+// the owner too, but the engine picks to keep the game moving (RULES.md
+// AMBIG-6).
 
 import { cardById } from '../data/cards/index.ts'
-import { previousCityValue } from '../data/progress.ts'
+import { previousCityValue, UNIT_COST } from '../data/progress.ts'
+import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, Conflict, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, halve, nextPlayer, say, type Ctx } from './context.ts'
+import type { AreaId, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
+import { chronicle, fail, halve, newId, nextPlayer, say, type Ctx } from './context.ts'
 import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
@@ -42,12 +44,17 @@ import {
   ix,
   leadersIn,
   loseLeader,
+  arrived,
+  mayBuildType,
   presentIn,
   religionPenalty,
   religionsOf,
   removeUnit,
   setLevel,
+  specialsOf,
   statsOf,
+  unitMatches,
+  claimSpecialOnce,
   unitsIn,
   UNIT_TYPE,
   discardDefender,
@@ -160,6 +167,8 @@ function startRound(ctx: Ctx): void {
   c.defender.card = null
   c.active.redrawn = false
   c.defender.redrawn = false
+  delete c.active.front
+  delete c.defender.front
   c.sub = 'retreat'
   advanceRetreat(ctx)
 }
@@ -250,8 +259,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     while (owed > 0 && pool.length) {
       const u = pool.shift()!
       owed -= weight(u)
-      side.lost += 1
-      removeUnit(ctx, u.id)
+      loseUnit(ctx, side, u.id)
     }
     units = unitsIn(ctx, c.area, side.empireId)
   }
@@ -259,8 +267,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const options = retreatOptions(ctx, c.area, u)
     const dest = to[u.id] && options.includes(to[u.id]) ? to[u.id] : options[0]
     if (!dest) {
-      side.lost += 1
-      removeUnit(ctx, u.id)
+      loseUnit(ctx, side, u.id)
       continue
     }
     g.units[u.id].area = dest
@@ -321,7 +328,24 @@ export function commitPending(c: Conflict): PlayerId[] {
 }
 
 /** Secret commitment (06.034). One player may run both sides (a kingdom, or your own defender): then commit the active side first. */
-export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: UnitId[], tactician: boolean, destroyNuke: boolean): void {
+/**
+ * Which of COMMIT's options apply to a player's side right now, so the form
+ * only offers them when they do: a Tactician in the area, or a lone nuke that
+ * Star Wars could destroy (06.045). Null when the player has nothing to commit.
+ */
+export function commitChoices(ctx: Ctx, player: PlayerId): { tactician: boolean; destroyNuke: boolean } | null {
+  const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
+  if (!c || c.sub !== 'commit') return null
+  const side = !c.active.ready && c.active.player === player ? c.active : !c.defender.ready && c.defender.player === player ? c.defender : null
+  if (!side) return null
+  const free = uncommitted(ctx, c, side)
+  return {
+    tactician: side.empireId !== 'kingdom' && hasLeaderIn(ctx, side.empireId, 'tactician', c.area),
+    destroyNuke: free.length === 1 && UNIT_TYPE[free[0].type].cls === 'nuke',
+  }
+}
+
+export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: UnitId[], tactician: boolean, destroyNuke: boolean, front?: UnitId[]): void {
   const g = ctx.g
   const c = current(ctx)
   if (c.sub !== 'commit' || prompt !== c.prompt) fail('There is nothing to commit now.')
@@ -349,7 +373,14 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
     }
   }
   if (tactician && !(side.empireId !== 'kingdom' && hasLeaderIn(ctx, side.empireId, 'tactician', c.area))) fail('No Tactician in the area to commit.')
+  if (front !== undefined) {
+    const halfUp = Math.ceil(unitIds.length / 2)
+    if (new Set(front).size !== front.length || front.some((id) => !unitIds.includes(id))) fail('Put only units you commit in the front line.')
+    if (front.length !== halfUp) fail(`Put half the committed units, rounded up, in the front line: ${halfUp} of ${unitIds.length} (06.036).`)
+  }
   side.committed = unitIds
+  if (front !== undefined) side.front = front
+  else delete side.front
   side.tactician = tactician
   side.ready = true
   g.secrets[String(c.prompt)] = { ...(g.secrets[String(c.prompt)] ?? {}), [side === c.active ? 'active' : 'defender']: unitIds }
@@ -367,19 +398,45 @@ function sideName(ctx: Ctx, side: ConflictSide): string {
   return side.empireId === 'kingdom' ? 'The kingdom' : ctx.g.empires[side.empireId]?.name ?? 'An empire'
 }
 
+/** A side loses a unit: counted for the elite check (06.058), its type kept for specials that replace lost enemy units. */
+function loseUnit(ctx: Ctx, side: ConflictSide, id: UnitId): void {
+  const u = ctx.g.units[id]
+  if (!u) return
+  side.lost += 1
+  side.lostTypes = [...(side.lostTypes ?? []), u.type]
+  removeUnit(ctx, id)
+}
+
 function sideAge(ctx: Ctx, side: ConflictSide, other: ConflictSide): number {
   if (side.empireId === 'kingdom') return other.empireId === 'kingdom' ? 1 : ageOfEmpire(ctx.g.empires[other.empireId])
   return ageOfEmpire(ctx.g.empires[side.empireId])
 }
 
 /** A unit's front and support in this conflict, after terrain and artefact modifiers. */
-function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, otherCommitted: Unit[]): { front: number; support: number } {
+export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, otherCommitted: Unit[]): { front: number; support: number } {
   const m = ix(ctx)
   const t = UNIT_TYPE[u.type]
   const s = statsOf(u)
   let front = s.front
   let support = s.support
   const terrain = m.area.get(c.area)!.terrain
+  // Empire specials (06.036): +front / +support for some units, some only defending, attacking, in some terrain, the first round or some ages.
+  if (side.empireId !== 'kingdom') {
+    const e = ctx.g.empires[side.empireId]
+    const age = ageOfEmpire(e)
+    const here = terrain ? effectiveTerrain(terrain, age, ctx.g.climateCollapsed) : null
+    const defending = side.empireId === c.defender.empireId
+    for (const b of specialsOf(ctx, e).combat ?? []) {
+      if (!unitMatches(b.units, t)) continue
+      if (b.defending && !defending) continue
+      if (b.active && defending) continue
+      if (b.terrain && (!here || !b.terrain.includes(here))) continue
+      if (b.firstRound && c.round !== 1) continue
+      if (b.ages && !b.ages.includes(age)) continue
+      front += b.front ?? 0
+      support += b.support ?? 0
+    }
+  }
   if (terrain && ROUGH_TERRAIN.includes(effectiveTerrain(terrain, sideAge(ctx, side, side), ctx.g.climateCollapsed)) && (t.cls === 'cavalry' || t.cls === 'ship' || t.cls === 'aircraft')) {
     front = Math.max(0, front - 1)
     support = Math.max(0, support - 1)
@@ -411,38 +468,90 @@ function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, otherCommi
   return { front, support }
 }
 
-function total(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, isDefender: boolean): number {
+/** A side's conflict total for the round, itemised for the combat log (06.036-06.040). */
+function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, isDefender: boolean): ConflictBreakdown {
   const g = ctx.g
   const m = ix(ctx)
   const mine = side.committed.map((id) => g.units[id]).filter(Boolean)
   const theirs = other.committed.map((id) => g.units[id]).filter(Boolean)
-  const values = mine.map((u) => modified(ctx, c, side, u, theirs))
-  // Front for half (rounded up) — the best assignment — support for the rest (06.036).
-  const halfUp = Math.ceil(values.length / 2)
-  const sorted = [...values].sort((a, b) => b.front - b.support - (a.front - a.support))
+  const values = mine.map((u) => ({ id: u.id, type: u.type, set: u.set, ...modified(ctx, c, side, u, theirs) }))
+  // Front for half (rounded up) — the owner's line, or the best assignment — support for the rest (06.036).
+  const inFront = new Set(side.front ?? bestFront(values))
+  const ranked = [...values].sort((x, y) => y.front - y.support - (x.front - x.support))
+  const sorted = [...ranked.filter((v) => inFront.has(v.id)), ...ranked.filter((v) => !inFront.has(v.id))]
   const allFoot = mine.every((u) => ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls))
   const allFast = theirs.length > 0 && theirs.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
   const frontMul = mine.length > 0 && allFoot && allFast ? 0.5 : 1
-  let unitSum = 0
-  sorted.forEach((v, i) => (unitSum += i < halfUp ? v.front * frontMul : v.support))
-  let n = (side.card !== null ? cardById(side.card).value : 0) + Math.floor(unitSum + 0.5)
-  if (side.empireId !== 'kingdom') n += g.empires[side.empireId].elites
+  const units = sorted.map((v) => ({ type: v.type, set: v.set, front: v.front, support: v.support, ...(inFront.has(v.id) ? { role: 'front' as const, value: v.front * frontMul } : { role: 'support' as const, value: v.support }) }))
+  const unitTotal = Math.floor(units.reduce((t, u) => t + u.value, 0) + 0.5)
+  const cardValue = side.card !== null ? cardById(side.card).value : 0
+  const modifiers: { label: string; value: number }[] = []
+  const add = (label: string, value: number) => {
+    if (value) modifiers.push({ label, value })
+  }
+  if (frontMul !== 1) modifiers.push({ label: 'front halved: foot units against only cavalry/aircraft', value: 0 })
+  if (side.empireId !== 'kingdom') add('elite markers', g.empires[side.empireId].elites)
   const ahead = sideAge(ctx, side, other) - sideAge(ctx, other, side)
-  if (ahead > 0) n += ahead
-  if (other.conflictDisorder > 0 && values.length) n += other.conflictDisorder * (Math.max(...values.map((v) => v.front)) + Math.max(...values.map((v) => v.support)))
+  if (ahead > 0) add(`${ahead} age${ahead > 1 ? 's' : ''} ahead`, ahead)
+  if (other.conflictDisorder > 0 && values.length) add('opponent’s conflict disorder', other.conflictDisorder * (Math.max(...values.map((v) => v.front)) + Math.max(...values.map((v) => v.support))))
   if (isDefender) {
     const def = m.area.get(c.area)!
     const step = g.step
     const crossed = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.crossed.includes(c.area) : false
     const invaded = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.invaded.includes(c.area) : false
-    if (def.terrain) n += terrainRow(def.terrain, sideAge(ctx, side, other), g.climateCollapsed).defence
-    if (crossed) n += RIVER_DEFENCE
-    if (fortified(ctx, c.area, side)) n += 2
-    if (invaded) n += 2
+    if (def.terrain) add(`terrain (${def.terrain})`, terrainRow(def.terrain, sideAge(ctx, side, other), g.climateCollapsed).defence)
+    if (crossed) add('river or crossing', RIVER_DEFENCE)
+    if (fortified(ctx, c.area, side)) add('fort', 2)
+    // Special (Irish, c87): the attacker ignores the invasion modifier in some ages.
+    const ignoresInvasion = other.empireId !== 'kingdom' && specialsOf(ctx, g.empires[other.empireId]).ignoreInvasion?.includes(sideAge(ctx, other, side))
+    if (invaded && ignoresInvasion) modifiers.push({ label: 'invasion ignored (attacker’s special)', value: 0 })
+    else if (invaded) add('invasion', 2)
     const siege = theirs.some((u) => UNIT_TYPE[u.type].siege)
-    if (!siege) n += g.areas[c.area].city
+    if (!siege) add('city', g.areas[c.area].city)
+    else if (g.areas[c.area].city) modifiers.push({ label: 'city ignored (siege unit)', value: 0 })
   }
-  return n
+  const total = cardValue + unitTotal + modifiers.reduce((t, x) => t + x.value, 0)
+  // Troops still in the area that weren't committed this round (and weren't set aside earlier).
+  const reserve = uncommitted(ctx, c, side)
+    .filter((u) => !side.committed.includes(u.id))
+    .map((u) => ({ type: u.type, set: u.set, front: statsOf(u).front, support: statsOf(u).support }))
+  // Survivors committed in earlier rounds, set aside until everything has been committed (06.042, 06.044).
+  const earlier = side.setAside
+    .map((id) => g.units[id])
+    .filter(Boolean)
+    .map((u) => ({ type: u.type, set: u.set, front: statsOf(u).front, support: statsOf(u).support }))
+  return { card: side.card, cardValue, units, unitTotal, modifiers, total, reserve, earlier }
+}
+
+/**
+ * The front line that maximises a side's total (06.036): half the units,
+ * rounded up — those that gain most by fighting in front rather than in
+ * support. What the engine uses when a COMMIT names no front line, and what
+ * the battle board offers as its starting line.
+ */
+export function bestFront(units: { id: UnitId; front: number; support: number }[]): UnitId[] {
+  const halfUp = Math.ceil(units.length / 2)
+  return [...units]
+    .sort((a, b) => b.front - b.support - (a.front - a.support))
+    .slice(0, halfUp)
+    .map((u) => u.id)
+}
+
+/**
+ * For the battle board: the total a player's side would make this round with
+ * these units and this front line, as far as they can know it — their own
+ * card, every modifier, but not the other side's units (still secret, so the
+ * elephant and siege effects that hang on them are left out). Null when the
+ * player has nothing to commit now.
+ */
+export function previewCommit(ctx: Ctx, player: PlayerId, unitIds: UnitId[], front?: UnitId[]): ConflictBreakdown | null {
+  const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
+  if (!c || c.sub !== 'commit') return null
+  const which = !c.active.ready && c.active.player === player ? 'active' : !c.defender.ready && c.defender.player === player ? 'defender' : null
+  if (!which) return null
+  const side: ConflictSide = { ...c[which], committed: unitIds, front }
+  const other: ConflictSide = { ...c[which === 'active' ? 'defender' : 'active'], committed: [] }
+  return breakdown(ctx, c, side, other, which === 'defender')
 }
 
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */
@@ -483,27 +592,28 @@ function resolveRound(ctx: Ctx): void {
       return endConflict(ctx)
     }
   }
-  a.total = total(ctx, c, a, d, false)
-  d.total = total(ctx, c, d, a, true)
+  const ab = breakdown(ctx, c, a, d, false)
+  const db = breakdown(ctx, c, d, a, true)
+  a.total = ab.total
+  d.total = db.total
   const round = {
     round: c.round,
-    active: { card: a.card !== null ? cardById(a.card).value : 0, units: a.committed.map((id) => g.units[id]?.type), total: a.total, tactician: a.tactician },
-    defender: { card: d.card !== null ? cardById(d.card).value : 0, units: d.committed.map((id) => g.units[id]?.type), total: d.total, tactician: d.tactician },
+    active: { card: ab.cardValue, units: a.committed.map((id) => g.units[id]?.type), total: a.total, tactician: a.tactician, detail: ab },
+    defender: { card: db.cardValue, units: d.committed.map((id) => g.units[id]?.type), total: d.total, tactician: d.tactician, detail: db },
     loser: (a.total < d.total ? 'active' : d.total < a.total ? 'defender' : 'both') as 'active' | 'defender' | 'both',
   }
   c.log.push(round)
   g.table = g.table.filter((x) => x !== a.card && x !== d.card)
   if (a.card !== null) g.discard.push(a.card)
   if (d.card !== null) g.discard.push(d.card)
-  say(ctx, `Round ${c.round} in ${ix(ctx).area.get(c.area)!.name}: ${sideName(ctx, a)} ${a.total} vs ${sideName(ctx, d)} ${d.total}.`)
+  say(ctx, `Round ${c.round} in ${ix(ctx).area.get(c.area)!.name}: cards revealed, ${sideName(ctx, a)} ${round.active.card} and ${sideName(ctx, d)} ${round.defender.card}; totals ${a.total} vs ${d.total}.`)
   if (ctx.opts.quickConflict) return quickOutcome(ctx, c)
   const losers = round.loser === 'both' ? [a, d].filter((s) => !s.tactician) : [round.loser === 'active' ? a : d]
   let elephantLost: ConflictSide | null = null
   for (const side of losers) {
     for (const id of side.committed) {
       if (UNIT_TYPE[g.units[id]?.type]?.cls === 'elephant') elephantLost = side
-      side.lost += 1
-      removeUnit(ctx, id)
+      loseUnit(ctx, side, id)
     }
     if (side.tactician && side.empireId !== 'kingdom') {
       const t = leadersIn(ctx, c.area, side.empireId).find((l) => l.types.includes('tactician'))
@@ -540,10 +650,7 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
   const d = c.defender
   const weakest = (units: UnitId[]) => [...units].sort((x, y) => statsOf(g.units[x]).front - statsOf(g.units[y]).front)
   const lose = (side: ConflictSide, ids: UnitId[]) => {
-    for (const id of ids) if (g.units[id]) {
-      side.lost += 1
-      removeUnit(ctx, id)
-    }
+    for (const id of ids) if (g.units[id]) loseUnit(ctx, side, id)
   }
   const reserves = (side: ConflictSide) => unitsIn(ctx, c.area, side.empireId).filter((u) => !side.committed.includes(u.id)).map((u) => u.id)
   if (a.total === d.total) {
@@ -605,16 +712,83 @@ function endConflict(ctx: Ctx): void {
     text: `Battle of ${name}: ${sideName(ctx, c.active)} against ${sideName(ctx, c.defender).replace('The kingdom', 'a neutral kingdom')} — ${after === null ? 'both armies destroyed' : `${winnerName} hold the field`} (losses ${c.active.lost} and ${c.defender.lost}).`,
     empires: [c.active.empireId, c.defender.empireId].filter((x) => x !== 'kingdom') as EmpireId[],
     areas: [c.area],
-    data: { rounds: c.log, losses: { active: c.active.lost, defender: c.defender.lost } },
+    data: { rounds: c.log, losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
   })
   if (after && after !== before) changeControl(ctx, c, before, after)
   g.areas[c.area].heldBy = after
+  if (after && after !== 'kingdom') replaceLostEnemy(ctx, c, after)
   step.conflict = null
   step.areas = step.areas.filter((a) => a !== c.area)
   // More empires still in the area? Fight the next one.
   if (unitsIn(ctx, c.area, step.empireId).length && presentIn(ctx, c.area).length > 1) step.areas.unshift(c.area)
   endOfAction(ctx)
   nextConflict(ctx)
+}
+
+/**
+ * Specials (Assyrians, Toltecs: c6, c10): the winner of a conflict replaces one
+ * enemy unit lost in it with one of its own, of a type it could build. The
+ * rules leave the choice to the winner; the engine takes the costliest
+ * (then strongest) such unit (AMBIG-17).
+ */
+export function replaceLostEnemy(ctx: Ctx, c: Conflict, winnerId: EmpireId): void {
+  const g = ctx.g
+  const w = g.empires[winnerId]
+  const loser = c.active.empireId === winnerId ? c.defender : c.active
+  if (!w || !specialsOf(ctx, w).replaceLostEnemy || unitsIn(ctx, c.area, loser.empireId).length) return
+  const types = [...new Set(loser.lostTypes ?? [])].map((id) => UNIT_TYPE[id]).filter((t) => t && mayBuildType(ctx, w, t) === null)
+  const best = types.sort((a, b) => UNIT_COST[b.cls] - UNIT_COST[a.cls] || b.level - a.level)[0]
+  if (!best) return
+  placeFreeUnit(ctx, w, best.id, c.area)
+  say(ctx, `${w.name} take a captured ${best.name} into their ranks in ${ix(ctx).area.get(c.area)!.name}.`)
+}
+
+/** A unit from the empire's pool, placed for free (specials). */
+function placeFreeUnit(ctx: Ctx, e: Empire, typeId: string, area: AreaId): void {
+  const id = newId(ctx, 'u')
+  ctx.g.units[id] = { id, empireId: e.id, type: typeId, set: e.counterSet, area, mp: 0 }
+  arrived(ctx.g, id)
+}
+
+/** The best infantry the empire may build now, if its pool has one. */
+function bestInfantry(ctx: Ctx, e: Empire): string | null {
+  return UNIT_TYPES.filter((t) => t.cls === 'infantry' && mayBuildType(ctx, e, t) === null).sort((a, b) => b.level - a.level)[0]?.id ?? null
+}
+
+/**
+ * Specials that fire when an empire liberates an area from another (06.061):
+ * the loser's progress falls (per land, per city, once per turn or action;
+ * some only from a more advanced empire, or in some ages), a free infantry
+ * (Mamluks, Ottomans), or Rome's elite marker at the end of the action.
+ */
+export function liberationSpecials(ctx: Ctx, c: Conflict, winner: Empire, loser: Empire, land: boolean, hadCity: boolean): void {
+  const g = ctx.g
+  const sp = specialsOf(ctx, winner)
+  const age = ageOfEmpire(winner)
+  const step = g.step
+  const marker = step.kind === 'conflicts' ? step.marker : ''
+  const p = sp.liberationPenalty
+  if (p && (!p.moreAdvanced || loser.level > winner.level) && (!p.ages || p.ages.includes(age))) {
+    let fall = 0
+    if (p.per === 'land' && land) fall = 1
+    else if (p.per === 'city' && land && hadCity) fall = 1
+    else if (p.per === 'turn' && land && claimSpecialOnce(winner, `liberation:t${g.turn}:${loser.id}`)) fall = 1
+    else if (p.per === 'action' && !c.duringStart && claimSpecialOnce(winner, `liberation:${marker}:${loser.id}`)) fall = 1
+    if (fall) setLevel(ctx, loser, loser.level - fall, `liberated by the ${winner.name}`)
+  }
+  const inf = sp.liberationInfantry
+  if (inf && land) {
+    const theirs = religionsOf(loser)
+    const mine = religionsOf(winner)
+    const otherFaith = inf.cityOfOtherReligion && hadCity && theirs.length > 0 && theirs[0] !== mine[0]
+    const fromFaith = inf.fromReligion && theirs.includes(inf.fromReligion) && (!inf.beforeAge || age < inf.beforeAge)
+    const type = otherFaith || fromFaith ? bestInfantry(ctx, winner) : null
+    if (type) {
+      placeFreeUnit(ctx, winner, type, c.area)
+      say(ctx, `${winner.name} gain a free ${UNIT_TYPE[type].name} in ${ix(ctx).area.get(c.area)!.name}.`)
+    }
+  }
+  if (sp.elitesFromLiberation && land && !c.duringStart && loser.owner !== winner.owner) claimSpecialOnce(winner, `eliteFromLiberation:${marker}`)
 }
 
 /** Control changes hands (06.061-06.072). */
@@ -626,6 +800,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): v
   const land = isLand(m, area)
   const winner = after === 'kingdom' ? null : g.empires[after]
   const loser = before && before !== 'kingdom' ? g.empires[before] : null
+  const hadCity = st.city > 0
   if (winner) {
     if (st.city > 0) immediateGlory(ctx, winner, 'liberateCity')
     if (land && before) immediateGlory(ctx, winner, 'takeArea')
@@ -652,6 +827,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): v
   })
   st.fort = false
   if (loser) loser.lostAreaTurn = winner && winner.owner !== loser.owner ? g.turn : loser.lostAreaTurn
+  if (winner && loser && winner.id !== loser.id) liberationSpecials(ctx, c, winner, loser, land, hadCity)
   if (!winner || !land) return
   const fromEmpire = loser
   // Democracy penalty (06.069).

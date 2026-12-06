@@ -32,6 +32,7 @@ import { DEFAULT_MAP, MAPS } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
 import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
+import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
 import { playEvent } from './engine/events.ts'
@@ -48,6 +49,7 @@ import { chronicleExport } from './chronicle.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
+import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
 export type * from './types.ts'
 
@@ -327,6 +329,7 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   g.lastEvents = []
   if (!state.turnOrder.includes(action.playerId)) fail('You are not playing in this game.')
   dispatch(ctx, action)
+  settleStackTops(g)
   return withEnvelope(state, g)
 }
 
@@ -390,6 +393,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return tradeSettle(ctx, p, a.gift, a.keep, a.advance)
     case 'MOVE':
       return move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)
+    case 'MOVES':
+      if (!Array.isArray(a.moves) || !a.moves.length) fail('Give at least one move.')
+      for (const mv of a.moves) move(ctx, p, mv.unitIds, mv.leaderIds ?? [], mv.path)
+      return
     case 'REMOVE_DISORDER':
       return removeDisorder(ctx, p, a.area)
     case 'END_MOVEMENT':
@@ -401,7 +408,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'REDRAW':
       return redraw(ctx, p, a.redraw)
     case 'COMMIT':
-      return commit(ctx, p, a.prompt, a.unitIds, a.tactician, Boolean(a.destroyNuke))
+      return commit(ctx, p, a.prompt, a.unitIds, a.tactician, Boolean(a.destroyNuke), a.front)
     case 'PURSUIT_LOSSES':
       return fail('Pursuit losses are taken automatically (weakest units first).')
     case 'CENSURE':
@@ -446,6 +453,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return destroyTemple(ctx, p, a.area)
     case 'SET_HOMELAND':
       return setHomeland(ctx, p)
+    case 'CIVILISE':
+      return civilisePlan(ctx, p, a.parts, Boolean(a.end))
+    case 'BUILD_PLAN':
+      return buildPlan(ctx, p, a.parts, Boolean(a.end))
     case 'END_ACTION':
       return endAction(ctx, p)
     case 'DISCARD_EMPIRE':
@@ -458,6 +469,37 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return hock(ctx, p, a.sales)
   }
   fail(`Unknown action ${(a as { type: string }).type}.`)
+}
+
+/** A Civilise planned on the table: every part in order, as if each were sent alone, then (optionally) the end of Civilise. */
+function civilisePlan(ctx: Ctx, p: PlayerId, parts: CivilisePart[], end: boolean): void {
+  const s = ctx.g.step
+  if (s.kind !== 'civilise' || s.player !== p) fail('You are not civilising.')
+  if (!Array.isArray(parts) || (!parts.length && !end)) fail('Plan something to do first.')
+  for (const part of parts) {
+    if (!part || !(CIVILISE_PARTS as readonly string[]).includes(part.type)) fail(`${(part as { type?: string })?.type ?? 'That'} can’t be part of a Civilise plan.`)
+    if (ctx.g.step.kind !== 'civilise') fail('Civilise ended before the plan did.')
+    dispatch(ctx, { ...part, playerId: p } as GameAction)
+  }
+  if (end && ctx.g.step.kind === 'civilise') endCivilise(ctx, p)
+}
+
+/**
+ * A build planned on the table (set-up or Production): every part in order,
+ * as if each were sent alone, then (optionally) the end of the build. A
+ * Production that can't maintain every unit starts in the maintain step, so
+ * its plan starts with the DISBAND of the units not maintained.
+ */
+function buildPlan(ctx: Ctx, p: PlayerId, parts: BuildPlanPart[], end: boolean): void {
+  const s = ctx.g.step
+  const building = (s.kind === 'setup' && s.stage === 'build') || s.kind === 'build' || s.kind === 'maintain'
+  if (!building || s.player !== p) fail('You are not building now.')
+  if (!Array.isArray(parts) || (!parts.length && !end)) fail('Plan something to build first.')
+  for (const part of parts) {
+    if (!part || !(BUILD_PLAN_PARTS as readonly string[]).includes(part.type)) fail(`${(part as { type?: string })?.type ?? 'That'} can’t be part of a build.`)
+    dispatch(ctx, { ...part, playerId: p } as GameAction)
+  }
+  if (end) endAction(ctx, p)
 }
 
 /** END_ACTION finishes whichever open-ended part of an action the player is in. */
@@ -476,6 +518,10 @@ function endAction(ctx: Ctx, p: PlayerId): void {
       return endMovement(ctx, p)
     case 'civilise':
       return endCivilise(ctx, p)
+    case 'tradePartner':
+      // Declining a special's second trade (trade.ts).
+      if (s.player !== p || !s.again) fail('Choose whom to trade with.')
+      return finishMarker(ctx, ctx.g.markers.find((m) => m.id === s.marker)!)
     default:
       fail('There is nothing to end now.')
   }
@@ -587,10 +633,28 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
     if (t.scientistDraw && g.empires[t.empireId]?.owner !== viewer && t.result?.winner !== null && g.empires[String(t.result?.winner)]?.owner !== viewer) t.scientistDraw = t.scientistDraw.map(() => HIDDEN_CARD)
   }
   if (s.kind === 'conflicts' && s.conflict && (s.conflict.sub === 'redraw' || s.conflict.sub === 'commit')) {
-    for (const side of [s.conflict.active, s.conflict.defender]) if (side.player !== viewer) side.card = null
+    for (const side of [s.conflict.active, s.conflict.defender]) {
+      if (side.player === viewer) continue
+      side.card = null
+      // What the other side committed, and its front line, stay secret until both have committed (06.034).
+      side.committed = []
+      delete side.front
+      side.tactician = false
+    }
   }
   // Cards on the table are face-down until used.
   g.table = g.table.map(() => HIDDEN_CARD)
+  // Only the top counter of another player's stack shows (the rest keep their count, not their type) —
+  // except in a conflict being fought, where both armies are on the table.
+  const fighting = s.kind === 'conflicts' && s.conflict ? s.conflict.area : null
+  for (const u of Object.values(g.units)) {
+    if (u.empireId === 'kingdom' || g.empires[u.empireId]?.owner === viewer || u.area === fighting) continue
+    const top = stackOf(g, u.area, u.empireId)[0]
+    if (u.aboard || top?.id !== u.id) {
+      u.type = HIDDEN_UNIT
+      u.mp = 0
+    }
+  }
   return g
 }
 
@@ -603,6 +667,10 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   const a = entry.action as GameAction
   if (a.playerId === viewer) return false
   if (a.type === 'NOTE' && a.private) return true
+  // What a player builds or modernises goes into a stack the others see only the top of.
+  if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE')) return true
+  if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE')) return true
+  if (state.hiddenInformationEnabled && a.type === 'BUILD_PLAN' && a.parts.some((x) => x.type === 'BUILD')) return true
   const prompt = actionPrompt(a)
   return prompt !== null && state.game.openPrompts.includes(prompt)
 }
@@ -628,15 +696,35 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
   const who = before.players.find((p) => p.id === action.playerId)?.displayName ?? action.playerId
   const events = after.game.lastEvents
   const head = events.length ? events.join(' ') : `${who}: ${action.type.toLowerCase().replace(/_/g, ' ')}.`
-  const redacted = actionPrompt(action) !== null || (action.type === 'NOTE' && action.private) ? `${who} made a secret choice.` : undefined
+  const area = (id: string) => before.game.map.areas.find((x) => x.id === id)?.name ?? id
+  const redacted =
+    action.type === 'BUILD'
+      ? `${who} built ${action.count ?? 1} unit${(action.count ?? 1) === 1 ? '' : 's'} in ${area(action.area)}.`
+      : action.type === 'MODERNISE'
+        ? `${who} modernised ${action.unitIds.length} unit${action.unitIds.length === 1 ? '' : 's'}.`
+        : action.type === 'BUILD_PLAN' && action.parts.some((x) => x.type === 'BUILD')
+          ? `${who} built ${action.parts.reduce((n, x) => n + (x.type === 'BUILD' ? (x.count ?? 1) : 0), 0)} unit(s) in ${[...new Set(action.parts.filter((x) => x.type === 'BUILD').map((x) => area(x.area)))].join(', ')}.`
+        : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE')
+          ? `${who} civilised, modernising ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' ? x.unitIds.length : 0), 0)} unit(s).`
+          : actionPrompt(action) !== null || (action.type === 'NOTE' && action.private)
+          ? `${who} made a secret choice.`
+          : undefined
   return { message: head, redactedMessage: redacted }
 }
 
 // ---------------------------------------------------------------- definition
 
+/**
+ * Rules versions. Version 2 puts the empire specials in force (the CE table,
+ * data/cards/ce/specials.ts): `setup` marks the game (`GameData.specials`)
+ * and the engine reads specials through `specialsOf` (engine/query.ts).
+ * Version 1 had them as text only. Both run from this one code path and both
+ * stay registered (`gameDefinitionV1`), so a game started under version 1
+ * replays exactly as it was played.
+ */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 1,
+  rulesVersion: 2,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -651,6 +739,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     const options = { ...base, ...scenarioOptions(base.scenario) }
     const seats = [...lobby.turnOrder]
     const game = initialGame(mapFromAssets(lobby.assets, options.map), options, seats)
+    if (lobby.rulesVersion >= 2) game.specials = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -708,3 +797,6 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     },
   },
 }
+
+/** Rules version 1 — empire specials as text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV1: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 1 }

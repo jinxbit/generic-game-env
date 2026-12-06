@@ -1,9 +1,11 @@
 // The 7 Ages CE deck as engine cards: turns each printed card (./printed.ts)
 // into a `Card` (types.ts). Everything the engine models is parsed out of
-// the printed text; whatever it doesn't model yet (conditional ages, most
-// specials, card-specific immediate glory, event effects) stays on the card
-// as text (`specialText`, `event.text`) so the view still shows it and a
-// later change can implement it without re-reading the cards.
+// the printed text; whatever it doesn't model yet (conditional ages,
+// card-specific immediate glory, event effects) stays on the card as text
+// (`specialText`, `event.text`) so the view still shows it and a later change
+// can implement it without re-reading the cards. Specials are the exception:
+// they come from a hand-written table (./specials.ts, `EmpireSide.specials`),
+// in force from rules version 2; the text stays on the card too.
 //
 // Start areas are area ids derived from the printed area names
 // (`areaIdOf`, e.g. 'Black Forest' → 'blackForest'). They only resolve on a
@@ -16,6 +18,7 @@ import { namedLeaderTypes } from '../../leaders.ts'
 import type { ActionKind, Card, EmpireSide, EventSide } from '../../../types.ts'
 import { parseGlory } from '../notation.ts'
 import { PRINTED_CARDS, type PrintedCard } from './printed.ts'
+import { CE_SPECIALS } from './specials.ts'
 
 export const CE_SET = 'ce'
 
@@ -214,6 +217,7 @@ export function toCard(p: PrintedCard): Card {
     ...(prohibits.includes('cavalry') ? { noCavalry: true } : {}),
     ...(prohibits.includes('ships') ? { noShips: true } : {}),
     ...(notes.length ? { specialText: notes.join(' ') } : {}),
+    ...(CE_SPECIALS[p.no] ? { specials: CE_SPECIALS[p.no] } : {}),
   }
   if (!empire.gold) delete empire.gold
   const event: EventSide = {

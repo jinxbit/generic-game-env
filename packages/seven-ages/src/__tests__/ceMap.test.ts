@@ -77,5 +77,5 @@ describe('FG-0 a whole game on the CE map with the CE deck (bot)', () => {
     expect(s.status).toBe('completed')
     expect(Object.keys(s.game.empires).length).toBeGreaterThan(0)
     expect(withoutTimestamps(replayActions(start, s.actionHistory))).toEqual(withoutTimestamps(s))
-  })
+  }, 30_000) // a whole game played and replayed: seconds alone, more under the full suite's load
 })

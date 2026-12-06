@@ -226,6 +226,98 @@ export interface EmpireSide {
   specialText?: string
   /** Optional hook id for a special the engine runs (expansions.ts). */
   specialHook?: string
+  /**
+   * The special as structured data (data/cards/ce/specials.ts). Only in force
+   * in a game whose `GameData.specials` is on (rules version 2); read it
+   * through `specialsOf` (engine/query.ts), never directly.
+   */
+  specials?: EmpireSpecials
+}
+
+/** A unit class or unit type id ('cavalry', 'chariot', 'ship', 'galley'...). */
+export type UnitRef = UnitClass | string
+
+/** Which units of another empire a converting empire takes over in its start areas (03.014). */
+export interface ConvertRule {
+  /** Only units of these cards (CE card numbers). */
+  cards?: number[]
+  /** Only units of an empire of this religion (its first religion). */
+  religion?: Religion
+  /** Only units whose empire's capital (or homeland) is outside / inside this region. */
+  capitalOutside?: string[]
+  capitalIn?: string
+  /** Only units with no leader of their own empire in the area. */
+  leaderless?: boolean
+  /** Only units in a disordered start area. */
+  disordered?: boolean
+}
+
+/** An empire's special (the card's special box), in the families the engine runs. Card numbers in data/cards/ce/specials.ts. */
+export interface EmpireSpecials {
+  /** Unit costs that replace the printed cost (04.024): `initial` only while in the starting age (03.020), `ages` only in those ages. */
+  costs?: { units: UnitRef[]; cost: number; initial?: boolean; ages?: number[] }[]
+  /** Unit classes it may not build while in its starting age. */
+  noInitial?: UnitClass[]
+  /** Unit types buildable from a lower progress level (04.025). */
+  buildFrom?: { units: UnitRef[]; level: number }[]
+  /** Elite markers at set-up (03.013); `elitesByAge` overrides by starting age. */
+  elites?: number
+  elitesByAge?: Record<number, number>
+  /** Free Manoeuvres after set-up (03.021); `manoeuvresByAge` overrides by starting age. */
+  manoeuvres?: number
+  manoeuvresByAge?: Record<number, number>
+  /** Free forts in start areas (03.019). */
+  freeForts?: number
+  /** Range bonus (05.002); `rangeThrough`: Range may be traced through other empires' areas. */
+  range?: number
+  rangeThrough?: boolean
+  /** Income of a land area of this terrain during Production (04.003), replacing the chart's. */
+  terrainIncome?: Partial<Record<Terrain, number>>
+  /** Desert / tundra areas that count for area glory (11.012). */
+  harvestTerrains?: Terrain[]
+  /** Front / support bonuses (06.036). */
+  combat?: { units: UnitRef[]; front?: number; support?: number; defending?: boolean; active?: boolean; terrain?: Terrain[]; firstRound?: boolean; ages?: number[] }[]
+  /** Convert other empires' units in the start areas (03.014): all of them (`true`) or those a rule picks. */
+  convert?: boolean | ConvertRule
+  /** May leave land areas empty when moving (06.021): in these ages, or while not controlling its homeland. */
+  vacate?: { ages?: number[]; withoutHomeland?: boolean }
+  /** Terrain treated as fertile when urbanising (08.042); 'all' = every land area. */
+  urbaniseFertile?: Terrain[] | 'all'
+  /** Terrain treated as fertile for movement (06.002). */
+  moveFertile?: Terrain[]
+  /** Units pay at most 1 movement point to enter a mountain area this empire controls. */
+  ownMountainsCostOne?: boolean
+  /** Galleys may enter oceans (06.014). */
+  galleysInOcean?: boolean
+  /** The capital may be set up and improved one level above its age's limit (03.016, 08.044). */
+  capitalOneHigher?: boolean
+  /** Liberating from another empire lowers its progress level by 1 (06.061): per land, per city, or once per turn / per action; `moreAdvanced` only from a more advanced empire. */
+  liberationPenalty?: { per: 'land' | 'city' | 'turn' | 'action'; moreAdvanced?: boolean; ages?: number[] }
+  /** Liberating a city of another religion (or, before `beforeAge`, an area of a Christian empire) puts a free infantry from the pool there. */
+  liberationInfantry?: { cityOfOtherReligion?: boolean; fromReligion?: Religion; beforeAge?: number }
+  /** Gain an elite (to 3) after a Manoeuvre that liberates land from another player; lose one when a leader dies. */
+  elitesFromLiberation?: boolean
+  /** After winning a conflict, replace one lost enemy unit it could build with one of its own. */
+  replaceLostEnemy?: boolean
+  /** Ignore the invasion defence modifier when active, in these ages (06.038). */
+  ignoreInvasion?: number[]
+  /** Trade specials (05.008-05.013). */
+  keepTradedCardsOnLoss?: boolean
+  winTradeIncome?: 'difference' | 'partnerCards'
+  tradeWithHomelandFort?: number
+  tradeTwice?: boolean
+  /** +N money for every trade within its Range that it isn't part of. */
+  moneyFromOthersTrades?: number
+  /** Production income extras (04.003). */
+  homelandIncome?: number
+  cityIncome?: number
+  riverCityIncome?: number
+  /** Each Destiny of its owner: money equal to half of each undisordered city of the empire. */
+  destinyCityMoney?: boolean
+  /** Each Christian empire producing within its Range pays it 1 money before maintenance. */
+  tithe?: Religion
+  /** Artefacts (religion or government) it starts with, with their glory (03.012). */
+  startsWith?: string[]
 }
 
 export interface EventSide {
@@ -372,6 +464,8 @@ export interface Empire {
   defenderOfFaith?: Religion
   heresy?: boolean
   religiousStrife?: boolean
+  /** Once-per-turn/action special effects already used ('liberation:<turn>:<empire>', ...). */
+  specialsUsed?: string[]
 }
 
 export interface ActionMarker {
@@ -409,8 +503,12 @@ export interface ConflictSide {
   /** Committed this round and survived — set aside (06.042). */
   setAside: UnitId[]
   tactician: boolean
+  /** The committed units its owner put in the front line (06.036); absent = the engine's best assignment. Secret until the round resolves. */
+  front?: UnitId[]
   conflictDisorder: number
   lost: number
+  /** Types of the units it lost (for specials that replace a lost enemy unit). */
+  lostTypes?: string[]
   total: number | null
   /** Submitted for this round. */
   ready: boolean
@@ -435,10 +533,28 @@ export interface Conflict {
   controllerBefore: EmpireId | 'kingdom' | null
 }
 
+/** One side's conflict total, itemised (06.036-06.040): for the combat log. */
+export interface ConflictBreakdown {
+  /** The card picked from the deck (id), revealed. */
+  card: number | null
+  cardValue: number
+  /** Committed units in the order counted: front line first, then support. */
+  units: { type: string; role: 'front' | 'support'; value: number; set?: string; front?: number; support?: number }[]
+  /** Sum of the units' values, rounded. */
+  unitTotal: number
+  /** Everything else that counted (elites, age, terrain, fort, city...); a 0 is a note. */
+  modifiers: { label: string; value: number }[]
+  total: number
+  /** The side's troops in the area not committed this round (base values). */
+  reserve?: { type: string; set: string; front: number; support: number }[]
+  /** Its troops committed in earlier rounds and set aside (base values). */
+  earlier?: { type: string; set: string; front: number; support: number }[]
+}
+
 export interface ConflictRound {
   round: number
-  active: { card: number; units: string[]; total: number; tactician: boolean }
-  defender: { card: number; units: string[]; total: number; tactician: boolean }
+  active: { card: number; units: string[]; total: number; tactician: boolean; detail?: ConflictBreakdown }
+  defender: { card: number; units: string[]; total: number; tactician: boolean; detail?: ConflictBreakdown }
   loser: 'active' | 'defender' | 'both' | 'none'
 }
 
@@ -459,6 +575,8 @@ export interface TradeState {
   /** Players who still may gift/settle. */
   settling: PlayerId[]
   computingDeck: Record<string, boolean>
+  /** The second trade of an empire whose special lets it trade twice. */
+  second?: boolean
 }
 
 export interface TradeResult {
@@ -485,7 +603,7 @@ export type Step =
   | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; stage: 'build' | 'capital' | 'manoeuvre' }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number> }
-  | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId }
+  | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
   | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; censured: boolean }
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
@@ -536,6 +654,8 @@ export interface JournalNote {
 
 export interface GameData {
   map: MapData
+  /** Empire specials are in force (rules version 2, data/cards/ce/specials.ts). Absent on games started under version 1. */
+  specials?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]
@@ -572,6 +692,14 @@ export interface GameData {
   /** Retired empires, kept for the chronicle. */
   fallen: Empire[]
   units: Record<UnitId, Unit>
+  /**
+   * The top counter of each stack, keyed `area|empire` (stackKey in
+   * engine/query.ts): the last unit to move or be built into the area, and
+   * the one unit of a stack the other players may see. Kept valid after
+   * every action (settleStackTops); optional only so states saved before it
+   * existed still load.
+   */
+  stackTops?: Record<string, UnitId>
   leaders: Record<LeaderId, Leader>
   /** Named leaders that have already appeared (08.026). */
   namedUsed: string[]
@@ -662,12 +790,15 @@ export type GameAction =
   | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number })
   // 4 manoeuvre
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
+  /** Several MOVEs submitted together, applied in order (all or none). */
+  | (Base & { type: 'MOVES'; moves: { unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] }[] })
   | (Base & { type: 'REMOVE_DISORDER'; area: AreaId })
   | (Base & { type: 'END_MOVEMENT' })
   | (Base & { type: 'RESOLVE_CONFLICT'; area: AreaId })
   | (Base & { type: 'RETREAT'; retreat: boolean; to?: Record<UnitId, AreaId> })
   | (Base & { type: 'REDRAW'; redraw: boolean })
-  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean })
+  /** `front`: which of `unitIds` fight in the front line — half of them, rounded up (06.036); absent = the engine picks the best line. */
+  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[] })
   | (Base & { type: 'PURSUIT_LOSSES'; unitIds: UnitId[] })
   | (Base & { type: 'CENSURE'; call: boolean })
   // 5 destiny
@@ -692,6 +823,22 @@ export type GameAction =
   | (Base & { type: 'BUILD_TEMPLE'; area: AreaId; religion: Religion })
   | (Base & { type: 'DESTROY_TEMPLE'; area: AreaId })
   | (Base & { type: 'SET_HOMELAND' })
+  /**
+   * A Civilise planned on the table and sent at once: its parts in order (the
+   * Civilise actions above, without playerId — never an event), each run as if
+   * submitted on its own, then `end` finishes Civilise. One log entry.
+   */
+  | (Base & { type: 'CIVILISE'; parts: CivilisePart[]; end?: boolean })
+  /**
+   * A build planned on the table and sent at once — an empire's set-up build
+   * or a Production: its parts in order (DISBAND — the units not maintained,
+   * first, when the treasury can't keep them all — then BUILD, BUILD_FORT,
+   * SETUP_LEADER, BUILD_ELITE; without playerId), each run as if submitted
+   * on its own, then
+   * `end` finishes the build (as END_ACTION does). One log entry. The single
+   * actions still work, so games logged before this replay unchanged.
+   */
+  | (Base & { type: 'BUILD_PLAN'; parts: BuildPlanPart[]; end?: boolean })
   | (Base & { type: 'END_ACTION' })
   // 7 discard
   | (Base & { type: 'DISCARD_EMPIRE' })
@@ -703,3 +850,13 @@ export type GameAction =
   | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
   | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string })
   | (Base & { type: 'NOTEBOOK'; text: string })
+
+/** The actions a Civilise plan (CIVILISE) may contain. */
+export const CIVILISE_PARTS = ['PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const
+type CivilisePartAction = Extract<GameAction, { type: (typeof CIVILISE_PARTS)[number] }>
+export type CivilisePart = CivilisePartAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
+
+/** The actions a build plan (BUILD_PLAN) may contain. */
+export const BUILD_PLAN_PARTS = ['DISBAND', 'BUILD', 'BUILD_FORT', 'SETUP_LEADER', 'BUILD_ELITE'] as const
+type BuildPlanPartAction = Extract<GameAction, { type: (typeof BUILD_PLAN_PARTS)[number] }>
+export type BuildPlanPart = BuildPlanPartAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never

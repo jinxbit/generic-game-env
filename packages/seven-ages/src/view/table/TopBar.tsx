@@ -1,0 +1,75 @@
+// The map table's top bar: the platform's menu, the turn and age, the
+// action track (done actions ticked, the current one lit with who is acting
+// or how many markers are left), every player's glory in their colour with the
+// first-player flag, who the game is waiting for, and the platform's
+// undo / redo / history buttons.
+
+import type { PlatformSlots } from '@game-platform/sdk/ui'
+import { gameAge } from '../../engine/query.ts'
+import { currentAction, TRACK, type Table } from './context.ts'
+
+export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) {
+  const { g, state } = t
+  const now = currentAction(g)
+  const at = TRACK.findIndex((x) => x.key === now)
+  const s = g.step
+  const markersLeft = g.markers.filter((m) => !m.flipped).length
+  const waiting = state.pendingPlayerIds
+  const over = state.status === 'completed' || s.kind === 'gameOver'
+  return (
+    <header className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-2 text-sm">
+      {platform?.menu}
+      <div className="flex shrink-0 flex-col leading-tight">
+        <span className="font-semibold text-neutral-100">
+          Turn {g.turn} · Age {gameAge(t.ctx)}
+        </span>
+        {platform?.title && <span className="max-w-40 truncate text-[10px] text-neutral-500">{platform.title}</span>}
+      </div>
+      <ol className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Action track">
+        {now === 'setup' && <li className="rounded-full bg-amber-700 px-2 py-0.5 text-xs font-semibold text-white">Setting up</li>}
+        {TRACK.map((x, i) => {
+          const done = at >= 0 && i < at
+          const current = i === at && !over
+          const who = current && 'player' in s && typeof s.player === 'string' ? t.name(s.player) : null
+          return (
+            <li
+              key={x.key}
+              className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${current ? 'bg-amber-600 font-semibold text-white ring-2 ring-amber-300/60' : done ? 'bg-neutral-800 text-neutral-500' : 'bg-neutral-800/60 text-neutral-300'}`}
+              title={x.label}
+            >
+              {done && <span aria-hidden="true">✓</span>}
+              {x.label}
+              {current && x.key === 'markers' && s.kind === 'markers' && <span className="font-normal">· {s.waiting.length} placing</span>}
+              {current && x.key !== 'markers' && who && <span className="font-normal">· {who}</span>}
+              {current && x.key !== 'markers' && x.key !== 'harvest' && <span className="font-normal opacity-80">· {markersLeft} left</span>}
+            </li>
+          )
+        })}
+      </ol>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <ul className="flex items-center gap-1" aria-label="Glory">
+          {state.turnOrder.map((p) => {
+            const seat = t.players.find((x) => x.id === p)
+            const glory = g.players[p]?.glory ?? 0
+            return (
+              <li key={p} className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${waiting.includes(p) ? 'border-amber-400' : 'border-neutral-700'}`} title={`${t.name(p)}: ${glory < 0 ? 'glory hidden' : `${glory} glory`}${g.firstPlayer === p ? ' · first player' : ''}${waiting.includes(p) ? ' · to act' : ''}`}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: seat?.color ?? '#888' }} />
+                <span className="max-w-20 truncate">{t.name(p)}</span>
+                <strong className="text-amber-200">{glory < 0 ? '?' : glory}</strong>
+                {g.firstPlayer === p && <span aria-label="first player">⚑</span>}
+              </li>
+            )
+          })}
+        </ul>
+        {!over && waiting.length > 0 && (
+          <span className={`rounded px-2 py-0.5 text-xs ${t.myTurn ? 'bg-emerald-700 text-white' : 'bg-neutral-800 text-neutral-300'}`}>
+            {t.myTurn ? (waiting.length > 1 ? `You and ${waiting.length - 1} more` : 'Your move') : `Waiting for ${waiting.map(t.name).join(', ')}`}
+          </span>
+        )}
+        {over && <span className="rounded bg-yellow-800 px-2 py-0.5 text-xs text-yellow-100">Game over</span>}
+        {platform?.nextGame}
+        {platform?.history}
+      </div>
+    </header>
+  )
+}

@@ -14,7 +14,7 @@ import type { ActionMarker, AreaId, Empire, LeaderId, PlayerId, Unit, UnitId } f
 import { chronicle, fail, say, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
-import { ageOfEmpire, areasOf, cardOf, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, statsOf, unitsIn, UNIT_TYPE } from './query.ts'
+import { ageOfEmpire, areasOf, arrived, cardOf, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
 
 export function beginManoeuvre(ctx: Ctx, marker: ActionMarker, e: Empire): void {
@@ -47,7 +47,11 @@ export function landCost(ctx: Ctx, e: Empire, to: AreaId, withExplorer: boolean)
   const st = ctx.g.areas[to]
   const c = controller(ctx, to)
   if (st.city > 0 && c === e.id && hasEffect(ctx, e.id, 'railways')) return 0
-  let cost = terrainRow(def.terrain!, ageOfEmpire(e), ctx.g.climateCollapsed).move
+  const sp = specialsOf(ctx, e)
+  const row = terrainRow(def.terrain!, ageOfEmpire(e), ctx.g.climateCollapsed)
+  // Specials: some terrain moves as fertile (Inuits, Early Finns: c88, c94); own mountains cost at most 1 (Han, c101).
+  let cost = sp.moveFertile?.includes(def.terrain!) ? terrainRow('fertile', ageOfEmpire(e)).move : row.move
+  if (sp.ownMountainsCostOne && c === e.id && def.terrain === 'mountain') cost = Math.min(cost, 1)
   if (st.city > 0 && c && c !== 'kingdom' && hasEffect(ctx, c, 'pavedRoads')) cost = 1
   if (withExplorer && (c === null || c === 'kingdom')) cost = 1
   return cost
@@ -58,6 +62,15 @@ function canalOpen(ctx: Ctx, e: Empire, canal: string): boolean {
   if (ageOfEmpire(e) < 5) return false
   if (!ctx.opts.artefactEffects) return true
   return ctx.g.canals.some((c) => c.canal === canal)
+}
+
+/** Whether the empire may leave its land areas empty (06.021): a special in some ages, or while it doesn't hold its homeland. */
+export function mayVacate(ctx: Ctx, e: Empire): boolean {
+  if (!ctx.g.specials) return Boolean(cardOf(e).empire.specialText?.includes('may vacate'))
+  const v = specialsOf(ctx, e).vacate
+  if (!v) return false
+  if (v.ages?.includes(ageOfEmpire(e))) return true
+  return Boolean(v.withoutHomeland && (!e.homeland || controller(ctx, e.homeland) !== e.id))
 }
 
 /** Single-step legality for one unit (used by Christianity's convert, 02.005). */
@@ -132,7 +145,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     if (water && cargo.length && !ships.length) fail('Land units need ships to cross the sea (06.015).')
     if (isOcean(m, to)) {
       if (ctx.opts.artefactEffects && !hasEffect(ctx, e.id, 'rutters') && units.some((u) => cls(u) !== 'aircraft')) fail('Only an empire with Rutters may move into ocean areas (06.025).')
-      if (ships.some((u) => UNIT_TYPE[u.type].galley) && !cardOf(e).empire.galleysInOcean) fail('Galleys can’t enter ocean areas (06.014).')
+      if (ships.some((u) => UNIT_TYPE[u.type].galley) && !specialsOf(ctx, e).galleysInOcean) fail('Galleys can’t enter ocean areas (06.014).')
     }
     const c = controller(ctx, to)
     if (c && c !== 'kingdom' && treaties.includes(c)) fail('A peace treaty forbids entering that empire’s areas (06.027).')
@@ -174,7 +187,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   // Leave at least one non-aircraft unit in each land area you control (06.021), unless an Explorer leads and this isn't where it started.
   if (isLand(m, from) && controller(ctx, from) === e.id) {
     const staying = unitsIn(ctx, from, e.id).filter((u) => !unitIds.includes(u.id) && cls(u) !== 'aircraft' && cls(u) !== 'starwars')
-    if (staying.length === 0 && !cardOf(e).empire.specialText?.includes('may vacate')) fail(`Leave at least one unit in ${m.area.get(from)!.name} (06.021).`)
+    if (staying.length === 0 && !mayVacate(ctx, e)) fail(`Leave at least one unit in ${m.area.get(from)!.name} (06.021).`)
   }
   // Apply.
   for (const { area } of entered.slice(0, -1)) enterVacant(ctx, e, area, builder)
@@ -207,6 +220,9 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
 function finishMove(ctx: Ctx, e: Empire, from: AreaId, to: AreaId, units: Unit[], leaderIds: LeaderId[]): void {
   const g = ctx.g
   for (const id of leaderIds) g.leaders[id].area = to
+  // The last unit to move in goes on top of the stack — the counter the others see.
+  const last = [...units].reverse().find((u) => !g.units[u.id]?.aboard)
+  if (last) arrived(g, last.id)
   const present = presentIn(ctx, to)
   if (present.length === 1 && present[0] === e.id) g.areas[to].heldBy = e.id
   else if (!g.areas[to].heldBy) g.areas[to].heldBy = present.find((x) => x !== e.id) ?? e.id
@@ -325,6 +341,12 @@ export function afterConflicts(ctx: Ctx, markerId: string, player: PlayerId, emp
 
 /** Holy war idleness (06.076): faithful empires that didn't manoeuvre lose 2 glory at the end of Manoeuvre. */
 function wrapUp(ctx: Ctx, marker: ActionMarker): void {
+  // Special (Romans, c12): an elite marker at the end of a Manoeuvre that liberated land from another player.
+  const e = marker.empireId ? ctx.g.empires[marker.empireId] : undefined
+  if (e && e.elites < 3 && e.specialsUsed?.includes(`eliteFromLiberation:${marker.id}`)) {
+    e.elites += 1
+    say(ctx, `${e.name} gain an elite marker for their liberations.`)
+  }
   finishMarker(ctx, marker)
 }
 

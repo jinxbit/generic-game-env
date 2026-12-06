@@ -13,6 +13,8 @@ export const ui: GameUi<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
   tagline: 'Empires rise and fall across seven ages; a chronicle tells their story.',
   View: GameView,
+  // The map table wants the whole window (view/table/MapTable.tsx).
+  layout: 'fullWindow',
   OptionsEditor,
   assetKinds: { map: { Preview: MapPreview, Editor: MapEditor } },
 }

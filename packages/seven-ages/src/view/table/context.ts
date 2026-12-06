@@ -1,0 +1,126 @@
+// What every part of the map table shares: the game, the viewer, the map's
+// selection and mode, and the plans being made (a manoeuvre, a hand pick).
+// Built once per render in MapTable.tsx and handed down as one prop.
+
+import type { SeatInfo } from '@game-platform/sdk/ui'
+import { contextFor, type GameState } from '../../rules.ts'
+import type { Ctx } from '../../engine/context.ts'
+import type { ActionKind, AreaId, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
+import type { BuildOptions } from '../buildOptions.ts'
+import type { MovePlan } from '../useMovePlan.ts'
+import type { CivilisePlan } from './useCivilisePlan.ts'
+import type { BuildPlan } from './useBuildPlan.ts'
+
+export type MapMode = 'terrain' | 'political' | 'range' | 'religion'
+
+/** An action without its playerId — Table.act fills it in. */
+export type ActionBody = GameAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
+export type Act = (action: ActionBody) => void
+
+export interface Table {
+  state: GameState
+  g: GameData
+  /** A read-only rules context over the (possibly redacted) state, for queries. */
+  ctx: Ctx
+  me: PlayerId | null
+  /** True when the viewer may act right now. */
+  myTurn: boolean
+  submitting: boolean
+  onAction: (a: GameAction) => void
+  /** Submit as the viewer (fills in playerId). */
+  act: Act
+  players: SeatInfo[]
+  selected: AreaId | null
+  setSelected: (a: AreaId | null) => void
+  mode: MapMode
+  setMode: (m: MapMode) => void
+  /** The empire Range mode measures from: the acting one, or the viewer's selection. */
+  rangeFrom: EmpireId | null
+  moving: MovePlan | null
+  building: BuildOptions | null
+  /** A Civilise being planned (the map shows its result). */
+  civilising: CivilisePlan | null
+  /** A new empire's set-up build being planned (`building` and the map follow it). */
+  buildPlan: BuildPlan | null
+  /** Undo the last action, when the platform allows it now. */
+  undo: (() => void) | null
+  /** Hand cards picked for the current choice (Destiny discards, a trade card, an empire to start). */
+  handPick: number[]
+  setHandPick: (ids: number[]) => void
+  /** The battle board is shown (not minimised). */
+  combatOpen: boolean
+  setCombatOpen: (open: boolean) => void
+  name: (player: PlayerId) => string
+  areaName: (area: AreaId) => string
+  empireName: (id: EmpireId | 'kingdom') => string
+}
+
+export function makeQueries(state: GameState, players: SeatInfo[]) {
+  const g = state.game
+  return {
+    ctx: contextFor(state, null),
+    name: (p: PlayerId) => players.find((x) => x.id === p)?.display_name ?? state.players.find((x) => x.id === p)?.displayName ?? p,
+    areaName: (id: AreaId) => g.map.areas.find((a) => a.id === id)?.name ?? id,
+    empireName: (id: EmpireId | 'kingdom') => (id === 'kingdom' ? 'the kingdom' : (g.empires[id]?.name ?? g.fallen.find((e) => e.id === id)?.name ?? id)),
+  }
+}
+
+/** The action of the turn the game is in, for the action track; null before the markers or after the actions. */
+export function currentAction(g: GameData): ActionKind | 'markers' | 'harvest' | 'setup' | null {
+  const s = g.step
+  switch (s.kind) {
+    case 'subdeck':
+    case 'redemption':
+    case 'bid':
+    case 'colour':
+    case 'enhancedDiscard':
+      return 'setup'
+    case 'draft':
+    case 'markers':
+    case 'cadence':
+      return 'markers'
+    case 'flip':
+    case 'preAction':
+      return s.action
+    case 'heresyVote':
+      return g.flipMemory?.action ?? null
+    case 'startEmpire':
+    case 'setup':
+      return 'start'
+    case 'maintain':
+    case 'build':
+      return 'production'
+    case 'tradePartner':
+    case 'trade':
+      return 'trade'
+    case 'move':
+    case 'conflicts':
+      return 'manoeuvre'
+    case 'destiny':
+    case 'destinyDiscard':
+      return g.flipMemory?.action === 'discard' ? 'discard' : 'destiny'
+    case 'civilise':
+      return 'civilise'
+    case 'cadenceChoice':
+    case 'buyGlory':
+    case 'hocking':
+      return 'harvest'
+    case 'gameOver':
+      return null
+  }
+}
+
+export const TRACK: { key: ActionKind | 'markers' | 'harvest'; label: string; letter: string }[] = [
+  { key: 'markers', label: 'Place markers', letter: '•' },
+  { key: 'start', label: 'Start', letter: 'S' },
+  { key: 'production', label: 'Production', letter: 'P' },
+  { key: 'trade', label: 'Trade', letter: 'T' },
+  { key: 'manoeuvre', label: 'Manoeuvre', letter: 'M' },
+  { key: 'destiny', label: 'Destiny', letter: 'D' },
+  { key: 'civilise', label: 'Civilise', letter: 'C' },
+  { key: 'discard', label: 'Discard', letter: 'X' },
+  { key: 'harvest', label: 'Harvest', letter: 'H' },
+]
+
+/** The letters printed on event cards for when they may be played (08.002). */
+export const TIMING_LETTER: Record<string, string> = { start: 'S', production: 'P', trade: 'T', manoeuvre: 'M', destiny: 'D', civilise: 'C', discard: 'X', harvest: 'H', any: '∞' }

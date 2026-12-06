@@ -28,7 +28,7 @@ export function availablePreActions(ctx: Ctx, e: Empire, used: string[]): PrePow
   return out
 }
 
-function christianityTargets(ctx: Ctx, e: Empire): { convert: { area: AreaId; units: UnitId[] }[]; disorder: AreaId[] } {
+export function christianityTargets(ctx: Ctx, e: Empire): { convert: { area: AreaId; units: UnitId[] }[]; disorder: AreaId[] } {
   const m = ix(ctx)
   const convert: { area: AreaId; units: UnitId[] }[] = []
   const dis = new Set<AreaId>()
@@ -50,7 +50,7 @@ function christianityTargets(ctx: Ctx, e: Empire): { convert: { area: AreaId; un
   return { convert, disorder: [...dis] }
 }
 
-function oracleTargets(ctx: Ctx, e: Empire): PlayerId[] {
+export function oracleTargets(ctx: Ctx, e: Empire): PlayerId[] {
   const oracle = Object.entries(ctx.g.areas).find(([, a]) => a.artefacts.some((mk) => mk.id === 'oracle' && mk.empireId === e.id))?.[0]
   if (!oracle) return []
   return ctx.seats.filter((p) => p !== e.owner && empiresOf(ctx, p).some((x) => inRangeFrom(ctx, e, oracle, areasOf(ctx, x.id))))

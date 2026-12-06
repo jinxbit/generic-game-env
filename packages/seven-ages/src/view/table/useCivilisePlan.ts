@@ -1,0 +1,108 @@
+// A Civilise being planned on the table. Like a manoeuvre, it's a plan until
+// it is sent: the player adds parts (an artefact, a promotion, an adoption,
+// a city…) in any order they like, drops any of them again, and sends the
+// whole plan as one CIVILISE action. The parts are kept in the rulebook's
+// order (Civilise only goes forward through its parts), and every part offered
+// is tried by the rules on the game as the plan so far leaves it — so the
+// panel only offers what would be accepted, and the map shows the result.
+//
+// Drawing a leader from the cup is random, so it can't be previewed: the
+// "Draw a leader" button sends the plan so far with the draw at its end, and
+// the player keeps (or returns) the leader they drew before planning on.
+
+import { createRandom } from '@game-platform/sdk'
+import { useMemo, useState } from 'react'
+import { gameDefinition, type GameState } from '../../rules.ts'
+import { STAGES } from '../../engine/civilise.ts'
+import { undone } from '../undone.ts'
+import type { CivilisePart, GameAction, PlayerId } from '../../types.ts'
+
+/** Which Civilise part (STAGES index) each kind of plan part belongs to. */
+export const PART_STAGE: Record<CivilisePart['type'], number> = {
+  PLAY_ARTEFACT: 0,
+  REMOVE_LEADER: 1,
+  PROMOTE_NAMED: 1,
+  DRAW_LEADER: 1,
+  KEEP_LEADER: 1,
+  ADOPT: 2,
+  PLACE_HOLY_WAR: 2,
+  DISCARD_FAITH: 3,
+  VOTE_DEFENDER: 3,
+  MODERNISE: 4,
+  PAY_DISORDER: 5,
+  FREE_DISORDER: 5,
+  URBANISE: 6,
+  BUILDER: 6,
+  BUILD_TEMPLE: 7,
+  DESTROY_TEMPLE: 7,
+  SET_HOMELAND: 8,
+}
+
+export interface CivilisePlan {
+  parts: CivilisePart[]
+  /** The plan is the one an Undo just took back (nothing changed since). */
+  restored: boolean
+  /** The game as the plan leaves it (the map shows this), or the live game when the plan is refused. */
+  preview: GameState
+  /** Why the rules refuse the plan as it stands (a part dropped made a later one illegal), or null. */
+  error: string | null
+  /** Null when the rules would accept this part after the plan; else why not. */
+  check: (part: CivilisePart) => string | null
+  add: (part: CivilisePart) => void
+  remove: (index: number) => void
+  clear: () => void
+  /** The action that sends the plan (and ends Civilise unless `end` is false). */
+  action: (end: boolean, extra?: CivilisePart) => GameAction
+}
+
+function stageOf(p: CivilisePart): number {
+  return PART_STAGE[p.type] ?? STAGES.length
+}
+
+function run(state: GameState, me: PlayerId, parts: CivilisePart[]): { state: GameState | null; error: string | null } {
+  if (!parts.length) return { state, error: null }
+  try {
+    const r = gameDefinition.applyAction(state, { type: 'CIVILISE', playerId: me, parts, end: false }, createRandom('civilise-plan', state.actionHistory.length))
+    return r.ok ? { state: r.state, error: null } : { state: null, error: r.error }
+  } catch (e) {
+    return { state: null, error: (e as Error).message }
+  }
+}
+
+export function useCivilisePlan(state: GameState, me: PlayerId | null): CivilisePlan | null {
+  const s = state.game.step
+  const active = Boolean(me) && state.status === 'active' && s.kind === 'civilise' && s.player === me && !s.drawnLeader
+  const at = state.actionHistory.length
+  // After an Undo of this Civilise's plan, start from what was undone (as much as the rules still take; never a random draw).
+  const seed = useMemo(() => {
+    const parts = active && me ? (undone(state, me, 'CIVILISE')?.parts ?? []).filter((p) => p.type !== 'DRAW_LEADER' && p.type !== 'KEEP_LEADER') : []
+    while (parts.length && run(state, me!, parts).error) parts.pop()
+    return parts
+  }, [active, state, me])
+  const [raw, setRaw] = useState<{ at: number; parts: CivilisePart[] }>({ at, parts: seed })
+  const parts = raw.at === at ? raw.parts : seed
+  const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
+  const cache = useMemo(() => new Map<string, string | null>(), [result])
+  if (!active || !me || !result) return null
+  const preview = result.state ?? state
+  const set = (next: CivilisePart[]) => setRaw({ at, parts: next })
+  return {
+    parts,
+    restored: seed.length > 0 && parts === seed,
+    preview,
+    error: result.error,
+    check: (part) => {
+      const key = JSON.stringify(part)
+      if (cache.has(key)) return cache.get(key)!
+      // A part from an earlier stage would go before the parts already planned: try it in its place.
+      const next = [...parts.filter((p) => stageOf(p) <= stageOf(part)), part, ...parts.filter((p) => stageOf(p) > stageOf(part))]
+      const base = stageOf(part) >= Math.max(-1, ...parts.map(stageOf)) && result.state ? run(result.state, me, [part]) : run(state, me, next)
+      cache.set(key, base.error)
+      return base.error
+    },
+    add: (part) => set([...parts.filter((p) => stageOf(p) <= stageOf(part)), part, ...parts.filter((p) => stageOf(p) > stageOf(part))]),
+    remove: (i) => set(parts.filter((_, j) => j !== i)),
+    clear: () => set([]),
+    action: (end, extra) => ({ type: 'CIVILISE', playerId: me, parts: extra ? [...parts, extra] : parts, end }),
+  }
+}

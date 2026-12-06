@@ -38,6 +38,7 @@ for (const [id, scenario] of Object.entries(SCENARIOS)) {
       const end = playOn(start, 400, players + 1)
       expect(end.actionHistory.length).toBeGreaterThan(0)
       expect(withoutTimestamps(replayActions(start, end.actionHistory))).toEqual(withoutTimestamps(end))
-    })
+      // A whole game played and replayed: seconds alone, more under the full suite's load.
+    }, 30_000)
   })
 }

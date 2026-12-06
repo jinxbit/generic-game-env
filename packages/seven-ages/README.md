@@ -27,6 +27,41 @@ src/bots.ts         the test bot (candidate moves) used by tests and the action 
 src/view/           React: board, action panel, chronicle tab, options editor, map asset editor
 ```
 
+## Rules versions and empire specials
+
+Version 2 (the current one) runs the CE empire specials: a hand-kept table,
+`src/data/cards/ce/specials.ts`, gives each card's special box typed fields
+(costs, elites, Range, income, combat values, convert, vacate, trade…), and the
+engine reads them through `specialsOf` (`src/engine/query.ts`) at each rule
+point. Version 1 had them as text only; it stays registered
+(`gameDefinitionV1`, `src/games/registry.ts`) so games started under it replay
+unchanged — they carry no `GameData.specials`. Each empire card marks its
+special clause by clause (`src/view/SpecialText.tsx`: ✓ in force, ◐ partly,
+plain = text only), from `src/data/cards/ce/specialFamilies.ts`.
+`npx tsx scripts/listSpecials.ts` prints the families and what stays text;
+RULES.md (AMBIG-17) lists the readings chosen.
+
+## The map table: plan, then submit
+
+In a game the view is the map table (`src/view/table/`): the Orders panel
+asks one question at a time, and every option is a button — no dropdowns —
+offered only when the rules would accept it (each is dry-run through the
+rules first, `src/view/probe.ts`). Anything with several parts is a **plan**
+the player can change freely and then send with one button, as **one
+action and one log entry**; the map shows the game as the plan leaves it:
+
+- a manoeuvre: `MOVES` (`useMovePlan.ts`);
+- building — an empire's set-up build and every Production: `BUILD_PLAN`
+  (the units left unpaid when upkeep can't cover them all, then units,
+  forts, the named leader, an elite; `useBuildPlan.ts`);
+- a Civilise: `CIVILISE` (`useCivilisePlan.ts`; drawing a leader, being
+  random, sends the plan so far);
+- a commit to battle, a retreat, a heresy proposal, the sub-deck
+  draft, cadence markers: built up on screen, sent once.
+
+The plan actions run their parts through the same rules as the single
+actions, which still work, so games logged before them replay unchanged.
+
 ## Where the data came from
 
 The 7 Ages CE VASSAL module (v1.0.8) supplied:

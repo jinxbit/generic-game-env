@@ -29,7 +29,15 @@ src/view/           React: board, action panel, chronicle tab, options editor, m
 
 ## Rules versions and empire specials
 
-Version 3 (the current one) adds one change to version 2: the CE cards whose
+Version 4 (the current one) adds one change to version 3: a stack that moved
+into another empire's units stays there until the conflict is fought — a
+later move in the same pass may take it on only as it could have passed
+through (06.017, twice as many units there; `GameData.stopAtConflict`). Under
+version 3 such a stack could walk on before the battle, which looked like a
+second movement before the conflicts; the Strategist's movement (06.074) comes
+only after them. Version 3 stays registered (`gameDefinitionV3`).
+
+Version 3 adds one change to version 2: the CE cards whose
 'no cities' icon carries no age (c7 Aryans, c59 Cimmerians, c94 Early Finns,
 c106 Medes, c116 Thracians) are Barbarian in every age (13.009 — no upkeep, no
 cities or forts, no capital; `EmpireSide.barbarianThroughout`, in force when

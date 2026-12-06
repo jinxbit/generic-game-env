@@ -100,6 +100,11 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const from = units[0].area
   if (units.some((u) => u.area !== from)) fail('A stack must start in one area.')
   if (units.some((u) => u.landed)) fail('Units that landed from ships can’t move again this action (06.010).')
+  // Rules version 4: a stack that moved into another empire's units this pass stays to fight; it moves on only as it could have passed through (06.017).
+  if (g.stopAtConflict && isLand(m, from) && units.some((u) => u.mp > 0)) {
+    const theirs = otherUnits(ctx, from, e.id)
+    if (theirs > 0 && unitsIn(ctx, from, e.id).length < 2 * theirs) fail(`These units moved into ${m.area.get(from)!.name}, where another empire stands: they stay to fight (they could go on only with twice as many units there, 06.017).`)
+  }
   const leaders = leaderIds.map((id) => g.leaders[id])
   if (leaders.some((l) => !l || l.empireId !== e.id || l.area !== from)) fail('Leaders move only with units from their own area (06.008).')
   const explorer = leaders.some((l) => l.types.includes('explorer'))

@@ -927,6 +927,10 @@ function MoveFlow({ t }: { t: Table }) {
   const name = (id: string) => g.map.areas.find((a) => a.id === id)?.name ?? id
   const submit: ActionBody = { type: 'MOVES', moves: p.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) }
   const conflicts = p.arrows.filter((a) => a.danger).length
+  // Conflicts already standing (moves submitted this pass): fought when movement ends, before any Strategist's movement (06.074).
+  const mover = s.kind === 'move' ? s.empireId : ''
+  const fights = new Set(Object.values(t.g.units).filter((u) => u.empireId === mover && !u.aboard && Object.values(t.g.units).some((x) => x.area === u.area && !x.aboard && x.empireId !== mover)).map((u) => u.area)).size
+  const strategist = s.kind === 'move' && s.strategistOnly
   const dock = (
     <PlanDock
       t={t}
@@ -956,7 +960,7 @@ function MoveFlow({ t }: { t: Table }) {
           </button>
         ) : (
           <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
-            End manoeuvre
+            {fights ? `End movement and fight ${fights} conflict${fights === 1 ? '' : 's'}` : s.kind === 'move' && s.strategistOnly ? 'End the Strategist’s movement' : 'End manoeuvre'}
           </Act>
         )
       }
@@ -973,6 +977,8 @@ function MoveFlow({ t }: { t: Table }) {
   )
   return (
     <PlanFlow dock={dock}>
+      {strategist && <p className="mb-1 rounded border border-emerald-800 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">The conflicts are fought. Now the Strategist’s second movement: only units stacked with a Strategist may move (06.074).</p>}
+      {!strategist && fights > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights} conflict{fights === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
       <Question
         sub={
           !p.origin
@@ -984,7 +990,7 @@ function MoveFlow({ t }: { t: Table }) {
                 : 'These units can’t go anywhere together.'
         }
       >
-        {s.kind === 'setup' ? 'Move the starting units' : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
+        {s.kind === 'setup' ? 'Move the starting units' : strategist ? `Strategist’s movement of ${t.empireName(s.empireId)}` : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
       {s.kind === 'move' && (
         <div className="mb-2 inline-flex overflow-hidden rounded border border-neutral-700 text-xs" role="group" aria-label="Plan moves">

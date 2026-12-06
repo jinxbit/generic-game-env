@@ -702,6 +702,8 @@ export interface GameData {
   specials?: boolean
   /** A 'no cities' icon with no age makes a Barbarian throughout (`EmpireSide.barbarianThroughout`; rules version 3). Absent on games started under 1 or 2. */
   barbarianIcons?: boolean
+  /** A stack that moved into another empire's units stays there until the conflict is fought, unless it could pass through (06.017; rules version 4). Absent on games started under 1-3. */
+  stopAtConflict?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]

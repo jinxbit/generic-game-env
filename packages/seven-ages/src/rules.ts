@@ -758,13 +758,17 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * cities' icon carries no age (c7 Aryans, c59 Cimmerians, c94 Early Finns,
  * c106 Medes, c116 Thracians) Barbarian in every age (13.009: no upkeep, no
  * cities or forts, no capital) — `GameData.barbarianIcons`; under 1 and 2
- * they were never Barbarian. All run from this one code path and all stay
- * registered (`gameDefinitionV1`, `gameDefinitionV2`), so a game replays
- * exactly as it was played.
+ * they were never Barbarian. Version 4 stops a stack that moved into another
+ * empire's units where it is until the conflict is fought: a later move in
+ * the same pass may take it on only as it could have passed through (06.017,
+ * twice as many units) — `GameData.stopAtConflict`; under 1-3 such a stack
+ * could walk on before the battle. All run from this one code path and all
+ * stay registered (`gameDefinitionV1`-`V3`), so a game replays exactly as it
+ * was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 3,
+  rulesVersion: 4,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -781,6 +785,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     const game = initialGame(mapFromAssets(lobby.assets, options.map), options, seats)
     if (lobby.rulesVersion >= 2) game.specials = true
     if (lobby.rulesVersion >= 3) game.barbarianIcons = true
+    if (lobby.rulesVersion >= 4) game.stopAtConflict = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -844,3 +849,6 @@ export const gameDefinitionV1: GameDefinition<GameData, GameOptions, GameAction>
 
 /** Rules version 2 — specials in force, but a 'no cities' icon with no age never Barbarian. Kept registered so games started under it still replay. */
 export const gameDefinitionV2: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 2 }
+
+/** Rules version 3 — a stack that moved into another empire's units could still move on before the conflict. Kept registered so games started under it still replay. */
+export const gameDefinitionV3: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 3 }

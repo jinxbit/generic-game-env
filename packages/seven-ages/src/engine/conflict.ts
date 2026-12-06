@@ -60,6 +60,7 @@ import {
   discardDefender,
 } from './query.ts'
 import { endOfAction } from './upkeep.ts'
+import { list, unitsLost, unitWords } from './record.ts'
 
 type Who = EmpireId | 'kingdom'
 
@@ -232,6 +233,9 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   const g = ctx.g
   const m = ix(ctx)
   let units = unitsIn(ctx, c.area, side.empireId)
+  const pursued: string[] = []
+  const stranded: string[] = []
+  const went = new Map<AreaId, string[]>()
   // Pursuit (Option 6, 06.047).
   if (ctx.opts.pursuit && other.empireId !== 'kingdom') {
     const pursuers = ctx.opts.quickConflict ? unitsIn(ctx, c.area, other.empireId).filter((u) => !other.committed.includes(u.id)) : unitsIn(ctx, c.area, other.empireId)
@@ -259,6 +263,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     while (owed > 0 && pool.length) {
       const u = pool.shift()!
       owed -= weight(u)
+      pursued.push(u.type)
       loseUnit(ctx, side, u.id)
     }
     units = unitsIn(ctx, c.area, side.empireId)
@@ -267,9 +272,11 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const options = retreatOptions(ctx, c.area, u)
     const dest = to[u.id] && options.includes(to[u.id]) ? to[u.id] : options[0]
     if (!dest) {
+      stranded.push(u.type)
       loseUnit(ctx, side, u.id)
       continue
     }
+    went.set(dest, [...(went.get(dest) ?? []), u.type])
     g.units[u.id].area = dest
     delete g.units[u.id].aboard
   }
@@ -278,7 +285,17 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const dest = [...new Set(units.map((u) => g.units[u.id]?.area).filter(Boolean))][0]
     if (dest) l.area = dest
   }
-  say(ctx, `${sideName(ctx, side)} retreat from ${m.area.get(c.area)!.name}.`)
+  // Both armies are in plain view in the conflict being fought, so the units are named (record.ts).
+  const parts = [...went].map(([a, types]) => `to ${m.area.get(a)!.name} (${unitWords(ctx, types, true)})`)
+  const losses = [...(pursued.length ? [`losing ${unitWords(ctx, pursued, true)} to the pursuit (06.047)`] : []), ...(stranded.length ? [`losing ${unitWords(ctx, stranded, true)} with nowhere to go (06.046)`] : [])]
+  chronicle(ctx, {
+    kind: 'retreat',
+    text: `${side.empireId === 'kingdom' ? 'A neutral kingdom retreats' : `The ${sideName(ctx, side)} retreat`} from ${m.area.get(c.area)!.name}${parts.length ? ` ${list(parts)}` : ''}${losses.length ? `, ${list(losses)}` : ''}.`,
+    players: side.empireId === 'kingdom' ? undefined : [side.player],
+    empires: side.empireId === 'kingdom' ? undefined : [side.empireId],
+    areas: [c.area, ...went.keys()],
+    data: { to: Object.fromEntries([...went].map(([a, t]) => [a, t.length])), pursued: pursued.length, stranded: stranded.length },
+  })
 }
 
 function advanceRedraw(ctx: Ctx): void {
@@ -356,6 +373,7 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
     // 06.045: a lone nuke may be destroyed before the round.
     if (free.length !== 1 || UNIT_TYPE[free[0].type].cls !== 'nuke') fail('Only a lone uncommitted nuke may be destroyed.')
     removeUnit(ctx, free[0].id)
+    unitsLost(ctx, { empireId: side.empireId, area: c.area, types: [free[0].type], why: 'a lone nuke destroyed before the battle (06.045)', inPlainView: true, verb: 'destroy' })
     side.conflictDisorder += 1
     side.setAside = []
     side.committed = []
@@ -695,7 +713,7 @@ function endConflict(ctx: Ctx): void {
     if (card !== null) g.discard.push(card)
     if (value < side.lost) {
       e.elites -= 1
-      say(ctx, `${e.name} lose an elite marker (picked ${value}, lost ${side.lost}).`)
+      chronicle(ctx, { kind: 'eliteLost', text: `The ${e.name} lose an elite marker in the battle of ${name} (picked ${value}, lost ${side.lost} units, 06.058).`, players: [e.owner], empires: [e.id], areas: [c.area], data: { pick: value, lost: side.lost, left: e.elites } })
     }
   }
   const aLeft = unitsIn(ctx, c.area, c.active.empireId).length

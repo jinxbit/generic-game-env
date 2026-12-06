@@ -10,12 +10,13 @@
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, terrainRow } from '../data/terrain.ts'
-import type { ActionMarker, AreaId, Empire, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, power, say, type Ctx } from './context.ts'
+import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
+import { chronicle, fail, power, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
 import { ageOfEmpire, areasOf, arrived, cardOf, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
+import { areaName, count, list, typesPublic, unitWords, whose } from './record.ts'
 
 export function beginManoeuvre(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   for (const u of Object.values(ctx.g.units)) if (u.empireId === e.id) {
@@ -85,7 +86,34 @@ export function mayEnter(ctx: Ctx, e: Empire, u: Unit, from: AreaId, to: AreaId)
   return null
 }
 
-export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): void {
+/**
+ * What one MOVE did, for the movement's chronicle event (chronicleMoves):
+ * the rules never read it. Unit types are as they moved; the chronicle
+ * decides whether it may name them (record.ts).
+ */
+export interface MoveRecord {
+  empireId: EmpireId
+  from: AreaId
+  to: AreaId
+  /** Every unit that moved, by type. */
+  types: string[]
+  /** How: over land, by sea (ships, and what they carry), by air, or Star Wars. */
+  by: 'land' | 'sea' | 'air' | 'space'
+  /** Ships that carried land units across water, and those land units (empty when nothing was carried). */
+  ships: string[]
+  cargo: string[]
+  /** Land units carried that stay aboard at sea (Marines) rather than land. */
+  aboard: boolean
+  leaders: string[]
+  /** Areas passed through where another empire's units stood (06.017-06.019). */
+  through: AreaId[]
+  /** Other empires (or a kingdom) with units at the destination: a conflict to come. */
+  meets: (EmpireId | 'kingdom')[]
+  /** Vacant areas entered without a Builder, whose city was reduced (06.009). */
+  reduced: AreaId[]
+}
+
+export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: LeaderId[], path: AreaId[]): MoveRecord {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'move' || step.player !== player) fail('You are not manoeuvring.')
@@ -125,7 +153,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     const to = path[path.length - 1]
     for (const u of units) u.area = to
     finishMove(ctx, e, from, to, units, leaders.map((l) => l.id))
-    return
+    return { empireId: e.id, from, to, types: units.map((u) => u.type), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
   }
   if (touchesWater && cargo.length > ships.length) fail('Each ship carries one land unit (06.010).')
   if (!touchesWater && ships.length && path.some((a) => isLand(m, a) && !m.coastal.has(a))) fail('Ships can’t move over land (06.012).')
@@ -133,6 +161,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const treaties = ctx.opts.artefactEffects ? g.peaceTreaties.filter((t) => t.a === e.id || t.b === e.id).map((t) => (t.a === e.id ? t.b : t.a)) : []
 
   let prev = from
+  const through: AreaId[] = []
   const entered: { area: AreaId; cost: Map<UnitId, number> }[] = []
   const used = new Map<UnitId, number>(units.map((u) => [u.id, u.mp]))
   for (let i = 0; i < path.length; i++) {
@@ -164,6 +193,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     if (!last) {
       const theirs = otherUnits(ctx, to, e.id)
       if (theirs > 0) {
+        through.push(to)
         if (isLand(m, to)) {
           if (unitsIn(ctx, to, e.id).length < 2 * theirs) fail(`You need twice as many units already in ${m.area.get(to)!.name} to move through it (06.017).`)
         } else if (shipsAndAir(ctx, to, e.id) < 2 * otherShipsAndAir(ctx, to, e.id)) {
@@ -195,9 +225,9 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     if (staying.length === 0 && !mayVacate(ctx, e)) fail(`Leave at least one unit in ${m.area.get(from)!.name} (06.021).`)
   }
   // Apply.
-  for (const { area } of entered.slice(0, -1)) enterVacant(ctx, e, area, builder)
+  const reduced: AreaId[] = []
+  for (const { area } of entered) if (enterVacant(ctx, e, area, builder)) reduced.push(area)
   const to = path[path.length - 1]
-  enterVacant(ctx, e, to, builder)
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
     u.area = to
@@ -220,6 +250,85 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const lastBorder = borderBetween(m, lastFrom, to)
   if (lastBorder && (lastBorder.river || lastBorder.arrow) && isLand(m, to)) step.crossed = [...new Set([...step.crossed, to])]
   finishMove(ctx, e, from, to, units, leaderIds)
+  const carried = touchesWater && cargo.length > 0
+  const by = units.every((u) => cls(u) === 'aircraft' || cls(u) === 'nuke') ? 'air' : touchesWater ? 'sea' : 'land'
+  return {
+    empireId: e.id,
+    from,
+    to,
+    types: units.map((u) => u.type),
+    by,
+    ships: carried ? ships.map((u) => u.type) : [],
+    cargo: carried ? cargo.map((u) => u.type) : [],
+    aboard: carried && isWater(m, to),
+    leaders: leaders.map((l) => l.name),
+    through,
+    meets: presentIn(ctx, to).filter((x) => x !== e.id),
+    reduced,
+  }
+}
+
+/**
+ * One chronicle event for a submitted movement (a MOVE or a MOVES): which
+ * stacks went where, grouped by destination, and how — marching, sailing,
+ * flying, and every land unit carried by ship named as such ("ship 2 Spears
+ * from Syria to Cyprus, carried by a Galley"). It says where they meet
+ * another empire, which occupied areas they passed through and which cities
+ * they reduced. Unit types only where the game shows them to all (record.ts).
+ * Called by rules.ts, never by move() itself: the planner runs move() on a
+ * scratch copy and must leave the chronicle alone.
+ */
+export function chronicleMoves(ctx: Ctx, records: MoveRecord[]): void {
+  if (!records.length) return
+  const g = ctx.g
+  const e = g.empires[records[0].empireId]
+  if (!e) return
+  const name = (a: AreaId) => areaName(ctx, a)
+  const notes = (rs: MoveRecord[]): string => {
+    const through = [...new Set(rs.flatMap((r) => r.through))]
+    const meets = [...new Set(rs.flatMap((r) => r.meets))]
+    const leaders = [...new Set(rs.flatMap((r) => r.leaders))]
+    const out: string[] = []
+    if (leaders.length) out.push(`led by ${list(leaders)}`)
+    if (through.length) out.push(`passing through ${list(through.map(name))}`)
+    if (meets.length) out.push(`to face ${list(meets.map((x) => whose(ctx, x)))}`)
+    return out.length ? `, ${out.join(', ')}` : ''
+  }
+  const clauses: string[] = []
+  // Land units carried by ship: each named, with its ships, start and landing.
+  for (const r of records.filter((x) => x.cargo.length)) {
+    const ships = typesPublic(ctx) ? unitWords(ctx, r.ships) : count(r.ships.length, 'ship')
+    clauses.push(`ship ${unitWords(ctx, r.cargo)} from ${name(r.from)} to ${name(r.to)}, carried by ${ships}${r.aboard ? ' (staying aboard at sea)' : ''}${notes([r])}`)
+  }
+  // Everything else, grouped by destination and how it went there.
+  const groups = new Map<string, MoveRecord[]>()
+  for (const r of records.filter((x) => !x.cargo.length)) {
+    const k = `${r.by}|${r.to}`
+    groups.set(k, [...(groups.get(k) ?? []), r])
+  }
+  for (const rs of groups.values()) {
+    const { by, to } = rs[0]
+    const froms = list([...new Set(rs.map((r) => r.from))].map(name))
+    const what = unitWords(ctx, rs.flatMap((r) => r.types))
+    const verb = by === 'land' ? `march from ${froms} into` : by === 'sea' ? `sail from ${froms} to` : by === 'air' ? `fly from ${froms} to` : `send Star Wars from ${froms} to`
+    clauses.push(`${verb} ${name(to)} (${by === 'sea' ? `a fleet of ${what}` : what})${notes(rs)}`)
+  }
+  const reduced = [...new Set(records.flatMap((r) => r.reduced))]
+  const step = g.step
+  const strategist = step.kind === 'move' && step.strategistOnly
+  const lead = strategist ? `Under their Strategist, the ${e.name}` : `The ${e.name}`
+  chronicle(ctx, {
+    kind: 'movement',
+    text: `${lead} ${list(clauses)}.${reduced.length ? ` ${list(reduced.map(name))} ${reduced.length === 1 ? 'is' : 'are'} entered empty, and ${reduced.length === 1 ? 'its city is' : 'their cities are'} reduced.` : ''}`,
+    players: [e.owner],
+    empires: [e.id, ...new Set(records.flatMap((r) => r.meets).filter((x): x is EmpireId => x !== 'kingdom'))],
+    areas: [...new Set(records.flatMap((r) => [r.from, ...r.through, r.to]))],
+    data: {
+      pass: step.kind === 'move' ? step.pass : null,
+      strategist,
+      moves: records.map((r) => ({ from: r.from, to: r.to, by: r.by, units: r.types.length, carried: r.cargo.length, ...(typesPublic(ctx) ? { types: r.types, ships: r.ships, cargo: r.cargo } : {}) })),
+    },
+  })
 }
 
 function finishMove(ctx: Ctx, e: Empire, from: AreaId, to: AreaId, units: Unit[], leaderIds: LeaderId[]): void {
@@ -232,17 +341,17 @@ function finishMove(ctx: Ctx, e: Empire, from: AreaId, to: AreaId, units: Unit[]
   if (present.length === 1 && present[0] === e.id) g.areas[to].heldBy = e.id
   else if (!g.areas[to].heldBy) g.areas[to].heldBy = present.find((x) => x !== e.id) ?? e.id
   if (unitsIn(ctx, from).length === 0) g.areas[from].heldBy = null
-  const m = ix(ctx)
-  say(ctx, `${e.name} move ${units.length} unit${units.length === 1 ? '' : 's'} from ${m.area.get(from)!.name} to ${m.area.get(to)!.name}.`)
+  // The narration is the movement's chronicle event (chronicleMoves), one per submitted movement.
 }
 
 /** Entering a vacant area without a Builder reduces its city (06.009). */
-function enterVacant(ctx: Ctx, e: Empire, area: AreaId, builder: boolean): void {
+function enterVacant(ctx: Ctx, e: Empire, area: AreaId, builder: boolean): boolean {
   const st = ctx.g.areas[area]
-  if (presentIn(ctx, area).length > 0 || st.city <= 0 || builder) return
+  if (presentIn(ctx, area).length > 0 || st.city <= 0 || builder) return false
   void e
   st.city = previousCityValue(st.city)
   if (st.capitalOf) st.capitalOf = null
+  return true
 }
 
 function otherUnits(ctx: Ctx, area: AreaId, me: string): number {
@@ -286,12 +395,23 @@ export function removeDisorder(ctx: Ctx, player: PlayerId, area: AreaId): void {
   }
   st.disordered = false
   g.disorderRemovedThisPass = true
+  let policed: string | null = null
   if (!populist && !st.fort) {
     // Policing (06.031): one unit is removed — the weakest.
     const weakest = unitsIn(ctx, area, e.id).sort((a, b) => statsOf(a).front - statsOf(b).front)[0]
-    if (weakest) removeUnit(ctx, weakest.id)
+    if (weakest) {
+      policed = weakest.type
+      removeUnit(ctx, weakest.id)
+    }
   }
-  say(ctx, `${e.name} restore order in ${ix(ctx).area.get(area)!.name}.`)
+  chronicle(ctx, {
+    kind: 'orderRestored',
+    text: `The ${e.name} restore order in ${areaName(ctx, area)}${populist ? ' through their Populist' : policed ? `, losing ${unitWords(ctx, [policed])} to the policing (06.031)` : ''}.`,
+    players: [player],
+    empires: [e.id],
+    areas: [area],
+    data: { populist, policed: policed ? 1 : 0, ...(policed && typesPublic(ctx) ? { types: [policed] } : {}) },
+  })
 }
 
 /** END_MOVEMENT: resolve conflicts, then any further movement the rules allow. */

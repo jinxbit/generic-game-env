@@ -36,7 +36,7 @@ import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
 import { playEvent } from './engine/events.ts'
-import { endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
+import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
 import { normalizeMap } from './engine/map.ts'
 import { preAction } from './engine/powers.ts'
 import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
@@ -262,6 +262,7 @@ export function contextFor(state: GameState, random: Random | null): Ctx {
     opts: state.options,
     seats: state.turnOrder,
     names: Object.fromEntries(state.players.map((p) => [p.id, p.displayName])),
+    hidden: !!state.hiddenInformationEnabled,
   }
 }
 
@@ -408,11 +409,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'TRADE_SETTLE':
       return tradeSettle(ctx, p, a.gift, a.keep, a.advance)
     case 'MOVE':
-      return move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)
+      return chronicleMoves(ctx, [move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)])
     case 'MOVES':
       if (!Array.isArray(a.moves) || !a.moves.length) fail('Give at least one move.')
-      for (const mv of a.moves) move(ctx, p, mv.unitIds, mv.leaderIds ?? [], mv.path)
-      return
+      return chronicleMoves(ctx, a.moves.map((mv) => move(ctx, p, mv.unitIds, mv.leaderIds ?? [], mv.path)))
     case 'REMOVE_DISORDER':
       return removeDisorder(ctx, p, a.area)
     case 'END_MOVEMENT':

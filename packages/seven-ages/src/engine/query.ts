@@ -530,7 +530,7 @@ export function disorder(ctx: Ctx, area: AreaId, why: string): boolean {
     }
   }
   a.disordered = true
-  say(ctx, `${m.area.get(area)!.name} is disordered (${why}).`)
+  chronicle(ctx, { kind: 'disorder', text: `${m.area.get(area)!.name} of the ${e.name} falls into disorder: ${why}.`, players: [e.owner], empires: [c], areas: [area], data: { why } })
   return true
 }
 
@@ -666,7 +666,9 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
   chronicle(ctx, { kind: 'newAge', text: `${e.name} enter age ${newAge}.`, empires: [e.id], data: { from: oldAge, to: newAge } })
   for (const l of leadersOf(ctx, e.id)) loseLeader(ctx, l.id, `${e.name} left age ${oldAge}`, false)
   if (newAge >= 7 && ctx.opts.kingdomsUnits) {
-    for (const u of Object.values(ctx.g.units)) if (u.type === 'elephant') delete ctx.g.units[u.id]
+    const gone = Object.values(ctx.g.units).filter((u) => u.type === 'elephant')
+    for (const u of gone) delete ctx.g.units[u.id]
+    if (gone.length) chronicle(ctx, { kind: 'unitsLost', text: `The age of elephants is over: ${gone.length === 1 ? 'an Elephant leaves' : `${gone.length} Elephants leave`} the map (${e.name} enter age ${newAge}).`, areas: [...new Set(gone.map((u) => u.area))], data: { units: gone.length, types: gone.map((u) => u.type), why: 'age 7' } })
   }
   // Artefacts that end with the age.
   const drop = (id: string) => (e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id))
@@ -689,7 +691,7 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
       if (m.empireId !== e.id) return true
       const ages = ARTEFACT_BY_ID[m.id]?.ages
       const keep = !ages || ages.includes(newAge) || ARTEFACT_BY_ID[m.id]?.colour === 'blue'
-      if (!keep) say(ctx, `${ARTEFACT_BY_ID[m.id]?.name ?? m.id} in ${ix(ctx).area.get(areaId)!.name} passes into history.`)
+      if (!keep) chronicle(ctx, { kind: 'artefactLost', text: `${ARTEFACT_BY_ID[m.id]?.name ?? m.id} of the ${e.name} in ${ix(ctx).area.get(areaId)!.name} passes into history with age ${newAge}.`, players: [e.owner], empires: [e.id], areas: [areaId], data: { artefact: m.id } })
       return keep
     })
   }

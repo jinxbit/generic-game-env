@@ -20,6 +20,8 @@ export interface Ctx {
   /** Seating of players still in the game, in seat (clockwise) order. */
   seats: PlayerId[]
   names: Record<PlayerId, string>
+  /** The game hides stacks from other players (hidden information): public text (the chronicle) names no unit it couldn't see (record.ts). */
+  hidden?: boolean
 }
 
 export function clone<T>(value: T): T {

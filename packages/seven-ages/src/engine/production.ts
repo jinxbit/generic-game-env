@@ -44,6 +44,7 @@ import {
   UNIT_TYPE,
 } from './query.ts'
 import { finishMarker } from './turn.ts'
+import { unitsLost } from './record.ts'
 
 // ---------------------------------------------------------------- income
 
@@ -233,7 +234,7 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
     removedTypes.set(u.area, [...(removedTypes.get(u.area) ?? []), u.type])
     removeUnit(ctx, id)
   }
-  say(ctx, `${e.name} can't maintain ${drop.size} unit${drop.size === 1 ? '' : 's'}.`)
+  unitsLost(ctx, { empireId: e.id, area: [...removedTypes.keys()], types: [...removedTypes.values()].flat(), why: 'they can’t pay their upkeep, so the troops are disbanded (04.016)', kind: 'unitsDisbanded' })
   for (const [area, types] of removedTypes) {
     if (!isLand(m, area)) continue
     const left = unitsIn(ctx, area, e.id).length

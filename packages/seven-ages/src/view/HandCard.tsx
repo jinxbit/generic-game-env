@@ -112,10 +112,11 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
       </Row>
       <Row label="Glory">{e.glory.length ? e.glory.map(gloryText).join(' · ') : '—'}</Row>
       {e.immediateGlory?.length ? <Row label="Immediate">{e.immediateGlory.map((x) => `${x.glory} per ${x.on}`).join(', ')}</Row> : null}
-      {Boolean(e.barbarianAges?.length || e.noCavalry || e.noShips || e.elites || e.freeForts || e.convert || e.specialManoeuvres) && (
+      {Boolean(e.barbarianAges?.length || e.barbarianThroughout || e.noCavalry || e.noShips || e.elites || e.freeForts || e.convert || e.specialManoeuvres) && (
         <Row label="Notes">
           {[
             e.barbarianAges?.length ? `Barbarian in age ${agesText(e.barbarianAges)} (no cities)` : '',
+            e.barbarianThroughout ? 'Barbarian in every age (no cities)' : '',
             e.noCavalry ? 'no cavalry' : '',
             e.noShips ? 'no ships until it trades with an empire that has them' : '',
             e.elites ? `${e.elites} elite${e.elites > 1 ? 's' : ''}` : '',

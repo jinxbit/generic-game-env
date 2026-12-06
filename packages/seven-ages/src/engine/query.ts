@@ -228,8 +228,11 @@ export function isNeutral(ctx: Ctx, area: AreaId): boolean {
   return c === null || c === 'kingdom'
 }
 
-export function isBarbarian(e: Empire): boolean {
-  return cardOf(e).empire.barbarianAges?.includes(ageOfEmpire(e)) ?? false
+/** Barbarian now (13.009): in an age its card's 'no cities' icon covers — every age for an icon with no age, from rules version 3. */
+export function isBarbarian(ctx: Ctx, e: Empire): boolean {
+  const card = cardOf(e).empire
+  if (card.barbarianThroughout && ctx.g.barbarianIcons) return true
+  return card.barbarianAges?.includes(ageOfEmpire(e)) ?? false
 }
 
 /** Number of distinct areas holding a leader of `type` — only one of each type benefits an area (08.029). */

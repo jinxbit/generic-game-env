@@ -190,7 +190,7 @@ export function productionOutlook(ctx: Ctx, e: Empire): ProductionOutlook {
 
 /** 1 money per unit (04.016); Barbarians and Autocracies pay nothing (13.009, 04.020); Universal suffrage discounts by city (04.021). */
 export function maintenanceCost(ctx: Ctx, e: Empire, without: Set<string> = new Set()): number {
-  if (isBarbarian(e) || hasEffect(ctx, e.id, 'autocracy')) return 0
+  if (isBarbarian(ctx, e) || hasEffect(ctx, e.id, 'autocracy')) return 0
   const suffrage = hasEffect(ctx, e.id, 'universalSuffrage') && !hasEffect(ctx, e.id, 'autocracy')
   const perArea = new Map<AreaId, number>()
   for (const u of unitsOf(ctx, e.id)) if (!without.has(u.id)) perArea.set(u.area, (perArea.get(u.area) ?? 0) + 1)
@@ -382,7 +382,7 @@ export function nextFort(ctx: Ctx, area: AreaId): { cost: number } | { problem: 
   const inSetup = step.kind === 'setup'
   if (!(step.kind === 'build' || inSetup)) return { problem: 'You can’t build a fort now.' }
   const e = g.empires[step.empireId]
-  if (isBarbarian(e)) return { problem: 'Barbarians can’t build forts (13.009).' }
+  if (isBarbarian(ctx, e)) return { problem: 'Barbarians can’t build forts (13.009).' }
   if (inSetup && !cardOf(e).empire.starts.includes(area)) return { problem: 'Fortify only start areas during set-up.' }
   if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) return { problem: 'Build forts only in your land areas.' }
   if (g.areas[area].fort) return { problem: 'There is already a fort there.' }

@@ -159,7 +159,7 @@ export function convertible(ctx: Ctx, rule: true | ConvertRule, area: AreaId, ow
  */
 function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void {
   const g = ctx.g
-  const barbarian = isBarbarian(e)
+  const barbarian = isBarbarian(ctx, e)
   for (const area of cardOf(e).empire.starts) {
     const others = unitsIn(ctx, area).filter((u) => u.empireId !== e.id && convertible(ctx, rule, area, u.empireId))
     if (!others.length) continue
@@ -270,7 +270,7 @@ export function setupCapital(ctx: Ctx, player: PlayerId, area: AreaId): void {
 function placeCapital(ctx: Ctx, e: Empire, area: AreaId): void {
   const g = ctx.g
   e.homeland = area
-  if (isBarbarian(e)) {
+  if (isBarbarian(ctx, e)) {
     say(ctx, `${e.name} are Barbarians: no capital; their homeland is ${ix(ctx).area.get(area)!.name}.`)
     return
   }

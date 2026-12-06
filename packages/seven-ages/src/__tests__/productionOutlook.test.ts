@@ -19,9 +19,13 @@ describe('productionOutlook', () => {
     expect(before.maintenance).toBeGreaterThan(0)
     s = structuredClone(s)
     s.game.empires[e.id].cardId = CE_ID_BASE + 94
+    expect(s.game.barbarianIcons).toBe(true)
     const finns = productionOutlook(contextFor(s, null), s.game.empires[e.id])
     expect(finns.units).toBeGreaterThan(0)
     expect(finns.maintenance).toBe(0)
+    // A game started under rules version 2 played them as non-Barbarians, paying upkeep: it replays that way.
+    delete s.game.barbarianIcons
+    expect(productionOutlook(contextFor(s, null), s.game.empires[e.id]).maintenance).toBe(before.maintenance)
   })
 
   for (const options of [{ endAfterTurn: 4 }, { endAfterTurn: 4, artefactEffects: true }]) {

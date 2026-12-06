@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { functionErrorMessage } from '../gameApi.ts'
+
+vi.mock('../supabase', () => ({ supabase: {} }))
 
 const failed = (body: string, status = 500) => ({ message: 'Edge Function returned a non-2xx status code', context: new Response(body, { status }) })
 

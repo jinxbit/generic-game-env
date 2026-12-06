@@ -263,7 +263,7 @@ describe('map table', () => {
     fireEvent.click(leave())
     expect(leave().getAttribute('aria-label')).toMatch(/2 of 3/)
     expect(leave().textContent).toContain('2 unpaid')
-    fireEvent.click(screen.getByRole('button', { name: /^Pay for one .* again$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Pay for one .* in .* again$/ }))
     expect(leave().getAttribute('aria-label')).toMatch(/1 of 3/)
   })
 })

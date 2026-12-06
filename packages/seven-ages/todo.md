@@ -38,6 +38,19 @@ what stands in for it today. Remove an item when it ships.
   always takes the cheapest path the rules accept (`destinations` in
   view/movePlanner.ts). Choosing another route — around a conflict, or
   through an area on purpose — isn't offered yet.
+- **Saxon ships in the planner (c23).** The Saxons carry 2 land units per
+  ship in age 2, but that special is text only (AMBIG-17 below), so the
+  Manoeuvre planner and its Load buttons still allow one land unit per ship.
+- **Other unit moves through the Manoeuvre planner.** Christianity's
+  pre-action move is being moved onto the planner. Other moves that still
+  use their own forms could follow: retreats after a conflict round
+  (06.046), and specials or events that move or place units (convert
+  starts, Union).
+- **Card names in the log.** Card names in the game log have no tooltip;
+  elsewhere (hand, Orders panel, trade table) hovering a card shows its text
+  (view/table/CardTip.tsx).
+- **Build reasons in the old ActionPanel layout.** The old ActionPanel
+  layout doesn't say why a build is unavailable; the Orders panel does.
 
 ## Phone / no-hover
 

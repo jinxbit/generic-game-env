@@ -12,6 +12,7 @@ import type { AreaId } from '../../types.ts'
 import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
+import { ProductionHover } from './ProductionTip.tsx'
 
 /** H: the empire acting now if it is yours, else your first; its homeland, or its card's start areas while it has none. */
 function homelandAreas(t: Table): AreaId[] {
@@ -46,6 +47,7 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
   const waiting = state.pendingPlayerIds
   const over = state.status === 'completed' || s.kind === 'gameOver'
   const keys = tableHotkeys(t)
+  const mine = Object.values(g.empires).filter((e) => e.owner === t.me)
   const helpHeld = useHotkeys(keys)
   return (
     <header className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-2 text-sm">
@@ -62,11 +64,11 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
           const done = at >= 0 && i < at
           const current = i === at && !over
           const who = current && 'player' in s && typeof s.player === 'string' ? t.name(s.player) : null
-          return (
+          const pill = (
             <li
               key={x.key}
               className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${current ? 'bg-amber-600 font-semibold text-white ring-2 ring-amber-300/60' : done ? 'bg-neutral-800 text-neutral-500' : 'bg-neutral-800/60 text-neutral-300'}`}
-              title={x.label}
+              title={x.key === 'production' ? undefined : x.label}
             >
               {done && <span aria-hidden="true">✓</span>}
               {x.label}
@@ -74,6 +76,14 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
               {current && x.key !== 'markers' && who && <span className="font-normal">· {who}</span>}
               {current && x.key !== 'markers' && x.key !== 'harvest' && <span className="font-normal opacity-80">· {markersLeft} left</span>}
             </li>
+          )
+          // Production: hovering shows what it would bring each of your empires.
+          return x.key === 'production' ? (
+            <ProductionHover key={x.key} t={t} empires={mine}>
+              {pill}
+            </ProductionHover>
+          ) : (
+            pill
           )
         })}
       </ol>

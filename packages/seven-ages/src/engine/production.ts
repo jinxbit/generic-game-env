@@ -143,13 +143,49 @@ export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void
 
 /** Special (Papal States, c89): an empire of its religion producing within its Range pays it 1 money, before maintenance. */
 function payTithes(ctx: Ctx, e: Empire): void {
-  for (const other of Object.values(ctx.g.empires)) {
-    const religion = other.id === e.id ? undefined : specialsOf(ctx, other).tithe
-    if (!religion || !religionsOf(e).includes(religion) || e.money < 1 || !inRangeOfEmpire(ctx, other, e.id)) continue
+  for (const other of tithesOwed(ctx, e, e.money)) {
     addMoney(e, -1)
     addMoney(other, 1)
     say(ctx, `${e.name} pay 1 money to the ${other.name}.`)
   }
+}
+
+/** Who a producing empire with `money` in hand pays a tithe of 1 to (Papal States, c89) — 1 each, while the money lasts. */
+function tithesOwed(ctx: Ctx, e: Empire, money: number): Empire[] {
+  const out: Empire[] = []
+  for (const other of Object.values(ctx.g.empires)) {
+    const religion = other.id === e.id ? undefined : specialsOf(ctx, other).tithe
+    if (!religion || !religionsOf(e).includes(religion) || money - out.length < 1 || !inRangeOfEmpire(ctx, other, e.id)) continue
+    out.push(other)
+  }
+  return out
+}
+
+export interface ProductionOutlook {
+  /** The treasury now. */
+  money: number
+  /** What Production would pay (per area, any halvings — incomeOf). */
+  income: IncomeBreakdown
+  /** Tithes to other empires (Papal States), paid before maintenance. */
+  tithes: { empireId: string; name: string }[]
+  /** 1 per unit, as the rules count it (Autocracy, Barbarians, Universal suffrage). */
+  maintenance: number
+  units: number
+  /** Left to build with after income, tithes and maintenance; negative when units can't all be paid. */
+  remaining: number
+}
+
+/**
+ * What a Production would do to an empire's treasury if it began now, from
+ * the same functions beginProduction runs (incomeOf, the tithes,
+ * maintenanceCost) — for a summary before the action is chosen. Reads only.
+ */
+export function productionOutlook(ctx: Ctx, e: Empire): ProductionOutlook {
+  const income = incomeOf(ctx, e)
+  const afterIncome = e.money + income.total
+  const tithes = tithesOwed(ctx, e, afterIncome).map((x) => ({ empireId: x.id, name: x.name }))
+  const maintenance = maintenanceCost(ctx, e)
+  return { money: e.money, income, tithes, maintenance, units: unitsOf(ctx, e.id).length, remaining: afterIncome - tithes.length - maintenance }
 }
 
 /** 1 money per unit (04.016); Barbarians and Autocracies pay nothing (13.009, 04.020); Universal suffrage discounts by city (04.021). */

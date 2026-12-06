@@ -42,10 +42,11 @@ what stands in for it today. Remove an item when it ships.
   ship in age 2, but that special is text only (AMBIG-17 below), so the
   Manoeuvre planner and its Load buttons still allow one land unit per ship.
 - **Other unit moves through the Manoeuvre planner.** Christianity's
-  pre-action move is being moved onto the planner. Other moves that still
-  use their own forms could follow: retreats after a conflict round
-  (06.046), and specials or events that move or place units (convert
-  starts, Union).
+  conversion move uses it (useMovePlan source 'christianity'). Retreats
+  after a conflict round (06.046) would fit next: each unit picks one
+  adjacent area from the rules' own list. Placements (Union, free or
+  captured units) add units rather than move them, so they suit the build
+  planner better.
 - **Card names in the log.** Card names in the game log have no tooltip;
   elsewhere (hand, Orders panel, trade table) hovering a card shows its text
   (view/table/CardTip.tsx).

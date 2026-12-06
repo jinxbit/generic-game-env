@@ -39,6 +39,7 @@ import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { EventPicker } from './EventPicker.tsx'
 import { CardChoices } from './CardChoices.tsx'
+import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 
 // ------------------------------------------------------------------ pieces
@@ -1098,7 +1099,9 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
   const g = p.preview
   const mover = t.g.step.kind === 'move' ? t.g.step.empireId : ''
   const cost = (paths: Map<AreaId, AreaId[]>) => Math.max(...[...paths.values()].map((x) => x.length))
-  const targets = [...p.targets].map(([area, paths]) => ({ area, steps: cost(paths), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) })).sort((a, b) => a.steps - b.steps || t.areaName(a.area).localeCompare(t.areaName(b.area)))
+  // Split stacks (land units overland, ships by sea, a ship carrying one) say how they go.
+  const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
+  const targets = [...p.targets].map(([area, paths]) => ({ area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) })).sort((a, b) => a.steps - b.steps || t.areaName(a.area).localeCompare(t.areaName(b.area)))
   return (
     <div className="mb-2 flex flex-col gap-2">
       <div role="group" aria-label={`Units in ${t.areaName(p.origin!)}`}>
@@ -1145,15 +1148,19 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
           })}
           {!groups.length && <span className="text-xs text-neutral-500">Nothing here can move.</span>}
         </div>
+        <div className="mt-1.5">
+          <LoadButtons t={t} area={p.origin!} picked={p.units} setPicked={p.setUnits} />
+        </div>
       </div>
       {p.units.length > 0 && (
         <div role="group" aria-label="Send them to">
           <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : 'These units can’t go anywhere together.'}</div>
           <div className="flex flex-wrap gap-1.5">
-            {targets.map(({ area, steps, conflict }) => (
-              <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${conflict ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)} (${steps} area${steps === 1 ? '' : 's'} away${conflict ? ', conflict' : ''})`}>
+            {targets.map(({ area, steps, conflict, how }) => (
+              <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${conflict ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)} (${steps} area${steps === 1 ? '' : 's'} away${conflict ? ', conflict' : ''}${how ? `, ${how}` : ''})`}>
                 {conflict && <span className="mr-0.5 text-rose-300">⚔</span>}
                 {t.areaName(area)} <span className="text-[10px] text-neutral-400">{steps}</span>
+                {how && <span className="ml-1 text-[10px] text-sky-300">{how}</span>}
               </button>
             ))}
           </div>

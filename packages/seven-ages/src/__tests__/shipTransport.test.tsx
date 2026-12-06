@@ -1,0 +1,123 @@
+// Ships and transport in the Manoeuvre planner (play-test F5: the
+// Phoenicians' galley in Syria with spears). A ship carries one land unit
+// that starts in its area (06.010), so a pick of a ship and two land units
+// can't go anywhere as one stack — but it can split: the land units
+// overland and the ship by sea, or the ship carrying one of them. The
+// planner offers those (movePlanner.ts `routes`), lists land units that
+// reach a place only aboard a ship ("by sea, carried by Galley"), and says
+// what a picked ship can load.
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { PlatformSlots } from '@game-platform/sdk/ui'
+import { afterEach, describe, expect, it } from 'vitest'
+import { CASES, buildCase } from '../../ux/playtestCases.ts'
+import { UNIT_TYPE } from '../engine/query.ts'
+import type { GameState } from '../rules.ts'
+import { arrange, play } from '../testing.ts'
+import type { GameAction } from '../types.ts'
+import { GameView } from '../view/GameView.tsx'
+import { applyPlan, destinations, movesTo, reachers, routes } from '../view/movePlanner.ts'
+
+const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
+
+afterEach(cleanup)
+if (!('ResizeObserver' in globalThis)) {
+  ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
+/** F5, with the galley in Syria's port and three spears there (whatever the case's own set-up says). */
+function f5() {
+  let s: GameState = buildCase(CASES.find((c) => c.id === 'F5')!).genesis
+  const st = s.game.step
+  if (st.kind !== 'move') throw new Error('F5 doesn’t start in a Manoeuvre')
+  const e = st.empireId
+  s = arrange(s, (g) => {
+    for (const u of Object.values(g.units)) if (u.empireId === e && UNIT_TYPE[u.type].cls === 'ship') u.area = 'syria'
+    const spears = Object.values(g.units).filter((u) => u.empireId === e && u.area === 'syria' && u.type === 'spear')
+    for (let i = spears.length; i < 3; i++) g.units[`t-spear-${i}`] = { id: `t-spear-${i}`, empireId: e, type: 'spear', set: g.empires[e].counterSet, area: 'syria', mp: 0 }
+  })
+  const units = Object.values(s.game.units).filter((u) => u.empireId === e && u.area === 'syria')
+  const ship = units.find((u) => UNIT_TYPE[u.type].cls === 'ship')!.id
+  const spears = units.filter((u) => u.type === 'spear').map((u) => u.id)
+  return { s, me: st.player, ship, spears }
+}
+
+const view = (s: GameState, me: string, sent: GameAction[]) => <GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />
+
+describe('ship transport in the planner', () => {
+  it('a ship with two land units splits instead of going nowhere: overland and by sea, or the ship carrying one', () => {
+    const { s, me, ship, spears } = f5()
+    const pick = [ship, spears[0], spears[1]]
+    expect(destinations(s, s.game, me, pick, []).size, 'as one stack they can’t move (one land unit per ship)').toBe(0)
+    const r = routes(s, me, [], pick, [])
+    expect(r.size).toBeGreaterThan(0)
+    // Split: the spears overland, the galley by sea (it enters coastal land areas).
+    expect([...r.values()].some((legs) => legs.length === 2 && legs[0].how === 'by land' && legs[1].how === 'by sea')).toBe(true)
+    // A ship and one land unit go together, overseas too.
+    const pair = routes(s, me, [], [ship, spears[0]], [])
+    const overseas = [...pair.keys()].filter((to) => !destinations(s, s.game, me, [spears[0]], []).has(to) && s.game.map.areas.find((a) => a.id === to)?.kind === 'land')
+    expect(overseas.length).toBeGreaterThan(0)
+    // Every way the rules accept, sent as one action.
+    for (const [to, legs] of r) {
+      expect(applyPlan(s, me, legs).error, to).toBeNull()
+      const after = play(s, { type: 'MOVES', playerId: me, moves: legs.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) } as GameAction)
+      for (const id of pick) expect(after.game.units[id]?.area ?? to, `${id} → ${to}`).toBe(to)
+    }
+  }, 30000)
+
+  it('"To an area" lists land units that get there only aboard a ship, and sends them with it', () => {
+    const { s, me, ship, spears } = f5()
+    const reach = reachers(s, me, [])
+    const [target, rs] = [...reach].find(([, x]) => x.some((r) => r.byShip))!
+    const carried = rs.find((r) => r.byShip)!
+    expect(carried.unitIds).toContain(spears[0])
+    expect(destinations(s, s.game, me, [spears[0]], []).has(target), 'not overland').toBe(false)
+    // Picked without a ship, they need one; with the ship they go.
+    expect(movesTo(s, me, [], target, [{ start: 'syria', unitIds: [spears[0]], leaderIds: [] }]).problems.syria).toMatch(/need a ship/)
+    const out = movesTo(s, me, [], target, [{ start: 'syria', unitIds: [ship, spears[0]], leaderIds: [] }])
+    expect(out.problems).toEqual({})
+    expect(out.error).toBeNull()
+    // In the panel: the spear shows how it would go; picking the ship offers to load it.
+    render(view(s, me, []))
+    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
+    const name = s.game.map.areas.find((a) => a.id === target)!.name
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name}: `) }))
+    const box = screen.getByRole('group', { name: `Units that can reach ${name}` })
+    expect(within(box).getByRole('button', { name: /^Spear from .*by sea, carried by Galley$/ })).toBeTruthy()
+    fireEvent.click(within(box).getByRole('button', { name: /^Galley from / }))
+    const load = within(box).getByRole('group', { name: /^Load the ship/ })
+    fireEvent.click(within(load).getByRole('button', { name: 'Load Spear' }))
+    expect(within(box).getByRole('button', { name: /^Send 2 / })).toBeEnabled()
+  }, 30000)
+
+  it('"From an area": picking a ship offers to load one land unit, and the destinations follow', () => {
+    const { s, me, ship, spears } = f5()
+    render(view(s, me, []))
+    fireEvent.click(screen.getByRole('button', { name: /^Syria: \d+ units? can move$/ }))
+    const unitsBox = screen.getByRole('group', { name: 'Units in Syria' })
+    fireEvent.click(within(unitsBox).getByRole('button', { name: /^Galley: / }))
+    const sendTo = () => within(screen.getByRole('group', { name: 'Send them to' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    const shipOnly = sendTo()
+    const load = within(unitsBox).getByRole('group', { name: /^Load the ship/ })
+    fireEvent.click(within(load).getByRole('button', { name: 'Load Spear' }))
+    // One land unit per ship: loaded, the button unloads; the carried pair reaches land overseas.
+    expect(within(load).getByRole('button', { name: 'Unload Spear' })).toBeTruthy()
+    const carried = sendTo()
+    expect(shipOnly.length).toBeGreaterThan(0)
+    // The destinations are the pair's, as the rules give them — overseas land the spear can't reach on foot among them.
+    const areaName = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const names = carried.map((x) => x!.replace(/^Send to (.*?) \(.*$/, '$1')).sort()
+    const pair = [...routes(s, me, [], [ship, spears[0]], []).keys()]
+    expect(names).toEqual(pair.map(areaName).sort())
+    expect(pair.some((a) => !destinations(s, s.game, me, [spears[0]], []).has(a) && s.game.map.areas.find((x) => x.id === a)?.kind === 'land')).toBe(true)
+    // A second spear: the stack splits (land overland, galley by sea) or the galley carries one.
+    fireEvent.click(within(unitsBox).getByRole('button', { name: /^Spear: 1 of/ }))
+    const split = sendTo()
+    expect(split.length).toBeGreaterThan(0)
+    expect(split.some((x) => /by land|carries/.test(x ?? '')), JSON.stringify(split)).toBe(true)
+  }, 30000)
+})

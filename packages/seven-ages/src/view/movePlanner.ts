@@ -147,6 +147,8 @@ export interface Reacher {
   path: AreaId[]
   /** Already part of the plan: sending them here replaces their move. */
   redirect: boolean
+  /** Land units that get there only aboard a ship from their area (06.010: one per ship) — pick a ship too. */
+  byShip?: boolean
 }
 
 /**
@@ -171,8 +173,17 @@ export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): M
   for (const units of groups.values()) {
     const rep = units[0]
     const rest = applyPlan(state, me, without(plan, [rep.id], [])).g
-    for (const [to, path] of destinations(state, rest, me, [rep.id], [])) {
+    const alone = destinations(state, rest, me, [rep.id], [])
+    for (const [to, path] of alone) {
       out.set(to, [...(out.get(to) ?? []), { start: rep.area, unitIds: units.map((u) => u.id), path, redirect: planned.has(rep.id) }])
+    }
+    // Overseas: a land unit aboard a ship of its area reaches more.
+    if (UNIT_TYPE[rep.type].cls === 'ship') continue
+    const ship = Object.values(rest.units).find((x) => x.area === rep.area && x.empireId === s.empireId && UNIT_TYPE[x.type].cls === 'ship' && !x.landed && movesLeft(x) > 0)
+    if (!ship) continue
+    for (const [to, path] of destinations(state, rest, me, [rep.id, ship.id], [])) {
+      if (alone.has(to)) continue
+      out.set(to, [...(out.get(to) ?? []), { start: rep.area, unitIds: units.map((u) => u.id), path, redirect: planned.has(rep.id), byShip: true }])
     }
   }
   return out
@@ -202,12 +213,67 @@ export function movesTo(state: GameState, me: PlayerId, plan: PlannedMove[], tar
   )
   const problems: Record<AreaId, string> = {}
   for (const p of chosen) {
-    const path = destinations(state, applyPlan(state, me, next).g, me, p.unitIds, p.leaderIds).get(target)
-    if (!path) {
-      problems[p.start] = 'These can’t get there together.'
+    // Together if they can, else split (land overland, ships by sea, a ship carrying one: `routes`).
+    const legs = routes(state, me, next, p.unitIds, p.leaderIds).get(target)
+    if (!legs) {
+      const g = state.game
+      const shipless = !p.unitIds.some((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'ship')
+      problems[p.start] = shipless && reachers(state, me, plan).get(target)?.some((r) => r.byShip && r.start === p.start) ? 'These need a ship: pick one here too (one land unit per ship).' : 'These can’t get there, together or split.'
       continue
     }
-    next = [...next, { unitIds: p.unitIds, leaderIds: p.leaderIds, path, from: p.start }]
+    next = [...next, ...legs.map(({ unitIds, leaderIds, path, from }) => ({ unitIds, leaderIds, path, from }))]
   }
   return { plan: next, problems, error: applyPlan(state, me, next).error }
+}
+
+/** One stack of a split move, and how it travels (for the button: "by land", "ship carries Spear"). */
+export interface Leg extends PlannedMove {
+  how: string | null
+}
+
+/**
+ * Where a selection from one area can go, as one or more stacks. Tried in
+ * order, the first that works for a destination wins:
+ * 1. all together (a ship carrying the land units, if it can);
+ * 2. split: the land units (with the leaders) overland, the ships by sea;
+ * 3. carried: each ship with one land unit (06.010: a ship carries one), the
+ *    rest overland and the empty ships by sea.
+ * Each way is checked by the rules as a whole, after `plan` (the plan
+ * without these units): moves from one area one after another, so leaving
+ * the last unit (06.021) and the rest count as they would when sent.
+ */
+export function routes(state: GameState, me: PlayerId, plan: PlannedMove[], unitIds: UnitId[], leaderIds: LeaderId[]): Map<AreaId, Leg[]> {
+  const out = new Map<AreaId, Leg[]>()
+  if (!unitIds.length) return out
+  const g = state.game
+  const from = g.units[unitIds[0]]?.area
+  const rest = applyPlan(state, me, plan).g
+  const isShip = (id: UnitId) => UNIT_TYPE[rest.units[id]?.type]?.cls === 'ship'
+  const name = (id: UnitId) => UNIT_TYPE[rest.units[id]?.type]?.name ?? 'unit'
+  const ships = unitIds.filter(isShip)
+  const land = unitIds.filter((id) => !isShip(id))
+  type Piece = { unitIds: UnitId[]; leaderIds: LeaderId[]; how: string | null }
+  const ways: Piece[][] = [[{ unitIds, leaderIds, how: null }]]
+  if (ships.length && land.length) {
+    ways.push([
+      { unitIds: land, leaderIds, how: 'by land' },
+      { unitIds: ships, leaderIds: [], how: 'by sea' },
+    ])
+    const k = Math.min(ships.length, land.length)
+    const pairs: Piece[] = ships.slice(0, k).map((s, i) => ({ unitIds: [s, land[i]], leaderIds: i === 0 && land.length <= k ? leaderIds : [], how: `${name(s)} carries ${name(land[i])}` }))
+    const left: Piece[] = []
+    if (land.length > k) left.push({ unitIds: land.slice(k), leaderIds, how: 'by land' })
+    if (ships.length > k) left.push({ unitIds: ships.slice(k), leaderIds: [], how: 'by sea' })
+    ways.push([...pairs, ...left])
+  }
+  for (const pieces of ways) {
+    const reach = pieces.map((p) => destinations(state, rest, me, p.unitIds, p.leaderIds))
+    for (const [to] of reach[0]) {
+      if (out.has(to) || !reach.every((d) => d.has(to))) continue
+      const legs: Leg[] = pieces.map((p, i) => ({ ...p, path: reach[i].get(to)!, from }))
+      if (applyPlan(state, me, [...plan, ...legs]).error) continue
+      out.set(to, legs)
+    }
+  }
+  return out
 }

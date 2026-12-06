@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection, scenarioGame } from '../testing.ts'
-import { applyPlan, canMove, destinations, movableUnits, movesLeft, movesTo, reachers, type PlannedMove } from '../view/movePlanner.ts'
+import { applyPlan, canMove, destinations, movableUnits, movesLeft, movesTo, reachers, routes, type PlannedMove } from '../view/movePlanner.ts'
 import { useMovePlan } from '../view/useMovePlan.ts'
 
 function untilMove(): GameState | null {
@@ -199,7 +199,7 @@ describe('move planner: to an area', () => {
       const picks = [...byStart].map(([start, unitIds]) => ({ start, unitIds, leaderIds: [] }))
       const out = movesTo(s, st.player, [], to, picks)
       for (const p of picks) {
-        const alone = destinations(s, s.game, st.player, p.unitIds, []).has(to)
+        const alone = routes(s, st.player, [], p.unitIds, []).has(to)
         if (!alone) expect(out.problems[p.start], `${p.start} → ${to}`).toBeTruthy()
       }
       // Whatever was planned, the rules accept it or the error says why.

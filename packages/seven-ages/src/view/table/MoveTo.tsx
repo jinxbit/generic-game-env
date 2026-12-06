@@ -22,6 +22,7 @@ import type { AreaId, LeaderId, UnitId } from '../../types.ts'
 import { movesLeft, movesTo, reachers, type Pick } from '../movePlanner.ts'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
+import { LoadButtons } from './LoadButtons.tsx'
 
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
 
@@ -36,6 +37,11 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
   const conflictAt = (a: AreaId) => Object.values(g.units).some((u) => u.area === a && !u.aboard && u.empireId !== mover)
   const count = (a: AreaId) => reach.get(a)!.reduce((n, r) => n + r.unitIds.length, 0)
   const pickTarget = (a: AreaId | null) => (setTarget(a), setUnits([]), setLeaders([]))
+  // The ship a land unit would go aboard ("by sea, carried by Galley"): one of the empire's ships in its area.
+  const shipName = (a: AreaId) => {
+    const ship = Object.values(t.g.units).find((u) => u.area === a && u.empireId === mover && UNIT_TYPE[u.type]?.cls === 'ship' && !u.landed)
+    return ship ? (UNIT_TYPE[ship.type]?.name ?? 'a ship') : 'a ship'
+  }
 
   if (!target || !reach.has(target)) {
     const all = [...reach.keys()].sort((a, b) => count(b) - count(a) || t.areaName(a).localeCompare(t.areaName(b)))
@@ -101,6 +107,9 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
               · {path.length} area{path.length === 1 ? '' : 's'} away{path.length > 1 ? ` (via ${path.slice(0, -1).map(t.areaName).join(', ')})` : ''}
               {problem && <span className="ml-1 text-rose-300">— {problem}</span>}
             </div>
+            <div className="mb-1">
+              <LoadButtons t={t} area={start} picked={units} setPicked={setUnits} />
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {rs.map((r) => {
                 const u = t.g.units[r.unitIds[0]]
@@ -114,12 +123,13 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
                     type="button"
                     className={chip(picked.length > 0)}
                     aria-pressed={picked.length > 0}
-                    aria-label={`${name} from ${t.areaName(start)}: ${picked.length} of ${r.unitIds.length} chosen${r.redirect ? ', redirect' : ''}`}
+                    aria-label={`${name} from ${t.areaName(start)}: ${picked.length} of ${r.unitIds.length} chosen${r.redirect ? ', redirect' : ''}${r.byShip ? `, by sea, carried by ${shipName(start)}` : ''}`}
                     onClick={() => setUnits(free.length ? [...units, free[0]] : units.filter((id) => !picked.includes(id)))}
                   >
                     {name} <span className="opacity-70">{picked.length ? `${picked.length}/${r.unitIds.length}` : `×${r.unitIds.length}`}</span>
                     <span className="ml-1 text-[10px] text-sky-300">{mp === Infinity ? '∞' : mp} mp</span>
                     {r.redirect && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
+                    {r.byShip && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">by sea, carried by {shipName(start)}</span>}
                   </button>
                 )
               })}

@@ -14,7 +14,7 @@ import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE } from '../engine/query.ts'
 import { problem } from '../view/probe.ts'
-import { destinations, movesLeft, reachers } from '../view/movePlanner.ts'
+import { destinations, movesLeft, reachers, routes } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -340,8 +340,8 @@ describe('map table', () => {
       const b = within(box).getByRole('button', { name: new RegExp(`^${UNIT_NAME(s, r.unitIds[0])} from ${name(starts[0])}: `) })
       if (!/: (\d+) of \1 chosen/.test(b.getAttribute('aria-label')!)) fireEvent.click(b)
     }
-    if (!destinations(s, s.game, st.player, all.flatMap((r) => r.unitIds), []).has(target)) {
-      expect(within(box).getByText(/These can’t get there together/)).toBeTruthy()
+    if (!routes(s, st.player, [], all.flatMap((r) => r.unitIds), []).has(target)) {
+      expect(within(box).getByText(/These can’t get there/)).toBeTruthy()
       expect(send()).toBeDisabled()
     }
     // Back to one unit per area, and send: the plan has a move per area, submitted as one action.

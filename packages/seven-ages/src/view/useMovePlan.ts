@@ -23,7 +23,7 @@
 import { useMemo, useState } from 'react'
 import type { GameState } from '../rules.ts'
 import type { AreaId, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
-import { applyPlan, canMove, destinations, movesLeft, without, type PlannedMove } from './movePlanner.ts'
+import { applyPlan, canMove, destinations, movesLeft, routes, without, type Leg, type PlannedMove } from './movePlanner.ts'
 import { undone } from './undone.ts'
 
 interface Draft {
@@ -44,8 +44,14 @@ export interface MovePlan {
   origin: AreaId | null
   units: UnitId[]
   leaders: LeaderId[]
-  /** Where the picked units can go (each start area's path to it). */
+  /** Where the picked units can go (each start area's path to it — its first stack's, when they split). */
   targets: Map<AreaId, Map<AreaId, AreaId[]>>
+  /**
+   * The moves sending them there: one per start area, or more when the
+   * picked units can only get there split up — land units overland and ships
+   * by sea, or a ship carrying one land unit (../movePlanner.ts `routes`).
+   */
+  legs: Map<AreaId, Leg[]>
   /** Areas to outline on the map. */
   highlight: AreaId[]
   /**
@@ -89,23 +95,26 @@ export function useMovePlan(state: GameState, me: PlayerId | null): MovePlan | n
   const draft: Draft = raw.at === at ? raw : { at, plan: seed, origin: null, units: [], leaders: [] }
   const update = (patch: Partial<Draft>) => setRaw({ ...draft, ...patch })
   const applied = useMemo(() => (active && me ? applyPlan(state, me, draft.plan) : null), [active, me, state, draft.plan])
-  // Destinations of the picked units, from where they actually stand, with the rest of the plan in place.
-  const targets = useMemo(() => {
-    const out = new Map<AreaId, Map<AreaId, AreaId[]>>()
+  // Destinations of the picked units, from where they actually stand, with the rest of the plan in place — split into stacks where they can only go apart.
+  const legs = useMemo(() => {
+    const out = new Map<AreaId, Leg[]>()
     if (!active || !me || !draft.units.length) return out
-    const rest = applyPlan(state, me, without(draft.plan, draft.units, draft.leaders)).g
+    const base = without(draft.plan, draft.units, draft.leaders)
     const starts = [...new Set(draft.units.map((id) => g.units[id]?.area).filter(Boolean))]
-    const per = starts.map((start) => {
-      const ids = draft.units.filter((id) => g.units[id].area === start)
-      const leaders = draft.leaders.filter((id) => g.leaders[id]?.area === start)
-      return [start, destinations(state, rest, me, ids, leaders)] as const
-    })
+    const per = starts.map((start) => routes(state, me, base, draft.units.filter((id) => g.units[id].area === start), draft.leaders.filter((id) => g.leaders[id]?.area === start)))
     // Everywhere every group can reach.
-    for (const [to] of per[0][1]) {
-      if (per.every(([, d]) => d.has(to))) out.set(to, new Map(per.map(([start, d]) => [start, d.get(to)!])))
-    }
+    for (const [to] of per[0]) if (per.every((d) => d.has(to))) out.set(to, per.flatMap((d) => d.get(to)!))
     return out
   }, [active, me, state, g, draft.plan, draft.units, draft.leaders])
+  const targets = useMemo(() => {
+    const out = new Map<AreaId, Map<AreaId, AreaId[]>>()
+    for (const [to, ls] of legs) {
+      const paths = new Map<AreaId, AreaId[]>()
+      for (const l of ls) if (!paths.has(l.from!)) paths.set(l.from!, l.path)
+      out.set(to, paths)
+    }
+    return out
+  }, [legs])
   // Where movement can start: each unit the rules would still let move, alone or with a ship or leader from its area (../movePlanner.ts).
   const starts = useMemo(() => {
     const counts = new Map<AreaId, number>()
@@ -141,6 +150,7 @@ export function useMovePlan(state: GameState, me: PlayerId | null): MovePlan | n
     units: draft.units,
     leaders: draft.leaders,
     targets,
+    legs,
     highlight: draft.units.length ? [...targets.keys()] : draft.origin ? [] : withUnits,
     starts,
     open: (area) => update({ origin: area === draft.origin ? null : area, units: [], leaders: [] }),
@@ -152,14 +162,9 @@ export function useMovePlan(state: GameState, me: PlayerId | null): MovePlan | n
     narration: applied.narration,
     pickedPlanned: draft.units.some((id) => planned.has(id)),
     clickArea: (area) => {
-      const paths = targets.get(area)
-      if (draft.units.length && paths) {
-        const moves: PlannedMove[] = [...paths].map(([start, path]) => ({
-          unitIds: draft.units.filter((id) => g.units[id].area === start),
-          leaderIds: draft.leaders.filter((id) => g.leaders[id]?.area === start),
-          path,
-          from: start,
-        }))
+      const sent = legs.get(area)
+      if (draft.units.length && sent) {
+        const moves: PlannedMove[] = sent.map(({ unitIds, leaderIds, path, from }) => ({ unitIds, leaderIds, path, from }))
         // The radial menu stays open on the area, for sending the rest elsewhere.
         update({ plan: [...without(draft.plan, draft.units, draft.leaders), ...moves], units: [], leaders: [] })
       } else if (draft.units.length && Object.values(g.units).some((u) => draft.units.includes(u.id) && u.area === area)) {

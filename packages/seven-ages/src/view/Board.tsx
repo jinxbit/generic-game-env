@@ -26,12 +26,13 @@
 // conflict; clicking one picks its units again, and its head can be dragged
 // onto another area to send them there instead.
 
-import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
 import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
+import { realmLabels, type RealmLabel } from './realmLabels.ts'
 
 const TERRAIN_FILL: Record<string, string> = {
   fertile: '#4d7c0f',
@@ -648,11 +649,14 @@ function realmsOf(map: MapData, game: GameData, shapes: Record<string, string>):
   return realms
 }
 
-/** The realms' names — drawn under the markers (see Realms), and faint when zoomed in close. */
+/** The realms' names, one on each separate piece of a realm — drawn under the markers (see Realms), and faint when zoomed in close. */
 function RealmNames({ map, game, shapes, faint }: { map: MapData; game: GameData; shapes: Record<string, string>; faint?: boolean }) {
+  const labels = useMemo(() => realmLabels(map, game, (id) => Boolean(shapes[id])), [map, game, shapes])
   return (
     <g pointerEvents="none">
-      {[...realmsOf(map, game, shapes)].filter(([holder]) => holder !== 'kingdom').map(([holder, areas]) => <RealmName key={holder} name={game.empires[holder].name} areas={areas} faint={faint} />)}
+      {labels.map((l) => (
+        <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} faint={faint} />
+      ))}
     </g>
   )
 }
@@ -690,33 +694,15 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
   )
 }
 
-/** A realm's name, centred on its areas and laid along their longest axis (kept within ±40° of level). */
-function RealmName({ name, areas, faint }: { name: string; areas: MapData['areas']; faint?: boolean }) {
-  const n = areas.length
-  const cx = areas.reduce((t, a) => t + a.x, 0) / n
-  const cy = areas.reduce((t, a) => t + a.y, 0) / n
-  let sxx = 0
-  let syy = 0
-  let sxy = 0
-  for (const a of areas) {
-    sxx += (a.x - cx) ** 2
-    syy += (a.y - cy) ** 2
-    sxy += (a.x - cx) * (a.y - cy)
-  }
-  let angle = n > 1 ? (0.5 * Math.atan2(2 * sxy, sxx - syy) * 180) / Math.PI : 0
-  angle = Math.max(-40, Math.min(40, angle))
-  const rad = (angle * Math.PI) / 180
-  // Spread: how far the realm reaches along that axis.
-  const along = areas.map((a) => (a.x - cx) * Math.cos(rad) + (a.y - cy) * Math.sin(rad))
-  const span = Math.max(...along) - Math.min(...along)
-  const size = Math.max(6, Math.min(22, 4 + Math.sqrt(n) * 3.2))
-  const text = name.toUpperCase()
-  const length = Math.max(span * 0.9, text.length * size * 0.62)
+/** A realm's name on one piece of it (realmLabels.ts places it). */
+function RealmName({ label, faint }: { label: RealmLabel; faint?: boolean }) {
+  const { x, y, angle, fontSize: size, length } = label
+  const text = label.name.toUpperCase()
   return (
     <text
-      x={cx}
-      y={cy}
-      transform={`rotate(${angle} ${cx} ${cy})`}
+      x={x}
+      y={y}
+      transform={`rotate(${angle} ${x} ${y})`}
       textAnchor="middle"
       dominantBaseline="central"
       fontSize={size}

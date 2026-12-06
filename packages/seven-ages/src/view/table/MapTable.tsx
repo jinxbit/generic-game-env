@@ -68,6 +68,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [selected, setSelected] = useState<AreaId | null>(null)
   const [mode, setMode] = useState<MapMode>('terrain')
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
+  const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
   const [focus, setFocus] = useState<number | null>(null)
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
@@ -82,7 +83,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
   const q = useMemo(() => makeQueries(state, players), [state, players])
-  const moving = useMovePlan(state, myPlayerId)
+  const moving = useMovePlan(state, myPlayerId, converting.at === at && converting.on ? 'christianity' : 'manoeuvre')
   const civilising = useCivilisePlan(state, myPlayerId)
   const buildPlan = useBuildPlan(state, myPlayerId)
   const planned = buildPlan?.preview ?? state
@@ -128,6 +129,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setMode,
     rangeFrom,
     moving,
+    setConverting: (on) => setConverting({ at, on }),
     building,
     civilising,
     buildPlan,
@@ -174,7 +176,7 @@ function stepMarks(t: Table, focus: number | null) {
   const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }> = {}
   if (t.moving) {
     for (const a of t.moving.highlight) highlight.add(a)
-    for (const [to, paths] of t.moving.targets) badges[to] = { text: `${Math.max(...[...paths.values()].map((p) => p.length))} mp`, tone: 'info' }
+    for (const [to, paths] of t.moving.targets) badges[to] = { text: t.moving.source === 'christianity' ? 'convert' : `${Math.max(...[...paths.values()].map((p) => p.length))} mp`, tone: 'info' }
   }
   // Upkeep: units left unpaid in the plan (gone from the preview), and every area of the empire to pick from.
   if (t.buildPlan && s.kind === 'maintain') {

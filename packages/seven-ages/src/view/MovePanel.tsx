@@ -23,10 +23,10 @@ function moverOf(game: GameData): string {
 
 /** The units and leaders the plan puts in the picked area; movement counted from where each really stands. */
 export function pickable(game: GameData, plan: MovePlan) {
-  const empireId = moverOf(game)
+  const empireId = plan.empireId || moverOf(game)
   const g = plan.preview
-  const units = plan.origin ? Object.values(game.units).filter((u) => u.empireId === empireId && !u.landed && g.units[u.id]?.area === plan.origin && movesLeft(u) > 0) : []
-  const leaders = plan.origin ? Object.values(game.leaders).filter((l) => l.empireId === empireId && g.leaders[l.id]?.area === plan.origin) : []
+  const units = plan.origin ? Object.values(game.units).filter((u) => u.empireId === empireId && g.units[u.id]?.area === plan.origin && (plan.movable ? plan.movable.has(u.id) : !u.landed && movesLeft(u) > 0)) : []
+  const leaders = plan.origin && plan.source === 'manoeuvre' ? Object.values(game.leaders).filter((l) => l.empireId === empireId && g.leaders[l.id]?.area === plan.origin) : []
   return { units: units.map((u) => ({ type: u.type, set: u.set, front: statsOf(u).front, support: statsOf(u).support, move: movesLeft(u), id: u.id })), leaders }
 }
 

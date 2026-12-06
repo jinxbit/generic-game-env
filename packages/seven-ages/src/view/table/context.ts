@@ -48,6 +48,8 @@ export interface Table {
   /** The empire Range mode measures from: the acting one, or the viewer's selection. */
   rangeFrom: EmpireId | null
   moving: MovePlan | null
+  /** Plan Christianity's conversion move with the Manoeuvre planner (`moving` then has source 'christianity'), or stop. Resets when the game moves on. */
+  setConverting: (on: boolean) => void
   building: BuildOptions | null
   /** A Civilise being planned (the map shows its result). */
   civilising: CivilisePlan | null

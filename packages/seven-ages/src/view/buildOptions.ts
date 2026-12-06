@@ -3,10 +3,19 @@
 // (`nextBuild` / `nextFort` in engine/production.ts, and a dry run of
 // `setupLeader` on a copy), so the panel offers exactly what the rules would
 // accept, never a choice that would be rejected.
+//
+// Each area also lists what the empire could build there in principle but
+// can't right now — short of money, no counters left, the area's placement
+// limit reached… — with every reason, from the same checks (`buildCheck` /
+// `fortCheck`, which `nextBuild` / `nextFort` are made of, so a choice is in
+// exactly one of the two lists). The panels show those as disabled buttons
+// whose tooltip says why. Types beyond the empire's progress level, or that
+// can't stand in the area at all, are in neither.
 
 import { cardById } from '../data/cards/index.ts'
+import { FORT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
-import { nextBuild, nextFort } from '../engine/production.ts'
+import { buildCheck, fortCheck } from '../engine/production.ts'
 import { ageOfEmpire, areasOf } from '../engine/query.ts'
 import { setupLeader } from '../engine/start.ts'
 import { contextFor, type GameState } from '../rules.ts'
@@ -25,6 +34,8 @@ export interface BuildArea {
   name: string
   grid: string
   choices: BuildChoice[]
+  /** Buildable here in principle, but not now: each with every reason why (cost null for a fort's). */
+  unavailable: (BuildChoice & { reasons: string[] })[]
 }
 
 export interface BuildOptions {
@@ -52,12 +63,20 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
     const a = g.map.areas.find((x) => x.id === id)
     if (!a) continue
     const choices: BuildChoice[] = []
+    const unavailable: BuildArea['unavailable'] = []
     for (const t of UNIT_TYPES) {
-      const next = nextBuild(ctx, t.id, id)
-      if ('cost' in next) choices.push({ kind: 'unit', id: t.id, name: t.name, cost: next.cost })
+      const check = buildCheck(ctx, t.id, id)
+      if (check.never || check.cost === null) continue
+      const choice: BuildChoice = { kind: 'unit', id: t.id, name: t.name, cost: check.cost }
+      if (check.blocked.length) unavailable.push({ ...choice, reasons: check.blocked })
+      else choices.push(choice)
     }
-    const fort = nextFort(ctx, id)
-    if ('cost' in fort) choices.push({ kind: 'fort', id: 'fort', name: 'Fort', cost: fort.cost })
+    const fort = fortCheck(ctx, id)
+    if (!fort.never) {
+      const choice: BuildChoice = { kind: 'fort', id: 'fort', name: 'Fort', cost: FORT_COST }
+      if (fort.blocked.length) unavailable.push({ ...choice, reasons: fort.blocked })
+      else choices.push(choice)
+    }
     for (const l of leaders) {
       try {
         setupLeader(contextFor(state, null), me, l.name, id)
@@ -66,7 +85,7 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
         // not available here
       }
     }
-    areas.push({ id, name: a.name, grid: a.grid, choices })
+    areas.push({ id, name: a.name, grid: a.grid, choices, unavailable })
   }
   return { empireName: e.name, money: e.money, inSetup, areas }
 }

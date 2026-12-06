@@ -33,6 +33,7 @@ import { undone } from '../undone.ts'
 import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
+import { WhyNot } from './WhyNot.tsx'
 
 // ------------------------------------------------------------------ pieces
 
@@ -743,9 +744,11 @@ function BuildFlow({ t }: { t: Table }) {
       <Question sub={area ? `Click a unit to add it to the plan in ${area.name}.` : 'Click a pink area on the map (or below) — a ring of priced units opens. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
       <div className="flex flex-wrap gap-1">
         {b.areas.map((a) => {
-          const full = a.choices.length === 0
+          // Nothing at all: struck through. Only things that can't be built now: open, to see why.
+          const full = a.choices.length === 0 && a.unavailable.length === 0
+          const blocked = a.choices.length === 0 && !full
           return (
-            <button key={a.id} type="button" {...areaHover(t, a.id)} disabled={full} onClick={() => t.setSelected(t.selected === a.id ? null : a.id)} className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''}`} title={full ? 'Nothing more can be built here' : undefined}>
+            <button key={a.id} type="button" {...areaHover(t, a.id)} disabled={full} onClick={() => t.setSelected(t.selected === a.id ? null : a.id)} className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''} ${blocked ? 'text-neutral-500' : ''}`} title={full ? 'Nothing more can be built here' : undefined}>
               {a.name}
               {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
             </button>
@@ -759,7 +762,14 @@ function BuildFlow({ t }: { t: Table }) {
               {c.name} <strong className="text-amber-300">${c.cost}</strong>
             </button>
           ))}
-          {area.choices.length === 0 && <span className="text-xs text-neutral-500">Nothing more can be built in {area.name}.</span>}
+          {area.unavailable.map((c) => (
+            <WhyNot key={`${c.kind}-${c.id}`} name={c.name} cost={c.cost} reasons={c.reasons}>
+              <button type="button" disabled className={`${secondary} pointer-events-none`} aria-label={`${c.name} $${c.cost}: ${c.reasons.join(' ')}`}>
+                {c.name} <strong className="text-neutral-400">${c.cost}</strong>
+              </button>
+            </WhyNot>
+          ))}
+          {area.choices.length === 0 && area.unavailable.length === 0 && <span className="text-xs text-neutral-500">Nothing more can be built in {area.name}.</span>}
         </div>
       )}
       {elite !== null && (

@@ -32,12 +32,14 @@ import {
   leaderWeight,
   leadersIn,
   mayBuildType,
+  type Problems,
   religionsOf,
   removeUnit,
   specialsOf,
   unitMatches,
   unitsIn,
   unitsOf,
+  typeProblems,
   unitType,
   UNIT_TYPE,
 } from './query.ts'
@@ -307,19 +309,26 @@ export function buildAreaProblem(ctx: Ctx, e: Empire, type: UnitType, area: Area
   return null
 }
 
-export function commonUnitProblem(ctx: Ctx, e: Empire, type: UnitType, commonBuilt: number): string | null {
-  if (!ctx.opts.kingdomsUnits) return 'Common units need the Kingdoms expansion option.'
+/** Why a common unit (elephants, nukes, Star Wars) can't be built now, split as typeProblems (query.ts) does. */
+export function commonProblems(ctx: Ctx, e: Empire, type: UnitType, commonBuilt: number): Problems {
+  const out: Problems = { never: null, blocked: [] }
+  if (!ctx.opts.kingdomsUnits) out.never = 'Common units need the Kingdoms expansion option.'
+  else if (e.level < type.level) out.never = `${type.name} needs progress level ${type.level}.`
+  else if (type.cls === 'elephant' && Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7)) out.never = 'Elephants left the game when an empire entered age 7.'
   const onMap = Object.values(ctx.g.units).filter((u) => u.type === type.id).length
   const poolSize = type.cls === 'elephant' ? COMMON_POOL.elephant : type.cls === 'nuke' ? COMMON_POOL.nuke : COMMON_POOL.starwars
-  if (onMap >= poolSize) return `No ${type.name} left in the common pool.`
-  if (e.level < type.level) return `${type.name} needs progress level ${type.level}.`
+  if (onMap >= poolSize) out.blocked.push(`No ${type.name} left in the common pool.`)
   if (type.cls === 'elephant') {
-    if (Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7)) return 'Elephants left the game when an empire entered age 7.'
     const m = ix(ctx)
-    if (!areasOf(ctx, e.id).some((a) => m.area.get(a)!.resources?.includes('elephant'))) return 'Elephants need an elephant area in your pool (control one at level 10+).'
+    if (!areasOf(ctx, e.id).some((a) => m.area.get(a)!.resources?.includes('elephant'))) out.blocked.push('Elephants need an elephant area in your pool (control one at level 10+).')
   }
-  if (commonBuilt + 1 > leaderWeight(ctx, e.id)) return 'Build no more elephants, nukes and Star Wars than your leaders (Administrator counts 2) per Production (04.033).'
-  return null
+  if (commonBuilt + 1 > leaderWeight(ctx, e.id)) out.blocked.push('Build no more elephants, nukes and Star Wars than your leaders (Administrator counts 2) per Production (04.033).')
+  return out
+}
+
+export function commonUnitProblem(ctx: Ctx, e: Empire, type: UnitType, commonBuilt: number): string | null {
+  const p = commonProblems(ctx, e, type, commonBuilt)
+  return p.never ?? p.blocked[0] ?? null
 }
 
 /**
@@ -328,24 +337,39 @@ export function commonUnitProblem(ctx: Ctx, e: Empire, type: UnitType, commonBui
  * view asks this to offer only legal builds.
  */
 export function nextBuild(ctx: Ctx, typeId: string, area: AreaId): { cost: number } | { problem: string } {
+  const check = buildCheck(ctx, typeId, area)
+  const problem = check.never ?? check.blocked[0]
+  return problem ? { problem } : { cost: check.cost! }
+}
+
+/**
+ * Every reason the empire building now can't build one more `type` in `area`
+ * (not just the first, as nextBuild gives), split as typeProblems does:
+ * `never` — not here or not at its level, so not worth offering — and
+ * `blocked` — money, counters left, the area's placement limit, a trade it
+ * still needs… — for a disabled button that says why. `cost` is what one
+ * more would cost here (null when `never`). nextBuild is this, so the two
+ * can't disagree.
+ */
+export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & { cost: number | null } {
   const g = ctx.g
   const step = g.step
   const inSetup = step.kind === 'setup' && step.stage === 'build'
-  if (!(step.kind === 'build' || inSetup)) return { problem: 'You can’t build now.' }
+  if (!(step.kind === 'build' || inSetup)) return { never: 'You can’t build now.', blocked: [], cost: null }
   const e = g.empires[step.empireId]
   const type = unitType(typeId)
   const where = buildAreaProblem(ctx, e, type, area, inSetup ? cardOf(e).empire.starts : undefined)
-  if (where) return { problem: where }
+  if (where) return { never: where, blocked: [], cost: null }
   const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
-  const problem = common ? commonUnitProblem(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : mayBuildType(ctx, e, type)
-  if (problem) return { problem }
+  const out = common ? commonProblems(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : typeProblems(ctx, e, type)
+  if (out.never) return { ...out, cost: null }
   if (step.kind === 'build') {
     const placed = step.placed[area] ?? 0
-    if (placed + 1 > placementLimit(ctx, e, area, type)) return { problem: `Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).` }
+    if (placed + 1 > placementLimit(ctx, e, area, type)) out.blocked.push(`Place at most ${placementLimit(ctx, e, area, type)} unit(s) in ${ix(ctx).area.get(area)!.name} this Production (04.027).`)
   }
   const cost = halve(unitCost(ctx, e, type, area, inSetup), costHalvings(ctx, e))
-  if (cost > e.money) return { problem: `${type.name} costs ${cost}; ${e.name} have ${e.money}.` }
-  return { cost }
+  if (cost > e.money) out.blocked.push(`${type.name} costs ${cost}; ${e.name} have ${e.money}.`)
+  return { ...out, cost }
 }
 
 export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, count: number): void {
@@ -377,17 +401,25 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
 
 /** Whether the empire building now could fortify `area`, and the cost. */
 export function nextFort(ctx: Ctx, area: AreaId): { cost: number } | { problem: string } {
+  const check = fortCheck(ctx, area)
+  const problem = check.never ?? check.blocked[0]
+  return problem ? { problem } : { cost: FORT_COST }
+}
+
+/** Every reason a fort can't go in `area` now, split as buildCheck does (a fort there already: `never`). */
+export function fortCheck(ctx: Ctx, area: AreaId): Problems {
   const g = ctx.g
   const step = g.step
   const inSetup = step.kind === 'setup'
-  if (!(step.kind === 'build' || inSetup)) return { problem: 'You can’t build a fort now.' }
+  if (!(step.kind === 'build' || inSetup)) return { never: 'You can’t build a fort now.', blocked: [] }
   const e = g.empires[step.empireId]
-  if (isBarbarian(ctx, e)) return { problem: 'Barbarians can’t build forts (13.009).' }
-  if (inSetup && !cardOf(e).empire.starts.includes(area)) return { problem: 'Fortify only start areas during set-up.' }
-  if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) return { problem: 'Build forts only in your land areas.' }
-  if (g.areas[area].fort) return { problem: 'There is already a fort there.' }
-  if (e.money < FORT_COST) return { problem: `A fort costs ${FORT_COST}.` }
-  return { cost: FORT_COST }
+  if (inSetup && !cardOf(e).empire.starts.includes(area)) return { never: 'Fortify only start areas during set-up.', blocked: [] }
+  if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) return { never: 'Build forts only in your land areas.', blocked: [] }
+  if (g.areas[area].fort) return { never: 'There is already a fort there.', blocked: [] }
+  const blocked: string[] = []
+  if (isBarbarian(ctx, e)) blocked.push('Barbarians can’t build forts (13.009).')
+  if (e.money < FORT_COST) blocked.push(`A fort costs ${FORT_COST}; ${e.name} have ${e.money}.`)
+  return { never: null, blocked }
 }
 
 export function buildFort(ctx: Ctx, player: PlayerId, area: AreaId): void {

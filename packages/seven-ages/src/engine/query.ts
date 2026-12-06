@@ -422,18 +422,35 @@ export function buildLevel(ctx: Ctx, e: Empire): number {
   return e.level + universities(ctx, e.id)
 }
 
-export function mayBuildType(ctx: Ctx, e: Empire, type: UnitType): string | null {
-  if (type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars') return null // common units: see production.ts
+/**
+ * Why the empire can't build a type now, split in two: `never` — out of its
+ * reach for now (its progress level), so the view doesn't offer it at all —
+ * and `blocked`, every other reason, which the view shows on a disabled button.
+ * The type is buildable exactly when both are empty (mayBuildType).
+ */
+export interface Problems {
+  never: string | null
+  blocked: string[]
+}
+
+export function typeProblems(ctx: Ctx, e: Empire, type: UnitType): Problems {
+  const out: Problems = { never: null, blocked: [] }
+  if (type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars') return out // common units: see production.ts
   const sotlByRutters = type.shipOfTheLine && hasEffect(ctx, e.id, 'rutters')
   const sp = specialsOf(ctx, e)
   // Specials: some units from a lower level, some not in the starting age.
   const level = Math.min(type.level, ...(sp.buildFrom ?? []).filter((b) => unitMatches(b.units, type)).map((b) => b.level))
-  if (level > buildLevel(ctx, e) && !sotlByRutters) return `${type.name} needs progress level ${level}.`
-  if (sp.noInitial?.includes(type.cls) && inStartingAge(e)) return `${e.name} can't build ${type.cls} in their starting age (special).`
-  if (type.cls === 'cavalry' && e.noCavalry) return `${e.name} can't build cavalry until it trades with an empire that can (04.028).`
-  if (type.cls === 'ship' && e.noShips) return `${e.name} can't build ships until it trades with an empire that can (04.028).`
-  if (poolLeft(ctx, e, type.line) < 1) return `No ${type.name} counters left in the ${e.counterSet} unit pool.`
-  return null
+  if (level > buildLevel(ctx, e) && !sotlByRutters) out.never = `${type.name} needs progress level ${level}.`
+  if (sp.noInitial?.includes(type.cls) && inStartingAge(e)) out.blocked.push(`${e.name} can't build ${type.cls} in their starting age (special).`)
+  if (type.cls === 'cavalry' && e.noCavalry) out.blocked.push(`${e.name} can't build cavalry until it trades with an empire that can (04.028).`)
+  if (type.cls === 'ship' && e.noShips) out.blocked.push(`${e.name} can't build ships until it trades with an empire that can (04.028).`)
+  if (poolLeft(ctx, e, type.line) < 1) out.blocked.push(`No ${type.name} counters left in the ${e.counterSet} unit pool.`)
+  return out
+}
+
+export function mayBuildType(ctx: Ctx, e: Empire, type: UnitType): string | null {
+  const p = typeProblems(ctx, e, type)
+  return p.never ?? p.blocked[0] ?? null
 }
 
 // ---------------------------------------------------------------- mutations shared by every action

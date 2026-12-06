@@ -37,7 +37,7 @@ export function CreateGamePage() {
   const gameUi = gameUiFor(gameDefinition.id)
   /** Seats the game allows, capped by how many distinct player colours there are. */
   const maxSeats = Math.min(gameDefinition.maxPlayers, MAX_PLAYERS)
-  const [gameOptions, setGameOptions] = useState<unknown>(gameDefinition.defaultOptions)
+  const [gameOptions, setGameOptions] = useState<unknown>(gameDefinition.newRoomOptions ?? gameDefinition.defaultOptions)
   const [minPlayersInput, setMinPlayersInput] = useState(String(gameDefinition.minPlayers))
   const [maxPlayersInput, setMaxPlayersInput] = useState(String(maxSeats))
   const [assets, setAssets] = useState<RoomAssets>({})
@@ -47,7 +47,7 @@ export function CreateGamePage() {
     const next = games.find((g) => g.id === id)
     if (!next) return
     setGameType(next.id)
-    setGameOptions(next.defaultOptions)
+    setGameOptions(next.newRoomOptions ?? next.defaultOptions)
     setMinPlayersInput(String(next.minPlayers))
     setMaxPlayersInput(String(Math.min(next.maxPlayers, MAX_PLAYERS)))
     setAssets({})

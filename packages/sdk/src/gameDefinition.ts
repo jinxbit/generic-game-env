@@ -85,6 +85,14 @@ export interface GameDefinition<TData = unknown, TOptions = unknown, TAction ext
 
   /** Options for a game whose settings omit them. */
   defaultOptions: TOptions
+  /**
+   * What the create-room form starts from, when it differs from
+   * `defaultOptions`. A game whose recommended options change sets this
+   * instead of changing `defaultOptions`: genesis falls back to
+   * `defaultOptions` for a room that stored none, so changing those would
+   * change an older room's game on replay.
+   */
+  newRoomOptions?: TOptions
   /** Fills in and clamps possibly-missing/out-of-range options from a stored settings row. Must accept anything. */
   normalizeOptions(raw: unknown): TOptions
   /** One-line summary of a game's options for listing cards and the lobby. */

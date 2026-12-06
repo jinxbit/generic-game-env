@@ -52,6 +52,10 @@ owns `game`, and keeps these envelope fields accurate:
 - `defaultOptions`, `normalizeOptions(raw)`, `describeOptions(options)` — the
   game's creation-time options. `normalizeOptions` must accept anything (a
   stored row may be missing or out of range).
+- `newRoomOptions` (optional) — what the create-room form starts from, when
+  it differs from `defaultOptions`. Change this, never `defaultOptions`, to
+  recommend new options: a room that stored none replays from
+  `defaultOptions`.
 - `setup(lobby)` — build genesis from the seated players (`lobby.options` is
   already normalized).
 - `applyAction(state, action)` — validate and apply one game action; reject

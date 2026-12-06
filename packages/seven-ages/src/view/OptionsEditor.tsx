@@ -2,7 +2,7 @@ import type { GameOptionsEditorProps } from '@game-platform/sdk/ui'
 import { CARD_SETS } from '../data/cards/index.ts'
 import { listExpansions } from '../expansions.ts'
 import { SCENARIOS } from '../scenarios.ts'
-import { MAPS } from '../data/maps/index.ts'
+import { MAPS, NEW_ROOM_MAP } from '../data/maps/index.ts'
 import type { GameOptions } from '../types.ts'
 
 /**
@@ -10,6 +10,10 @@ import type { GameOptions } from '../types.ts'
  * alternative game ends, card sets, expansions and focus-group scenarios.
  * Whatever comes back is run through normalizeGameOptions (rules.ts), so an
  * odd value here can't break genesis.
+ *
+ * The CE world map is the only map offered: the sample map, its card set and
+ * its scenarios stay in the code so older rooms and replays still work, and
+ * such a room shows them with a button to move to the CE map.
  */
 
 type BoolKey = { [K in keyof GameOptions]: GameOptions[K] extends boolean ? K : never }[keyof GameOptions]
@@ -33,6 +37,14 @@ const OPTIONAL_RULES: [BoolKey, string][] = [
   ['kingdomsUnits', 'Kingdoms units (elephants, nukes, Star Wars)'],
   ['privateNotes', 'Private notes (revealed at the end)'],
 ]
+
+/** Card sets whose start areas are on the sample map only: not offered on the CE map. */
+const SAMPLE_ONLY_SETS: Record<string, true> = { 'core-sample': true }
+
+/** A scenario laid out on the map new rooms play on (the sample-map scenarios are kept only for older rooms). */
+function onNewRoomMap(id: string): boolean {
+  return SCENARIOS[id]?.options?.map === NEW_ROOM_MAP
+}
 
 const box = 'rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-100 disabled:opacity-50'
 
@@ -58,31 +70,20 @@ export function OptionsEditor({ value, onChange, disabled = false }: GameOptions
             <option value="strict">strict</option>
           </select>
         </label>
-        <label className="flex items-center gap-2" title="The CE world map plays with the CE deck; the sample map with the sample cards. Scenarios use the sample map.">
-          Map
-          <select
-            className={box}
-            disabled={disabled}
-            value={value.map}
-            onChange={(e) => {
-              const map = e.target.value
-              // Each deck's start areas are on its own map, so switch the deck with the map.
-              const cardSets = map === 'ce' ? ['ce', ...value.cardSets.filter((s) => s !== 'core-sample' && s !== 'ce')] : ['core-sample', ...value.cardSets.filter((s) => s !== 'core-sample' && s !== 'ce')]
-              onChange({ ...value, map, cardSets })
-            }}
-          >
-            {Object.entries(MAPS).map(([id, m]) => (
-              <option key={id} value={id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="flex items-center gap-2" title="New rooms play on the CE world map with the CE deck.">
+          Map: <span className="text-neutral-100">{MAPS[value.map]?.name ?? value.map}</span>
+          {value.map !== NEW_ROOM_MAP && (
+            // An older room still on the sample map (or another): offer only the way to the CE map.
+            <button type="button" className={box} disabled={disabled} onClick={() => onChange({ ...value, map: NEW_ROOM_MAP, cardSets: ['ce', ...value.cardSets.filter((x) => x !== 'core-sample' && x !== 'ce')], scenario: value.scenario && onNewRoomMap(value.scenario) ? value.scenario : null })}>
+              Use the CE map
+            </button>
+          )}
+        </p>
         <label className="flex items-center gap-2">
           Scenario
           <select className={box} disabled={disabled} value={value.scenario ?? ''} onChange={(e) => set('scenario', e.target.value || null)}>
             <option value="">Normal game</option>
-            {Object.entries(SCENARIOS).map(([id, s]) => (
+            {Object.entries(SCENARIOS).filter(([id]) => onNewRoomMap(id) || id === value.scenario).map(([id, s]) => (
               <option key={id} value={id}>
                 {s.title} ({s.focus.split(' ')[0]})
               </option>
@@ -119,7 +120,7 @@ export function OptionsEditor({ value, onChange, disabled = false }: GameOptions
 
       <fieldset className="flex flex-wrap gap-4">
         <legend className="mb-1 text-neutral-400">Card sets</legend>
-        {Object.entries(CARD_SETS).map(([id, s]) => (
+        {Object.entries(CARD_SETS).filter(([id]) => !(id in SAMPLE_ONLY_SETS) || value.map !== NEW_ROOM_MAP || value.cardSets.includes(id)).map(([id, s]) => (
           <label key={id} className="flex items-center gap-2">
             <input type="checkbox" disabled={disabled} checked={value.cardSets.includes(id)} onChange={() => toggleIn('cardSets', id)} />
             {s.name}

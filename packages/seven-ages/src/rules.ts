@@ -28,7 +28,7 @@
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
 import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
-import { DEFAULT_MAP, MAPS } from './data/maps/index.ts'
+import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
 import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
@@ -57,6 +57,13 @@ export type * from './types.ts'
 /** This game's GameState. */
 export type GameState = PlatformGameState<GameData, GameOptions>
 
+/**
+ * The options of a room that stored none, and what stored options fall back
+ * to key by key (normalizeGameOptions): the sample map and deck, no optional
+ * rules. They must never change — a game's genesis is rebuilt from its room
+ * row, so a changed fallback would change an older room's game on replay.
+ * New rooms start from NEW_ROOM_OPTIONS instead.
+ */
 export const DEFAULT_GAME_OPTIONS: GameOptions = {
   colours: 7,
   totalHistory: false,
@@ -86,6 +93,26 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   expansions: [],
   scenario: null,
   privateNotes: true,
+}
+
+/**
+ * A new room's options (the room form starts from these): the CE world map
+ * and deck, with optional rules 6 Pursuit, 7 Technology, 10 Neutral
+ * kingdoms, 12 Deus Vult!, 14 Marines and 16 Artefact effects, and the
+ * Kingdoms units, on (GameDefinition.newRoomOptions). Complete, so a room
+ * stores every key and never depends on DEFAULT_GAME_OPTIONS.
+ */
+export const NEW_ROOM_OPTIONS: GameOptions = {
+  ...DEFAULT_GAME_OPTIONS,
+  pursuit: true,
+  technology: true,
+  neutralKingdoms: true,
+  deusVult: true,
+  marines: true,
+  artefactEffects: true,
+  kingdomsUnits: true,
+  map: NEW_ROOM_MAP,
+  cardSets: ['ce'],
 }
 
 function int(v: unknown, min: number, max: number, fallback: number): number {
@@ -149,7 +176,7 @@ const OPTION_LABELS: [keyof GameOptions, string][] = [
 
 export function describeGameOptions(o: GameOptions): string {
   const parts = [o.colours >= 7 ? 'Deluxe' : `${o.colours} colours`]
-  if (o.map !== DEFAULT_MAP) parts.push(MAPS[o.map]?.name ?? o.map)
+  if (o.map !== NEW_ROOM_MAP) parts.push(MAPS[o.map]?.name ?? o.map)
   for (const [k, label] of OPTION_LABELS) if (o[k]) parts.push(label)
   if (o.takeThat !== 'off') parts.push(o.takeThat === 'strict' ? 'Take that! (strict)' : 'Take that!')
   if (o.scenario) parts.push(`scenario: ${SCENARIOS[o.scenario]?.title ?? o.scenario}`)
@@ -775,6 +802,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
   maxPlayers: 7,
 
   defaultOptions: DEFAULT_GAME_OPTIONS,
+  newRoomOptions: NEW_ROOM_OPTIONS,
   normalizeOptions: normalizeGameOptions,
   describeOptions: describeGameOptions,
 

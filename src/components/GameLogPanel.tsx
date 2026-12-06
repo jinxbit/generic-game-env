@@ -18,17 +18,20 @@ export function GameLogPanel({
   players,
   review,
   onSelectEntry,
+  fill = false,
 }: {
   events: GameEvent[]
   players: PlayerRow[]
   review?: { from: number; to: number }
   onSelectEntry?: (entryIndex: number) => void
+  /** Stretch to the container's height (a full-window game's log tab) instead of the page layout's capped box. */
+  fill?: boolean
 }) {
-  if (events.length === 0) return null
+  if (events.length === 0) return fill ? <p className="p-2 text-sm text-neutral-500">Nothing has happened yet.</p> : null
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-neutral-800 p-4">
+    <section className={`flex flex-col gap-2 rounded-md border border-neutral-800 ${fill ? 'h-full min-h-0 p-2' : 'p-4'}`}>
       <h2 className="font-medium">Log</h2>
-      <ol className="flex max-h-80 flex-col gap-1 overflow-auto text-sm text-neutral-300">
+      <ol className={`flex flex-col gap-1 overflow-auto text-sm text-neutral-300 ${fill ? 'min-h-0 flex-1' : 'max-h-80'}`}>
         {[...events].reverse().map((event) => {
           const inStep = review !== undefined && event.entryIndex >= review.from && event.entryIndex < review.to
           const later = review !== undefined && event.entryIndex >= review.to

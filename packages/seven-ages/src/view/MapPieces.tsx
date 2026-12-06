@@ -1,0 +1,319 @@
+// What stands in an area, drawn quietly on the outlined map: at rest an area
+// shows at most two things — a "site" and its stack tokens — and the detail
+// comes on hover or selection (the hover card, a fanned-out stack).
+//
+//  - The site: a small ring with the city value (a star for a capital). A fort
+//    squares it off (a fort without a city is a small square bastion); its
+//    artefacts are one diamond at the top right in the artefact's colour (a
+//    number for two or more); a temple a small glyph at the bottom left in its
+//    religion's colour; disorder turns it dashed and grey. Nothing there, no
+//    site.
+//  - The stack tokens: one per empire in the area, side by side. A token is
+//    the stack's top counter — the only one the other players may see (RULES:
+//    16 mm counters; GameData.stackTops) — in the empire's colour with its
+//    unit-class emblem, thin layers underneath for the height, and the height
+//    as a number once there are two or more. Leaders (13 mm pieces, public)
+//    are gold pips on its side; a leader alone is a small round token.
+//
+// Level of detail follows the zoom: 'far' — the site's value only and a dot
+// with the height per stack; 'normal' — as above; 'close' — glyphs labelled
+// and the top counter's values.
+
+import type { ReactNode } from 'react'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
+import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit, UnitClass } from '../types.ts'
+import { unitColour } from './Board.tsx'
+
+export type Detail = 'far' | 'normal' | 'close'
+
+export interface Layers {
+  units: boolean
+  sites: boolean
+  artefacts: boolean
+  homelands: boolean
+}
+
+export const DEFAULT_LAYERS: Layers = { units: true, sites: true, artefacts: true, homelands: true }
+
+export const CLASS_ICON: Record<UnitClass, string> = {
+  infantry: '⚔',
+  cavalry: '🐎',
+  missile: '🏹',
+  ship: '⛵',
+  aircraft: '✈',
+  elephant: '🐘',
+  nuke: '☢',
+  starwars: '🛰',
+}
+
+export const RELIGION_COLOUR: Record<Religion, string> = {
+  buddhism: '#f59e0b',
+  christianity: '#e5e7eb',
+  confucianism: '#ef4444',
+  hinduism: '#f97316',
+  islam: '#22c55e',
+  judaism: '#3b82f6',
+  pantheism: '#a3e635',
+}
+
+const ARTEFACT_COLOUR: Record<string, string> = { green: '#34d399', blue: '#60a5fa', red: '#f87171', black: '#111827' }
+
+/** One empire's stack in an area, as the viewer may know it. */
+export interface StackInfo {
+  empireId: EmpireId | 'kingdom'
+  colour: string
+  name: string
+  /** Top counter first. */
+  units: Unit[]
+  leaders: Leader[]
+  mine: boolean
+}
+
+/** Every stack in an area (leaders count as a stack of their own when alone), own first. */
+export function stacksIn(g: GameData, area: AreaId, me: PlayerId | null | undefined): StackInfo[] {
+  const empires = new Set<EmpireId | 'kingdom'>()
+  for (const u of Object.values(g.units)) if (u.area === area && !u.aboard) empires.add(u.empireId)
+  for (const l of Object.values(g.leaders)) if (l.area === area) empires.add(l.empireId)
+  const out: StackInfo[] = [...empires].map((id) => {
+    const e = id === 'kingdom' ? null : g.empires[id]
+    return {
+      empireId: id,
+      colour: id === 'kingdom' ? unitColour('kingdom') : e ? unitColour(e.counterSet) : '#9ca3af',
+      name: id === 'kingdom' ? 'Neutral kingdom' : (e?.name ?? 'Fallen empire'),
+      units: stackOf(g, area, id),
+      leaders: Object.values(g.leaders).filter((l) => l.area === area && l.empireId === id),
+      mine: Boolean(me && e && e.owner === me),
+    }
+  })
+  return out.sort((a, b) => Number(b.mine) - Number(a.mine))
+}
+
+/** What the viewer may read of another player's stack: its top counter and its height (never the rest). */
+export function stackSummary(s: StackInfo): string {
+  const top = s.units[0]
+  const name = top ? (UNIT_TYPE[top.type]?.name ?? top.type) : null
+  const parts = [top ? `Top: ${name}` : null, s.units.length ? `${s.units.length} counter${s.units.length === 1 ? '' : 's'}` : null, s.leaders.length ? `leaders: ${s.leaders.map((l) => l.name).join(', ')}` : null]
+  return parts.filter(Boolean).join(' · ')
+}
+
+/** A stack's units grouped by type with counts: "Spearman ×2, Swordsman" (own stacks only). */
+export function stackContents(units: Unit[]): { type: string; count: number }[] {
+  const out: { type: string; count: number }[] = []
+  for (const u of units) {
+    const hit = out.find((x) => x.type === u.type)
+    if (hit) hit.count++
+    else out.push({ type: u.type, count: 1 })
+  }
+  return out
+}
+
+/** Size of a stack token, in map units. */
+export const TOKEN = 9
+
+function ink(hex: string): string {
+  const n = parseInt(hex.replace('#', ''), 16)
+  if (Number.isNaN(n)) return '#fff'
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#111827' : '#ffffff'
+}
+
+/** One stack token, its top-left corner at (x, y). */
+export function StackToken({ s, x, y, detail, onEnter, onLeave }: { s: StackInfo; x: number; y: number; detail: Detail; onEnter?: () => void; onLeave?: () => void }) {
+  const top = s.units[0]
+  const height = s.units.length
+  const fg = ink(s.colour)
+  const pips = s.leaders.length
+  const handlers = { onMouseEnter: onEnter, onMouseLeave: onLeave, 'data-stack': s.empireId, 'data-mine': String(s.mine) }
+  if (!top) {
+    // A leader on its own: a small round token.
+    return (
+      <g {...handlers}>
+        <circle cx={x + TOKEN / 2} cy={y + TOKEN / 2} r={3.2} fill="#fbbf24" stroke={s.colour} strokeWidth={1.2} />
+        {pips > 1 && (
+          <text x={x + TOKEN / 2} y={y + TOKEN / 2 + 1.6} textAnchor="middle" fontSize={4} fontWeight={800} fill="#111827">
+            {pips}
+          </text>
+        )}
+      </g>
+    )
+  }
+  if (detail === 'far') {
+    return (
+      <g {...handlers}>
+        <circle cx={x + TOKEN / 2} cy={y + TOKEN / 2} r={3} fill={s.colour} stroke="#0b0f17" strokeWidth={0.6} />
+        {height > 1 && (
+          <text x={x + TOKEN / 2} y={y + TOKEN / 2 + 1.5} textAnchor="middle" fontSize={4} fontWeight={800} fill={fg}>
+            {height}
+          </text>
+        )}
+      </g>
+    )
+  }
+  const hidden = top.type === HIDDEN_UNIT
+  const t = UNIT_TYPE[top.type]
+  const layers = Math.min(3, height - 1)
+  const stats = statsOf(top)
+  return (
+    <g {...handlers}>
+      {Array.from({ length: layers }, (_, i) => layers - i).map((n) => (
+        <rect key={n} x={x + n * 0.9} y={y + n * 0.9} width={TOKEN} height={TOKEN} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.4} opacity={0.85} />
+      ))}
+      <rect x={x} y={y} width={TOKEN} height={TOKEN} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.6} />
+      <rect x={x + 0.7} y={y + 0.7} width={TOKEN - 1.4} height={TOKEN - 1.4} rx={0.7} fill="none" stroke={fg} strokeOpacity={0.35} strokeWidth={0.3} />
+      <text x={x + TOKEN / 2} y={y + (detail === 'close' ? 5 : 6.3)} textAnchor="middle" fontSize={detail === 'close' ? 4.4 : 5.4} fill={fg}>
+        {hidden || !t ? '?' : CLASS_ICON[t.cls]}
+      </text>
+      {detail === 'close' && !hidden && (
+        <text x={x + TOKEN / 2} y={y + 8.2} textAnchor="middle" fontSize={2.6} fontWeight={800} fill={fg}>
+          {stats.front}·{stats.support}
+        </text>
+      )}
+      {height > 1 && (
+        <g>
+          <rect x={x + TOKEN - 3.2} y={y + TOKEN - 2.6} width={4.4} height={3.6} rx={1.2} fill="#0b0f17" stroke={s.colour} strokeWidth={0.4} />
+          <text x={x + TOKEN - 1} y={y + TOKEN - 0.05} textAnchor="middle" fontSize={3} fontWeight={800} fill="#f8fafc">
+            {height}
+          </text>
+        </g>
+      )}
+      {pips > 0 && (
+        <g>
+          {(pips <= 2 ? Array.from({ length: pips }, (_, i) => i) : [0]).map((i) => (
+            <circle key={i} cx={x - 1.3} cy={y + 2 + i * 3} r={1.3} fill="#fbbf24" stroke="#0b0f17" strokeWidth={0.3} />
+          ))}
+          {pips > 2 && (
+            <text x={x - 1.3} y={y + 2.9} textAnchor="middle" fontSize={2.2} fontWeight={800} fill="#111827">
+              {pips}
+            </text>
+          )}
+        </g>
+      )}
+    </g>
+  )
+}
+
+/** The site of an area — city, capital, fort, artefacts, temple, disorder — centred on (cx, cy); null when there's nothing to show. */
+export function Site({ g, area, cx, cy, detail, layers }: { g: GameData; area: MapArea; cx: number; cy: number; detail: Detail; layers: Layers }): ReactNode {
+  const st = g.areas[area.id]
+  if (!st) return null
+  const artefacts = layers.artefacts ? st.artefacts : []
+  const temple = layers.artefacts ? st.temple : null
+  if (!st.city && !st.fort && !artefacts.length && !temple && !st.disordered) return null
+  const holder = st.heldBy && st.heldBy !== 'kingdom' ? g.empires[st.heldBy] : null
+  const ring = st.disordered ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#e2e8f0'
+  const r = 3.6
+  const glyphs = detail !== 'far'
+  return (
+    <g pointerEvents="none">
+      {st.fort ? (
+        <rect x={cx - r - 0.6} y={cy - r - 0.6} width={2 * r + 1.2} height={2 * r + 1.2} fill="#0f172a" fillOpacity={st.city ? 0.55 : 0.35} stroke={ring} strokeWidth={0.9} strokeDasharray={st.disordered ? '1.2 0.8' : '2.2 0.6'} />
+      ) : st.city ? (
+        <circle cx={cx} cy={cy} r={r} fill="#0f172a" fillOpacity={0.5} stroke={ring} strokeOpacity={0.85} strokeWidth={0.6} strokeDasharray={st.disordered ? '1 0.8' : undefined} />
+      ) : st.disordered ? (
+        <circle cx={cx} cy={cy} r={2.2} fill="none" stroke="#9ca3af" strokeWidth={0.6} strokeDasharray="1 0.8" />
+      ) : (
+        <circle cx={cx} cy={cy} r={1.6} fill="#0f172a" fillOpacity={0.4} stroke={ring} strokeWidth={0.4} />
+      )}
+      {st.city > 0 && (
+        <text x={cx} y={cy + 1.7} textAnchor="middle" fontSize={4.6} fontWeight={700} fill={st.capitalOf ? '#fde047' : st.disordered ? '#d1d5db' : '#fff'}>
+          {st.capitalOf && detail !== 'far' ? `★${st.city}` : st.city}
+        </text>
+      )}
+      {glyphs && artefacts.length > 0 && (
+        <g>
+          <path d={`M${cx + r} ${cy - r - 1.6} l1.6 1.6 l-1.6 1.6 l-1.6 -1.6 z`} fill={ARTEFACT_COLOUR[ARTEFACT_BY_ID[artefacts[0].id]?.colour ?? 'green'] ?? '#34d399'} stroke="#0b0f17" strokeWidth={0.3} />
+          {(artefacts.length > 1 || detail === 'close') && (
+            <text x={cx + r + 2.3} y={cy - r + 0.6} fontSize={2.6} fontWeight={800} fill="#ecfdf5" stroke="#0b0f17" strokeWidth={0.25} paintOrder="stroke">
+              {detail === 'close' ? artefacts.map((a) => (ARTEFACT_BY_ID[a.id]?.name ?? a.id).slice(0, 2)).join(' ') : artefacts.length}
+            </text>
+          )}
+        </g>
+      )}
+      {glyphs && temple && (
+        <g>
+          <path d={`M${cx - r - 1.8} ${cy + r + 1} l1.4 -2 l1.4 2 z`} fill={RELIGION_COLOUR[temple.religion]} stroke="#0b0f17" strokeWidth={0.3} />
+          {detail === 'close' && (
+            <text x={cx - r - 1.1} y={cy + r + 3.6} textAnchor="middle" fontSize={2.4} fontWeight={700} fill="#fef3c7">
+              temple
+            </text>
+          )}
+        </g>
+      )}
+      {detail === 'close' && st.fort && (
+        <text x={cx} y={cy - r - 1.4} textAnchor="middle" fontSize={2.4} fontWeight={700} fill="#e5e7eb">
+          fort
+        </text>
+      )}
+    </g>
+  )
+}
+
+/**
+ * An own stack fanned out: its counters grouped by type with counts, and its
+ * leaders — drawn above the token on hover, pinned while the area is
+ * selected or "Show my stacks open" is on.
+ */
+export function StackFan({ s, x, y }: { s: StackInfo; x: number; y: number }) {
+  const groups = stackContents(s.units)
+  const w = 11
+  const width = Math.max(groups.length * w + s.leaders.length * 8, 12) + 2
+  const left = x - width / 2
+  return (
+    <g pointerEvents="none">
+      <rect x={left} y={y - 15} width={width} height={14} rx={1.6} fill="#020617" fillOpacity={0.88} stroke={s.colour} strokeWidth={0.5} />
+      {groups.map((gr, i) => {
+        const t = UNIT_TYPE[gr.type]
+        const gx = left + 1 + i * w
+        const stats = statsOf(s.units.find((u) => u.type === gr.type)!)
+        return (
+          <g key={gr.type}>
+            <rect x={gx + 1} y={y - 14} width={9} height={9} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.4} />
+            <text x={gx + 5.5} y={y - 8.2} textAnchor="middle" fontSize={4.4} fill={ink(s.colour)}>
+              {t ? CLASS_ICON[t.cls] : '?'}
+            </text>
+            <text x={gx + 5.5} y={y - 5.8} textAnchor="middle" fontSize={2.3} fontWeight={800} fill={ink(s.colour)}>
+              {stats.front}·{stats.support}
+            </text>
+            <text x={gx + 5.5} y={y - 2.2} textAnchor="middle" fontSize={2.6} fontWeight={700} fill="#f8fafc">
+              {(t?.name ?? gr.type).slice(0, 7)}
+              {gr.count > 1 ? ` ×${gr.count}` : ''}
+            </text>
+          </g>
+        )
+      })}
+      {s.leaders.map((l, i) => (
+        <g key={l.id}>
+          <circle cx={left + 1 + groups.length * w + 4 + i * 8} cy={y - 9.5} r={3} fill="#fbbf24" stroke="#0b0f17" strokeWidth={0.4} />
+          <text x={left + 1 + groups.length * w + 4 + i * 8} y={y - 8.3} textAnchor="middle" fontSize={3.4} fill="#111827">
+            ♛
+          </text>
+          <text x={left + 1 + groups.length * w + 4 + i * 8} y={y - 2.2} textAnchor="middle" fontSize={2.3} fill="#fde68a">
+            {l.name.slice(0, 8)}
+          </text>
+        </g>
+      ))}
+    </g>
+  )
+}
+
+/** Another player's stack on hover: its top counter, height and leaders — never the rest. */
+export function StackPeek({ s, x, y }: { s: StackInfo; x: number; y: number }) {
+  const text = stackSummary(s)
+  const width = text.length * 2.05 + 4
+  return (
+    <g pointerEvents="none">
+      <rect x={x - width / 2} y={y - 7.5} width={width} height={6} rx={1.5} fill="#020617" fillOpacity={0.9} stroke={s.colour} strokeWidth={0.5} />
+      <text x={x} y={y - 3.3} textAnchor="middle" fontSize={3.4} fill="#f8fafc">
+        {text}
+      </text>
+    </g>
+  )
+}
+
+/** Homeland areas: a dotted inner edge in the empire's colour. */
+export function homelandsOf(g: GameData): { area: AreaId; colour: string; name: string }[] {
+  return Object.values(g.empires)
+    .filter((e) => e.homeland)
+    .map((e) => ({ area: e.homeland!, colour: unitColour(e.counterSet), name: e.name }))
+}

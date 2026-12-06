@@ -9,15 +9,28 @@
 // gold). Seas are blue. Units are coloured
 // pips by counter set; cities, capitals, forts, temples, leaders, artefacts
 // and disorder are marked on the node. Clicking an area selects it.
+// Areas that are part of the current choice (where you can build, a card's
+// start areas) are outlined in pink, finished ones in grey; the "dim others"
+// mode darkens every other area, and a focus list scrolls the map to them.
 //
 // An outlined map is big and dense, so it sits in a scrollable viewport:
-// zoom with the buttons (or Ctrl/⌘ + wheel, around the pointer), scroll
-// with the wheel or scrollbars, or drag to pan (a drag never counts as a
-// click on an area). The zoom is remembered per browser.
+// zoom continuously with the wheel or a trackpad pinch (around the pointer)
+// or the buttons, pan by dragging, a sideways swipe or the scrollbars (a drag
+// never counts as a click on an area). The zoom is remembered per browser.
+//
+// On the map table (MapTable.tsx) the map fills its container (`fill`), with
+// a minimap of the whole world whose rectangle shows the visible part (click
+// it to pan there), and takes overlays from the table's map modes: `tint`
+// washes areas in a colour (range, religion), `badges` label them ("2 left",
+// a movement cost), `fade` greys them out. Hovering an area reports it
+// (`onHover`) for the hover card. Planned moves are arrows: red ones end in a
+// conflict; clicking one picks its units again, and its head can be dragged
+// onto another area to send them there instead.
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
-import type { AreaId, GameData, MapData } from '../types.ts'
+import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
+import { DEFAULT_LAYERS, homelandsOf, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 
 const TERRAIN_FILL: Record<string, string> = {
@@ -36,33 +49,216 @@ export function unitColour(set: string): string {
   return COLOUR_HEX[colour]?.[shade] ?? '#999'
 }
 
-type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[] }
+type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
+  /** Darken every area that isn't highlighted, dimmed (done) or selected. */
+  dimOthers?: boolean
+  /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
+  focus?: AreaId[]
+  focusKey?: number
+  /** Planned moves, drawn as arrows from where each stack starts along its path; `danger` (red) = it ends in a conflict. */
+  arrows?: { from: AreaId; path: AreaId[]; count: number; danger?: boolean }[]
+  /** Clicking an arrow (default: selects its end area). */
+  onArrowClick?: (index: number) => void
+  /** An arrow's head dragged and dropped on an area. */
+  onArrowDrop?: (index: number, area: AreaId) => void
+  /** SVG drawn on top of the map, centred on an area (e.g. a radial menu); `k` is the map's marker scale. */
+  overlay?: { area: AreaId; render: (k: number) => ReactNode }
+  /** Political map mode: each realm tinted in its colour, with a bold frontier and its name across it. */
+  political?: boolean
+  /** Areas washed in a colour (map modes: range, religion). */
+  tint?: Record<AreaId, string>
+  /** Areas greyed out (out of range, nothing to do there). */
+  fade?: AreaId[]
+  /** A small label on an area: "2 left", "$4", a movement cost. */
+  badges?: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }>
+  /** The pointer entered (an area) or left (null) an area. */
+  onHover?: (area: AreaId | null) => void
+  /** Fill the container's height (the map table) and show a minimap. */
+  fill?: boolean
+  /** The viewer: their own stacks fan out on hover; the others' show only their top counter. */
+  me?: PlayerId | null
+  /** Which kinds of piece to draw (map-mode bar). */
+  layers?: Layers
+  /** Keep the viewer's own stacks fanned out. */
+  openStacks?: boolean
+  /** Level of detail; the scrollable map sets it from its zoom. */
+  detail?: Detail
+}
 
-const ZOOMS = [1, 1.5, 2, 3, 4, 6]
+const MAX_ZOOM = 8
 const ZOOM_KEY = 'seven-ages:mapZoom'
+/** Wheel pixels to zoom factor: one mouse-wheel notch (~100 px) is about ×1.2. */
+const WHEEL_RATE = 0.0018
+/** The +/− buttons' factor. */
+const STEP = 1.5
 
 function savedZoom(): number {
   try {
     const z = Number(localStorage.getItem(ZOOM_KEY))
-    return ZOOMS.includes(z) ? z : 2
+    return z > 0 && z <= MAX_ZOOM ? z : 2
   } catch {
     return 2
   }
 }
 
+/** Level of detail for a zoom (1 = the map as wide as the viewport). */
+function detailAt(zoom: number): Detail {
+  return zoom < 1.3 ? 'far' : zoom >= 2.75 ? 'close' : 'normal'
+}
+
 /** The map: an outlined map in a scrollable, zoomable viewport; a schematic map as is. */
 export function MapSvg(props: MapProps) {
-  if (!MAP_SHAPES[props.map.id]) return <MapDrawing {...props} />
+  if (!MAP_SHAPES[props.map.id]) return props.fill ? <div className="flex h-full items-center justify-center overflow-hidden bg-sky-950"><div className="max-h-full w-full max-w-full"><MapDrawing {...props} /></div></div> : <MapDrawing {...props} />
   return <ScrollableMap {...props} />
 }
 
+/**
+ * Continuous zoom. The wheel (and a trackpad pinch, which arrives as a
+ * Ctrl+wheel) zooms around the pointer; a sideways trackpad swipe pans. While
+ * the wheel turns, only the drawing's width and the scroll position change,
+ * straight on the DOM — React (and the hundreds of areas in the drawing)
+ * catch up once it stops, which is when the level of detail follows. The
+ * buttons animate the same way. The smallest zoom shows the whole map.
+ */
 function ScrollableMap(props: MapProps) {
   const box = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const readout = useRef<HTMLSpanElement>(null)
   const [zoom, setZoom] = useState(savedZoom)
-  // Where to keep still while zooming: a point of the map (0-1) and where it sits in the viewport (px).
-  const anchor = useRef<{ fx: number; fy: number; vx: number; vy: number } | null>(null)
+  // The zoom on screen, ahead of `zoom` while a gesture runs.
+  const live = useRef(zoom)
+  const settle = useRef<number | null>(null)
+  const anim = useRef<number | null>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
   const swallowClick = useRef(false)
+  const W = props.map.width ?? 1000
+  const H = props.map.height ?? 600
+  // The visible part of the map, as fractions of the whole (for the minimap).
+  const [view, setView] = useState({ x: 0, y: 0, w: 1, h: 1 })
+  const measureFrame = useRef<number | null>(null)
+  const measure = () => {
+    if (measureFrame.current !== null) return
+    measureFrame.current = requestAnimationFrame(() => {
+      measureFrame.current = null
+      const el = box.current
+      const inn = inner.current
+      if (!el || !inn) return
+      const b = el.getBoundingClientRect()
+      const r = inn.getBoundingClientRect()
+      if (!r.width || !r.height) return
+      const x = Math.max(0, (b.left - r.left) / r.width)
+      const y = Math.max(0, (b.top - r.top) / r.height)
+      setView({ x, y, w: Math.min(1 - x, b.width / r.width), h: Math.min(1 - y, b.height / r.height) })
+    })
+  }
+  /** The zoom at which the whole map is in view. */
+  const fitZoom = () => {
+    const el = box.current
+    if (!el || !el.clientWidth || !el.clientHeight) return 1
+    return Math.min(1, (el.clientHeight * W) / (H * el.clientWidth))
+  }
+  const clamp = (z: number) => Math.max(fitZoom(), Math.min(MAX_ZOOM, z))
+  /** Show zoom `next` now, keeping the map point at viewport point (vx, vy) where it is. */
+  const apply = (next: number, vx?: number, vy?: number) => {
+    const el = box.current
+    const inn = inner.current
+    if (!el || !inn) return
+    const z = clamp(next)
+    const b = el.getBoundingClientRect()
+    const r = inn.getBoundingClientRect()
+    const cx = b.left + (vx ?? el.clientWidth / 2)
+    const cy = b.top + (vy ?? el.clientHeight / 2)
+    const fx = r.width ? (cx - r.left) / r.width : 0.5
+    const fy = r.height ? (cy - r.top) / r.height : 0.5
+    live.current = z
+    inn.style.width = `${z * 100}%`
+    const r2 = inn.getBoundingClientRect()
+    el.scrollLeft += r2.left - (cx - fx * r2.width)
+    el.scrollTop += r2.top - (cy - fy * r2.height)
+    if (readout.current) readout.current.textContent = `${z.toFixed(1)}×`
+    measure()
+  }
+  /** React catches up with the zoom on screen. */
+  const commit = () => {
+    settle.current = null
+    setZoom(live.current)
+  }
+  const later = () => {
+    if (settle.current !== null) window.clearTimeout(settle.current)
+    settle.current = window.setTimeout(commit, 140)
+  }
+  /** Glide to a zoom (the buttons, Fit). */
+  const animateTo = (target: number, vx?: number, vy?: number) => {
+    if (anim.current !== null) cancelAnimationFrame(anim.current)
+    const from = live.current
+    const to = clamp(target)
+    const t0 = performance.now()
+    const frame = (now: number) => {
+      const p = Math.min(1, (now - t0) / 180)
+      const ease = 1 - (1 - p) ** 3
+      apply(from * (to / from) ** ease, vx, vy)
+      if (p < 1) anim.current = requestAnimationFrame(frame)
+      else {
+        anim.current = null
+        commit()
+      }
+    }
+    anim.current = requestAnimationFrame(frame)
+  }
+
+  // The wheel needs a non-passive listener to keep the page from scrolling.
+  const latestWheel = useRef<(e: WheelEvent) => void>(() => {})
+  latestWheel.current = (e: WheelEvent) => {
+    const el = box.current
+    if (!el) return
+    // A sideways trackpad swipe (no Ctrl) pans.
+    if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+    e.preventDefault()
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1
+    // A pinch sends small deltas: give it more weight.
+    const rate = e.ctrlKey ? WHEEL_RATE * 5 : WHEEL_RATE
+    const b = el.getBoundingClientRect()
+    if (anim.current !== null) {
+      cancelAnimationFrame(anim.current)
+      anim.current = null
+    }
+    apply(live.current * Math.exp(-e.deltaY * unit * rate), e.clientX - b.left, e.clientY - b.top)
+    later()
+  }
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => latestWheel.current(e)
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      // A bigger viewport may need a bigger smallest zoom.
+      if (live.current < fitZoom()) apply(fitZoom())
+      measure()
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  useLayoutEffect(measure, [zoom])
+  useEffect(
+    () => () => {
+      if (settle.current !== null) window.clearTimeout(settle.current)
+      if (anim.current !== null) cancelAnimationFrame(anim.current)
+    },
+    [],
+  )
+  const panTo = (fx: number, fy: number) => {
+    const el = box.current
+    const inn = inner.current
+    if (!el || !inn) return
+    const b = el.getBoundingClientRect()
+    const r = inn.getBoundingClientRect()
+    el.scrollTo({ left: el.scrollLeft + r.left - b.left + fx * r.width - el.clientWidth / 2, top: el.scrollTop + r.top - b.top + fy * r.height - el.clientHeight / 2, behavior: 'smooth' })
+  }
 
   useEffect(() => {
     try {
@@ -72,34 +268,21 @@ function ScrollableMap(props: MapProps) {
     }
   }, [zoom])
 
-  useLayoutEffect(() => {
+  // Scroll the map to the focus areas (e.g. a hand card's start areas).
+  const latest = useRef(props)
+  latest.current = props
+  useEffect(() => {
     const el = box.current
-    const a = anchor.current
-    if (!el || !a) return
-    el.scrollLeft = a.fx * el.scrollWidth - a.vx
-    el.scrollTop = a.fy * el.scrollHeight - a.vy
-    anchor.current = null
-  }, [zoom])
+    const { focus, map } = latest.current
+    const areas = (focus ?? []).map((id) => map.areas.find((a) => a.id === id)).filter((a) => a !== undefined)
+    if (!el || areas.length === 0) return
+    const cx = areas.reduce((t, a) => t + a.x, 0) / areas.length / (map.width ?? 1000)
+    const cy = areas.reduce((t, a) => t + a.y, 0) / areas.length / (map.height ?? 600)
+    // Bring the map on screen first (a second smooth scroll would cancel the first), then pan inside it.
+    el.scrollIntoView({ block: 'nearest' })
+    panTo(cx, cy)
+  }, [props.focusKey])
 
-  const zoomTo = (next: number, vx?: number, vy?: number) => {
-    const el = box.current
-    if (!el || next === zoom) return
-    const x = vx ?? el.clientWidth / 2
-    const y = vy ?? el.clientHeight / 2
-    anchor.current = { fx: (el.scrollLeft + x) / el.scrollWidth, fy: (el.scrollTop + y) / el.scrollHeight, vx: x, vy: y }
-    setZoom(next)
-  }
-  const step = (dir: 1 | -1, vx?: number, vy?: number) => {
-    const i = ZOOMS.indexOf(zoom)
-    zoomTo(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))], vx, vy)
-  }
-
-  const onWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-    if (!e.ctrlKey && !e.metaKey) return
-    e.preventDefault()
-    const r = e.currentTarget.getBoundingClientRect()
-    step(e.deltaY < 0 ? 1 : -1, e.clientX - r.left, e.clientY - r.top)
-  }
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return // touch scrolls natively
     const el = e.currentTarget
@@ -122,11 +305,11 @@ function ScrollableMap(props: MapProps) {
   }
   const button = 'h-8 min-w-8 rounded bg-neutral-800 px-2 text-sm text-neutral-100 hover:bg-neutral-700 disabled:opacity-40'
   return (
-    <div className="relative">
+    <div className={`relative ${props.fill ? 'h-full' : ''}`}>
       <div
         ref={box}
-        className="max-h-[75vh] cursor-grab overflow-auto overscroll-contain rounded-lg bg-sky-950 active:cursor-grabbing"
-        onWheel={onWheel}
+        onScroll={measure}
+        className={`${props.fill ? 'h-full' : 'max-h-[75vh] rounded-lg'} flex cursor-grab overflow-auto overscroll-contain bg-sky-950 active:cursor-grabbing`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -138,19 +321,23 @@ function ScrollableMap(props: MapProps) {
           }
         }}
       >
-        <div style={{ width: `${zoom * 100}%` }}>
-          <MapDrawing {...props} />
+        {/* Auto margins centre a map smaller than the viewport, and give way when it is bigger. */}
+        <div ref={inner} className="m-auto shrink-0" style={{ width: `${zoom * 100}%` }}>
+          <MemoDrawing {...props} detail={detailAt(zoom)} />
         </div>
       </div>
-      <div className="absolute top-2 right-4 flex items-center gap-1 rounded bg-neutral-900/80 p-1">
-        <button type="button" className={button} onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label="Zoom out">
+      {props.fill && <Minimap map={props.map} game={props.game} view={view} onPan={panTo} />}
+      <div className={`absolute ${props.fill ? 'top-2 right-2' : 'top-2 right-4'} flex items-center gap-1 rounded bg-neutral-900/80 p-1`}>
+        <button type="button" className={button} onClick={() => animateTo(live.current / STEP)} aria-label="Zoom out">
           −
         </button>
-        <span className="w-10 text-center text-xs text-neutral-300">{zoom}×</span>
-        <button type="button" className={button} onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Zoom in">
+        <span ref={readout} className="w-10 text-center text-xs text-neutral-300 tabular-nums">
+          {zoom.toFixed(1)}×
+        </span>
+        <button type="button" className={button} onClick={() => animateTo(live.current * STEP)} aria-label="Zoom in">
           +
         </button>
-        <button type="button" className={button} onClick={() => zoomTo(1)} disabled={zoom === 1}>
+        <button type="button" className={button} onClick={() => animateTo(fitZoom())}>
           Fit
         </button>
       </div>
@@ -158,7 +345,28 @@ function ScrollableMap(props: MapProps) {
   )
 }
 
-function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
+/** The drawing re-renders only when its props change (not on every scroll or zoom tick). */
+const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
+  return <MapDrawing {...props} />
+})
+
+function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+  // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
+  const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
+  const fans: ReactNode[] = []
+  // Map mode: darken everything that isn't part of the current choice.
+  const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
+  // An arrow head being dragged to another area: where it is now.
+  const [dragging, setDragging] = useState<{ index: number; x: number; y: number } | null>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
+  const toMap = (clientX: number, clientY: number) => {
+    const svg = svgRef.current
+    const ctm = svg?.getScreenCTM()
+    if (!svg || !ctm) return null
+    const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse())
+    return { x: pt.x, y: pt.y }
+  }
+  const hover = (id: AreaId | null) => onHover?.(id)
   const pos = new Map(map.areas.map((a) => [a.id, a]))
   const shapes = MAP_SHAPES[map.id]
   const edges = MAP_EDGES[map.id]
@@ -166,22 +374,54 @@ function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
   // Outlined maps are dense: smaller markers and labels.
   const k = shapes ? 0.45 : 1
   return (
-    <svg viewBox={`0 0 ${map.width ?? 1000} ${map.height ?? 600}`} className="block h-auto w-full rounded-lg bg-sky-950" role="img" aria-label={`Map: ${map.name}`}>
+    <svg
+      ref={svgRef}
+      viewBox={`0 0 ${map.width ?? 1000} ${map.height ?? 600}`}
+      className="block h-auto w-full rounded-lg bg-sky-950"
+      role="img"
+      aria-label={`Map: ${map.name}`}
+      onMouseLeave={() => hover(null)}
+      onPointerMove={(e) => {
+        if (!dragging) return
+        const p = toMap(e.clientX, e.clientY)
+        if (p) setDragging({ ...dragging, ...p })
+      }}
+      onPointerUp={(e) => {
+        if (!dragging) return
+        const target = (e.target as Element | null)?.closest?.('[data-area]')?.getAttribute('data-area') ?? document.elementsFromPoint?.(e.clientX, e.clientY).map((el) => el.getAttribute('data-area')).find(Boolean)
+        const index = dragging.index
+        setDragging(null)
+        if (target) onArrowDrop?.(index, target)
+      }}
+    >
       {shapes &&
-        map.areas.map((a) =>
+        // Seas first: a sea's outline is traced with its islands filled in,
+        // so drawn after an island it would paint over it.
+        [...map.areas].sort((a, b) => Number(a.kind === 'land') - Number(b.kind === 'land')).map((a) =>
           shapes[a.id] ? (
             <path
               key={`shape-${a.id}`}
               d={shapes[a.id]}
               fill={a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'}
-              stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : '#0f172a'}
-              strokeWidth={selected === a.id || highlight?.includes(a.id) ? 1.5 : 0.4}
-              opacity={a.kind === 'land' ? 0.85 : 0.7}
+              stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : '#0f172a'}
+              strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
+              strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
+              opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : 0.7}
+              data-area={a.id}
               onClick={() => onSelect?.(a.id)}
+              onMouseEnter={() => hover(a.id)}
               style={{ cursor: onSelect ? 'pointer' : undefined }}
             />
           ) : null,
         )}
+      {political && shapes && game && <Realms map={map} game={game} shapes={shapes} />}
+      {tint && shapes && (
+        <g pointerEvents="none">
+          {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={0.55} /> : null))}
+        </g>
+      )}
+      {/* Under the markers, so cities, leaders and stacks stay readable; faint when zoomed in close. */}
+      {political && shapes && game && <RealmNames map={map} game={game} shapes={shapes} faint={detail === 'close'} />}
       {map.borders.map((b, i) => {
         const a = pos.get(b.a)
         const c = pos.get(b.b)
@@ -196,15 +436,59 @@ function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
         if (link) return <path key={i} d={link} stroke={stroke} strokeWidth={b.canal ? 2.5 : 1.8} fill="none" strokeLinecap="round" strokeDasharray={b.arrow ? '3 2' : undefined} pointerEvents="none" />
         return <line key={i} x1={a.x} y1={a.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={b.river || b.canal ? 3 : 1.5} strokeDasharray={b.arrow ? '6 4' : undefined} opacity={0.8} />
       })}
+      {shapes && game && layers.homelands && political && (
+        <g pointerEvents="none">
+          {homelandsOf(game).map((h) => (shapes[h.area] ? <path key={h.area} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={1.6} strokeDasharray="0.6 1.4" strokeLinecap="round" /> : null))}
+        </g>
+      )}
       {map.areas.map((a) => {
         const st = game?.areas[a.id]
+        if (shapes) {
+          // The outlined map: a quiet site and one token per stack (./MapPieces.tsx); details on hover.
+          const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
+          const hasSite = Boolean(game && layers.sites && st && (st.city || st.fort || st.disordered || (layers.artefacts && (st.artefacts.length || st.temple))))
+          const isSel = selected === a.id
+          const lit = highlight?.includes(a.id) || dimmed?.includes(a.id)
+          const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy])
+          const busy = hasSite || stacks.length > 0
+          const width = stacks.length * (TOKEN + 2.5)
+          const siteX = stacks.length ? a.x - width / 2 - 2.5 : a.x
+          const stackX = hasSite ? a.x - width / 2 + 3 : a.x - width / 2
+          const stackY = a.y - TOKEN / 2
+          stacks.forEach((sk: StackInfo, i) => {
+            const open = (sk.mine && (openStacks || isSel)) || (hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
+            if (!open || detail === 'far') return
+            const cx = stackX + i * (TOKEN + 2.5) + TOKEN / 2
+            fans.push(sk.mine ? <StackFan key={`fan-${a.id}-${sk.empireId}`} s={sk} x={cx} y={stackY} /> : <StackPeek key={`peek-${a.id}-${sk.empireId}`} s={sk} x={cx} y={stackY} />)
+          })
+          return (
+            <g key={a.id} data-area={a.id} onClick={() => onSelect?.(a.id)} onMouseEnter={() => hover(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }} opacity={faded(a.id) ? 0.3 : undefined}>
+              {!nameless && (busy || isSel || lit || detail !== 'far') && (
+                <text x={a.x} y={busy ? a.y - TOKEN / 2 - 2 : a.y} textAnchor="middle" fontSize={busy ? 4.2 : 5} fill="#e2e8f0" pointerEvents="none" opacity={busy ? 0.85 : 1}>
+                  {a.name}
+                </text>
+              )}
+              {hasSite && game && <Site g={game} area={a} cx={siteX} cy={a.y} detail={detail} layers={layers} />}
+              {stacks.map((sk, i) => (
+                <StackToken key={sk.empireId} s={sk} x={stackX + i * (TOKEN + 2.5)} y={stackY + (i % 2) * 1.2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
+              ))}
+              {detail === 'close' && a.religiousSite && (
+                <text x={a.x} y={a.y + TOKEN / 2 + 4} textAnchor="middle" fontSize={3} fill="#fde68a" pointerEvents="none">
+                  ✦ {a.religiousSite}
+                </text>
+              )}
+            </g>
+          )
+        }
         const units = game ? Object.values(game.units).filter((u) => u.area === a.id) : []
         const leaders = game ? Object.values(game.leaders).filter((l) => l.area === a.id) : []
         const isSel = selected === a.id
+        // Political map: inside a realm its name says enough.
+        const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy])
         const r = (a.kind === 'land' ? 16 : 20) * k
-        if (shapes && !st?.city && !units.length && !leaders.length && !st?.heldBy && !isSel && !highlight?.includes(a.id)) {
+        if (shapes && !st?.city && !units.length && !leaders.length && !st?.heldBy && !isSel && !highlight?.includes(a.id) && !dimmed?.includes(a.id)) {
           return (
-            <text key={a.id} x={a.x} y={a.y} textAnchor="middle" fontSize={5} fill="#e2e8f0" pointerEvents="none">
+            <text key={a.id} x={a.x} y={a.y} textAnchor="middle" fontSize={5} fill="#e2e8f0" pointerEvents="none" opacity={faded(a.id) ? 0.3 : undefined}>
               {a.name}
             </text>
           )
@@ -212,9 +496,14 @@ function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
         const fill = a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
         const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
         return (
-          <g key={a.id} onClick={() => onSelect?.(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }}>
+          <g key={a.id} data-area={a.id} onClick={() => onSelect?.(a.id)} onMouseEnter={() => hover(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }} opacity={faded(a.id) ? 0.25 : undefined}>
             <title>{`${a.name} (${a.grid}) — ${a.kind === 'land' ? a.terrain : a.kind}${a.resources?.length ? `, ${a.resources.join(', ')}` : ''}${a.religiousSite ? `, holy site of ${a.religiousSite}` : ''}${holder ? `\nheld by the ${holder.name}` : ''}${units.length ? `\n${units.length} unit(s)` : ''}`}</title>
-            <circle cx={a.x} cy={a.y} r={r} fill={fill} stroke={isSel ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : holder ? unitColour(holder.counterSet) : '#1e293b'} strokeWidth={(isSel ? 4 : holder ? 3 : 1.5) * k} opacity={a.kind === 'land' ? 1 : 0.6} />
+            {shapes ? (
+              // On an outlined map the area itself is the shape: the marker is just a small, quiet disc for the city value.
+              st && st.city > 0 ? <circle cx={a.x} cy={a.y} r={10 * k} fill="#0f172a" fillOpacity={0.45} stroke={holder ? unitColour(holder.counterSet) : '#e2e8f0'} strokeOpacity={0.7} strokeWidth={1.2 * k} /> : null
+            ) : (
+              <circle cx={a.x} cy={a.y} r={r} fill={fill} stroke={isSel ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#1e293b'} strokeWidth={(isSel ? 4 : holder ? 3 : 1.5) * k} opacity={a.kind === 'land' ? 1 : 0.6} />
+            )}
             {st?.disordered && <circle cx={a.x} cy={a.y} r={r + 4 * k} fill="none" stroke="#ef4444" strokeWidth={2 * k} strokeDasharray="3 3" />}
             {st && st.city > 0 && (
               <text x={a.x} y={a.y + 4 * k} textAnchor="middle" fontSize={11 * k} fontWeight={700} fill={st.capitalOf ? '#fde047' : '#fff'}>
@@ -230,10 +519,228 @@ function MapDrawing({ map, game, selected, onSelect, highlight }: MapProps) {
               <rect key={u.id} x={a.x + (-16 + (i % 4) * 8) * k} y={a.y + r + (4 + Math.floor(i / 4) * 8) * k} width={7 * k} height={7 * k} fill={unitColour(u.set)} stroke="#000" strokeWidth={0.5} />
             ))}
             {units.length > 8 && <text x={a.x + 18 * k} y={a.y + r + 12 * k} fontSize={9 * k} fill="#fff">+{units.length - 8}</text>}
-            <text x={a.x} y={a.y - r - (leaders.length ? 13 : 3) * k} textAnchor="middle" fontSize={9 * k} fill="#e2e8f0">{a.name}</text>
+            {!nameless && <text x={a.x} y={a.y - r - (leaders.length ? 13 : 3) * k} textAnchor="middle" fontSize={9 * k} fill="#e2e8f0">{a.name}</text>}
           </g>
         )
       })}
+      {fans}
+      {badges && (
+        <g pointerEvents="none">
+          {Object.entries(badges).map(([id, b]) => {
+            const a = pos.get(id)
+            if (!a) return null
+            const w = Math.max(14, b.text.length * 4.6 + 6) * (shapes ? 1 : 1.6)
+            const h = 9 * (shapes ? 1 : 1.6)
+            const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
+            return (
+              <g key={id} transform={`translate(${a.x} ${a.y - 14 * (shapes ? 1 : 1.6)})`}>
+                <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.6} />
+                <text y={h * 0.28} textAnchor="middle" fontSize={6.2 * (shapes ? 1 : 1.6)} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
+                  {b.text}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+      )}
+      {arrows && arrows.length > 0 && (
+        <g>
+          <defs>
+            <marker id="move-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#38bdf8" stroke="#0c4a6e" strokeWidth={1} />
+            </marker>
+            <marker id="move-head-danger" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#f87171" stroke="#450a0a" strokeWidth={1} />
+            </marker>
+          </defs>
+          {arrows.map((ar, i) => {
+            const pts = [ar.from, ...ar.path].map((id) => pos.get(id)).filter((a) => a !== undefined)
+            if (pts.length < 2) return null
+            const end = pts[pts.length - 1]
+            const drag = dragging?.index === i ? dragging : null
+            const line = drag ? [...pts.slice(0, -1).map((p) => ({ x: p.x, y: p.y })), { x: drag.x, y: drag.y }] : pts
+            const d = line.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
+            const colour = ar.danger ? '#f87171' : '#38bdf8'
+            const dark = ar.danger ? '#450a0a' : '#0c4a6e'
+            return (
+              <g key={i} onClick={() => (onArrowClick ? onArrowClick(i) : onSelect?.(end.id))} style={{ cursor: 'pointer' }} pointerEvents={drag ? 'none' : undefined}>
+                <title>{`${ar.count} unit${ar.count === 1 ? '' : 's'}: ${pts.map((p) => p.name).join(' → ')}${ar.danger ? ' — ends in a conflict' : ''} — click to change${onArrowDrop ? ', or drag its head to another area' : ''}`}</title>
+                <path d={d} fill="none" stroke={dark} strokeWidth={6 * k} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />
+                <path d={d} fill="none" stroke={colour} strokeWidth={3 * k} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={drag ? `${4 * k} ${3 * k}` : undefined} markerEnd={`url(#${ar.danger ? 'move-head-danger' : 'move-head'})`} />
+                <circle cx={pts[0].x} cy={pts[0].y} r={3 * k} fill={colour} />
+                <text x={(pts[0].x + pts[1].x) / 2} y={(pts[0].y + pts[1].y) / 2 - 3 * k} textAnchor="middle" fontSize={9 * k} fontWeight={800} fill="#e0f2fe" stroke={dark} strokeWidth={0.6}>
+                  {ar.count}
+                </text>
+                {onArrowDrop && !drag && (
+                  <circle
+                    cx={end.x}
+                    cy={end.y}
+                    r={6 * k}
+                    fill={colour}
+                    fillOpacity={0.25}
+                    stroke={colour}
+                    strokeWidth={1 * k}
+                    style={{ cursor: 'grab' }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      const p = toMap(e.clientX, e.clientY)
+                      if (p) setDragging({ index: i, ...p })
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <title>Drag to send these units somewhere else</title>
+                  </circle>
+                )}
+              </g>
+            )
+          })}
+        </g>
+      )}
+      {overlay && pos.get(overlay.area) && <g transform={`translate(${pos.get(overlay.area)!.x} ${pos.get(overlay.area)!.y})`}>{overlay.render(k)}</g>}
     </svg>
+  )
+}
+
+/**
+ * The whole world in miniature (bottom right of the map table), with the
+ * visible part outlined; clicking it pans the map there. Drawn once per map
+ * and game position — terrain, and each realm's colour.
+ */
+function Minimap({ map, game, view, onPan }: { map: MapData; game?: GameData; view: { x: number; y: number; w: number; h: number }; onPan: (fx: number, fy: number) => void }) {
+  const shapes = MAP_SHAPES[map.id]
+  const W = map.width ?? 1000
+  const H = map.height ?? 600
+  const drawing = useMemo(
+    () =>
+      map.areas.map((a) => {
+        const holder = game?.areas[a.id]?.heldBy
+        const e = holder && holder !== 'kingdom' ? game?.empires[holder] : null
+        const fill = e ? unitColour(e.counterSet) : a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
+        return shapes?.[a.id] ? <path key={a.id} d={shapes[a.id]} fill={fill} opacity={e ? 0.9 : 0.6} /> : null
+      }),
+    [map, game, shapes],
+  )
+  return (
+    <div className="absolute right-2 bottom-2 z-10 w-44 overflow-hidden rounded border border-neutral-700 bg-sky-950/90 shadow-lg" title="The whole map — click to go there">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block h-auto w-full cursor-pointer"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          onPan((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
+        }}
+        role="img"
+        aria-label="Minimap"
+      >
+        {drawing}
+        <rect x={view.x * W} y={view.y * H} width={view.w * W} height={view.h * H} fill="#fbbf24" fillOpacity={0.08} stroke="#fbbf24" strokeWidth={4} pointerEvents="none" />
+      </svg>
+    </div>
+  )
+}
+
+/**
+ * The political map: every realm's areas tinted in its counter colour, a bold
+ * frontier around the realm as a whole (an SVG filter keeps only the outer
+ * edge of the union of its areas, so borders between its own areas vanish),
+ * and the realm's name spread across it along its longest axis (RealmNames,
+ * drawn under the markers; the areas' own names are left out inside realms).
+ * Kingdom areas get a neutral grey wash.
+ */
+function realmsOf(map: MapData, game: GameData, shapes: Record<string, string>): Map<string, MapData['areas']> {
+  const realms = new Map<string, MapData['areas']>()
+  for (const a of map.areas) {
+    const holder = game.areas[a.id]?.heldBy
+    if (!holder || !shapes[a.id] || (holder !== 'kingdom' && !game.empires[holder])) continue
+    realms.set(holder, [...(realms.get(holder) ?? []), a])
+  }
+  return realms
+}
+
+/** The realms' names — drawn under the markers (see Realms), and faint when zoomed in close. */
+function RealmNames({ map, game, shapes, faint }: { map: MapData; game: GameData; shapes: Record<string, string>; faint?: boolean }) {
+  return (
+    <g pointerEvents="none">
+      {[...realmsOf(map, game, shapes)].filter(([holder]) => holder !== 'kingdom').map(([holder, areas]) => <RealmName key={holder} name={game.empires[holder].name} areas={areas} faint={faint} />)}
+    </g>
+  )
+}
+
+function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: Record<string, string> }) {
+  const realms = realmsOf(map, game, shapes)
+  const colour = (holder: string) => (holder === 'kingdom' ? '#9ca3af' : unitColour(game.empires[holder].counterSet))
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <filter id="realm-frontier" x="-5%" y="-5%" width="110%" height="110%">
+          {/* Close hairline seams between neighbouring areas, then keep a band just inside the realm's outer edge. */}
+          <feMorphology in="SourceAlpha" operator="dilate" radius={0.6} result="closed" />
+          <feMorphology in="closed" operator="erode" radius={2.4} result="inner" />
+          <feComposite in="SourceGraphic" in2="inner" operator="out" />
+        </filter>
+      </defs>
+      {[...realms].map(([holder, areas]) => (
+        <g key={holder}>
+          <g opacity={holder === 'kingdom' ? 0.3 : 0.5}>
+            {areas.map((a) => (
+              <path key={a.id} d={shapes[a.id]} fill={colour(holder)} />
+            ))}
+          </g>
+          {holder !== 'kingdom' && (
+            <g filter="url(#realm-frontier)">
+              {areas.map((a) => (
+                <path key={a.id} d={shapes[a.id]} fill={colour(holder)} stroke={colour(holder)} strokeWidth={0.6} />
+              ))}
+            </g>
+          )}
+        </g>
+      ))}
+    </g>
+  )
+}
+
+/** A realm's name, centred on its areas and laid along their longest axis (kept within ±40° of level). */
+function RealmName({ name, areas, faint }: { name: string; areas: MapData['areas']; faint?: boolean }) {
+  const n = areas.length
+  const cx = areas.reduce((t, a) => t + a.x, 0) / n
+  const cy = areas.reduce((t, a) => t + a.y, 0) / n
+  let sxx = 0
+  let syy = 0
+  let sxy = 0
+  for (const a of areas) {
+    sxx += (a.x - cx) ** 2
+    syy += (a.y - cy) ** 2
+    sxy += (a.x - cx) * (a.y - cy)
+  }
+  let angle = n > 1 ? (0.5 * Math.atan2(2 * sxy, sxx - syy) * 180) / Math.PI : 0
+  angle = Math.max(-40, Math.min(40, angle))
+  const rad = (angle * Math.PI) / 180
+  // Spread: how far the realm reaches along that axis.
+  const along = areas.map((a) => (a.x - cx) * Math.cos(rad) + (a.y - cy) * Math.sin(rad))
+  const span = Math.max(...along) - Math.min(...along)
+  const size = Math.max(6, Math.min(22, 4 + Math.sqrt(n) * 3.2))
+  const text = name.toUpperCase()
+  const length = Math.max(span * 0.9, text.length * size * 0.62)
+  return (
+    <text
+      x={cx}
+      y={cy}
+      transform={`rotate(${angle} ${cx} ${cy})`}
+      textAnchor="middle"
+      dominantBaseline="central"
+      fontSize={size}
+      fontWeight={700}
+      fontFamily="Georgia, 'Times New Roman', serif"
+      textLength={length}
+      lengthAdjust="spacing"
+      fill="#fefce8"
+      fillOpacity={faint ? 0.3 : 0.8}
+      stroke="#1c1917"
+      strokeOpacity={faint ? 0.2 : 0.6}
+      strokeWidth={size * 0.08}
+      paintOrder="stroke"
+    >
+      {text}
+    </text>
   )
 }

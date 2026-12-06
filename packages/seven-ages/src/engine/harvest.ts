@@ -8,7 +8,7 @@ import type { AreaId, Empire, EmpireId, GloryCategory, GloryKind, PlayerId, Reli
 import { chronicle, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
-import { addGlory, ageOfEmpire, areasOf, cardOf, gameAge, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
+import { addGlory, ageOfEmpire, areasOf, cardOf, gameAge, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
 export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
@@ -17,12 +17,13 @@ export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
   return areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered || a === e.homeland || (diana && inRangeFrom(ctx, e, diana, [a])))
 }
 
-function countsAsArea(ctx: Ctx, e: Empire, area: AreaId): boolean {
+export function countsAsArea(ctx: Ctx, e: Empire, area: AreaId): boolean {
   const m = ix(ctx)
   const def = m.area.get(area)!
   if (def.kind !== 'land') return true
   const t = effectiveTerrain(def.terrain!, ageOfEmpire(e), ctx.g.climateCollapsed)
-  return (t !== 'desert' && t !== 'tundra') || Boolean(cardOf(e).empire.countDesertTundra)
+  // Specials make desert and/or tundra count (11.012).
+  return (t !== 'desert' && t !== 'tundra') || Boolean(specialsOf(ctx, e).harvestTerrains?.includes(t))
 }
 
 function inEurope(ctx: Ctx, area: AreaId): boolean {

@@ -64,6 +64,8 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
   switch (a.type) {
     case 'MOVE':
       return `${who} moved units toward ${g.map.areas.find((x) => x.id === a.path[a.path.length - 1])?.name ?? a.path[a.path.length - 1]}, then thought better of it`
+    case 'MOVES':
+      return `${who} moved ${a.moves.length === 1 ? 'a stack' : `${a.moves.length} stacks`}, then thought better of it`
     case 'START_EMPIRE':
       return `${who} began to raise the ${cardById(a.cardId).empire.name}, then changed their mind`
     case 'PLAY_ARTEFACT':

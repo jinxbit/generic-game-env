@@ -395,7 +395,7 @@ const BORDERS = `
   asiaMinor cappadocia | asiaMinor easternMediterranean | asiaMinor thracia >easternMediterranean | assyria arabia | assyria mesopotamia | austria alps ~
   austria dacia | austria illyria ~ | azanianSea madagascar | azanianSea mozambique | azanianSea mozambiqueChannel | azanianSea roaringForties
   azanianSea tanzania | badlands greatPlains | badlands minnesota | baelericIs westernMediterranean | baffinBay baffinIs | baffinBay dungavaPeninsula
-  baffinIs keewatin >hudsonBay | bahia brazilianCoast | bahia rioGrandeDoSul | baja galapagos | baja grandCanyon ~ | baltic novgorod
+  baffinIs keewatin >hudsonBay | bahia brazilianCoast | bahia rioGrandeDoSul | baja grandCanyon ~ | baltic novgorod
   baltic pripetMarshes | balticSea baltic | balticSea denmark | balticSea finland | balticSea germany | balticSea karelia
   balticSea lapland | balticSea northSea =kiel | balticSea novgorod | balticSea poland | balticSea schleswig | bashkir kalmyk
   bashkir transOxiana | bashkir volga | bayOfBengal arabianSea | bayOfBengal indianOcean | bayOfBengal srivijaya | bayOfBengal sumatra
@@ -431,15 +431,15 @@ const BORDERS = `
   ecuador venezuela | egypt cyrenaica ~ | egypt nubia | egypt redSea | egypt sudan ~ | epirus centralMediterranean
   epirus greece | epirus thracia | ethiopia uganda | falklandIs drakePassage | finland karelia | florida appalacians
   florida gulfOfMexico | formosa fukien > | formosa southChinaSea | fukien hunan | fukien kwangsi | fukien southChinaSea
-  gabon angola ~ | gabon gulfOfGuinea | gabon sanga ~ | gabon westAfricanCoast | galapagos gulfOfPanama | galapagos peruvianCoast
+  gabon angola ~ | gabon gulfOfGuinea | gabon sanga ~ | gabon westAfricanCoast | galapagos clarion | galapagos gulfOfPanama | galapagos peruvianCoast
   gascony gaul | gaul burgundy | georgia alamut | georgia caspianSea | germany austria | germany blackForest
   germany poland | getulia mali | ghana gulfOfGuinea | gorky bashkir | gorky westSiberia | granChaco andes ~
-  granChaco bahia | granChaco graoPara | granChaco paraguay ~ | granChaco peru | granChaco rioGrandeDoSul | grandCanyon galapagos
+  granChaco bahia | granChaco graoPara | granChaco paraguay ~ | granChaco peru | granChaco rioGrandeDoSul | grandCanyon gulfOfCalifornia
   grandCanyon greatPlains | grandCanyon sonora | grandCanyon texas | graoPara bahia | greatAustralianBight greatSouthernOcean | greatPlains florida ~
   greatPlains midWest ~ | greatPlains minnesota ~ | greatPlains texas | greece achaea | greece centralMediterranean | greece easternMediterranean
   greenland baffinBay | greenland norwegianCoast | guiana granChaco ~ | guiana graoPara ~ | guiana theAmazon ~ | gulfOfAlaska alaska
   gulfOfAlaska northwestTerritories | gulfOfAlaska queenCharlotteIs | gulfOfAlaska yukon | gulfOfCalifornia baja | gulfOfCalifornia california | gulfOfCalifornia clarion
-  gulfOfCalifornia galapagos | gulfOfCalifornia northWestCoast | gulfOfGuinea tristanDeCunha | gulfOfGuinea westAfricanCoast | gulfOfMexico carribean | gulfOfMexico centralAmerica
+  gulfOfCalifornia galapagos | gulfOfCalifornia gulfOfPanama | gulfOfCalifornia northWestCoast | gulfOfGuinea tristanDeCunha | gulfOfGuinea westAfricanCoast | gulfOfMexico carribean | gulfOfMexico centralAmerica
   gulfOfMexico cuba | gulfOfMexico hispaniola | gulfOfMexico lesserAntilles | gulfOfMexico yucatan | gulfOfPanama ecuador | gulfOfPanama peruvianCoast
   hainan kwangsi >southChinaSea | hainan southChinaSea | hausa benin | hausa chad | hawaiianIslands centralPacific | hawaiianIslands hawaii
   hawaiianIslands polynesia | hispaniola carribean | hokaido japaneseCoast | hokaido kurileIs >seaOfOkhotsk | hokaido mtFuji >japaneseCoast,seaOfJapan | hokaido seaOfJapan
@@ -469,7 +469,7 @@ const BORDERS = `
   mecca yemen | medina redSea | melanesianBasin carolines | melanesianBasin eastChinaSea | melanesianBasin elliceIs | melanesianBasin gilbertIs
   melanesianBasin pacificIslands | melanesianBasin solomons | melanesianBasin theSolomons | mendocino beringSea @ | mendocino clarion | mendocino gulfOfAlaska
   mendocino hawaiianIslands @ | mendocino northPacific @ | mendocino northWestCoast | mesopotamia arabia | mesopotamia persia ~ | mesopotamia persianGulf
-  mexico galapagos | mexico gulfOfMexico | mexico gulfOfPanama | mexico yucatan | midWest appalacians ~ | midWest florida ~
+  mexico gulfOfCalifornia | mexico gulfOfMexico | mexico gulfOfPanama | mexico yucatan | midWest appalacians ~ | midWest florida ~
   minnesota midWest | mongolia hopeh | mongolia khalka | mongolia shansi ~ | mordovia bashkir ~ | mordovia donBasin ~
   mordovia gorky ~ | mordovia volga ~ | morocco getulia | morocco mali | morocco senegal | mouthsOfTheAmazon bahia
   mouthsOfTheAmazon brazilianCoast | mouthsOfTheAmazon carribean | mouthsOfTheAmazon centralAtlantic | mouthsOfTheAmazon graoPara | mouthsOfTheAmazon guiana | mouthsOfTheAmazon pernambuco
@@ -514,7 +514,7 @@ const BORDERS = `
   siam malaya | sicily centralMediterranean | sicily westernMediterranean | sikhote eastSiberia | sikhote seaOfJapan | sikhote vladivostok
   sind maharashtra | sind persianGulf | sinhala bayOfBengal | smolensk karelia | smolensk komi | smolensk mordovia
   smolensk muscovy | smolensk pripetMarshes | solomons coralSea | somaliland azanianSea | somaliland ethiopia | somaliland kenya
-  sonora galapagos | sonora mexico | sonora texas | southAtlantic tristanDeCunha | southChinaSea celebes | southChinaSea champa
+  sonora gulfOfCalifornia | sonora mexico | sonora texas | southAtlantic tristanDeCunha | southChinaSea celebes | southChinaSea champa
   southChinaSea javaSea | southChinaSea luzon | southChinaSea mindanao | southChinaSea newGuinea | southChinaSea sarawak | southChinaSea timorSea
   southChinaSea tongKing | southPacific christmasIs | southPacific elliceIs | southPacific galapagos @ | southPacific gilbertIs | southPacific marshalls
   southPacific melanesianBasin | southPacific pacificIslands | southPacific phoenixIs | southPacific raratonga | southPacific samoa | southPacific tahiti

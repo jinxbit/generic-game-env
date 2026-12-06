@@ -13,5 +13,8 @@
   "peerDependencies": {
     "@game-platform/sdk": "*",
     "react": "^19"
+  },
+  "dependencies": {
+    "react-resizable-panels": "^4.27.1"
   }
 }

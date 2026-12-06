@@ -1,0 +1,116 @@
+// Your hand, as a tray along the bottom of the map: one small card each —
+// the starting age badge first and biggest (the question asked of a hand most
+// is "what can I start, and when?"), the value, and the event's name with the
+// letters of when it may be played. A card glows when it is usable in the
+// step at hand (it could start an empire now, or the step asks for cards).
+//
+// When the step asks for cards (Destiny discards, the empire to start, a
+// trade card, a bid) a click picks it for the Orders panel; otherwise a click
+// opens the card and shows its start areas on the map.
+
+import { useMemo } from 'react'
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { cardById } from '../../data/cards/index.ts'
+import { startAge } from '../../engine/start.ts'
+import { AgeBadge } from '../HandCard.tsx'
+import { SpecialText } from '../SpecialText.tsx'
+import { TIMING_LETTER, type Table } from './context.ts'
+
+/** What the step wants from the hand: nothing, one card or several. */
+export function handPickMode(t: Table): { many: boolean; label: string } | null {
+  const s = t.g.step
+  if (!t.myTurn || !t.me) return null
+  switch (s.kind) {
+    case 'destiny':
+      return { many: true, label: 'Pick the cards to discard' }
+    case 'destinyDiscard':
+      return { many: true, label: `Pick cards to discard down to ${s.limit}` }
+    case 'redemption':
+    case 'enhancedDiscard':
+      return { many: true, label: 'Pick the cards to discard' }
+    case 'startEmpire':
+      return { many: false, label: 'Pick the empire to start' }
+    case 'bid':
+      return { many: false, label: 'Pick the card to bid' }
+    case 'trade':
+      return s.trade.waiting.includes(t.me) ? { many: false, label: 'Pick your trade card' } : null
+    default:
+      return null
+  }
+}
+
+export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | null; setFocus: (id: number | null) => void }) {
+  const hand = useMemo(() => (t.me ? (t.g.players[t.me]?.hand ?? []) : []), [t.me, t.g.players])
+  const mode = handPickMode(t)
+  const startable = useMemo(() => {
+    const out = new Set<number>()
+    for (const id of hand) {
+      if (!id) continue
+      try {
+        if ('age' in startAge(t.ctx, cardById(id))) out.add(id)
+      } catch {
+        // not startable
+      }
+    }
+    return out
+  }, [hand, t.ctx])
+  if (!t.me || hand.length === 0) return null
+  const cards = hand.filter(Boolean).map((id) => cardById(id)).sort((x, y) => Math.min(...x.empire.ages) - Math.min(...y.empire.ages) || x.id - y.id)
+  const click = (id: number) => {
+    if (mode) {
+      const on = t.handPick.includes(id)
+      t.setHandPick(mode.many ? (on ? t.handPick.filter((x) => x !== id) : [...t.handPick, id]) : on ? [] : [id])
+    } else setFocus(focus === id ? null : id)
+  }
+  const focused = focus ? cardById(focus) : null
+  return (
+    <div className="pointer-events-auto flex max-w-full flex-col items-center gap-1">
+      {focused && !mode && (
+        <div className="max-w-xl rounded border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl">
+          <strong className="text-sm">{focused.empire.name}</strong> <span className="text-neutral-500">#{focused.id}</span>
+          {focused.empire.starts.length > 0 ? <span className="text-neutral-400"> · start areas outlined on the map</span> : <span className="text-amber-300"> · no fixed start area</span>}
+          {focused.empire.specialText && (
+            <div className="mt-1">
+              <span className="text-amber-200">Special: </span>
+              <SpecialText card={focused} on={Boolean(t.g.specials)} />
+            </div>
+          )}
+          <div className="mt-1 text-emerald-300">Artefact: {ARTEFACT_BY_ID[focused.artefact]?.name ?? focused.artefact}</div>
+          <div className="text-sky-300">
+            Event: {focused.event.name} ({focused.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})
+          </div>
+          <div className="whitespace-pre-line text-neutral-300">{focused.event.text}</div>
+        </div>
+      )}
+      {mode && <div className="rounded bg-amber-900/90 px-2 py-0.5 text-xs text-amber-100">{mode.label}</div>}
+      <div className="flex max-w-full gap-1.5 overflow-x-auto rounded-t-lg bg-neutral-950/80 px-2 pt-1.5 pb-1 backdrop-blur" aria-label="Your hand">
+        {cards.map((c, i) => {
+          const picked = t.handPick.includes(c.id)
+          const usable = mode ? true : t.g.step.kind === 'startEmpire' ? startable.has(c.id) : false
+          return (
+            <button
+              key={`${c.id}-${i}`}
+              type="button"
+              onClick={() => click(c.id)}
+              aria-pressed={mode ? picked : focus === c.id}
+              title={`${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name}${startable.has(c.id) ? ' · can start now' : ''}`}
+              className={`flex w-32 shrink-0 flex-col gap-1 rounded-md border bg-neutral-900 p-1.5 text-left transition ${picked ? '-translate-y-2 border-amber-300 ring-2 ring-amber-300' : focus === c.id ? 'border-sky-400' : usable ? 'border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.55)]' : 'border-neutral-700'} hover:-translate-y-1`}
+            >
+              <span className="flex items-start gap-1">
+                <AgeBadge ages={c.empire.ages} />
+                <span className="ml-auto rounded bg-neutral-800 px-1.5 text-sm font-bold text-amber-200" title="Card value">
+                  {c.value}
+                </span>
+              </span>
+              <span className="truncate text-xs font-semibold text-neutral-100">{c.empire.name}</span>
+              <span className="truncate text-[10px] text-sky-300">
+                {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>
+              </span>
+              {startable.has(c.id) && <span className="text-[10px] text-emerald-400">can start now</span>}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

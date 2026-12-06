@@ -167,7 +167,7 @@ export function candidates(ctx: Ctx, player: PlayerId, action: ActionKind): Acti
   return ctx.g.markers.filter((m) => m.owner === player && !m.flipped && (m.face === action || m.face === 'wild'))
 }
 
-function plusGoAvailable(ctx: Ctx, player: PlayerId): boolean {
+export function plusGoAvailable(ctx: Ctx, player: PlayerId): boolean {
   const last = ctx.g.lastActed
   if (!last || last.player !== player || last.turn !== ctx.g.turn) return false
   const e = ctx.g.empires[last.empireId]

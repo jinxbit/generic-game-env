@@ -94,3 +94,19 @@ export function redoableTail(history: LoggedAction[]): LoggedAction[] {
   const { substantive, pointer } = walkHistory(history)
   return substantive.slice(pointer)
 }
+
+/**
+ * The action `playerId` submitted that an Undo has just taken back, when it
+ * is the next thing a Redo would restore — so it was submitted from exactly
+ * the state now in effect. A view can offer it again as the starting point of
+ * the plan it came from ("edit instead of starting over"). Null when the
+ * next redoable entry is someone else's, a hidden placeholder, or there is
+ * none. Works on a redacted viewer's log too: a player's own entries reach
+ * them with their payload.
+ */
+export function lastUndoneOwnAction(history: LoggedAction[], playerId: string | null): LoggedAction['action'] | null {
+  if (!playerId) return null
+  const next = redoableTail(history)[0]
+  if (!next || (next.action.type as string) === 'HIDDEN_ACTION') return null
+  return (next.action as { playerId?: string }).playerId === playerId ? next.action : null
+}

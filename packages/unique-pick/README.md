@@ -93,6 +93,13 @@ owns `game`, and keeps these envelope fields accurate:
   `extract(state)` ("save this game's map"). The view's `GameUi.assetKinds`
   supplies a `Preview` and optionally an `Editor` for each kind. Rise & Fall's
   saved maps (`packages/rise-and-fall/src/savedMap.ts`) are the example.
+- `GameUi.layout` (optional, view side) — `'page'` (the default) puts the
+  game's `View` in the platform's page between its header, log and chat;
+  `'fullWindow'` gives the view the whole window and hands it the platform's
+  pieces instead as `GameViewProps.platform` (menu, history buttons, review
+  banner, notices, chat, log), for the view to place itself. 7 Ages' map
+  table (`packages/seven-ages/src/view/table/MapTable.tsx`) is the example;
+  keep the view working without `platform` too.
 
 Every game action must carry `playerId: string`; the framework reserves the
 action types `CONCEDE`, `UNDO_ACTION`, `REDO_ACTION`, `SET_ADMIN_MODE` and

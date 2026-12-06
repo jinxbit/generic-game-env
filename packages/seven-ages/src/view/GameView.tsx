@@ -1,17 +1,30 @@
-// The in-game screen: the map, what the game is waiting for and the
-// controls for it, the players and their empires, your hand, the log of the
-// last action, and the Chronicle tab.
+// The in-game screen. Inside the platform (which passes its menu, chat and
+// log as `platform` slots, since view.ts asks for the full window) it is the
+// map table (./table/MapTable.tsx). Without them — embedded somewhere else, or
+// in a test — it is the simple page below: the map, what the game is waiting
+// for and the controls for it, the players and their empires, your hand, the
+// log of the last action, and the Chronicle tab.
 
 import type { GameViewProps } from '@game-platform/sdk/ui'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
-import { cardById } from '../data/cards/index.ts'
 import { ageOf } from '../data/progress.ts'
-import { gameDefinition, type GameState } from '../rules.ts'
+import { contextFor, gameDefinition, type GameState } from '../rules.ts'
+import { startAge } from '../engine/start.ts'
+import { cardById } from '../data/cards/index.ts'
 import type { AreaId, GameAction, GameData, GameOptions } from '../types.ts'
 import { ActionPanel } from './ActionPanel.tsx'
+import { buildOptions } from './buildOptions.ts'
+import { RecentBattles } from './CombatLog.tsx'
 import { MapSvg, unitColour } from './Board.tsx'
 import { ChroniclePanel } from './ChroniclePanel.tsx'
+import { HandList } from './HandCard.tsx'
+import { MovePanel, RadialUnits } from './MovePanel.tsx'
+import { useMovePlan } from './useMovePlan.ts'
+import { MapTable } from './table/MapTable.tsx'
+
+const DIM_KEY = 'seven-ages:dimOthers'
+const POLITICAL_KEY = 'seven-ages:politicalMap'
 
 type Tab = 'board' | 'chronicle' | 'cards'
 
@@ -25,11 +38,69 @@ function stepText(state: GameState): string {
   return `Turn ${g.turn} · ${phase}`
 }
 
-export function GameView({ state, myPlayerId, submitting, onAction }: GameViewProps<GameData, GameOptions, GameAction>) {
+export function GameView(props: GameViewProps<GameData, GameOptions, GameAction>) {
+  if (props.platform) return <MapTable {...props} />
+  return <PageView {...props} />
+}
+
+function PageView({ state, myPlayerId, submitting, onAction }: GameViewProps<GameData, GameOptions, GameAction>) {
   const s = state as GameState
   const g = s.game
   const [tab, setTab] = useState<Tab>('board')
   const [selected, setSelected] = useState<AreaId | null>(null)
+  // While building, the map shows where you still can (pink) and where you're done (grey, dashed).
+  const building = useMemo(() => buildOptions(s, myPlayerId), [s, myPlayerId])
+  // Starting an empire: the start areas of every card in your hand that could start now.
+  const startAreas = useMemo(() => {
+    if (!myPlayerId || g.step.kind !== 'startEmpire' || g.step.player !== myPlayerId) return []
+    const ctx = contextFor(s, null)
+    return (g.players[myPlayerId]?.hand ?? []).filter(Boolean).flatMap((id) => {
+      const card = cardById(id)
+      return 'age' in startAge(ctx, card) ? card.empire.starts : []
+    })
+  }, [s, g, myPlayerId])
+  // A hand card you opened: its start areas are marked and the map scrolls to them.
+  const [focusCard, setFocusCard] = useState<number | null>(null)
+  const [focusKey, setFocusKey] = useState(0)
+  const focusAreas = focusCard ? cardById(focusCard).empire.starts : []
+  const onFocusCard = (id: number | null) => {
+    setFocusCard(id)
+    setFocusKey((k) => k + 1)
+  }
+  const [dimOthers, setDimOthers] = useState(() => {
+    try {
+      return localStorage.getItem(DIM_KEY) !== '0'
+    } catch {
+      return true
+    }
+  })
+  const toggleDim = () => {
+    setDimOthers(!dimOthers)
+    try {
+      localStorage.setItem(DIM_KEY, dimOthers ? '0' : '1')
+    } catch {
+      // private mode: not remembered
+    }
+  }
+  // Manoeuvring: the map shows the game after the queued moves and drives the plan (MovePanel).
+  const moving = useMovePlan(s, myPlayerId)
+  const [political, setPolitical] = useState(() => {
+    try {
+      return localStorage.getItem(POLITICAL_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const togglePolitical = () => {
+    setPolitical(!political)
+    try {
+      localStorage.setItem(POLITICAL_KEY, political ? '0' : '1')
+    } catch {
+      // private mode: not remembered
+    }
+  }
+  const highlight = [...new Set([...(moving?.highlight ?? []), ...(building?.areas.filter((a) => a.choices.length).map((a) => a.id) ?? []), ...startAreas, ...focusAreas])]
+  const dimmed = building?.areas.filter((a) => !a.choices.length).map((a) => a.id)
   const sel = selected ? g.map.areas.find((a) => a.id === selected) : null
   const selState = selected ? g.areas[selected] : null
   const tabButton = (t: Tab, label: string) => (
@@ -51,7 +122,16 @@ export function GameView({ state, myPlayerId, submitting, onAction }: GameViewPr
       {tab === 'board' && (
         <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
           <div className="flex flex-col gap-2">
-            <MapSvg map={g.map} game={g} selected={selected} onSelect={(a) => setSelected(a === selected ? null : a)} />
+            <div className="flex items-center gap-2 text-xs">
+              <button type="button" onClick={toggleDim} className={`rounded border px-2 py-0.5 ${dimOthers ? 'border-amber-400 bg-amber-900/50 text-amber-100' : 'border-neutral-700 text-neutral-300'}`} aria-pressed={dimOthers}>
+                Dim other areas
+              </button>
+              <button type="button" onClick={togglePolitical} className={`rounded border px-2 py-0.5 ${political ? 'border-amber-400 bg-amber-900/50 text-amber-100' : 'border-neutral-700 text-neutral-300'}`} aria-pressed={political} title="Tint each empire's realm in its colour, with its frontier and name">
+                Political map
+              </button>
+              {highlight.length > 0 && <span className="text-neutral-500">Pink outline: {[building && 'where you can build', moving && (moving.units.length ? 'where the chosen units can go' : !moving.origin && 'areas with units that can move'), startAreas.length && 'start areas of cards you can start', focusCard && `${cardById(focusCard).empire.name} start areas`].filter(Boolean).join(' · ')}</span>}
+            </div>
+            <MapSvg map={g.map} game={moving?.preview ?? g} highlight={highlight} dimmed={dimmed} dimOthers={dimOthers} focus={focusAreas} focusKey={focusKey} arrows={moving?.arrows} political={political} overlay={moving?.origin ? { area: moving.origin, render: (k) => <RadialUnits game={g} plan={moving} k={k} /> } : undefined} selected={moving ? moving.origin : selected} onSelect={(a) => (moving ? moving.clickArea(a) : setSelected(a === selected ? null : a))} />
             {sel && selState && (
               <div className="rounded bg-neutral-900 p-2 text-xs">
                 <strong>{sel.name}</strong> ({sel.grid}) · {sel.kind === 'land' ? sel.terrain : sel.kind}
@@ -80,9 +160,14 @@ export function GameView({ state, myPlayerId, submitting, onAction }: GameViewPr
                 </ul>
               </div>
             )}
-            {myPlayerId && s.status === 'active' && <ActionPanel state={s} me={myPlayerId} submitting={submitting} onAction={onAction} selected={selected} onSelect={setSelected} />}
+            {myPlayerId && s.status === 'active' && <>
+              {moving && <MovePanel me={myPlayerId} plan={moving} submitting={submitting} onAction={onAction} />}
+              <ActionPanel state={s} me={myPlayerId} submitting={submitting} onAction={onAction} selected={selected} onSelect={setSelected} hide={moving ? (moving.plan.length ? ['MOVE', 'END_MOVEMENT', 'REMOVE_DISORDER'] : ['MOVE']) : []} />
+            </>}
+
+            <RecentBattles events={g.chronicle} areaName={(id) => g.map.areas.find((a) => a.id === id)?.name ?? id} />
           </div>
-          <Sidebar state={s} me={myPlayerId} />
+          <Sidebar state={s} me={myPlayerId} focusCard={focusCard} onFocusCard={onFocusCard} />
         </div>
       )}
       {tab === 'chronicle' && <ChroniclePanel state={s} me={myPlayerId} submitting={submitting} onAction={onAction} />}
@@ -91,7 +176,7 @@ export function GameView({ state, myPlayerId, submitting, onAction }: GameViewPr
   )
 }
 
-function Sidebar({ state, me }: { state: GameState; me: string | null }) {
+function Sidebar({ state, me, focusCard, onFocusCard }: { state: GameState; me: string | null; focusCard: number | null; onFocusCard: (id: number | null) => void }) {
   const g = state.game
   return (
     <div className="flex flex-col gap-2 text-xs">
@@ -134,11 +219,9 @@ function Sidebar({ state, me }: { state: GameState; me: string | null }) {
               </div>
             )}
             {p === me && pd.hand.length > 0 && (
-              <ul className="mt-1 text-neutral-300">
-                {pd.hand.map((c, i) => (
-                  <li key={`${c}-${i}`}>{c ? `#${c} ${cardById(c).empire.name} / ${ARTEFACT_BY_ID[cardById(c).artefact]?.name} / ${cardById(c).event.name} (${cardById(c).value})` : 'hidden'}</li>
-                ))}
-              </ul>
+              <div className="mt-2 border-t border-neutral-800 pt-1">
+                <HandList state={state} hand={pd.hand} focused={focusCard} onFocus={onFocusCard} />
+              </div>
             )}
           </div>
         )
@@ -150,33 +233,7 @@ function Sidebar({ state, me }: { state: GameState; me: string | null }) {
 }
 
 function CardsTab({ state, me }: { state: GameState; me: string | null }) {
-  const g = state.game
-  const hand = me ? g.players[me]?.hand ?? [] : []
-  return (
-    <div className="grid gap-2 text-xs md:grid-cols-2">
-      {hand.filter(Boolean).map((id, i) => {
-        const c = cardById(id)
-        const a = ARTEFACT_BY_ID[c.artefact]
-        return (
-          <div key={`${id}-${i}`} className="rounded border border-neutral-700 p-2">
-            <div className="text-sm font-semibold">
-              #{c.id} {c.empire.name} <span className="text-neutral-400">value {c.value}</span>
-            </div>
-            <div>
-              Ages {c.empire.ages.join(', ')} · set-up {c.empire.setup} · starts {c.empire.starts.join(', ')} · money {c.empire.money} · trade {c.empire.trade} · leaders {c.empire.leaders}
-            </div>
-            <div>Glory: {c.empire.glory.map((x) => `${x.kind}${x.n ?? ''}${x.region ? `:${x.region}` : ''}${x.religion ? `:${x.religion}` : ''}${x.resource ? `:${x.resource}` : ''}`).join(' ')}</div>
-            <div className="text-emerald-300">
-              Artefact: {a?.name} ({a?.colour}
-              {a?.ages ? `, ages ${a.ages.join('-')}` : ''}){a?.condition ? ` — ${a.condition}` : ''}
-            </div>
-            <div className="text-sky-300">
-              Event: {c.event.name} — {c.event.text}
-            </div>
-          </div>
-        )
-      })}
-      {hand.length === 0 && <p className="text-neutral-400">No cards in hand.</p>}
-    </div>
-  )
+  const hand = me ? state.game.players[me]?.hand ?? [] : []
+  if (hand.length === 0) return <p className="text-xs text-neutral-400">No cards in hand.</p>
+  return <HandList state={state} hand={hand} expanded />
 }

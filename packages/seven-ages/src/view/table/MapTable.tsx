@@ -1,0 +1,561 @@
+// The map table: 7 Ages' in-game screen on a desktop, filling the window
+// (the game asks the platform for it with `layout: 'fullWindow'`, and gets
+// the platform's menu, history, chat and log as `platform` slots).
+//
+//   ┌──────────────────────── top bar (TopBar.tsx) ────────────────────────┐
+//   │ Empires │            the map, with its overlays           │ Orders   │
+//   │  dock   │  mode bar · layers · zoom · minimap · hover card │──────────│
+//   │         │  battle board / trade table · hand tray         │ Log|…    │
+//   └─────────┴──────────── optional bottom dock ─────────────────┴──────────┘
+//
+// The docks are resizable and collapsible (react-resizable-panels) and every
+// panel can move — to a dock, floating over the map, or popped out into a
+// second window (./layout.ts, ./Panels.tsx). The map's mode (Terrain,
+// Political, Range, Religion) and layers colour it for the question at hand;
+// the step being played adds its own marks: pink outlines where you can act,
+// "n left" badges while building, movement costs while moving, conflicts in red.
+//
+// Under 900px wide the same parts stack: the map, then a bottom sheet with
+// tabs (Orders, Hand, Empires, Log, Chronicle) — MobileTable.
+
+import type { GameViewProps, PlatformSlots } from '@game-platform/sdk/ui'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
+import { cardById } from '../../data/cards/index.ts'
+import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
+import { placementLimit } from '../../engine/production.ts'
+import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
+import { startAge } from '../../engine/start.ts'
+import type { GameState } from '../../rules.ts'
+import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
+import { MapSvg } from '../Board.tsx'
+import { buildOptions } from '../buildOptions.ts'
+import { ChroniclePanel } from '../ChroniclePanel.tsx'
+import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
+import { HandList } from '../HandCard.tsx'
+import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
+import { RadialUnits } from '../MovePanel.tsx'
+import { UnitShield } from '../UnitShield.tsx'
+import { useCivilisePlan } from './useCivilisePlan.ts'
+import { useBuildPlan } from './useBuildPlan.ts'
+import { useMovePlan } from '../useMovePlan.ts'
+import { CombatBoard } from './CombatBoard.tsx'
+import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
+import { EmpireChips, EmpiresPanel } from './EmpiresPanel.tsx'
+import { HandTray } from './HandTray.tsx'
+import { HoverCard } from './HoverCard.tsx'
+import { PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
+import { buildNow, Orders } from './Orders.tsx'
+import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
+import { TopBar } from './TopBar.tsx'
+import { TradeTable } from './TradeTable.tsx'
+
+const GAME_TYPE = 'seven-ages'
+
+type Props = GameViewProps<GameData, GameOptions, GameAction>
+
+/** Everything the table's parts share, rebuilt each render (./context.ts). */
+function useTable({ state: raw, players, myPlayerId, submitting, onAction, platform }: Props): Table & { focus: number | null; setFocus: (id: number | null) => void } {
+  const state = raw as GameState
+  const g = state.game
+  const at = state.actionHistory.length
+  const [selected, setSelected] = useState<AreaId | null>(null)
+  const [mode, setMode] = useState<MapMode>('terrain')
+  const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
+  const [focus, setFocus] = useState<number | null>(null)
+  const [combatOpen, setCombatOpen] = useState(true)
+  const q = useMemo(() => makeQueries(state, players), [state, players])
+  const moving = useMovePlan(state, myPlayerId)
+  const civilising = useCivilisePlan(state, myPlayerId)
+  const buildPlan = useBuildPlan(state, myPlayerId)
+  const planned = buildPlan?.preview ?? state
+  const building = useMemo(() => buildOptions(planned, myPlayerId), [planned, myPlayerId])
+  // A new conflict (or round) brings the battle board back.
+  const conflictKey = g.step.kind === 'conflicts' && g.step.conflict ? `${g.step.conflict.area}:${g.step.conflict.round}:${g.step.conflict.sub}` : null
+  useEffect(() => {
+    if (conflictKey) setCombatOpen(true)
+  }, [conflictKey])
+  // The map mode follows the question: markers are placed on the political map, trade partners are found by range.
+  const stepKind = g.step.kind
+  useEffect(() => {
+    if (stepKind === 'markers') setMode('political')
+    if (stepKind === 'tradePartner') setMode('range')
+  }, [stepKind])
+  const me = myPlayerId
+  const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))
+  const act = (a: ActionBody) => {
+    if (!me) return
+    onAction({ ...a, playerId: me } as GameAction)
+  }
+  const acting = g.step.kind !== 'gameOver' ? ('empireId' in g.step && typeof g.step.empireId === 'string' ? g.step.empireId : null) : null
+  const mine = Object.values(g.empires).filter((e) => e.owner === me)
+  const rangeFrom: EmpireId | null = acting && g.empires[acting]?.owner === me ? acting : (mine[0]?.id ?? acting)
+  return {
+    state,
+    g,
+    ctx: q.ctx,
+    me,
+    myTurn,
+    submitting,
+    onAction,
+    act,
+    players,
+    selected,
+    setSelected,
+    mode,
+    setMode,
+    rangeFrom,
+    moving,
+    building,
+    civilising,
+    buildPlan,
+    undo: platform?.undo ?? null,
+    handPick: pick.at === at ? pick.ids : [],
+    setHandPick: (ids) => setPick({ at, ids }),
+    combatOpen,
+    setCombatOpen,
+    name: q.name,
+    areaName: q.areaName,
+    empireName: q.empireName,
+    focus,
+    setFocus,
+  }
+}
+
+/** What the step being played marks on the map. */
+function stepMarks(t: Table, focus: number | null) {
+  const g = t.g
+  const s = g.step
+  const highlight = new Set<AreaId>()
+  const dimmed: AreaId[] = []
+  const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }> = {}
+  if (t.moving) {
+    for (const a of t.moving.highlight) highlight.add(a)
+    for (const [to, paths] of t.moving.targets) badges[to] = { text: `${Math.max(...[...paths.values()].map((p) => p.length))} mp`, tone: 'info' }
+  }
+  // Upkeep: units left unpaid in the plan (gone from the preview), and every area of the empire to pick from.
+  if (t.buildPlan && s.kind === 'maintain') {
+    for (const u of Object.values(g.units)) if (u.empireId === s.empireId) highlight.add(u.area)
+  }
+  if (t.building && (s.kind === 'build' || s.kind === 'setup')) {
+    const e = g.empires[s.empireId]
+    for (const a of t.building.areas) {
+      // A build being planned: what is planned there so far.
+      const n = t.buildPlan?.parts.filter((p) => 'area' in p && p.area === a.id).length ?? 0
+      if (!a.choices.length) {
+        dimmed.push(a.id)
+        badges[a.id] = n ? { text: `+${n} planned · full`, tone: 'info' } : { text: 'full', tone: 'off' }
+        continue
+      }
+      highlight.add(a.id)
+      if (s.kind === 'build' && e) {
+        const limit = Math.max(...a.choices.filter((c) => c.kind === 'unit').map((c) => placementLimit(t.ctx, e, a.id, UNIT_TYPE[c.id])), 0)
+        const left = limit === Infinity ? '∞' : String(Math.max(0, limit - (s.placed[a.id] ?? 0)))
+        badges[a.id] = { text: `${left} left`, tone: 'ok' }
+      }
+      if (n) badges[a.id] = { text: `+${n} planned`, tone: 'info' }
+    }
+  }
+  if (s.kind === 'startEmpire' && t.myTurn && t.me) {
+    for (const id of t.g.players[t.me]?.hand ?? []) {
+      if (!id) continue
+      const card = cardById(id)
+      if ('age' in startAge(t.ctx, card)) for (const a of card.empire.starts) highlight.add(a)
+    }
+  }
+  if (s.kind === 'setup' && s.stage === 'capital' && t.myTurn) for (const [id, a] of Object.entries(g.areas)) if (a.heldBy === s.empireId) highlight.add(id)
+  if (s.kind === 'conflicts' && !s.conflict) for (const a of s.areas) badges[a] = { text: '⚔', tone: 'danger' }
+  if (s.kind === 'conflicts' && s.conflict) {
+    const c = s.conflict
+    badges[c.area] = { text: `⚔ round ${c.round}`, tone: 'danger' }
+    const which = pendingRetreatSide(c)
+    if (which && c[which].player === t.me) {
+      for (const u of Object.values(g.units)) if (u.area === c.area && u.empireId === c[which].empireId) for (const a of retreatOptions(t.ctx, c.area, u)) highlight.add(a)
+    }
+  }
+  for (const id of t.buildPlan?.notMaintained ?? []) {
+    const u = g.units[id]
+    if (!u) continue
+    const n = (t.buildPlan?.notMaintained ?? []).filter((x) => g.units[x]?.area === u.area).length
+    badges[u.area] = { text: `−${n} unpaid`, tone: 'danger' }
+  }
+  const focusAreas = focus ? cardById(focus).empire.starts : []
+  for (const a of focusAreas) highlight.add(a)
+  return { highlight: [...highlight], dimmed, badges, focusAreas }
+}
+
+/** Map-mode washes: the viewer's range, or each realm's religion. */
+function modeTint(t: Table): Record<AreaId, string> | undefined {
+  if (t.mode === 'range' && t.rangeFrom) {
+    const e = t.g.empires[t.rangeFrom]
+    if (!e) return undefined
+    const out: Record<AreaId, string> = {}
+    for (const a of t.g.map.areas) if (inRangeOfAreas(t.ctx, e, [a.id])) out[a.id] = '#22c55e'
+    return out
+  }
+  if (t.mode === 'religion') {
+    const out: Record<AreaId, string> = {}
+    for (const [id, a] of Object.entries(t.g.areas)) {
+      const e = a.heldBy && a.heldBy !== 'kingdom' ? t.g.empires[a.heldBy] : null
+      const r = e ? religionsOf(e)[0] : null
+      if (r) out[id] = RELIGION_COLOUR[r]
+    }
+    return out
+  }
+  return undefined
+}
+
+/** The ring of priced builds around the area picked on the map. */
+function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
+  const a = t.building?.areas.find((x) => x.id === area)
+  if (!a || !a.choices.length) return null
+  const items = a.choices
+  const w = 26 * k
+  const radius = Math.max(40 * k, (items.length * (w + 10 * k)) / (2 * Math.PI))
+  const money = t.building?.money ?? 0
+  return (
+    <g>
+      <circle r={radius} fill="none" stroke="#f472b6" strokeOpacity={0.6} strokeWidth={1.2 * k} strokeDasharray={`${3 * k} ${3 * k}`} pointerEvents="none" />
+      {items.map((c, i) => {
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / items.length
+        const x = Math.cos(angle) * radius
+        const y = Math.sin(angle) * radius
+        const afford = c.cost <= money && !t.submitting
+        return (
+          <g key={`${c.kind}-${c.id}`} role="button" aria-label={`Build ${c.name} for ${c.cost}`} aria-disabled={!afford} onClick={(ev) => (ev.stopPropagation(), afford && buildNow(t, area, c))} style={{ cursor: afford ? 'pointer' : 'not-allowed' }} opacity={afford ? 1 : 0.35}>
+            <title>{`${c.name} — $${c.cost}${afford ? '' : ' (not enough money)'}`}</title>
+            <circle cx={x} cy={y} r={w * 0.72} fill="#020617" fillOpacity={0.8} stroke="#f472b6" strokeWidth={1 * k} />
+            {c.kind === 'unit' ? (
+              <UnitShield box={{ x: x - w / 2, y: y - w * 0.68, width: w }} type={c.id} set={t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined} />
+            ) : (
+              <text x={x} y={y + 2 * k} textAnchor="middle" fontSize={14 * k} fill="#fbbf24">
+                {c.kind === 'fort' ? '▣' : '♛'}
+              </text>
+            )}
+            <text x={x} y={y + w * 0.72 + 8 * k} textAnchor="middle" fontSize={8 * k} fontWeight={700} fill="#fde68a" stroke="#020617" strokeWidth={0.8 * k} paintOrder="stroke">
+              ${c.cost}
+            </text>
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+const MODES: { id: MapMode; label: string }[] = [
+  { id: 'terrain', label: 'Terrain' },
+  { id: 'political', label: 'Political' },
+  { id: 'range', label: 'Range' },
+  { id: 'religion', label: 'Religion' },
+]
+
+const LAYERS: { key: keyof Layers; label: string }[] = [
+  { key: 'units', label: 'Units' },
+  { key: 'sites', label: 'Sites' },
+  { key: 'artefacts', label: 'Artefacts & temples' },
+  { key: 'homelands', label: 'Homelands' },
+]
+
+function MapModeBar({ t, api }: { t: Table; api: TableLayoutApi }) {
+  const layers = api.layout.layers
+  const seg = (on: boolean) => `px-2 py-1 text-xs ${on ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`
+  return (
+    <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+      <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map mode">
+        {MODES.map((m) => (
+          <button key={m.id} type="button" className={seg(t.mode === m.id)} aria-pressed={t.mode === m.id} onClick={() => t.setMode(m.id)}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
+        {LAYERS.map((l) => {
+          const off = l.key === 'homelands' && t.mode !== 'political'
+          return (
+            <button key={l.key} type="button" disabled={off} title={off ? 'Homelands show in Political mode' : undefined} className={`${seg(layers[l.key] && !off)} disabled:opacity-40`} aria-pressed={layers[l.key]} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
+              {l.label}
+            </button>
+          )
+        })}
+        <button type="button" className={seg(api.layout.openStacks)} aria-pressed={api.layout.openStacks} onClick={() => api.setOpenStacks(!api.layout.openStacks)} title="Keep your own stacks fanned out">
+          Show my stacks open
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function LayoutBar({ api }: { api: TableLayoutApi }) {
+  return (
+    <div className="flex items-center gap-1 text-xs">
+      <span className="text-neutral-500">Layout</span>
+      {(Object.keys(PRESETS) as Preset[]).map((p) => (
+        <button key={p} type="button" title={PRESETS[p].help} onClick={() => api.applyPreset(p)} className={`rounded px-2 py-0.5 ${api.layout.preset === p ? 'bg-neutral-700 text-amber-200' : 'text-neutral-400 hover:bg-neutral-800'}`}>
+          {PRESETS[p].label}
+        </button>
+      ))}
+      <button type="button" onClick={api.reset} className="rounded px-2 py-0.5 text-neutral-400 hover:bg-neutral-800">
+        Reset layout
+      </button>
+    </div>
+  )
+}
+
+/** The Combat tab: the battle being fought and the recent ones. */
+function CombatTab({ t }: { t: Table }) {
+  const s = t.g.step
+  const c = s.kind === 'conflicts' ? s.conflict : null
+  return (
+    <div className="flex flex-col gap-2 text-xs">
+      {c && (
+        <div>
+          <div className="mb-1 font-semibold text-neutral-200">
+            Battle in {t.areaName(c.area)} · round {c.round}{' '}
+            {!t.combatOpen && (
+              <button type="button" className="ml-1 rounded border border-rose-700 px-1.5 text-rose-200" onClick={() => t.setCombatOpen(true)}>
+                Open the board
+              </button>
+            )}
+          </div>
+          {c.log.length > 0 ? <CombatRounds rounds={c.log} names={{ active: t.empireName(c.active.empireId), defender: t.empireName(c.defender.empireId) }} /> : <p className="text-neutral-500">No round fought yet.</p>}
+        </div>
+      )}
+      <RecentBattles events={t.g.chronicle} areaName={t.areaName} />
+    </div>
+  )
+}
+
+function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): RenderPanel {
+  return (id: PanelId): ReactNode => {
+    switch (id) {
+      case 'orders':
+        return <Orders t={t} />
+      case 'empires':
+        return <EmpiresPanel t={t} />
+      case 'log':
+        return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
+      case 'combat':
+        return <CombatTab t={t} />
+      case 'chat':
+        return platform?.chat ? platform.chat(true) : <p className="text-xs text-neutral-500">Chat is off in this game.</p>
+      case 'chronicle':
+        return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} />
+      case 'cards':
+        return t.me ? <HandList state={t.state} hand={t.g.players[t.me]?.hand ?? []} expanded /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
+    }
+  }
+}
+
+/** The map and everything drawn over it. */
+function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; setFocus: (id: number | null) => void }) {
+  const [hover, setHover] = useState<AreaId | null>(null)
+  const [pointer, setPointer] = useState({ x: 0, y: 0 })
+  const stage = useRef<HTMLDivElement>(null)
+  const marks = stepMarks(t, focus)
+  const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [focusKey, setFocusKey] = useState(0)
+  useEffect(() => setFocusKey((k) => k + 1), [focus])
+  const b = t.building
+  const overlay = t.moving?.origin
+    ? { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
+    : b && t.selected && b.areas.some((a) => a.id === t.selected && a.choices.length)
+      ? { area: t.selected, render: (k: number) => <BuildRadial t={t} area={t.selected!} k={k} /> }
+      : undefined
+  const onSelect = (a: AreaId) => {
+    if (t.moving) return t.moving.clickArea(a)
+    const s = t.g.step
+    if (t.myTurn && s.kind === 'setup' && s.stage === 'capital' && t.selected === a) return t.act({ type: 'SETUP_CAPITAL', area: a })
+    if (t.myTurn && s.kind === 'conflicts' && !s.conflict && s.areas.includes(a)) return t.act({ type: 'RESOLVE_CONFLICT', area: a })
+    t.setSelected(a === t.selected ? null : a)
+  }
+  const box = stage.current?.getBoundingClientRect()
+  return (
+    <div
+      ref={stage}
+      className="relative h-full w-full overflow-hidden bg-sky-950"
+      onMouseMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        setPointer({ x: e.clientX - r.left, y: e.clientY - r.top })
+      }}
+      onMouseLeave={() => setHover(null)}
+    >
+      <MapSvg
+        fill
+        map={t.g.map}
+        game={t.moving?.preview ?? t.civilising?.preview.game ?? t.buildPlan?.preview.game ?? t.g}
+        me={t.me}
+        layers={api.layout.layers}
+        openStacks={api.layout.openStacks}
+        political={t.mode === 'political'}
+        tint={tint}
+        highlight={marks.highlight}
+        dimmed={marks.dimmed}
+        badges={marks.badges}
+        focus={marks.focusAreas}
+        focusKey={focusKey}
+        arrows={t.moving?.arrows}
+        onArrowClick={t.moving ? (i) => t.moving!.pickMove(i) : undefined}
+        onArrowDrop={t.moving ? (i, a) => void t.moving!.retarget(i, a) : undefined}
+        overlay={overlay}
+        selected={t.moving ? t.moving.origin : t.selected}
+        onSelect={onSelect}
+        onHover={setHover}
+      />
+      <div className="pointer-events-none absolute top-2 left-2 z-20 flex max-w-[calc(100%-14rem)] flex-col gap-2">
+        <MapModeBar t={t} api={api} />
+        {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
+        {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
+      </div>
+      {hover && box && !t.moving?.origin && (
+        <div className="absolute z-20" style={{ left: Math.min(pointer.x + 16, box.width - 300), top: Math.min(pointer.y + 16, box.height - 220) }}>
+          <HoverCard t={t} area={hover} />
+        </div>
+      )}
+      <CombatBoard t={t} />
+      <TradeTable t={t} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-40">
+        <HandTray t={t} focus={focus} setFocus={setFocus} />
+      </div>
+      <FloatingPanels api={api} render={render} />
+    </div>
+  )
+}
+
+/** A dock that holds panels, or nothing. */
+function hasDock(api: TableLayoutApi, dock: 'left' | 'right' | 'bottom'): boolean {
+  return panelsIn(api.layout, dock).length > 0
+}
+
+export function MapTable(props: Props) {
+  const t = useTable(props)
+  const api = useTableLayout(GAME_TYPE)
+  const platform = props.platform
+  const render = usePanelRenderer(t, platform)
+  const badges = { chat: platform?.chatUnread ?? 0 }
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
+  useEffect(() => {
+    const on = () => setNarrow(window.innerWidth < 900)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  const left = usePanelRef()
+  const [leftCollapsed, setLeftCollapsed] = useState(false)
+  if (narrow) return <MobileTable t={t} api={api} platform={platform} render={render} />
+  const sizes = PRESET_SIZES[api.layout.preset]
+  const showLeft = hasDock(api, 'left')
+  const showRight = hasDock(api, 'right')
+  const showBottom = hasDock(api, 'bottom')
+  const key = `${api.layout.preset}:${showLeft ? 'L' : ''}${showRight ? 'R' : ''}`
+  const bottomKey = `${api.layout.preset}:bottom`
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <TopBar t={t} platform={platform} />
+      <Group key={`${key}:${api.generation}`} orientation="horizontal" id="seven-ages-table" defaultLayout={savedSizes(GAME_TYPE, key)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, key, l)} className="min-h-0 flex-1">
+        {showLeft && (
+          <>
+            <Panel id="left" panelRef={left} defaultSize={String(sizes.left)} minSize="12" collapsible collapsedSize="40px" onResize={(size) => setLeftCollapsed(size.inPixels < 60)} className="bg-neutral-950">
+              {leftCollapsed ? (
+                <EmpireChips t={t} onOpen={() => left.current?.expand()} />
+              ) : (
+                <div className="flex h-full min-h-0 flex-col">
+                  <div className="flex items-center justify-end border-b border-neutral-800 px-1">
+                    <button type="button" className="px-1 text-xs text-neutral-500 hover:text-neutral-200" onClick={() => left.current?.collapse()} title="Fold the dock">
+                      ◂
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1">
+                    <DockContent dock="left" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
+                  </div>
+                </div>
+              )}
+            </Panel>
+            <Separator className="w-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
+          </>
+        )}
+        <Panel id="centre" minSize="30">
+          {showBottom ? (
+            <Group key={`${bottomKey}:${api.generation}`} orientation="vertical" id="seven-ages-centre" defaultLayout={savedSizes(GAME_TYPE, bottomKey)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, bottomKey, l)}>
+              <Panel id="map" minSize="30">
+                <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} />
+              </Panel>
+              <Separator className="h-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
+              <Panel id="bottom" defaultSize={String(sizes.bottom)} minSize="10" collapsible collapsedSize="0" className="bg-neutral-950">
+                <DockContent dock="bottom" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
+              </Panel>
+            </Group>
+          ) : (
+            <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} />
+          )}
+        </Panel>
+        {showRight && (
+          <>
+            <Separator className="w-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
+            <Panel id="right" defaultSize={String(sizes.right)} minSize="16" collapsible collapsedSize="0" className="bg-neutral-950">
+              <div className="flex h-full min-h-0 flex-col">
+                <div className="min-h-0 flex-1">
+                  <DockContent dock="right" api={api} render={render} badges={badges} gameType={GAME_TYPE} />
+                </div>
+                <div className="shrink-0 border-t border-neutral-800 px-2 py-1">
+                  <LayoutBar api={api} />
+                </div>
+              </div>
+            </Panel>
+          </>
+        )}
+      </Group>
+      {!showRight && (
+        <div className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 py-1">
+          <LayoutBar api={api} />
+        </div>
+      )}
+      {panelsIn(api.layout, 'popout').length > 0 && <PopoutWindow api={api} render={render} badges={badges} title={`${platform?.title ?? '7 Ages'} — second screen`} />}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ mobile
+
+type MobileTab = 'orders' | 'hand' | 'empires' | 'log' | 'chronicle'
+
+/** Under 900px: the map, and a bottom sheet with tabs. */
+function MobileTable({ t, api, platform, render }: { t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
+  const [tab, setTab] = useState<MobileTab>('orders')
+  const [tall, setTall] = useState(false)
+  const tabs: { id: MobileTab; label: string }[] = [
+    { id: 'orders', label: t.myTurn ? 'Orders •' : 'Orders' },
+    { id: 'hand', label: 'Hand' },
+    { id: 'empires', label: 'Empires' },
+    { id: 'log', label: 'Log' },
+    { id: 'chronicle', label: 'Chronicle' },
+  ]
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <TopBar t={t} platform={platform} />
+      <div className="relative min-h-0 flex-1">
+        <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} />
+      </div>
+      <div className={`flex shrink-0 flex-col border-t border-neutral-800 bg-neutral-950 ${tall ? 'h-[70dvh]' : 'h-[40dvh]'}`}>
+        <div className="flex items-center gap-0.5 border-b border-neutral-800 px-1">
+          {tabs.map((x) => (
+            <button key={x.id} type="button" onClick={() => setTab(x.id)} className={`px-2 py-1.5 text-xs ${tab === x.id ? 'text-amber-200' : 'text-neutral-400'}`}>
+              {x.label}
+            </button>
+          ))}
+          <button type="button" className="ml-auto px-2 text-xs text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the sheet' : 'Raise the sheet'}>
+            {tall ? '▾' : '▴'}
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto p-2">
+          {tab === 'orders' && render('orders')}
+          {tab === 'hand' && render('cards')}
+          {tab === 'empires' && render('empires')}
+          {tab === 'log' && (
+            <Tabs dock="bottom" ids={['log', 'combat', 'chat']} api={api} render={render} badges={{ chat: platform?.chatUnread ?? 0 }} />
+          )}
+          {tab === 'chronicle' && render('chronicle')}
+        </div>
+      </div>
+    </div>
+  )
+}
+

@@ -8,11 +8,65 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
 import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, Card, Empire, EmpireId, Leader, LeaderType, PlayerId, Religion, Unit, UnitStats, UnitType } from '../types.ts'
+import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
 
-export const UNIT_TYPE: Record<string, UnitType> = Object.fromEntries(UNIT_TYPES.map((t) => [t.id, t]))
+/**
+ * The type a hidden-information viewer sees for another player's counter that
+ * isn't on top of its stack (redact in ../rules.ts): only the top counter of
+ * a stack is visible, the rest show as this. Never built or moved by the rules;
+ * it exists so a redacted state still reads without lookups failing.
+ */
+export const HIDDEN_UNIT = 'hidden'
+
+export const UNIT_TYPE: Record<string, UnitType> = {
+  ...Object.fromEntries(UNIT_TYPES.map((t) => [t.id, t])),
+  [HIDDEN_UNIT]: { id: HIDDEN_UNIT, name: 'Hidden counter', cls: 'infantry', line: HIDDEN_UNIT, level: 99 },
+}
+
+/** The key of an empire's stack in an area (GameData.stackTops). */
+export function stackKey(area: AreaId, empireId: EmpireId | 'kingdom'): string {
+  return `${area}|${empireId}`
+}
+
+/**
+ * An empire's units in an area as a stack, top counter first: the last one
+ * to move or be built there (GameData.stackTops), then the rest in the order they
+ * came into the game. Only the top counter of another player's stack is
+ * visible to the other players (redact in ../rules.ts).
+ */
+export function stackOf(g: GameData, area: AreaId, empireId: EmpireId | 'kingdom'): Unit[] {
+  const units = Object.values(g.units).filter((u) => u.area === area && u.empireId === empireId && !u.aboard)
+  const top = g.stackTops?.[stackKey(area, empireId)]
+  const i = units.findIndex((u) => u.id === top)
+  return i > 0 ? [units[i], ...units.slice(0, i), ...units.slice(i + 1)] : units
+}
+
+/** A unit just moved or was built into its area: it goes on top of its stack (the last unit to arrive is the top counter). */
+export function arrived(g: GameData, unitId: UnitId): void {
+  const u = g.units[unitId]
+  if (!u || u.aboard) return
+  g.stackTops = { ...(g.stackTops ?? {}), [stackKey(u.area, u.empireId)]: unitId }
+}
+
+/**
+ * Keeps every stack's top counter valid after an action (run once per action,
+ * so deterministic): a stack keeps its top while that counter is still in it;
+ * one whose top left (or that formed some other way — a retreat, a set-up)
+ * takes its newest unit; empty stacks are forgotten.
+ */
+export function settleStackTops(g: GameData): void {
+  const tops: Record<string, string> = {}
+  for (const u of Object.values(g.units)) {
+    if (u.aboard) continue
+    const key = stackKey(u.area, u.empireId)
+    const kept = g.stackTops?.[key]
+    const keep = kept && g.units[kept] && g.units[kept].area === u.area && g.units[kept].empireId === u.empireId && !g.units[kept].aboard
+    tops[key] = keep ? kept : u.id
+  }
+  g.stackTops = tops
+}
 
 export function ix(ctx: Ctx): MapIndex {
   return indexMap(ctx.g.map)
@@ -26,6 +80,56 @@ export function empire(ctx: Ctx, id: EmpireId): Empire {
 
 export function cardOf(e: Empire): Card {
   return cardById(e.cardId)
+}
+
+const SPECIALS_ON = new WeakMap<Card, EmpireSpecials>()
+const SPECIALS_OFF = new WeakMap<Card, EmpireSpecials>()
+
+/**
+ * A card's special as the engine runs it in this game. The EmpireSide fields
+ * every card set may use (elites, free forts, convert, free manoeuvres,
+ * galleys in oceans, desert/tundra glory) always count; the CE table
+ * (`EmpireSide.specials`, data/cards/ce/specials.ts) only when the game has
+ * specials on (rules version 2, `GameData.specials`), so a game started under
+ * version 1 replays as it was played.
+ */
+export function specialsOfCard(g: GameData, card: Card): EmpireSpecials {
+  const cache = g.specials ? SPECIALS_ON : SPECIALS_OFF
+  const hit = cache.get(card)
+  if (hit) return hit
+  const s = card.empire
+  const base: EmpireSpecials = {}
+  if (s.elites) base.elites = s.elites
+  if (s.freeForts) base.freeForts = s.freeForts
+  if (s.convert) base.convert = s.convert
+  if (s.specialManoeuvres) base.manoeuvres = s.specialManoeuvres
+  if (s.galleysInOcean) base.galleysInOcean = true
+  if (s.countDesertTundra) base.harvestTerrains = ['desert', 'tundra']
+  const out = g.specials && s.specials ? { ...base, ...s.specials } : base
+  cache.set(card, out)
+  return out
+}
+
+export function specialsOf(ctx: Ctx, e: Empire): EmpireSpecials {
+  return specialsOfCard(ctx.g, cardOf(e))
+}
+
+/** Whether a special's unit reference ('cavalry', 'chariot', 'ship'...) names this unit type. */
+export function unitMatches(refs: UnitRef[], type: UnitType): boolean {
+  return refs.some((r) => r === type.id || r === type.cls)
+}
+
+/** The empire is still in its starting age: 'initial' costs apply (03.020). */
+export function inStartingAge(e: Empire): boolean {
+  return ageOfEmpire(e) === e.startAge
+}
+
+/** Mark a once-per-turn/action special as used; false when it already was. */
+export function claimSpecialOnce(e: Empire, key: string): boolean {
+  const used = e.specialsUsed ?? []
+  if (used.includes(key)) return false
+  e.specialsUsed = [...used, key].slice(-40)
+  return true
 }
 
 export function ageOfEmpire(e: Empire): number {
@@ -203,6 +307,9 @@ export function tradeNumber(ctx: Ctx, e: Empire): number {
   if (hasEffect(ctx, e.id, 'pharos')) n += 1
   if (hasEffect(ctx, e.id, 'printing')) n += 1
   n += universities(ctx, e.id)
+  // Special: a fort in the homeland (Zimbabweans, c42).
+  const homelandFort = specialsOf(ctx, e).tradeWithHomelandFort
+  if (homelandFort && e.homeland && ctx.g.areas[e.homeland]?.fort && controller(ctx, e.homeland) === e.id) n += homelandFort
   return n
 }
 
@@ -220,7 +327,7 @@ export function leaderNumber(ctx: Ctx, e: Empire): number {
 /** Range in areas (05.002): the empire's age, +1 Judaism, +1 Railways. Satellites: everything (05.033). */
 export function rangeOf(ctx: Ctx, e: Empire): number {
   if (hasEffect(ctx, e.id, 'satellites')) return 999
-  return ageOfEmpire(e) + (hasEffect(ctx, e.id, 'judaism') ? 1 : 0) + (hasEffect(ctx, e.id, 'railways') ? 1 : 0)
+  return ageOfEmpire(e) + (hasEffect(ctx, e.id, 'judaism') ? 1 : 0) + (hasEffect(ctx, e.id, 'railways') ? 1 : 0) + (specialsOf(ctx, e).range ?? 0)
 }
 
 export function canCountIntoOcean(ctx: Ctx, e: Empire): boolean {
@@ -238,7 +345,7 @@ export function distance(ctx: Ctx, e: Empire, from: AreaId, targets: Set<AreaId>
   if (targets.has(from)) return 0
   const m = ix(ctx)
   const oceans = canCountIntoOcean(ctx, e)
-  const radio = hasEffect(ctx, e.id, 'radio')
+  const radio = hasEffect(ctx, e.id, 'radio') || Boolean(specialsOf(ctx, e).rangeThrough)
   const seen = new Set<AreaId>([from])
   let frontier = [from]
   for (let d = 1; d <= limit && frontier.length; d++) {
@@ -302,7 +409,11 @@ export function buildLevel(ctx: Ctx, e: Empire): number {
 export function mayBuildType(ctx: Ctx, e: Empire, type: UnitType): string | null {
   if (type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars') return null // common units: see production.ts
   const sotlByRutters = type.shipOfTheLine && hasEffect(ctx, e.id, 'rutters')
-  if (type.level > buildLevel(ctx, e) && !sotlByRutters) return `${type.name} needs progress level ${type.level}.`
+  const sp = specialsOf(ctx, e)
+  // Specials: some units from a lower level, some not in the starting age.
+  const level = Math.min(type.level, ...(sp.buildFrom ?? []).filter((b) => unitMatches(b.units, type)).map((b) => b.level))
+  if (level > buildLevel(ctx, e) && !sotlByRutters) return `${type.name} needs progress level ${level}.`
+  if (sp.noInitial?.includes(type.cls) && inStartingAge(e)) return `${e.name} can't build ${type.cls} in their starting age (special).`
   if (type.cls === 'cavalry' && e.noCavalry) return `${e.name} can't build cavalry until it trades with an empire that can (04.028).`
   if (type.cls === 'ship' && e.noShips) return `${e.name} can't build ships until it trades with an empire that can (04.028).`
   if (poolLeft(ctx, e, type.line) < 1) return `No ${type.name} counters left in the ${e.counterSet} unit pool.`
@@ -447,11 +558,16 @@ export function removeLoneLeaders(ctx: Ctx): void {
 }
 
 /** Named leaders leave the game; unnamed go back to the cup (06.041, 08.024). */
-export function loseLeader(ctx: Ctx, leaderId: string, why: string): void {
+export function loseLeader(ctx: Ctx, leaderId: string, why: string, died = true): void {
   const l = ctx.g.leaders[leaderId]
   if (!l) return
   delete ctx.g.leaders[leaderId]
   const e = ctx.g.empires[l.empireId]
+  // Special (Romans, c12): an elite marker is lost each time a leader dies.
+  if (e && died && e.elites > 0 && specialsOf(ctx, e).elitesFromLiberation) {
+    e.elites -= 1
+    say(ctx, `${e.name} lose an elite marker: ${l.name} is gone.`)
+  }
   chronicle(ctx, { kind: 'leaderLost', text: `${l.name}${l.named ? '' : ` (${e?.name ?? 'an empire'})`} is gone: ${why}.`, empires: [l.empireId], areas: [l.area], data: { leader: l.name, named: l.named, types: l.types } })
   // Just rule is removed when the empire has no leaders (13.013); Defender of the faith too (13.018).
   if (e && leadersOf(ctx, e.id).length === 0) {
@@ -497,7 +613,7 @@ export function setLevel(ctx: Ctx, e: Empire, target: number, why: string): void
 
 function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void {
   chronicle(ctx, { kind: 'newAge', text: `${e.name} enter age ${newAge}.`, empires: [e.id], data: { from: oldAge, to: newAge } })
-  for (const l of leadersOf(ctx, e.id)) loseLeader(ctx, l.id, `${e.name} left age ${oldAge}`)
+  for (const l of leadersOf(ctx, e.id)) loseLeader(ctx, l.id, `${e.name} left age ${oldAge}`, false)
   if (newAge >= 7 && ctx.opts.kingdomsUnits) {
     for (const u of Object.values(ctx.g.units)) if (u.type === 'elephant') delete ctx.g.units[u.id]
   }

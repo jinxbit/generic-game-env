@@ -3,8 +3,8 @@
 // discarded again after looking. Option 7 (Technology) changes the limit.
 
 import type { ActionMarker, PlayerId } from '../types.ts'
-import { fail, say, type Ctx } from './context.ts'
-import { drawInto, leaderTypeCount, takeFromHand } from './query.ts'
+import { fail, halve, say, type Ctx } from './context.ts'
+import { addMoney, areasOf, drawInto, leaderTypeCount, specialsOf, takeFromHand } from './query.ts'
 import { finishMarker } from './turn.ts'
 
 export const HAND_LIMIT = 6
@@ -35,6 +35,14 @@ export function beginDestiny(ctx: Ctx, marker: ActionMarker): void {
   const e = marker.empireId ? ctx.g.empires[marker.empireId] : null
   const philosophers = e ? leaderTypeCount(ctx, e.id, 'philosopher') : 0
   const extra = philosophers + (ctx.opts.enhancedPlay ? 1 : 0)
+  // Special (Koreans, c71): money equal to half of each undisordered city, each Korean Destiny.
+  if (e && specialsOf(ctx, e).destinyCityMoney) {
+    const money = areasOf(ctx, e.id).reduce((n, a) => n + (ctx.g.areas[a].disordered ? 0 : halve(ctx.g.areas[a].city)), 0)
+    if (money > 0) {
+      addMoney(e, money)
+      say(ctx, `${e.name} receive ${money} money from their cities.`)
+    }
+  }
   ctx.g.step = { kind: 'destiny', marker: marker.id, player: marker.owner, limit, extra }
 }
 

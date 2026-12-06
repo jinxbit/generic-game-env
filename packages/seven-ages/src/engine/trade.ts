@@ -20,6 +20,7 @@ import {
   inRangeOfEmpire,
   leaderTypeCount,
   setLevel,
+  specialsOf,
   takeFromHand,
   tradeNumber,
 } from './query.ts'
@@ -76,6 +77,7 @@ export function tradeWith(ctx: Ctx, player: PlayerId, partner: EmpireId | 'deck'
     result: null,
     settling: [],
     computingDeck: {},
+    ...(step.again ? { second: true } : {}),
   }
   g.step = { kind: 'trade', marker: step.marker, player, trade }
   say(ctx, `${e.name} trade with ${partner === 'deck' ? 'the deck' : g.empires[partner].name}.`)
@@ -285,10 +287,15 @@ function completeTrade(ctx: Ctx): void {
   const mine = t.cards[e.owner] ?? []
   const theirs = partner ? t.cards[partner.owner] ?? [] : t.cards.deck ?? []
   // Swap cards (05.012); with the deck, discard yours and keep the deck's.
+  // Special (Srivijayans, Amazons: c27, c97): a side that loses (not ties) keeps all the traded cards.
   g.table = g.table.filter((c) => !mine.includes(c) && !theirs.includes(c))
   if (partner) {
-    g.players[e.owner].hand.push(...theirs)
-    g.players[partner.owner].hand.push(...mine)
+    const iKeep = r.winner === partner.id && specialsOf(ctx, e).keepTradedCardsOnLoss
+    const theyKeep = r.winner === e.id && specialsOf(ctx, partner).keepTradedCardsOnLoss
+    g.players[e.owner].hand.push(...theirs, ...(iKeep ? mine : []))
+    g.players[partner.owner].hand.push(...(iKeep ? [] : mine), ...(theyKeep ? theirs : []))
+    if (theyKeep) g.players[e.owner].hand = g.players[e.owner].hand.filter((c) => !theirs.includes(c))
+    if (iKeep || theyKeep) say(ctx, `${iKeep ? e.name : partner.name} keep all the traded cards.`)
   } else {
     g.discard.push(...mine)
     g.players[e.owner].hand.push(...theirs)
@@ -302,6 +309,26 @@ function completeTrade(ctx: Ctx): void {
     if (x && inc > 0) {
       addMoney(x, inc)
       say(ctx, `${x.name} earn ${inc} from the trade.`)
+    }
+  }
+  // Specials: the winner earns the margin (Hausa States, Chams: c82, c85) or its partner's card values (Carthaginians, c92).
+  if (r.winner && r.winner !== 'deck') {
+    const w = g.empires[r.winner]
+    const loserKey = r.winner === e.id ? (partner ? partner.id : 'deck') : e.id
+    const loserCards = r.winner === e.id ? theirs : mine
+    const how = w ? specialsOf(ctx, w).winTradeIncome : undefined
+    const bonus = how === 'difference' ? r.values[w.id] - r.values[loserKey] : how === 'partnerCards' ? loserCards.reduce((a, c) => a + cardById(c).value, 0) : 0
+    if (w && bonus > 0) {
+      addMoney(w, bonus)
+      say(ctx, `${w.name} earn ${bonus} from winning the trade.`)
+    }
+  }
+  // Special (Pirate State, c98): +1 money for each trade within its Range that it isn't part of.
+  for (const p of Object.values(g.empires)) {
+    const n = p.id === e.id || p.id === partner?.id ? 0 : specialsOf(ctx, p).moneyFromOthersTrades ?? 0
+    if (n > 0 && (inRangeOfEmpire(ctx, p, e.id) || (partner && inRangeOfEmpire(ctx, p, partner.id)))) {
+      addMoney(p, n)
+      say(ctx, `${p.name} take ${n} money from the trade nearby.`)
     }
   }
   for (const x of [e, partner]) {
@@ -333,5 +360,11 @@ function completeTrade(ctx: Ctx): void {
     empires: partner ? [e.id, partner.id] : [e.id],
     data: { values: r.values, winner: r.winner, advanced: r.advanced },
   })
+  // Special (Venetians, Minoans: c43, c62): may trade a second time this action.
+  if (!t.second && specialsOf(ctx, e).tradeTwice && g.empires[e.id]) {
+    g.step = { kind: 'tradePartner', marker: step.marker, player: e.owner, empireId: e.id, again: true }
+    say(ctx, `${e.name} may trade a second time (or end the action).`)
+    return
+  }
   finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
 }

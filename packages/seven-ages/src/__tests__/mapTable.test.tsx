@@ -5,7 +5,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
-import { newGame, play, simplestMove } from '../testing.ts'
+import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
 import { ALL_CARDS } from '../data/cards/index.ts'
@@ -240,5 +240,30 @@ describe('map table', () => {
     expect(screen.getByText(/Finish building \(1\)/)).toBeTruthy()
     fireEvent.click(screen.getByText('clear it'))
     expect(screen.queryByText(/Restored from your undone plan/)).toBeNull()
+  })
+
+  it('offers unpaid upkeep as one button per unit type in an area, with how many are unpaid', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active' && s.game.step.kind !== 'build'; i++) s = play(s, simplestMove(s, 1), i)
+    const st = s.game.step
+    if (st.kind !== 'build') throw new Error('no Production reached')
+    const unit = Object.values(s.game.units).find((u) => u.empireId === st.empireId)!
+    // Three alike units in one area, and a treasury short of their upkeep.
+    s = arrange(s, (g) => {
+      g.units['twin-1'] = { ...unit, id: 'twin-1' }
+      g.units['twin-2'] = { ...unit, id: 'twin-2' }
+      g.step = { kind: 'maintain', marker: st.marker, player: st.player, empireId: st.empireId }
+      g.empires[st.empireId].money = 0
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const leave = () => screen.getByRole('button', { name: /^Leave one .* unpaid \(\d of 3 unpaid\)$/ })
+    expect(leave().getAttribute('aria-label')).toMatch(/0 of 3/)
+    expect(leave().textContent).toContain('×3')
+    fireEvent.click(leave())
+    fireEvent.click(leave())
+    expect(leave().getAttribute('aria-label')).toMatch(/2 of 3/)
+    expect(leave().textContent).toContain('2 unpaid')
+    fireEvent.click(screen.getByRole('button', { name: /^Pay for one .* again$/ }))
+    expect(leave().getAttribute('aria-label')).toMatch(/1 of 3/)
   })
 })

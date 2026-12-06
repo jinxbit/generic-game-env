@@ -21,7 +21,7 @@ import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
 import { allowedCounterSets, startAge } from '../../engine/start.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
-import type { AreaId, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, UnitId } from '../../types.ts'
+import type { AreaId, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
 import type { BuildChoice } from '../buildOptions.ts'
@@ -649,7 +649,24 @@ function Upkeep({ t }: { t: Table }) {
   const short = cost - e.money
   const units = Object.values(t.g.units).filter((u) => u.empireId === e.id)
   const areas = [...new Set(units.map((u) => u.area))]
-  const toggle = (id: UnitId) => bp.setNotMaintained(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
+  // Alike units (same area — its disorder is what an unpaid unit costs — type and counter set) are one button:
+  // a click leaves one more unpaid (the first by id), − pays one again (the last picked).
+  const groups = (a: string) => {
+    const out = new Map<string, Unit[]>()
+    for (const u of units.filter((x) => x.area === a).sort((x, y) => x.id.localeCompare(y.id))) {
+      const k = `${u.type}|${u.set}`
+      out.set(k, [...(out.get(k) ?? []), u])
+    }
+    return [...out.values()]
+  }
+  const leaveOne = (of: Unit[]) => {
+    const next = of.find((u) => !picked.includes(u.id))
+    if (next) bp.setNotMaintained([...picked, next.id])
+  }
+  const payOne = (of: Unit[]) => {
+    const last = [...picked].reverse().find((id) => of.some((u) => u.id === id))
+    if (last) bp.setNotMaintained(picked.filter((x) => x !== last))
+  }
   return (
     <div className={box}>
       {head}
@@ -669,13 +686,23 @@ function Upkeep({ t }: { t: Table }) {
             <span className="w-28 truncate text-neutral-400" {...areaHover(t, a)}>
               {t.areaName(a)}
             </span>
-            {units
-              .filter((u) => u.area === a)
-              .map((u) => (
-                <button key={u.id} type="button" className={`${chip(picked.includes(u.id))} ${picked.includes(u.id) ? 'line-through' : ''}`} onClick={() => toggle(u.id)} title={picked.includes(u.id) ? 'Keep paying for it' : 'Leave it unpaid'}>
-                  {UNIT_TYPE[u.type]?.name ?? u.type}
-                </button>
-              ))}
+            {groups(a).map((of) => {
+              const name = UNIT_TYPE[of[0].type]?.name ?? of[0].type
+              const unpaid = of.filter((u) => picked.includes(u.id)).length
+              return (
+                <span key={of[0].id} className="inline-flex items-center">
+                  <button type="button" className={`${chip(unpaid > 0)} ${unpaid ? 'rounded-r-none' : ''}`} disabled={unpaid >= of.length} onClick={() => leaveOne(of)} aria-label={`Leave one ${name} in ${t.areaName(a)} unpaid (${unpaid} of ${of.length} unpaid)`}>
+                    {name} <span className="opacity-70">×{of.length}</span>
+                    {unpaid > 0 && <span className="ml-1 rounded bg-rose-900/70 px-1 text-[10px] text-rose-200">{unpaid} unpaid</span>}
+                  </button>
+                  {unpaid > 0 && (
+                    <button type="button" className={`${chip(true)} rounded-l-none border-l-0 px-1.5`} onClick={() => payOne(of)} aria-label={`Pay for one ${name} in ${t.areaName(a)} again`}>
+                      −
+                    </button>
+                  )}
+                </span>
+              )
+            })}
           </div>
         ))}
       </div>
@@ -693,7 +720,25 @@ function BuildFlow({ t }: { t: Table }) {
     const dock = (
       <PlanDock
         t={t}
-        items={bp.notMaintained.map((id) => ({ label: <>Leave unpaid: {UNIT_TYPE[t.g.units[id]?.type]?.name ?? 'unit'} in {t.areaName(t.g.units[id]?.area)}</>, onDrop: () => bp.setNotMaintained(bp.notMaintained.filter((x) => x !== id)), dropLabel: 'Keep paying for it' }))}
+        items={(() => {
+          // Alike units left unpaid (area, type, counter set) are one line; ✕ pays for one of them again.
+          const lines = new Map<string, string[]>()
+          for (const id of bp.notMaintained) {
+            const u = t.g.units[id]
+            const k = `${u?.area}|${u?.type}|${u?.set}`
+            lines.set(k, [...(lines.get(k) ?? []), id])
+          }
+          return [...lines.values()].map((ids) => {
+            const u = t.g.units[ids[0]]
+            const name = UNIT_TYPE[u?.type]?.name ?? 'unit'
+            return {
+              label: <>Leave unpaid: {name}{ids.length > 1 ? ` ×${ids.length}` : ''} in {t.areaName(u?.area)}</>,
+              area: u?.area,
+              onDrop: () => bp.setNotMaintained(bp.notMaintained.filter((x) => x !== ids[ids.length - 1])),
+              dropLabel: `Pay for one ${name} again`,
+            }
+          })
+        })()}
         empty="Upkeep first: pick the units to leave unpaid above."
         error={bp.notMaintained.length > 0 ? bp.error : null}
         actions={

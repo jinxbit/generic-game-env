@@ -4,7 +4,7 @@
 //
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //
-// Scenes: table, markers, build, setup, move, combat, trade, tradePartner, civilise, stacks,
+// Scenes: table, markers, build, setup, move, combat, trade, tradePartner, upkeep, civilise, stacks,
 // leaders, busy, busy-far. The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -67,6 +67,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
+  upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
   tradePartner: (s) => s.game.step.kind === 'tradePartner' && tradePartners(contextFor(s, null), s.game.empires[s.game.step.empireId]).length > 0,
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
   stacks: busy,
@@ -93,6 +94,16 @@ if (scene === 'leaders') {
   if (spots[1]) for (const [i, t] of ['builder', 'religious', 'explorer'].entries()) put(`hl3${i}`, spots[1], i === 0, i === 0 ? 'Imhotep' : 'Leader', [t])
   const empty = g.map.areas.find((a) => g.areas[a.id]?.heldBy && g.areas[a.id].heldBy !== 'kingdom' && !byArea.has(a.id))
   if (empty) put('hl4', [empty.id, g.areas[empty.id].heldBy as string], true, 'Sargon', ['strategist', 'tactician', 'populist'])
+}
+// Upkeep scene: the bots rarely run short, so turn the Production into one whose
+// treasury can't pay upkeep, with a few alike units to leave unpaid.
+if (scene === 'upkeep' && state.game.step.kind === 'build') {
+  const g = state.game
+  const st = state.game.step
+  const mine = Object.values(g.units).filter((u) => u.empireId === st.empireId)
+  for (const [i, u] of mine.slice(0, 2).entries()) g.units[`hu${i}`] = { ...u, id: `hu${i}` }
+  g.step = { kind: 'maintain', marker: st.marker, player: st.player, empireId: st.empireId }
+  g.empires[st.empireId].money = 1
 }
 const seat = params.get('seat') ?? state.pendingPlayerIds[0] ?? state.turnOrder[0]
 // The viewer sees what the server would send them.

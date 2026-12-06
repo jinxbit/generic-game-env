@@ -38,6 +38,7 @@ import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
+import { HarvestReport, harvestJustHappened } from './HarvestReport.tsx'
 import { EventPicker } from './EventPicker.tsx'
 import { CardChoices } from './CardChoices.tsx'
 import { LoadButtons } from './LoadButtons.tsx'
@@ -103,6 +104,17 @@ function AllOptions({ t, open: initial = false, label = 'All options' }: { t: Ta
 // ------------------------------------------------------------------ entry
 
 export function Orders({ t }: { t: Table }) {
+  const harvest = harvestJustHappened(t)
+  if (!harvest) return <OrdersFlow t={t} />
+  return (
+    <div className="flex flex-col gap-3">
+      <HarvestReport t={t} event={harvest} />
+      <OrdersFlow t={t} />
+    </div>
+  )
+}
+
+function OrdersFlow({ t }: { t: Table }) {
   const s = t.g.step
   if (t.state.status !== 'active' || s.kind === 'gameOver') return <GameOverOrders t={t} />
   if (!t.me) return <Waiting t={t} />

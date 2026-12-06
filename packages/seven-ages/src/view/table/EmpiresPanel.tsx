@@ -1,5 +1,5 @@
 // The Empires dock: every player with their empires. Your own empires are
-// cards — name in its counter colour, level and age, the treasury (the
+// cards — name in its counter colour, age and level, trade value, the treasury (the
 // biggest number), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit. While you
 // plan, your cards show the empire as the plan leaves it (treasury, level,
@@ -20,6 +20,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
+import { tradeValue } from '../../engine/trade.ts'
 import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -171,6 +172,11 @@ function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; a
         <div className="text-xs text-neutral-400">
           Age <strong className="text-neutral-200">{ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)} → ${ageOf(e.level)}` : ageOf(e.level)}</strong> · Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong>
           {e.elites ? ` · ${e.elites} elite` : ''}
+          {' · '}
+          {/* The trade value a Trade starts from (engine/trade.ts tradeValue); its breakdown is in the empire tooltip. */}
+          <span {...empireHover(t, e.id)} className="cursor-help">
+            Trade <strong className="text-sky-300">{tradeValue(t.viewCtx, e).total}</strong>
+          </span>
         </div>
         <div className="text-right leading-none">
           <span className="text-[10px] text-neutral-500 uppercase">Treasury{was.money !== e.money ? ' · planned' : ''}</span>

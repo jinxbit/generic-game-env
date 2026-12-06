@@ -4,6 +4,10 @@
 // into a second window. Presets set them all at once; Reset layout goes back
 // to the default. The arrangement, the docks' sizes and the map's layer
 // toggles are saved in this browser per game type (localStorage).
+//
+// By default the right dock is the Orders panel alone, full height (its
+// choices scroll, the plan and its send button stay pinned at the bottom,
+// ./PlanDock.tsx), and the other tabs sit under the Empires on the left.
 
 import { useCallback, useEffect, useState } from 'react'
 import { DEFAULT_LAYERS, type Layers } from '../MapPieces.tsx'
@@ -24,16 +28,25 @@ export const PANELS: { id: PanelId; title: string }[] = [
 
 export const PANEL_TITLE = Object.fromEntries(PANELS.map((p) => [p.id, p.title])) as Record<PanelId, string>
 
+/** Icons for the folded left dock's strip, which opens a panel with one click. */
+export const PANEL_ICON: Record<PanelId, string> = { orders: '✎', empires: '♛', log: '☰', combat: '⚔', chat: '✉', chronicle: '📜', cards: '🂠' }
+
+/** The panel a dock shows on top, with the rest as tabs under it: Orders, else the Empires. */
+export function headOf(layout: TableLayout, dock: Dock): PanelId | null {
+  const ids = panelsIn(layout, dock)
+  return ids.includes('orders') ? 'orders' : ids.includes('empires') ? 'empires' : null
+}
+
 export const PRESETS: Record<Preset, { label: string; help: string; dock: Record<PanelId, Dock> }> = {
   table: {
     label: 'Table',
-    help: 'Empires on the left, Orders and the tabs on the right, the map in between.',
-    dock: { orders: 'right', empires: 'left', log: 'right', combat: 'right', chat: 'right', chronicle: 'right', cards: 'right' },
+    help: 'Empires and the tabs on the left, Orders full height on the right, the map in between.',
+    dock: { orders: 'right', empires: 'left', log: 'left', combat: 'left', chat: 'left', chronicle: 'left', cards: 'left' },
   },
   commander: {
     label: 'Commander',
-    help: 'For wide screens: both docks wide, the Chronicle and cards on the left with the empires.',
-    dock: { orders: 'right', empires: 'left', log: 'right', combat: 'right', chat: 'right', chronicle: 'left', cards: 'left' },
+    help: 'For wide screens: both docks wide, the log, combat and chat on the left with the empires, the Chronicle and cards under the map.',
+    dock: { orders: 'right', empires: 'left', log: 'left', combat: 'left', chat: 'left', chronicle: 'bottom', cards: 'bottom' },
   },
   twoScreens: {
     label: 'Two screens',
@@ -44,7 +57,7 @@ export const PRESETS: Record<Preset, { label: string; help: string; dock: Record
 
 /** Dock widths (percent of the window) per preset. */
 export const PRESET_SIZES: Record<Preset, { left: number; right: number; bottom: number }> = {
-  table: { left: 17, right: 25, bottom: 28 },
+  table: { left: 20, right: 25, bottom: 28 },
   commander: { left: 24, right: 30, bottom: 28 },
   twoScreens: { left: 17, right: 25, bottom: 28 },
 }
@@ -67,7 +80,9 @@ export interface TableLayout {
   openStacks: boolean
 }
 
-const STORE = (gameType: string) => `${gameType}:tableLayout`
+// v2: the tabs moved from the right dock to the left; an older saved layout
+// is left behind, so everyone starts from the new default.
+const STORE = (gameType: string) => `${gameType}:tableLayout:v2`
 
 function initial(preset: Preset = 'table'): TableLayout {
   return { preset, dock: { ...PRESETS[preset].dock }, tab: {}, float: {}, layers: { ...DEFAULT_LAYERS }, openStacks: false }

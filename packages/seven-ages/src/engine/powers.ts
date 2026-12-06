@@ -5,7 +5,7 @@
 // `preAction` step; the player uses each power at most once and then goes on.
 
 import type { AreaId, Empire, PlayerId, UnitId } from '../types.ts'
-import { fail, playerName, say, type Ctx } from './context.ts'
+import { fail, playerName, power as chroniclePower, type Ctx } from './context.ts'
 import { isLand } from './map.ts'
 import { mayEnter } from './manoeuvre.ts'
 import { areasOf, controller, disorder, drawCheck, empiresOf, hasEffect, immuneToReligion, inRangeFrom, ix, leadersIn, religionsOf, unitsIn, UNIT_TYPE } from './query.ts'
@@ -74,22 +74,33 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
         // Converting a kingdom needs a card ≥ the number of kingdom units (02.005).
         const pick = drawCheck(ctx)
         if (pick < kingdoms.length) {
-          say(ctx, `The kingdom of ${m.area.get(t.area)!.name} resists conversion (picked ${pick}).`)
+          chroniclePower(ctx, 'christianityConvert', { text: `Christianity: the ${e.name} send missionaries to ${m.area.get(t.area)!.name}, but its kingdom resists conversion (picked ${pick}, needed ${kingdoms.length}).`, players: [player], empires: [e.id], areas: [t.area], data: { outcome: 'resisted', pick, kingdomUnits: kingdoms.length } })
           step.used.push('christianity')
           return
         }
         for (const k of kingdoms) delete g.units[k.id]
       }
       const u = g.units[args.unitId]
+      const from = u.area
       u.area = t.area
       g.areas[t.area].heldBy = e.id
-      say(ctx, `${e.name} missionaries convert ${m.area.get(t.area)!.name}.`)
+      const won = kingdoms.length && ctx.opts.neutralKingdoms ? kingdoms.length : 0
+      chroniclePower(ctx, 'christianityConvert', {
+        text: `Christianity: the ${e.name} convert ${m.area.get(t.area)!.name}${won ? `, winning over its kingdom (${won} unit${won === 1 ? '' : 's'})` : ''}; their ${UNIT_TYPE[u.type]?.name ?? u.type} goes in from ${m.area.get(from)!.name}.`,
+        players: [player],
+        empires: [e.id],
+        areas: [t.area, from],
+        data: { outcome: 'converted', unitType: u.type, from, kingdomUnits: won },
+      })
       step.used.push('christianity')
       break
     }
     case 'christianityDisorder': {
       if (!args.area || !christianityTargets(ctx, e).disorder.includes(args.area)) fail('Choose an adjacent land area of a non-Christian empire.')
-      disorder(ctx, args.area, `${e.name} spark religious conflict`)
+      const victim = controller(ctx, args.area)
+      const victimName = victim && victim !== 'kingdom' ? g.empires[victim]?.name : null
+      const hit = disorder(ctx, args.area, `${e.name} spark religious conflict`)
+      chroniclePower(ctx, 'christianityDisorder', { text: `Christianity: the ${e.name} spark religious conflict in ${m.area.get(args.area)!.name}${victimName ? ` of the ${victimName}` : ''}${hit ? ', which falls into disorder' : ', but it holds'}.`, players: [player], empires: [e.id, ...(victim && victim !== 'kingdom' ? [victim] : [])], areas: [args.area], data: { disordered: hit } })
       step.used.push('christianity')
       break
     }
@@ -99,7 +110,8 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
       if (!a || controller(ctx, a) !== e.id || !g.areas[a].disordered) fail('Choose one of your disordered areas.')
       if (power === 'populistCalm' && !leadersIn(ctx, a, e.id).some((l) => l.types.includes('populist'))) fail('A Populist must be in that area.')
       g.areas[a].disordered = false
-      say(ctx, `Order returns to ${m.area.get(a)!.name}.`)
+      const populist = power === 'populistCalm' ? leadersIn(ctx, a, e.id).find((l) => l.types.includes('populist')) : undefined
+      chroniclePower(ctx, power, { text: `${populist ? `${populist.name}, a Populist,` : 'Buddhism'} returns order to ${m.area.get(a)!.name} of the ${e.name}.`, players: [player], empires: [e.id], areas: [a], data: populist ? { leader: populist.name } : {} })
       step.used.push(power)
       break
     }
@@ -112,8 +124,8 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
         const taken = ctx.rng.pick(hand)
         g.players[args.target].hand = hand.filter((c, i) => c !== taken || hand.indexOf(taken) !== i)
         g.players[player].hand.push(taken)
-        say(ctx, `The Oracle reveals ${playerName(ctx, args.target)}'s plans, and ${playerName(ctx, player)} keeps one of their cards.`)
-      } else say(ctx, `The Oracle reveals ${playerName(ctx, args.target)}'s plans to ${playerName(ctx, player)}.`)
+        chroniclePower(ctx, 'oracle', { text: `The Oracle of the ${e.name} reveals ${playerName(ctx, args.target)}'s plans, and ${playerName(ctx, player)} keeps one of their cards (a capital of theirs is in disorder).`, players: [player, args.target], empires: [e.id], data: { target: args.target, tookCard: true } })
+      } else chroniclePower(ctx, 'oracle', { text: `The Oracle of the ${e.name} reveals ${playerName(ctx, args.target)}'s plans to ${playerName(ctx, player)}.`, players: [player, args.target], empires: [e.id], data: { target: args.target, tookCard: false } })
       step.used.push('oracle')
       break
     }
@@ -124,7 +136,7 @@ export function preAction(ctx: Ctx, player: PlayerId, power: PrePower | 'none', 
       const seen = ctx.rng.shuffle(hand).slice(0, n)
       e.money -= seen.length
       g.peeks.push({ player, target: args.target, cards: seen, turn: g.turn, source: 'Satellites' })
-      say(ctx, `${e.name} satellites spy on ${seen.length} of ${playerName(ctx, args.target)}'s cards.`)
+      chroniclePower(ctx, 'satellites', { text: `Satellites of the ${e.name} spy on ${seen.length} of ${playerName(ctx, args.target)}'s cards (for ${seen.length} money).`, players: [player, args.target], empires: [e.id], data: { target: args.target, cards: seen.length } })
       step.used.push('satellites')
       break
     }

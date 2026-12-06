@@ -16,6 +16,21 @@ what stands in for it today. Remove an item when it ships.
 - **Censure.** The engine refuses `CENSURE` (it isn't modelled), so the table
   offers no button for it. Pursuit losses need none: the engine takes them
   automatically, weakest first.
+- **Perfectly smooth map zoom.** Today a mouse-wheel notch glides (an eased
+  target, ~120 ms) and a trackpad follows 1:1, but every frame still resizes
+  the drawing (its width), so the browser lays out and re-rasterises the whole
+  SVG, and the level of detail switches at fixed zooms (1.3×, 2.75×) once the
+  wheel stops, so tokens and labels pop. The rest, about 1–2 days: zoom by one
+  GPU transform (`translate3d` + `scale`) on a wrapper during the gesture and
+  commit the width and scroll only when it settles (the scroll maths, the
+  minimap, hover and click hit-testing all have to agree with the transform
+  in between); crossfade the detail levels from a `--z` CSS variable instead of
+  switching them; non-scaling strokes for borders. If that still stalls on a
+  busy map, the next step is drawing the map to a canvas — a much bigger
+  change.
+- **Tooltips on touch screens.** Hover cards need a hover; on a phone a long
+  press could open them (and a tap choose), or a small ⓘ beside an area
+  button. Not built yet.
 
 ## Empire specials — in progress
 

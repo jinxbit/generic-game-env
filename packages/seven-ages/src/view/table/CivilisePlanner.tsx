@@ -1,8 +1,8 @@
 // Civilise on the map table: the nine parts in the rulebook's order, each
 // with what this empire could do there as buttons. A click adds it to the
-// plan (useCivilisePlan.ts); the plan is listed with ✕ to drop a part, the map
-// shows the game as the plan leaves it, and one button sends it all and ends
-// Civilise. Choices that need an area take it from the map or from the
+// plan (useCivilisePlan.ts); the plan is pinned under the parts (./PlanDock.tsx)
+// with ✕ to drop a part, the map shows the game as the plan leaves it, and one
+// button sends it all and ends Civilise. Choices that need an area take it from the map or from the
 // buttons; anything the rules would refuse isn't offered, or is faded with
 // the reason.
 
@@ -10,12 +10,17 @@ import { useState, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
-import { artefactOnMap, describeStage, disorderCost } from '../../engine/civilise.ts'
+import { artefactOnMap, describeStage, leaderOutlook } from '../../engine/civilise.ts'
 import { contextFor } from '../../rules.ts'
-import { ageOfEmpire, areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
-import type { AreaId, CivilisePart, Empire, EmpireId, Religion } from '../../types.ts'
+import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
+import type { AreaId, CivilisePart, Empire, EmpireId, Leader, LeaderType, Religion } from '../../types.ts'
+import { LEADER_CUP } from '../../data/leaders.ts'
+import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
+import { placeAt, placingAreas } from './leaderPlacing.ts'
 import type { Table } from './context.ts'
-import { Restored } from './Restored.tsx'
+import { PlanDock, PlanFlow } from './PlanDock.tsx'
+import { areaHover } from './areaHover.ts'
+import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
@@ -24,16 +29,27 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 const STAGE_TITLE = ['Cards: artefacts', 'Leaders', 'Adopt a religion or government', 'Discard a religion or government', 'Modernise units', 'Remove disorder', 'Urbanise', 'Temples', 'Homeland']
 
+/** A city's value now and as the plan leaves it: ": city 1 → 3". */
+function cityChange(t: Table, a: AreaId): string {
+  const before = t.g.areas[a]?.city ?? 0
+  const after = t.civilising?.preview.game.areas[a]?.city ?? before
+  return after !== before ? `: city ${before || '—'} → ${after}` : ''
+}
+
 /** One plan part, as words. */
 function describePart(t: Table, p: CivilisePart): string {
   const area = t.areaName
   switch (p.type) {
     case 'PLAY_ARTEFACT':
       return `Play ${ARTEFACT_BY_ID[cardById(p.cardId).artefact]?.name ?? 'an artefact'} on ${t.empireName(p.empireId)}${p.area ? ` in ${area(p.area)}` : ''}${p.secondEmpireId ? ` with ${t.empireName(p.secondEmpireId)}` : ''}`
-    case 'REMOVE_LEADER':
-      return `Retire ${t.g.leaders[p.leaderId]?.name ?? 'a leader'}`
-    case 'PROMOTE_NAMED':
-      return `Promote ${p.name} in ${area(p.area)}`
+    case 'REMOVE_LEADER': {
+      const l = t.g.leaders[p.leaderId]
+      return `Retire ${l?.name ?? 'a leader'}${l?.types.length ? ` (${leaderTypesText(l.types)})` : ''}`
+    }
+    case 'PROMOTE_NAMED': {
+      const types = namedTypes(t, p.name)
+      return `Promote ${p.name}${types.length ? ` (${leaderTypesText(types)})` : ''} → ${area(p.area)}`
+    }
     case 'DRAW_LEADER':
       return 'Draw a leader'
     case 'KEEP_LEADER':
@@ -53,9 +69,9 @@ function describePart(t: Table, p: CivilisePart): string {
     case 'FREE_DISORDER':
       return p.via === 'greatPyramid' ? 'Great Pyramid calms its land' : `Summer Palace calms ${area(p.area)}`
     case 'URBANISE':
-      return `Urbanise ${p.areas.map(area).join(' and ')}`
+      return `Urbanise ${p.areas.map((a) => `${area(a)}${cityChange(t, a)}`).join(' and ')}`
     case 'BUILDER':
-      return `Builder: ${p.what} in ${area(p.area)}`
+      return `Builder: ${p.what} in ${area(p.area)}${p.what === 'city' ? cityChange(t, p.area) : ''}`
     case 'BUILD_TEMPLE':
       return `Temple of ${cap(p.religion)} in ${area(p.area)}`
     case 'DESTROY_TEMPLE':
@@ -65,12 +81,20 @@ function describePart(t: Table, p: CivilisePart): string {
   }
 }
 
+/** The area a plan part is about, if one (for its hover card and right-click). */
+function partArea(p: CivilisePart, t: Table): AreaId | undefined {
+  if (p.type === 'REMOVE_LEADER') return t.g.leaders[p.leaderId]?.area
+  if ('area' in p && typeof p.area === 'string') return p.area
+  if ('areas' in p && p.areas.length === 1) return p.areas[0]
+  return undefined
+}
+
 /** A button that adds one part to the plan — shown only when the rules would accept it after the plan so far. */
 function Add({ t, part, children }: { t: Table; part: CivilisePart; children: ReactNode }) {
   const plan = t.civilising!
   if (plan.check(part)) return null
   return (
-    <button type="button" className={btn} onClick={() => plan.add(part)}>
+    <button type="button" {...areaHover(t, partArea(part, t))} className={btn} onClick={() => plan.add(part)}>
       {children}
     </button>
   )
@@ -146,7 +170,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           <div className="flex flex-wrap items-center gap-1">
             <span className="text-[11px] text-neutral-500">its area</span>
             {landAreasOf(ctx, target.id).map((a) => (
-              <button key={a} type="button" className={pick.area === a ? on : btn} onClick={() => setPick({ ...pick, area: a })}>
+              <button key={a} type="button" {...areaHover(t, a)} className={pick.area === a ? on : btn} onClick={() => setPick({ ...pick, area: a })}>
                 {t.areaName(a)}
               </button>
             ))}
@@ -227,28 +251,150 @@ function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
-/** Areas picked as a set (disorder to pay off, cities to found), then added as one part. */
-function AreaSet({ t, areas, label, make, note }: { t: Table; areas: AreaId[]; label: (picked: AreaId[]) => string; make: (picked: AreaId[]) => CivilisePart; note?: (picked: AreaId[]) => string }) {
-  const [picked, setPicked] = useState<AreaId[]>([])
-  const live = picked.filter((a) => areas.includes(a))
-  if (!areas.length) return null
+/**
+ * Urbanise: only what the rules would take now, one click each — every area
+ * with its outcome (a new city, a city a → b, the second of two fertile
+ * areas, a Builder's city or fort) as its own button, tagged when a leader or
+ * a special changes it (./urbaniseOptions.ts).
+ */
+function UrbanisePicker({ t }: { t: Table }) {
+  const plan = t.civilising!
+  const options = [...urbaniseOptions(t).values()].flat()
+  if (!options.length) return <span className="text-xs text-neutral-500">Nothing to urbanise now.</span>
+  const planned = plan.parts.find((p) => p.type === 'URBANISE')
   return (
-    <div className="flex w-full flex-wrap items-center gap-1">
-      {areas.map((a) => (
-        <button key={a} type="button" className={live.includes(a) ? on : btn} onClick={() => setPicked(live.includes(a) ? live.filter((x) => x !== a) : [...live, a])}>
-          {t.areaName(a)}
+    <div className="flex w-full flex-wrap gap-1">
+      {options.map((o) => (
+        <button
+          key={`${o.area}-${o.kind}`}
+          type="button"
+          {...areaHover(t, o.area)}
+          className={`${btn} inline-flex items-center gap-1`}
+          onClick={() => (o.kind === 'pair' && planned ? plan.swap(planned, o.part) : plan.add(o.part))}
+          aria-label={`Urbanise ${t.areaName(o.area)}: ${optionText(o, t)}${o.tags.length ? ` (${o.tags.map((x) => x.text).join(', ')})` : ''}`}
+        >
+          <span>{t.areaName(o.area)}</span>
+          <span className="text-neutral-400">· {optionText(o, t)}</span>
+          {o.tags.map((x) => (
+            <span key={x.text} title={x.title} className="inline-flex items-center gap-0.5 rounded bg-violet-900/70 px-1 text-[10px] text-violet-100">
+              {x.leader && <LeaderChip named={x.leader.named} types={x.leader.types} name={x.leader.name} />}
+              {x.text}
+            </span>
+          ))}
         </button>
       ))}
-      {live.length > 0 && (
-        <span onClick={() => setPicked([])}>
-          <Add t={t} part={make(live)}>
-            + {label(live)}
-          </Add>
-        </span>
-      )}
-      {live.length > 0 && note && <span className="text-[11px] text-neutral-500">{note(live)}</span>}
     </div>
   )
+}
+
+/**
+ * Remove disorder: one click per area, at what it adds to the price. Areas
+ * paid in one go share a price (08.040), so a second area joins the planned
+ * payment rather than starting another; only areas the treasury can still
+ * cover are offered.
+ */
+function DisorderPicker({ t, areas }: { t: Table; areas: AreaId[] }) {
+  const plan = t.civilising!
+  const s = t.g.step
+  if (s.kind !== 'civilise' || !s.empireId || !areas.length) return null
+  const id = s.empireId
+  const planned = plan.parts.find((p) => p.type === 'PAY_DISORDER')
+  const paid = planned?.type === 'PAY_DISORDER' ? planned.areas : []
+  const money = plan.preview.game.empires[id]?.money ?? 0
+  const offers = areas.flatMap((a) => {
+    if (paid.includes(a)) return []
+    const part: CivilisePart = { type: 'PAY_DISORDER', areas: [...paid, a] }
+    const next = planned ? plan.outcomeOf(plan.parts.map((p) => (p === planned ? part : p))) : plan.outcome(part)
+    return next ? [{ a, part, cost: money - (next.game.empires[id]?.money ?? 0) }] : []
+  })
+  if (!offers.length) return paid.length ? null : <span className="text-xs text-neutral-500">The treasury can’t pay off any disorder.</span>
+  return (
+    <div className="flex w-full flex-wrap gap-1">
+      {offers.map((o) => (
+        <button key={o.a} type="button" {...areaHover(t, o.a)} className={btn} onClick={() => (planned ? plan.swap(planned, o.part) : plan.add(o.part))} aria-label={`Pay off disorder in ${t.areaName(o.a)}: $${o.cost}`}>
+          {t.areaName(o.a)} <span className="text-neutral-400">· pay ${o.cost}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** A named leader's abilities, from the empire cards. */
+function namedTypes(t: Table, name: string): LeaderType[] {
+  const s = t.g.step
+  const e = s.kind === 'civilise' && s.empireId ? t.g.empires[s.empireId] : null
+  return (e ? cardById(e.cardId).empire.namedLeaders?.find((l) => l.name === name)?.types : undefined) ?? []
+}
+
+/**
+ * Leaders: retire one of the empire's leaders; raise a named leader — the
+ * leader first, then where (the areas it may go are lit on the map and
+ * listed; either adds it to the plan); or draw from the cup.
+ */
+function LeaderPicker({ t, leaders, named }: { t: Table; leaders: Leader[]; named: { name: string; types: LeaderType[] }[] }) {
+  const plan = t.civilising!
+  const picking = t.placing
+  const where = picking ? placingAreas(t) : []
+  // Only the named leaders some area would take now (the rules decide: room under the Leader number, once per Civilise).
+  const raisable = named.filter((l) => areasFor(t, l.name).length > 0)
+  return (
+    <div className="flex w-full flex-col gap-1.5">
+      {leaders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {leaders.map((l) => (
+            <Add key={l.id} t={t} part={{ type: 'REMOVE_LEADER', leaderId: l.id }}>
+              ✕ Retire <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : 'leader'} <span className="text-neutral-500">in {t.areaName(l.area)}</span>
+            </Add>
+          ))}
+        </div>
+      )}
+      {raisable.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {raisable.map((l) => (
+            <button
+              key={l.name}
+              type="button"
+              className={`flex items-center gap-1.5 rounded border px-2 py-1 text-left text-xs ${picking?.name === l.name ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-600 text-neutral-100 hover:bg-neutral-800'}`}
+              onClick={() => t.setPlacing(picking?.name === l.name ? null : { kind: 'named', name: l.name, types: l.types })}
+              aria-pressed={picking?.name === l.name}
+              aria-label={`Raise ${l.name} (${leaderTypesText(l.types)})`}
+            >
+              <LeaderChip named types={l.types} name={l.name} big />
+              <span className="flex flex-col">
+                <span className="font-semibold">{l.name}</span>
+                <span className="text-[10px] text-neutral-400">{leaderTypesText(l.types)}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {picking && (
+        <div className="flex flex-wrap items-center gap-1 pl-2">
+          <span className="text-[11px] text-neutral-500">{picking.name} to</span>
+          {where.map((a) => (
+            <button key={a} type="button" {...areaHover(t, a)} className={btn} onClick={() => placeAt(t, a)}>
+              {t.areaName(a)}
+            </button>
+          ))}
+          {where.length === 0 && <span className="text-[11px] text-rose-300">no area takes {picking.name} now</span>}
+          <span className="text-[11px] text-neutral-500">· or click a lit area on the map</span>
+        </div>
+      )}
+      {!plan.check({ type: 'DRAW_LEADER' }) && (
+        <button type="button" className={`${btn} self-start`} disabled={t.submitting} title="Drawing is random: this sends your plan so far, then draws" onClick={() => t.onAction(plan.action(false, { type: 'DRAW_LEADER' }))}>
+          ♛ Draw from the cup{plan.parts.length ? ' (sends the plan so far)' : ''}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The areas a named leader could be raised in after the plan so far. */
+function areasFor(t: Table, name: string): AreaId[] {
+  const plan = t.civilising!
+  const s = t.g.step
+  if (s.kind !== 'civilise' || !s.empireId) return []
+  return areasOf(contextFor(plan.preview, null), s.empireId).filter((a) => !plan.check({ type: 'PROMOTE_NAMED', name, area: a }))
 }
 
 export function CivilisePlanner({ t }: { t: Table }) {
@@ -256,17 +402,19 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const plan = t.civilising
   if (s.kind !== 'civilise') return null
   const e = s.empireId ? t.g.empires[s.empireId] : null
-  // A leader drawn from the cup: keep it (somewhere) or put it back, before planning on.
+  // A leader drawn from the cup: keep it (in an area lit on the map, or a button) or put it back, before planning on.
   if (s.drawnLeader) {
-    const ctx = t.ctx
-    const where = e ? areasOf(ctx, e.id).filter((a) => Object.values(t.g.units).some((u) => u.empireId === e.id && u.area === a)) : []
+    const drawn = LEADER_CUP.find((x) => x.id === s.drawnLeader)
+    const where = placingAreas(t)
     return (
       <div>
-        <h3 className="text-base font-semibold">You drew {s.drawnLeader}</h3>
-        <p className="mb-2 text-xs text-neutral-400">Keep it in an area with your units, or return it to the cup.</p>
+        <h3 className="text-base font-semibold">
+          You drew {drawn?.types.length ? <><LeaderChip named={false} types={drawn.types} big /> {drawn.name}</> : '“no leader”'}
+        </h3>
+        <p className="mb-2 text-xs text-neutral-400">{drawn?.types.length ? 'Keep it in an area with your units (lit on the map: click one), or return it to the cup.' : 'A “no leader” marker goes back to the cup.'}</p>
         <div className="flex flex-wrap gap-1">
           {where.map((a) => (
-            <button key={a} type="button" className={btn} disabled={t.submitting} onClick={() => t.act({ type: 'KEEP_LEADER', keep: true, area: a })}>
+            <button key={a} type="button" {...areaHover(t, a)} className={btn} disabled={t.submitting} onClick={() => placeAt(t, a)}>
               ♛ Keep in {t.areaName(a)}
             </button>
           ))}
@@ -284,164 +432,140 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const pe = e ? g.empires[e.id] : null
   const ctx = contextFor(plan.preview, null)
   const leaders = pe ? Object.values(g.leaders).filter((l) => l.empireId === pe.id) : []
-  const named = pe ? (cardById(pe.cardId).empire.namedLeaders ?? []).filter((l) => l.age === ageOfEmpire(pe) && !g.namedUsed.includes(l.name)) : []
-  const withUnits = pe ? areasOf(ctx, pe.id).filter((a) => Object.values(g.units).some((u) => u.empireId === pe.id && u.area === a)) : []
+  const named = pe ? leaderOutlook(ctx, pe).named : []
   const faiths = pe ? pe.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion' || ARTEFACT_BY_ID[id]?.kind === 'government') : []
   const adoptable = pe ? Object.values(g.empires).filter((x) => x.id !== pe.id).flatMap((x) => x.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion' || ARTEFACT_BY_ID[id]?.kind === 'government').map((id) => ({ id, from: x }))) : []
   const disordered = pe ? areasOf(ctx, pe.id).filter((a) => g.areas[a].disordered) : []
   const land = pe ? landAreasOf(ctx, pe.id).filter((a) => !g.areas[a].disordered) : []
-  const builders = pe ? leaders.filter((l) => l.types.includes('builder')) : []
   const religions: Religion[] = pe ? religionsOf(pe) : []
   const temples = pe ? areasOf(ctx, pe.id).filter((a) => g.areas[a].temple) : []
   const holyWarTargets = pe?.defenderOfFaith ? Object.entries(g.areas).filter(([, a]) => a.heldBy && a.heldBy !== 'kingdom' && a.heldBy !== pe.id && religionsOf(g.empires[a.heldBy] ?? ({ cardArtefacts: [] } as unknown as Empire))[0] && religionsOf(g.empires[a.heldBy])[0] !== pe.defenderOfFaith).map(([id]) => id) : []
   const handCards = t.me ? (g.players[t.me]?.hand ?? []) : []
   const submit = plan.action(true)
+  const dock = (
+    <PlanDock
+      t={t}
+      items={plan.parts.map((p, i) => ({
+        label: (
+          <>
+            <span className="text-neutral-500">{STAGE_TITLE[PART_STAGE[p.type]]?.split(':')[0]} ·</span>{' '}
+            {p.type === 'PROMOTE_NAMED' && <LeaderChip named types={namedTypes(t, p.name)} name={p.name} />}
+            {p.type === 'REMOVE_LEADER' && t.g.leaders[p.leaderId] && <LeaderChip named={t.g.leaders[p.leaderId].named} types={t.g.leaders[p.leaderId].types} name={t.g.leaders[p.leaderId].name} />} {describePart(t, p)}
+          </>
+        ),
+        onDrop: () => plan.remove(i),
+        dropLabel: `Drop ${describePart(t, p)}`,
+        area: partArea(p, t),
+      }))}
+      empty="Nothing planned: sending ends Civilise."
+      restored={plan.restored}
+      onClear={plan.clear}
+      totals={pe ? <>Treasury{plan.parts.length ? ' after' : ''} <strong className="text-amber-300">${pe.money}</strong></> : undefined}
+      error={plan.error}
+      actions={
+        <button type="button" className="rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-40" disabled={t.submitting || Boolean(plan.error)} onClick={() => t.onAction(submit)}>
+          {plan.parts.length ? `Do ${plan.parts.length} thing${plan.parts.length === 1 ? '' : 's'} and end Civilise` : 'End Civilise'}
+        </button>
+      }
+    >
+      {g.lastEvents.length > 0 && plan.parts.length > 0 && (
+        <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
+          {g.lastEvents.slice(-6).map((x, i) => (
+            <div key={i}>{x}</div>
+          ))}
+        </div>
+      )}
+    </PlanDock>
+  )
   return (
-    <div className="flex flex-col gap-2">
-      <div>
-        <h3 className="text-base font-semibold">Civilise{e ? ` ${e.name}` : ''}</h3>
-        <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
-      </div>
-      <Section n={0} now={now}>
-        {pe ? <ArtefactPicker t={t} e={pe} /> : <span className="text-xs text-neutral-500">This marker isn’t on an empire: cards only.</span>}
-      </Section>
-      {pe && (
-        <>
-          <Section n={1} now={now}>
-            {leaders.map((l) => (
-              <Add key={l.id} t={t} part={{ type: 'REMOVE_LEADER', leaderId: l.id }}>
-                ✕ Retire {l.name}
-              </Add>
-            ))}
-            {named.flatMap((l) =>
-              withUnits.map((a) => (
-                <Add key={`${l.name}-${a}`} t={t} part={{ type: 'PROMOTE_NAMED', name: l.name, area: a }}>
-                  ♛ {l.name} in {t.areaName(a)}
-                </Add>
-              )),
-            )}
-            {!plan.check({ type: 'DRAW_LEADER' }) && (
-              <button type="button" className={btn} disabled={t.submitting} title="Drawing is random: this sends your plan so far, then draws" onClick={() => t.onAction(plan.action(false, { type: 'DRAW_LEADER' }))}>
-                ♛ Draw from the cup{plan.parts.length ? ' (sends the plan so far)' : ''}
-              </button>
-            )}
+    <PlanFlow dock={dock}>
+      <div className="flex flex-col gap-2">
+        <div>
+          <h3 className="text-base font-semibold">Civilise{e ? ` ${e.name}` : ''}</h3>
+          <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
+        </div>
+        <Section n={0} now={now}>
+          {pe ? <ArtefactPicker t={t} e={pe} /> : <span className="text-xs text-neutral-500">This marker isn’t on an empire: cards only.</span>}
+        </Section>
+        {pe && (
+          <>
+            <Section n={1} now={now}>
+            <LeaderPicker t={t} leaders={leaders} named={named} />
           </Section>
           <Section n={2} now={now}>
-            {adoptable.map(({ id, from }) => (
-              <Add key={`${id}-${from.id}`} t={t} part={{ type: 'ADOPT', artefact: id, fromEmpireId: from.id }}>
-                Adopt {ARTEFACT_BY_ID[id]?.name} from {from.name}
-              </Add>
-            ))}
-            {holyWarTargets.map((a) => (
-              <Add key={a} t={t} part={{ type: 'PLACE_HOLY_WAR', area: a }}>
-                ⚔ Holy war on {t.areaName(a)}
-              </Add>
-            ))}
-          </Section>
-          <Section n={3} now={now}>
-            {faiths.map((id) => (
-              <Add key={id} t={t} part={{ type: 'DISCARD_FAITH', artefact: id }}>
-                Discard {ARTEFACT_BY_ID[id]?.name}
-              </Add>
-            ))}
-            {faiths.flatMap((id) =>
-              handCards
-                .filter((c) => c && cardById(c).artefact === id)
-                .map((c) => (
-                  <Add key={`${id}-${c}`} t={t} part={{ type: 'DISCARD_FAITH', artefact: id, cardId: c }}>
-                    Discard {ARTEFACT_BY_ID[id]?.name} with its card (no unrest)
-                  </Add>
-                )),
-            )}
-            <Add t={t} part={{ type: 'VOTE_DEFENDER' }}>
-              Vote against the Defender
-            </Add>
-          </Section>
-          <Section n={4} now={now}>
-            <ModernisePicker t={t} e={pe} />
-          </Section>
-          <Section n={5} now={now}>
-            <AreaSet t={t} areas={disordered} label={(a) => `Pay $${disorderCost(ctx, pe, a)}`} make={(a) => ({ type: 'PAY_DISORDER', areas: a })} note={() => `treasury $${pe.money}`} />
-            {disordered.length > 0 && (
-              <Add t={t} part={{ type: 'FREE_DISORDER', via: 'greatPyramid', area: disordered[0] }}>
-                Great Pyramid calms its land
-              </Add>
-            )}
-            {disordered.map((a) => (
-              <Add key={a} t={t} part={{ type: 'FREE_DISORDER', via: 'summerPalace', area: a }}>
-                Summer Palace: {t.areaName(a)}
-              </Add>
-            ))}
-          </Section>
-          <Section n={6} now={now}>
-            <AreaSet t={t} areas={land} label={(a) => `Urbanise ${a.length === 1 ? t.areaName(a[0]) : `${a.length} areas`}`} make={(a) => ({ type: 'URBANISE', areas: a })} note={() => '1 area, or 2 fertile'} />
-            {builders.flatMap((b) =>
-              (['city', 'fort'] as const).map((what) => (
-                <Add key={`${b.id}-${what}`} t={t} part={{ type: 'BUILDER', area: b.area, what }}>
-                  {b.name}: {what} in {t.areaName(b.area)}
+              {adoptable.map(({ id, from }) => (
+                <Add key={`${id}-${from.id}`} t={t} part={{ type: 'ADOPT', artefact: id, fromEmpireId: from.id }}>
+                  Adopt {ARTEFACT_BY_ID[id]?.name} from {from.name}
                 </Add>
-              )),
-            )}
-          </Section>
-          {t.state.options.deusVult && (
-            <Section n={7} now={now}>
-              {religions.flatMap((r) =>
-                land.map((a) => (
-                  <Add key={`${r}-${a}`} t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion: r }}>
-                    Temple of {cap(r)} in {t.areaName(a)}
-                  </Add>
-                )),
-              )}
-              {temples.map((a) => (
-                <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
-                  Tear down the temple in {t.areaName(a)}
+              ))}
+              {holyWarTargets.map((a) => (
+                <Add key={a} t={t} part={{ type: 'PLACE_HOLY_WAR', area: a }}>
+                  ⚔ Holy war on {t.areaName(a)}
                 </Add>
               ))}
             </Section>
-          )}
-          <Section n={8} now={now}>
-            <Add t={t} part={{ type: 'SET_HOMELAND' }}>
-              Make the capital the homeland
-            </Add>
-          </Section>
-        </>
-      )}
-      <div className="rounded border border-neutral-700 bg-neutral-900 p-2">
-        <div className="mb-1 text-xs font-semibold text-neutral-300">Your plan</div>
-        <Restored show={plan.restored} onClear={plan.clear} />
-        {plan.parts.length ? (
-          <ol className="flex flex-col gap-0.5 text-xs">
-            {plan.parts.map((p, i) => (
-              <li key={i} className="flex items-center gap-1">
-                <button type="button" className="rounded px-1 text-neutral-500 hover:text-rose-300" onClick={() => plan.remove(i)} aria-label={`Drop ${describePart(t, p)}`}>
-                  ✕
-                </button>
-                <span className="text-neutral-500">{STAGE_TITLE[PART_STAGE[p.type]]?.split(':')[0]} ·</span> {describePart(t, p)}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-xs text-neutral-500">Nothing planned: sending ends Civilise.</p>
+            <Section n={3} now={now}>
+              {faiths.map((id) => (
+                <Add key={id} t={t} part={{ type: 'DISCARD_FAITH', artefact: id }}>
+                  Discard {ARTEFACT_BY_ID[id]?.name}
+                </Add>
+              ))}
+              {faiths.flatMap((id) =>
+                handCards
+                  .filter((c) => c && cardById(c).artefact === id)
+                  .map((c) => (
+                    <Add key={`${id}-${c}`} t={t} part={{ type: 'DISCARD_FAITH', artefact: id, cardId: c }}>
+                      Discard {ARTEFACT_BY_ID[id]?.name} with its card (no unrest)
+                    </Add>
+                  )),
+              )}
+              <Add t={t} part={{ type: 'VOTE_DEFENDER' }}>
+                Vote against the Defender
+              </Add>
+            </Section>
+            <Section n={4} now={now}>
+              <ModernisePicker t={t} e={pe} />
+            </Section>
+            <Section n={5} now={now}>
+              <DisorderPicker t={t} areas={disordered} />
+              {disordered.length > 0 && (
+                <Add t={t} part={{ type: 'FREE_DISORDER', via: 'greatPyramid', area: disordered[0] }}>
+                  Great Pyramid calms its land
+                </Add>
+              )}
+              {disordered.map((a) => (
+                <Add key={a} t={t} part={{ type: 'FREE_DISORDER', via: 'summerPalace', area: a }}>
+                  Summer Palace: {t.areaName(a)}
+                </Add>
+              ))}
+            </Section>
+            <Section n={6} now={now}>
+              <UrbanisePicker t={t} />
+            </Section>
+            {t.state.options.deusVult && (
+              <Section n={7} now={now}>
+                {religions.flatMap((r) =>
+                  land.map((a) => (
+                    <Add key={`${r}-${a}`} t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion: r }}>
+                      Temple of {cap(r)} in {t.areaName(a)}
+                    </Add>
+                  )),
+                )}
+                {temples.map((a) => (
+                  <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
+                    Tear down the temple in {t.areaName(a)}
+                  </Add>
+                ))}
+              </Section>
+            )}
+            <Section n={8} now={now}>
+              <Add t={t} part={{ type: 'SET_HOMELAND' }}>
+                Make the capital the homeland
+              </Add>
+            </Section>
+          </>
         )}
-        {plan.error && <p className="mt-1 text-xs text-rose-300">{plan.error}</p>}
-        {g.lastEvents.length > 0 && plan.parts.length > 0 && (
-          <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
-            {g.lastEvents.slice(-6).map((x, i) => (
-              <div key={i}>{x}</div>
-            ))}
-          </div>
-        )}
-        <div className="mt-2 flex items-center gap-2">
-          <button type="button" className="rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-40" disabled={t.submitting || Boolean(plan.error)} onClick={() => t.onAction(submit)}>
-            {plan.parts.length ? `Do ${plan.parts.length} thing${plan.parts.length === 1 ? '' : 's'} and end Civilise` : 'End Civilise'}
-          </button>
-          {plan.parts.length > 0 && (
-            <button type="button" className={btn} onClick={plan.clear}>
-              Clear
-            </button>
-          )}
-        </div>
       </div>
-    </div>
+    </PlanFlow>
   )
 }

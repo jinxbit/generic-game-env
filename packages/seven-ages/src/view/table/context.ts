@@ -10,6 +10,7 @@ import type { BuildOptions } from '../buildOptions.ts'
 import type { MovePlan } from '../useMovePlan.ts'
 import type { CivilisePlan } from './useCivilisePlan.ts'
 import type { BuildPlan } from './useBuildPlan.ts'
+import type { Placing } from './leaderPlacing.ts'
 
 export type MapMode = 'terrain' | 'political' | 'range' | 'religion'
 
@@ -22,6 +23,14 @@ export interface Table {
   g: GameData
   /** A read-only rules context over the (possibly redacted) state, for queries. */
   ctx: Ctx
+  /**
+   * The game as the viewer's plan being made leaves it (a manoeuvre, a
+   * Civilise, a build), else `g`: what the map, the hover cards and the
+   * empire cards show while planning. Only ever the viewer's own plan.
+   */
+  view: GameData
+  /** A query context over `view`. */
+  viewCtx: Ctx
   me: PlayerId | null
   /** True when the viewer may act right now. */
   myTurn: boolean
@@ -44,6 +53,22 @@ export interface Table {
   buildPlan: BuildPlan | null
   /** Undo the last action, when the platform allows it now. */
   undo: (() => void) | null
+  /** Glide the map to an area and select it (an empire card's capital, its areas list). */
+  goTo: (area: AreaId) => void
+  /** Glide the map to an area without choosing it (a right-click on an area button, ./areaHover.ts). */
+  centre: (area: AreaId) => void
+  /** Glide the map to fit some areas and light them for a moment (H: the empire's homeland). */
+  showAreas: (areas: AreaId[]) => void
+  /** Areas lit for a moment by showAreas. */
+  flash: AreaId[]
+  /** The last areas asked for (goTo, centre, showAreas); `n` counts the asks, so the same area glides again. */
+  areaFocus: { areas: AreaId[]; n: number } | null
+  /** An area hovered outside the map (any button or row naming one, ./areaHover.ts): lit on the map, its hover card at the cursor. */
+  peek: { area: AreaId; x: number; y: number } | null
+  setPeek: (peek: { area: AreaId; x: number; y: number } | null) => void
+  /** A named leader picked in Civilise, waiting for its area (./leaderPlacing.ts). */
+  placing: Placing | null
+  setPlacing: (p: Placing | null) => void
   /** Hand cards picked for the current choice (Destiny discards, a trade card, an empire to start). */
   handPick: number[]
   setHandPick: (ids: number[]) => void

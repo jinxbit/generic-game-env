@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
+import { ALL_CARDS } from '../data/cards/index.ts'
+import { ageOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
 
@@ -62,9 +64,139 @@ describe('map table', () => {
     if (st.kind !== 'civilise') throw new Error('no Civilise reached')
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
-    expect(screen.getByText('Your plan')).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Your plan' })).toBeTruthy()
     fireEvent.click(screen.getByText('End Civilise'))
     expect(sent[0]).toMatchObject({ type: 'CIVILISE', parts: [], end: true })
+  })
+
+  it('raises a named leader in Civilise: the leader first, then where, into the plan', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'civilise' && st.empireId && !st.drawnLeader) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('no Civilise reached')
+    // Give the empire a card with a named leader of its age (and room for one).
+    const e = s.game.empires[st.empireId]
+    const age = ageOf(e.level)
+    const card = ALL_CARDS.find((c) => c.empire.leaders > 0 && c.empire.namedLeaders?.some((l) => l.age === age && l.types.length))!
+    const named = card.empire.namedLeaders!.find((l) => l.age === age && l.types.length)!
+    s = structuredClone(s)
+    s.game.empires[e.id].cardId = card.id
+    for (const id of Object.keys(s.game.leaders)) if (s.game.leaders[id].empireId === e.id) delete s.game.leaders[id]
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    // The empire card says there is a leader to raise, with its abilities.
+    expect(screen.getAllByText('1 to raise').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Raise ${named.name} `) }))
+    const to = screen.getByText(`${named.name} to`).parentElement!
+    const area = to.querySelector('button')!
+    const areaName = area.textContent
+    fireEvent.click(area)
+    const plan = screen.getByRole('region', { name: 'Your plan' })
+    expect(plan.textContent).toContain(`Promote ${named.name}`)
+    expect(plan.textContent).toContain(`→ ${areaName}`)
+    fireEvent.click(screen.getByText(/and end Civilise/))
+    expect(sent[0]).toMatchObject({ type: 'CIVILISE', parts: [{ type: 'PROMOTE_NAMED', name: named.name }], end: true })
+  })
+
+  it('offers Urbanise only where the rules allow, adds it in one click, and marks a Builder’s options', () => {
+    let s = newGame({ players: 2 })
+    const landOf = (x: typeof s, id: string) => Object.keys(x.game.areas).filter((a) => x.game.areas[a].heldBy === id && x.game.map.areas.find((m) => m.id === a)?.kind === 'land')
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'civilise' && st.empireId && !st.drawnLeader && landOf(s, st.empireId).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('no Civilise reached')
+    const e = s.game.empires[st.empireId]
+    const [calm, unrest] = landOf(s, e.id)
+    s = structuredClone(s)
+    s.game.areas[unrest].disordered = true
+    s.game.areas[unrest].city = 0
+    s.game.leaders['test-builder'] = { id: 'test-builder', counter: 'test', name: 'Builder', types: ['builder'], named: false, empireId: e.id, area: calm }
+    const name = (a: string) => s.game.map.areas.find((m) => m.id === a)!.name
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    const offers = () => screen.queryAllByRole('button', { name: /^Urbanise / })
+    // A disordered area is not offered at all (08.042); the old "pick areas, then Urbanise" button is gone.
+    expect(offers().some((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(unrest)}:`))).toBe(false)
+    // The Builder's fort is its own button, marked with the leader.
+    const fort = offers().find((b) => b.getAttribute('aria-label') === `Urbanise ${name(calm)}: Fort (Builder)`)
+    expect(fort).toBeTruthy()
+    expect(fort!.querySelector('[title*="Builder"]')).toBeTruthy()
+    // One click adds a plain Urbanise to the plan.
+    const city = offers().find((b) => b.getAttribute('aria-label')!.startsWith(`Urbanise ${name(calm)}: `) && !b.getAttribute('aria-label')!.includes('Builder'))!
+    fireEvent.click(city)
+    const plan = screen.getByRole('region', { name: 'Your plan' })
+    expect(plan.textContent).toContain(`Urbanise ${name(calm)}: city`)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('lists every shortcut while ? is held, and hides it on release', () => {
+    const s = newGame({ players: 2 })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+    fireEvent.keyDown(window, { key: '?', shiftKey: true })
+    const overlay = screen.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    for (const label of ['homeland', 'battle board', 'tooltips', 'Zoom the map']) expect(overlay.textContent).toContain(label)
+    fireEvent.keyUp(window, { key: '?', shiftKey: true })
+    fireEvent.keyUp(window, { key: 'Shift', shiftKey: false })
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+  })
+
+  it('keeps a leader planned to retire in the area hover card, marked as retiring', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'civilise' && st.empireId && !st.drawnLeader) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('no Civilise reached')
+    const e = s.game.empires[st.empireId]
+    const where = e.capital ?? Object.keys(s.game.areas).find((a) => s.game.areas[a].heldBy === e.id)!
+    s = structuredClone(s)
+    s.game.leaders['test-leader'] = { id: 'test-leader', counter: 'test', name: 'Tactician', types: ['tactician'], named: false, empireId: e.id, area: where }
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    const retire = screen.getAllByRole('button').find((x) => x.textContent?.includes('Retire') && x.textContent.includes(s.game.map.areas.find((a) => a.id === where)!.name))!
+    fireEvent.click(retire)
+    const plan = screen.getByRole('region', { name: 'Your plan' })
+    fireEvent.mouseMove(plan.querySelector('li')!, { clientX: 100, clientY: 100 })
+    const card = screen.getByRole('tooltip')
+    expect(card.textContent).toContain('retiring (planned)')
+    expect(sent).toHaveLength(0)
+  })
+
+  it('shows a planned build in the area hover card before it is sent', () => {
+    let s = newGame({ players: 2 })
+    let b = null as ReturnType<typeof buildOptions>
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'build') {
+        b = buildOptions(s, st.player)
+        if (b?.areas.some((a) => a.choices.some((c) => c.kind === 'unit' && c.cost <= b!.money))) break
+      }
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'build' || !b) throw new Error('no Production reached')
+    const area = b.areas.find((a) => a.choices.some((c) => c.kind === 'unit' && c.cost <= b!.money))!
+    const unit = area.choices.find((c) => c.kind === 'unit' && c.cost <= b!.money)!
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    const chipFor = () => screen.getAllByRole('button').find((x) => x.textContent?.startsWith(area.name) && !x.getAttribute('aria-label'))!
+    fireEvent.click(chipFor())
+    fireEvent.click(screen.getAllByRole('button').find((x) => x.textContent === `${unit.name} $${unit.cost}`)!)
+    fireEvent.mouseMove(chipFor(), { clientX: 100, clientY: 100 })
+    const card = screen.getByRole('tooltip')
+    expect(card.textContent).toContain(area.name)
+    expect(card.textContent).toContain('new (planned)')
+    expect(sent).toHaveLength(0)
   })
 
   it('opens a build plan again, filled, after it is undone', () => {

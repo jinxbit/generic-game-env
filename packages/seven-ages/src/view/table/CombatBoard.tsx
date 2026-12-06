@@ -15,15 +15,17 @@
 // (the first one by default) as buttons, and Retreat sends them all. Minimise (or Esc) to look at the map; the Orders panel
 // brings the board back.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { bestFront, commitChoices, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ConflictSide, Unit, UnitId } from '../../types.ts'
 import { CombatRounds } from '../CombatLog.tsx'
 import { problem } from '../probe.ts'
+import { LeaderChip } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
 import type { ActionBody, Table } from './context.ts'
+import { areaHover } from './areaHover.ts'
 import { undone } from '../undone.ts'
 
 type Zone = 'front' | 'support' | 'held'
@@ -53,13 +55,7 @@ export function CombatBoard({ t }: { t: Table }) {
   // Where each retreating unit goes (unset: the first area it may go to).
   const [retreatPlan, setRetreatPlan] = useState<{ at: number; to: Record<UnitId, AreaId> }>({ at, to: {} })
   const retreatTo = retreatPlan.at === at ? retreatPlan.to : (againRetreat?.to ?? {})
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') t.setCombatOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [t])
+  // Esc minimises the board: the table's hotkey registry (TopBar.tsx).
   const mine = c ? ([c.active, c.defender].find((x) => x.player === t.me && !x.ready) ?? null) : null
   const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id) && !u.aboard) : []), [c, mine, t.g.units])
   if (!c) return null
@@ -114,6 +110,7 @@ export function CombatBoard({ t }: { t: Table }) {
     const me = side.player === t.me
     const card = me && side.card ? cardById(side.card) : null
     const troops = Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === side.empireId && !u.aboard)
+    const leaders = Object.values(t.g.leaders).filter((l) => l.area === c.area && l.empireId === side.empireId)
     return (
       <div className={`flex flex-col gap-2 rounded-lg border p-2 ${me ? 'border-amber-500/70 bg-amber-950/20' : 'border-neutral-700 bg-neutral-900/60'}`}>
         <div className="flex items-center gap-2">
@@ -128,6 +125,15 @@ export function CombatBoard({ t }: { t: Table }) {
               {me ? ' (you)' : ''} · {side.ready ? 'committed ✓' : c.sub === 'commit' ? 'choosing…' : ''}
             </div>
             {side.conflictDisorder > 0 && <div className="text-xs text-rose-300">{side.conflictDisorder} conflict disorder</div>}
+            {leaders.length > 0 && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-neutral-300">
+                {leaders.map((l) => (
+                  <span key={l.id} className="flex items-center gap-0.5">
+                    <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : ''}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         {me && committing ? (
@@ -217,7 +223,7 @@ export function CombatBoard({ t }: { t: Table }) {
                     <span className="w-6 text-neutral-400">×{g.units.length}</span>
                     {g.options.length ? (
                       g.options.map((a) => (
-                        <button key={a} type="button" className={`rounded border px-2 py-0.5 ${destOf(g) === a ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-600 hover:bg-neutral-800'}`} onClick={() => setRetreatPlan({ at, to: { ...retreatTo, ...Object.fromEntries(g.units.map((u) => [u.id, a])) } })}>
+                        <button key={a} type="button" {...areaHover(t, a)} className={`rounded border px-2 py-0.5 ${destOf(g) === a ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-600 hover:bg-neutral-800'}`} onClick={() => setRetreatPlan({ at, to: { ...retreatTo, ...Object.fromEntries(g.units.map((u) => [u.id, a])) } })}>
                           → {t.areaName(a)}
                         </button>
                       ))

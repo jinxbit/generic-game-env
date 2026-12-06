@@ -20,7 +20,7 @@ import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, halve, newId, nextPlayer, say, type Ctx } from './context.ts'
+import { chronicle, fail, halve, newId, nextPlayer, power, say, type Ctx } from './context.ts'
 import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
@@ -579,7 +579,7 @@ function resolveRound(ctx: Ctx): void {
     if (other.committed.some((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'starwars')) {
       for (const id of nukes) removeUnit(ctx, id)
       side.committed = side.committed.filter((id) => !nukes.includes(id))
-      say(ctx, 'Star Wars shoots down the nuke.')
+      power(ctx, 'starWars', { text: `Star Wars shoots down ${nukes.length === 1 ? 'the nuke' : `${nukes.length} nukes`} over ${ix(ctx).area.get(c.area)!.name}.`, empires: [other.empireId, side.empireId].filter((x): x is string => x !== 'kingdom'), areas: [c.area], data: { nukes: nukes.length } })
     } else {
       const owner = controller(ctx, c.area)
       for (const u of unitsIn(ctx, c.area)) {
@@ -740,7 +740,7 @@ export function replaceLostEnemy(ctx: Ctx, c: Conflict, winnerId: EmpireId): voi
   const best = types.sort((a, b) => UNIT_COST[b.cls] - UNIT_COST[a.cls] || b.level - a.level)[0]
   if (!best) return
   placeFreeUnit(ctx, w, best.id, c.area)
-  say(ctx, `${w.name} take a captured ${best.name} into their ranks in ${ix(ctx).area.get(c.area)!.name}.`)
+  power(ctx, 'replaceLostEnemy', { text: `The ${w.name} take a captured ${best.name} into their ranks in ${ix(ctx).area.get(c.area)!.name}.`, empires: [w.id], areas: [c.area], data: { unitType: best.id } })
 }
 
 /** A unit from the empire's pool, placed for free (specials). */
@@ -785,7 +785,7 @@ export function liberationSpecials(ctx: Ctx, c: Conflict, winner: Empire, loser:
     const type = otherFaith || fromFaith ? bestInfantry(ctx, winner) : null
     if (type) {
       placeFreeUnit(ctx, winner, type, c.area)
-      say(ctx, `${winner.name} gain a free ${UNIT_TYPE[type].name} in ${ix(ctx).area.get(c.area)!.name}.`)
+      power(ctx, 'freeInfantry', { text: `The ${winner.name} gain a free ${UNIT_TYPE[type].name} in ${ix(ctx).area.get(c.area)!.name}${otherFaith ? ', taking a city of another faith' : ''}.`, empires: [winner.id], areas: [c.area], data: { unitType: type } })
     }
   }
   if (sp.elitesFromLiberation && land && !c.duringStart && loser.owner !== winner.owner) claimSpecialOnce(winner, `eliteFromLiberation:${marker}`)

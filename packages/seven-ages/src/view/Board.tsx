@@ -30,7 +30,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
-import { DEFAULT_LAYERS, homelandsOf, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
+import { useShiftHeld } from './tooltip.tsx'
+import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 
 const TERRAIN_FILL: Record<string, string> = {
@@ -114,7 +115,9 @@ export function MapSvg(props: MapProps) {
 
 /**
  * Continuous zoom. The wheel (and a trackpad pinch, which arrives as a
- * Ctrl+wheel) zooms around the pointer; a sideways trackpad swipe pans. While
+ * Ctrl+wheel) zooms around the pointer — a mouse-wheel notch glides there
+ * (each notch moves the target of an eased glide), a trackpad follows 1:1;
+ * a sideways trackpad swipe pans. While
  * the wheel turns, only the drawing's width and the scroll position change,
  * straight on the DOM — React (and the hundreds of areas in the drawing)
  * catch up once it stops, which is when the level of detail follows. The
@@ -189,6 +192,7 @@ function ScrollableMap(props: MapProps) {
   }
   /** Glide to a zoom (the buttons, Fit). */
   const animateTo = (target: number, vx?: number, vy?: number) => {
+    glide.current = null
     if (anim.current !== null) cancelAnimationFrame(anim.current)
     const from = live.current
     const to = clamp(target)
@@ -222,8 +226,38 @@ function ScrollableMap(props: MapProps) {
       cancelAnimationFrame(anim.current)
       anim.current = null
     }
-    apply(live.current * Math.exp(-e.deltaY * unit * rate), e.clientX - b.left, e.clientY - b.top)
-    later()
+    const vx = e.clientX - b.left
+    const vy = e.clientY - b.top
+    const factor = Math.exp(-e.deltaY * unit * rate)
+    // A mouse-wheel notch (a big step, or lines/pages) glides there; a trackpad (small pixel steps, a pinch) follows 1:1.
+    const notch = e.deltaMode !== 0 || (!e.ctrlKey && Math.abs(e.deltaY) >= 40)
+    if (!notch) {
+      glide.current = null
+      apply(live.current * factor, vx, vy)
+      later()
+      return
+    }
+    const to = clamp((glide.current?.to ?? live.current) * factor)
+    const running = glide.current !== null
+    glide.current = { to, vx, vy, last: glide.current?.last ?? performance.now() }
+    if (!running) requestAnimationFrame(glideFrame)
+  }
+  // The wheel's glide: the zoom eases toward its target (each notch moves the target), ~120 ms to settle.
+  const glide = useRef<{ to: number; vx: number; vy: number; last: number } | null>(null)
+  const glideFrame = (now: number) => {
+    const g = glide.current
+    if (!g) return
+    const dt = Math.max(0, now - g.last)
+    g.last = now
+    const gap = Math.log(g.to / live.current)
+    if (Math.abs(gap) < 0.003) {
+      apply(g.to, g.vx, g.vy)
+      glide.current = null
+      later()
+      return
+    }
+    apply(live.current * Math.exp(gap * (1 - Math.exp(-dt / 45))), g.vx, g.vy)
+    requestAnimationFrame(glideFrame)
   }
   useEffect(() => {
     const el = box.current
@@ -353,6 +387,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
 function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
+  const shiftHeld = useShiftHeld()
   const fans: ReactNode[] = []
   // Map mode: darken everything that isn't part of the current choice.
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -451,14 +486,19 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOther
           const lit = highlight?.includes(a.id) || dimmed?.includes(a.id)
           const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy])
           const busy = hasSite || stacks.length > 0
-          const width = stacks.length * (TOKEN + 2.5)
+          // Each stack's slot: the token, and its leader counters on the right when it has units too.
+          const slot = (sk: StackInfo) => TOKEN + 2.5 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
+          const xs: number[] = []
+          stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
+          const width = stacks.reduce((t, sk) => t + slot(sk), 0)
           const siteX = stacks.length ? a.x - width / 2 - 2.5 : a.x
           const stackX = hasSite ? a.x - width / 2 + 3 : a.x - width / 2
           const stackY = a.y - TOKEN / 2
           stacks.forEach((sk: StackInfo, i) => {
-            const open = (sk.mine && (openStacks || isSel)) || (hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
+            // Pinned (selected, or kept open) fans stay; a hovered one is a tooltip, shut while Shift is held.
+            const open = (sk.mine && (openStacks || isSel)) || (!shiftHeld && hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
             if (!open || detail === 'far') return
-            const cx = stackX + i * (TOKEN + 2.5) + TOKEN / 2
+            const cx = stackX + xs[i] + TOKEN / 2
             fans.push(sk.mine ? <StackFan key={`fan-${a.id}-${sk.empireId}`} s={sk} x={cx} y={stackY} /> : <StackPeek key={`peek-${a.id}-${sk.empireId}`} s={sk} x={cx} y={stackY} />)
           })
           return (
@@ -470,7 +510,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOther
               )}
               {hasSite && game && <Site g={game} area={a} cx={siteX} cy={a.y} detail={detail} layers={layers} />}
               {stacks.map((sk, i) => (
-                <StackToken key={sk.empireId} s={sk} x={stackX + i * (TOKEN + 2.5)} y={stackY + (i % 2) * 1.2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
+                <StackToken key={sk.empireId} s={sk} x={stackX + xs[i]} y={stackY + (i % 2) * 1.2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
               ))}
               {detail === 'close' && a.religiousSite && (
                 <text x={a.x} y={a.y + TOKEN / 2 + 4} textAnchor="middle" fontSize={3} fill="#fde68a" pointerEvents="none">

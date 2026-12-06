@@ -3,14 +3,14 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ChatPanel } from '../components/ChatPanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
-import { applyAction, buildGameLog, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, buildGameLog, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameUiFor } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
 import { useTrafficStats } from '../hooks/useTrafficStats'
-import { formatUnreadBadge, isChatEnabled } from '../lib/chatApi'
+import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
 import type { GameRow, PlayerRow } from '../lib/dbTypes'
 import { buildDeltaReplayContextFromState } from '../lib/deltaReplayContext'
 import { simpleError, toAppError, type AppError } from '../lib/errors'
@@ -811,6 +811,22 @@ export function GamePage() {
     }
   }
 
+  /**
+   * The room's whole chat as chronicle lines, oldest first (PlatformSlots.chatLines):
+   * every page of it, each sender by their seat's name, else their custom
+   * display name, else 'Player' — the same fallbacks the chat panel uses.
+   */
+  const loadChatLines = async (): Promise<ChronicleChatLine[]> => {
+    const rows = await listChatMessages(game.id)
+    for (let page = rows; page.length === CHAT_PAGE_SIZE && rows.length > 0; ) {
+      page = await listOlderChatMessages(game.id, rows[0].id)
+      rows.unshift(...page)
+    }
+    const seated = new Map(players.map((p) => [p.user_id, p.display_name]))
+    const names = await getChatDisplayNames(rows.map((r) => r.sender_id).filter((id) => !seated.has(id)))
+    return rows.map((r) => ({ author: seated.get(r.sender_id) ?? names[r.sender_id] ?? 'Player', text: r.body, at: r.created_at }))
+  }
+
   /** Chat, rendered open or closed; it stays mounted either way so it can count unread messages. */
   const renderChat = (open: boolean, fill = false) => <ChatPanel gameId={game.id} players={players} canPost={!!ownSeat} open={open} onUnreadCountChange={setChatUnreadCount} fill={fill} />
   const menuNode = (
@@ -1277,6 +1293,8 @@ export function GamePage() {
       notices: hasNotices ? <div className="flex flex-col gap-2">{noticesNode}</div> : null,
       chat: chatEnabled ? (open) => renderChat(open, true) : null,
       chatUnread: chatUnreadCount,
+      chatLines: chatEnabled ? loadChatLines : null,
+      actionError: actionError?.message ?? null,
       log: logNode(true),
       undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),
     }

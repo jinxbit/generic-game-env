@@ -12,7 +12,7 @@ import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId } from '../types.ts'
-import { chronicle, fail, newId, playerName, say, type Ctx } from './context.ts'
+import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { startWithArtefact } from './civilise.ts'
 import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
@@ -170,7 +170,7 @@ function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void 
     }
     const st = g.areas[area]
     if (unitsIn(ctx, area).some((u) => u.empireId !== e.id)) {
-      say(ctx, `${e.name} convert units in ${ix(ctx).area.get(area)!.name}.`)
+      power(ctx, 'convertStart', { text: `The ${e.name} rise in ${ix(ctx).area.get(area)!.name} and win over ${others.length} unit${others.length === 1 ? '' : 's'} of the ${[...from].map((x) => (x === 'kingdom' ? 'kingdom' : (g.empires[x]?.name ?? x))).join(' and ')}.`, empires: [e.id, ...[...from].filter((x) => x !== 'kingdom')], areas: [area], data: { units: others.length, from: [...from], whole: false } })
       continue
     }
     st.heldBy = e.id
@@ -197,7 +197,7 @@ function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void 
         else delete g.leaders[l.id]
       }
     }
-    say(ctx, `${e.name} convert ${ix(ctx).area.get(area)!.name}${from.size ? '' : ''}.`)
+    power(ctx, 'convertStart', { text: `The ${e.name} rise in ${ix(ctx).area.get(area)!.name} and win it over from the ${[...from].map((x) => (x === 'kingdom' ? 'kingdom' : (g.empires[x]?.name ?? x))).join(' and ')}, with ${others.length} unit${others.length === 1 ? '' : 's'}.`, empires: [e.id, ...[...from].filter((x) => x !== 'kingdom')], areas: [area], data: { units: others.length, from: [...from], whole: true } })
   }
   for (const id of Object.keys(g.empires)) {
     const x = g.empires[id]

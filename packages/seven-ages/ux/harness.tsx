@@ -5,7 +5,7 @@
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //
 // Scenes: table, markers, build, setup, move, combat, trade, civilise, stacks,
-// busy, busy-far. The bot prefers starting empires, building and moving, so
+// leaders, busy, busy-far. The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -68,20 +68,40 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
   stacks: busy,
+  leaders: busy,
   busy,
   'busy-far': busy,
 }
 
 const state = playUntil(STOPS[scene] ?? STOPS.table)
+// Leaders scene: the bots seldom raise any, so put a few counters on the map —
+// a named and an unnamed one with a stack, three on one stack, one alone.
+if (scene === 'leaders') {
+  const g = state.game
+  const byArea = new Map<string, string>()
+  for (const u of Object.values(g.units)) if (!byArea.has(u.area)) byArea.set(u.area, u.empireId)
+  const spots = [...byArea.entries()]
+  const put = (id: string, at: [string, string], named: boolean, name: string, types: string[]) => {
+    g.leaders[id] = { id, counter: id, name, types, named, empireId: at[1], area: at[0] } as (typeof g.leaders)[string]
+  }
+  if (spots[0]) {
+    put('hl1', spots[0], true, 'Hammurabi', ['administrator', 'strategist'])
+    put('hl2', spots[0], false, 'Tactician', ['tactician'])
+  }
+  if (spots[1]) for (const [i, t] of ['builder', 'religious', 'explorer'].entries()) put(`hl3${i}`, spots[1], i === 0, i === 0 ? 'Imhotep' : 'Leader', [t])
+  const empty = g.map.areas.find((a) => g.areas[a.id]?.heldBy && g.areas[a.id].heldBy !== 'kingdom' && !byArea.has(a.id))
+  if (empty) put('hl4', [empty.id, g.areas[empty.id].heldBy as string], true, 'Sargon', ['strategist', 'tactician', 'populist'])
+}
 const seat = params.get('seat') ?? state.pendingPlayerIds[0] ?? state.turnOrder[0]
 // The viewer sees what the server would send them.
 const viewed: GameState = { ...state, game: redact({ ...state, hiddenInformationEnabled: true }, seat) }
 
-if (scene === 'busy-far') localStorage.setItem('seven-ages:mapZoom', '1')
-else if (scene === 'stacks') localStorage.setItem('seven-ages:mapZoom', '4')
+if (params.get('zoom')) localStorage.setItem('seven-ages:mapZoom', params.get('zoom')!)
+else if (scene === 'busy-far') localStorage.setItem('seven-ages:mapZoom', '1')
+else if (scene === 'stacks' || scene === 'leaders') localStorage.setItem('seven-ages:mapZoom', '4')
 else localStorage.setItem('seven-ages:mapZoom', '2')
-const layout = JSON.parse(localStorage.getItem('seven-ages:tableLayout') ?? '{}')
-localStorage.setItem('seven-ages:tableLayout', JSON.stringify({ ...layout, openStacks: scene === 'stacks' }))
+const layout = JSON.parse(localStorage.getItem('seven-ages:tableLayout:v2') ?? '{}')
+localStorage.setItem('seven-ages:tableLayout:v2', JSON.stringify({ ...layout, openStacks: scene === 'stacks' || scene === 'leaders' }))
 
 const chip = 'rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200'
 const platform: PlatformSlots = {
@@ -201,6 +221,10 @@ async function script() {
     }
   }
   if (scene === 'trade') click([...document.querySelectorAll('[aria-label="Your hand"] button')][0])
+  if (scene === 'leaders') {
+    const first = Object.values(g.leaders)[0]
+    if (first) centreOn(first.area)
+  }
   if (scene === 'stacks' || scene === 'busy' || scene === 'busy-far') {
     const own = mine[0]?.area ?? Object.keys(g.areas).find((a) => g.areas[a].heldBy)
     const target = scene === 'stacks' ? own : (g.map.areas.find((a) => a.name === 'Asia Minor' || a.name === 'Anatolia')?.id ?? own)

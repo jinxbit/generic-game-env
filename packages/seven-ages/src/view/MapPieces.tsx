@@ -13,7 +13,9 @@
 //    16 mm counters; GameData.stackTops) — in the empire's colour with its
 //    unit-class emblem, thin layers underneath for the height, and the height
 //    as a number once there are two or more. Leaders (13 mm pieces, public)
-//    are gold pips on its side; a leader alone is a small round token.
+//    are small counters on its right side — grey from the cup, blue when named,
+//    their abilities' letters on them (LeaderCounter); a leader alone is
+//    just its counter.
 //
 // Level of detail follows the zoom: 'far' — the site's value only and a dot
 // with the height per stack; 'normal' — as above; 'close' — glyphs labelled
@@ -22,6 +24,7 @@
 import type { ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
+import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
 import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit, UnitClass } from '../types.ts'
 import { unitColour } from './Board.tsx'
 
@@ -93,7 +96,7 @@ export function stacksIn(g: GameData, area: AreaId, me: PlayerId | null | undefi
 export function stackSummary(s: StackInfo): string {
   const top = s.units[0]
   const name = top ? (UNIT_TYPE[top.type]?.name ?? top.type) : null
-  const parts = [top ? `Top: ${name}` : null, s.units.length ? `${s.units.length} counter${s.units.length === 1 ? '' : 's'}` : null, s.leaders.length ? `leaders: ${s.leaders.map((l) => l.name).join(', ')}` : null]
+  const parts = [top ? `Top: ${name}` : null, s.units.length ? `${s.units.length} counter${s.units.length === 1 ? '' : 's'}` : null, s.leaders.length ? `leaders: ${s.leaders.map((l) => `${l.name} (${l.types.map(leaderAbbr).join(' ') || 'no ability'})`).join(', ')}` : null]
   return parts.filter(Boolean).join(' · ')
 }
 
@@ -118,23 +121,73 @@ function ink(hex: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#111827' : '#ffffff'
 }
 
+/** Leader counters: grey for one drawn from the cup, blue for a named leader. */
+export const LEADER_FILL = { named: '#2563eb', unnamed: '#9ca3af' }
+
+/**
+ * A leader counter (the 13 mm piece), top-left at (x, y): grey or blue, its
+ * abilities' letters on it (Ta, St…) — zoomed out, just the coloured square.
+ */
+export function LeaderCounter({ leader, x, y, size, detail }: { leader: Pick<Leader, 'name' | 'types' | 'named'>; x: number; y: number; size: number; detail: Detail }) {
+  const fill = leader.named ? LEADER_FILL.named : LEADER_FILL.unnamed
+  const fg = leader.named ? '#ffffff' : '#111827'
+  const types = leader.types.slice(0, 3)
+  const fs = size * (types.length > 2 ? 0.27 : 0.34)
+  return (
+    <g>
+      <title>{`${leader.named ? leader.name : 'Leader'} — ${leaderTypesText(leader.types)}`}</title>
+      <rect x={x} y={y} width={size} height={size} rx={size * 0.12} fill={fill} stroke="#0b0f17" strokeWidth={Math.max(0.25, size * 0.06)} />
+      {detail !== 'far' &&
+        types.map((t, i) => (
+          <text key={t} x={x + size / 2} y={y + size / 2 + (i - (types.length - 1) / 2) * fs * 1.05 + fs * 0.36} textAnchor="middle" fontSize={fs} fontWeight={800} fill={fg}>
+            {leaderAbbr(t)}
+          </text>
+        ))}
+    </g>
+  )
+}
+
+/** How much room the leader counters take on the right of a stack token. */
+export const LEADER_SIDE = 5.2
+
+/** Leader counters on the right of a stack token (x, y: its top-right corner): one or two counters, three or more as a pile with a count. */
+function LeaderSide({ leaders, x, y, detail }: { leaders: Leader[]; x: number; y: number; detail: Detail }) {
+  const size = 4.4
+  if (leaders.length <= 2) {
+    return (
+      <g>
+        {leaders.map((l, i) => (
+          <LeaderCounter key={l.id} leader={l} x={x + 0.4} y={y + i * (size + 0.3)} size={size} detail={detail} />
+        ))}
+      </g>
+    )
+  }
+  return (
+    <g>
+      {[2, 1].map((n) => (
+        <rect key={n} x={x + 0.4 + n * 0.6} y={y + n * 0.6} width={size} height={size} rx={0.5} fill={leaders[n].named ? LEADER_FILL.named : LEADER_FILL.unnamed} stroke="#0b0f17" strokeWidth={0.25} />
+      ))}
+      <LeaderCounter leader={leaders[0]} x={x + 0.4} y={y} size={size} detail={detail} />
+      <rect x={x + 0.4} y={y + size + 0.6} width={3.4} height={3} rx={1} fill="#0b0f17" />
+      <text x={x + 2.1} y={y + size + 2.9} textAnchor="middle" fontSize={2.4} fontWeight={800} fill="#f8fafc">
+        {leaders.length}
+      </text>
+    </g>
+  )
+}
+
 /** One stack token, its top-left corner at (x, y). */
 export function StackToken({ s, x, y, detail, onEnter, onLeave }: { s: StackInfo; x: number; y: number; detail: Detail; onEnter?: () => void; onLeave?: () => void }) {
   const top = s.units[0]
   const height = s.units.length
   const fg = ink(s.colour)
-  const pips = s.leaders.length
   const handlers = { onMouseEnter: onEnter, onMouseLeave: onLeave, 'data-stack': s.empireId, 'data-mine': String(s.mine) }
   if (!top) {
-    // A leader on its own: a small round token.
+    // Leaders on their own: the leader counter itself (more of them on its side).
     return (
       <g {...handlers}>
-        <circle cx={x + TOKEN / 2} cy={y + TOKEN / 2} r={3.2} fill="#fbbf24" stroke={s.colour} strokeWidth={1.2} />
-        {pips > 1 && (
-          <text x={x + TOKEN / 2} y={y + TOKEN / 2 + 1.6} textAnchor="middle" fontSize={4} fontWeight={800} fill="#111827">
-            {pips}
-          </text>
-        )}
+        <LeaderCounter leader={s.leaders[0]} x={x + 1} y={y + 1} size={TOKEN - 2} detail={detail} />
+        {s.leaders.length > 1 && <LeaderSide leaders={s.leaders.slice(1)} x={x + TOKEN - 1} y={y + 1} detail={detail} />}
       </g>
     )
   }
@@ -147,6 +200,7 @@ export function StackToken({ s, x, y, detail, onEnter, onLeave }: { s: StackInfo
             {height}
           </text>
         )}
+        {s.leaders.length > 0 && <rect x={x + 0.2} y={y + 1.2} width={2.4} height={2.4} rx={0.3} fill={s.leaders.some((l) => l.named) ? LEADER_FILL.named : LEADER_FILL.unnamed} stroke="#0b0f17" strokeWidth={0.3} />}
       </g>
     )
   }
@@ -177,18 +231,7 @@ export function StackToken({ s, x, y, detail, onEnter, onLeave }: { s: StackInfo
           </text>
         </g>
       )}
-      {pips > 0 && (
-        <g>
-          {(pips <= 2 ? Array.from({ length: pips }, (_, i) => i) : [0]).map((i) => (
-            <circle key={i} cx={x - 1.3} cy={y + 2 + i * 3} r={1.3} fill="#fbbf24" stroke="#0b0f17" strokeWidth={0.3} />
-          ))}
-          {pips > 2 && (
-            <text x={x - 1.3} y={y + 2.9} textAnchor="middle" fontSize={2.2} fontWeight={800} fill="#111827">
-              {pips}
-            </text>
-          )}
-        </g>
-      )}
+      {s.leaders.length > 0 && <LeaderSide leaders={s.leaders} x={x + TOKEN + (layers ? layers * 0.9 : 0)} y={y} detail={detail} />}
     </g>
   )
 }
@@ -284,12 +327,9 @@ export function StackFan({ s, x, y }: { s: StackInfo; x: number; y: number }) {
       })}
       {s.leaders.map((l, i) => (
         <g key={l.id}>
-          <circle cx={left + 1 + groups.length * w + 4 + i * 8} cy={y - 9.5} r={3} fill="#fbbf24" stroke="#0b0f17" strokeWidth={0.4} />
-          <text x={left + 1 + groups.length * w + 4 + i * 8} y={y - 8.3} textAnchor="middle" fontSize={3.4} fill="#111827">
-            ♛
-          </text>
-          <text x={left + 1 + groups.length * w + 4 + i * 8} y={y - 2.2} textAnchor="middle" fontSize={2.3} fill="#fde68a">
-            {l.name.slice(0, 8)}
+          <LeaderCounter leader={l} x={left + 1 + groups.length * w + i * 8 + 0.5} y={y - 13.5} size={7} detail="close" />
+          <text x={left + 1 + groups.length * w + 4 + i * 8} y={y - 2.2} textAnchor="middle" fontSize={2.3} fill={l.named ? '#bfdbfe' : '#d1d5db'}>
+            {l.named ? l.name.slice(0, 8) : 'leader'}
           </text>
         </g>
       ))}

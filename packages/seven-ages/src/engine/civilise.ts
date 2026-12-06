@@ -20,8 +20,8 @@ import { cardById } from '../data/cards/index.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
 import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/progress.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, PlayerId, Religion, Step } from '../types.ts'
-import { chronicle, fail, newId, say, type Ctx } from './context.ts'
+import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, PlayerId, Religion, Step } from '../types.ts'
+import { chronicle, fail, newId, power, say, type Ctx } from './context.ts'
 import { playEvent } from './events.ts'
 import { borderBetween, isLand, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
@@ -379,6 +379,18 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
   chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: name, types: named.types, named: true } })
 }
 
+/**
+ * The leaders an empire could still bring on, for the table to show: its
+ * named leaders of the current age that haven't appeared in this game
+ * (08.026), how many leaders it has, and its Leader number (08.025) — the
+ * room left is the difference. A query only: no rule reads it.
+ */
+export function leaderOutlook(ctx: Ctx, e: Empire): { named: { name: string; types: LeaderType[] }[]; have: number; number: number } {
+  const age = ageOfEmpire(e)
+  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !ctx.g.namedUsed.includes(l.name)).map((l) => ({ name: l.name, types: l.types }))
+  return { named, have: leadersOf(ctx, e.id).length, number: leaderNumber(ctx, e) }
+}
+
 /** Unnamed leaders in the cup: every cup counter not on the map (08.027). */
 export function cupContents(ctx: Ctx): string[] {
   const out = new Set(Object.values(ctx.g.leaders).map((l) => l.counter))
@@ -586,11 +598,11 @@ export function freeDisorder(ctx: Ctx, player: PlayerId, via: 'greatPyramid' | '
   if (via === 'greatPyramid') {
     // 08.040: its area and every adjacent area.
     for (const a of [at, ...ix(ctx).neighbours.get(at)!]) if (areasOf(ctx, e.id).includes(a)) g.areas[a].disordered = false
-    say(ctx, 'The Great Pyramid calms the land around it.')
+    power(ctx, 'greatPyramid', { text: `The Great Pyramid calms the ${e.name}’ land around ${areaName(ctx, at)}.`, empires: [e.id], areas: [at] })
   } else {
     if (!areasOf(ctx, e.id).includes(area) || !g.areas[area].disordered || !inRangeFrom(ctx, e, at, [area])) fail('The Summer Palace calms one disordered area of yours within Range (08.041).')
     g.areas[area].disordered = false
-    say(ctx, `The Summer Palace calms ${areaName(ctx, area)}.`)
+    power(ctx, 'summerPalace', { text: `The Summer Palace of the ${e.name} calms ${areaName(ctx, area)}.`, empires: [e.id], areas: [area] })
   }
 }
 
@@ -668,10 +680,12 @@ export function builder(ctx: Ctx, player: PlayerId, area: AreaId, what: 'fort' |
   if (what === 'fort') {
     if (g.areas[area].fort) fail('There is already a fort there.')
     g.areas[area].fort = true
-    say(ctx, `${b.name} builds a fort in ${areaName(ctx, area)}.`)
+    power(ctx, 'builder', { text: `${b.name}, a Builder of the ${e.name}, raises a fort in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { leader: b.name, what: 'fort' } })
   } else {
     if (step.urbanised.includes(area)) fail('That city was already built or improved this action (08.046).')
+    const before = g.areas[area].city
     buildCity(ctx, e, area, true)
+    power(ctx, 'builder', { text: `${b.name}, a Builder of the ${e.name}, ${before ? `enlarges the city in ${areaName(ctx, area)} (${before} → ${g.areas[area].city})` : `founds a city in ${areaName(ctx, area)}`}.`, empires: [e.id], areas: [area], data: { leader: b.name, what: 'city', before, after: g.areas[area].city } })
     step.urbanised.push(area)
     ensureCapital(ctx, e)
   }

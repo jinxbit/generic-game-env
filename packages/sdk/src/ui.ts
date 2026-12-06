@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { GameActionBase, LoggedAction } from './actions.ts'
 import type { GameState } from './types.ts'
+import type { ChronicleChatLine } from './gameDefinition.ts'
 
 /**
  * A seated player as the platform hands them to a game's view — the display
@@ -74,6 +75,20 @@ export interface PlatformSlots {
   chat: ((open: boolean) => ReactNode) | null
   /** Unread chat messages while the chat is closed. */
   chatUnread: number
+  /**
+   * The room's whole chat as lines, oldest first, for a game's own chronicle
+   * export (the `chat` GameDefinition.chronicle takes). Loaded when called —
+   * the chat panel pages its messages itself, so the platform holds none to
+   * hand over. Null when chat is off; absent from older platforms. A game
+   * without a chronicle ignores it.
+   */
+  chatLines?: (() => Promise<ChronicleChatLine[]>) | null
+  /**
+   * The message of the last refused action, as the platform shows it in
+   * `notices` (null when there is none) — for a view that wants to show it
+   * next to the control that sent the action, too. Optional.
+   */
+  actionError?: string | null
   /** The narration log (newest first; its lines open history review). It fills its container. */
   log: ReactNode
   /**

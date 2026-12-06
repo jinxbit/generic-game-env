@@ -629,6 +629,23 @@ export interface ChronicleEvent {
   data?: Record<string, unknown>
 }
 
+/**
+ * One entity's story told as a single account (a "retelling"): Claude re-weaves
+ * the scenes tagged with it into one narrative, from a brief the follow page
+ * copies (chronicleRetelling.ts). Narrative only: it never affects the rules.
+ */
+export interface ChronicleRetelling {
+  seq: number
+  turn: number
+  author: PlayerId
+  /** The entity it follows (chronicleEntities.ts / chronicleRegistry.ts ids). */
+  entityId: string
+  title: string
+  text: string
+  /** The scene ids (ChronicleSegment.id) it was written from: a scene of the entity not in here makes it out of date. */
+  coversSegments: string[]
+}
+
 /** A chapter of the persistent chronicle — written (by Claude or a player) and kept for the rest of the game. */
 export interface ChronicleEntry {
   seq: number
@@ -638,6 +655,31 @@ export interface ChronicleEntry {
   text: string
   /** The last chronicle event (ChronicleEvent.seq) this chapter covers; the next chapter starts after it. */
   coversThroughEvent: number
+  /**
+   * A short summary of the chapter (the "story so far" later exports send
+   * instead of the whole text). Optional: only chapters posted from a
+   * structured reply (chronicleReply.ts) carry it, and absent keeps older
+   * chapters exactly as they were.
+   */
+  summary?: string
+  /** The chapter cut into dated, tagged scenes (chronicleReply.ts) — what the follow views index. Optional, like `summary`. */
+  segments?: ChronicleSegment[]
+  /** Image prompts written with the chapter, for a player to take to an image model. Optional. */
+  imagePrompts?: string[]
+}
+
+/**
+ * One scene of a chapter, anchored in game time and tagged with the entities
+ * it is about (chronicleEntities.ts ids: `empire:e5`, `leader:l23`,
+ * `area:latium`, `char:aelia-the-scribe`...). The anchor orders it; the
+ * dateline is in-world flavour and never sorts anything.
+ */
+export interface ChronicleSegment {
+  id: string
+  anchor: { turn: number; age: number; events: number[] }
+  dateline?: string
+  entities: string[]
+  text: string
 }
 
 /** A note a player wrote for the narrative — their deliberations, a speech, an in-character letter. */
@@ -741,6 +783,8 @@ export interface GameData {
    * only so states saved before it existed still load.
    */
   chronicleNotebook?: string
+  /** Retellings of one entity's story (ChronicleRetelling), oldest first. Absent until the first, so older states are unchanged. */
+  chronicleRetellings?: ChronicleRetelling[]
   journal: JournalNote[]
   /** One-shot narration of what the last action did, for describeAction. */
   lastEvents: string[]
@@ -848,8 +892,10 @@ export type GameAction =
   | (Base & { type: 'HOCK'; sales: Record<EmpireId, number> })
   // narrative (never affects the rules)
   | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
-  | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string })
+  /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */
+  | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string; summary?: string; segments?: ChronicleSegment[]; imagePrompts?: string[] })
   | (Base & { type: 'NOTEBOOK'; text: string })
+  | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
 export const CIVILISE_PARTS = ['PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const

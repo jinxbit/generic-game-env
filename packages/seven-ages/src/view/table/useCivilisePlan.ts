@@ -48,8 +48,14 @@ export interface CivilisePlan {
   error: string | null
   /** Null when the rules would accept this part after the plan; else why not. */
   check: (part: CivilisePart) => string | null
+  /** The game this part would leave, added to the plan (for its outcome: a city's new value…), or null when the rules refuse it. */
+  outcome: (part: CivilisePart) => GameState | null
+  /** The game a whole other plan would leave (a swap, like one Urbanise area for two), or null when the rules refuse it. */
+  outcomeOf: (parts: CivilisePart[]) => GameState | null
   add: (part: CivilisePart) => void
   remove: (index: number) => void
+  /** Put `to` where `from` is in the plan (one Urbanise area becoming two). */
+  swap: (from: CivilisePart, to: CivilisePart) => void
   clear: () => void
   /** The action that sends the plan (and ends Civilise unless `end` is false). */
   action: (end: boolean, extra?: CivilisePart) => GameAction
@@ -82,26 +88,34 @@ export function useCivilisePlan(state: GameState, me: PlayerId | null): Civilise
   const [raw, setRaw] = useState<{ at: number; parts: CivilisePart[] }>({ at, parts: seed })
   const parts = raw.at === at ? raw.parts : seed
   const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
-  const cache = useMemo(() => new Map<string, string | null>(), [result])
+  const cache = useMemo(() => new Map<string, { state: GameState | null; error: string | null }>(), [result])
   if (!active || !me || !result) return null
   const preview = result.state ?? state
   const set = (next: CivilisePart[]) => setRaw({ at, parts: next })
+  const probe = (part: CivilisePart) => {
+    const key = JSON.stringify(part)
+    if (cache.has(key)) return cache.get(key)!
+    // A part from an earlier stage would go before the parts already planned: try it in its place.
+    const next = [...parts.filter((p) => stageOf(p) <= stageOf(part)), part, ...parts.filter((p) => stageOf(p) > stageOf(part))]
+    const base = stageOf(part) >= Math.max(-1, ...parts.map(stageOf)) && result.state ? run(result.state, me, [part]) : run(state, me, next)
+    cache.set(key, base)
+    return base
+  }
   return {
     parts,
     restored: seed.length > 0 && parts === seed,
     preview,
     error: result.error,
-    check: (part) => {
-      const key = JSON.stringify(part)
-      if (cache.has(key)) return cache.get(key)!
-      // A part from an earlier stage would go before the parts already planned: try it in its place.
-      const next = [...parts.filter((p) => stageOf(p) <= stageOf(part)), part, ...parts.filter((p) => stageOf(p) > stageOf(part))]
-      const base = stageOf(part) >= Math.max(-1, ...parts.map(stageOf)) && result.state ? run(result.state, me, [part]) : run(state, me, next)
-      cache.set(key, base.error)
-      return base.error
+    check: (part) => probe(part).error,
+    outcome: (part) => probe(part).state,
+    outcomeOf: (next) => {
+      const key = `plan:${JSON.stringify(next)}`
+      if (!cache.has(key)) cache.set(key, run(state, me, next))
+      return cache.get(key)!.state
     },
     add: (part) => set([...parts.filter((p) => stageOf(p) <= stageOf(part)), part, ...parts.filter((p) => stageOf(p) > stageOf(part))]),
     remove: (i) => set(parts.filter((_, j) => j !== i)),
+    swap: (from, to) => set(parts.map((p) => (p === from ? to : p))),
     clear: () => set([]),
     action: (end, extra) => ({ type: 'CIVILISE', playerId: me, parts: extra ? [...parts, extra] : parts, end }),
   }

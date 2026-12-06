@@ -1,42 +1,132 @@
 // The Chronicle tab: the chapters written so far, the events since the last
 // one, the game's chronicle notebook (cast, places, nicknames...), the
 // players' journal, and the tools to continue the story — write a note
-// (public, private, or in character), copy the export for Claude, paste
+// (public, private, or in character), copy the chapter brief, which carries
+// only the reference (rules, cards, places: chronicleRelevance.ts) new since
+// the last chapter — with links for a brief carrying the whole reference so
+// far (a new Claude chat) and for the full pack (with the table chat the
+// platform hands over, PlatformSlots.chatLines; the
+// feed is kept per game, view/chronicleFeedCache.ts, so a copy replays only
+// what is new), paste
 // Claude's reply back (chapter and updated notebook in one go), or edit the
-// notebook by hand.
+// notebook by hand. Names in the chapters ([Name](id) links) and scene tags
+// open follow pages (view/chronicle/FollowPage.tsx); the index lists and
+// searches everyone and everything the chronicle is about; back and forward
+// move through them.
 
-import { useState } from 'react'
-import { chronicleExport, splitChronicleReply } from '../chronicle.ts'
+import { useMemo, useState } from 'react'
+import { chronicleExport, parseChronicleReply } from '../chronicle.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
+import { estimateTokens, worldPack } from '../chronicleWorldPack.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction, PlayerId } from '../types.ts'
+import type { ChronicleChatLine } from '@game-platform/sdk'
+import { entityDirectory } from '../chronicleIndex.ts'
+import { cachedFeed, lastFeed } from './chronicleFeedCache.ts'
+import { ChronicleIndexView } from './chronicle/ChronicleIndexView.tsx'
+import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
+import { FollowPage } from './chronicle/FollowPage.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
+const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
+const navOn = 'rounded bg-amber-700 px-2 py-0.5 text-xs text-white'
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
 
-export function ChroniclePanel({ state, me, submitting, onAction }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void }) {
+/**
+ * `loadChat`: the room's chat for the export (PlatformSlots.chatLines), or null when there is none.
+ * `actionError`: why the platform's last action was refused (PlatformSlots.actionError), shown here when a post fails.
+ */
+export function ChroniclePanel({ state, me, submitting, onAction, loadChat = null, actionError = null }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; loadChat?: (() => Promise<ChronicleChatLine[]>) | null; actionError?: string | null }) {
   const g = state.game
   const [noteText, setNoteText] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   const [asEmpire, setAsEmpire] = useState('')
   const [chapterTitle, setChapterTitle] = useState('')
   const [chapterText, setChapterText] = useState('')
-  const [copied, setCopied] = useState(false)
+  /** Chapters there were when the reply was posted, and whether the post has been seen in flight, until it shows up (or is refused). */
+  const [posting, setPosting] = useState<{ count: number; sent: boolean } | null>(null)
+  const [postFailed, setPostFailed] = useState(false)
+  if (posting && g.chronicleEntries.length > posting.count) {
+    setPosting(null)
+    setPostFailed(false)
+    setChapterText('')
+    setChapterTitle('')
+  } else if (posting && submitting && !posting.sent) {
+    setPosting({ ...posting, sent: true })
+  } else if (posting && posting.sent && !submitting && !postFailed) {
+    setPostFailed(true)
+  }
+  // Where the tab is: the chapters, the index, or an entity's follow page, with back and forward.
+  const [nav, setNav] = useState<{ views: string[]; at: number }>({ views: ['chapters'], at: 0 })
+  const view = nav.views[nav.at]
+  const open = (to: string) => setNav((n) => (n.views[n.at] === to ? n : { views: [...n.views.slice(0, n.at + 1), to], at: n.at + 1 }))
+  const directory = useMemo(() => entityDirectory(state, lastFeed(state.gameId) ?? undefined), [state])
+  const entityName = (id: string) => directory.get(id)?.name ?? id
+  const [copied, setCopied] = useState<'no' | 'copying' | 'yes' | 'whole' | 'noChat'>('no')
+  const [packCopied, setPackCopied] = useState<'no' | 'full'>('no')
+  /** Token estimates, known once something was copied (the reference and the brief need the feed). */
+  const [sizes, setSizes] = useState<{ reference?: number; brief?: number }>({})
+  const pack = useMemo(() => worldPack(state), [state])
   const notebook = g.chronicleNotebook ?? NOTEBOOK_TEMPLATE
   const [editingNotebook, setEditingNotebook] = useState<string | null>(null)
-  const reply = splitChronicleReply(chapterText)
+  const reply = useMemo(() => parseChronicleReply(chapterText, state), [chapterText, state])
   const last = g.chronicleEntries[g.chronicleEntries.length - 1]
   const since = g.chronicle.filter((e) => e.seq > (last?.coversThroughEvent ?? 0))
   const through = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
   const name = (p: PlayerId) => state.players.find((x) => x.id === p)?.displayName ?? p
   const canAct = me !== null && state.status === 'active'
-  const copy = async () => {
-    await navigator.clipboard.writeText(chronicleExport(state))
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  /** The chapter brief: with the reference new since the last chapter ('delta'), or the whole reference so far, for a new Claude chat ('relevant'). */
+  const copy = async (reference: 'delta' | 'relevant') => {
+    setCopied('copying')
+    const chat = loadChat ? await loadChat().catch(() => null) : []
+    const feed = cachedFeed(state)
+    const brief = chronicleExport(state, { feed, viewer: me, chat: chat ?? [], worldPack: reference })
+    await navigator.clipboard.writeText(brief)
+    setSizes((x) => ({ ...x, [reference === 'delta' ? 'brief' : 'reference']: estimateTokens(brief) }))
+    setCopied(chat === null ? 'noChat' : reference === 'delta' ? 'yes' : 'whole')
+    setTimeout(() => setCopied('no'), 2500)
+  }
+  const copyPack = async () => {
+    await navigator.clipboard.writeText(pack.markdown)
+    setPackCopied('full')
+    setTimeout(() => setPackCopied('no'), 2500)
+  }
+  const navBar = (
+    <div className="flex flex-wrap items-center gap-1">
+      <button type="button" className={navButton} disabled={nav.at === 0} onClick={() => setNav((n) => ({ ...n, at: n.at - 1 }))} title="Back">
+        ←
+      </button>
+      <button type="button" className={navButton} disabled={nav.at >= nav.views.length - 1} onClick={() => setNav((n) => ({ ...n, at: n.at + 1 }))} title="Forward">
+        →
+      </button>
+      <button type="button" className={view === 'chapters' ? navOn : navButton} onClick={() => open('chapters')}>
+        Chapters
+      </button>
+      <button type="button" className={view === 'index' ? navOn : navButton} onClick={() => open('index')}>
+        Index
+      </button>
+      {view !== 'chapters' && view !== 'index' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
+    </div>
+  )
+  if (view === 'index') {
+    return (
+      <div className="flex flex-col gap-3 text-sm text-neutral-200">
+        {navBar}
+        <ChronicleIndexView state={state} onOpen={open} />
+      </div>
+    )
+  }
+  if (view !== 'chapters') {
+    return (
+      <div className="flex flex-col gap-3 text-sm text-neutral-200">
+        {navBar}
+        <FollowPage state={state} id={view} me={me} submitting={submitting} onAction={onAction} onOpen={open} />
+      </div>
+    )
   }
   return (
     <div className="flex flex-col gap-4 text-sm text-neutral-200">
+      {navBar}
       <section>
         <h3 className="mb-1 text-base font-semibold">The chronicle</h3>
         {g.chronicleEntries.length === 0 && <p className="text-neutral-400">No chapter has been written yet.</p>}
@@ -45,7 +135,23 @@ export function ChroniclePanel({ state, me, submitting, onAction }: { state: Gam
             <h4 className="font-semibold text-amber-200">
               {c.title} <span className="text-xs font-normal text-neutral-500">turn {c.turn}, posted by {name(c.author)}</span>
             </h4>
-            <p className="whitespace-pre-wrap">{c.text}</p>
+            {c.segments?.length ? (
+              c.segments.map((seg) => (
+                <div key={seg.id} className="mt-2">
+                  {seg.dateline && <p className="text-xs italic text-neutral-400">{seg.dateline}</p>}
+                  <ChronicleText text={seg.text} onOpen={open} />
+                  {seg.entities.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {seg.entities.map((id) => (
+                        <EntityChip key={id} id={id} name={entityName(id)} onOpen={open} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))
+            ) : (
+              <ChronicleText text={c.text} onOpen={open} />
+            )}
           </article>
         ))}
       </section>
@@ -58,26 +164,64 @@ export function ChroniclePanel({ state, me, submitting, onAction }: { state: Gam
             </li>
           ))}
         </ul>
-        <div className="mt-2 flex gap-2">
-          <button className={button} onClick={copy}>
-            {copied ? 'Copied' : 'Copy chronicle export for Claude'}
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button className={button} disabled={copied === 'copying'} onClick={() => void copy('delta')}>
+            {copied === 'copying' ? 'Copying…' : copied === 'yes' ? 'Copied' : copied === 'whole' ? 'Copied, with the whole reference' : copied === 'noChat' ? 'Copied, without the chat (it didn’t load)' : 'Copy chapter brief'}
           </button>
-          <span className="self-center text-xs text-neutral-500">The room menu’s “Copy chronicle export” also adds the table chat.</span>
+          <span className="text-xs text-neutral-500">
+            {sizes.brief ? `About ${sizes.brief.toLocaleString('en')} tokens. ` : ''}It carries the rules, cards and places new since the last chapter (all of them so far, for the first). {loadChat ? 'It includes the table chat.' : 'Chat is off here, so it has no table talk.'}
+          </span>
+        </div>
+        <div className="mt-1 flex flex-wrap gap-3 text-xs text-neutral-500">
+          <button type="button" className="underline hover:text-neutral-300" disabled={copied === 'copying'} onClick={() => void copy('relevant')}>
+            Starting a new Claude chat? Copy the brief with the whole reference so far{sizes.reference ? ` (about ${sizes.reference.toLocaleString('en')} tokens)` : ''}
+          </button>
+          <button type="button" className="underline hover:text-neutral-300" onClick={() => void copyPack()}>
+            {packCopied === 'full' ? 'Copied the full pack' : `Copy full pack (about ${pack.tokens.toLocaleString('en')} tokens)`}
+          </button>
         </div>
       </section>
       {canAct && (
         <section className="flex flex-col gap-1">
           <h3 className="font-semibold">Post the next chapter</h3>
           <input className={input} placeholder={reply.title || 'Title'} value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)} />
-          <textarea className={`${input} h-32`} placeholder="Paste Claude’s whole reply: the chapter, then its “## Notebook”" value={chapterText} onChange={(e) => setChapterText(e.target.value)} />
+          <textarea className={`${input} h-32`} placeholder="Paste Claude’s whole reply: its JSON chapter, fenced or bare (or the chapter, then its “## Notebook”)" value={chapterText} onChange={(e) => setChapterText(e.target.value)} />
           {reply.notebook && <span className="text-xs text-neutral-400">The reply carries an updated notebook; it replaces the current one.</span>}
+          {reply.structured && <span className="text-xs text-neutral-400">{reply.segments?.length ?? 0} scene(s){reply.summary ? ', with a summary' : ''}.</span>}
+          {postFailed && (
+            <span className="text-xs font-medium text-red-400">
+              The chapter wasn’t added{actionError ? `: ${actionError}` : ' (the game refused the post; its message is at the top of the table)'}. Your paste is still here to try again.
+            </span>
+          )}
+          {reply.errors.map((p) => (
+            <span key={p} className="text-xs font-medium text-red-400">
+              Can’t add this yet: {p}
+            </span>
+          ))}
+          {reply.problems.map((p) => (
+            <span key={p} className="text-xs text-amber-300">
+              {p}
+            </span>
+          ))}
           <button
             className={`${button} self-start`}
-            disabled={submitting || !reply.text.trim()}
+            disabled={submitting || !reply.text.trim() || reply.errors.length > 0}
             onClick={() => {
-              onAction({ type: 'CHRONICLE', playerId: me, title: chapterTitle || reply.title, text: reply.text, coversThroughEvent: through, ...(reply.notebook ? { notebook: reply.notebook } : {}) })
-              setChapterText('')
-              setChapterTitle('')
+              onAction({
+                type: 'CHRONICLE',
+                playerId: me,
+                title: chapterTitle || reply.title,
+                // A structured chapter's text is its scenes joined: the rules rebuild it, so the log carries it once.
+                text: reply.segments ? '' : reply.text,
+                coversThroughEvent: through,
+                ...(reply.notebook ? { notebook: reply.notebook } : {}),
+                ...(reply.summary ? { summary: reply.summary } : {}),
+                ...(reply.segments ? { segments: reply.segments } : {}),
+                ...(reply.imagePrompts ? { imagePrompts: reply.imagePrompts } : {}),
+              })
+              // The paste is kept until the chapter is in the game: a refused post leaves it for another try.
+              setPosting({ count: g.chronicleEntries.length, sent: false })
+              setPostFailed(false)
             }}
           >
             Add chapter (covers events to #{through})

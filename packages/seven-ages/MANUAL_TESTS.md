@@ -23,7 +23,10 @@ and so on), with its steps and expected results beside it. Pass / Fail /
 Skip moves to the next case, and Alt+← / Alt+→ / Alt+R step back, step on
 and restart. Undo and Redo work from the start of the case, and *View as*
 switches seat (redacted when the case has hidden information on). Results
-and notes stay in this browser; *Copy report* gives a Markdown table and
+and notes go to the local Supabase when the page runs against one (run
+`ux/playtestResults.sql` once in Studio, http://127.0.0.1:54323; every result
+is also kept in a history table with the code hash it was tested on), and
+otherwise, as on pre-production, stay in this browser; *Copy report* gives a Markdown table and
 *Copy export* the case's actions for a bug report.
 
 **What to retest after a change.** Each case lists the files it covers
@@ -50,8 +53,9 @@ room in your normal browser, then join it as a guest from a private window
 **Shortcuts to a position.**
 - *Scenario* (game options): `opening` (FG-1), `production-trade` (FG-2),
   `conflict` (FG-3, Pursuit on), `artefacts` (FG-4, Option 16),
-  `deus-vult` (FG-5, Options 12+16), `endgame` (FG-6, Hocking on). Scenarios
-  play on the **sample map**. Positions are in `src/scenarios.ts`.
+  `deus-vult` (FG-5, Options 12+16), `endgame` (FG-6, Hocking on), on the
+  sample map, and each again on the CE map with `-ce` (it switches the map
+  and deck itself). Positions are in `src/scenarios.ts`.
 - *UX harness* (no server, no undo, one viewer, CE map, bot-made position):
   `http://localhost:5173/packages/seven-ages/ux/harness.html?scene=<name>`,
   scenes `table, markers, build, setup, move, combat, trade, civilise,
@@ -66,10 +70,19 @@ what you saw, and copy the game export (GamePage menu, "Copy game export").
 A rules bug reproducible from an export becomes a fixture in
 `src/test/fixtures/productionGames/`.
 
-**Quick sample-map geography** (used below): Padania borders Burgundy (no
-river) and Latium; Gallia–Burgundy, Gallia–Germania and Burgundy–Germania
-are **rivers**; Thracia–Anatolia is a **crossing arrow** (Black Sea /
-Eastern Med); Egypt–Nubia is a river.
+**Maps.** The play-test page plays every case on the **real CE map** with
+the CE deck, from the CE versions of the scenarios (`opening-ce`,
+`production-trade-ce`, `conflict-ce`, `artefacts-ce`, `deus-vult-ce`,
+`endgame-ce`, in `src/scenariosCe.ts`; also pickable for a room). The
+sample-map scenarios below still exist, and the area names in the
+sections below are the sample map's. On the CE map the same situations are:
+Romans in Rome and Cisalpine against the Celts, Gauls in the Alps (Alps to
+Black Forest and Alps to Austria are rivers); Macedonians in Thracia facing
+the Hittites in Asia Minor across the Bosporus arrow; Phoenicians in Syria
+with a galley in the Eastern Mediterranean; French in Burgundy and Normandy;
+Spanish in Castile and Aragon; Byzantines, Abbasid, Khazars and Franks
+around the Holy Land; Germans, United States, Soviet Union and Modern
+Chinese for the endgame.
 
 ---
 
@@ -583,6 +596,154 @@ Eastern Med); Egypt–Nubia is a river.
 - Check AMBIG-1 in RULES.md: island terrain, religious sites, Japan / Ireland /
   Sumatra regions, Clarion–Galapagos borders. Report any area that looks wrong
   with its name and the neighbour.
+
+---
+
+## N. Chronicle (export brief, chapters, entity tags)
+
+The chronicle never affects the rules. The brief is built by
+`chronicleExport` (src/chronicle.ts) from the world pack
+(src/chronicleWorldPack.ts), the narrative feed rebuilt by replay
+(src/chronicleFeed.ts) and the chapters' tagged scenes; a pasted reply is
+read by `parseChronicleReply` (src/chronicleReply.ts). Use a real room for
+anything that copies the brief: it rebuilds the whole game from its start,
+which the play-test page (whose cases start mid-game) can't do. The follow
+pages (view/chronicle/: one per person, empire, place, thing or thread, the
+index and its search, retellings) read only stored chapters, so their cases
+work anywhere once two chapters with tagged scenes are posted (N2).
+
+### N1 (R) One chapter brief that carries the reference as it grows
+- **Setup:** hotseat room, 3 players, `endAfterTurn = 4`; play to turn 2 or
+  later, write a note, and move a stack then Undo it.
+- **Steps:** before the first chapter, Chronicle tab → *Copy chapter brief*;
+  paste it in an editor. Post a chapter (N2), play on into a new area, then
+  *Copy chapter brief* again. Then click the links *Starting a new Claude
+  chat? Copy the brief with the whole reference so far* and *Copy full pack*.
+- **Expected:** there is one main button; its token estimate shows after
+  copying. The first brief's *Reference* section is *The reference so far*:
+  the chronicler's instructions, *Reading the game record*, and only the
+  cards, units, leaders, artefacts and map areas (with neighbours and
+  regions) the game has brought into play — no card still in a hand. The
+  second brief's is *New reference since the last chapter*: only entries new
+  since the chapter (the new area and its neighbours, a newly played card),
+  plus a line listing the earlier ones by id as given; it tells Claude to
+  ask for anything else by id. The *new Claude chat* link copies the same
+  brief with *The reference so far* in full and nothing assumed given; *Copy
+  full pack* copies the whole pack (every card and area). The rest of the
+  brief, in order: *How to reply* (one JSON object in a ```json block, the
+  strict keys, ids, `[Name](id)` links), *The notebook*, *The story so far*,
+  *The last chapters, in full*, *Earlier scenes of who and what appears now*
+  (once older chapters have scenes), *What happened since*, *The full record
+  since the last chapter* (`jsonl`), *The rulers' notes*, *Moves taken back*,
+  *Table talk* (the room's chat, oldest first), *The world now*, *Ids in
+  play*. Copying twice gives the same text; the second copy is quick. With
+  chat off, the tab says there is no table talk.
+
+### N2 (R) Paste a JSON chapter
+- **Steps:** give the brief to Claude; paste its whole reply (a ```json
+  block with title, summary, segments, notebook) into *Post the next
+  chapter*.
+- **Expected:** the tab says how many scenes and that there is a summary,
+  and that the notebook will be replaced; *Add chapter* posts it; the
+  chapter shows its scenes' text (datelines in italics) and the notebook is
+  the reply's. The next brief sends this chapter in full and, once two newer
+  chapters exist, only its summary.
+
+### N3 (E) Free text, bare JSON, and a reply that really is broken
+- **Steps:** paste `# A Title`, some prose, a line `## Notebook` and a
+  notebook; post it. Then paste a JSON chapter with no ``` fence at all
+  (bare, as Claude sometimes sends it). Then paste one whose JSON is cut
+  short, and one whose `segments` are all empty.
+- **Expected:** the first posts as before (title, text, notebook replaced).
+  The bare JSON is read like a fenced one (scenes counted, title filled in).
+  The cut-short one shows in red "Can't add this yet: The JSON doesn't
+  parse … line L, column C, near …", and the empty one "… has no scenes";
+  *Add chapter* stays off for both. If the game refuses a post, the tab says
+  so in red and keeps the paste.
+
+### N4 (E) Entity tags: game ids checked, invented ids registered by use
+- **Steps:** in a JSON reply, tag a scene with an empire, a leader and an
+  area from *Ids in play* / the reference, a new `char:<slug>` linked in the
+  text as `[Name](char:slug)`, a `thread:<slug>` named only by a notebook
+  bullet (`- **The Three Dawns** — …` for `thread:the-three-dawns`), a
+  `motif:<slug>`, plus `empire:nope` and a `char:ghost` named nowhere.
+- **Expected:** a warning lists *Unknown entity ids: empire:nope*; another
+  says *No name anywhere for char:ghost*; the linked and notebook-named ids
+  are not reported; `motif:` is stored as `thread:`; the chapter still posts;
+  a leader who has left the map is not reported.
+
+### N5 (R) Follow a person, place or thing
+- **Setup:** two chapters posted from JSON replies (N2) whose scenes tag the
+  same leader, empire and area, and link a name in the text as
+  `[Name](leader:l…)`.
+- **Steps:** in *The chronicle*, click a linked name in a scene's text; then
+  a chip under a scene; use ← and →.
+- **Expected:** each opens that entity's follow page: its name, kind and id,
+  what the notebook says about it, *Also called* (other link texts), then a
+  timeline in game order (turn, age, dateline, "from <chapter>") of its
+  scenes, with the events about it no scene narrates shown greyed between
+  them; *Appears with* lists the entities most often in its scenes, with
+  counts, each opening its own page. ← and → step back and forward through
+  the pages; *Chapters* returns to the chapters. Works in the map table's
+  Chronicle tab and in the tabbed view.
+
+### N6 (R) A player's notebook edit reaches the next brief
+- **Steps:** *Chronicle notebook* → *Edit notebook*, add a table preference,
+  save; copy the brief.
+- **Expected:** the log says the notebook was updated; the brief's *The
+  notebook* is the edited text.
+
+### N7 (E, 2 browsers) Private notes
+- **Setup:** Live room, *private notes* on; player A writes a private
+  note, player B a public one; each copies the brief.
+- **Expected:** during the game B doesn't see A's private note anywhere
+  (the log says "made a secret choice"; B's brief has neither its text in
+  *The rulers' notes* nor in the record, which shows only that a private
+  note was written). A's own brief has it, marked *[private]*. After the end
+  (K3) every brief includes all notes.
+
+### N8 (E) Undone moves in the brief
+- **Steps:** move a stack, Undo it, move it elsewhere; copy the brief.
+- **Expected:** *Moves taken back* names the first move; in the record its
+  line carries `"takenBack":true` with what it changed, followed by the move
+  that stood.
+
+### N9 (R) Threads as entities
+- **Steps:** post a chapter whose scenes tag `thread:<slug>` (one listed in
+  the notebook with its id, one only as a notebook bullet `**Name**`, one as
+  `motif:<slug>`); open each from a scene chip.
+- **Expected:** no warning for any of them; each has a follow page named
+  from its link text or notebook line, kind *Story thread*, with its scenes
+  in game order; `motif:` ids show as `thread:`. The brief asks Claude to
+  give threads and motifs `thread:` ids and link them `[Name](id)`.
+
+### N10 (R) The index and its search
+- **Steps:** *Index*; click each group (People, Empires, Places, Items,
+  Threads, Players); type part of a name, then part of an id (`area:`), in
+  the search box.
+- **Expected:** each group shows how many entities it has and lists them by
+  number of scenes (most first) as chips with the count; invented characters
+  are under People. The search matches any entity of the game by name or id,
+  scenes or not, and each result opens its follow page. Back (←) returns to
+  the index.
+
+### N11 (R) Tell it as one story
+- **Steps:** on the follow page of an entity with scenes in both chapters,
+  *Tell it as one story*; paste the brief to Claude; paste its reply (`#
+  Title`, then the account) into the box and *Keep this retelling*.
+- **Expected:** the brief has the chronicler's guide, the entity's notebook
+  entry, all its scenes in game order with chapter and dateline, its events,
+  reference for it and those with it, and asks for one Markdown account
+  that contradicts nothing. The kept retelling shows above the timeline, with
+  its links clickable; the log says a retelling was kept; nothing on the
+  board changes, and Undo removes it.
+
+### N12 (R) Out of date, and the update
+- **Steps:** after N11, post a chapter with a new scene tagging the same
+  entity; open its page; *Update the retelling*; paste Claude's reply; keep it.
+- **Expected:** the retelling is marked *out of date: 1 newer scene(s)*.
+  The update brief carries the previous retelling and only the new scene
+  (not the old ones). Once kept, the mark is gone.
 
 ---
 

@@ -2,11 +2,40 @@
 // action track (done actions ticked, the current one lit with who is acting
 // or how many markers are left), every player's glory in their colour with the
 // first-player flag, who the game is waiting for, and the platform's
-// undo / redo / history buttons.
+// undo / redo / history buttons — and the table's keyboard shortcuts
+// (../hotkeys.tsx), with a "? Shortcuts" hint: hold ? to list them.
 
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameAge } from '../../engine/query.ts'
+import { cardById } from '../../data/cards/index.ts'
+import type { AreaId } from '../../types.ts'
+import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
+import { actingEmpire } from './EmpiresPanel.tsx'
+
+/** H: the empire acting now if it is yours, else your first; its homeland, or its card's start areas while it has none. */
+function homelandAreas(t: Table): AreaId[] {
+  const acting = actingEmpire(t)
+  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me)
+  const e = mine.find((x) => x.id === acting) ?? mine[0]
+  if (!e) return []
+  if (e.homeland) return [e.homeland]
+  const starts = cardById(e.cardId).empire.starts
+  return starts.length ? starts : e.capital ? [e.capital] : []
+}
+
+/** The table's shortcuts, one registry the ? overlay is drawn from. */
+function tableHotkeys(t: Table): Hotkey[] {
+  return [
+    { key: 'h', label: 'Go to your empire’s homeland (the one acting)', scope: 'Map', run: () => t.showAreas(homelandAreas(t)) },
+    { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },
+    { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },
+    { key: 'Right-click', keyLabel: 'Right-click', label: 'On a button naming an area: centre the map on it', scope: 'Map' },
+    { key: 'Escape', keyLabel: 'Esc', label: 'Minimise the battle board', scope: 'Battle', run: () => t.setCombatOpen(false) },
+    { key: 'Shift', keyLabel: 'Shift', label: 'Hold to keep tooltips closed', scope: 'Tooltips' },
+    { key: '?', keyLabel: '?', label: 'Hold to show this list', scope: 'Help' },
+  ]
+}
 
 export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) {
   const { g, state } = t
@@ -16,6 +45,8 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
   const markersLeft = g.markers.filter((m) => !m.flipped).length
   const waiting = state.pendingPlayerIds
   const over = state.status === 'completed' || s.kind === 'gameOver'
+  const keys = tableHotkeys(t)
+  const helpHeld = useHotkeys(keys)
   return (
     <header className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-2 text-sm">
       {platform?.menu}
@@ -67,6 +98,10 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
           </span>
         )}
         {over && <span className="rounded bg-yellow-800 px-2 py-0.5 text-xs text-yellow-100">Game over</span>}
+        <span className="hidden rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-400 lg:inline" title="Hold ? to see every shortcut">
+          <kbd className="font-mono text-neutral-200">?</kbd> Shortcuts
+        </span>
+        {helpHeld && <HotkeyOverlay keys={keys} />}
         {platform?.nextGame}
         {platform?.history}
       </div>

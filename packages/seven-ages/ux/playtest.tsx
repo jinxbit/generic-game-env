@@ -12,7 +12,8 @@
 // game: the view follows whoever must act (or a seat you pick), Undo/Redo
 // work from the start of the case, and with hidden information on the view
 // is redacted the way the server would send it. Results (pass / fail / skip
-// and a note) are kept in this browser. Each pass remembers a hash of the
+// and a note) go to the local Supabase when the page runs against one (with
+// a history of every result), otherwise to this browser (./playtestStore.ts). Each pass remembers a hash of the
 // files the case covers (./playtestCovers.ts), as this page was served or
 // built from; when any of them changes the case is marked "changed" so it
 // gets played again. `node
@@ -22,7 +23,7 @@
 import '../../../src/index.css'
 import { applyRedoAction, applyUndoAction, buildGameLog, resolveHistory } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react'
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { redact, type GameState } from '../src/rules.ts'
 import { play } from '../src/testing.ts'
@@ -30,19 +31,12 @@ import type { GameAction } from '../src/types.ts'
 import { GameView } from '../src/view/GameView.tsx'
 import { buildCase, CASES, type Case } from './playtestCases.ts'
 import { coversOf } from './playtestCovers.ts'
+import SQL from './playtestResults.sql?raw'
+import { openStore, readBrowser, type Result, type Store, type TestRecord } from './playtestStore.ts'
 
-type Result = 'pass' | 'fail' | 'skip'
-interface Record_ {
-  result: Result
-  note: string
-  hash: string
-  at: string
-}
 type Status = 'pass' | 'changed' | 'fail' | 'skip' | 'todo'
 type Filter = 'all' | 'todo' | 'changed' | 'R' | 'E'
 
-const STORE = 'seven-ages:playtest'
-const load = (): Record<string, Record_> => JSON.parse(localStorage.getItem(STORE) ?? '{}')
 
 /**
  * The source text of every file a case may cover, loaded on demand — in dev
@@ -76,7 +70,7 @@ async function hashFiles(files: string[], cache: Map<string, Promise<string>>): 
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16)
 }
 
-function statusOf(rec: Record_ | undefined, hash: string | undefined): Status {
+function statusOf(rec: TestRecord | undefined, hash: string | undefined): Status {
   if (!rec) return 'todo'
   if (rec.result === 'pass') return hash && rec.hash !== hash ? 'changed' : 'pass'
   return rec.result
@@ -97,13 +91,28 @@ function PlayTest() {
   const params = new URLSearchParams(location.search)
   const [filter, setFilter] = useState<Filter>((params.get('filter') as Filter) ?? 'all')
   const [caseId, setCaseId] = useState<string>(params.get('case') ?? CASES[0].id)
-  const [records, setRecords] = useState(load)
+  const [records, setRecords] = useState(readBrowser)
+  const [store, setStore] = useState<Store | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [hashes, setHashes] = useState<Record<string, string>>({})
   const [open, setOpen] = useState(true)
   const [viewAs, setViewAs] = useState<string>('follow')
   const [error, setError] = useState<string | null>(null)
   const [run, setRun] = useState(0)
   const c = CASES.find((x) => x.id === caseId) ?? CASES[0]
+
+  // Where results live: the local Supabase if there is one, else this browser.
+  useEffect(() => {
+    void openStore().then(async (st) => {
+      setStore(st)
+      try {
+        setRecords(await st.load())
+      } catch (e) {
+        setSaveError((e as Error).message)
+      }
+    })
+  }, [])
 
   // Hash every case's files once per page load (the dev server serves the working tree).
   useEffect(() => {
@@ -132,17 +141,21 @@ function PlayTest() {
     setCaseId(next.id)
   }, [shown, caseId])
 
+  const saved = (p: Promise<void> | undefined) => void p?.then(() => setSaveError(null)).catch((e: Error) => setSaveError(e.message))
   const mark = (result: Result) => {
-    const next = { ...records, [c.id]: { result, note: records[c.id]?.note ?? '', hash: hashes[c.id] ?? '', at: new Date().toISOString() } }
-    setRecords(next)
-    localStorage.setItem(STORE, JSON.stringify(next))
+    const rec: TestRecord = { result, note: records[c.id]?.note ?? '', hash: hashes[c.id] ?? '', at: new Date().toISOString() }
+    setRecords({ ...records, [c.id]: rec })
+    saved(store?.record(c.id, rec))
     if (result !== 'fail') go(1)
   }
   const setNote = (note: string) => {
     const prev = records[c.id]
-    const next = { ...records, [c.id]: { result: prev?.result ?? 'skip', hash: prev?.hash ?? '', at: prev?.at ?? new Date().toISOString(), note } }
-    setRecords(next)
-    localStorage.setItem(STORE, JSON.stringify(next))
+    const rec: TestRecord = { result: prev?.result ?? 'skip', hash: prev?.hash ?? '', at: prev?.at ?? new Date().toISOString(), note }
+    setRecords({ ...records, [c.id]: rec })
+    // Typing saves once it pauses.
+    if (noteTimer.current) clearTimeout(noteTimer.current)
+    const id = c.id
+    noteTimer.current = setTimeout(() => saved(store?.note(id, rec)), 700)
   }
 
   useEffect(() => {
@@ -242,6 +255,18 @@ function PlayTest() {
             <button type="button" className={`${chip} ml-auto`} onClick={copyReport} title="Copy every case's result as a Markdown table">
               Copy report
             </button>
+          </div>
+          <div className="border-b border-neutral-800 px-2 py-1 text-[11px] text-neutral-500">
+            Results saved to {store?.where ?? '…'}
+            {store?.problem && (
+              <div className="mt-1 rounded bg-amber-950 p-1.5 text-amber-200">
+                {store.problem}{' '}
+                <button type="button" className="underline" onClick={() => void navigator.clipboard.writeText(SQL)}>
+                  Copy the SQL
+                </button>
+              </div>
+            )}
+            {saveError && <div className="mt-1 rounded bg-rose-950 p-1.5 text-rose-200">{saveError}</div>}
           </div>
           <div className="max-h-[38%] overflow-y-auto border-b border-neutral-800">
             {shown.map((x, i) => (

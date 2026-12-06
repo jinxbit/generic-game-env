@@ -1236,18 +1236,7 @@ async function invokeGameFunction(
   // Same protocol-2 contract as the read path (respondWithState builds both).
   const useDelta = Boolean(previous && replay)
   const { data, error } = await supabase.functions.invoke(name, { body: { ...body, ...cursorFor(previous, replay) } })
-  if (error) {
-    const context = (error as { context?: Response }).context
-    if (context) {
-      try {
-        const parsed = (await context.json()) as { error?: string }
-        if (parsed.error) return { ok: false, error: parsed.error }
-      } catch {
-        // Response body wasn't JSON (or already consumed) — fall through to error.message below.
-      }
-    }
-    return { ok: false, error: error.message }
-  }
+  if (error) return { ok: false, error: await functionErrorMessage(error) }
   const result = data as
     | ({ ok: true } & ViewLogResponse)
     | { ok: true; state: RedactedGameState; stateHash?: string; version: number }
@@ -1293,16 +1282,38 @@ async function invokeGameFunction(
 async function invokeStartGame(gameId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const { error } = await supabase.functions.invoke('start-game', { body: { gameId } })
   if (!error) return { ok: true }
-  const context = (error as { context?: Response }).context
-  if (context) {
-    try {
-      const parsed = (await context.json()) as { error?: string }
-      if (parsed.error) return { ok: false, error: parsed.error }
-    } catch {
-      // Response body wasn't JSON (or already consumed) — fall through to error.message below.
-    }
+  return { ok: false, error: await functionErrorMessage(error) }
+}
+
+/**
+ * The message to show for a failed Edge Function call. supabase-js reports a
+ * non-2xx response as an error whose `context` is the raw Response: the
+ * function's own `{ ok: false, error }` is read from it first. When the
+ * function never ran — the runtime couldn't boot it (a module it can't load:
+ * `{ code: "BOOT_ERROR", message }`), or the gateway found no runtime at all —
+ * the body is something else, and the bare "Edge Function returned a non-2xx
+ * status code" said nothing; this says what the server said and the status.
+ */
+export async function functionErrorMessage(error: { message: string; context?: unknown }): Promise<string> {
+  const context = error.context as Response | undefined
+  if (!context || typeof context.text !== 'function') return error.message
+  let text = ''
+  try {
+    text = await context.text()
+  } catch {
+    return error.message
   }
-  return { ok: false, error: error.message }
+  const status = typeof context.status === 'number' && context.status ? ` (HTTP ${context.status})` : ''
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown; message?: unknown; msg?: unknown; code?: unknown }
+    if (typeof parsed.error === 'string' && parsed.error) return parsed.error
+    const said = typeof parsed.message === 'string' ? parsed.message : typeof parsed.msg === 'string' ? parsed.msg : ''
+    if (said) return `The game server couldn't run this${status}: ${typeof parsed.code === 'string' ? `${parsed.code}: ` : ''}${said}`
+  } catch {
+    // Not JSON: show the start of the text, if any.
+  }
+  const plain = text.replace(/\s+/g, ' ').trim().slice(0, 300)
+  return plain ? `The game server couldn't run this${status}: ${plain}` : `${error.message}${status}`
 }
 
 /** Server-enforced action submission for a ruleEnforcementEnabled game — see supabase/functions/apply-action/index.ts. */

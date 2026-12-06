@@ -16,20 +16,32 @@
 //                         character), places, objects, nicknames, how each
 //                         empire keeps its records, threads, table preferences.
 //
-// To write the next chapter, `chronicleExport` builds one Markdown document:
-// the chronicler's standing instructions (chronicleGuide.ts), the notebook,
-// the earlier chapters (so the new one builds on them), every event since the
-// last chapter, the journal notes since then, the moves players took back
+// To write the next chapter, `chronicleExport` builds one Markdown document
+// in layers (see its doc comment): the instructions and the JSON reply shape,
+// the world pack (chronicleWorldPack.ts: the chronicler's standing
+// instructions, cards, units, leaders, artefacts, map) — whole, or only what
+// is new since the last chapter (chronicleRelevance.ts), the notebook, the
+// story so far (chapter summaries, the last chapters in full, the latest
+// scenes of whoever the new record touches), every event since the last
+// chapter and the full record of play behind them (chronicleFeed.ts, rebuilt
+// by replay), the journal notes since then, the moves players took back
 // (undos say a lot about what players feared), the table chat, and a snapshot
 // of the world. Paste it to Claude, then post its reply back with the
-// CHRONICLE action (the "Chronicle" tab in the game view does both, and
-// `splitChronicleReply` separates the chapter from the updated notebook).
+// CHRONICLE action (the "Chronicle" tab in the game view does both;
+// `parseChronicleReply`, chronicleReply.ts, reads the reply: the chapter's
+// tagged scenes and summary, and the updated notebook).
 //
 // Pure — no React, no I/O — so the platform's "Copy chronicle export" can call
 // it through `GameDefinition.chronicle`.
 
 import { resolveHistory, type ChronicleChatLine, type LoggedAction } from '@game-platform/sdk'
-import { CHRONICLE_GUIDE, NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
+import { listEntities } from './chronicleEntities.ts'
+import { narrativeFeed, recordsForViewer, recordsSince, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
+import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
+import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
+import { NOTEBOOK_HEADING } from './chronicleReply.ts'
+import { referenceDelta } from './chronicleRelevance.ts'
+import { worldPack, worldPackEntries } from './chronicleWorldPack.ts'
 import { cardById } from './data/cards/index.ts'
 import { ageOf } from './data/progress.ts'
 import type { GameState } from './rules.ts'
@@ -122,45 +134,170 @@ export function chronicleDigest(state: GameState): ChronicleDigest {
   }
 }
 
-/** The Markdown document to give Claude for the next chapter. */
-export function chronicleExport(state: GameState, extras: { chat?: ChatLine[] } = {}): string {
+export interface ChronicleExportExtras {
+  /** The room's chat, oldest first. */
+  chat?: ChatLine[]
+  /**
+   * 'inline' (default): the whole world pack goes in. 'omit': the reader has
+   * it separately — only its key is named. 'delta' (the Chronicle tab): only
+   * the reference entries new since the last chapter go in, in full, and the
+   * ones given before are listed by id (chronicleRelevance.ts). 'relevant':
+   * the whole reference so far, in full — for a new Claude chat.
+   */
+  worldPack?: 'inline' | 'omit' | 'delta' | 'relevant'
+  /** The narrative feed, when the caller has it already (it is rebuilt by replay otherwise; a view keeps a feedBuilder). */
+  feed?: NarrativeFeed
+  /**
+   * Who the brief is for. While the game runs, private notes are left out —
+   * except the viewer's own, marked private; once it is over, all are in.
+   * Absent (the platform's hook): nobody's private notes while it runs.
+   */
+  viewer?: string | null
+}
+
+/** How many of the latest chapters go in whole; earlier ones go in as their summaries. */
+const FULL_CHAPTERS = 2
+/** Per entity in the new record: its latest scenes from earlier chapters. */
+const SCENES_PER_ENTITY = 2
+/** At most this many earlier scenes in all. */
+const MAX_EARLIER_SCENES = 40
+
+const REPLY_EXAMPLE = `\`\`\`json
+{
+  "title": "The Year of Holding On",
+  "summary": "Three to six sentences: what happened in this chapter and which threads it leaves open.",
+  "segments": [
+    {
+      "id": "c4-s1",
+      "anchor": { "turn": 5, "age": 2, "events": [57, 58] },
+      "dateline": "The third winter of Queen Tamar",
+      "entities": ["empire:e5", "leader:l23", "area:rome", "char:aelia-the-scribe", "thread:the-succession"],
+      "text": "The scene itself, in Markdown."
+    }
+  ],
+  "notebook": "The whole updated notebook (Markdown), not only the changes.",
+  "imagePrompts": ["Optional: a prompt for an illustration of this chapter."]
+}
+\`\`\``
+
+/**
+ * The Markdown document to give Claude for the next chapter, in layers, the
+ * most stable first so a cache covers as much as possible: the instructions
+ * and the reply shape; the world pack (chronicleWorldPack.ts — whole, or just
+ * its key when the reader has it, or the reference new since the last chapter); the notebook; the story so far (each
+ * earlier chapter's summary, its whole text when it has none); the last
+ * chapters in full; the latest earlier scenes of everyone and everything the
+ * new record touches; the new headline events and the full record since the
+ * last chapter (chronicleFeed.ts, JSON lines); the rulers' notes; the moves
+ * taken back; the table talk; the world now and the ids in play. Private
+ * notes of others stay out while the game runs (`extras.viewer`).
+ * Deterministic: the same state and extras give the same text.
+ */
+export function chronicleExport(state: GameState, extras: ChronicleExportExtras = {}): string {
   const d = chronicleDigest(state)
+  const g = state.game
+  const feed = extras.feed ?? narrativeFeed(state)
+  const nextChapter = (g.chronicleEntries[g.chronicleEntries.length - 1]?.seq ?? 0) + 1
   const out: string[] = []
   out.push(`# 7 Ages — chronicle export (turn ${d.turn})`)
   out.push('')
   out.push('You are the chronicler of this world. Write the next chapter of its history, covering everything below “What happened since”: the rise and fall of empires, and the political and personal stories behind them. Build on the earlier chapters and the notebook: keep their names, voices and running threads, and pick up what they left unresolved. Use the players’ chat, their notes and the moves they took back as the inner life of the world’s rulers (a move taken back is a decision almost made). Don’t contradict the events.')
   out.push('')
-  out.push('Reply in this shape, so the Chronicle tab can store both parts:')
+  out.push('## How to reply')
   out.push('')
-  out.push('1. The chapter, starting with its title on the first line as `# Title`.')
-  out.push(`2. Then a line \`${NOTEBOOK_HEADING}\` followed by the whole updated notebook (not only the changes): add the new characters (with the leader id of each leader on the map), places, objects, nicknames, record-keeping changes and threads, and keep everything still relevant.`)
+  out.push('Reply with one JSON object in exactly this shape, in a ```json block, and nothing else, so the Chronicle tab can store the chapter, its scenes and the notebook:')
+  out.push('')
+  out.push(REPLY_EXAMPLE)
+  out.push('')
+  out.push(`- Cut the chapter into **segments** (scenes), in reading order. Give each an \`id\` (\`c${nextChapter}-s1\`, \`c${nextChapter}-s2\`...), an \`anchor\` in game time — the turn, the age, and the numbers of the events it narrates (#N below) — and the \`entities\` it is about, by the ids this export uses (\`empire:\`, \`leader:\`, \`area:\`, \`artefact:\`, \`card:\`, \`player:\`, and your \`char:\` and \`thread:\` ids). In the text, you may link a name to its id as Markdown, \`[Tamar](leader:l7)\`. The anchor orders the scenes; the \`dateline\` is in-world flavour and optional.`)
+  out.push('- The shape is strict: `title`, `summary`, `segments`, `notebook` and `imagePrompts` at the top level (no wrapping object); `anchor.events` a list of event numbers; `notebook` the **whole** notebook as one Markdown string (it replaces the old one); `imagePrompts` a list of strings.')
+  out.push('- Anything new you bring in gets an id (lower case, dashes): a character, place or object `char:<slug>`; a story thread, motif or world-wide theme that runs across scenes (a feud, a succession, an omen) `thread:<slug>`. On its first mention link it in the text as `[Name](char:slug)`, give it a notebook line that contains the id, tag every scene it appears in, and reuse the same id ever after.')
+  out.push('- The `summary` is what later exports send instead of the whole chapter: make it enough to remember the chapter by.')
+  out.push(`- If you can't produce JSON, reply in free text: the chapter with its title on the first line as \`# Title\`, then a line \`${NOTEBOOK_HEADING}\` followed by the whole updated notebook.`)
   out.push('')
   out.push(`The chapter covers events up to #${d.coversThroughEvent}.`)
   out.push('')
-  out.push('# The chronicler’s instructions')
-  out.push('')
-  out.push(CHRONICLE_GUIDE)
+  const pack = worldPack(state)
+  if (extras.worldPack === 'delta' || extras.worldPack === 'relevant') {
+    const found = referenceDelta(state, feed)
+    const delta = extras.worldPack === 'relevant' ? { ...found, given: [], fresh: found.now } : found
+    out.push('# Reference')
+    out.push('')
+    out.push(`The reference given so far and the new entries below are all you need: the parts of the world pack \`${pack.key}\` (the chronicler’s instructions, how to read the record, cards, units, leaders, artefacts, map areas) that the game has brought into play. If you need a card, area, unit or artefact that isn’t given, ask for it by id (\`card:12\`, \`area:rome\`) instead of guessing.`)
+    out.push('')
+    if (delta.given.length) {
+      out.push(`_Given with earlier chapters (${delta.given.length} entries, assumed known): ${delta.given.map((id) => `\`${id}\``).join(', ')}. If you don’t have them, ask for “the reference so far”._`)
+      out.push('')
+    }
+    out.push(delta.given.length ? '## New reference since the last chapter' : '## The reference so far')
+    out.push('')
+    out.push(delta.fresh.length ? worldPackEntries(state, delta.fresh) : '_Nothing new since the last chapter._')
+  } else if (extras.worldPack === 'omit') {
+    out.push('# The world pack')
+    out.push('')
+    out.push(`_Given separately: the rules and cards pack \`${pack.key}\` (the chronicler’s instructions, how to read the record, the cards, units, leaders, artefacts and map), attached once to this project or chat. If you don’t have that pack, or its key differs, ask for it before writing._`)
+  } else {
+    out.push(pack.markdown.trimEnd())
+  }
   out.push('')
   out.push('# This game')
   out.push('')
   out.push('## The notebook')
   out.push(d.notebook)
   out.push('')
-  out.push('## The chronicle so far')
-  if (!d.previousChapters.length) out.push('_Nothing has been written yet: this is the first chapter._')
-  for (const c of d.previousChapters) {
-    out.push(`### ${c.title} (turn ${c.turn})`)
-    out.push(c.text)
+  const chapters = d.previousChapters
+  const full = chapters.slice(Math.max(0, chapters.length - FULL_CHAPTERS))
+  const older = chapters.slice(0, chapters.length - full.length)
+  out.push('## The story so far')
+  if (!chapters.length) out.push('_Nothing has been written yet: this is the first chapter._')
+  for (const c of older) {
+    out.push(`### ${c.title} (chapter ${c.seq}, turn ${c.turn}${c.summary ? ', summary' : ''})`)
+    out.push(c.summary ?? c.text)
     out.push('')
+  }
+  if (full.length) {
+    out.push('')
+    out.push('## The last chapters, in full')
+    for (const c of full) {
+      out.push(`### ${c.title} (chapter ${c.seq}, turn ${c.turn})`)
+      out.push(c.text)
+      out.push('')
+    }
+  }
+  const gameOver = state.status === 'completed'
+  const viewer = extras.viewer ?? null
+  const since = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, chapters[chapters.length - 1]?.coversThroughEvent ?? 0), viewer, gameOver)
+  const earlier = earlierScenes(chapters.filter((c) => !full.includes(c)), since)
+  if (earlier.length) {
+    out.push('## Earlier scenes of who and what appears now')
+    out.push('_The latest scenes, from older chapters, of the people, places and things the new record touches._')
+    for (const { ref, about } of earlier) {
+      const s = ref.segment
+      out.push(`### ${s.id} (chapter ${ref.chapter}, turn ${s.anchor.turn}${s.dateline ? `, “${s.dateline}”` : ''}) — ${about.join(', ')}`)
+      out.push(s.text)
+      out.push('')
+    }
   }
   out.push('## What happened since')
   if (!d.newEvents.length) out.push('_No new events._')
   for (const e of d.newEvents) out.push(`- #${e.seq} (turn ${e.turn}, ${e.when}) ${e.text}`)
   out.push('')
-  if (d.notes.length) {
+  out.push('## The full record since the last chapter')
+  if (feed.problem) out.push(`_The record is incomplete here: ${feed.problem}_`)
+  if (since.length) {
+    out.push('_One JSON object per logged action, as described in the world pack._')
+    out.push('```jsonl')
+    out.push(renderFeedJsonl(since))
+    out.push('```')
+  } else if (!feed.problem) {
+    out.push('_Nothing has been played since._')
+  }
+  out.push('')
+  const notes = d.notes.filter((n) => !n.private || gameOver || (viewer !== null && n.author === viewer))
+  if (notes.length) {
     out.push('## The rulers’ notes')
-    for (const n of d.notes) {
-      const empire = n.empireId ? state.game.empires[n.empireId]?.name ?? state.game.fallen.find((f) => f.id === n.empireId)?.name : null
+    for (const n of notes) {
+      const empire = n.empireId ? g.empires[n.empireId]?.name ?? g.fallen.find((f) => f.id === n.empireId)?.name : null
       out.push(`- ${name(state, n.author)}${empire ? ` (as the ${empire})` : ''}${n.private ? ' [private]' : ''}, turn ${n.turn}: ${n.text}`)
     }
     out.push('')
@@ -177,23 +314,34 @@ export function chronicleExport(state: GameState, extras: { chat?: ChatLine[] } 
   }
   out.push('## The world now')
   out.push(...d.world)
+  out.push('')
+  out.push('## Ids in play')
+  out.push(extras.worldPack === 'delta' || extras.worldPack === 'relevant' ? '_Areas, cards and artefacts are in the reference (ask for any other by id)._' : '_Areas, cards and artefacts are listed in the world pack._')
+  for (const e of listEntities(state, feed.leaders).filter((x) => x.kind === 'player' || x.kind === 'empire' || x.kind === 'leader' || x.kind === 'char')) {
+    out.push(`- \`${e.id}\` ${e.name}${e.note ? ` (${e.note})` : ''}`)
+  }
   return out.join('\n')
 }
 
-/** The line that separates a reply's chapter from its updated notebook. */
-export const NOTEBOOK_HEADING = '## Notebook'
-
-/**
- * Split Claude's reply (chronicleExport's requested shape) into the chapter's
- * title and text and the updated notebook. Tolerates a reply without a title
- * line or without a notebook.
- */
-export function splitChronicleReply(reply: string): { title: string; text: string; notebook: string | null } {
-  const lines = reply.replace(/\r\n/g, '\n').split('\n')
-  const at = lines.findIndex((l) => l.trim().toLowerCase() === NOTEBOOK_HEADING.toLowerCase())
-  const chapter = (at >= 0 ? lines.slice(0, at) : lines).join('\n').trim()
-  const notebook = at >= 0 ? lines.slice(at + 1).join('\n').trim() || null : null
-  const first = chapter.split('\n')[0] ?? ''
-  const heading = /^#{1,3}\s+(.+)$/.exec(first.trim())
-  return heading ? { title: heading[1].trim(), text: chapter.split('\n').slice(1).join('\n').trim(), notebook } : { title: '', text: chapter, notebook }
+/** For each entity the new records touch, its latest scenes in `chapters`, newest entities' scenes first; each scene once. */
+function earlierScenes(chapters: GameData['chronicleEntries'], since: FeedRecord[]): { ref: SegmentRef; about: string[] }[] {
+  if (!chapters.length || !since.length) return []
+  const byEntity = segmentsByEntity(chapters)
+  const wanted: string[] = []
+  for (const r of since) if (!r.takenBack) for (const id of r.entities) if (!wanted.includes(id) && byEntity.has(id)) wanted.push(id)
+  const picked = new Map<string, { ref: SegmentRef; about: string[] }>()
+  for (const id of wanted) {
+    for (const ref of (byEntity.get(id) ?? []).slice(-SCENES_PER_ENTITY)) {
+      const key = `${ref.chapter}:${ref.index}`
+      const hit = picked.get(key)
+      if (hit) {
+        if (!hit.about.includes(id)) hit.about.push(id)
+      } else if (picked.size < MAX_EARLIER_SCENES) {
+        picked.set(key, { ref, about: [id] })
+      }
+    }
+  }
+  return [...picked.values()].sort((a, b) => a.ref.chapter - b.ref.chapter || a.ref.index - b.ref.index)
 }
+
+export { NOTEBOOK_HEADING, splitChronicleReply, parseChronicleReply } from './chronicleReply.ts'

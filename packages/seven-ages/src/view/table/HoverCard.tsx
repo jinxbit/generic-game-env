@@ -4,23 +4,47 @@
 // the stacks there. Your own stacks are listed in full; anyone else's only
 // as the map shows them (top counter, height, leaders), whatever the client
 // happens to hold.
+//
+// While you plan (a build, a manoeuvre, Civilise…) it shows the area as your
+// plan leaves it (`t.view`, the same state the map draws), with what the plan
+// changes marked "planned" — read generically as a diff against the real
+// state (planDiff.ts), so every planner gets it: units new or arriving from
+// an area, and what the plan takes away kept in view, struck through, with
+// where it goes (leaving → Persia, unpaid → pool, retiring, artefacts lost);
+// a city's new value, a fort, disorder paid off. Only your own plan is ever
+// previewed.
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
 import type { Table } from './context.ts'
+import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
+import { areaChanges, listDiff, type UnitGroup } from './planDiff.ts'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
+const Planned = ({ children }: { children: string }) => <span className="ml-0.5 rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
+
 export function HoverCard({ t, area }: { t: Table; area: AreaId }) {
-  const g = t.moving?.preview ?? t.g
+  const g = t.view
+  const was = t.g
   const a = g.map.areas.find((x) => x.id === area)
   const st = g.areas[area]
+  const before = was.areas[area]
   if (!a) return null
   const holder = st?.heldBy ? t.empireName(st.heldBy) : null
   const homeOf = Object.values(g.empires).filter((e) => e.homeland === area)
   const stacks = stacksIn(g, area, t.me)
+  const stacksBefore = g === was ? stacks : stacksIn(was, area, t.me)
+  const cityChanged = Boolean(before && st && before.city !== st.city)
+  const upkeep = t.g.step.kind === 'maintain'
+  const artefactKey = (x: { id: string; empireId: string }) => `${x.id}|${x.empireId}`
+  const arts = listDiff((g === was ? st : before)?.artefacts.map(artefactKey) ?? [], st?.artefacts.map(artefactKey) ?? [])
+  const artName = (k: string) => {
+    const [id, emp] = k.split('|')
+    return `${ARTEFACT_BY_ID[id]?.name ?? id} (${t.empireName(emp)})`
+  }
   return (
     <div className="pointer-events-none w-72 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip">
       <div className="flex items-baseline gap-2">
@@ -30,38 +54,138 @@ export function HoverCard({ t, area }: { t: Table; area: AreaId }) {
       </div>
       {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map(cap).join(', ')}</div> : null}
       {a.religiousSite && <div className="text-neutral-400">Religious site: {(a.religiousSites ?? [a.religiousSite]).map(cap).join(', ')}</div>}
-      {holder && <div>Held by <strong>{holder}</strong></div>}
-      {st && (st.city > 0 || st.fort || st.disordered) && (
+      {holder && (
         <div>
-          {st.city > 0 && <span>City {st.city}{st.capitalOf ? ` — capital of ${t.empireName(st.capitalOf)}` : ''}</span>}
-          {st.fort && <span>{st.city > 0 ? ' · ' : ''}Fort</span>}
-          {st.disordered && <span className="text-rose-300">{st.city > 0 || st.fort ? ' · ' : ''}Disordered</span>}
+          Held by <strong>{holder}</strong>
+          {before && before.heldBy !== st?.heldBy && <Planned>planned</Planned>}
         </div>
       )}
-      {st?.artefacts.length ? <div>Artefacts: {st.artefacts.map((x) => `${ARTEFACT_BY_ID[x.id]?.name ?? x.id} (${t.empireName(x.empireId)})`).join(', ')}</div> : null}
+      {st && (st.city > 0 || st.fort || st.disordered || cityChanged || before?.disordered) && (
+        <div>
+          {(st.city > 0 || cityChanged) && (
+            <span>
+              City {cityChanged ? `${before!.city || '—'} → ${st.city || '—'}` : st.city}
+              {cityChanged && <Planned>planned</Planned>}
+              {st.capitalOf ? ` — capital of ${t.empireName(st.capitalOf)}` : ''}
+            </span>
+          )}
+          {st.fort && (
+            <span>
+              {st.city > 0 ? ' · ' : ''}Fort{before && !before.fort && <Planned>planned</Planned>}
+            </span>
+          )}
+          {st.disordered && <span className="text-rose-300">{st.city > 0 || st.fort ? ' · ' : ''}Disordered{before && !before.disordered && <Planned>planned</Planned>}</span>}
+          {!st.disordered && before?.disordered && (
+            <span className="text-emerald-300">
+              {st.city > 0 || st.fort ? ' · ' : ''}Disorder paid off<Planned>planned</Planned>
+            </span>
+          )}
+        </div>
+      )}
+      {arts.kept.length + arts.added.length + arts.gone.length > 0 && (
+        <div>
+          Artefacts: {arts.kept.map(artName).join(', ')}
+          {arts.added.map((k) => (
+            <span key={k}>
+              {arts.kept.length ? ', ' : ''}
+              {artName(k)}
+              <Planned>planned</Planned>
+            </span>
+          ))}
+          {arts.gone.map((k) => (
+            <span key={k}>
+              {' '}
+              <span className="text-neutral-500 line-through">{artName(k)}</span>
+              <Planned>lost (planned)</Planned>
+            </span>
+          ))}
+        </div>
+      )}
       {st?.temple && <div>Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)})</div>}
       {st?.greatTemple && <div>Great Temple: {cap(st.greatTemple)}</div>}
       {homeOf.length > 0 && <div>Homeland of {homeOf.map((e) => e.name).join(', ')}</div>}
-      {stacks.length > 0 && (
+      {(stacks.length > 0 || stacksBefore.length > 0) && (
         <ul className="mt-1 flex flex-col gap-0.5 border-t border-neutral-800 pt-1">
-          {stacks.map((s) => (
-            <li key={s.empireId} className="flex gap-1.5">
-              <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
-              <span>
-                <strong>{s.name}</strong>
-                {s.mine ? (
-                  <>
-                    {': '}
-                    {stackContents(s.units).map((c) => `${UNIT_TYPE[c.type]?.name ?? c.type}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ') || 'no units'}
-                    {s.units[0] && <span className="text-neutral-500"> (top: {UNIT_TYPE[s.units[0].type]?.name ?? s.units[0].type})</span>}
-                    {s.leaders.length > 0 && <span> · leaders: {s.leaders.map((l) => `${l.name} (${l.types.join('/')})`).join(', ')}</span>}
-                  </>
-                ) : (
-                  <span className="text-neutral-300"> — {stackSummary(s) || 'nothing visible'}</span>
-                )}
-              </span>
-            </li>
-          ))}
+          {[...stacks, ...stacksBefore.filter((b) => !stacks.some((s) => s.empireId === b.empireId))].map((s) => {
+            const gone = !stacks.includes(s)
+            const now = gone ? [] : stackContents(s.units)
+            const ch = s.mine ? areaChanges(was, g, area, s.empireId) : null
+            const arriving = new Map(ch?.leadersArriving.map((x) => [x.leader.id, x.from]) ?? [])
+            const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
+            const group = (x: UnitGroup) => `${unitName(x.type)}${x.count > 1 ? ` ×${x.count}` : ''}`
+            return (
+              <li key={s.empireId} className="flex gap-1.5">
+                <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
+                <span className="min-w-0">
+                  <strong>{s.name}</strong>
+                  {s.mine ? (
+                    <>
+                      {': '}
+                      {now.length === 0 && (gone ? 'none left' : 'no units')}
+                      {now.map((c, i) => (
+                        <span key={c.type}>
+                          {i > 0 ? ', ' : ''}
+                          {unitName(c.type)}
+                          {c.count > 1 ? ` ×${c.count}` : ''}
+                        </span>
+                      ))}
+                      {!gone && s.units[0] && <span className="text-neutral-500"> (top: {unitName(s.units[0].type)})</span>}
+                      {s.leaders.length > 0 && (
+                        <span>
+                          {' · leaders: '}
+                          {s.leaders.map((l) => (
+                            <span key={l.id} className="mr-1 whitespace-nowrap">
+                              <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : leaderTypesText(l.types)}
+                              {arriving.has(l.id) && <Planned>{arriving.get(l.id) ? `from ${t.areaName(arriving.get(l.id)!)} (planned)` : 'planned'}</Planned>}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                      {ch && (
+                        <span className="block">
+                          {ch.added.map((x) => (
+                            <span key={`a${x.type}`} className="mr-1.5 inline-block text-sky-200">
+                              + {group(x)}{' '}
+                              <Planned>new (planned)</Planned>
+                            </span>
+                          ))}
+                          {ch.arriving.map((x) => (
+                            <span key={`i${x.type}${x.other}`} className="mr-1.5 inline-block text-sky-200">
+                              {group(x)}
+                              <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
+                            </span>
+                          ))}
+                          {ch.leaving.map((x) => (
+                            <span key={`l${x.type}${x.other}`} className="mr-1.5 inline-block">
+                              <span className="text-neutral-500 line-through">{group(x)}</span>
+                              <Planned>{`leaving → ${t.areaName(x.other!)} (planned)`}</Planned>
+                            </span>
+                          ))}
+                          {ch.removed.map((x) => (
+                            <span key={`r${x.type}`} className="mr-1.5 inline-block">
+                              <span className="text-neutral-500 line-through">{group(x)}</span>
+                              <Planned>{`${upkeep ? 'unpaid ' : ''}→ pool (planned)`}</Planned>
+                            </span>
+                          ))}
+                          {ch.leadersLeaving.map(({ leader: l, to }) => (
+                            <span key={l.id} className="mr-1.5 inline-block whitespace-nowrap">
+                              <span className="opacity-50">
+                                <LeaderChip named={l.named} types={l.types} name={l.name} />
+                              </span>{' '}
+                              <span className="text-neutral-500 line-through">{l.named ? l.name : leaderTypesText(l.types)}</span>
+                              <Planned>{to ? `leaving → ${t.areaName(to)} (planned)` : 'retiring (planned)'}</Planned>
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-neutral-300"> — {stackSummary(s) || 'nothing visible'}</span>
+                  )}
+                </span>
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>

@@ -9,7 +9,7 @@ import { cardById } from '../data/cards/index.ts'
 import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
 import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
-import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
+import { chronicle, fail, playerName, power, say, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
 
 /**
@@ -193,15 +193,28 @@ export function presentIn(ctx: Ctx, area: AreaId): (EmpireId | 'kingdom')[] {
 
 /** Who controls an area (13.008): the empire holding it while its units are there. */
 export function controller(ctx: Ctx, area: AreaId): EmpireId | 'kingdom' | null {
-  const present = presentIn(ctx, area)
+  return controllerOf(presentIn(ctx, area), ctx.g.areas[area]?.heldBy)
+}
+
+function controllerOf(present: (EmpireId | 'kingdom')[], held: EmpireId | 'kingdom' | null | undefined): EmpireId | 'kingdom' | null {
   if (present.length === 0) return null
-  const held = ctx.g.areas[area]?.heldBy
   if (held && present.includes(held)) return held
   return present.length === 1 ? present[0] : null
 }
 
+/**
+ * The areas an empire controls, in map order. Same answer as asking
+ * `controller` of every area, but from one pass over the units (asking per
+ * area walked every unit once per area: Harvest on the CE map spent seconds here).
+ */
 export function areasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
-  return ctx.g.map.areas.map((a) => a.id).filter((a) => controller(ctx, a) === empireId)
+  const present = new Map<AreaId, (EmpireId | 'kingdom')[]>()
+  for (const u of Object.values(ctx.g.units)) {
+    const list = present.get(u.area)
+    if (!list) present.set(u.area, [u.empireId])
+    else if (!list.includes(u.empireId)) list.push(u.empireId)
+  }
+  return ctx.g.map.areas.map((a) => a.id).filter((a) => controllerOf(present.get(a) ?? [], ctx.g.areas[a]?.heldBy) === empireId)
 }
 
 export function landAreasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
@@ -461,20 +474,20 @@ export function disorder(ctx: Ctx, area: AreaId, why: string): boolean {
   if (c === null || c === 'kingdom') return false
   const e = ctx.g.empires[c]
   if (hasEffect(ctx, c, 'pantheism') && leadersIn(ctx, area, c).length > 0) {
-    say(ctx, `${ix(ctx).area.get(area)!.name} is spared disorder: a Pantheist leader is there.`)
+    power(ctx, 'pantheism', { text: `Pantheism spares ${m.area.get(area)!.name} of the ${e.name} from disorder: a leader is there.`, empires: [c], areas: [area], data: { why } })
     return false
   }
   if (ctx.opts.artefactEffects && e.cardArtefacts.includes('justRule')) {
     const pick = drawCheck(ctx)
     if (pick <= leadersOf(ctx, c).length) {
-      say(ctx, `Just rule spares ${m.area.get(area)!.name} from disorder (picked ${pick}).`)
+      power(ctx, 'justRule', { text: `Just rule spares ${m.area.get(area)!.name} of the ${e.name} from disorder (picked ${pick}).`, empires: [c], areas: [area], data: { why, pick } })
       return false
     }
   }
   if (hasEffect(ctx, c, 'confucianism')) {
     const pick = drawCheck(ctx)
     if (pick >= ageOfEmpire(e)) {
-      say(ctx, `Confucian order spares ${m.area.get(area)!.name} from disorder (picked ${pick}).`)
+      power(ctx, 'confucianism', { text: `Confucian order spares ${m.area.get(area)!.name} of the ${e.name} from disorder (picked ${pick}).`, empires: [c], areas: [area], data: { why, pick } })
       return false
     }
   }
@@ -566,7 +579,7 @@ export function loseLeader(ctx: Ctx, leaderId: string, why: string, died = true)
   // Special (Romans, c12): an elite marker is lost each time a leader dies.
   if (e && died && e.elites > 0 && specialsOf(ctx, e).elitesFromLiberation) {
     e.elites -= 1
-    say(ctx, `${e.name} lose an elite marker: ${l.name} is gone.`)
+    power(ctx, 'elitesFromLiberation', { text: `The ${e.name} lose an elite marker with ${l.name}.`, empires: [e.id], data: { leader: l.name } })
   }
   chronicle(ctx, { kind: 'leaderLost', text: `${l.name}${l.named ? '' : ` (${e?.name ?? 'an empire'})`} is gone: ${why}.`, empires: [l.empireId], areas: [l.area], data: { leader: l.name, named: l.named, types: l.types } })
   // Just rule is removed when the empire has no leaders (13.013); Defender of the faith too (13.018).

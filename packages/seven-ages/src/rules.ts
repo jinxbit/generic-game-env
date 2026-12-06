@@ -46,6 +46,7 @@ import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engi
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
+import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
@@ -234,7 +235,20 @@ export function withEnvelope(state: GameState, game: GameData): GameState {
   return { ...state, game, turn: game.turn, phase: phaseOf(game), activePlayerId: pending.length === 1 ? pending[0] : null, pendingPlayerIds: pending }
 }
 
-/** A context over the state's game (a COPY — mutate freely). For the view and tests too. */
+/**
+ * A copy of the game to mutate — except its map, which is shared. The map
+ * never changes during a game (indexMap, engine/map.ts, already caches its
+ * index by the map's identity on that assumption), and it is most of the
+ * state: cloning it on every action made replay slow on the CE map, and gave
+ * every action a fresh map to index again. Keys keep their order.
+ */
+function cloneGame(game: GameData): GameData {
+  const { map, ...rest } = game
+  const copy = clone(rest) as Record<string, unknown>
+  return Object.fromEntries(Object.keys(game).map((k) => [k, k === 'map' ? map : copy[k]])) as unknown as GameData
+}
+
+/** A context over the state's game (a COPY — mutate freely, except the shared map: see cloneGame). For the view and tests too. */
 export function contextFor(state: GameState, random: Random | null): Ctx {
   const noRandom = {
     next: () => fail('No randomness here.'),
@@ -243,7 +257,7 @@ export function contextFor(state: GameState, random: Random | null): Ctx {
     shuffle: () => fail('No randomness here.'),
   } as unknown as Random
   return {
-    g: clone(state.game),
+    g: cloneGame(state.game),
     rng: random ?? noRandom,
     opts: state.options,
     seats: state.turnOrder,
@@ -340,9 +354,11 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'NOTE':
       return note(ctx, p, a.text, a.private, a.empireId ?? null)
     case 'CHRONICLE':
-      return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook)
+      return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook, a)
     case 'NOTEBOOK':
       return writeNotebook(ctx, p, a.text)
+    case 'CHRONICLE_RETELLING':
+      return writeRetelling(ctx, p, a.entityId, a.coversSegments, a.title, a.text)
     case 'SUBDECK_PICK':
       return subdeckPick(ctx, p, a.middle, a.discard, a.happy)
     case 'REDEEM':
@@ -543,18 +559,38 @@ function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empi
   g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
 }
 
-function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number, notebook: string | undefined): void {
+function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number, notebook: string | undefined, parts: { summary?: unknown; segments?: unknown; imagePrompts?: unknown } = {}): void {
   const g = ctx.g
-  const body = String(text ?? '').trim()
-  if (!body) fail('The chapter is empty.')
-  if (body.length > MAX_TEXT * 3) fail('That chapter is too long.')
   const last = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
   const prev = g.chronicleEntries[g.chronicleEntries.length - 1]?.coversThroughEvent ?? 0
   if (!Number.isInteger(through) || through < prev || through > last) fail(`A new chapter covers events up to ${last}, from after ${prev}.`)
   const seq = (g.chronicleEntries[g.chronicleEntries.length - 1]?.seq ?? 0) + 1
-  g.chronicleEntries.push({ seq, turn: g.turn, author: player, title: String(title ?? '').trim().slice(0, 200) || `Chapter ${seq}`, text: body, coversThroughEvent: through })
+  // A structured reply's summary, scenes and image prompts (chronicleReply.ts), only when given, so a plain chapter is stored exactly as before.
+  const extra = sanitizeChapterParts(seq, parts)
+  // A structured chapter may leave `text` empty: it is its scenes joined, so the log doesn't carry the chapter twice.
+  const body = String(text ?? '').trim() || (extra.segments ? segmentsText(extra.segments) : '')
+  if (!body) fail('The chapter is empty.')
+  if (body.length > MAX_CHAPTER) fail(`That chapter is too long (${body.length} characters; at most ${MAX_CHAPTER}).`)
+  g.chronicleEntries.push({ seq, turn: g.turn, author: player, title: String(title ?? '').trim().slice(0, 200) || `Chapter ${seq}`, text: body, coversThroughEvent: through, ...extra })
   g.lastEvents.push(`A new chapter of the chronicle: “${g.chronicleEntries[g.chronicleEntries.length - 1].title}”.`)
   if (notebook !== undefined && String(notebook).trim()) writeNotebook(ctx, player, notebook)
+}
+
+/**
+ * Keep a retelling of one entity's story (ChronicleRetelling, chronicleRetelling.ts):
+ * narrative only, shaped and capped here, never read by the rules.
+ */
+function writeRetelling(ctx: Ctx, player: PlayerId, entityId: string, covers: string[], title: string, text: string): void {
+  const body = String(text ?? '').trim()
+  if (!body) fail('The retelling is empty.')
+  if (body.length > MAX_CHAPTER) fail(`That retelling is too long (${body.length} characters; at most ${MAX_CHAPTER}).`)
+  const id = String(entityId ?? '').trim().slice(0, 120)
+  if (!/^[a-z]+:\S+$/.test(id)) fail('A retelling follows one entity, by its id.')
+  const list = (ctx.g.chronicleRetellings ??= [])
+  const seq = (list[list.length - 1]?.seq ?? 0) + 1
+  const coversSegments = [...new Set((Array.isArray(covers) ? covers : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 80)).filter(Boolean))].slice(0, 2000)
+  list.push({ seq, turn: ctx.g.turn, author: player, entityId: id, title: String(title ?? '').trim().slice(0, 200) || 'A retelling', text: body, coversSegments })
+  ctx.g.lastEvents.push(`${ctx.names[player] ?? player} kept a retelling: “${list[list.length - 1].title}”.`)
 }
 
 /** Replace the chronicle notebook (chronicleGuide.ts): Claude's update with a chapter, or a player's edit. */

@@ -1,6 +1,6 @@
 // Where the map table's panels are drawn (see ./layout.ts for the registry):
-//  - DockContent: a dock's panels — Orders always on top (resizable against
-//    the rest), the others as tabs;
+//  - DockContent: a dock's panels — Orders (or, without it, the Empires) on
+//    top, resizable against the rest, the others as tabs;
 //  - PanelMoves: every panel's own buttons to send it elsewhere (left, right,
 //    bottom, float over the map, pop out) — buttons, never a menu;
 //  - FloatingPanels: panels floating over the map, dragged by their title,
@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { PANEL_TITLE, panelsIn, saveSizes, savedSizes, type Dock, type PanelId, type TableLayoutApi } from './layout.ts'
+import { headOf, PANEL_TITLE, panelsIn, saveSizes, savedSizes, type Dock, type PanelId, type TableLayoutApi } from './layout.ts'
 
 export type RenderPanel = (id: PanelId) => ReactNode
 
@@ -56,29 +56,34 @@ export function Tabs({ dock, ids, api, render, badges }: { dock: Dock; ids: Pane
   )
 }
 
-/** One dock's panels: Orders (if here) on top of the others' tabs. */
+/**
+ * One dock's panels: its head panel (Orders, else the Empires) on top, the
+ * others as tabs under it, resizable against each other. Orders gets the
+ * whole column when it is alone.
+ */
 export function DockContent({ dock, api, render, badges, gameType }: { dock: Dock; api: TableLayoutApi; render: RenderPanel; badges?: Partial<Record<PanelId, number>>; gameType: string }) {
   const ids = panelsIn(api.layout, dock)
-  const rest = ids.filter((id) => id !== 'orders')
-  if (!ids.includes('orders')) return <Tabs dock={dock} ids={rest} api={api} render={render} badges={badges} />
-  const orders = (
+  const head = headOf(api.layout, dock)
+  const rest = ids.filter((id) => id !== head)
+  if (!head) return <Tabs dock={dock} ids={rest} api={api} render={render} badges={badges} />
+  const top = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center border-b border-neutral-800 px-2 py-1">
-        <span className="text-xs font-semibold tracking-wide text-amber-200 uppercase">Orders</span>
-        <PanelMoves id="orders" api={api} />
+        <span className="text-xs font-semibold tracking-wide text-amber-200 uppercase">{PANEL_TITLE[head]}</span>
+        <PanelMoves id={head} api={api} />
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-2">{render('orders')}</div>
+      <div className="min-h-0 flex-1 overflow-auto p-2">{render(head)}</div>
     </div>
   )
-  if (!rest.length) return orders
-  const key = `${api.layout.preset}:${dock}:orders`
+  if (!rest.length) return top
+  const key = `${api.layout.preset}:${dock}:${head}`
   return (
     <Group key={`${key}:${api.generation}`} orientation="vertical" id={`dock-${dock}`} defaultLayout={savedSizes(gameType, key)} onLayoutChanged={(l) => saveSizes(gameType, key, l)} className="h-full">
-      <Panel id="orders" defaultSize="58" minSize="15">
-        {orders}
+      <Panel id={head} defaultSize={head === 'orders' ? '58' : '50'} minSize="15">
+        {top}
       </Panel>
       <Separator className="h-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
-      <Panel id="tabs" defaultSize="42" minSize="10">
+      <Panel id="tabs" defaultSize={head === 'orders' ? '42' : '50'} minSize="10">
         <Tabs dock={dock} ids={rest} api={api} render={render} badges={badges} />
       </Panel>
     </Group>

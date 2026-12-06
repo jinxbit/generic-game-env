@@ -1,0 +1,109 @@
+// What Urbanise can do now, area by area — each a part that one click adds
+// to the Civilise plan (the planner's rows and the map's rings both read
+// this). Legality and outcomes come from the rules themselves: every part is
+// probed against the plan so far (`civilising.outcome`), so an area is only
+// offered when the engine would take it, and the city value shown is the one
+// the engine builds. An outcome that a leader or an empire's special changes
+// (a Builder's city one age early or its fort, Capitalism's double step, a
+// capital one level higher, terrain counted as fertile) carries a tag saying
+// why.
+
+import { cardById } from '../../data/cards/index.ts'
+import { maxCityValue, nextCityValue } from '../../data/progress.ts'
+import { effectiveTerrain } from '../../data/terrain.ts'
+import { ageOfEmpire, hasEffect, ix, landAreasOf, specialsOf } from '../../engine/query.ts'
+import { contextFor } from '../../rules.ts'
+import type { AreaId, CivilisePart, Leader } from '../../types.ts'
+import type { Table } from './context.ts'
+
+export interface OptionTag {
+  text: string
+  /** The hover explanation. */
+  title: string
+  /** The leader behind it, drawn as its counter. */
+  leader?: Leader
+}
+
+export interface UrbaniseOption {
+  area: AreaId
+  part: CivilisePart
+  kind: 'city' | 'pair' | 'fort'
+  /** The city before and after (equal for a fort). */
+  before: number
+  after: number
+  /** The other area of a two-fertile Urbanise. */
+  with?: AreaId
+  tags: OptionTag[]
+}
+
+const cityText = (before: number, after: number) => (before ? `City ${before} → ${after}` : `New city ${after}`)
+
+export function optionText(o: UrbaniseOption, t: Table): string {
+  if (o.kind === 'fort') return 'Fort'
+  if (o.kind === 'pair') return `${cityText(o.before, o.after)} · with ${t.areaName(o.with!)}`
+  return cityText(o.before, o.after)
+}
+
+/** Every legal Urbanise outcome per area, in the plan's current state; empty when Urbanise isn't possible. */
+export function urbaniseOptions(t: Table): Map<AreaId, UrbaniseOption[]> {
+  const out = new Map<AreaId, UrbaniseOption[]>()
+  const plan = t.civilising
+  const s = t.g.step
+  if (!plan || s.kind !== 'civilise' || !s.empireId) return out
+  const g = plan.preview.game
+  const e = g.empires[s.empireId]
+  if (!e) return out
+  const ctx = contextFor(plan.preview, null)
+  const age = ageOfEmpire(e)
+  const sp = specialsOf(ctx, e)
+  const capitalism = hasEffect(ctx, e.id, 'capitalism')
+  const m = ix(ctx)
+  const push = (a: AreaId, o: UrbaniseOption) => out.set(a, [...(out.get(a) ?? []), o])
+  // Why a city outcome goes beyond the plain one step up to the age's limit.
+  const cityTags = (a: AreaId, before: number, after: number, builder = false): OptionTag[] => {
+    const plain = Math.min(nextCityValue(before), Math.max(maxCityValue(age + (builder ? 1 : 0)), before))
+    if (after <= plain) return []
+    const tags: OptionTag[] = []
+    if (capitalism) tags.push({ text: 'Capitalism', title: 'Capitalism: the city grows two steps (08.048)' })
+    if (e.capital === a && sp.capitalOneHigher) tags.push({ text: 'Special', title: `${cardById(e.cardId).empire.name}: the capital may be one level higher` })
+    return tags
+  }
+  const fertileTag = (a: AreaId): OptionTag[] => {
+    const terrain = m.area.get(a)?.terrain
+    if (!terrain || effectiveTerrain(terrain, age, g.climateCollapsed) === 'fertile') return []
+    return [{ text: 'Special', title: `${cardById(e.cardId).empire.name}: ${effectiveTerrain(terrain, age, g.climateCollapsed)} counts as fertile when urbanising` }]
+  }
+  const planned = plan.parts.find((p) => p.type === 'URBANISE')
+  const builders = Object.values(g.leaders).filter((l) => l.empireId === e.id && l.types.includes('builder'))
+  for (const a of landAreasOf(ctx, e.id)) {
+    const before = g.areas[a]?.city ?? 0
+    const single: CivilisePart = { type: 'URBANISE', areas: [a] }
+    const got = plan.outcome(single)
+    if (got) {
+      const after = got.game.areas[a].city
+      push(a, { area: a, part: single, kind: 'city', before, after, tags: cityTags(a, before, after) })
+    }
+    // A second fertile area beside one already planned: one click turns it into the pair.
+    if (planned && planned.type === 'URBANISE' && planned.areas.length === 1 && planned.areas[0] !== a) {
+      const pair: CivilisePart = { type: 'URBANISE', areas: [planned.areas[0], a] }
+      const ok = plan.error ? null : plan.outcomeOf(plan.parts.map((p) => (p === planned ? pair : p)))
+      if (ok) {
+        const bt = t.g.areas[a]?.city ?? 0
+        const at = ok.game.areas[a].city
+        push(a, { area: a, part: pair, kind: 'pair', before: bt, after: at, with: planned.areas[0], tags: [...cityTags(a, bt, at), ...fertileTag(a), ...fertileTag(planned.areas[0])] })
+      }
+    }
+    for (const b of builders.filter((l) => l.area === a)) {
+      for (const what of ['city', 'fort'] as const) {
+        const part: CivilisePart = { type: 'BUILDER', area: a, what }
+        const r = plan.outcome(part)
+        if (!r) continue
+        const after = r.game.areas[a].city
+        const why = what === 'fort' ? `${b.name} (Builder) in ${t.areaName(a)}: builds a fort (08.046)` : `${b.name} (Builder) in ${t.areaName(a)}: a city of its own, up to one age early (08.046)`
+        push(a, { area: a, part, kind: what, before, after: what === 'fort' ? before : after, tags: [{ text: 'Builder', title: why, leader: b }, ...(what === 'city' ? cityTags(a, before, after, true) : [])] })
+      }
+    }
+  }
+  return out
+}
+

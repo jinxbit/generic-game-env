@@ -18,6 +18,7 @@ import { COLOURS, counterSetId } from './data/units.ts'
 import { chronicle, newId, type Ctx } from './engine/context.ts'
 import { drawInto, religionsOf } from './engine/query.ts'
 import { beginTurn } from './engine/turn.ts'
+import { CE_SCENARIOS } from './scenariosCe.ts'
 import type { AreaId, Empire, GameOptions, LeaderType, PlayerId, Religion, Shade } from './types.ts'
 
 export interface ScenarioEmpire {
@@ -130,6 +131,8 @@ export const SCENARIOS: Record<string, Scenario> = {
       { seat: 3, cardId: 48, level: 48, money: 80, capital: 'huangHe', units: { huangHe: ['rifle', 'rifle'], yangtze: ['motorised'] }, cities: { huangHe: 7, yangtze: 5 } },
     ],
   },
+  // The same situations on the real CE map with the CE deck (scenariosCe.ts).
+  ...CE_SCENARIOS,
 }
 
 function placeEmpire(ctx: Ctx, player: PlayerId, s: ScenarioEmpire): Empire {
@@ -198,7 +201,7 @@ function placeEmpire(ctx: Ctx, player: PlayerId, s: ScenarioEmpire): Empire {
   return e
 }
 
-/** Options a scenario switches on (applied by `setup` before anything else). Scenarios are laid out on the sample map. */
+/** Options a scenario switches on (applied by `setup` before anything else). Scenarios are laid out on the sample map unless their own options pick another (the CE ones, scenariosCe.ts). */
 export function scenarioOptions(id: string | null): Partial<GameOptions> {
   if (!id || !SCENARIOS[id]) return {}
   return { map: 'sample', ...SCENARIOS[id].options }

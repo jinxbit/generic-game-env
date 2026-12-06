@@ -8,7 +8,7 @@
 
 import { cardById } from '../data/cards/index.ts'
 import type { ActionMarker, Empire, EmpireId, PlayerId, TradeState } from '../types.ts'
-import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
+import { chronicle, fail, playerName, power, say, type Ctx } from './context.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import {
   addMoney,
@@ -320,7 +320,7 @@ function completeTrade(ctx: Ctx): void {
     const bonus = how === 'difference' ? r.values[w.id] - r.values[loserKey] : how === 'partnerCards' ? loserCards.reduce((a, c) => a + cardById(c).value, 0) : 0
     if (w && bonus > 0) {
       addMoney(w, bonus)
-      say(ctx, `${w.name} earn ${bonus} from winning the trade.`)
+      power(ctx, 'winTradeIncome', { text: `The ${w.name} earn ${bonus} money from winning the trade.`, empires: [w.id], data: { money: bonus, how } })
     }
   }
   // Special (Pirate State, c98): +1 money for each trade within its Range that it isn't part of.
@@ -328,7 +328,7 @@ function completeTrade(ctx: Ctx): void {
     const n = p.id === e.id || p.id === partner?.id ? 0 : specialsOf(ctx, p).moneyFromOthersTrades ?? 0
     if (n > 0 && (inRangeOfEmpire(ctx, p, e.id) || (partner && inRangeOfEmpire(ctx, p, partner.id)))) {
       addMoney(p, n)
-      say(ctx, `${p.name} take ${n} money from the trade nearby.`)
+      power(ctx, 'moneyFromOthersTrades', { text: `The ${p.name} take ${n} money from the ${e.name}’ trade nearby.`, empires: [p.id, e.id], data: { money: n } })
     }
   }
   for (const x of [e, partner]) {

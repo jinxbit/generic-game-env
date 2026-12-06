@@ -11,7 +11,7 @@ import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, terrainRow } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, Empire, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, say, type Ctx } from './context.ts'
+import { chronicle, fail, power, say, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
 import { ageOfEmpire, areasOf, arrived, cardOf, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitsIn, UNIT_TYPE } from './query.ts'
@@ -345,7 +345,7 @@ function wrapUp(ctx: Ctx, marker: ActionMarker): void {
   const e = marker.empireId ? ctx.g.empires[marker.empireId] : undefined
   if (e && e.elites < 3 && e.specialsUsed?.includes(`eliteFromLiberation:${marker.id}`)) {
     e.elites += 1
-    say(ctx, `${e.name} gain an elite marker for their liberations.`)
+    power(ctx, 'eliteFromLiberation', { text: `The ${e.name} gain an elite marker for the land they liberated.`, empires: [e.id], players: [e.owner] })
   }
   finishMarker(ctx, marker)
 }

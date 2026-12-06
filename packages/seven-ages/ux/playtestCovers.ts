@@ -24,6 +24,7 @@ export const SECTION_COVERS: Record<string, string[]> = {
   'Deus Vult': [`${P}engine/civilise.ts`, `${P}engine/powers.ts`, `${P}engine/turn.ts`, `${P}engine/harvest.ts`, `${P}view/table/CivilisePlanner.tsx`, ORDERS],
   'Harvest & end': [`${P}engine/harvest.ts`, `${P}engine/turn.ts`, ORDERS],
   'Real room': ['src/pages/GamePage.tsx', 'supabase/functions/_shared/gameEnforcement.ts', `${P}rules.ts`],
+  Chronicle: [`${P}chronicle.ts`, `${P}chronicleFeed.ts`, `${P}chronicleWorldPack.ts`, `${P}chronicleReply.ts`, `${P}chronicleEntities.ts`, `${P}chronicleGuide.ts`, `${P}chronicleRelevance.ts`, `${P}chronicleRegistry.ts`, `${P}view/ChroniclePanel.tsx`, `${P}view/chronicleFeedCache.ts`],
 }
 
 export const CASE_COVERS: Record<string, string[]> = {
@@ -42,6 +43,14 @@ export const CASE_COVERS: Record<string, string[]> = {
   G7: [`${P}engine/powers.ts`],
   M1: [`${P}data/maps/ce.ts`, `${P}view/mapShapes.ts`],
   M2: [`${P}scenarios.ts`, `${P}view/OptionsEditor.tsx`],
+  N1: ['src/pages/GamePage.tsx', 'packages/sdk/src/ui.ts', `${P}view/table/MapTable.tsx`],
+  N5: [`${P}chronicleIndex.ts`, `${P}view/chronicle/FollowPage.tsx`, `${P}view/chronicle/ChronicleText.tsx`],
+  N9: [`${P}chronicleRegistry.ts`],
+  N10: [`${P}view/chronicle/ChronicleIndexView.tsx`],
+  N11: [`${P}chronicleRetelling.ts`, `${P}view/chronicle/FollowPage.tsx`],
+  N12: [`${P}chronicleRetelling.ts`],
+  N7: HIDDEN,
+  N8: UNDO,
 }
 
 /** Every file a case covers. */

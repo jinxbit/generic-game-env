@@ -13,7 +13,7 @@
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
 import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId } from '../types.ts'
-import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, say, type Ctx } from './context.ts'
+import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { beginCivilise } from './civilise.ts'
 import { beginDestiny } from './destiny.ts'
 import { harvestScoring } from './harvest.ts'
@@ -234,7 +234,7 @@ export function flip(ctx: Ctx, player: PlayerId, markerId: string, as: ActionKin
     if (!e || !hasEffect(ctx, e.id, 'forum')) fail('Only an empire with a Forum may pass for a +1 go.')
     marker.usedAs = 'pass'
     e.plusGo += 1
-    say(ctx, `${e.name} pass this action and bank a +1 go (Forum).`)
+    power(ctx, 'forum', { text: `The ${e.name} pass this action and bank a +1 go (Forum).`, players: [player], empires: [e.id], data: { use: 'bank' } })
     advanceFlip(ctx)
     return
   }
@@ -264,14 +264,17 @@ export function takePlusGo(ctx: Ctx, player: PlayerId, as: ActionKind, empireId:
   e.plusGoUsedTurn = g.turn
   const marker: ActionMarker = { id: newId(ctx, 'go'), owner: player, face: as, empireId, flipped: true, usedAs: as }
   g.markers.push(marker)
-  say(ctx, `${e.name} spend a +1 go on ${ACTION_LABEL[as]}.`)
+  power(ctx, 'forum', { text: `The ${e.name} spend a +1 go (Forum) on ${ACTION_LABEL[as]}.`, players: [player], empires: [empireId], data: { use: 'spend', action: as } })
   beforeAction(ctx, marker, as)
 }
 
 /** "Before action" powers, then the action itself. */
 export function beforeAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): void {
   const e = marker.empireId ? ctx.g.empires[marker.empireId] : null
-  if (e && hasEffect(ctx, e.id, 'marsLanding')) empireGlory(ctx, e, 1, 'Mars landing')
+  if (e && hasEffect(ctx, e.id, 'marsLanding')) {
+    empireGlory(ctx, e, 1, 'Mars landing')
+    power(ctx, 'marsLanding', { text: `The Mars landing brings the ${e.name} 1 glory as they act.`, players: [e.owner], empires: [e.id] })
+  }
   if (e && availablePreActions(ctx, e, []).length > 0) {
     ctx.g.step = { kind: 'preAction', marker: marker.id, action, player: marker.owner, used: [] }
     return
@@ -336,7 +339,7 @@ function startHeresyVote(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   // The card is picked when the vote is called; the active empire then proposes how to share the losses.
   const pick = drawCheck(ctx)
   ctx.g.step = { kind: 'heresyVote', marker: marker.id, player: marker.owner, prompt: openPrompt(ctx), pick, proposal: null, votes: {}, waiting: [marker.owner] }
-  say(ctx, `Heresy! ${e.name}'s action becomes a Vote; the faithful must lose ${pick} level${pick === 1 ? '' : 's'} between them.`)
+  chronicle(ctx, { kind: 'heresy', text: `Heresy! The ${e.name}’ action becomes a Vote; the faithful of ${religionsOf(e)[0] ?? 'their faith'} must lose ${pick} level${pick === 1 ? '' : 's'} between them.`, players: [marker.owner], empires: [e.id], data: { pick } })
 }
 
 export function heresyEmpires(ctx: Ctx, e: Empire): Empire[] {
@@ -407,7 +410,7 @@ export function heresyVote(ctx: Ctx, player: PlayerId, prompt: number, yes: bool
     }
     chronicle(ctx, { kind: 'heresyResolved', text: `The faithful of ${religionsOf(e)[0]} settle the heresy.`, empires: Object.keys(proposal) })
   } else {
-    say(ctx, 'The vote fails; the heresy festers.')
+    chronicle(ctx, { kind: 'heresyFails', text: `The vote fails; the heresy among the faithful of ${religionsOf(e)[0] ?? 'their faith'} festers.`, empires: [e.id] })
   }
   finishMarker(ctx, marker)
 }

@@ -1,0 +1,131 @@
+import { applyUndoAction, replayActions } from '@game-platform/sdk'
+import { describe, expect, it } from 'vitest'
+import { simplestMove } from '../bots.ts'
+import { feedBuilder, feedNames, genesisOf, narrativeFeed, recordsSince, renderFeedJsonl, renderFeedMarkdown } from '../chronicleFeed.ts'
+import { listEntities } from '../chronicleEntities.ts'
+import type { GameState } from '../rules.ts'
+import { newGame, play, withoutTimestamps } from '../testing.ts'
+
+/** The 4-player sample-map bot game whose first battle is log entry 157 (turn 6). */
+function botGame(actions: number): GameState {
+  let s = newGame({ players: 4, options: { endAfterTurn: 16 }, seed: 3 })
+  for (let i = 0; i < actions && s.status === 'active'; i++) s = play(s, simplestMove(s, 3), 3000 + i)
+  return s
+}
+
+describe('narrative feed', () => {
+  const s = botGame(260)
+  const feed = narrativeFeed(s)
+
+  it('rebuilds the game’s genesis from the state itself', () => {
+    const fresh = newGame({ players: 4, options: { endAfterTurn: 16 }, seed: 3 })
+    expect(withoutTimestamps(genesisOf(s))).toEqual(withoutTimestamps(fresh))
+  })
+
+  it('has one record per logged action, in order, with the engine’s narration and events', () => {
+    expect(feed.problem).toBeNull()
+    expect(feed.records.map((r) => r.i)).toEqual(s.actionHistory.map((_, i) => i))
+    for (const r of feed.records) {
+      expect(r.action.type).toBe(s.actionHistory[r.i].action.type)
+      expect(r.actor).toBe((s.actionHistory[r.i].action as { playerId: string }).playerId)
+      expect(r.entities).toContain(`player:${r.actor}`)
+      expect(r.takenBack).toBeUndefined()
+    }
+    // Every chronicle event belongs to exactly one record.
+    expect(feed.records.flatMap((r) => r.events)).toEqual(s.game.chronicle.map((e) => e.seq))
+    expect(feed.records.some((r) => r.narration.length > 0)).toBe(true)
+  })
+
+  it('diffs the state: units built and moved, money, control, empires rising', () => {
+    const diffs = feed.records.map((r) => r.diff)
+    expect(diffs.some((d) => d.built?.length)).toBe(true)
+    expect(diffs.some((d) => d.moved?.length)).toBe(true)
+    expect(diffs.some((d) => d.money)).toBe(true)
+    expect(diffs.some((d) => d.control?.length)).toBe(true)
+    expect(diffs.some((d) => d.empires?.rose?.length)).toBe(true)
+    const built = feed.records.find((r) => r.diff.built?.length)!
+    expect(built.entities).toContain(`empire:${built.diff.built![0].empire}`)
+    expect(built.entities).toContain(`area:${built.diff.built![0].area}`)
+  })
+
+  it('records battles in detail', () => {
+    const battle = feed.records.find((r) => r.battles?.length)
+    expect(battle).toBeDefined()
+    const b = battle!.battles![0]
+    expect(s.game.chronicle.find((e) => e.seq === b.event)?.kind).toBe('battle')
+    expect(Object.values(b.active.forces).reduce((x, y) => x + y, 0)).toBeGreaterThan(0)
+    expect(b.rounds.length).toBeGreaterThan(0)
+    expect(b.rounds[0].active.total).toBeGreaterThanOrEqual(0)
+    expect(battle!.entities).toContain(`area:${b.area}`)
+  })
+
+  it('is deterministic, and renders as JSON lines and Markdown', () => {
+    const again = narrativeFeed(s)
+    expect(renderFeedJsonl(again.records)).toBe(renderFeedJsonl(feed.records))
+    const lines = renderFeedJsonl(feed.records).split('\n')
+    expect(lines).toHaveLength(feed.records.length)
+    expect(JSON.parse(lines[0]).i).toBe(0)
+    expect(lines[0]).not.toContain('"at"')
+    const md = renderFeedMarkdown(feed.records, feedNames(s, feed), [{ author: 'Alice', text: 'Watch Carthage.', at: s.actionHistory[20].timestamp }])
+    expect(md).toContain('### Turn 1')
+    expect(md).toContain('💬 Alice: Watch Carthage.')
+    expect(md).toMatch(/Built: \d+ Spear/)
+    expect(md).toContain('Battle in')
+  })
+
+  it('lists every leader it saw as an entity', () => {
+    const ids = listEntities(s, feed.leaders).map((e) => e.id)
+    for (const id of Object.keys(feed.leaders)) expect(ids).toContain(`leader:${id}`)
+  })
+
+  it('keeps taken-back moves, flagged, with their diff', () => {
+    const before = s.actionHistory.length
+    const genesis = genesisOf(s)
+    const undone = applyUndoAction(genesis, s, null)
+    expect(undone.ok).toBe(true)
+    const u = (undone as { ok: true; state: GameState }).state
+    const f = narrativeFeed(u)
+    expect(f.problem).toBeNull()
+    const back = f.records.filter((r) => r.takenBack)
+    expect(back.map((r) => r.i)).toEqual([before - 1])
+    expect(back[0].diff).toEqual(feed.records[before - 1].diff)
+    // Playing on from the undone position branches: the taken-back record stays, the new one follows.
+    const next = play(replayActions(genesis, u.actionHistory) as GameState, simplestMove(u, 3), 77)
+    const g = narrativeFeed(next)
+    expect(g.problem).toBeNull()
+    expect(g.records.filter((r) => r.takenBack).map((r) => r.i)).toEqual([before - 1])
+    expect(g.records[g.records.length - 1].takenBack).toBeUndefined()
+  })
+
+  it('picks the records after a chapter’s last event', () => {
+    const through = s.game.chronicle[10].seq
+    const since = recordsSince(feed, through)
+    expect(since[0].i).toBeGreaterThan(feed.records.find((r) => r.events.includes(through))!.i)
+    expect(since.every((r) => r.events.every((e) => e > through))).toBe(true)
+    expect(recordsSince(feed, 0)).toHaveLength(feed.records.length)
+  })
+
+  it('builds incrementally: the same feed as from scratch, through new entries and an undo', () => {
+    const b = feedBuilder()
+    const part = { ...s, actionHistory: s.actionHistory.slice(0, 200) }
+    expect(b.advance(part).records).toHaveLength(200)
+    expect(JSON.stringify(b.advance(s))).toBe(JSON.stringify(feed))
+    const undone = applyUndoAction(genesisOf(s), s, null)
+    if (!undone.ok) throw new Error(undone.error)
+    const u = undone.state as GameState
+    expect(JSON.stringify(b.advance(u))).toBe(JSON.stringify(narrativeFeed(u)))
+    // Another game's log (or a shorter, different one) starts again.
+    expect(JSON.stringify(b.advance(part))).toBe(JSON.stringify(narrativeFeed(part)))
+  })
+
+  it('shares the static map between states rather than copying it each action', () => {
+    const next = play(s, simplestMove(s, 3), 99)
+    expect(next.game.map).toBe(s.game.map)
+  })
+
+  it('reports, rather than throws, when the log can’t be replayed here', () => {
+    const broken = { ...s, setupRandom: undefined, actionHistory: s.actionHistory.map((e) => ({ ...e, random: undefined })) }
+    const f = narrativeFeed(broken)
+    expect(f.problem).toMatch(/rebuilt|Replay stopped|ends at/)
+  })
+})

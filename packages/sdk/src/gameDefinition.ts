@@ -184,10 +184,12 @@ export interface GameDefinition<TData = unknown, TOptions = unknown, TAction ext
   /**
    * Optional narrative export: a self-contained text (Markdown) telling the
    * story so far, for a writer — usually Claude — to continue a chronicle of
-   * the game. The platform's "Copy chronicle export" button (GamePage) calls
-   * it with the state the viewer sees (already redacted for them) and the
-   * room's chat, oldest first. Never part of the rules: nothing it returns is
-   * read back. Omit for a game without a chronicle.
+   * the game, called with the state the viewer sees (already redacted for
+   * them) and the room's chat, oldest first. The platform has no button of
+   * its own for it yet; a full-window game's view calls its export itself,
+   * with the chat from PlatformSlots.chatLines (./ui.ts). Never part of the
+   * rules: nothing it returns is read back. Omit for a game without a
+   * chronicle.
    */
   chronicle?(state: GameState<TData, TOptions>, extras: { chat: ChronicleChatLine[] }): string
 }

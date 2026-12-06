@@ -62,6 +62,16 @@ export function chronicle(ctx: Ctx, event: Omit<ChronicleEvent, 'seq' | 'turn' |
   g.lastEvents.push(event.text)
 }
 
+/**
+ * A power, special, artefact or leader ability put to use: always a chronicle
+ * event (kind 'power', `data.power` naming it), so the chronicle tells what
+ * was done and by what right — never only a line in the log. Its text is
+ * public: secret parts (the cards an Oracle sees) stay out of it.
+ */
+export function power(ctx: Ctx, id: string, event: Omit<ChronicleEvent, 'seq' | 'turn' | 'when' | 'kind'>): void {
+  chronicle(ctx, { kind: 'power', ...event, data: { power: id, ...event.data } })
+}
+
 function whenOf(ctx: Ctx): string {
   const step = ctx.g.step
   if ('action' in step && typeof step.action === 'string') return step.action

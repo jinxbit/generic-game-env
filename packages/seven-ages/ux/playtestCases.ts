@@ -251,9 +251,9 @@ export const CASES: Case[] = [
     expected: ['Map + bottom sheet with tabs (Orders, Hand, Empires, Log, Chronicle).', 'Every button reachable.', 'Desktop layout returns without losing the unsent choice.'],
   },
   {
-    id: 'A3', section: 'Table', title: 'Zoom, pan, minimap', tag: 'R',
+    id: 'A3', section: 'Table', title: 'Zoom and pan', tag: 'R',
     setup: { scenario: 'conflict-ce', stop: { step: 'markers' } },
-    steps: ['Wheel-zoom over Italy, then over a map corner and the Pacific islands.', 'Drag to pan; use the minimap.'],
+    steps: ['Wheel-zoom over Italy, then over a map corner and the Pacific islands.', 'Drag to pan.'],
     expected: ['Zoom is smooth and centred on the cursor; no jump at the limits.', 'Detail grows with zoom (far: dots and values; close: labelled glyphs, counter values).'],
   },
   {

@@ -4,7 +4,7 @@
 //
 //   ┌──────────────────────── top bar (TopBar.tsx) ────────────────────────┐
 //   │ Empires │            the map, with its overlays           │ Orders   │
-//   │─────────│  mode bar · layers · zoom · minimap · hover card │ (choices │
+//   │─────────│  mode bar · layers · zoom · hover card │ (choices │
 //   │ Log|…   │  battle board / trade table · hand tray         │  + plan) │
 //   └─────────┴──────────── optional bottom dock ─────────────────┴──────────┘
 //

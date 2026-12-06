@@ -107,9 +107,9 @@ Chinese for the endgame.
   still finishable (no button off-screen). Widen again → desktop layout returns
   without losing an unsent plan.
 
-### A3 (R) Map zoom, pan, minimap
+### A3 (R) Map zoom and pan
 - **Steps:** wheel-zoom in and out over Europe, then over a map corner; drag to
-  pan; use the minimap.
+  pan.
 - **Expected:** zoom is smooth and stays centred on the **cursor**, not the map
   centre; no jump at the min/max limit; detail grows with zoom (far: values
   and dots, normal: tokens, close: labelled glyphs and counter values). Zoom

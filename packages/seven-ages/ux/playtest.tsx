@@ -148,6 +148,30 @@ function PlayTest() {
     saved(store?.record(c.id, rec))
     if (result !== 'fail') go(1)
   }
+  // A click in the list opens a case, a double-click cycles its status: the
+  // click waits a moment so a double-click doesn't also open the case.
+  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pick = (x: Case) => {
+    if (clickTimer.current) clearTimeout(clickTimer.current)
+    clickTimer.current = setTimeout(() => setCaseId(x.id), 220)
+  }
+  /** Double-click in the list: to do → pass → fail → skip → to do, without leaving the case you're on. */
+  const cycle = (x: Case) => {
+    if (clickTimer.current) clearTimeout(clickTimer.current)
+    const order: (Result | null)[] = [null, 'pass', 'fail', 'skip']
+    const now = records[x.id]?.result ?? null
+    const next = order[(order.indexOf(now) + 1) % order.length]
+    if (!next) {
+      const rest = { ...records }
+      delete rest[x.id]
+      setRecords(rest)
+      saved(store?.clear(x.id))
+      return
+    }
+    const rec: TestRecord = { result: next, note: records[x.id]?.note ?? '', hash: hashes[x.id] ?? '', at: new Date().toISOString() }
+    setRecords({ ...records, [x.id]: rec })
+    saved(store?.record(x.id, rec))
+  }
   const setNote = (note: string) => {
     const prev = records[c.id]
     const rec: TestRecord = { result: prev?.result ?? 'skip', hash: prev?.hash ?? '', at: prev?.at ?? new Date().toISOString(), note }
@@ -272,7 +296,7 @@ function PlayTest() {
             {shown.map((x, i) => (
               <div key={x.id}>
                 {(i === 0 || shown[i - 1].section !== x.section) && <div className="bg-neutral-950/60 px-2 pt-1.5 pb-0.5 text-[10px] tracking-wide text-neutral-500 uppercase">{x.section}</div>}
-                <button type="button" onClick={() => setCaseId(x.id)} className={`flex w-full items-center gap-2 px-2 py-0.5 text-left text-xs hover:bg-neutral-800 ${x.id === c.id ? 'bg-neutral-800 text-amber-200' : ''}`}>
+                <button type="button" onClick={() => pick(x)} onDoubleClick={() => cycle(x)} title="Double-click to cycle: to do → pass → fail → skip" className={`flex w-full items-center gap-2 px-2 py-0.5 text-left text-xs hover:bg-neutral-800 ${x.id === c.id ? 'bg-neutral-800 text-amber-200' : ''}`}>
                   <span className="w-8 shrink-0 font-mono text-neutral-400">{x.id}</span>
                   <span className={`shrink-0 rounded px-1 text-[10px] ${x.tag === 'E' ? 'bg-violet-900 text-violet-200' : 'bg-sky-900 text-sky-200'}`}>{x.tag}</span>
                   <span className="truncate">{x.title}</span>

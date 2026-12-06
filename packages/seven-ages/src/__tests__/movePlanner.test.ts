@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection, scenarioGame } from '../testing.ts'
-import { applyPlan, canMove, destinations, movableUnits, type PlannedMove } from '../view/movePlanner.ts'
+import { applyPlan, canMove, destinations, movableUnits, movesLeft, movesTo, reachers, type PlannedMove } from '../view/movePlanner.ts'
 import { useMovePlan } from '../view/useMovePlan.ts'
 
 function untilMove(): GameState | null {
@@ -119,6 +119,91 @@ describe('move planner', () => {
       act(() => result.current!.clickArea(path[path.length - 1]))
       const end = path[path.length - 1]
       expect(result.current!.starts.find((x) => x.area === end)?.count ?? 0).toBeGreaterThan(0)
+    }
+  })
+})
+
+/** A Manoeuvre where some area can be reached from two or more start areas. */
+function untilMultiReach(): GameState {
+  for (let seed = 1; seed <= 6; seed++) {
+    let s = scenarioGame('conflict', { players: 2 })
+    for (let i = 0; i < 600 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'move' && [...reachers(s, st.player, []).values()].some((rs) => new Set(rs.map((r) => r.start)).size >= 2)) return s
+      s = play(s, simplestMove(s, seed), seed * 1000 + i)
+    }
+  }
+  throw new Error('no Manoeuvre with an area reachable from two areas')
+}
+
+describe('move planner: to an area', () => {
+  it('offers as targets exactly the areas the engine lets each unit reach, with the units that can', () => {
+    const s = untilMultiReach()
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const reach = reachers(s, st.player, [])
+    const movable = Object.values(s.game.units).filter((u) => u.empireId === st.empireId && !u.landed && movesLeft(u) > 0)
+    expect(movable.length).toBeGreaterThan(0)
+    for (const u of movable) {
+      const legal = destinations(s, s.game, st.player, [u.id], [])
+      const offered = [...reach].filter(([, rs]) => rs.some((r) => r.unitIds.includes(u.id))).map(([a]) => a)
+      expect(offered.sort(), u.id).toEqual([...legal.keys()].sort())
+      for (const [to, rs] of reach) for (const r of rs.filter((x) => x.unitIds.includes(u.id))) {
+        expect(r.start).toBe(u.area)
+        expect(r.path).toEqual(legal.get(to))
+        expect(r.redirect).toBe(false)
+      }
+    }
+    // Nothing else is offered: every reacher is a movable unit of the empire.
+    for (const rs of reach.values()) for (const r of rs) for (const id of r.unitIds) expect(movable.map((u) => u.id)).toContain(id)
+  })
+
+  it('sends units from several areas as one move per area, which the rules accept', () => {
+    const s = untilMultiReach()
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const [target, rs] = [...reachers(s, st.player, [])].find(([, x]) => new Set(x.map((r) => r.start)).size >= 2)!
+    const starts = [...new Set(rs.map((r) => r.start))]
+    const picks = starts.map((start) => ({ start, unitIds: [rs.find((r) => r.start === start)!.unitIds[0]], leaderIds: [] }))
+    const out = movesTo(s, st.player, [], target, picks)
+    expect(out.problems).toEqual({})
+    expect(out.error).toBeNull()
+    expect(out.plan).toHaveLength(starts.length)
+    for (const mv of out.plan) expect(mv.path[mv.path.length - 1]).toBe(target)
+    const before = s.actionHistory.length
+    const after = play(s, { type: 'MOVES', playerId: st.player, moves: out.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) })
+    expect(after.actionHistory.length).toBe(before + 1)
+    for (const p of picks) expect(after.game.units[p.unitIds[0]].area).toBe(target)
+    // Sending again replaces those units' moves instead of adding more.
+    const again = movesTo(s, st.player, out.plan, target, picks)
+    expect(again.plan).toHaveLength(starts.length)
+  })
+
+  it('marks what can’t go, and leaves it out of the plan', () => {
+    const s = untilMultiReach()
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const reach = reachers(s, st.player, [])
+    // A unit that can't reach a target, picked for it anyway: its area is marked, nothing is planned.
+    const [target] = [...reach].find(([, rs]) => rs.length)!
+    const stranger = Object.values(s.game.units).find((u) => u.empireId === st.empireId && !reach.get(target)!.some((r) => r.unitIds.includes(u.id)))
+    if (stranger) {
+      const out = movesTo(s, st.player, [], target, [{ start: stranger.area, unitIds: [stranger.id], leaderIds: [] }])
+      expect(out.problems[stranger.area]).toBeTruthy()
+      expect(out.plan).toEqual([])
+    }
+    // Every unit of every reaching area at once is refused in the same way when the rules refuse it alone.
+    for (const [to, rs] of reach) {
+      const byStart = new Map<string, string[]>()
+      for (const r of rs) byStart.set(r.start, [...(byStart.get(r.start) ?? []), ...r.unitIds])
+      const picks = [...byStart].map(([start, unitIds]) => ({ start, unitIds, leaderIds: [] }))
+      const out = movesTo(s, st.player, [], to, picks)
+      for (const p of picks) {
+        const alone = destinations(s, s.game, st.player, p.unitIds, []).has(to)
+        if (!alone) expect(out.problems[p.start], `${p.start} → ${to}`).toBeTruthy()
+      }
+      // Whatever was planned, the rules accept it or the error says why.
+      expect(out.error).toBe(applyPlan(s, st.player, out.plan).error)
     }
   })
 })

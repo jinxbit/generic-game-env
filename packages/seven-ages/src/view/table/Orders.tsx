@@ -36,6 +36,7 @@ import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
+import { MoveTo } from './MoveTo.tsx'
 import { empireHover } from './EmpireTip.tsx'
 
 // ------------------------------------------------------------------ pieces
@@ -904,6 +905,8 @@ function TradeOrders({ t }: { t: Table }) {
 function MoveFlow({ t }: { t: Table }) {
   const p = t.moving
   const s = t.g.step
+  // "From an area" (pick a start, its units, then where) or "To an area" (./MoveTo.tsx); one plan either way.
+  const [mode, setMode] = useState<'from' | 'to'>('from')
   if (!p) {
     return (
       <div>
@@ -975,6 +978,19 @@ function MoveFlow({ t }: { t: Table }) {
       >
         {s.kind === 'setup' ? 'Move the starting units' : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
+      {s.kind === 'move' && (
+        <div className="mb-2 inline-flex overflow-hidden rounded border border-neutral-700 text-xs" role="group" aria-label="Plan moves">
+          {(['from', 'to'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} className={`px-2 py-1 ${mode === m ? 'bg-amber-900/60 text-amber-100' : 'text-neutral-300 hover:bg-neutral-800'}`} onClick={() => (p.cancel(), setMode(m))}>
+              {m === 'from' ? 'From an area' : 'To an area'}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === 'to' && s.kind === 'move' ? (
+        <MoveTo t={t} p={p} />
+      ) : (
+        <>
       {/* Every area movement can still start from, with the plan so far; a click opens its units as the map's ring menu does. */}
       <div className="mb-2" role="group" aria-label="Movement can start from">
         <div className="mb-1 text-[11px] text-neutral-400">{p.starts.length ? 'Movement can start from' : 'Nothing left can move.'}</div>
@@ -987,6 +1003,8 @@ function MoveFlow({ t }: { t: Table }) {
         </div>
       </div>
       {p.origin && <MoveSteps t={t} p={p} />}
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {p.origin && (
           <button type="button" className={secondary} onClick={p.cancel}>

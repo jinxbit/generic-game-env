@@ -23,7 +23,7 @@
 import { useMemo, useState } from 'react'
 import type { GameState } from '../rules.ts'
 import type { AreaId, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
-import { applyPlan, canMove, destinations, movesLeft, type PlannedMove } from './movePlanner.ts'
+import { applyPlan, canMove, destinations, movesLeft, without, type PlannedMove } from './movePlanner.ts'
 import { undone } from './undone.ts'
 
 interface Draft {
@@ -73,14 +73,10 @@ export interface MovePlan {
   retarget: (index: number, area: AreaId) => boolean
   cancel: () => void
   clear: () => void
+  /** Put a whole new plan in place ("To an area" sends several moves at once). */
+  replacePlan: (plan: PlannedMove[]) => void
 }
 
-/** The plan without these units and leaders (moves left empty are dropped). */
-function without(plan: PlannedMove[], units: UnitId[], leaders: LeaderId[]): PlannedMove[] {
-  return plan
-    .map((mv) => ({ ...mv, unitIds: mv.unitIds.filter((id) => !units.includes(id)), leaderIds: mv.leaderIds.filter((id) => !leaders.includes(id)) }))
-    .filter((mv) => mv.unitIds.length > 0)
-}
 
 export function useMovePlan(state: GameState, me: PlayerId | null): MovePlan | null {
   const g = state.game
@@ -193,5 +189,6 @@ export function useMovePlan(state: GameState, me: PlayerId | null): MovePlan | n
     },
     cancel: () => update({ origin: null, units: [], leaders: [] }),
     clear: () => update({ plan: [], origin: null, units: [], leaders: [] }),
+    replacePlan: (plan) => update({ plan, origin: null, units: [], leaders: [] }),
   }
 }

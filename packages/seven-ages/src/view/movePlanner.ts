@@ -131,3 +131,83 @@ export function destinations(state: GameState, g: GameData, me: PlayerId, unitId
   }
   return out
 }
+
+/** The plan without these units and leaders (moves left empty are dropped). */
+export function without(plan: PlannedMove[], units: UnitId[], leaders: LeaderId[]): PlannedMove[] {
+  return plan
+    .map((mv) => ({ ...mv, unitIds: mv.unitIds.filter((id) => !units.includes(id)), leaderIds: mv.leaderIds.filter((id) => !leaders.includes(id)) }))
+    .filter((mv) => mv.unitIds.length > 0)
+}
+
+/** Alike units that can reach an area: from where they really stand (`start`), along the cheapest path. */
+export interface Reacher {
+  start: AreaId
+  /** All the alike units there (same type, counter set, movement spent, aboard or not, planned or not). */
+  unitIds: UnitId[]
+  path: AreaId[]
+  /** Already part of the plan: sending them here replaces their move. */
+  redirect: boolean
+}
+
+/**
+ * "To an area": every area the manoeuvring empire's units can reach, with who
+ * can reach it. Each kind of unit in each area is tried alone with the
+ * engine's move() (`destinations`), measured from where it really stands with
+ * the rest of the plan in place — so a planned unit counts from its start
+ * (picking it redirects it), as on the map.
+ */
+export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): Map<AreaId, Reacher[]> {
+  const g = state.game
+  const s = g.step
+  const out = new Map<AreaId, Reacher[]>()
+  if (s.kind !== 'move') return out
+  const planned = new Set(plan.flatMap((mv) => mv.unitIds))
+  const groups = new Map<string, Unit[]>()
+  for (const u of Object.values(g.units)) {
+    if (u.empireId !== s.empireId || u.landed || movesLeft(u) <= 0) continue
+    const k = `${u.area}|${u.type}|${u.set}|${u.mp}|${u.aboard ? 1 : 0}|${planned.has(u.id) ? 1 : 0}`
+    groups.set(k, [...(groups.get(k) ?? []), u])
+  }
+  for (const units of groups.values()) {
+    const rep = units[0]
+    const rest = applyPlan(state, me, without(plan, [rep.id], [])).g
+    for (const [to, path] of destinations(state, rest, me, [rep.id], [])) {
+      out.set(to, [...(out.get(to) ?? []), { start: rep.area, unitIds: units.map((u) => u.id), path, redirect: planned.has(rep.id) }])
+    }
+  }
+  return out
+}
+
+/** Units (and leaders) picked in one start area, to send to the target. */
+export interface Pick {
+  start: AreaId
+  unitIds: UnitId[]
+  leaderIds: LeaderId[]
+}
+
+/**
+ * Sends the picks to `target` as one move per start area (each area's units
+ * are one stack), replacing any planned moves of those units. Each move's path
+ * is the cheapest the engine accepts, found with the earlier picks in place;
+ * `problems` says which start area's stack can't go (then nothing is added
+ * for it), and `error` is the rules' refusal of the whole new plan, if any —
+ * what only fails in combination.
+ */
+export function movesTo(state: GameState, me: PlayerId, plan: PlannedMove[], target: AreaId, picks: Pick[]): { plan: PlannedMove[]; problems: Record<AreaId, string>; error: string | null } {
+  const chosen = picks.filter((p) => p.unitIds.length)
+  let next = without(
+    plan,
+    chosen.flatMap((p) => p.unitIds),
+    chosen.flatMap((p) => p.leaderIds),
+  )
+  const problems: Record<AreaId, string> = {}
+  for (const p of chosen) {
+    const path = destinations(state, applyPlan(state, me, next).g, me, p.unitIds, p.leaderIds).get(target)
+    if (!path) {
+      problems[p.start] = 'These can’t get there together.'
+      continue
+    }
+    next = [...next, { unitIds: p.unitIds, leaderIds: p.leaderIds, path, from: p.start }]
+  }
+  return { plan: next, problems, error: applyPlan(state, me, next).error }
+}

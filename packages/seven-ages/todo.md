@@ -34,9 +34,25 @@ what stands in for it today. Remove an item when it ships.
   e.g. as a layer toggle or tucked into the zoom controls (the old component
   is in git history: `Minimap` in `view/Board.tsx`, with the `view`/`measure`
   tracking of the visible rectangle).
-- **Tooltips on touch screens.** Hover cards need a hover; on a phone a long
-  press could open them (and a tap choose), or a small ⓘ beside an area
-  button. Not built yet.
+- **Path choice in a Manoeuvre.** Moving "to an area" (and the map's arrows)
+  always takes the cheapest path the rules accept (`destinations` in
+  view/movePlanner.ts). Choosing another route — around a conflict, or
+  through an area on purpose — isn't offered yet.
+
+## Phone / no-hover
+
+The Orders panel is meant to play the whole game without the map or a mouse
+(and so on a phone). What still needs a hover today:
+
+- **Tap to show cards.** Area, empire, player and production cards open on
+  hover only; on a phone a long press (or a small ⓘ beside the button) should
+  open them, and a tap choose.
+- **Visible disabled reasons.** Why a button is greyed (builds, actions) is in
+  its tooltip; show it inline when there is no hover.
+- **Pinned area card.** A way to keep an area's card open while choosing.
+- **Hand-card text.** A card's text in the hand needs a hover to read.
+- **Retire the fallback fields.** Once every action has its own buttons, drop
+  the generic typed-id forms (ActionPanel's fallback).
 
 ## Empire specials — in progress
 

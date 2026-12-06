@@ -5,14 +5,15 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
-import { arrange, newGame, play, simplestMove } from '../testing.ts'
+import { arrange, newGame, play, scenarioGame, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
 import { ALL_CARDS } from '../data/cards/index.ts'
 import { ageOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
-import { destinations, movesLeft } from '../view/movePlanner.ts'
+import { UNIT_TYPE } from '../engine/query.ts'
+import { destinations, movesLeft, reachers } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -296,4 +297,64 @@ describe('map table', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0].type).toBe('MOVES')
   })
+
+  it('plans a Manoeuvre "to an area": the targets the units can reach, units from several areas, one send', () => {
+    let s: GameState | null = null
+    for (let seed = 1; seed <= 6 && !s; seed++) {
+      let x = scenarioGame('conflict', { players: 2 })
+      for (let i = 0; i < 600 && x.status === 'active'; i++) {
+        const st = x.game.step
+        if (st.kind === 'move' && [...reachers(x, st.player, []).values()].some((rs) => new Set(rs.map((r) => r.start)).size >= 2)) {
+          s = x
+          break
+        }
+        x = play(x, simplestMove(x, seed), seed * 1000 + i)
+      }
+    }
+    if (!s) throw new Error('no Manoeuvre with an area reachable from two areas')
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const reach = reachers(s, st.player, [])
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
+    // The targets are the areas units can reach, each with how many can.
+    const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')
+    expect(targets.map((b) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')).sort()).toEqual([...reach.keys()].map(name).sort())
+    const [target, rs] = [...reach].find(([, x]) => new Set(x.map((r) => r.start)).size >= 2)!
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
+    const box = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
+    const send = () => within(box).getByRole('button', { name: /^Send / })
+    expect(send()).toBeDisabled()
+    // One unit from each of two areas.
+    const starts = [...new Set(rs.map((r) => r.start))].slice(0, 2)
+    for (const a of starts) fireEvent.click(within(box).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
+    expect(send()).toBeEnabled()
+    expect(send().textContent).toBe(`Send 2 to ${name(target)}`)
+    expect(within(box).getByText(/From 2 areas: one move each/)).toBeTruthy()
+    // Every unit of an area the rules won't let go together is marked red, and nothing can be sent.
+    const all = rs.filter((r) => r.start === starts[0])
+    for (const r of all) for (let k = 0; k < r.unitIds.length; k++) {
+      const b = within(box).getByRole('button', { name: new RegExp(`^${UNIT_NAME(s, r.unitIds[0])} from ${name(starts[0])}: `) })
+      if (!/: (\d+) of \1 chosen/.test(b.getAttribute('aria-label')!)) fireEvent.click(b)
+    }
+    if (!destinations(s, s.game, st.player, all.flatMap((r) => r.unitIds), []).has(target)) {
+      expect(within(box).getByText(/These can’t get there together/)).toBeTruthy()
+      expect(send()).toBeDisabled()
+    }
+    // Back to one unit per area, and send: the plan has a move per area, submitted as one action.
+    fireEvent.click(screen.getByRole('button', { name: '← Other area' }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
+    const box2 = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
+    for (const a of starts) fireEvent.click(within(box2).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
+    fireEvent.click(within(box2).getByRole('button', { name: /^Send 2 / }))
+    fireEvent.click(screen.getByRole('button', { name: /^Submit 2 moves$/ }))
+    expect(sent).toHaveLength(1)
+    const mv = sent[0]
+    if (mv.type !== 'MOVES') throw new Error('not MOVES')
+    expect(mv.moves.map((m) => m.path[m.path.length - 1])).toEqual([target, target])
+  })
 })
+
+const UNIT_NAME = (s: GameState, id: string) => UNIT_TYPE[s.game.units[id].type]?.name ?? s.game.units[id].type

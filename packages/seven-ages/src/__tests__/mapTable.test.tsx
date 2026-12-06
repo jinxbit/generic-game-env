@@ -13,6 +13,7 @@ import { ageOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE } from '../engine/query.ts'
+import { problem } from '../view/probe.ts'
 import { destinations, movesLeft, reachers } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
@@ -355,6 +356,59 @@ describe('map table', () => {
     if (mv.type !== 'MOVES') throw new Error('not MOVES')
     expect(mv.moves.map((m) => m.path[m.path.length - 1])).toEqual([target, target])
   })
+
+  it('removes disorder in a Manoeuvre from buttons: every disordered area held at its start, disabled with the rules’ reason', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'move' && s.game.turn >= 2 && !s.game.disorderRemovedThisPass && st.startControl.length) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('no Manoeuvre reached')
+    // Every area held at the start disordered; one of them crowded enough to calm.
+    const crowded = st.startControl[0]
+    const unit = Object.values(s.game.units).find((u) => u.empireId === st.empireId)!
+    // And one more held area with a single unit: too few to calm it (it takes 2 at least).
+    const empty = s.game.map.areas.find((a) => a.kind === 'land' && !st.startControl.includes(a.id) && !s.game.areas[a.id]?.heldBy && !Object.values(s.game.units).some((u) => u.area === a.id))!.id
+    s = arrange(s, (g) => {
+      g.areas[empty].heldBy = st.empireId
+      g.units['lone'] = { ...unit, id: 'lone', area: empty, aboard: undefined }
+      if (g.step.kind === 'move') g.step.startControl = [...st.startControl, empty]
+      for (const a of [...st.startControl, empty]) g.areas[a].disordered = true
+      for (let k = 0; k < 6; k++) g.units[`calm-${k}`] = { ...unit, id: `calm-${k}`, area: crowded, aboard: undefined }
+    })
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    const box = screen.getByRole('group', { name: 'Remove disorder' })
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const buttons = within(box).getAllByRole('button')
+    const held = [...st.startControl, empty]
+    expect(buttons.map((b) => b.textContent).sort()).toEqual(held.map(name).sort())
+    for (const a of held) {
+      const reason = problem(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: a })
+      const b = within(box).getByRole('button', { name: name(a) })
+      expect(b.hasAttribute('disabled'), name(a)).toBe(Boolean(reason))
+      if (reason) expect(within(box).getByText(reason)).toBeTruthy()
+    }
+    expect(problem(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: crowded })).toBeNull()
+    expect(within(box).getByRole('button', { name: name(empty) })).toBeDisabled()
+    expect(problem(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: empty })).toMatch(/You need \d+ units there/)
+    fireEvent.click(within(box).getByRole('button', { name: name(crowded) }))
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ type: 'REMOVE_DISORDER', area: crowded })
+    // Movement is then over, and the other areas are still offered, with End manoeuvre.
+    cleanup()
+    const after = play(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: crowded })
+    render(<GameView state={after} players={after.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    expect(after.game.step.kind).toBe('move')
+    expect(screen.getByText(/Movement is over/)).toBeTruthy()
+    const others = [...st.startControl, empty].filter((a) => a !== crowded).map(name).sort()
+    const group = screen.queryByRole('group', { name: 'Remove disorder' })
+    expect(group ? within(group).getAllByRole('button').map((b) => b.textContent).sort() : []).toEqual(others)
+    expect(screen.getByRole('button', { name: 'End manoeuvre' })).toBeEnabled()
+  })
 })
+
 
 const UNIT_NAME = (s: GameState, id: string) => UNIT_TYPE[s.game.units[id].type]?.name ?? s.game.units[id].type

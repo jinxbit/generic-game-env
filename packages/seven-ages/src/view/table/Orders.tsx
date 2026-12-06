@@ -910,8 +910,16 @@ function MoveFlow({ t }: { t: Table }) {
   if (!p) {
     return (
       <div>
-        <Question>Manoeuvre</Question>
-        <AllOptions t={t} open />
+        <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over: remove disorder in more areas, or end the manoeuvre.' : undefined}>Manoeuvre</Question>
+        <DisorderButtons t={t} />
+        {s.kind === 'move' && (
+          <div className="mb-2">
+            <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
+              End manoeuvre
+            </Act>
+          </div>
+        )}
+        <AllOptions t={t} />
       </div>
     )
   }
@@ -1016,13 +1024,48 @@ function MoveFlow({ t }: { t: Table }) {
             Send back
           </button>
         )}
-        {t.selected && s.kind === 'move' && !p.plan.length && !why(t, { type: 'REMOVE_DISORDER', area: t.selected }) && (
-          <Act t={t} area={t.selected} action={{ type: 'REMOVE_DISORDER', area: t.selected }}>
-            Remove disorder in {t.areaName(t.selected)}
-          </Act>
-        )}
       </div>
+      <DisorderButtons t={t} />
     </PlanFlow>
+  )
+}
+
+/**
+ * Remove disorder (06.029): every disordered area the empire held when the
+ * Manoeuvre began, a button each — disabled with the rules' reason when they'd
+ * refuse it (too few units there, a fort counting one), the reason also shown
+ * beside it. It ends movement, so while moves are planned it waits for them to
+ * be submitted or cleared.
+ */
+function DisorderButtons({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'move') return null
+  const areas = s.startControl.filter((a) => t.g.areas[a]?.disordered)
+  if (!areas.length) return null
+  const planned = Boolean(t.moving?.plan.length)
+  return (
+    <div className="mt-2 mb-2 border-t border-neutral-800 pt-2" role="group" aria-label="Remove disorder">
+      <div className="mb-1 text-[11px] text-neutral-400">Remove disorder{t.g.disorderRemovedThisPass ? '' : ' — no more movement once you start'}</div>
+      <div className="flex flex-col items-start gap-1">
+        {areas.map((a) => {
+          const reason = planned ? 'Submit or clear your planned moves first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
+          return (
+            <div key={a} className="flex flex-wrap items-center gap-2">
+              {planned ? (
+                <button type="button" {...areaHover(t, a)} className={chip(false)} disabled title={reason ?? undefined}>
+                  {t.areaName(a)}
+                </button>
+              ) : (
+                <Act t={t} kind="chip" area={a} action={{ type: 'REMOVE_DISORDER', area: a }}>
+                  {t.areaName(a)}
+                </Act>
+              )}
+              {reason && <span className="text-[11px] text-rose-300">{reason}</span>}
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

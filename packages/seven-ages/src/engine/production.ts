@@ -143,18 +143,54 @@ export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void
 
 /** Special (Papal States, c89): an empire of its religion producing within its Range pays it 1 money, before maintenance. */
 function payTithes(ctx: Ctx, e: Empire): void {
-  for (const other of Object.values(ctx.g.empires)) {
-    const religion = other.id === e.id ? undefined : specialsOf(ctx, other).tithe
-    if (!religion || !religionsOf(e).includes(religion) || e.money < 1 || !inRangeOfEmpire(ctx, other, e.id)) continue
+  for (const other of tithesOwed(ctx, e, e.money)) {
     addMoney(e, -1)
     addMoney(other, 1)
     say(ctx, `${e.name} pay 1 money to the ${other.name}.`)
   }
 }
 
+/** Who a producing empire with `money` in hand pays a tithe of 1 to (Papal States, c89) — 1 each, while the money lasts. */
+function tithesOwed(ctx: Ctx, e: Empire, money: number): Empire[] {
+  const out: Empire[] = []
+  for (const other of Object.values(ctx.g.empires)) {
+    const religion = other.id === e.id ? undefined : specialsOf(ctx, other).tithe
+    if (!religion || !religionsOf(e).includes(religion) || money - out.length < 1 || !inRangeOfEmpire(ctx, other, e.id)) continue
+    out.push(other)
+  }
+  return out
+}
+
+export interface ProductionOutlook {
+  /** The treasury now. */
+  money: number
+  /** What Production would pay (per area, any halvings — incomeOf). */
+  income: IncomeBreakdown
+  /** Tithes to other empires (Papal States), paid before maintenance. */
+  tithes: { empireId: string; name: string }[]
+  /** 1 per unit, as the rules count it (Autocracy, Barbarians, Universal suffrage). */
+  maintenance: number
+  units: number
+  /** Left to build with after income, tithes and maintenance; negative when units can't all be paid. */
+  remaining: number
+}
+
+/**
+ * What a Production would do to an empire's treasury if it began now, from
+ * the same functions beginProduction runs (incomeOf, the tithes,
+ * maintenanceCost) — for a summary before the action is chosen. Reads only.
+ */
+export function productionOutlook(ctx: Ctx, e: Empire): ProductionOutlook {
+  const income = incomeOf(ctx, e)
+  const afterIncome = e.money + income.total
+  const tithes = tithesOwed(ctx, e, afterIncome).map((x) => ({ empireId: x.id, name: x.name }))
+  const maintenance = maintenanceCost(ctx, e)
+  return { money: e.money, income, tithes, maintenance, units: unitsOf(ctx, e.id).length, remaining: afterIncome - tithes.length - maintenance }
+}
+
 /** 1 money per unit (04.016); Barbarians and Autocracies pay nothing (13.009, 04.020); Universal suffrage discounts by city (04.021). */
 export function maintenanceCost(ctx: Ctx, e: Empire, without: Set<string> = new Set()): number {
-  if (isBarbarian(e) || hasEffect(ctx, e.id, 'autocracy')) return 0
+  if (isBarbarian(ctx, e) || hasEffect(ctx, e.id, 'autocracy')) return 0
   const suffrage = hasEffect(ctx, e.id, 'universalSuffrage') && !hasEffect(ctx, e.id, 'autocracy')
   const perArea = new Map<AreaId, number>()
   for (const u of unitsOf(ctx, e.id)) if (!without.has(u.id)) perArea.set(u.area, (perArea.get(u.area) ?? 0) + 1)
@@ -346,7 +382,7 @@ export function nextFort(ctx: Ctx, area: AreaId): { cost: number } | { problem: 
   const inSetup = step.kind === 'setup'
   if (!(step.kind === 'build' || inSetup)) return { problem: 'You can’t build a fort now.' }
   const e = g.empires[step.empireId]
-  if (isBarbarian(e)) return { problem: 'Barbarians can’t build forts (13.009).' }
+  if (isBarbarian(ctx, e)) return { problem: 'Barbarians can’t build forts (13.009).' }
   if (inSetup && !cardOf(e).empire.starts.includes(area)) return { problem: 'Fortify only start areas during set-up.' }
   if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) return { problem: 'Build forts only in your land areas.' }
   if (g.areas[area].fort) return { problem: 'There is already a fort there.' }

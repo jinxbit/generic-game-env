@@ -4,7 +4,7 @@
 //
 //   ┌──────────────────────── top bar (TopBar.tsx) ────────────────────────┐
 //   │ Empires │            the map, with its overlays           │ Orders   │
-//   │─────────│  mode bar · layers · zoom · minimap · hover card │ (choices │
+//   │─────────│  mode bar · layers · zoom · hover card │ (choices │
 //   │ Log|…   │  battle board / trade table · hand tray         │  + plan) │
 //   └─────────┴──────────── optional bottom dock ─────────────────┴──────────┘
 //
@@ -446,6 +446,7 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
         political={t.mode === 'political'}
         tint={tint}
         highlight={marks.highlight}
+        rings={t.moving?.starts.map((x) => x.area)}
         dimmed={marks.dimmed}
         badges={marks.badges}
         focus={glide.areas}
@@ -475,7 +476,8 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
       )}
       <CombatBoard t={t} />
       <TradeTable t={t} />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-40">
+      {/* The hand: inside the map's visible part, clear of its scrollbars (HandTray.tsx keeps the cards whole). */}
+      <div className="pointer-events-none absolute inset-x-3 bottom-4 z-20 flex justify-center">
         <HandTray t={t} focus={focus} setFocus={setFocus} />
       </div>
       <FloatingPanels api={api} render={render} />

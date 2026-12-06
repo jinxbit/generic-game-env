@@ -815,7 +815,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): v
   }
   if (st.capitalOf) st.capitalOf = null
   const builder = winner ? hasLeaderIn(ctx, winner.id, 'builder', area) : false
-  if (winner && isBarbarian(winner) && st.city > 0 && c.duringStart) st.city = 0
+  if (winner && isBarbarian(ctx, winner) && st.city > 0 && c.duringStart) st.city = 0
   else if (!builder) st.city = previousCityValue(st.city)
   // Artefacts and fort go (06.061); a Great Temple and a canal stay (option 16).
   st.artefacts = st.artefacts.filter((mk) => {

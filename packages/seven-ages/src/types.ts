@@ -205,6 +205,8 @@ export interface EmpireSide {
   immediateGlory?: ImmediateGlory[]
   /** Ages in which the empire is Barbarian (the 'no cities' icon, 13.009). */
   barbarianAges?: number[]
+  /** The 'no cities' icon with no age on it: Barbarian in every age — in force from rules version 3 (`GameData.barbarianIcons`). */
+  barbarianThroughout?: boolean
   noCavalry?: boolean
   noShips?: boolean
   /** Elite markers placed at set-up (03.013). */
@@ -698,6 +700,8 @@ export interface GameData {
   map: MapData
   /** Empire specials are in force (rules version 2, data/cards/ce/specials.ts). Absent on games started under version 1. */
   specials?: boolean
+  /** A 'no cities' icon with no age makes a Barbarian throughout (`EmpireSide.barbarianThroughout`; rules version 3). Absent on games started under 1 or 2. */
+  barbarianIcons?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]

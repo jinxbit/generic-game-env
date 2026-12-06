@@ -136,6 +136,23 @@ describe('map table', () => {
     expect(sent).toHaveLength(0)
   })
 
+  it('summarises Production (income, upkeep, what is left) when its marker face is hovered', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'markers' && Object.values(s.game.empires).some((e) => e.owner === st.waiting[0])) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'markers') throw new Error('no marker placement reached')
+    const me = st.waiting[0]
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.mouseMove(screen.getAllByRole('button', { name: /^Production \(/ })[0], { clientX: 50, clientY: 50 })
+    const card = screen.getByRole('tooltip', { name: 'Production outlook' })
+    for (const text of ['Treasury now', 'Upkeep for', 'Income']) expect(card.textContent).toContain(text)
+    expect(card.textContent).toMatch(/Left to build with|Short for upkeep/)
+  })
+
   it('lists every shortcut while ? is held, and hides it on release', () => {
     const s = newGame({ players: 2 })
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)

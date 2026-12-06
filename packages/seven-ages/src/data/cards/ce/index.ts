@@ -195,6 +195,11 @@ export function toCard(p: PrintedCard): Card {
   const { glory, immediate } = parseGlory(`${gloryNotation(p.glory)} ${immediateNotation(p.immediate)}`)
   const prohibits = (p.prohibits ?? []).map((x) => x.replace(/\?$/, ''))
   const barbarianUntil = prohibits.map((x) => /^cities<(\d)$/.exec(x)?.[1]).find(Boolean)
+  // The 'no cities' icon makes the empire Barbarian (13.009) before age N. Read as N ≤ 1 (the icon with no
+  // age on it: c7 Aryans, c59 Cimmerians, c94 Early Finns, c106 Medes, c116 Thracians), it is Barbarian in
+  // every age (`barbarianThroughout`) — from rules version 3; earlier games played them as never Barbarian.
+  const throughout = Boolean(barbarianUntil && Number(barbarianUntil) <= 1)
+  const barbarianAges = barbarianUntil && !throughout ? Array.from({ length: Number(barbarianUntil) - 1 }, (_, i) => i + 1) : []
   const notes = [
     p.ages.includes('(') ? `Ages: ${p.ages}.` : '',
     !/^[+-]?\d+$/.test(p.setup.trim()) ? `Set-up: ${p.setup}.` : '',
@@ -213,7 +218,8 @@ export function toCard(p: PrintedCard): Card {
     ...parseLeaders(p.leaders),
     glory,
     ...(immediate.length ? { immediateGlory: immediate } : {}),
-    ...(barbarianUntil ? { barbarianAges: Array.from({ length: Number(barbarianUntil) - 1 }, (_, i) => i + 1) } : {}),
+    ...(barbarianAges.length ? { barbarianAges } : {}),
+    ...(throughout ? { barbarianThroughout: true } : {}),
     ...(prohibits.includes('cavalry') ? { noCavalry: true } : {}),
     ...(prohibits.includes('ships') ? { noShips: true } : {}),
     ...(notes.length ? { specialText: notes.join(' ') } : {}),

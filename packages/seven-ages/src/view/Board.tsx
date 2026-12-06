@@ -18,16 +18,15 @@
 // or the buttons, pan by dragging, a sideways swipe or the scrollbars (a drag
 // never counts as a click on an area). The zoom is remembered per browser.
 //
-// On the map table (MapTable.tsx) the map fills its container (`fill`), with
-// a minimap of the whole world whose rectangle shows the visible part (click
-// it to pan there), and takes overlays from the table's map modes: `tint`
+// On the map table (MapTable.tsx) the map fills its container (`fill`) and
+// takes overlays from the table's map modes: `tint`
 // washes areas in a colour (range, religion), `badges` label them ("2 left",
 // a movement cost), `fade` greys them out. Hovering an area reports it
 // (`onHover`) for the hover card. Planned moves are arrows: red ones end in a
 // conflict; clicking one picks its units again, and its head can be dragged
 // onto another area to send them there instead.
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
@@ -53,6 +52,8 @@ export function unitColour(set: string): string {
 type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
+  /** Areas given a faint ring under any highlight (e.g. where a Manoeuvre can still start). */
+  rings?: AreaId[]
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
   focus?: AreaId[]
   focusKey?: number
@@ -74,7 +75,7 @@ type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSel
   badges?: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }>
   /** The pointer entered (an area) or left (null) an area. */
   onHover?: (area: AreaId | null) => void
-  /** Fill the container's height (the map table) and show a minimap. */
+  /** Fill the container's height (the map table). */
   fill?: boolean
   /** The viewer: their own stacks fan out on hover; the others' show only their top counter. */
   me?: PlayerId | null
@@ -136,24 +137,6 @@ function ScrollableMap(props: MapProps) {
   const swallowClick = useRef(false)
   const W = props.map.width ?? 1000
   const H = props.map.height ?? 600
-  // The visible part of the map, as fractions of the whole (for the minimap).
-  const [view, setView] = useState({ x: 0, y: 0, w: 1, h: 1 })
-  const measureFrame = useRef<number | null>(null)
-  const measure = () => {
-    if (measureFrame.current !== null) return
-    measureFrame.current = requestAnimationFrame(() => {
-      measureFrame.current = null
-      const el = box.current
-      const inn = inner.current
-      if (!el || !inn) return
-      const b = el.getBoundingClientRect()
-      const r = inn.getBoundingClientRect()
-      if (!r.width || !r.height) return
-      const x = Math.max(0, (b.left - r.left) / r.width)
-      const y = Math.max(0, (b.top - r.top) / r.height)
-      setView({ x, y, w: Math.min(1 - x, b.width / r.width), h: Math.min(1 - y, b.height / r.height) })
-    })
-  }
   /** The zoom at which the whole map is in view. */
   const fitZoom = () => {
     const el = box.current
@@ -179,7 +162,6 @@ function ScrollableMap(props: MapProps) {
     el.scrollLeft += r2.left - (cx - fx * r2.width)
     el.scrollTop += r2.top - (cy - fy * r2.height)
     if (readout.current) readout.current.textContent = `${z.toFixed(1)}×`
-    measure()
   }
   /** React catches up with the zoom on screen. */
   const commit = () => {
@@ -272,12 +254,10 @@ function ScrollableMap(props: MapProps) {
     const ro = new ResizeObserver(() => {
       // A bigger viewport may need a bigger smallest zoom.
       if (live.current < fitZoom()) apply(fitZoom())
-      measure()
     })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  useLayoutEffect(measure, [zoom])
   useEffect(
     () => () => {
       if (settle.current !== null) window.clearTimeout(settle.current)
@@ -342,7 +322,6 @@ function ScrollableMap(props: MapProps) {
     <div className={`relative ${props.fill ? 'h-full' : ''}`}>
       <div
         ref={box}
-        onScroll={measure}
         className={`${props.fill ? 'h-full' : 'max-h-[75vh] rounded-lg'} flex cursor-grab overflow-auto overscroll-contain bg-sky-950 active:cursor-grabbing`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -360,7 +339,6 @@ function ScrollableMap(props: MapProps) {
           <MemoDrawing {...props} detail={detailAt(zoom)} />
         </div>
       </div>
-      {props.fill && <Minimap map={props.map} game={props.game} view={view} onPan={panTo} />}
       <div className={`absolute ${props.fill ? 'top-2 right-2' : 'top-2 right-4'} flex items-center gap-1 rounded bg-neutral-900/80 p-1`}>
         <button type="button" className={button} onClick={() => animateTo(live.current / STEP)} aria-label="Zoom out">
           −
@@ -384,7 +362,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -450,6 +428,17 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOther
           ) : null,
         )}
       {political && shapes && game && <Realms map={map} game={game} shapes={shapes} />}
+      {rings?.length ? (
+        <g pointerEvents="none">
+          {rings
+            .filter((id) => id !== selected && !highlight?.includes(id))
+            .map((id) => {
+              if (shapes?.[id]) return <path key={id} d={shapes[id]} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={1.1} strokeDasharray="2 1.2" />
+              const a = pos.get(id)
+              return a ? <circle key={id} cx={a.x} cy={a.y} r={22 * k} fill="none" stroke="#f9a8d4" strokeOpacity={0.55} strokeWidth={1.5 * k} strokeDasharray="4 3" /> : null
+            })}
+        </g>
+      ) : null}
       {tint && shapes && (
         <g pointerEvents="none">
           {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={0.55} /> : null))}
@@ -638,44 +627,6 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOther
       )}
       {overlay && pos.get(overlay.area) && <g transform={`translate(${pos.get(overlay.area)!.x} ${pos.get(overlay.area)!.y})`}>{overlay.render(k)}</g>}
     </svg>
-  )
-}
-
-/**
- * The whole world in miniature (bottom right of the map table), with the
- * visible part outlined; clicking it pans the map there. Drawn once per map
- * and game position — terrain, and each realm's colour.
- */
-function Minimap({ map, game, view, onPan }: { map: MapData; game?: GameData; view: { x: number; y: number; w: number; h: number }; onPan: (fx: number, fy: number) => void }) {
-  const shapes = MAP_SHAPES[map.id]
-  const W = map.width ?? 1000
-  const H = map.height ?? 600
-  const drawing = useMemo(
-    () =>
-      map.areas.map((a) => {
-        const holder = game?.areas[a.id]?.heldBy
-        const e = holder && holder !== 'kingdom' ? game?.empires[holder] : null
-        const fill = e ? unitColour(e.counterSet) : a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
-        return shapes?.[a.id] ? <path key={a.id} d={shapes[a.id]} fill={fill} opacity={e ? 0.9 : 0.6} /> : null
-      }),
-    [map, game, shapes],
-  )
-  return (
-    <div className="absolute right-2 bottom-2 z-10 w-44 overflow-hidden rounded border border-neutral-700 bg-sky-950/90 shadow-lg" title="The whole map — click to go there">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="block h-auto w-full cursor-pointer"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          onPan((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
-        }}
-        role="img"
-        aria-label="Minimap"
-      >
-        {drawing}
-        <rect x={view.x * W} y={view.y * H} width={view.w * W} height={view.h * H} fill="#fbbf24" fillOpacity={0.08} stroke="#fbbf24" strokeWidth={4} pointerEvents="none" />
-      </svg>
-    </div>
   )
 }
 

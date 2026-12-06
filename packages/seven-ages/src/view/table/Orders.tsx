@@ -31,6 +31,7 @@ import { handPickMode } from './HandTray.tsx'
 import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
 import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
+import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
 
 // ------------------------------------------------------------------ pieces
@@ -265,11 +266,21 @@ function MarkersFlow({ t }: { t: Table }) {
         {extra}
       </div>
       <div className="flex flex-wrap gap-1">
-        {FACES.filter((f) => pool.includes(f.face)).map((f) => (
-          <button key={f.face} type="button" title={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} onClick={() => set(value === f.face ? null : f.face)}>
-            {f.letter}
-          </button>
-        ))}
+        {FACES.filter((f) => pool.includes(f.face)).map((f) => {
+          const b = (
+            <button key={f.face} type="button" title={f.face === 'production' && t.g.empires[key] ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} onClick={() => set(value === f.face ? null : f.face)}>
+              {f.letter}
+            </button>
+          )
+          // Production: hovering shows what it would bring this empire (income, upkeep, what's left).
+          return f.face === 'production' && t.g.empires[key] ? (
+            <ProductionHover key={f.face} t={t} empires={[t.g.empires[key]]}>
+              {b}
+            </ProductionHover>
+          ) : (
+            b
+          )
+        })}
       </div>
     </div>
   )
@@ -336,7 +347,8 @@ function FlipFlow({ t }: { t: Table }) {
       <Question sub="Flip a marker to take the action with that empire now, or wait for a later go.">{ACTION_LABEL[s.action]}: act now?</Question>
       <div className="flex flex-col gap-1.5">
         {ms.map((m) => (
-          <div key={m.id} className="flex items-center gap-2 rounded border border-neutral-800 p-1.5">
+          <ProductionHover key={m.id} t={t} empires={s.action === 'production' && m.empireId && t.g.empires[m.empireId] ? [t.g.empires[m.empireId]] : []}>
+          <div className="flex items-center gap-2 rounded border border-neutral-800 p-1.5">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
             <span className="text-sm">
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
@@ -351,6 +363,7 @@ function FlipFlow({ t }: { t: Table }) {
               </Act>
             </span>
           </div>
+          </ProductionHover>
         ))}
       </div>
       {plusGo && (
@@ -886,6 +899,17 @@ function MoveFlow({ t }: { t: Table }) {
       >
         {s.kind === 'setup' ? 'Move the starting units' : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
+      {/* Every area movement can still start from, with the plan so far; a click opens its units as the map's ring menu does. */}
+      <div className="mb-2" role="group" aria-label="Movement can start from">
+        <div className="mb-1 text-[11px] text-neutral-400">{p.starts.length ? 'Movement can start from' : 'Nothing left can move.'}</div>
+        <div className="flex flex-wrap gap-1.5">
+          {p.starts.map(({ area, count }) => (
+            <button key={area} type="button" {...areaHover(t, area)} className={chip(p.origin === area)} onClick={() => p.open(area)} aria-label={`${t.areaName(area)}: ${count} unit${count === 1 ? '' : 's'} can move`}>
+              {t.areaName(area)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {p.origin && (
           <button type="button" className={secondary} onClick={p.cancel}>

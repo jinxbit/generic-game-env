@@ -11,6 +11,10 @@
 // the plan. Everything resets when the game moves on (a new action in the
 // history).
 //
+// `starts` lists every area movement can still start from (each unit the rules
+// would let move, ../movePlanner.ts canMove), for the Orders panel's buttons
+// and a faint ring on the map that stays while units are picked.
+//
 // On the map table an arrow can be clicked (pickMove: its units are picked
 // again) or its head dragged onto another area (retarget); each arrow is red
 // when the move ends where another empire stands, and `narration` is what
@@ -19,7 +23,7 @@
 import { useMemo, useState } from 'react'
 import type { GameState } from '../rules.ts'
 import type { AreaId, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
-import { applyPlan, destinations, movesLeft, type PlannedMove } from './movePlanner.ts'
+import { applyPlan, canMove, destinations, movesLeft, type PlannedMove } from './movePlanner.ts'
 import { undone } from './undone.ts'
 
 interface Draft {
@@ -44,6 +48,14 @@ export interface MovePlan {
   targets: Map<AreaId, Map<AreaId, AreaId[]>>
   /** Areas to outline on the map. */
   highlight: AreaId[]
+  /**
+   * Every area movement can still start from, with how many units there may
+   * move (the map's view, after the plan): units already planned count where
+   * they'll stand, since picking them there redirects them.
+   */
+  starts: { area: AreaId; count: number }[]
+  /** Open an area's units (the radial menu), as clicking it with nothing picked does; again closes it. */
+  open: (area: AreaId) => void
   /** Arrows for the map; `danger` = the move ends where another empire stands (a conflict). */
   arrows: { from: AreaId; path: AreaId[]; count: number; danger: boolean }[]
   /** What the plan will do, in the rules' own words (the consequences box). */
@@ -98,10 +110,31 @@ export function useMovePlan(state: GameState, me: PlayerId | null): MovePlan | n
     }
     return out
   }, [active, me, state, g, draft.plan, draft.units, draft.leaders])
+  // Where movement can start: each unit the rules would still let move, alone or with a ship or leader from its area (../movePlanner.ts).
+  const starts = useMemo(() => {
+    const counts = new Map<AreaId, number>()
+    if (!active || !me || !applied || s.kind !== 'move') return []
+    const planned = new Set(draft.plan.flatMap((mv) => mv.unitIds))
+    const known = new Map<string, boolean>()
+    for (const u of Object.values(g.units)) {
+      if (u.empireId !== s.empireId || u.landed || movesLeft(u) <= 0) continue
+      const now = applied.g.units[u.id]
+      if (!now) continue
+      let ok = planned.has(u.id)
+      if (!ok) {
+        // Units alike in one area move alike: ask the rules once.
+        const key = `${now.area}|${now.type}|${now.mp}|${now.aboard ? 1 : 0}`
+        if (!known.has(key)) known.set(key, canMove(state, applied.g, me, u.id))
+        ok = known.get(key)!
+      }
+      if (ok) counts.set(now.area, (counts.get(now.area) ?? 0) + 1)
+    }
+    return [...counts].map(([area, count]) => ({ area, count })).sort((a, b) => b.count - a.count || a.area.localeCompare(b.area))
+  }, [active, me, applied, s, g, state, draft.plan])
   if (!active || !me || !applied) return null
   const preview = applied.g
   const empireId = s.kind === 'move' ? s.empireId : ''
-  const withUnits = [...new Set(Object.values(g.units).filter((u) => u.empireId === empireId && !u.landed && movesLeft(u) > 0).map((u) => preview.units[u.id]?.area ?? u.area))]
+  const withUnits = starts.map((x) => x.area)
   const planned = new Set(draft.plan.flatMap((mv) => mv.unitIds))
   return {
     preview,
@@ -113,6 +146,8 @@ export function useMovePlan(state: GameState, me: PlayerId | null): MovePlan | n
     leaders: draft.leaders,
     targets,
     highlight: draft.units.length ? [...targets.keys()] : draft.origin ? [] : withUnits,
+    starts,
+    open: (area) => update({ origin: area === draft.origin ? null : area, units: [], leaders: [] }),
     arrows: draft.plan.map((mv) => {
       const end = mv.path[mv.path.length - 1]
       const danger = Object.values(preview.units).some((u) => u.area === end && !u.aboard && u.empireId !== empireId)

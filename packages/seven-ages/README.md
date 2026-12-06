@@ -29,7 +29,15 @@ src/view/           React: board, action panel, chronicle tab, options editor, m
 
 ## Rules versions and empire specials
 
-Version 2 (the current one) runs the CE empire specials: a hand-kept table,
+Version 3 (the current one) adds one change to version 2: the CE cards whose
+'no cities' icon carries no age (c7 Aryans, c59 Cimmerians, c94 Early Finns,
+c106 Medes, c116 Thracians) are Barbarian in every age (13.009 — no upkeep, no
+cities or forts, no capital; `EmpireSide.barbarianThroughout`, in force when
+`GameData.barbarianIcons` is set). Version 2 stays registered
+(`gameDefinitionV2`), so games started under it replay with those empires as
+non-Barbarians, as they were played.
+
+Version 2 runs the CE empire specials: a hand-kept table,
 `src/data/cards/ce/specials.ts`, gives each card's special box typed fields
 (costs, elites, Range, income, combat values, convert, vacate, trade…), and the
 engine reads them through `specialsOf` (`src/engine/query.ts`) at each rule

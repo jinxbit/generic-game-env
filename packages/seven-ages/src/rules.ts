@@ -754,13 +754,17 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Rules versions. Version 2 puts the empire specials in force (the CE table,
  * data/cards/ce/specials.ts): `setup` marks the game (`GameData.specials`)
  * and the engine reads specials through `specialsOf` (engine/query.ts).
- * Version 1 had them as text only. Both run from this one code path and both
- * stay registered (`gameDefinitionV1`), so a game started under version 1
- * replays exactly as it was played.
+ * Version 1 had them as text only. Version 3 makes the CE cards whose 'no
+ * cities' icon carries no age (c7 Aryans, c59 Cimmerians, c94 Early Finns,
+ * c106 Medes, c116 Thracians) Barbarian in every age (13.009: no upkeep, no
+ * cities or forts, no capital) — `GameData.barbarianIcons`; under 1 and 2
+ * they were never Barbarian. All run from this one code path and all stay
+ * registered (`gameDefinitionV1`, `gameDefinitionV2`), so a game replays
+ * exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 2,
+  rulesVersion: 3,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -776,6 +780,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     const seats = [...lobby.turnOrder]
     const game = initialGame(mapFromAssets(lobby.assets, options.map), options, seats)
     if (lobby.rulesVersion >= 2) game.specials = true
+    if (lobby.rulesVersion >= 3) game.barbarianIcons = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -836,3 +841,6 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
 
 /** Rules version 1 — empire specials as text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV1: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 1 }
+
+/** Rules version 2 — specials in force, but a 'no cities' icon with no age never Barbarian. Kept registered so games started under it still replay. */
+export const gameDefinitionV2: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 2 }

@@ -243,7 +243,7 @@ function cardLines(c: Card, areaName: Map<string, string>): string[] {
   const ages = [`starts in age ${e.ages.join(', ') || '—'}`, ...(e.conditionalAges ?? []).map((x) => `also ${x.ages.join(', ')}${x.ifEmpireOnMap ? ` while ${x.ifEmpireOnMap.join('/')} on the map` : ''}${x.ifEmpireNotOnMap ? ` while ${x.ifEmpireNotOnMap.join('/')} not on the map` : ''}`)]
   out.push(`- Empire: ${ages.join('; ')}${e.gold ? ' (gold)' : ''}; set-up ${e.setup >= 0 ? '+' : ''}${e.setup}; start areas ${e.starts.map((a) => `${areaName.get(a) ?? a} (\`area:${a}\`)`).join(', ') || '—'}`)
   out.push(`- Money ${e.money}${e.moneyPerAge ? ` +${e.moneyPerAge} per age` : ''}; trade ${e.trade >= 0 ? '+' : ''}${e.trade}${e.tradeByAge ? ` (${Object.entries(e.tradeByAge).map(([a, v]) => `${v} in age ${a}`).join(', ')})` : ''}; Leader number ${e.leaders}${e.namedLeaders?.length ? `; named leaders ${e.namedLeaders.map((l) => `${l.name} (age ${l.age}, ${l.types.join('/')})`).join(', ')}` : ''}`)
-  const flags = [e.barbarianAges?.length ? `barbarian in age ${e.barbarianAges.join(', ')}` : '', e.noCavalry ? 'no cavalry' : '', e.noShips ? 'no ships' : ''].filter(Boolean)
+  const flags = [e.barbarianAges?.length ? `barbarian in age ${e.barbarianAges.join(', ')}` : e.barbarianThroughout ? 'barbarian in every age' : '', e.noCavalry ? 'no cavalry' : '', e.noShips ? 'no ships' : ''].filter(Boolean)
   out.push(`- Glory: ${e.glory.map(gloryText).join(', ') || 'none'}${e.immediateGlory?.length ? `; immediate: ${e.immediateGlory.map((x) => `${x.on} +${x.glory}`).join(', ')}` : ''}${flags.length ? `; ${flags.join(', ')}` : ''}`)
   if (e.specialText) out.push(`- Special: ${e.specialText}`)
   out.push(`- Artefact: \`artefact:${c.artefact}\``)

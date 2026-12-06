@@ -1,0 +1,216 @@
+// A UX harness for the map table: renders the real GameView, inside a fake
+// platform shell, on positions reached by a bot playing the CE map. Not part
+// of the app — open it from the dev server (npm run dev):
+//
+//   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
+//
+// Scenes: table, markers, build, setup, move, combat, trade, civilise, stacks,
+// busy, busy-far. The bot prefers starting empires, building and moving, so
+// the map fills up. A few scenes then click their way into a plan (a
+// manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
+
+import '../../../src/index.css'
+import { createRandom } from '@game-platform/sdk'
+import type { PlatformSlots } from '@game-platform/sdk/ui'
+import { StrictMode, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { candidateMoves, simplestMove } from '../src/bots.ts'
+import { gameDefinition, redact, type GameState } from '../src/rules.ts'
+import { newGame, play } from '../src/testing.ts'
+import type { GameAction } from '../src/types.ts'
+import { cardById } from '../src/data/cards/index.ts'
+import { GameView } from '../src/view/GameView.tsx'
+
+const params = new URLSearchParams(location.search)
+const scene = params.get('scene') ?? 'table'
+const COLOURS = ['#dc2626', '#2563eb', '#16a34a', '#ca8a04']
+const PREFER = ['START_EMPIRE', 'SETUP_CAPITAL', 'BUILD', 'MOVES', 'MOVE', 'TRADE_WITH', 'URBANISE']
+
+function ok(s: GameState, a: GameAction): boolean {
+  try {
+    return gameDefinition.applyAction(s, a, createRandom('harness', s.actionHistory.length)).ok
+  } catch {
+    return false
+  }
+}
+
+/** A bot that would rather grow: start, build and move when it can. */
+function eagerMove(s: GameState, seed: number): GameAction {
+  for (const p of s.pendingPlayerIds) {
+    const cands = candidateMoves(s, p, seed)
+    for (const type of PREFER) {
+      const a = cands.find((c) => c.type === type && ok(s, c))
+      if (a) return a
+    }
+  }
+  return simplestMove(s, seed)
+}
+
+function playUntil(stop: (s: GameState) => boolean, limit = 4000): GameState {
+  let s = newGame({ players: 4, options: { map: 'ce', cardSets: ['ce'] }, seed: 11 })
+  for (let i = 0; i < limit && s.status === 'active'; i++) {
+    if (stop(s)) return s
+    s = play(s, eagerMove(s, 1 + (i % 5)), 100 + i)
+  }
+  return s
+}
+
+const empires = (s: GameState) => Object.keys(s.game.empires).length
+const busy = (s: GameState) => s.game.turn >= 3 && empires(s) >= 5
+
+const STOPS: Record<string, (s: GameState) => boolean> = {
+  table: (s) => busy(s) && s.game.step.kind === 'flip',
+  markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
+  build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
+  setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
+  move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
+  combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
+  trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
+  civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
+  stacks: busy,
+  busy,
+  'busy-far': busy,
+}
+
+const state = playUntil(STOPS[scene] ?? STOPS.table)
+const seat = params.get('seat') ?? state.pendingPlayerIds[0] ?? state.turnOrder[0]
+// The viewer sees what the server would send them.
+const viewed: GameState = { ...state, game: redact({ ...state, hiddenInformationEnabled: true }, seat) }
+
+if (scene === 'busy-far') localStorage.setItem('seven-ages:mapZoom', '1')
+else if (scene === 'stacks') localStorage.setItem('seven-ages:mapZoom', '4')
+else localStorage.setItem('seven-ages:mapZoom', '2')
+const layout = JSON.parse(localStorage.getItem('seven-ages:tableLayout') ?? '{}')
+localStorage.setItem('seven-ages:tableLayout', JSON.stringify({ ...layout, openStacks: scene === 'stacks' }))
+
+const chip = 'rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200'
+const platform: PlatformSlots = {
+  title: `Harness · ${scene}`,
+  menu: <button className={chip}>☰</button>,
+  nextGame: null,
+  history: (
+    <span className="flex gap-1">
+      <button className={chip}>↶</button>
+      <button className={chip}>↷</button>
+      <button className={chip}>History</button>
+    </span>
+  ),
+  reviewBanner: null,
+  notices: null,
+  chat: () => <p className="text-xs text-neutral-400">Chat goes here.</p>,
+  chatUnread: 2,
+  log: (
+    <ul className="flex flex-col gap-1 text-xs text-neutral-300">
+      {state.game.lastEvents.map((x, i) => (
+        <li key={i}>{x}</li>
+      ))}
+    </ul>
+  ),
+}
+
+function Harness() {
+  const [s, setS] = useState(viewed)
+  return (
+    <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100">
+      <GameView
+        state={s}
+        players={state.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: COLOURS[i % 4] }))}
+        myPlayerId={seat}
+        submitting={false}
+        onAction={(a) => {
+          try {
+            const next = play(state, a)
+            setS({ ...next, game: redact({ ...next, hiddenInformationEnabled: true }, seat) })
+          } catch (e) {
+            console.warn((e as Error).message)
+          }
+        }}
+        platform={platform}
+      />
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Harness />
+  </StrictMode>,
+)
+
+// ------------------------------------------------------------ scripted clicks
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const area = (id: string) => document.querySelector(`[data-area="${id}"]`)
+const click = (el: Element | null | undefined) => el?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+const hover = (el: Element | null | undefined) => {
+  el?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+  el?.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 900, clientY: 420 }))
+}
+
+/** Scroll the map so an area sits in the middle. */
+function centreOn(id: string) {
+  const a = state.game.map.areas.find((x) => x.id === id)
+  const box = [...document.querySelectorAll('div')].find((d) => d.classList.contains('overflow-auto') && d.querySelector('svg [data-area]'))
+  if (!a || !box) return
+  const w = state.game.map.width ?? 1000
+  const h = state.game.map.height ?? 600
+  box.scrollLeft = (a.x / w) * box.scrollWidth - box.clientWidth / 2
+  box.scrollTop = (a.y / h) * box.scrollHeight - box.clientHeight / 2
+}
+
+async function script() {
+  await wait(600)
+  const g = state.game
+  const s = g.step
+  const mine = Object.values(g.units).filter((u) => g.empires[u.empireId]?.owner === seat)
+  if ((scene === 'build' && s.kind === 'build') || (scene === 'setup' && s.kind === 'setup')) {
+    const target = s.kind === 'build' ? Object.entries(g.areas).find(([, a]) => a.heldBy === s.empireId)?.[0] : s.kind === 'setup' ? cardById(g.empires[s.empireId].cardId).empire.starts[0] : undefined
+    if (target) {
+      centreOn(target)
+      await wait(200)
+      click(area(target))
+    }
+    // Plan two builds (nothing is sent until the finish button).
+    for (let i = 0; i < 2; i++) {
+      await wait(300)
+      click([...document.querySelectorAll('button')].find((x) => /\$\d/.test(x.textContent ?? '') && !x.disabled && !(x.textContent ?? '').includes('elite')))
+    }
+  }
+  if (scene === 'move' && s.kind === 'move') {
+    const origin = Object.values(g.units).find((u) => u.empireId === s.empireId)?.area
+    if (origin) {
+      centreOn(origin)
+      await wait(200)
+      click(area(origin))
+      await wait(300)
+      const shields = [...document.querySelectorAll('svg g[role="button"]')]
+      click(shields[0])
+      await wait(300)
+      const lit = [...document.querySelectorAll('svg path[data-area]')].find((p) => p.getAttribute('stroke') === '#f472b6')
+      click(lit)
+      await wait(300)
+      click(area(origin))
+      await wait(300)
+      click([...document.querySelectorAll('svg g[role="button"]')][0])
+    }
+  }
+  if (scene === 'combat') {
+    for (let i = 0; i < 3; i++) {
+      click([...document.querySelectorAll('button')].find((b) => b.title === 'Commit one (to the front line)'))
+      await wait(150)
+    }
+  }
+  if (scene === 'trade') click([...document.querySelectorAll('[aria-label="Your hand"] button')][0])
+  if (scene === 'stacks' || scene === 'busy' || scene === 'busy-far') {
+    const own = mine[0]?.area ?? Object.keys(g.areas).find((a) => g.areas[a].heldBy)
+    const target = scene === 'stacks' ? own : (g.map.areas.find((a) => a.name === 'Asia Minor' || a.name === 'Anatolia')?.id ?? own)
+    if (target) centreOn(target)
+    if (scene === 'stacks') {
+      await wait(300)
+      const theirs = [...document.querySelectorAll('svg [data-stack]')].find((el) => el.getAttribute('data-mine') === 'false')
+      hover(theirs)
+      if (own) hover(area(own))
+    }
+  }
+}
+void script()

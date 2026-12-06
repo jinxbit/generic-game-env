@@ -1,0 +1,50 @@
+// Which code each manual test case covers, as paths from the repo root.
+// Two users: the play-test page (./playtest.tsx) hashes these files and
+// marks a case "changed" when they differ from the time it last passed, and
+// ./affected.ts lists the cases a git diff touches. A case covers its
+// section's files plus its own extras. No imports, so Node can run
+// ./affected.ts on it directly.
+
+const P = 'packages/seven-ages/src/'
+const ORDERS = `${P}view/table/Orders.tsx`
+const UNDO = [`${P}view/undone.ts`, `${P}view/table/Restored.tsx`, 'packages/sdk/src/historyFold.ts', 'packages/sdk/src/undoRedo.ts']
+const HIDDEN = [`${P}rules.ts`, 'packages/sdk/src/redaction.ts']
+const BUILD = [`${P}view/table/useBuildPlan.ts`, `${P}view/buildOptions.ts`, `${P}engine/production.ts`, ORDERS]
+
+export const SECTION_COVERS: Record<string, string[]> = {
+  Table: [`${P}view/GameView.tsx`, `${P}view/table/MapTable.tsx`, `${P}view/table/layout.ts`, `${P}view/table/Panels.tsx`, `${P}view/table/TopBar.tsx`, `${P}view/table/EmpiresPanel.tsx`, `${P}view/table/HoverCard.tsx`, `${P}view/MapPieces.tsx`, `${P}view/mapShapes.ts`, `${P}view/UnitShield.tsx`],
+  Markers: [ORDERS, `${P}engine/turn.ts`],
+  'Start empire': [`${P}engine/start.ts`, ...BUILD],
+  Production: [`${P}engine/upkeep.ts`, ...BUILD],
+  Trade: [`${P}engine/trade.ts`, `${P}view/table/TradeTable.tsx`, `${P}view/table/HandTray.tsx`, ORDERS],
+  Manoeuvre: [`${P}engine/manoeuvre.ts`, `${P}engine/map.ts`, `${P}view/movePlanner.ts`, `${P}view/useMovePlan.ts`, `${P}view/MovePanel.tsx`, ORDERS],
+  Conflict: [`${P}engine/conflict.ts`, `${P}view/table/CombatBoard.tsx`, `${P}view/CombatLog.tsx`, `${P}view/groupUnits.ts`, `${P}view/UnitShield.tsx`],
+  Civilise: [`${P}engine/civilise.ts`, `${P}view/table/CivilisePlanner.tsx`, `${P}view/table/useCivilisePlan.ts`, `${P}data/artefacts.ts`],
+  Destiny: [`${P}engine/destiny.ts`, `${P}view/table/HandTray.tsx`, ORDERS],
+  'Deus Vult': [`${P}engine/civilise.ts`, `${P}engine/powers.ts`, `${P}engine/turn.ts`, `${P}engine/harvest.ts`, `${P}view/table/CivilisePlanner.tsx`, ORDERS],
+  'Harvest & end': [`${P}engine/harvest.ts`, `${P}engine/turn.ts`, ORDERS],
+  'Real room': ['src/pages/GamePage.tsx', 'supabase/functions/_shared/gameEnforcement.ts', `${P}rules.ts`],
+}
+
+export const CASE_COVERS: Record<string, string[]> = {
+  A6: HIDDEN,
+  E4: HIDDEN,
+  B5: UNDO,
+  C7: UNDO,
+  D3: UNDO,
+  F9: UNDO,
+  G4: UNDO,
+  H1: UNDO,
+  J3: UNDO,
+  F4b: [`${P}engine/conflict.ts`],
+  F4: [`${P}engine/conflict.ts`],
+  D4: [`${P}engine/powers.ts`],
+  G7: [`${P}engine/powers.ts`],
+  M1: [`${P}data/maps/ce.ts`, `${P}view/mapShapes.ts`],
+  M2: [`${P}scenarios.ts`, `${P}view/OptionsEditor.tsx`],
+}
+
+/** Every file a case covers. */
+export function coversOf(c: { id: string; section: string }): string[] {
+  return [...new Set([...(SECTION_COVERS[c.section] ?? []), ...(CASE_COVERS[c.id] ?? [])])].sort()
+}

@@ -11,12 +11,11 @@ import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import { previousCityValue } from '../data/progress.ts'
 import { RIVER_DEFENCE, terrainRow } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, power, type Ctx } from './context.ts'
+import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
 import { ageOfEmpire, areasOf, arrived, cardOf, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
-import { areaName, count, list, typesPublic, unitWords, whose } from './record.ts'
 
 export function beginManoeuvre(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   for (const u of Object.values(ctx.g.units)) if (u.empireId === e.id) {
@@ -89,7 +88,7 @@ export function mayEnter(ctx: Ctx, e: Empire, u: Unit, from: AreaId, to: AreaId)
 /**
  * What one MOVE did, for the movement's chronicle event (chronicleMoves):
  * the rules never read it. Unit types are as they moved; the chronicle
- * decides whether it may name them (record.ts).
+ * decides whether it may name them (context.ts, chronicle wording).
  */
 export interface MoveRecord {
   empireId: EmpireId
@@ -274,7 +273,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
  * flying, and every land unit carried by ship named as such ("ship 2 Spears
  * from Syria to Cyprus, carried by a Galley"). It says where they meet
  * another empire, which occupied areas they passed through and which cities
- * they reduced. Unit types only where the game shows them to all (record.ts).
+ * they reduced. Unit types only where the game shows them to all (context.ts, chronicle wording).
  * Called by rules.ts, never by move() itself: the planner runs move() on a
  * scratch copy and must leave the chronicle alone.
  */

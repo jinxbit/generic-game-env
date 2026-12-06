@@ -11,7 +11,7 @@ import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
 import { effectiveTerrain, GRAIN_INCOME, OIL_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
 import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType } from '../types.ts'
-import { chronicle, fail, halve, newId, say, type Ctx } from './context.ts'
+import { chronicle, fail, halve, newId, say, unitsLost, type Ctx } from './context.ts'
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import {
   addMoney,
@@ -44,7 +44,6 @@ import {
   UNIT_TYPE,
 } from './query.ts'
 import { finishMarker } from './turn.ts'
-import { unitsLost } from './record.ts'
 
 // ---------------------------------------------------------------- income
 

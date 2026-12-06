@@ -6,9 +6,8 @@
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Empire, Unit } from '../types.ts'
-import { chronicle, newId, playerName, type Ctx } from './context.ts'
+import { areaName, chronicle, list, newId, playerName, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { areaName, list, unitsLost } from './record.ts'
 import { controller, hasLeaderIn, ix, presentIn, removeLoneLeaders, removeUnit, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 
 /** Run after every action and after every step that can move or remove units. */
@@ -54,7 +53,7 @@ export function endOfAction(ctx: Ctx): void {
       }
     }
   }
-  // A lost unit's type is public once it is off the map only where the game shows types (record.ts).
+  // A lost unit's type is public once it is off the map only where the game shows types (context.ts, chronicle wording).
   for (const r of lost.values()) unitsLost(ctx, { empireId: r.empireId, area: r.area, types: r.types, why: r.why, verb: 'lose', kind: 'lostAtSea' })
   removeLoneLeaders(ctx)
   clearVacantAreas(ctx)

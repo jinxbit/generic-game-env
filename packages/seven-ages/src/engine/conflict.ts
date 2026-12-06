@@ -20,7 +20,7 @@ import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, halve, newId, nextPlayer, power, say, type Ctx } from './context.ts'
+import { chronicle, fail, halve, list, newId, nextPlayer, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
 import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
@@ -60,7 +60,6 @@ import {
   discardDefender,
 } from './query.ts'
 import { endOfAction } from './upkeep.ts'
-import { list, unitsLost, unitWords } from './record.ts'
 
 type Who = EmpireId | 'kingdom'
 
@@ -285,7 +284,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const dest = [...new Set(units.map((u) => g.units[u.id]?.area).filter(Boolean))][0]
     if (dest) l.area = dest
   }
-  // Both armies are in plain view in the conflict being fought, so the units are named (record.ts).
+  // Both armies are in plain view in the conflict being fought, so the units are named (context.ts, chronicle wording).
   const parts = [...went].map(([a, types]) => `to ${m.area.get(a)!.name} (${unitWords(ctx, types, true)})`)
   const losses = [...(pursued.length ? [`losing ${unitWords(ctx, pursued, true)} to the pursuit (06.047)`] : []), ...(stranded.length ? [`losing ${unitWords(ctx, stranded, true)} with nowhere to go (06.046)`] : [])]
   chronicle(ctx, {

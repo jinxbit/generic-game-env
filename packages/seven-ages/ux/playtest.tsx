@@ -1,9 +1,10 @@
 // The play-test page: the manual test cases (../MANUAL_TESTS.md,
 // ./playtestCases.ts) one after another, each starting on its own position,
 // with its steps and expected results beside the real GameView. Open it from
-// the dev server (npm run dev):
+// the dev server (npm run dev) or the deployed site, no sign-in needed:
 //
 //   http://localhost:5173/packages/seven-ages/ux/playtest.html
+//   https://<the site>/playtest   (vercel.json; a second page in vite.config.ts)
 //   …?case=G1            jump to a case
 //   …?filter=changed     only cases whose code changed since they passed
 //
@@ -12,10 +13,11 @@
 // work from the start of the case, and with hidden information on the view
 // is redacted the way the server would send it. Results (pass / fail / skip
 // and a note) are kept in this browser. Each pass remembers a hash of the
-// files the case covers (./playtestCovers.ts); when any of them changes the
-// case is marked "changed" so it gets played again. `node
+// files the case covers (./playtestCovers.ts), as this page was served or
+// built from; when any of them changes the case is marked "changed" so it
+// gets played again. `node
 // packages/seven-ages/ux/affected.ts [base]` lists the same from a git diff.
-// Not part of the app.
+// Not part of the app itself.
 
 import '../../../src/index.css'
 import { applyRedoAction, applyUndoAction, buildGameLog, resolveHistory } from '@game-platform/sdk'
@@ -42,10 +44,30 @@ type Filter = 'all' | 'todo' | 'changed' | 'R' | 'E'
 const STORE = 'seven-ages:playtest'
 const load = (): Record<string, Record_> => JSON.parse(localStorage.getItem(STORE) ?? '{}')
 
-/** SHA-256 of the files a case covers, as served by the dev server (Vite's ?raw). */
+/**
+ * The source text of every file a case may cover, loaded on demand — in dev
+ * from the working tree, in a build from the text bundled at build time (so
+ * the deployed page knows which code it was built from). Keep these patterns
+ * wide enough for every path in ./playtestCovers.ts.
+ */
+const SOURCES = import.meta.glob<string>(
+  [
+    '/packages/seven-ages/src/*.ts',
+    '/packages/seven-ages/src/engine/*.ts',
+    '/packages/seven-ages/src/view/**/*.{ts,tsx}',
+    '/packages/seven-ages/src/data/artefacts.ts',
+    '/packages/seven-ages/src/data/maps/ce.ts',
+    '/packages/sdk/src/*.ts',
+    '/src/pages/GamePage.tsx',
+    '/supabase/functions/_shared/gameEnforcement.ts',
+  ],
+  { query: '?raw', import: 'default' },
+)
+
+/** SHA-256 of the files a case covers. */
 async function hashFiles(files: string[], cache: Map<string, Promise<string>>): Promise<string> {
   const one = (f: string) => {
-    if (!cache.has(f)) cache.set(f, fetch(`/${f}?raw`).then((r) => (r.ok ? r.text() : `missing ${f}`)))
+    if (!cache.has(f)) cache.set(f, SOURCES[`/${f}`] ? SOURCES[`/${f}`]() : Promise.resolve(`missing ${f}`))
     return cache.get(f)!
   }
   const texts = await Promise.all(files.map(one))

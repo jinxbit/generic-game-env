@@ -84,6 +84,23 @@ export default defineConfig({
   ],
   // Listen on all interfaces so the dev server is reachable from other devices on the LAN.
   server: { host: true },
+  build: {
+    rollupOptions: {
+      // A second page: 7 Ages' play-test page for the manual test cases
+      // (packages/seven-ages/ux/playtest.tsx), served at /playtest (vercel.json).
+      // Its own files go to playtest-assets/, outside assets/, so the app's service
+      // worker never precaches them (the page carries source text for its
+      // "changed since it passed" check).
+      input: {
+        main: resolve(import.meta.dirname, 'index.html'),
+        playtest: resolve(import.meta.dirname, 'packages/seven-ages/ux/playtest.html'),
+      },
+      output: {
+        entryFileNames: (chunk) => (chunk.name === 'playtest' ? 'playtest-assets/[name]-[hash].js' : 'assets/[name]-[hash].js'),
+        chunkFileNames: (chunk) => (chunk.moduleIds.some((id) => id.endsWith('?raw') || id.includes('/packages/seven-ages/ux/')) ? 'playtest-assets/[name]-[hash].js' : 'assets/[name]-[hash].js'),
+      },
+    },
+  },
   define: {
     __BUILD_ID__: JSON.stringify(buildId),
     __GIT_COMMIT_REF__: JSON.stringify(gitCommitRef),

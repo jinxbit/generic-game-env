@@ -52,6 +52,8 @@ export function unitColour(set: string): string {
 type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
+  /** Areas given a faint ring under any highlight (e.g. where a Manoeuvre can still start). */
+  rings?: AreaId[]
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
   focus?: AreaId[]
   focusKey?: number
@@ -360,7 +362,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -426,6 +428,17 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, dimOther
           ) : null,
         )}
       {political && shapes && game && <Realms map={map} game={game} shapes={shapes} />}
+      {rings?.length ? (
+        <g pointerEvents="none">
+          {rings
+            .filter((id) => id !== selected && !highlight?.includes(id))
+            .map((id) => {
+              if (shapes?.[id]) return <path key={id} d={shapes[id]} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={1.1} strokeDasharray="2 1.2" />
+              const a = pos.get(id)
+              return a ? <circle key={id} cx={a.x} cy={a.y} r={22 * k} fill="none" stroke="#f9a8d4" strokeOpacity={0.55} strokeWidth={1.5 * k} strokeDasharray="4 3" /> : null
+            })}
+        </g>
+      ) : null}
       {tint && shapes && (
         <g pointerEvents="none">
           {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={0.55} /> : null))}

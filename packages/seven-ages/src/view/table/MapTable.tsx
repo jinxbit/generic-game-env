@@ -446,6 +446,7 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
         political={t.mode === 'political'}
         tint={tint}
         highlight={marks.highlight}
+        rings={t.moving?.starts.map((x) => x.area)}
         dimmed={marks.dimmed}
         badges={marks.badges}
         focus={glide.areas}

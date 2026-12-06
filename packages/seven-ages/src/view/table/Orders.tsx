@@ -899,6 +899,17 @@ function MoveFlow({ t }: { t: Table }) {
       >
         {s.kind === 'setup' ? 'Move the starting units' : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
+      {/* Every area movement can still start from, with the plan so far; a click opens its units as the map's ring menu does. */}
+      <div className="mb-2" role="group" aria-label="Movement can start from">
+        <div className="mb-1 text-[11px] text-neutral-400">{p.starts.length ? 'Movement can start from' : 'Nothing left can move.'}</div>
+        <div className="flex flex-wrap gap-1.5">
+          {p.starts.map(({ area, count }) => (
+            <button key={area} type="button" {...areaHover(t, area)} className={chip(p.origin === area)} onClick={() => p.open(area)} aria-label={`${t.areaName(area)}: ${count} unit${count === 1 ? '' : 's'} can move`}>
+              {t.areaName(area)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {p.origin && (
           <button type="button" className={secondary} onClick={p.cancel}>

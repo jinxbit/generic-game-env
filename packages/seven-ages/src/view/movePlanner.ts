@@ -58,6 +58,34 @@ export function movesLeft(u: Unit): number {
 }
 
 /**
+ * Whether a unit may still make any move this action, as the rules see it: one
+ * step anywhere the engine accepts, alone or with what it would need from its
+ * area — a ship to carry it, the area's leaders (a Strategist, 06.074).
+ */
+export function canMove(state: GameState, g: GameData, me: PlayerId, id: UnitId): boolean {
+  const u = g.units[id]
+  if (!u || u.landed || movesLeft(u) <= 0) return false
+  const m = ix({ g } as Ctx)
+  const here = Object.values(g.units).filter((x) => x.area === u.area && x.empireId === u.empireId && x.id !== id && !x.landed)
+  const ship = here.find((x) => UNIT_TYPE[x.type].cls === 'ship' && movesLeft(x) > 0)
+  const leaders = Object.values(g.leaders).filter((l) => l.area === u.area && l.empireId === u.empireId).map((l) => l.id)
+  const stacks: [UnitId[], LeaderId[]][] = [[[id], []]]
+  if (leaders.length) stacks.push([[id], leaders])
+  if (ship && UNIT_TYPE[u.type].cls !== 'ship') stacks.push([[id, ship.id], []], [[id, ship.id], leaders])
+  const steps = UNIT_TYPE[u.type].cls === 'starwars' ? g.map.areas.map((a) => a.id).filter((a) => a !== u.area) : (m.neighbours.get(u.area) ?? [])
+  return stacks.some(([units, ls]) =>
+    steps.some((to) => {
+      try {
+        move(scratch(state, g), me, units, ls, [to])
+        return true
+      } catch {
+        return false
+      }
+    }),
+  )
+}
+
+/**
  * Every area the stack can end its move in, with the cheapest path the rules
  * accept (by the most movement points any unit of it spends, then by length).
  * Paths are grown one area at a time from areas the stack could stop in.

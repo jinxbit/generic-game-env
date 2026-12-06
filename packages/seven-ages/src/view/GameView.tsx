@@ -131,7 +131,7 @@ function PageView({ state, myPlayerId, submitting, onAction }: GameViewProps<Gam
               </button>
               {highlight.length > 0 && <span className="text-neutral-500">Pink outline: {[building && 'where you can build', moving && (moving.units.length ? 'where the chosen units can go' : !moving.origin && 'areas with units that can move'), startAreas.length && 'start areas of cards you can start', focusCard && `${cardById(focusCard).empire.name} start areas`].filter(Boolean).join(' · ')}</span>}
             </div>
-            <MapSvg map={g.map} game={moving?.preview ?? g} highlight={highlight} dimmed={dimmed} dimOthers={dimOthers} focus={focusAreas} focusKey={focusKey} arrows={moving?.arrows} political={political} overlay={moving?.origin ? { area: moving.origin, render: (k) => <RadialUnits game={g} plan={moving} k={k} /> } : undefined} selected={moving ? moving.origin : selected} onSelect={(a) => (moving ? moving.clickArea(a) : setSelected(a === selected ? null : a))} />
+            <MapSvg map={g.map} game={moving?.preview ?? g} highlight={highlight} rings={moving?.starts.map((x) => x.area)} dimmed={dimmed} dimOthers={dimOthers} focus={focusAreas} focusKey={focusKey} arrows={moving?.arrows} political={political} overlay={moving?.origin ? { area: moving.origin, render: (k) => <RadialUnits game={g} plan={moving} k={k} /> } : undefined} selected={moving ? moving.origin : selected} onSelect={(a) => (moving ? moving.clickArea(a) : setSelected(a === selected ? null : a))} />
             {sel && selState && (
               <div className="rounded bg-neutral-900 p-2 text-xs">
                 <strong>{sel.name}</strong> ({sel.grid}) · {sel.kind === 'land' ? sel.terrain : sel.kind}

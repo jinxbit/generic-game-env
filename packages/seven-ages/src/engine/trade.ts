@@ -22,7 +22,8 @@ import {
   setLevel,
   specialsOf,
   takeFromHand,
-  tradeNumber,
+  tradeNumberParts,
+  type NumberPart,
 } from './query.ts'
 import { finishMarker } from './turn.ts'
 
@@ -160,6 +161,21 @@ interface Side {
   empire: Empire | null
 }
 
+/**
+ * An empire's value in a Trade before the cards it plays: its trade number
+ * (query.ts tradeNumberParts), +1 per Scientist, −1 per disordered area it
+ * holds. The reveal adds the played cards' values to this (the deck has only
+ * its card), so this is all of a side's value that is public before then.
+ */
+export function tradeValue(ctx: Ctx, e: Empire): { total: number; parts: NumberPart[] } {
+  const parts = tradeNumberParts(ctx, e)
+  const scientists = leaderTypeCount(ctx, e.id, 'scientist')
+  if (scientists) parts.push({ label: `Scientist${scientists === 1 ? '' : `s ×${scientists}`}`, amount: scientists })
+  const disordered = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered).length
+  if (disordered) parts.push({ label: `Disordered area${disordered === 1 ? '' : `s ×${disordered}`}`, amount: -disordered })
+  return { total: parts.reduce((n, p) => n + p.amount, 0), parts }
+}
+
 function sidesOf(ctx: Ctx, t: TradeState): Side[] {
   const g = ctx.g
   const e = g.empires[t.empireId]
@@ -181,8 +197,7 @@ function reveal(ctx: Ctx): void {
     t.cards.deck = [deckCard]
   }
   const sum = (cards: number[] | undefined) => (cards ?? []).reduce((a, c) => a + cardById(c).value, 0)
-  const disordered = (x: Empire) => areasOf(ctx, x.id).filter((a) => g.areas[a].disordered).length
-  const valueOf = (x: Empire, cards: number[] | undefined) => sum(cards) + tradeNumber(ctx, x) + leaderTypeCount(ctx, x.id, 'scientist') - disordered(x)
+  const valueOf = (x: Empire, cards: number[] | undefined) => sum(cards) + tradeValue(ctx, x).total
   // When one player owns both sides, keep the cards apart by empire (can't happen: partners belong to other players).
   const mine = t.cards[e.owner]
   const theirs = partner ? t.cards[partner.owner] : deckCard !== null ? [deckCard] : []

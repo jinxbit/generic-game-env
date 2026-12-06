@@ -9,9 +9,12 @@
 // leaders it could still raise (with their abilities); its name glides the
 // map to the capital, and its "Areas" list to any area it holds (hovering a
 // row lights the area and shows its hover card). Collapsed, the dock is a
-// strip of colour chips (EmpireChips) — a click goes to that capital.
+// strip of colour chips (EmpireChips) — a click goes to that capital. A
+// right-click on a card or chip centres the map on the empire's oldest area
+// (oldestArea); hovering a name or chip shows the empire tooltip
+// (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
 
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { ageOf } from '../../data/progress.ts'
@@ -19,6 +22,8 @@ import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
 import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
+import { empireHover } from './EmpireTip.tsx'
+import { PlayerHover } from './PlayerTip.tsx'
 import type { Empire, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { SpecialText } from '../SpecialText.tsx'
@@ -42,6 +47,27 @@ function markerText(t: Table, e: Empire): string {
   if (m.flipped) return m.usedAs ? `used: ${m.usedAs}` : 'used'
   if (m.hidden) return 'marker placed'
   return `marker ${FACE_LETTER[m.face] ?? m.face} · ${m.face}`
+}
+
+/**
+ * The area the empire has held longest, as far as the game records it: the
+ * state keeps who holds an area, not since when, so this is its homeland if it
+ * still holds it, else the first of its start areas it still holds, else the
+ * first area it holds. A right-click on its card or chip centres the map here.
+ */
+export function oldestArea(t: Table, e: Empire): string | null {
+  const held = new Set(areasOf(t.viewCtx, e.id))
+  if (e.homeland && held.has(e.homeland)) return e.homeland
+  return cardById(e.cardId).empire.starts.find((a) => held.has(a)) ?? [...held][0] ?? null
+}
+
+/** Right-click: centre the map on the empire's oldest area (the browser's menu stays shut). */
+function centreOnOldest(t: Table, e: Empire) {
+  return (ev: MouseEvent) => {
+    ev.preventDefault()
+    const a = oldestArea(t, e)
+    if (a) t.centre(a)
+  }
 }
 
 /** Where "go to this empire" glides: its capital, else the first area it holds. */
@@ -128,10 +154,10 @@ function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; a
   const cardName = (x: string) => ARTEFACT_BY_ID[x]?.name ?? x[0].toUpperCase() + x.slice(1)
   const home = homeArea(t, e)
   return (
-    <div className={`rounded border p-2 ${acting ? 'border-amber-400 bg-amber-950/40 ring-1 ring-amber-400/50' : 'border-neutral-800 bg-neutral-900'}`}>
+    <div onContextMenu={centreOnOldest(t, e)} className={`rounded border p-2 ${acting ? 'border-amber-400 bg-amber-950/40 ring-1 ring-amber-400/50' : 'border-neutral-800 bg-neutral-900'}`}>
       <div className="flex items-center gap-2">
         <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
-        <button type="button" className="min-w-0 truncate text-left text-sm font-bold text-neutral-100 hover:text-amber-200 disabled:hover:text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)} title={home ? `Go to ${t.areaName(home)}` : undefined}>
+        <button type="button" {...empireHover(t, e.id)} className="min-w-0 truncate text-left text-sm font-bold text-neutral-100 hover:text-amber-200 disabled:hover:text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)}>
           {e.name}
         </button>
         {home && (
@@ -143,7 +169,7 @@ function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; a
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
         <div className="text-xs text-neutral-400">
-          Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong> · Age <strong className="text-neutral-200">{ageOf(e.level)}</strong>
+          Age <strong className="text-neutral-200">{ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)} → ${ageOf(e.level)}` : ageOf(e.level)}</strong> · Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong>
           {e.elites ? ` · ${e.elites} elite` : ''}
         </div>
         <div className="text-right leading-none">
@@ -196,7 +222,9 @@ function PlayerBlock({ t, p, acting }: { t: Table; p: PlayerId; acting: EmpireId
     <section className={`rounded border ${t.state.pendingPlayerIds.includes(p) ? 'border-amber-500/70' : 'border-neutral-800'}`}>
       <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: seat?.color ?? '#888' }} />
-        <strong className="truncate text-sm">{t.name(p)}{own ? ' (you)' : ''}</strong>
+        <PlayerHover t={t} p={p} className="min-w-0 truncate">
+          <strong className="truncate text-sm">{t.name(p)}{own ? ' (you)' : ''}</strong>
+        </PlayerHover>
         {t.g.firstPlayer === p && <span title="First player">⚑</span>}
         <span className="ml-auto shrink-0 text-xs text-neutral-400">
           {pd?.glory < 0 ? '?' : pd?.glory} glory · {pd?.hand.length ?? 0} cards · {empires.length} emp.
@@ -246,8 +274,10 @@ export function EmpireChips({ t, onOpen }: { t: Table; onOpen: () => void }) {
               <button
                 key={e.id}
                 type="button"
+                {...empireHover(t, e.id)}
+                onContextMenu={centreOnOldest(t, e)}
                 onClick={() => home && t.goTo(home)}
-                title={`${e.name} (${t.name(p)}) · $${e.money}${home ? ` — go to ${t.areaName(home)}` : ''}${raise.length ? ` · to raise: ${raise.map((l) => l.name).join(', ')}` : ''}`}
+                aria-label={`${e.name} (${t.name(p)})${home ? ` — go to ${t.areaName(home)}` : ''}${raise.length ? ` · to raise: ${raise.map((l) => l.name).join(', ')}` : ''}`}
                 className={`relative h-4 w-4 rounded-sm ${e.id === acting ? 'ring-2 ring-amber-300' : 'ring-1 ring-black/50'}`}
                 style={{ background: unitColour(e.counterSet) }}
               >

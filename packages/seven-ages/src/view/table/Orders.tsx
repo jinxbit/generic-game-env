@@ -19,7 +19,7 @@ import { availablePreActions, christianityTargets, oracleTargets } from '../../e
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
 import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
 import { allowedCounterSets, startAge } from '../../engine/start.ts'
-import { tradePartners } from '../../engine/trade.ts'
+import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { AreaId, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, UnitId } from '../../types.ts'
 import { ActionPanel } from '../ActionPanel.tsx'
@@ -34,6 +34,7 @@ import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
+import { empireHover } from './EmpireTip.tsx'
 
 // ------------------------------------------------------------------ pieces
 
@@ -53,12 +54,13 @@ function Question({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
 /**
  * A button for one complete action: disabled with the rules' reason when they'd refuse it.
  * `area`: the area it names — hovered, its card shows; right-clicked, the map goes there (./areaHover.ts).
+ * `empire`: the empire it names — hovered, its tooltip shows (./EmpireTip.tsx; `vs`: compared with that one's trade value).
  */
-function Act({ t, action, children, kind = 'secondary', className, area }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId }) {
+function Act({ t, action, children, kind = 'secondary', className, area, empire, vs }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId }) {
   const full = { ...action, playerId: t.me ?? '' } as GameAction
   const why = t.me ? problem(t.state, full) : 'You are not seated.'
   return (
-    <button type="button" {...areaHover(t, area)} className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? undefined} onClick={() => t.act(action)}>
+    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? undefined} onClick={() => t.act(action)}>
       {children}
     </button>
   )
@@ -313,7 +315,7 @@ function MarkersFlow({ t }: { t: Table }) {
       <Question sub="Secret: nobody sees your faces until you flip them. Map: Political mode.">Place your action markers</Question>
       <p className="mb-2 text-xs text-neutral-400">S P T M D C X W = Start, Production, Trade, Manoeuvre, Destiny, Civilise, Discard, Wild</p>
       <div className="flex flex-col gap-1.5">
-        {mine.map((e) => row(e.id, <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong>{e.name}</strong></>, faces[e.id] ?? null, (f) => setFaces({ ...faces, [e.id]: f })))}
+        {mine.map((e) => row(e.id, <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>, faces[e.id] ?? null, (f) => setFaces({ ...faces, [e.id]: f })))}
         {loose.map((f, i) =>
           row(
             `loose-${i}`,
@@ -794,18 +796,35 @@ function TradePartnerFlow({ t }: { t: Table }) {
   if (s.kind !== 'tradePartner') return null
   const e = t.g.empires[s.empireId]
   const partners = e ? tradePartners(t.ctx, e) : []
+  const mine = e ? tradeValue(t.ctx, e).total : 0
   return (
     <div>
       <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: empires in range are lit.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
       <div className="flex flex-wrap gap-1.5">
-        {partners.map((p) => (
-          <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }}>
-            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(t.g.empires[p]?.counterSet ?? '') }} />
-            {t.empireName(p)} <span className="opacity-60">({t.name(t.g.empires[p]?.owner ?? '')})</span>
-          </Act>
-        ))}
+        {partners.map((p) => {
+          // Each side's trade value before the cards (engine/trade.ts tradeValue): yours against theirs.
+          const theirs = t.g.empires[p] ? tradeValue(t.ctx, t.g.empires[p]).total : 0
+          const lead = mine - theirs
+          // Their progress level against the trading empire's: ▲ ahead, = same, ▼ behind.
+          const gap = (t.g.empires[p]?.level ?? 0) - (e?.level ?? 0)
+          return (
+            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId}>
+              <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(t.g.empires[p]?.counterSet ?? '') }} />
+              {t.empireName(p)} <span className="opacity-60">({t.name(t.g.empires[p]?.owner ?? '')})</span>
+              <span className={`ml-1.5 rounded px-1 text-[10px] tabular-nums ${lead > 0 ? 'bg-emerald-900/60 text-emerald-200' : lead < 0 ? 'bg-rose-900/60 text-rose-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={`Trade value ${mine} against ${theirs}`}>
+                {mine} vs {theirs}
+              </span>
+              <span className={`ml-1 rounded px-1 text-[10px] tabular-nums ${gap > 0 ? 'bg-sky-900/60 text-sky-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={gap > 0 ? `${gap} level${gap === 1 ? '' : 's'} ahead` : gap < 0 ? `${-gap} level${gap === -1 ? '' : 's'} behind` : 'Same level'}>
+                {gap > 0 ? `▲+${gap}` : gap < 0 ? `▼−${-gap}` : '='}
+              </span>
+            </Act>
+          )
+        })}
         <Act t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: 'deck' }}>
           Distant lands (the deck)
+          <span className="ml-1.5 rounded bg-emerald-900/60 px-1 text-[10px] tabular-nums text-emerald-200" title="The deck has no trade value: only the card it draws." aria-label={`Trade value ${mine} against the deck's card`}>
+            {mine} vs card
+          </span>
         </Act>
         {s.again && (
           <Act t={t} kind="chip" action={{ type: 'END_ACTION' }}>
@@ -1044,7 +1063,7 @@ function CadenceChoiceFlow({ t }: { t: Table }) {
       <Question>Which empire takes the cadence bonus?</Question>
       <div className="flex flex-wrap gap-1.5">
         {mine.map((e) => (
-          <Act key={e.id} t={t} kind="chip" action={{ type: 'CADENCE_BONUS', empireId: e.id }}>
+          <Act key={e.id} t={t} kind="chip" action={{ type: 'CADENCE_BONUS', empireId: e.id }} empire={e.id}>
             {e.name}
           </Act>
         ))}
@@ -1092,7 +1111,7 @@ function GlorySheet({ t }: { t: Table }) {
             return (
               <tr key={e.id} className="border-b border-neutral-800">
                 <td className="py-1">
-                  <strong>{e.name}</strong>
+                  <strong {...empireHover(t, e.id)}>{e.name}</strong>
                   <div className="text-neutral-500">treasury ${e.money}</div>
                 </td>
                 <td className="py-1 text-right">
@@ -1225,7 +1244,7 @@ function HeresyFlow({ t }: { t: Table }) {
       <div className="my-2 flex flex-col gap-1">
         {affected.map((x) => (
           <div key={x.id} className="flex items-center gap-1 text-sm">
-            <span className="w-40 truncate">{x.name}</span>
+            <span className="w-40 truncate" {...empireHover(t, x.id)}>{x.name}</span>
             <button type="button" className={secondary} disabled={!(p[x.id] > 0)} onClick={() => set(x.id, (p[x.id] ?? 0) - 1)} aria-label={`One level fewer for ${x.name}`}>
               −
             </button>

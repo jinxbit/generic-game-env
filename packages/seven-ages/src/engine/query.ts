@@ -316,17 +316,35 @@ export function immuneToReligion(ctx: Ctx, target: EmpireId): boolean {
 
 // ---------------------------------------------------------------- numbers on the card
 
-export function tradeNumber(ctx: Ctx, e: Empire): number {
+/** One line of a number's make-up: where it comes from and what it adds. */
+export interface NumberPart {
+  label: string
+  amount: number
+}
+
+/**
+ * The empire's trade number and where it comes from: the card's (for its age,
+ * when the card gives one per age), then each modifier. tradeNumber is the
+ * sum, so an explanation built from this always adds up to what the rules use.
+ */
+export function tradeNumberParts(ctx: Ctx, e: Empire): NumberPart[] {
   const card = cardOf(e).empire
-  let n = card.tradeByAge?.[ageOfEmpire(e)] ?? card.trade
-  if (religionPenalty(ctx, e.id, 'confucianism')) n -= 1
-  if (hasEffect(ctx, e.id, 'pharos')) n += 1
-  if (hasEffect(ctx, e.id, 'printing')) n += 1
-  n += universities(ctx, e.id)
+  const age = ageOfEmpire(e)
+  const byAge = card.tradeByAge?.[age]
+  const parts: NumberPart[] = [{ label: byAge !== undefined ? `Empire card (age ${age})` : 'Empire card', amount: byAge ?? card.trade }]
+  if (religionPenalty(ctx, e.id, 'confucianism')) parts.push({ label: 'Confucianism', amount: -1 })
+  if (hasEffect(ctx, e.id, 'pharos')) parts.push({ label: 'Pharos lighthouse', amount: 1 })
+  if (hasEffect(ctx, e.id, 'printing')) parts.push({ label: 'Printing', amount: 1 })
+  const unis = universities(ctx, e.id)
+  if (unis) parts.push({ label: `Great Universit${unis === 1 ? 'y' : 'ies'}${unis > 1 ? ` ×${unis}` : ''}`, amount: unis })
   // Special: a fort in the homeland (Zimbabweans, c42).
   const homelandFort = specialsOf(ctx, e).tradeWithHomelandFort
-  if (homelandFort && e.homeland && ctx.g.areas[e.homeland]?.fort && controller(ctx, e.homeland) === e.id) n += homelandFort
-  return n
+  if (homelandFort && e.homeland && ctx.g.areas[e.homeland]?.fort && controller(ctx, e.homeland) === e.id) parts.push({ label: 'Fort in the homeland (special)', amount: homelandFort })
+  return parts
+}
+
+export function tradeNumber(ctx: Ctx, e: Empire): number {
+  return tradeNumberParts(ctx, e).reduce((n, p) => n + p.amount, 0)
 }
 
 export function universities(ctx: Ctx, empireId: EmpireId): number {

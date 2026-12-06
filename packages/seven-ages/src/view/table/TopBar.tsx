@@ -5,6 +5,7 @@
 // undo / redo / history buttons — and the table's keyboard shortcuts
 // (../hotkeys.tsx), with a "? Shortcuts" hint: hold ? to list them.
 
+import { PlayerHover } from './PlayerTip.tsx'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameAge } from '../../engine/query.ts'
 import { cardById } from '../../data/cards/index.ts'
@@ -32,6 +33,7 @@ function tableHotkeys(t: Table): Hotkey[] {
     { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },
     { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },
     { key: 'Right-click', keyLabel: 'Right-click', label: 'On a button naming an area: centre the map on it', scope: 'Map' },
+    { key: 'Right-click empire', keyLabel: 'Right-click', label: 'On an empire card or chip: centre the map on its oldest area', scope: 'Map' },
     { key: 'Escape', keyLabel: 'Esc', label: 'Minimise the battle board', scope: 'Battle', run: () => t.setCombatOpen(false) },
     { key: 'Shift', keyLabel: 'Shift', label: 'Hold to keep tooltips closed', scope: 'Tooltips' },
     { key: '?', keyLabel: '?', label: 'Hold to show this list', scope: 'Help' },
@@ -93,11 +95,13 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
             const seat = t.players.find((x) => x.id === p)
             const glory = g.players[p]?.glory ?? 0
             return (
-              <li key={p} className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${waiting.includes(p) ? 'border-amber-400' : 'border-neutral-700'}`} title={`${t.name(p)}: ${glory < 0 ? 'glory hidden' : `${glory} glory`}${g.firstPlayer === p ? ' · first player' : ''}${waiting.includes(p) ? ' · to act' : ''}`}>
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: seat?.color ?? '#888' }} />
-                <span className="max-w-20 truncate">{t.name(p)}</span>
-                <strong className="text-amber-200">{glory < 0 ? '?' : glory}</strong>
-                {g.firstPlayer === p && <span aria-label="first player">⚑</span>}
+              <li key={p} className={`rounded-full border px-2 py-0.5 text-xs ${waiting.includes(p) ? 'border-amber-400' : 'border-neutral-700'}`}>
+                <PlayerHover t={t} p={p}>
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: seat?.color ?? '#888' }} />
+                  <span className="max-w-20 truncate">{t.name(p)}</span>
+                  <strong className="text-amber-200">{glory < 0 ? '?' : glory}</strong>
+                  {g.firstPlayer === p && <span aria-label="first player">⚑</span>}
+                </PlayerHover>
               </li>
             )
           })}

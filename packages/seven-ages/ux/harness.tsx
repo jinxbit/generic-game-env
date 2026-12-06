@@ -4,7 +4,7 @@
 //
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //
-// Scenes: table, markers, build, setup, move, combat, trade, civilise, stacks,
+// Scenes: table, markers, build, setup, move, combat, trade, tradePartner, civilise, stacks,
 // leaders, busy, busy-far. The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -15,7 +15,8 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { candidateMoves, simplestMove } from '../src/bots.ts'
-import { gameDefinition, redact, type GameState } from '../src/rules.ts'
+import { contextFor, gameDefinition, redact, type GameState } from '../src/rules.ts'
+import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { GameAction } from '../src/types.ts'
 import { cardById } from '../src/data/cards/index.ts'
@@ -66,6 +67,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
+  tradePartner: (s) => s.game.step.kind === 'tradePartner' && tradePartners(contextFor(s, null), s.game.empires[s.game.step.empireId]).length > 0,
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
   stacks: busy,
   leaders: busy,

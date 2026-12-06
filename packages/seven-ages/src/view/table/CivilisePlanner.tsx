@@ -20,6 +20,7 @@ import { placeAt, placingAreas } from './leaderPlacing.ts'
 import type { Table } from './context.ts'
 import { PlanDock, PlanFlow } from './PlanDock.tsx'
 import { areaHover } from './areaHover.ts'
+import { empireHover } from './EmpireTip.tsx'
 import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
 
@@ -142,7 +143,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         <div className="flex flex-wrap items-center gap-1 pl-3">
           <span className="text-[11px] text-neutral-500">on</span>
           {empires.map((x) => (
-            <button key={x.id} type="button" className={pick.on === x.id ? on : btn} onClick={() => setPick({ ...pick, on: x.id, area: null, second: null })}>
+            <button key={x.id} type="button" {...empireHover(t, x.id)} className={pick.on === x.id ? on : btn} onClick={() => setPick({ ...pick, on: x.id, area: null, second: null })}>
               {x.name}
             </button>
           ))}
@@ -180,7 +181,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
             {Object.values(g.empires)
               .filter((x) => x.id !== target.id)
               .map((x) => (
-                <button key={x.id} type="button" className={pick.second === x.id ? on : btn} onClick={() => setPick({ ...pick, second: x.id })}>
+                <button key={x.id} type="button" {...empireHover(t, x.id)} className={pick.second === x.id ? on : btn} onClick={() => setPick({ ...pick, second: x.id })}>
                   {x.name}
                 </button>
               ))}

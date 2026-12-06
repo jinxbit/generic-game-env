@@ -199,7 +199,7 @@ function Sidebar({ state, me, focusCard, onFocusCard }: { state: GameState; me: 
               .map((e) => (
                 <div key={e.id} className="mt-1 border-t border-neutral-800 pt-1">
                   <span className="mr-1 inline-block h-2 w-2" style={{ background: unitColour(e.counterSet) }} />
-                  <strong>{e.name}</strong> — level {e.level} (age {ageOf(e.level)}), money {e.money}
+                  <strong>{e.name}</strong> — age {ageOf(e.level)} (level {e.level}), money {e.money}
                   {e.elites ? `, ${e.elites} elite` : ''}
                   {e.cardArtefacts.length > 0 && <div className="text-neutral-400">{e.cardArtefacts.map((a) => ARTEFACT_BY_ID[a]?.name ?? a).join(', ')}</div>}
                   <div className="text-neutral-500">

@@ -45,6 +45,7 @@ import { useMovePlan } from '../useMovePlan.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel } from './EmpiresPanel.tsx'
+import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { HandTray } from './HandTray.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
@@ -76,6 +77,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     return () => clearTimeout(id)
   }, [flash])
   const [peek, setPeek] = useState<{ at: number; p: { area: AreaId; x: number; y: number } | null }>({ at, p: null })
+  const [empirePeek, setEmpirePeek] = useState<{ at: number; p: EmpirePeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
   const q = useMemo(() => makeQueries(state, players), [state, players])
   const moving = useMovePlan(state, myPlayerId)
@@ -146,6 +148,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     // A new action (the button gone with the question) drops the peek.
     peek: peek.at === at ? peek.p : null,
     setPeek: (p) => setPeek({ at, p }),
+    empirePeek: empirePeek.at === at ? empirePeek.p : null,
+    setEmpirePeek: (p) => setEmpirePeek({ at, p }),
     setPlacing: (p) => setPlacing({ at, p }),
     combatOpen,
     setCombatOpen,
@@ -491,6 +495,11 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
       {!hover && t.peek && (
         <Tooltip x={t.peek.x} y={t.peek.y}>
           <HoverCard t={t} area={t.peek.area} />
+        </Tooltip>
+      )}
+      {!hover && !t.peek && t.empirePeek && (
+        <Tooltip x={t.empirePeek.x} y={t.empirePeek.y}>
+          <EmpireTipCard t={t} peek={t.empirePeek} />
         </Tooltip>
       )}
       <CombatBoard t={t} />

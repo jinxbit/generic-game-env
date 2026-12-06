@@ -12,6 +12,7 @@ import { cardById } from '../../data/cards/index.ts'
 import type { GameAction } from '../../types.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
 
 export function TradeTable({ t }: { t: Table }) {
   const s = t.g.step
@@ -45,7 +46,7 @@ export function TradeTable({ t }: { t: Table }) {
     const mine = owner === me
     return (
       <div className={`flex flex-1 flex-col items-center gap-2 rounded-lg border p-3 ${mine ? 'border-amber-500/70' : 'border-neutral-700'}`}>
-        <strong>{id === 'deck' ? 'Distant lands' : t.empireName(id)}</strong>
+        <strong {...(id === 'deck' ? {} : empireHover(t, id))}>{id === 'deck' ? 'Distant lands' : t.empireName(id)}</strong>
         {owner && <span className="text-xs text-neutral-400">{t.name(owner)}</span>}
         <div className="flex gap-2">
           {played.map((c, i) => (

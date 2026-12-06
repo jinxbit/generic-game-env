@@ -18,6 +18,8 @@ import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
 import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
+import { pickable } from '../MovePanel.tsx'
+import { groupUnits } from '../groupUnits.ts'
 import { allowedCounterSets, startAge } from '../../engine/start.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
@@ -963,11 +965,11 @@ function MoveFlow({ t }: { t: Table }) {
       <Question
         sub={
           !p.origin
-            ? 'Click an outlined area with your units. Click an arrow to pick its units again; drag its head to send them elsewhere. Nothing is final until you submit.'
+            ? 'Pick where to move from — below, or an outlined area on the map. On the map an arrow can be clicked to pick its units again, or its head dragged elsewhere. Nothing is final until you submit.'
             : !p.units.length
-              ? `Pick units in the ring around ${name(p.origin)}.`
+              ? `Pick the units to move from ${name(p.origin)} — below, or in the ring on the map.`
               : p.targets.size
-                ? 'Click an outlined area to send them there.'
+                ? 'Pick where to send them — below, or an outlined area on the map.'
                 : 'These units can’t go anywhere together.'
         }
       >
@@ -984,10 +986,11 @@ function MoveFlow({ t }: { t: Table }) {
           ))}
         </div>
       </div>
+      {p.origin && <MoveSteps t={t} p={p} />}
       <div className="flex flex-wrap items-center gap-2">
         {p.origin && (
           <button type="button" className={secondary} onClick={p.cancel}>
-            Cancel pick
+            ← Back to areas
           </button>
         )}
         {p.pickedPlanned && (
@@ -1002,6 +1005,85 @@ function MoveFlow({ t }: { t: Table }) {
         )}
       </div>
     </PlanFlow>
+  )
+}
+
+/**
+ * The Manoeuvre without the map, steps 2 and 3: the picked area's units
+ * (grouped as the map's ring groups them, a click for one more of a kind) and
+ * leaders, then where the picked units can go — `p.targets`, the same engine
+ * dry runs the map outlines — nearest first, a ⚔ where another empire stands.
+ * A destination plans the move (the map draws its arrow) and keeps the area
+ * open for the rest.
+ */
+function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  const { units, leaders } = pickable(t.g, p)
+  const groups = groupUnits(units)
+  const g = p.preview
+  const mover = t.g.step.kind === 'move' ? t.g.step.empireId : ''
+  const cost = (paths: Map<AreaId, AreaId[]>) => Math.max(...[...paths.values()].map((x) => x.length))
+  const targets = [...p.targets].map(([area, paths]) => ({ area, steps: cost(paths), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) })).sort((a, b) => a.steps - b.steps || t.areaName(a.area).localeCompare(t.areaName(b.area)))
+  return (
+    <div className="mb-2 flex flex-col gap-2">
+      <div role="group" aria-label={`Units in ${t.areaName(p.origin!)}`}>
+        <div className="mb-1 flex items-center gap-2 text-[11px] text-neutral-400">
+          Units in {t.areaName(p.origin!)}
+          <button type="button" className="text-sky-300 hover:underline" onClick={() => p.setUnits(units.map((u) => u.id))}>
+            all
+          </button>
+          {p.units.length > 0 && (
+            <button type="button" className="text-sky-300 hover:underline" onClick={() => (p.setUnits([]), p.setLeaders([]))}>
+              none
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {groups.map(({ unit }) => {
+            const same = units.filter((u) => u.type === unit.type && u.set === unit.set && u.front === unit.front && u.support === unit.support && u.move === unit.move)
+            const picked = same.filter((u) => p.units.includes(u.id))
+            const free = same.filter((u) => !p.units.includes(u.id))
+            const name = UNIT_TYPE[unit.type]?.name ?? unit.type
+            return (
+              <button
+                key={unit.id}
+                type="button"
+                className={chip(picked.length > 0)}
+                aria-pressed={picked.length > 0}
+                aria-label={`${name}: ${picked.length} of ${same.length} chosen, ${unit.move === Infinity ? 'any distance' : `${unit.move} movement left`}`}
+                onClick={() => p.setUnits(free.length ? [...p.units, free[0].id] : p.units.filter((x) => !picked.some((u) => u.id === x)))}
+                title={free.length ? 'One more' : 'All chosen — click for none'}
+              >
+                {name}
+                {same.length > 1 && <span className="ml-1 opacity-70">{picked.length ? `${picked.length}/${same.length}` : `×${same.length}`}</span>}
+                <span className="ml-1 text-[10px] text-sky-300">{unit.move === Infinity ? '∞' : unit.move} mp</span>
+              </button>
+            )
+          })}
+          {leaders.map((l) => {
+            const on = p.leaders.includes(l.id)
+            return (
+              <button key={l.id} type="button" className={chip(on)} aria-pressed={on} onClick={() => p.setLeaders(on ? p.leaders.filter((id) => id !== l.id) : [...p.leaders, l.id])} title={`${l.types.join(', ')} — ${on ? 'leave behind' : 'take along'}`}>
+                ♛ {l.name}
+              </button>
+            )
+          })}
+          {!groups.length && <span className="text-xs text-neutral-500">Nothing here can move.</span>}
+        </div>
+      </div>
+      {p.units.length > 0 && (
+        <div role="group" aria-label="Send them to">
+          <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : 'These units can’t go anywhere together.'}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {targets.map(({ area, steps, conflict }) => (
+              <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${conflict ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)} (${steps} area${steps === 1 ? '' : 's'} away${conflict ? ', conflict' : ''})`}>
+                {conflict && <span className="mr-0.5 text-rose-300">⚔</span>}
+                {t.areaName(area)} <span className="text-[10px] text-neutral-400">{steps}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

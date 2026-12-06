@@ -2,7 +2,7 @@
 // top bar, the Orders panel and the map for a game in progress, and the
 // Orders panel offers only what the rules accept.
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
@@ -12,6 +12,7 @@ import { ALL_CARDS } from '../data/cards/index.ts'
 import { ageOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
+import { destinations, movesLeft } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -265,5 +266,34 @@ describe('map table', () => {
     expect(leave().textContent).toContain('2 unpaid')
     fireEvent.click(screen.getByRole('button', { name: /^Pay for one .* in .* again$/ }))
     expect(leave().getAttribute('aria-label')).toMatch(/1 of 3/)
+  })
+
+  it('plans a whole Manoeuvre from the Orders panel: area, units, destination — the destinations the map offers', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'move' && s.game.turn >= 2 && !s.game.disorderRemovedThisPass) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('no Manoeuvre reached')
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    // Step 1: where movement can start.
+    const start = within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0]
+    fireEvent.click(start)
+    // Step 2: one unit of the first kind.
+    const unitsBox = screen.getByRole('group', { name: /^Units in / })
+    fireEvent.click(within(unitsBox).getAllByRole('button', { pressed: false })[0])
+    // Step 3: the destinations are exactly where the engine lets that unit go (as the map outlines them).
+    const picked = Object.values(s.game.units).filter((u) => u.empireId === st.empireId && !u.landed && movesLeft(u) > 0)
+    const sendBox = screen.getByRole('group', { name: 'Send them to' })
+    const shown = within(sendBox).getAllByRole('button').map((b) => b.getAttribute('aria-label')!.replace(/^Send to (.*) \(.*$/, '$1'))
+    const unit = picked.find((u) => destinations(s, s.game, st.player, [u.id], []).size === shown.length && [...destinations(s, s.game, st.player, [u.id], []).keys()].every((a) => shown.includes(s.game.map.areas.find((x) => x.id === a)!.name)))
+    expect(unit, 'the shown destinations are one unit’s legal moves').toBeTruthy()
+    fireEvent.click(within(sendBox).getAllByRole('button')[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Submit 1 move$/ }))
+    expect(sent).toHaveLength(1)
+    expect(sent[0].type).toBe('MOVES')
   })
 })

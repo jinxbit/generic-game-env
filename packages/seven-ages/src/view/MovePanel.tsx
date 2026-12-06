@@ -5,6 +5,8 @@
 //    back to none. Click a leader to take it along.
 //  - MovePanel: what you're doing, the planned moves (each can be dropped),
 //    and Submit, which sends them all as one action.
+// The Orders panel (./table/Orders.tsx MoveFlow) offers the same steps as
+// buttons — area, units (pickable), destination — so no map click is needed.
 // The map does the rest — arrows for the plan, outlines for where the picked
 // units can go.
 
@@ -20,7 +22,7 @@ function moverOf(game: GameData): string {
 }
 
 /** The units and leaders the plan puts in the picked area; movement counted from where each really stands. */
-function pickable(game: GameData, plan: MovePlan) {
+export function pickable(game: GameData, plan: MovePlan) {
   const empireId = moverOf(game)
   const g = plan.preview
   const units = plan.origin ? Object.values(game.units).filter((u) => u.empireId === empireId && !u.landed && g.units[u.id]?.area === plan.origin && movesLeft(u) > 0) : []

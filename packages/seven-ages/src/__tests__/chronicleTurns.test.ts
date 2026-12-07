@@ -86,10 +86,11 @@ describe('turn by turn', () => {
 })
 
 describe('the chronicler’s instructions', () => {
-  it('ask for a focus with a line for every other empire, fairness over chapters, the standing prompts and the glory lens', () => {
+  it('leave full scenes to the chronicler’s judgement, with a line for every other empire, fairness over chapters, the standing prompts and the glory lens', () => {
     expect(CHRONICLE_GUIDE).not.toMatch(/one from EACH empire/)
-    expect(CHRONICLE_GUIDE).toContain('Each chapter chooses its focus')
-    expect(CHRONICLE_GUIDE).toContain('Every other empire still gets at least one line of its own')
+    expect(CHRONICLE_GUIDE).toContain('judge whether its period carried enough for a full scene')
+    expect(CHRONICLE_GUIDE).toContain('There is no fixed number')
+    expect(CHRONICLE_GUIDE).toContain('An empire without a scene still gets at least one line of its own')
     expect(CHRONICLE_GUIDE).toContain('## Standing story prompts')
     expect(CHRONICLE_GUIDE).toContain('**The glory lens.**')
     expect(CHRONICLE_GUIDE).toContain('Never name the players')

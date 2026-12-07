@@ -331,7 +331,7 @@ export function GamePage() {
       if (!cancelled && snapshot) applyGameStateSnapshot(snapshot)
     })()
 
-    const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, redacted, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current)
+    const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, redacted, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current, session?.user?.id ?? null)
     const unsubscribePlayers = subscribeToPlayers(gameId, () => {
       void listPlayers(gameId).then(setPlayers)
     })

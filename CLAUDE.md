@@ -217,6 +217,21 @@ log, old bundles) keeps the replay protocol (`respondWithState`,
 `src/lib/replayDelta.ts`, the in-flight overlay). Never add a DB round trip to
 a write for this: the reverted #648 attempt doubled latency that way.
 
+**The view push.** Every write to such a game also sends each seated user their
+own view-delta — exactly what their `get-game-state` read would return — on a
+private Realtime Broadcast topic, `game-view:<game id>:<user id>`
+(`viewPushMessages`/`sendViewPush` in `gameEnforcement.ts`, called from
+`respondToWrite`, after the response via `EdgeRuntime.waitUntil`; names in
+`src/lib/viewPush.ts`). Migration `0004_view_push.sql`'s `realtime.messages`
+policy lets only that user join it. The client
+(`subscribeToGameState`'s `pushUserId`) applies the push and skips its fetch,
+so other players' moves no longer cost a `get-game-state` call that loads the
+whole stored row. It is only an optimisation: the `game_state_meta` ping still
+fires, and a missed or unappliable push falls back to the fetch after
+`VIEW_PUSH_GRACE_MS`. Keep a push byte-for-byte equal to the pull
+(`src/test/__tests__/viewPush.test.ts` pins it), so it can never carry more
+than that user may see.
+
 ## Supabase / Edge Function gotchas
 
 - **Edge Functions import the SDK, the registered games' `rules` entries, and
@@ -257,7 +272,7 @@ a write for this: the reverted #648 attempt doubled latency that way.
 - Migrations are numbered `NNNN_name.sql` and applied in lexicographic order.
   The history was squashed into `0001_baseline.sql` when this platform was
   extracted from its first game; later ones follow it (`0002_game_secrets.sql`,
-  `0003_game_assets.sql`).
+  `0003_game_assets.sql`, `0004_view_push.sql`).
   Add new migrations after them, and never edit one
   once a project has applied it. `audit-and-fix-migrations.yml` verifies each
   migration's actual effect against a real schema dump — read its header

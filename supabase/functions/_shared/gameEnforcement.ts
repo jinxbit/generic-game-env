@@ -19,6 +19,7 @@ import { buildGenesisState } from '../../../src/lib/gameGenesis.ts'
 import type { GameRow as FullGameRow, PlayerRow as FullPlayerRow } from '../../../src/lib/dbTypes.ts'
 import { compressGameStateForStorage, decompressGameStateFromStorage, type StoredGameState } from '../../../src/lib/gameStateCompression.ts'
 import { generateRandomSeed } from '../../../src/lib/randomSource.ts'
+import { VIEW_PUSH_EVENT, viewPushTopic } from '../../../src/lib/viewPush.ts'
 
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -385,15 +386,101 @@ export function respondWithViewLog(
 
   const from = request.sinceActionIndex
   if (request.viewLog && typeof from === 'number' && Number.isInteger(from) && from >= 0 && from <= history.length) {
-    const entries = history.slice(from).map((entry) => viewerEntry(entry, trueState, viewerId))
-    const revised = flippedSince(history, from, viewerId).map((index) => {
-      const { action, lines } = viewerEntry(history[index], trueState, viewerId, false)
-      return { index, action, lines }
-    })
+    const { entries, revised } = viewDeltaParts(trueState, viewerId, from)
     return tagged('view-delta', { from, entries, ...(revised.length > 0 ? { revised } : {}), stateHash }, { append: entries.length, revised: revised.length })
   }
 
   return tagged('view-full', { view, entries: history.map((entry) => viewerEntry(entry, trueState, viewerId, false)), stateHash })
+}
+
+/** A view-delta's entries from `from` on, in `viewerId`'s form, and the earlier entries whose secrecy for them has flipped since. */
+function viewDeltaParts(trueState: GameState, viewerId: string | null, from: number) {
+  const history = trueState.actionHistory
+  const entries = history.slice(from).map((entry) => viewerEntry(entry, trueState, viewerId))
+  const revised = flippedSince(history, from, viewerId).map((index) => {
+    const { action, lines } = viewerEntry(history[index], trueState, viewerId, false)
+    return { index, action, lines }
+  })
+  return { entries, revised }
+}
+
+/** View-push bodies bigger than this aren't pushed (Realtime caps a message's size); that viewer pulls instead. */
+const VIEW_PUSH_MAX_BYTES = 200_000
+
+/**
+ * One push message per seated user: their view-delta of `state` from `from`
+ * on; empty when the game keeps no view log.
+ *
+ * The view push: after a write to a game that keeps a view log, each seated
+ * player is sent their own view-delta (the same body get-game-state would
+ * answer them with, from the log length before the write) on a private
+ * Realtime Broadcast topic only they may join.
+ *
+ * WHY: without it, every write made every other client of the game call
+ * get-game-state, and each such call loads, gunzips and parses the whole
+ * stored row only to slice one entry out of it — N-1 full-row reads per move,
+ * which dominated a hidden-information game's traffic (the stored row carries
+ * every entry's per-viewer patches). The writer already holds the state, so
+ * it can hand every viewer their slice directly. Measured on 7 Ages bot
+ * games, it cuts the Edge Function <-> database traffic of a 7-player game
+ * from about 1.35 GB to about 0.35 GB
+ * (packages/seven-ages/src/__tests__/bandwidth.sim.test.ts).
+ *
+ * It is an optimisation, never the source of truth: the realtime
+ * game_state_meta ping still fires, and a client that missed a push, got one
+ * it can't apply (cursor or hash mismatch), or isn't subscribed falls back to
+ * get-game-state exactly as before (gameApi.ts's subscribeToGameState). So a
+ * failed push only logs; it never fails the write.
+ *
+ * Secrecy: a viewer's body is built by viewDeltaParts/viewOf for their seat
+ * only, the same as their own get-game-state read, and goes to
+ * `viewPushTopic(gameId, userId)`, which the realtime.messages RLS policy
+ * (migration 0004_view_push.sql) lets only that user join. Seats are resolved
+ * the way redactedViewer resolves a caller: a user's first seat. Spectators
+ * are not pushed to (they have no user-scoped seat); they keep pulling.
+ *
+ * Not on the write's critical path: the broadcast is one HTTP call to the
+ * Realtime API (no database round trip — see this file's hidden-information
+ * notes on #648), started after the response is built and handed to
+ * EdgeRuntime.waitUntil so the caller doesn't wait for it.
+ */
+export function viewPushMessages(ctx: Pick<GameContext, 'game' | 'players'>, state: GameState, version: number, from: number): { topic: string; event: string; payload: unknown; private: true }[] {
+  if (!keepsViewLog(ctx, state) || !hasViewLog(state.actionHistory) || from < 0 || from > state.actionHistory.length) return []
+  const seatOf = new Map<string, string>()
+  for (const p of ctx.players) if (!seatOf.has(p.user_id)) seatOf.set(p.user_id, p.id)
+  const messages: { topic: string; event: string; payload: unknown; private: true }[] = []
+  for (const [userId, viewerId] of seatOf) {
+    const { entries, revised } = viewDeltaParts(state, viewerId, from)
+    const stateHash = hashGameStateView({ ...viewOf(state, viewerId), actionHistory: state.actionHistory })
+    const payload = { ok: true, viewLog: true, from, entries, ...(revised.length > 0 ? { revised } : {}), stateHash, version }
+    if (JSON.stringify(payload).length > VIEW_PUSH_MAX_BYTES) continue
+    messages.push({ topic: viewPushTopic(ctx.game.id, userId), event: VIEW_PUSH_EVENT, payload, private: true })
+  }
+  return messages
+}
+
+/** Sends the messages in one Realtime Broadcast REST call, with the service-role key (which may send to private topics). Never throws. */
+export async function sendViewPush(messages: { topic: string; event: string; payload: unknown; private: true }[]): Promise<void> {
+  if (messages.length === 0) return
+  try {
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ messages }),
+    })
+    if (!res.ok) console.log(JSON.stringify({ evt: 'view_push_failed', status: res.status, body: (await res.text()).slice(0, 300) }))
+    else console.log(JSON.stringify({ evt: 'view_push', messages: messages.length }))
+  } catch (error) {
+    console.log(JSON.stringify({ evt: 'view_push_failed', error: String(error) }))
+  }
+}
+
+/** Runs `task` after the response, where the Edge Runtime allows it (EdgeRuntime.waitUntil); otherwise just lets it run. */
+function inBackground(task: Promise<void>): void {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime
+  if (runtime) runtime.waitUntil(task)
+  else void task
 }
 
 /** Who a response is for: the caller's seat when their view is redacted, or null when they see the true state (admin, hotseat, no hidden information). */
@@ -404,12 +491,18 @@ export function redactedViewer(ctx: GameContext, callerUserId: string, state: Ga
 
 /**
  * The one response for every write endpoint: the view-log shape for a
- * redacted caller that asked for it, otherwise respondWithState's.
+ * redacted caller that asked for it, otherwise respondWithState's. Every
+ * write also starts the view push (viewPushMessages above) for a game that
+ * keeps a view log — here, because every write endpoint ends here.
  */
 export function respondToWrite(fn: string, ctx: GameContext, callerUserId: string, state: GameState, version: number, request: StateResponseRequest): Response {
   const viewer = redactedViewer(ctx, callerUserId, state)
   const viewLogResponse = viewer ? respondWithViewLog(fn, state, viewer.viewerId, version, request) : null
-  return viewLogResponse ?? respondWithState(fn, state, redactedResponseState(ctx, callerUserId, state), version, request)
+  const response = viewLogResponse ?? respondWithState(fn, state, redactedResponseState(ctx, callerUserId, state), version, request)
+  // `ctx.gameState` is the row this write replaced, so its log length is
+  // where every caught-up client's cursor stands.
+  inBackground(Promise.resolve().then(() => sendViewPush(viewPushMessages(ctx, state, version, ctx.gameState.state.actionHistory.length))))
+  return response
 }
 
 /**

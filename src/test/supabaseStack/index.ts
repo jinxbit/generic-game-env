@@ -27,10 +27,10 @@ import type { GameRow, PlayerRow } from '../../lib/dbTypes.ts'
 import { decompressGameStateFromStorage, type StoredGameState } from '../../lib/gameStateCompression.ts'
 import { Database, type GameStateRow, type ProfileRow } from './database.ts'
 import { loadEdgeFunctions, type EdgeFunctionName } from './edgeFunctions.ts'
-import { ANON_KEY, SERVICE_ROLE_KEY, STACK_URL, serveStackRequest, type AccountRegistry, type EdgeFunctionHandler, type ServerOptions, type TokenRegistry } from './httpServer.ts'
+import { ANON_KEY, SERVICE_ROLE_KEY, STACK_URL, serveStackRequest, type AccountRegistry, type BroadcastMessage, type EdgeFunctionHandler, type ServerOptions, type TokenRegistry } from './httpServer.ts'
 
 export { Database, STACK_URL, ANON_KEY, SERVICE_ROLE_KEY }
-export type { GameStateRow, ProfileRow }
+export type { GameStateRow, ProfileRow, BroadcastMessage }
 
 /** Mirrors gameApi.ts's GameEnforcementResult, plus the HTTP status so a test can assert 403 vs 409 vs 400. */
 export type EnforcedCallResult = ({ ok: true; state: GameState; version: number } | { ok: false; error: string }) & { status: number }
@@ -91,6 +91,8 @@ export interface ProductionStack {
   readonly db: Database
   /** Every HTTP request the stack served, in order — `"POST /functions/v1/apply-action"`, `"PATCH /rest/v1/game_state?..."`, and so on. */
   readonly requests: string[]
+  /** Every Realtime Broadcast message the Edge Functions sent (the view push), in order. */
+  readonly broadcasts: BroadcastMessage[]
   /** A signed-in browser's client for `userId`: anon key + that user's bearer token, exactly like a real session. */
   clientFor(userId: string): SupabaseClient
   /**
@@ -227,6 +229,7 @@ export async function createProductionStack(): Promise<ProductionStack> {
   const tokens: TokenRegistry = new Map()
   const accounts: AccountRegistry = new Map()
   const requests: string[] = []
+  const broadcasts: BroadcastMessage[] = []
   const edgeFunctions: Map<string, EdgeFunctionHandler> = await loadEdgeFunctions()
 
   const tokenByUserId = new Map<string, string>()
@@ -246,6 +249,7 @@ export async function createProductionStack(): Promise<ProductionStack> {
     accounts,
     edgeFunctions,
     requestLog: requests,
+    broadcasts,
     // Deliberately no `profiles` row: production doesn't create one when an
     // account is made either (they're upserted lazily by the settings
     // screens), and `loadGameContext` copes with its absence.
@@ -411,6 +415,7 @@ export async function createProductionStack(): Promise<ProductionStack> {
     serviceRoleKey: SERVICE_ROLE_KEY,
     db,
     requests,
+    broadcasts,
     clientFor,
     anonClient: () => createClient(STACK_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'sb-test-anon' } }),
     addUser,

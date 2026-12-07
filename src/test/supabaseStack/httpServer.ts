@@ -14,6 +14,7 @@
 // than a failing one.
 
 import { Database, DatabaseError, UnsupportedQueryError, type Actor, type TableName } from './database.ts'
+import { settleBackgroundTasks } from './edgeFunctions.ts'
 
 export const STACK_URL = 'http://supabase.test'
 export const ANON_KEY = 'test-anon-key'
@@ -34,6 +35,14 @@ export type AccountRegistry = Map<string, { userId: string; password: string }>
 
 export type EdgeFunctionHandler = (req: Request) => Promise<Response> | Response
 
+/** One message as Realtime's `POST /realtime/v1/api/broadcast` takes it. */
+export interface BroadcastMessage {
+  topic: string
+  event: string
+  payload: unknown
+  private?: boolean
+}
+
 export interface ServerOptions {
   db: Database
   tokens: TokenRegistry
@@ -41,6 +50,8 @@ export interface ServerOptions {
   edgeFunctions: Map<string, EdgeFunctionHandler>
   /** Every request the stack served, in order — lets a test assert on call counts (e.g. "one CAS write per action"). */
   requestLog: string[]
+  /** Every message sent to Realtime Broadcast's REST endpoint (the Edge Functions' view push), in order. */
+  broadcasts: BroadcastMessage[]
   /** Registers a user the way GoTrue's admin API does, returning their id and access token. */
   createUser(email: string, password: string): { userId: string; accessToken: string }
   /** Removes a user and invalidates their token, the way `auth.admin.deleteUser` does. */
@@ -362,7 +373,29 @@ async function handleFunctions(req: Request, url: URL, options: ServerOptions): 
   if (!handler) {
     throw new UnsupportedQueryError(`No Edge Function named "${name}" is loaded into the test stack.`)
   }
-  return await handler(req)
+  const response = await handler(req)
+  // What the function handed EdgeRuntime.waitUntil (the view push) runs after
+  // its response in production. Settled here, before the caller sees the
+  // response, so a test can assert on it deterministically and nothing is
+  // still in flight when the stack is disposed.
+  await settleBackgroundTasks()
+  return response
+}
+
+/**
+ * Realtime Broadcast's REST endpoint: records the messages. Only the service
+ * role may send to a private topic, as in production; who may *receive* one
+ * is migration 0004_view_push.sql's realtime.messages policy, which this
+ * stack doesn't model (there is no socket) — tests assert on the topics.
+ */
+async function handleBroadcast(req: Request, options: ServerOptions): Promise<Response> {
+  if (req.method !== 'POST') throw new UnsupportedQueryError(`${req.method} /realtime/v1/api/broadcast is not modeled by the test stack.`)
+  const actor = resolveActor(req, options.tokens)
+  const body = (await req.json()) as { messages?: BroadcastMessage[] }
+  const messages = body.messages ?? []
+  if (messages.some((m) => m.private) && actor?.role !== 'service_role') return json(403, { message: 'Only the service role may broadcast to a private topic here.' })
+  options.broadcasts.push(...messages)
+  return new Response(null, { status: 202 })
 }
 
 /** The single entry point the patched global `fetch` delegates to. */
@@ -375,5 +408,6 @@ export async function serveStackRequest(req: Request, options: ServerOptions): P
   if (url.pathname.startsWith('/rest/v1/')) return await handleRest(req, url, options)
   if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, url, options)
   if (url.pathname.startsWith('/functions/v1/')) return await handleFunctions(req, url, options)
+  if (url.pathname === '/realtime/v1/api/broadcast') return await handleBroadcast(req, options)
   throw new UnsupportedQueryError(`The test stack does not model ${url.pathname}.`)
 }

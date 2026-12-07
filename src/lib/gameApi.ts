@@ -25,6 +25,7 @@ import { applyRedactedGameStateDelta, getGameDefinition, toClientGameState, type
 import type { DeltaReplayContext } from './deltaReplayContext'
 import { applyReplayDelta, deriveBaseFromView, type ReplayDeltaFailure, type ReplayDeltaResponse } from './replayDelta'
 import { applyViewLogResponse, isViewLogState, type ViewLogFailure, type ViewLogHistory, type ViewLogResponse } from './viewLogClient'
+import { VIEW_PUSH_EVENT, viewPushTopic } from './viewPush'
 
 /**
  * Reads a user's Discord webhook URL (`profiles.discord_webhook_url`, see
@@ -1377,6 +1378,14 @@ export async function redoActionEnforced(gameId: string, previous?: EngineGameSt
  * `getAppliedVersion` reads the version off of is reused here to also avoid
  * re-downloading the whole log on every move. Ignored when `redacted` is
  * false: getGameState has no equivalent parameter.
+ *
+ * `pushUserId` (the signed-in user's id), when given with `redacted`, also
+ * joins this user's view push channel (subscribeToViewPush below), so the
+ * server's own copy of this viewer's patch normally arrives without a fetch.
+ * While that channel is connected and the applied state is a view-log state,
+ * a ping that finds this client behind waits VIEW_PUSH_GRACE_MS for the push
+ * before fetching. The ping stays the safety net: anything the push didn't
+ * deliver is fetched as before.
  */
 export function subscribeToGameState(
   gameId: string,
@@ -1385,8 +1394,25 @@ export function subscribeToGameState(
   getAppliedVersion?: () => number | null,
   getAppliedState?: () => EngineGameState | null,
   getReplayContext?: () => DeltaReplayContext | null,
+  pushUserId?: string | null,
 ): () => void {
   const fetchState = () => (redacted ? getGameStateRedacted(gameId, getAppliedState?.(), getReplayContext?.() ?? undefined) : getGameState(gameId))
+  const isBehind = (version: unknown) => {
+    const appliedVersion = getAppliedVersion?.() ?? null
+    return !(appliedVersion !== null && typeof version === 'number' && version <= appliedVersion)
+  }
+  const fetchIfBehind = (version: unknown) => {
+    if (!isBehind(version)) return
+    void fetchState().then((snapshot) => {
+      if (snapshot) onChange(snapshot)
+    })
+  }
+
+  // The view push (see subscribeToViewPush below): while it's connected, a
+  // ping waits briefly for this client's own patch before paying for a fetch.
+  const push = redacted && pushUserId ? subscribeToViewPush(gameId, pushUserId, onChange, getAppliedVersion, getAppliedState, fetchIfBehind) : null
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+
   const channel = supabase
     .channel(`game_state:${gameId}`)
     .on(
@@ -1394,16 +1420,79 @@ export function subscribeToGameState(
       { event: '*', schema: 'public', table: 'game_state_meta', filter: `game_id=eq.${gameId}` },
       (payload) => {
         const newVersion = (payload.new as Partial<GameStateMetaRow>).version
-        const appliedVersion = getAppliedVersion?.() ?? null
-        if (appliedVersion !== null && typeof newVersion === 'number' && newVersion <= appliedVersion) return
-        void fetchState().then((snapshot) => {
-          if (snapshot) onChange(snapshot)
-        })
+        if (!isBehind(newVersion)) return
+        if (!push?.isConnected() || !isViewLogState(getAppliedState?.())) {
+          fetchIfBehind(newVersion)
+          return
+        }
+        const timer = setTimeout(() => {
+          timers.delete(timer)
+          fetchIfBehind(newVersion)
+        }, VIEW_PUSH_GRACE_MS)
+        timers.add(timer)
       },
     )
     .subscribe()
 
   return () => {
+    for (const timer of timers) clearTimeout(timer)
+    push?.unsubscribe()
     supabase.removeChannel(channel)
+  }
+}
+
+/**
+ * How long a `game_state_meta` ping waits for this client's view push before
+ * falling back to get-game-state. The push is sent right after the write that
+ * caused the ping (gameEnforcement.ts's respondToWrite), so it normally lands
+ * within a few hundred milliseconds of it, often before it.
+ */
+export const VIEW_PUSH_GRACE_MS = 1500
+
+
+/**
+ * The client half of the view push (supabase/functions/_shared/gameEnforcement.ts's
+ * viewPushMessages): after every write to a hidden-information game, the
+ * server sends this user their own view-delta — the body get-game-state would
+ * have answered with — on a private Broadcast channel only they may join
+ * (migration 0004_view_push.sql). Applying it here means a move by someone
+ * else costs this client no HTTP request, and the server no full-row read.
+ *
+ * Never trusted beyond what a fetch would be: a delta is applied only onto
+ * this client's view-log state at exactly its cursor, and checked against the
+ * server's hash (applyViewLogResponse). Anything else — a push for a version
+ * already applied (this client's own write, which it applied from the
+ * response), one that arrives ahead of a missed one, one that doesn't hash —
+ * falls back to the ordinary fetch, so a lost or bad push costs one read,
+ * never a wrong board.
+ */
+function subscribeToViewPush(
+  gameId: string,
+  userId: string,
+  onChange: (snapshot: GameStateSnapshot) => void,
+  getAppliedVersion: (() => number | null) | undefined,
+  getAppliedState: (() => EngineGameState | null) | undefined,
+  fetchIfBehind: (version: unknown) => void,
+): { isConnected: () => boolean; unsubscribe: () => void } {
+  let connected = false
+  const channel = supabase
+    .channel(viewPushTopic(gameId, userId), { config: { private: true } })
+    .on('broadcast', { event: VIEW_PUSH_EVENT }, (message) => {
+      const pushed = message.payload as ({ ok: true } & ViewLogResponse) | undefined
+      if (!pushed || !('from' in pushed) || typeof pushed.version !== 'number') return
+      const appliedVersion = getAppliedVersion?.() ?? null
+      if (appliedVersion !== null && pushed.version <= appliedVersion) return
+      const applied = applyViewLogResponse(getAppliedState?.(), pushed)
+      if (applied.ok) onChange({ state: applied.state, base: applied.state, version: pushed.version })
+      else fetchIfBehind(pushed.version)
+    })
+    .subscribe((status) => {
+      connected = status === 'SUBSCRIBED'
+    })
+  return {
+    isConnected: () => connected,
+    unsubscribe: () => {
+      supabase.removeChannel(channel)
+    },
   }
 }

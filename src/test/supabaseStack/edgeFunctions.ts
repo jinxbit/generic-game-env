@@ -28,6 +28,14 @@ const EDGE_FUNCTION_ENV: Record<string, string> = {
 
 const handlers = new Map<string, EdgeFunctionHandler>()
 
+/** Work the functions handed `EdgeRuntime.waitUntil`, not yet settled. */
+const backgroundTasks: Promise<unknown>[] = []
+
+/** Waits for everything the functions handed `EdgeRuntime.waitUntil` — ./httpServer.ts calls it before returning a function's response. */
+export async function settleBackgroundTasks(): Promise<void> {
+  while (backgroundTasks.length > 0) await Promise.allSettled(backgroundTasks.splice(0))
+}
+
 /**
  * Idempotent and cached: vite's module registry runs each function module's
  * top-level `Deno.serve` exactly once per test file, so the capture has to
@@ -43,6 +51,12 @@ export function loadEdgeFunctions(): Promise<Map<string, EdgeFunctionHandler>> {
 async function captureHandlers(): Promise<Map<string, EdgeFunctionHandler>> {
   let loading: EdgeFunctionName | null = null
 
+  // The Edge Runtime's after-the-response hook (gameEnforcement.ts's view push).
+  ;(globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime = {
+    waitUntil: (promise) => {
+      backgroundTasks.push(promise)
+    },
+  }
   globalThis.Deno = {
     env: { get: (key: string) => EDGE_FUNCTION_ENV[key] },
     serve: (handler: EdgeFunctionHandler) => {

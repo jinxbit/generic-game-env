@@ -85,6 +85,9 @@ export interface Table {
   /** The battle board is shown (not minimised). */
   combatOpen: boolean
   setCombatOpen: (open: boolean) => void
+  /** The Harvest report expanded over the map (./HarvestReport.tsx): the 'harvest' chronicle event's seq, or null. */
+  harvestView: number | null
+  setHarvestView: (seq: number | null) => void
   name: (player: PlayerId) => string
   areaName: (area: AreaId) => string
   empireName: (id: EmpireId | 'kingdom') => string

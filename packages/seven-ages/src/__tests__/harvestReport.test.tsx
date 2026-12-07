@@ -1,19 +1,21 @@
 // Harvest glory in the chronicle and the Harvest report: the 'harvest'
 // chronicle event carries each empire's reasons — value, place, rivals, the
-// categories it missed — in its data and its text, and the report
-// (view/table/HarvestReport.tsx) reads them from the event alone.
+// categories it missed — the standings before it, the turn's earlier glory
+// and every contested category itemised, in its data and its text, and the
+// report (view/table/HarvestReport.tsx) reads them from the event alone.
 
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import type { Ctx } from '../engine/context.ts'
-import { harvestScoring, type HarvestLine } from '../engine/harvest.ts'
+import { harvestScoring, type HarvestContest, type HarvestLine } from '../engine/harvest.ts'
+import { empireGlory } from '../engine/query.ts'
 import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
-import type { Empire } from '../types.ts'
+import type { Empire, GloryEntry } from '../types.ts'
 import { makeQueries, type Table } from '../view/table/context.ts'
-import { HarvestReport, harvestJustHappened } from '../view/table/HarvestReport.tsx'
+import { HarvestOverlay, HarvestPreview, HarvestReport, harvestJustHappened, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
 
 const card = (no: number) => CE_ID_BASE + no
 
@@ -53,13 +55,20 @@ function raise(ctx: Ctx, no: number, owner: string, areas: string[], set: string
   return e
 }
 
-/** Romans (c12: homeland, European land, 3 places, artefacts, grain) with 3 European areas; Celts (c14: European areas 2 places, pantheism) with 1. */
-function scored() {
+/**
+ * Romans (c12: homeland, European land, 3 places, artefacts, grain) with 3
+ * European areas; Celts (c14: European areas 2 places, pantheism) with 1 — or
+ * as many as `celtAreas`. p2 starts on 5 glory; the Romans gained 2 earlier
+ * in the turn.
+ */
+function scored(celtAreas = 1) {
   const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
   const ctx = contextFor(s, null)
   const europe = ctx.g.map.areas.filter((a) => a.kind === 'land' && a.regions.includes('europe') && !a.resources?.length && a.terrain !== 'desert' && a.terrain !== 'tundra').map((a) => a.id)
-  raise(ctx, 12, 'p1', europe.slice(0, 3), 'red-dark')
-  raise(ctx, 14, 'p2', europe.slice(3, 4), 'blue-dark')
+  const rome = raise(ctx, 12, 'p1', europe.slice(0, 3), 'red-dark')
+  raise(ctx, 14, 'p2', europe.slice(3, 3 + celtAreas), 'blue-dark')
+  ctx.g.players.p2.glory = 5
+  empireGlory(ctx, rome, 2, 'a test triumph')
   ctx.g.boughtGlory = { p1: 2 }
   harvestScoring(ctx)
   const ev = ctx.g.chronicle.filter((e) => e.kind === 'harvest').at(-1)!
@@ -94,24 +103,109 @@ describe('harvest glory in the chronicle', () => {
   })
 })
 
+describe('the Harvest event’s standings and categories', () => {
+  it('records glory before the Harvest and the turn’s earlier gains, then clears the ledger', () => {
+    const { ctx, ev } = scored()
+    expect(ev.data!.before).toEqual({ p1: 2, p2: 5 })
+    const turn = ev.data!.turnGlory as GloryEntry[]
+    expect(turn).toEqual([expect.objectContaining({ player: 'p1', n: 2, why: 'a test triumph', empireId: 'e12', turn: ev.turn })])
+    expect(ctx.g.turnGlory).toEqual([])
+    expect(ev.data!.firstPlayer).toBe(ctx.g.firstPlayer)
+  })
+
+  it('itemises each contested category for every competitor, once', () => {
+    const { ctx, ev } = scored()
+    const contests = ev.data!.contests as HarvestContest[]
+    expect(new Set(contests.map((c) => c.what)).size).toBe(contests.length)
+    const land = contests.find((c) => c.what === 'land areas in europe')!
+    expect(land.competitors.map((x) => [x.empireId, x.value, x.rank])).toEqual([
+      ['e12', 3, 1],
+      ['e14', 1, 2],
+    ])
+    expect(land.competitors[0].parts).toEqual([{ what: 'land', n: 3 }])
+    expect(land.competitors[0].seat).toBe(ctx.g.firstPlayer === 'p1' ? 0 : 1)
+    // Each scoring line names its contest.
+    const lines = ev.data!.lines as HarvestLine[]
+    expect(lines.find((l) => l.empireId === 'e12' && l.what === 'land areas in europe')!.contest).toBe('land areas in europe')
+  })
+
+  it('says a tie went by seat order when Philosophers are level', () => {
+    const { ev } = scored(3)
+    const all = (ev.data!.contests as HarvestContest[]).find((c) => c.what === 'all areas in europe')!
+    const [a, b] = all.competitors
+    expect(a.value).toBe(b.value)
+    expect(tieBreak(a, b)).toBe('seat')
+    expect(tieBreak({ ...a, philosophers: 1 }, b)).toBe('philosophers')
+  })
+})
+
 describe('the Harvest report', () => {
-  function table(ctx: Ctx, s: ReturnType<typeof newGame>): Table {
+  function table(ctx: Ctx, s: ReturnType<typeof newGame>, extra: Partial<Table> = {}): Table {
     const players = s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: i ? '#3b82f6' : '#ef4444' }))
-    return { ...makeQueries(s, players), g: ctx.g, ctx, state: s, me: 'p1', players, setEmpirePeek: () => {}, goTo: () => {} } as unknown as Table
+    return { ...makeQueries({ ...s, game: ctx.g }, players), g: ctx.g, ctx, state: s, me: 'p1', players, setEmpirePeek: () => {}, goTo: () => {}, harvestView: null, setHarvestView: () => {}, ...extra } as unknown as Table
   }
 
-  it('shows bought + harvest = total per player, and every category with its place and glory', () => {
+  it('ranks the players at the start of the turn and after, with the turn’s earlier glory marked', () => {
+    const { s, ctx, ev } = scored()
+    const t = table(ctx, s)
+    const rows = standings(t, ev.data as HarvestData)!
+    const total = (ev.data!.perPlayer as Record<string, number>).p1
+    expect(rows[0]).toMatchObject({ player: 'p1', start: 0, earlier: 2, bought: 2, harvest: total - 2, after: 2 + total, rankBefore: 2, rankAfter: 1 })
+    render(<HarvestReport t={t} event={ev} />)
+    const row = screen.getByLabelText(`${t.name('p1')} standing`)
+    expect(row.textContent).toContain('▲1')
+    expect(row.textContent).toContain('◆ this turn +2')
+    expect(row.textContent).toContain(`0 → ${2 + total}`)
+    expect(screen.getByLabelText(`${t.name('p2')} standing`).textContent).toContain('▼1')
+    const earlier = screen.getByLabelText('Glory earlier this turn')
+    expect(earlier.textContent).toContain('a test triumph')
+    expect(earlier.textContent).toContain('Romans')
+  })
+
+  it('Empires tab: bought + harvest = total per player, and every category with its place and glory', () => {
     const { s, ctx, ev } = scored()
     const t = table(ctx, s)
     render(<HarvestReport t={t} event={ev} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Empires' }))
     const total = (ev.data!.perPlayer as Record<string, number>).p1
-    expect(screen.getByLabelText(/harvest total/, { selector: `[aria-label="${t.name('p1')} harvest total"]` }).textContent).toContain(`bought 2 + harvest +${total - 2} = +${total}`)
+    expect(screen.getByLabelText(`${t.name('p1')} harvest total`).textContent).toContain(`bought 2 + harvest +${total - 2} = +${total}`)
     const grain = screen.getByText('grain').closest('tr')!
     expect(within(grain).getAllByText('0').at(-1)!.className).toContain('text-neutral-500')
     const land = screen.getByText('land areas in europe').closest('tr')!
     expect(land.textContent).toContain('3 vs 1')
     expect(land.textContent).toContain('1st of 3')
     expect(within(land).getByText('+3').className).toContain('text-emerald-300')
+  })
+
+  it('Categories tab: every competitor by place, how its value was made, and the tie-breaker', () => {
+    const { s, ctx, ev } = scored(3)
+    const t = table(ctx, s)
+    render(<HarvestReport t={t} event={ev} initialTab="categories" />)
+    const block = screen.getByLabelText('Category all areas in europe')
+    const items = within(block).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0].textContent).toContain('land 3')
+    expect(items[0].textContent).toMatch(/Tie on 3 with .*same Philosophers \(0\), so seat order from/)
+    // The Romans compete in it, but their card doesn't score it.
+    const romans = within(block).getByLabelText(/^Romans in/)
+    expect(romans.textContent).toContain('n/a')
+  })
+
+  it('the preview shows standings and expands into the overlay, which Esc closes', () => {
+    const { s, ctx, ev } = scored()
+    let view: number | null = null
+    const t = table(ctx, s, { setHarvestView: (seq: number | null) => (view = seq) })
+    const { unmount } = render(<HarvestPreview t={t} event={ev} onExpand={() => t.setHarvestView(ev.seq)} />)
+    expect(within(screen.getByLabelText('Standings')).getAllByRole('listitem')[0].textContent).toContain(t.name('p1'))
+    fireEvent.click(screen.getByLabelText('Expand the Harvest report'))
+    expect(view).toBe(ev.seq)
+    unmount()
+    render(<HarvestOverlay t={{ ...t, harvestView: ev.seq }} />)
+    expect(screen.getByRole('dialog', { name: 'Harvest report' })).toBeTruthy()
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' })
+    })
+    expect(view).toBeNull()
   })
 
   it('is shown in Orders only until the viewer places markers in the next turn', () => {

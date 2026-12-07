@@ -12,7 +12,7 @@ import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import { CE_EVENT_EFFECTS } from '../engine/cardEvents.ts'
 import type { Ctx } from '../engine/context.ts'
-import { eventChoices, playEvent } from '../engine/events.ts'
+import { eventChoices, eventIsRandom, playEvent } from '../engine/events.ts'
 import { scoreEmpire } from '../engine/harvest.ts'
 import { costHalvings, placementLimit } from '../engine/production.ts'
 import { buildLevel, ix, UNIT_TYPE } from '../engine/query.ts'
@@ -369,5 +369,44 @@ describe('Destiny, Production and Start empire', () => {
     expect('problem' in startAge(ctx, sumerians)).toBe(true)
     const hellenes = CE_CARDS.find((c) => c.id === card(5))!
     expect('age' in startAge(ctx, hellenes)).toBe(true)
+  })
+})
+
+describe('events in a plan', () => {
+  /** The world as a game state p1 may act in. */
+  function stateOf(ctx: Ctx) {
+    const s = newGame({ players: 3, options: { map: 'ce', cardSets: ['ce'] } })
+    return { ...s, game: ctx.g, activePlayerId: 'p1', pendingPlayerIds: ['p1'] }
+  }
+  const send = (state: ReturnType<typeof stateOf>, action: Record<string, unknown>) =>
+    gameDefinition.applyAction(state, { playerId: 'p1', ...action } as never, createRandom('plan', 1))
+
+  it('a Civilise plan carries a deterministic event (Gold Mine, c93) as one action', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece'], money: 0 })
+    holding(ctx, 93)
+    const r = send(stateOf(ctx), { type: 'CIVILISE', parts: [{ type: 'PLAY_EVENT', cardId: card(93), target: e.id }] })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.state.game.empires[e.id].money).toBe(30)
+    expect(r.state.game.players.p1.hand).not.toContain(card(93))
+  })
+
+  it('a build plan plays Brilliant Financier before its builds (c107)', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['egypt', 'greece'], capital: 'egypt', money: 0 })
+    holding(ctx, 107, 'p1', { kind: 'build', marker: 'm2', player: 'p1', empireId: e.id, eliteBuilt: false, commonBuilt: 0, placed: {} })
+    const r = send(stateOf(ctx), { type: 'BUILD_PLAN', parts: [{ type: 'PLAY_EVENT', cardId: card(107), target: e.id }] })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.state.game.empires[e.id].money).toBeGreaterThan(0)
+  })
+
+  it('only card-drawing events are sent at once rather than planned', () => {
+    const ctx = world()
+    expect(eventIsRandom(ctx.g, card(93))).toBe(false)
+    expect(eventIsRandom(ctx.g, card(107))).toBe(false)
+    const random = Object.entries(CE_EVENT_FAMILY).filter(([no]) => eventIsRandom(ctx.g, card(Number(no))))
+    expect(random.length).toBeGreaterThan(0)
   })
 })

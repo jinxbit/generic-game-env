@@ -914,15 +914,19 @@ export type GameAction =
   | (Base & { type: 'SET_HOMELAND' })
   /**
    * A Civilise planned on the table and sent at once: its parts in order (the
-   * Civilise actions above, without playerId — never an event), each run as if
-   * submitted on its own, then `end` finishes Civilise. One log entry.
+   * Civilise actions above and PLAY_EVENT, without playerId), each run as if
+   * submitted on its own, then `end` finishes Civilise. One log entry. An
+   * event whose effect is random (a card pick) can't be previewed, so the
+   * table sends the plan so far with it rather than planning past it.
    */
   | (Base & { type: 'CIVILISE'; parts: CivilisePart[]; end?: boolean })
   /**
    * A build planned on the table and sent at once — an empire's set-up build
    * or a Production: its parts in order (DISBAND — the units not maintained,
-   * first, when the treasury can't keep them all — then BUILD, BUILD_FORT,
-   * SETUP_LEADER, BUILD_ELITE; without playerId), each run as if submitted
+   * first, when the treasury can't keep them all — then PLAY_EVENT for the
+   * action's own events (rules version 7: income events come before any
+   * build), then BUILD, BUILD_FORT, SETUP_LEADER, BUILD_ELITE; without
+   * playerId), each run as if submitted
    * on its own, then
    * `end` finishes the build (as END_ACTION does). One log entry. The single
    * actions still work, so games logged before this replay unchanged.
@@ -943,11 +947,11 @@ export type GameAction =
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
-export const CIVILISE_PARTS = ['PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const
+export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const
 type CivilisePartAction = Extract<GameAction, { type: (typeof CIVILISE_PARTS)[number] }>
 export type CivilisePart = CivilisePartAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
 
 /** The actions a build plan (BUILD_PLAN) may contain. */
-export const BUILD_PLAN_PARTS = ['DISBAND', 'BUILD', 'BUILD_FORT', 'SETUP_LEADER', 'BUILD_ELITE'] as const
+export const BUILD_PLAN_PARTS = ['PLAY_EVENT', 'DISBAND', 'BUILD', 'BUILD_FORT', 'SETUP_LEADER', 'BUILD_ELITE'] as const
 type BuildPlanPartAction = Extract<GameAction, { type: (typeof BUILD_PLAN_PARTS)[number] }>
 export type BuildPlanPart = BuildPlanPartAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never

@@ -62,6 +62,18 @@ export function ceEventEffect(g: { cardEvents?: boolean }, cardId: number): CeEv
   return family ? (CE_EVENT_EFFECTS[family] ?? null) : null
 }
 
+/**
+ * Whether playing the event draws from the deck, so a plan can't preview it:
+ * the CE effects that pick a card or disorder an area (Just rule and
+ * Confucianism may check a card), and every sample-set hook (Gold mine,
+ * Kismet!, Plague). An event with no effect yet is just discarded.
+ */
+export function eventIsRandom(g: { cardEvents?: boolean }, cardId: number): boolean {
+  const effect = ceEventEffect(g, cardId)
+  if (effect) return Boolean(effect.random)
+  return Boolean(cardById(cardId).event.hook)
+}
+
 /** The second choices the player has for an event on this target (empty = none to make). */
 export function eventChoices(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined): EventChoice[] {
   const effect = ceEventEffect(ctx.g, cardId)

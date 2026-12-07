@@ -766,8 +766,8 @@ export const CASES: Case[] = [
   {
     id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [93, 144, 21, 14]) },
-    steps: ['Flip and act. In the planner, Play an event: Gold Mine (c93) on the Egyptians.', 'Top Stocks! (c144) on the Phoenicians.', 'Inflation (c21): no target, one button.', 'Merchant Fleet (c14): hover the empire buttons.'],
-    expected: ['Gold Mine: +30 (15 doubled in Civilise); the log names the card and the money.', 'Top Stocks! doubles the Phoenicians’ treasury.', 'Inflation halves every treasury, rounding .5 up.', 'Merchant Fleet offers only the Phoenicians (the only ships at sea): 5 per ship.'],
+    steps: ['Flip and act. In the planner, Play an event: Gold Mine (c93) on the Egyptians.', 'Top Stocks! (c144) on the Phoenicians.', 'Inflation (c21): no target, one button.', 'Merchant Fleet (c14): hover the empire buttons.', 'Send the plan.'],
+    expected: ['Each event joins the plan list (nothing sent yet); on sending, one log entry. Gold Mine: +30 (15 doubled in Civilise); the log names the card and the money.', 'Top Stocks! doubles the Phoenicians’ treasury.', 'Inflation halves every treasury, rounding .5 up.', 'Merchant Fleet offers only the Phoenicians (the only ships at sea): 5 per ship.'],
   },
   {
     id: 'O2', section: 'Card events', title: 'Disasters: pick a card less the leaders', tag: 'R', rules: '08.004',
@@ -796,8 +796,8 @@ export const CASES: Case[] = [
   {
     id: 'O6', section: 'Card events', title: 'Production events', tag: 'R', rules: '04.001',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [107, 58, 145, 97, 93]) },
-    steps: ['Flip and act. Under the build plan: Play a Production event.', 'Brilliant Financier (c107), then Bumper Harvest (c58).', 'Patrie en Danger (c145) and Mass Mobilisation (c97), then plan builds.', 'Add a build, Finish, then (new Production) try Brilliant Financier after building.'],
-    expected: ['Only the Egyptians are offered; Financier adds the income again; Bumper Harvest adds the land income without cities.', 'Unit prices halve; more than the city’s limit can be placed in Egypt.', 'Gold Mine (∞) is also offered here at 15 (not doubled).', 'Income events are refused once something is built: “before building anything”.'],
+    steps: ['Flip and act. Under the build plan: Play a Production event.', 'Brilliant Financier (c107), then Bumper Harvest (c58).', 'Patrie en Danger (c145) and Mass Mobilisation (c97), then plan builds.', 'Each event joins the build plan list; Finish sends it all as one entry.', 'Add a build, Finish, then (new Production) try Brilliant Financier after building.'],
+    expected: ['Only the Egyptians are offered; Financier adds the income again; Bumper Harvest adds the land income without cities.', 'Unit prices halve; more than the city’s limit can be placed in Egypt.', 'Gold Mine (∞) is also offered here at 15 (not doubled).', 'One log entry for the whole Production.', 'Income events are refused once builds were sent: “before building anything”.'],
   },
   {
     id: 'O7', section: 'Card events', title: 'Start empire events', tag: 'R', rules: '03.001',

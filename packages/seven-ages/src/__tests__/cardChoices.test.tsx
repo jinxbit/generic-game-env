@@ -110,8 +110,11 @@ describe('cards from the Orders panel', () => {
     const targets = within(events).getAllByRole('button', { name: /^Play Gold mine on / })
     expect(targets).toHaveLength(gold.empires.length)
     fireEvent.click(targets[0])
-    expect(sent.at(-1)).toMatchObject({ type: 'PLAY_EVENT', cardId: GOLD_MINE })
-    expect(gold.empires).toContain((sent.at(-1) as { target: string }).target)
+    // The sample Gold mine picks a card, so it can't be previewed: it goes with the plan so far.
+    const sentPlan = sent.at(-1) as { type: string; end: boolean; parts: { type: string; cardId?: number; target?: string }[] }
+    expect(sentPlan).toMatchObject({ type: 'CIVILISE', end: false })
+    expect(sentPlan.parts.at(-1)).toMatchObject({ type: 'PLAY_EVENT', cardId: GOLD_MINE })
+    expect(gold.empires).toContain(sentPlan.parts.at(-1)!.target)
   }, 30000)
 
   it('Civilise: an event played meanwhile keeps the plan so far', () => {

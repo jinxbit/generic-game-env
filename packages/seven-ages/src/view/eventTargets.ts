@@ -11,7 +11,7 @@
 import { cardById } from '../data/cards/index.ts'
 import type { EventChoice } from '../engine/cardEvents.ts'
 import type { Ctx } from '../engine/context.ts'
-import { ceEventEffect, eventChoices as engineChoices } from '../engine/events.ts'
+import { ceEventEffect, eventChoices as engineChoices, eventIsRandom } from '../engine/events.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, EmpireId, GameAction, PlayerId } from '../types.ts'
 import { problem } from './probe.ts'
@@ -31,27 +31,43 @@ export interface EventTargets {
   why: string | null
 }
 
-const play = (me: PlayerId, cardId: number, target?: string, choice?: string): GameAction => ({ type: 'PLAY_EVENT', playerId: me, cardId, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }) as GameAction
+/** A PLAY_EVENT without its player: a plan part, or an action to send. */
+export type EventPlay = { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string }
+
+/**
+ * Whether the rules take this event play: null if so, else why not. By
+ * default it is tried on its own on the live game; a plan (the Civilise or
+ * build plan) passes its own check, which tries it in its place in the plan.
+ */
+export type EventProbe = (play: EventPlay) => string | null
+
+const body = (cardId: number, target?: string, choice?: string): EventPlay => ({ type: 'PLAY_EVENT', cardId, ...(target ? { target } : {}), ...(choice ? { choice } : {}) })
+const alone = (state: GameState, me: PlayerId): EventProbe => (b) => problem(state, { ...b, playerId: me } as GameAction)
 
 /** Whether the event does something in this game (a sample hook, or a CE effect under rules version 7). */
 export function eventImplemented(state: GameState, cardId: number): boolean {
   return Boolean(ceEventEffect(state.game, cardId) || cardById(cardId).event.hook)
 }
 
-/** The second choices for an event on a target (Land Reforms: which artefact or the disorder; Freikorps: the unit type), each one the rules accept. */
-export function eventChoices(state: GameState, me: PlayerId, cardId: number, target?: string, ctx?: Ctx): EventChoice[] {
-  if (!ceEventEffect(state.game, cardId)?.choices) return []
-  return engineChoices(ctx ?? contextFor(state, null), me, cardId, target).filter((c) => !problem(state, play(me, cardId, target, c.id)))
+/** Whether the event's effect is random, so a plan sends it rather than previewing past it (engine/events.ts). */
+export function eventRandom(state: GameState, cardId: number): boolean {
+  return eventIsRandom(state.game, cardId)
 }
 
-export function eventTargets(state: GameState, me: PlayerId, cardId: number): EventTargets {
+/** The second choices for an event on a target (Land Reforms: which artefact or the disorder; Freikorps: the unit type), each one the rules accept. */
+export function eventChoices(state: GameState, me: PlayerId, cardId: number, target?: string, ctx?: Ctx, probe: EventProbe = alone(state, me)): EventChoice[] {
+  if (!ceEventEffect(state.game, cardId)?.choices) return []
+  return engineChoices(ctx ?? contextFor(state, null), me, cardId, target).filter((c) => !probe(body(cardId, target, c.id)))
+}
+
+export function eventTargets(state: GameState, me: PlayerId, cardId: number, probe: EventProbe = alone(state, me)): EventTargets {
   const g = state.game
-  const bare = problem(state, play(me, cardId))
+  const bare = probe(body(cardId))
   if (!bare) return { free: true, empires: [], areas: [], players: [], why: null }
   // One working copy for every target's choices (the engine only reads it).
   let ctx: Ctx | undefined
-  const withChoices = (target: string) => Boolean(ceEventEffect(g, cardId)?.choices) && eventChoices(state, me, cardId, target, (ctx ??= contextFor(state, null))).length > 0
-  const ok = (target: string) => !problem(state, play(me, cardId, target)) || withChoices(target)
+  const withChoices = (target: string) => Boolean(ceEventEffect(g, cardId)?.choices) && eventChoices(state, me, cardId, target, (ctx ??= contextFor(state, null)), probe).length > 0
+  const ok = (target: string) => !probe(body(cardId, target)) || withChoices(target)
   const empires = Object.keys(g.empires).filter(ok)
   // Sea and ocean areas too: Tsunami and Hurricane are played on them.
   const areas = g.map.areas.map((a) => a.id).filter(ok)

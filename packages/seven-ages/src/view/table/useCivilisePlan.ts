@@ -8,7 +8,10 @@
 //
 // Drawing a leader from the cup is random, so it can't be previewed: the
 // "Draw a leader" button sends the plan so far with the draw at its end, and
-// the player keeps (or returns) the leader they drew before planning on.
+// the player keeps (or returns) the leader they drew before planning on. An
+// event (08.001, with the cards, first) joins the plan like any part, unless a
+// card pick decides it (Volcano, Earthquake…): then, like a draw, it is sent
+// with the plan so far.
 
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
@@ -19,6 +22,7 @@ import type { CivilisePart, GameAction, PlayerId } from '../../types.ts'
 
 /** Which Civilise part (STAGES index) each kind of plan part belongs to. */
 export const PART_STAGE: Record<CivilisePart['type'], number> = {
+  PLAY_EVENT: 0,
   PLAY_ARTEFACT: 0,
   REMOVE_LEADER: 1,
   PROMOTE_NAMED: 1,
@@ -119,6 +123,7 @@ export function useCivilisePlan(state: GameState, me: PlayerId | null): Civilise
     remove: (i) => set(parts.filter((_, j) => j !== i)),
     swap: (from, to) => set(parts.map((p) => (p === from ? to : p))),
     clear: () => set([]),
-    action: (end, extra) => ({ type: 'CIVILISE', playerId: me, parts: extra ? [...parts, extra] : parts, end }),
+    // An extra part (a leader draw, a random event) goes in its own place among the parts, like `add`.
+    action: (end, extra) => ({ type: 'CIVILISE', playerId: me, parts: extra ? [...parts.filter((p) => stageOf(p) <= stageOf(extra)), extra, ...parts.filter((p) => stageOf(p) > stageOf(extra))] : parts, end }),
   }
 }

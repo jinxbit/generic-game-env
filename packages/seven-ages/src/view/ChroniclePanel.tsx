@@ -15,7 +15,7 @@
 // move through them.
 
 import { useMemo, useState } from 'react'
-import { chronicleExport, parseChronicleReply } from '../chronicle.ts'
+import { chronicleExport, fixRequest, parseChronicleReply } from '../chronicle.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
 import { estimateTokens, worldPack } from '../chronicleWorldPack.ts'
 import type { GameState } from '../rules.ts'
@@ -70,6 +70,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   const notebook = g.chronicleNotebook ?? NOTEBOOK_TEMPLATE
   const [editingNotebook, setEditingNotebook] = useState<string | null>(null)
   const reply = useMemo(() => parseChronicleReply(chapterText, state), [chapterText, state])
+  const [fixCopied, setFixCopied] = useState(false)
   const last = g.chronicleEntries[g.chronicleEntries.length - 1]
   const since = g.chronicle.filter((e) => e.seq > (last?.coversThroughEvent ?? 0))
   const through = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
@@ -185,7 +186,10 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
         <section className="flex flex-col gap-1">
           <h3 className="font-semibold">Post the next chapter</h3>
           <input className={input} placeholder={reply.title || 'Title'} value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)} />
-          <textarea className={`${input} h-32`} placeholder="Paste Claude’s whole reply: its JSON chapter, fenced or bare (or the chapter, then its “## Notebook”)" value={chapterText} onChange={(e) => setChapterText(e.target.value)} />
+          <textarea className={`${input} h-32`} placeholder="Paste Claude’s whole reply: its JSON chapter, fenced or bare (or the chapter, then its “## Notebook”)" value={chapterText} onChange={(e) => {
+            setChapterText(e.target.value)
+            setFixCopied(false)
+          }} />
           {reply.notebook && <span className="text-xs text-neutral-400">The reply carries an updated notebook; it replaces the current one.</span>}
           {reply.structured && <span className="text-xs text-neutral-400">{reply.segments?.length ?? 0} scene(s){reply.summary ? ', with a summary' : ''}.</span>}
           {postFailed && (
@@ -203,6 +207,21 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               {p}
             </span>
           ))}
+          {reply.fixes.map((p) => (
+            <span key={p} className="text-xs text-amber-300">
+              To fix: {p}
+            </span>
+          ))}
+          {fixRequest(reply) && (
+            <button
+              className={`${button} self-start`}
+              onClick={() => {
+                void navigator.clipboard?.writeText(fixRequest(reply)).then(() => setFixCopied(true))
+              }}
+            >
+              {fixCopied ? 'Copied: paste it to Claude, then paste its new reply here' : 'Copy a fix request for Claude'}
+            </button>
+          )}
           <button
             className={`${button} self-start`}
             disabled={submitting || !reply.text.trim() || reply.errors.length > 0}
@@ -224,7 +243,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               setPostFailed(false)
             }}
           >
-            Add chapter (covers events to #{through})
+            {reply.fixes.length ? 'Add anyway' : 'Add chapter'} (covers events to #{through})
           </button>
         </section>
       )}

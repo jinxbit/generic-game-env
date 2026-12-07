@@ -1,7 +1,7 @@
 import { replayActions } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { MAX_CHAPTER, parseChronicleReply, sanitizeChapterParts } from '../chronicleReply.ts'
+import { fixRequest, MAX_CHAPTER, parseChronicleReply, sanitizeChapterParts } from '../chronicleReply.ts'
 import { allSegments, entityTimeline, segmentsByEntity, segmentsByEvent } from '../chronicleIndex.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { listEntities } from '../chronicleEntities.ts'
@@ -52,7 +52,9 @@ describe('structured chronicle replies', () => {
     expect(r.structured).toBe(true)
     expect(r.unknownEntities).toEqual(['empire:nope', 'banana'])
     expect(r.problems.join(' ')).toMatch(/Unknown entity ids/)
-    expect(r.problems.join(' ')).toMatch(/No name anywhere for char:ghost/)
+    expect(r.fixes.join(' ')).toMatch(/char:ghost is tagged but never introduced/)
+    expect(r.fixes.join(' ')).toMatch(/No notebook line for char:ghost/)
+    expect(fixRequest(r)).toMatch(/^The game checked your chapter[\s\S]*Unknown entity ids: empire:nope, banana[\s\S]*send the whole chapter again/)
     expect(r.problems.join(' ')).toMatch(/#999999/)
   })
 
@@ -245,11 +247,21 @@ describe('invented entities, registered by use', () => {
     expect(reg.find((e) => e.id === 'char:aelia-the-scribe')).toMatchObject({ name: 'Aelia', named: true })
   })
 
+  it('asks for a fix when a scene links an id it does not tag, and stays quiet when all is in order', () => {
+    const bad = parseChronicleReply(JSON.stringify({ title: 'T', segments: [seg(['char:aelia-the-scribe'], 'As [Aelia](char:aelia-the-scribe) saw, [Mara](char:mara) did not.')], notebook: `${notebook}\n- Mara (char:mara).` }), s)
+    expect(bad.fixes).toEqual(['Scene c1-s1 links char:mara in its text but doesn\'t list it in its `entities`.'])
+    expect(fixRequest(bad)).toContain('Scene c1-s1 links char:mara')
+    const good = parseChronicleReply(JSON.stringify({ title: 'T', segments: [seg(['char:aelia-the-scribe'], 'As [Aelia](char:aelia-the-scribe) saw.')], notebook }), s)
+    expect(good.fixes).toEqual([])
+    expect(fixRequest(good)).toBe('')
+  })
+
   it('names from a link first, reads motif: as thread:, and title-cases a bare slug with a warning', () => {
     const r = parseChronicleReply(JSON.stringify({ title: 'T', segments: [seg(['motif:salt-roads', 'char:new-one', 'thread:silent-one'], 'Then [Mara of the Ford](char:new-one) came.')], notebook }), s)
     expect(r.segments![0].entities).toEqual(['thread:salt-roads', 'char:new-one', 'thread:silent-one'])
     expect(r.unknownEntities).toEqual([])
-    expect(r.problems).toEqual(['No name anywhere for thread:silent-one (no [Name](id) link in the text, no notebook line): they will show as their id made readable.'])
+    expect(r.problems).toEqual([])
+    expect(r.fixes).toEqual(['New thread:silent-one is tagged but never introduced in the text with a [Name](id) link.', 'No notebook line for char:new-one, thread:silent-one: every char: and thread: id needs a line in the notebook that contains it.'])
     const reg = inventedEntities(notebook, [{ text: '', segments: r.segments! }])
     expect(reg.find((e) => e.id === 'char:new-one')!.name).toBe('Mara of the Ford')
     expect(reg.find((e) => e.id === 'thread:salt-roads')).toMatchObject({ name: 'The salt roads', notebook: ['- motif:salt-roads, the salt roads.'] })

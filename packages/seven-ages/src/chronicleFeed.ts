@@ -17,7 +17,10 @@
 // (`GameData.lastEvents`), the chronicle events it produced, a typed diff,
 // battles in detail (forces, card values, totals, modifiers, losses, the
 // leaders present, the result), the entity ids it touches
-// (chronicleEntities.ts), and `takenBack` when an undo took it back.
+// (chronicleEntities.ts), and `takenBack` when an undo took it back. The first
+// record of each turn also carries who could reach whom as the turn began
+// (`reach`: Range and shared borders), for the brief's "Turn by turn"
+// (chronicleTurns.ts); it stays out of the JSON lines.
 //
 // Two renderers: compact JSON lines (for Claude) and readable Markdown (for
 // players). Both are deterministic: same state, same text.
@@ -37,7 +40,8 @@ import { applyLoggedAction, createNewGame, resolveHistory, type LoggedAction } f
 import { entityId, type PastLeaders } from './chronicleEntities.ts'
 import { ageOf } from './data/progress.ts'
 import { UNIT_TYPES } from './data/units.ts'
-import type { GameState } from './rules.ts'
+import { areasOf as empireAreas, inRangeOfEmpire, ix } from './engine/query.ts'
+import { contextFor, type GameState } from './rules.ts'
 import type { ConflictRound, GameAction, GameData } from './types.ts'
 
 // ---------------------------------------------------------------- types
@@ -84,7 +88,8 @@ export interface FeedDiff {
   cities?: { area: string; from: number; to: number }[]
   capitals?: { empire: string; from: string | null; to: string | null }[]
   forts?: { area: string; now: boolean }[]
-  disorder?: { area: string; now: boolean }[]
+  /** Area disorder (unrest in a map area; not a battle's conflict disorder): fallen into it (`now`, with the engine's reason) or calmed. */
+  areaDisorder?: { area: string; now: boolean; why?: string }[]
   temples?: { area: string; from: string | null; to: string | null }[]
   /** Artefacts, religions and governments on empire cards. */
   artefacts?: { empire: string; gained: string[]; lost: string[] }[]
@@ -162,6 +167,14 @@ export interface FeedRecord {
   at: string
   /** A private note's text, kept out of `action`: only recordsForViewer puts it back, for its author or once the game is over. Never rendered. */
   privateText?: string
+  /** On the first record of a turn: who could reach whom as the turn began (chronicleTurns.ts). Not in the JSON lines. */
+  reach?: Reach
+}
+
+/** Per empire: the empires in its Range (05.002), and those whose areas border its own. Sorted ids. */
+export interface Reach {
+  inRange: Record<string, string[]>
+  borders: Record<string, string[]>
 }
 
 export interface NarrativeFeed {
@@ -272,7 +285,7 @@ function diffSnaps(b: Snap, a: Snap): FeedDiff {
   const control: NonNullable<FeedDiff['control']> = []
   const cities: NonNullable<FeedDiff['cities']> = []
   const forts: NonNullable<FeedDiff['forts']> = []
-  const disorder: NonNullable<FeedDiff['disorder']> = []
+  const disorder: NonNullable<FeedDiff['areaDisorder']> = []
   const temples: NonNullable<FeedDiff['temples']> = []
   const mapArtefacts: NonNullable<FeedDiff['mapArtefacts']> = []
   for (const id of areaIds) {
@@ -291,7 +304,7 @@ function diffSnaps(b: Snap, a: Snap): FeedDiff {
   if (control.length) d.control = control
   if (cities.length) d.cities = cities
   if (forts.length) d.forts = forts
-  if (disorder.length) d.disorder = disorder
+  if (disorder.length) d.areaDisorder = disorder
   if (temples.length) d.temples = temples
   if (mapArtefacts.length) d.mapArtefacts = mapArtefacts
 
@@ -473,7 +486,7 @@ function entitiesOf(actor: string, action: GameAction, d: FeedDiff, battles: Bat
     emp(c.from)
     emp(c.to)
   }
-  for (const c of [...(d.cities ?? []), ...(d.forts ?? []), ...(d.disorder ?? []), ...(d.temples ?? [])]) area(c.area)
+  for (const c of [...(d.cities ?? []), ...(d.forts ?? []), ...(d.areaDisorder ?? []), ...(d.temples ?? [])]) area(c.area)
   for (const c of d.capitals ?? []) {
     emp(c.empire)
     area(c.from)
@@ -506,6 +519,32 @@ function entitiesOf(actor: string, action: GameAction, d: FeedDiff, battles: Bat
     if (typeof ev?.data?.card === 'number') ids.add(entityId.card(ev.data.card))
   }
   return [...ids].sort(cmp)
+}
+
+/** Who can reach whom in `state` (Range, 05.002) and whose lands border whose. Never throws: an engine error gives no reach. */
+export function reachOf(state: GameState): Reach {
+  const inRange: Record<string, string[]> = {}
+  const borders: Record<string, string[]> = {}
+  try {
+    const ctx = contextFor(state, null)
+    const empires = Object.values(ctx.g.empires).sort((a, b) => cmp(a.id, b.id))
+    const owner = new Map<string, string>()
+    for (const [id, a] of Object.entries(ctx.g.areas)) if (a.heldBy && a.heldBy !== 'kingdom') owner.set(id, a.heldBy)
+    const m = ix(ctx)
+    for (const e of empires) {
+      const r = empires.filter((o) => o.id !== e.id && inRangeOfEmpire(ctx, e, o.id)).map((o) => o.id)
+      if (r.length) inRange[e.id] = r
+      const b = new Set<string>()
+      for (const a of empireAreas(ctx, e.id)) for (const n of m.neighbours.get(a) ?? []) {
+        const o = owner.get(n)
+        if (o && o !== e.id) b.add(o)
+      }
+      if (b.size) borders[e.id] = [...b].sort(cmp)
+    }
+  } catch {
+    return { inRange: {}, borders: {} }
+  }
+  return { inRange, borders }
 }
 
 // ---------------------------------------------------------------- replay
@@ -646,6 +685,12 @@ function startWalk(state: GameState, given: GameState | undefined) {
         const action = entry.action as GameAction
         const events = after.state.game.chronicle.filter((e) => e.seq > before.snap.lastEvent).map((e) => e.seq)
         const diff = diffSnaps(before.snap, after.snap)
+        for (const x of diff.areaDisorder ?? []) {
+          const why = x.now ? after.state.game.chronicle.find((e) => events.includes(e.seq) && e.kind === 'disorder' && e.areas?.[0] === x.area)?.data?.why : undefined
+          if (typeof why === 'string' && why) x.why = why
+        }
+        const prevTurn = records[records.length - 1]?.turn
+        const reach = prevTurn !== entry.turn ? reachOf(before.state) : null
         const battles = battlesOf(before.state, after.state, events)
         const actor = String((action as { playerId?: string }).playerId ?? '')
         const privateText = action.type === 'NOTE' && action.private ? action.text : undefined
@@ -662,6 +707,7 @@ function startWalk(state: GameState, given: GameState | undefined) {
           entities: entitiesOf(actor, action, diff, battles, after.state, events),
           at: entry.timestamp,
           ...(privateText !== undefined ? { privateText } : {}),
+          ...(reach ? { reach } : {}),
         })
       }
       // Which records an undo has taken back can change with every new entry: flag them afresh.
@@ -723,9 +769,10 @@ export function recordsSince(feed: NarrativeFeed, through: number): FeedRecord[]
 export function renderFeedJsonl(records: FeedRecord[]): string {
   return records
     .map((r) => {
-      const { at: _at, privateText: _p, ...rest } = r
+      const { at: _at, privateText: _p, reach: _r, ...rest } = r
       void _at
       void _p
+      void _r
       return JSON.stringify(rest)
     })
     .join('\n')
@@ -774,7 +821,7 @@ export function renderRecordMarkdown(r: FeedRecord, names: FeedNames): string[] 
   line('Cities', (d.cities ?? []).map((c) => `${names.area(c.area)} ${c.from} → ${c.to}`))
   line('Capitals', (d.capitals ?? []).map((c) => `${names.empire(c.empire)}: ${c.from ? names.area(c.from) : 'none'} → ${c.to ? names.area(c.to) : 'none'}`))
   line('Forts', (d.forts ?? []).map((c) => `${names.area(c.area)} ${c.now ? 'built' : 'gone'}`))
-  line('Area disorder (unrest in an area on the map, not conflict disorder)', (d.disorder ?? []).map((c) => `${names.area(c.area)} ${c.now ? 'disordered' : 'calmed'}`))
+  line('Area disorder (unrest in an area on the map, not conflict disorder)', (d.areaDisorder ?? []).map((c) => `${names.area(c.area)} ${c.now ? `disordered${c.why ? ` (${c.why})` : ''}` : 'calmed'}`))
   line('Temples', (d.temples ?? []).map((c) => `${names.area(c.area)}: ${c.from ?? 'none'} → ${c.to ?? 'none'}`))
   line('Artefacts', [
     ...(d.artefacts ?? []).map((x) => `${names.empire(x.empire)}${x.gained.length ? ` +${x.gained.join(', +')}` : ''}${x.lost.length ? ` −${x.lost.join(', −')}` : ''}`),

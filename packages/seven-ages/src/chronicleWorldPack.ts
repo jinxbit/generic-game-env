@@ -140,7 +140,8 @@ The **feed** has one JSON object per logged action, in the order played:
 changed: units \`built\`/\`lost\`/\`moved\`/\`modernised\`/\`converted\` per
 area and type; \`money\`, \`levels\`, \`elites\` per empire and \`glory\`,
 \`hands\` per player as [before, after]; \`control\`, \`cities\`,
-\`capitals\`, \`forts\`, \`disorder\`, \`temples\`, \`artefacts\`,
+\`capitals\`, \`forts\`, \`areaDisorder\` (unrest in a map area, with the
+engine's reason in \`why\`; not a battle's conflict disorder), \`temples\`, \`artefacts\`,
 \`mapArtefacts\`, \`leaders\`, \`empires\`), \`battles\` (forces, leaders
 present, each round's card value, units, modifiers and total, losses, the
 result), \`entities\` (the ids it touches) and \`takenBack: true\` for a move

@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { simplestMove } from '../bots.ts'
+import { chronicleExport } from '../chronicle.ts'
+import { narrativeFeed, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from '../chronicleFeed.ts'
+import { CHRONICLE_GUIDE } from '../chronicleGuide.ts'
+import { perspectivesOf, standingsNow, turnByTurn } from '../chronicleTurns.ts'
+import type { GameState } from '../rules.ts'
+import { newGame, play } from '../testing.ts'
+import type { ChronicleEntry } from '../types.ts'
+
+/** The 4-player sample-map bot game of chronicleFeed.test.ts, to turn 10 (area disorder in turn 8, harvests, first contacts). */
+function botGame(actions: number): GameState {
+  let s = newGame({ players: 4, options: { endAfterTurn: 16 }, seed: 3 })
+  for (let i = 0; i < actions && s.status === 'active'; i++) s = play(s, simplestMove(s, 3), 3000 + i)
+  return s
+}
+
+describe('turn by turn', () => {
+  const s = botGame(420)
+  const feed = narrativeFeed(s)
+  const text = turnByTurn(s, feed, feed.records).join('\n')
+
+  it('gives area disorder with its cause, in the diff and the digest', () => {
+    const d = feed.records.flatMap((r) => r.diff.areaDisorder ?? []).find((x) => x.now)
+    expect(d?.why).toBe('the fighting')
+    expect(text).toMatch(/Area disorder: \S.* fell into disorder \(the fighting\)/)
+  })
+
+  it('ranks every harvest category with all its competitors, non-scorers too', () => {
+    expect(text).toMatch(/- Harvest \(#\d+\), every category as all its competitors stood/)
+    expect(text).toMatch(/ {2}- money: the \S+ \d+ \(1st, \+1\), the \S+ \d+ \(2nd, none\)/)
+    expect(text).toMatch(/; nothing: the /)
+    expect(text).toMatch(/Nobody had any: ships/)
+  })
+
+  it('gives actions, progress and first contacts per turn, and who can reach whom at each turn’s start (kept out of the JSON lines)', () => {
+    expect(text).toMatch(/### Turn 8\n- Actions: .*Manoeuvre/)
+    expect(text).toMatch(/- Progress: the \S+ \d+ → \d+ \(\+\d+/)
+    expect(text).toMatch(/- No progress: /)
+    expect(text).toMatch(/- First contact \(in range or bordering for the first time as the turn began\): the /)
+    const firsts = new Map<number, FeedRecord>()
+    for (const r of feed.records) if (!firsts.has(r.turn)) firsts.set(r.turn, r)
+    for (const r of firsts.values()) expect(r.reach).toBeDefined()
+    expect(feed.records.filter((r) => r.reach)).toHaveLength(firsts.size)
+    expect(renderFeedJsonl(feed.records)).not.toContain('"reach"')
+    expect(renderFeedJsonl(feed.records)).toContain('"areaDisorder"')
+  })
+
+  it('counts how many turns running an empire chose the same action', () => {
+    const empire = Object.keys(s.game.empires)[0]
+    const base = s.game.chronicle[s.game.chronicle.length - 1].seq
+    const events = [1, 2, 3].map((turn, k) => ({ seq: base + k + 1, turn, when: 'actions', kind: 'action', text: '', empires: [empire], data: { action: 'manoeuvre' } }))
+    const state = { ...s, game: { ...s.game, chronicle: [...s.game.chronicle, ...events] } } as GameState
+    const records = events.map((e, k): FeedRecord => ({ i: k, turn: e.turn, phase: null, actor: 'p1', action: {}, narration: [], events: [e.seq], diff: {}, entities: [], at: '' }))
+    const fake: NarrativeFeed = { records, leaders: {}, empireNames: {}, problem: null }
+    const out = turnByTurn(state, fake, records.slice(2)).join('\n')
+    expect(out).toContain(`### Turn 3\n- Actions: the ${s.game.empires[empire].name} Manoeuvre (3rd turn running)`)
+  })
+
+  it('adds the standings: glory, treasuries, levels, reach with what it allows, and each empire’s wait for a scene', () => {
+    const ids = Object.keys(s.game.empires)
+    const seg = (id: string, entities: string[]) => ({ id, anchor: { turn: 1, age: 1, events: [] }, entities, text: 'x' })
+    const chapters = [
+      { seq: 1, turn: 2, author: 'p1', title: 'A', text: 'x', coversThroughEvent: 1, segments: [seg('c1-s1', [`empire:${ids[1]}`, `empire:${ids[0]}`])] },
+      { seq: 2, turn: 3, author: 'p1', title: 'B', text: 'x', coversThroughEvent: 2, segments: [seg('c2-s1', [`empire:${ids[0]}`])] },
+    ] as unknown as ChronicleEntry[]
+    expect([...perspectivesOf(chapters[0])]).toEqual([ids[1]])
+    const out = standingsNow(s, feed, chapters).join('\n')
+    expect(out).toMatch(/- Glory \(the scoreboard as the world sees it.*\(player:p\d\) \d+/)
+    expect(out).toMatch(/- Treasuries, richest first: /)
+    expect(out).toMatch(/- Levels, most advanced first: /)
+    expect(out).toContain('can trade with another player’s empire')
+    expect(out).toMatch(/ {2}- the \S.*: in Range: /)
+    const name = (id: string) => s.game.empires[id].name
+    expect(out).toContain(`the ${name(ids[0])} in the last chapter`)
+    expect(out).toContain(`the ${name(ids[1])} 1 chapter before the last`)
+    expect(out).toContain(`the ${name(ids[2])} never`)
+  })
+
+  it('puts both sections in the chapter brief', () => {
+    const brief = chronicleExport(s, { feed })
+    expect(brief.indexOf('## Turn by turn')).toBeGreaterThan(brief.indexOf('## The full record since the last chapter'))
+    expect(brief.indexOf('## Standings now')).toBeLessThan(brief.indexOf('## The world now'))
+    expect(brief).toContain('Put the empire whose perspective the scene takes **first**')
+  })
+})
+
+describe('the chronicler’s instructions', () => {
+  it('ask for a focus with a line for every other empire, fairness over chapters, the standing prompts and the glory lens', () => {
+    expect(CHRONICLE_GUIDE).not.toMatch(/one from EACH empire/)
+    expect(CHRONICLE_GUIDE).toContain('Each chapter chooses its focus')
+    expect(CHRONICLE_GUIDE).toContain('Every other empire still gets at least one line of its own')
+    expect(CHRONICLE_GUIDE).toContain('## Standing story prompts')
+    expect(CHRONICLE_GUIDE).toContain('**The glory lens.**')
+    expect(CHRONICLE_GUIDE).toContain('Never name the players')
+    expect(CHRONICLE_GUIDE).toContain('**Examples are illustrations, not phrases to reuse.**')
+  })
+})

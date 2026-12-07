@@ -92,9 +92,9 @@ function areaName(ctx: Ctx, area: AreaId): string {
 
 // ---------------------------------------------------------------- cards
 
-export function civiliseEvent(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined): void {
+export function civiliseEvent(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined, choice?: string): void {
   if (ctx.g.step.kind === 'civilise') enter(ctx, player, 'cards', false)
-  playEvent(ctx, player, cardId, target)
+  playEvent(ctx, player, cardId, target, choice)
 }
 
 /** How many markers of an artefact are in play (08.015). */

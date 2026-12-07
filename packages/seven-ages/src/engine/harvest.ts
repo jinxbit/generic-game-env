@@ -156,6 +156,8 @@ export function scoreEmpire(ctx: Ctx, e: Empire): HarvestLine[] {
   const m = ix(ctx)
   const lines: HarvestLine[] = []
   const cats = [...cardOf(e).empire.glory]
+  // Heimat (c157): its new homeland scores even if homeland isn't a category.
+  if (e.heimat && !cats.some((c) => c.kind === 'homeland')) cats.push({ kind: 'homeland' })
   // 11.020: +1 glory categories (value 1 if none).
   if (ctx.opts.artefactEffects) {
     for (const [kind, art] of Object.entries(BONUS)) {

@@ -497,6 +497,10 @@ export interface Empire {
   religiousStrife?: boolean
   /** Once-per-turn/action special effects already used ('liberation:<turn>:<empire>', ...). */
   specialsUsed?: string[]
+  /** Heimat (c157): its homeland scores in every Harvest glory even if homeland isn't one of its categories. */
+  heimat?: boolean
+  /** Card events in force for one action (Mercenaries, Patrie en Danger, …): the effect and the marker of the action it lasts for. */
+  eventEffects?: { effect: string; marker: string }[]
 }
 
 export interface ActionMarker {
@@ -630,7 +634,8 @@ export type Step =
   | { kind: 'flip'; action: ActionKind; player: PlayerId; passed: PlayerId[] }
   | { kind: 'preAction'; marker: string; action: ActionKind; player: PlayerId; used: string[] }
   | { kind: 'heresyVote'; marker: string; player: PlayerId; prompt: number; pick: number; proposal: Record<EmpireId, number> | null; votes: Record<PlayerId, boolean>; waiting: PlayerId[] }
-  | { kind: 'startEmpire'; marker: string; player: PlayerId }
+  /** `ripple`: Time Ripple (c24) was played — the starting card's age range is one wider each way this action. */
+  | { kind: 'startEmpire'; marker: string; player: PlayerId; ripple?: boolean }
   | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; stage: 'build' | 'capital' | 'manoeuvre' }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number> }
@@ -735,6 +740,8 @@ export interface GameData {
   stopAtConflict?: boolean
   /** A stack may not pass through a land area it would leave empty: each area moved through keeps one of the empire's units unless an Explorer goes along (06.021, 06.007; rules version 6). Absent on games started under 1-4. */
   leaveBehind?: boolean
+  /** CE card events take effect when played at the player's own moments (rules version 7, engine/cardEvents.ts). Absent on games started under 1-6: their events stay text only. */
+  cardEvents?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]
@@ -887,7 +894,8 @@ export type GameAction =
   | (Base & { type: 'DESTINY_DISCARD'; discard: number[] })
   // 6 civilise
   | (Base & { type: 'PLAY_ARTEFACT'; cardId: number; empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId })
-  | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string })
+  /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards. */
+  | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
   | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
   | (Base & { type: 'DRAW_LEADER' })

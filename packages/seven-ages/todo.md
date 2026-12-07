@@ -7,12 +7,27 @@ what stands in for it today. Remove an item when it ships.
   its units is on top (the one counter the other players see). Deferred: for
   now the top is always the last unit to move or be built into the area
   (`GameData.stackTops`, `arrived` / `settleStackTops` in engine/query.ts).
-- **Card play: events and armed reactions.** From the approved desktop
-  concept: buttons for a card's own moment in the Orders panel; cards folded
-  into the shared secret steps (trade, conflict) instead of separate prompts;
-  armed reactions that the server fires when their trigger happens; checkpoint
-  windows in live games so others can react; any-time cards resolving at the
-  next safe point. Today events are logged but not resolved (RULES.md).
+- **Card play: the rest of the events.** Rules version 7 runs 41 CE events
+  at the player's own moments (Civilise, Destiny, own Start empire and
+  Production; engine/cardEvents.ts). The user chose "own moments only for
+  now" (2026-12-06). Still to do, card by card in data/cards/ce/events.ts
+  `DEFERRED_EVENTS`:
+  - *Not at an own moment* (94 cards): cancels, reactions, ∞ during others'
+    actions, Harvest/Free progress/marker/Trade/conflict timings. Needs a
+    reaction model — the approved concept's layers (folded into secret steps,
+    armed standing orders, live checkpoint windows) or pause-at-trigger.
+  - *Only harms its target* (Something's Fishy, Drought, Fruits de Mer): need
+    another player's Production; the first and last also need sea income.
+  - *Secret exchange* (assassinations c9/c19/c116, Uprising c45/c65,
+    Counterspy c22, Kismet! c7, Lateral Thought c124): a prompt for the other
+    side or card-by-card draws.
+  - *More engine work*: New Dynasty (c1), Official Enquiry (c4), New World
+    (c16), Near Enough (c23), Tribute (c27), Maestro (c53), Flood (c63, river
+    chain to the sea), Currency Crisis (c74), Vizier (c92/c143), Plague (c102,
+    chain with other players choosing), Defector (c103), Gods' Favourite
+    (c108), Anschluss (c112), Hidden Treasure (c133), Reform the Army (c146),
+    Cabinet Reshuffle (c148), Union (c154), The king is dead (c159).
+  - Exotic Artefact (c6) needs a choice on the artefact play itself.
 - **Censure.** The engine refuses `CENSURE` (it isn't modelled), so the table
   offers no button for it. Pursuit losses need none: the engine takes them
   automatically, weakest first.

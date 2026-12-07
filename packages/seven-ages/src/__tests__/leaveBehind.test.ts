@@ -54,7 +54,7 @@ const move = (unitIds: string[], path: AreaId[], leaderIds: string[] = []) => ({
 
 describe('06.021: leave a unit in every land area moved through (rules version 6)', () => {
   it('a new game has the rule; version 4 stays registered without it', () => {
-    expect(gameDefinition.rulesVersion).toBe(6)
+    expect(gameDefinition.rulesVersion).toBe(7)
     expect(gameDefinitionV4.rulesVersion).toBe(4)
     const rng = { next: () => 0.5, int: () => 0, pick: <T,>(xs: T[]) => xs[0], shuffle: <T,>(xs: T[]) => xs } as never
     const lobby = (v: number) => ({ ...newGame(), rulesVersion: v, status: 'lobby' }) as unknown as Parameters<typeof gameDefinition.setup>[0]

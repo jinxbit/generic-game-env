@@ -1,12 +1,17 @@
-// Event cards (08.002-08.006). Only the sample events with a `hook` do
-// anything; the rest are announced and discarded (card effects are to come,
-// see the package README, "Adding cards"). An event may be played by the player acting in
-// Civilise (08.001), or in Destiny for a Destiny event; other timings (∞,
-// during another player's action) are not offered yet (RULES.md AMBIG-15).
+// Event cards (08.002-08.006). The sample events with a `hook` and, from
+// rules version 7, the CE events in data/cards/ce/events.ts (effects in
+// ./cardEvents.ts) do something; the rest are announced and discarded. An
+// event may be played at the player's own moments only: the acting player's
+// Civilise (08.001) or Destiny, and from version 7 their own Start empire
+// set-up and Production. Other timings (∞ during another player's action,
+// reactions, cancels) are not offered yet (RULES.md AMBIG-15).
 
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { CE_EVENT_FAMILY } from '../data/cards/ce/events.ts'
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
-import type { PlayerId } from '../types.ts'
+import type { Empire, PlayerId } from '../types.ts'
+import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
 import { addMoney, areasOf, disorder, drawCheck, drawInto, inRangeOfEmpire, ix } from './query.ts'
 
@@ -30,33 +35,72 @@ registerCoreEvent('plague', (ctx, play) => {
   disorder(ctx, target, 'plague')
 })
 
-export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined): void {
+/** The player's own moment the current step is, if it is one (rules version 7 adds Production and Start empire). */
+export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; acting: Empire | null; marker: string | null } | null {
   const g = ctx.g
   const step = g.step
+  if (!('player' in step) || step.player !== player) return null
+  if (step.kind === 'civilise') return { moment: 'civilise', acting: step.empireId ? g.empires[step.empireId] ?? null : null, marker: step.marker }
+  if (step.kind === 'destiny') {
+    const marker = g.markers.find((m) => m.id === step.marker)
+    return { moment: 'destiny', acting: marker?.empireId ? g.empires[marker.empireId] ?? null : null, marker: step.marker }
+  }
+  if (!g.cardEvents) return null
+  if (step.kind === 'build' || step.kind === 'maintain') return { moment: 'production', acting: g.empires[step.empireId] ?? null, marker: step.marker }
+  if (step.kind === 'setup' && step.stage === 'build') return { moment: 'setup', acting: g.empires[step.empireId] ?? null, marker: step.marker }
+  if (step.kind === 'startEmpire') return { moment: 'startEmpire', acting: null, marker: step.marker }
+  return null
+}
+
+const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start' }
+const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire' }
+
+/** The CE effect a card's event runs in this game, if any (rules version 7). */
+export function ceEventEffect(g: { cardEvents?: boolean }, cardId: number): CeEventEffect | null {
+  if (!g.cardEvents || cardId < CE_ID_BASE || cardId > CE_ID_BASE + 999) return null
+  const family = CE_EVENT_FAMILY[cardId - CE_ID_BASE]
+  return family ? (CE_EVENT_EFFECTS[family] ?? null) : null
+}
+
+/** The second choices the player has for an event on this target (empty = none to make). */
+export function eventChoices(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined): EventChoice[] {
+  const effect = ceEventEffect(ctx.g, cardId)
+  const at = eventMoment(ctx, player)
+  if (!effect?.choices || !at) return []
+  return effect.choices(ctx, { player, cardId, target, moment: at.moment, acting: at.acting, marker: at.marker })
+}
+
+export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined, choice?: string): void {
+  const g = ctx.g
   const card = cardById(cardId)
   const timing = card.event.timing
-  let acting = null
-  if (step.kind === 'civilise' && step.player === player) {
-    if (!timing.includes('civilise') && !timing.includes('any')) fail(`${card.event.name} can’t be played in Civilise.`)
-    acting = step.empireId ? g.empires[step.empireId] ?? null : null
-  } else if ((step.kind === 'destiny') && step.player === player) {
-    if (!timing.includes('destiny') && !timing.includes('any')) fail(`${card.event.name} can’t be played in Destiny.`)
-  } else fail('You may play an event only in your own Civilise (or a Destiny event in your Destiny).')
+  const at = eventMoment(ctx, player)
+  if (!at) fail(g.cardEvents ? 'You may play an event only at your own moment: your Civilise, Destiny, Start empire or Production.' : 'You may play an event only in your own Civilise (or a Destiny event in your Destiny).')
+  if (!timing.includes(MOMENT_TIMING[at.moment] as never) && !timing.includes('any')) fail(`${card.event.name} can’t be played in ${MOMENT_LABEL[at.moment]}.`)
+  const effect = ceEventEffect(g, cardId)
+  if (effect && !effect.at.includes(at.moment)) fail(`${card.event.name} can’t be played in ${MOMENT_LABEL[at.moment]} yet (only its own moment is in this version).`)
   if (!g.players[player].hand.includes(cardId)) fail('That card is not in your hand.')
+  const acting = at.moment === 'civilise' ? at.acting : null
   // Option 8 (08.009): events in Civilise only on empires within Range of the acting empire.
   if (ctx.opts.takeThat !== 'off' && acting && target && g.empires[target] && target !== acting.id && !inRangeOfEmpire(ctx, acting, target)) {
     fail('Take that!: the target empire is out of Range.')
   }
+  const play = { player, cardId, target, choice, moment: at.moment, acting: at.acting, marker: at.marker }
+  if (effect) {
+    const options = effect.choices?.(ctx, play) ?? []
+    if (options.length && !options.some((o) => o.id === choice)) fail(`${card.event.name}: choose ${options.map((o) => o.label).join(' or ')}.`)
+  }
   const hand = g.players[player].hand
   hand.splice(hand.indexOf(cardId), 1)
   g.discard.push(cardId)
-  const hook = card.event.hook ? findEventHook(ctx, card.event.hook) : null
+  const hook = effect ? null : card.event.hook ? findEventHook(ctx, card.event.hook) : null
   chronicle(ctx, {
     kind: 'event',
     text: `${playerName(ctx, player)} play ${card.event.name}${target ? ` on ${g.empires[target]?.name ?? ix(ctx).area.get(target)?.name ?? playerName(ctx, target)}` : ''}.`,
     players: [player],
-    data: { cardId, event: card.event.name, target: target ?? null, implemented: Boolean(hook) },
+    data: { cardId, event: card.event.name, target: target ?? null, ...(choice ? { choice } : {}), implemented: Boolean(hook || effect) },
   })
-  if (hook) hook(ctx, { player, cardId, target, acting })
+  if (effect) effect.run(ctx, play)
+  else if (hook) hook(ctx, { player, cardId, target, acting })
   else say(ctx, `(${card.event.name} has no effect in this version: “${card.event.text}”.)`)
 }

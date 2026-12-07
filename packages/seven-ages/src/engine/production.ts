@@ -14,6 +14,7 @@ import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType }
 import { chronicle, fail, halve, newId, say, unitsLost, type Ctx } from './context.ts'
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import {
+  actionEffect,
   addMoney,
   ageOfEmpire,
   areasOf,
@@ -283,12 +284,16 @@ export function costHalvings(ctx: Ctx, e: Empire): number {
   let n = 0
   if (hasEffect(ctx, e.id, 'democracy') && e.lostAreaTurn >= ctx.g.turn - 1 && e.lostAreaTurn > 0) n++
   if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) n++
+  // Patrie en Danger (c145, rules version 7): half cost this Production.
+  if (actionEffect(ctx, e, 'patrieEnDanger')) n++
   return n
 }
 
 /** Placement limit per area this Production (04.027). */
 export function placementLimit(ctx: Ctx, e: Empire, area: AreaId, type: UnitType): number {
   if (hasLeaderIn(ctx, e.id, 'administrator', area)) return Infinity
+  // Mass Mobilisation (c97, rules version 7): no limit this Production.
+  if (actionEffect(ctx, e, 'massMobilisation')) return Infinity
   if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) return Infinity
   if (type.cls === 'ship' && ctx.opts.artefactEffects && ctx.g.areas[area]?.artefacts.some((mk) => mk.id === 'greatShipyard' && mk.empireId === e.id)) return Infinity
   const city = ctx.g.areas[area]?.city ?? 0

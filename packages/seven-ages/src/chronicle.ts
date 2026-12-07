@@ -41,6 +41,7 @@ import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
 import { NOTEBOOK_HEADING } from './chronicleReply.ts'
 import { referenceDelta } from './chronicleRelevance.ts'
+import { standingsNow, turnByTurn } from './chronicleTurns.ts'
 import { worldPack, worldPackEntries } from './chronicleWorldPack.ts'
 import { cardById } from './data/cards/index.ts'
 import { ageOf } from './data/progress.ts'
@@ -148,9 +149,10 @@ export interface ChronicleExportExtras {
   /** The narrative feed, when the caller has it already (it is rebuilt by replay otherwise; a view keeps a feedBuilder). */
   feed?: NarrativeFeed
   /**
-   * Who the brief is for. While the game runs, private notes are left out —
-   * except the viewer's own, marked private; once it is over, all are in.
-   * Absent (the platform's hook): nobody's private notes while it runs.
+   * Who the brief is for. Kept for callers; the brief no longer depends on
+   * it: every note goes in, private ones marked, because players who use the
+   * chronicle aren't playing competitively (Lior, 7 Dec 2026: hidden
+   * information is not a concern; competitive groups turn the feature off).
    */
   viewer?: string | null
 }
@@ -189,8 +191,8 @@ const REPLY_EXAMPLE = `\`\`\`json
  * chapters in full; the latest earlier scenes of everyone and everything the
  * new record touches; the new headline events and the full record since the
  * last chapter (chronicleFeed.ts, JSON lines); the rulers' notes; the moves
- * taken back; the table talk; the world now and the ids in play. Private
- * notes of others stay out while the game runs (`extras.viewer`).
+ * taken back; the table talk; the world now and the ids in play. Every
+ * note goes in, private ones marked (`extras.viewer`).
  * Deterministic: the same state and extras give the same text.
  */
 export function chronicleExport(state: GameState, extras: ChronicleExportExtras = {}): string {
@@ -209,9 +211,10 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
   out.push('')
   out.push(REPLY_EXAMPLE)
   out.push('')
-  out.push(`- Cut the chapter into **segments** (scenes), in reading order. Give each an \`id\` (\`c${nextChapter}-s1\`, \`c${nextChapter}-s2\`...), an \`anchor\` in game time — the turn, the age, and the numbers of the events it narrates (#N below) — and the \`entities\` it is about, by the ids this export uses (\`empire:\`, \`leader:\`, \`area:\`, \`artefact:\`, \`card:\`, \`player:\`, and your \`char:\` and \`thread:\` ids). In the text, you may link a name to its id as Markdown, \`[Tamar](leader:l7)\`. The anchor orders the scenes; the \`dateline\` is in-world flavour and optional.`)
+  out.push(`- Cut the chapter into **segments** (scenes), in reading order. Give each an \`id\` (\`c${nextChapter}-s1\`, \`c${nextChapter}-s2\`...), an \`anchor\` in game time — the turn, the age, and the numbers of the events it narrates (#N below) — and the \`entities\` it is about, by the ids this export uses (\`empire:\`, \`leader:\`, \`area:\`, \`artefact:\`, \`card:\`, \`player:\`, and your \`char:\` and \`thread:\` ids). In the text, you may link a name to its id as Markdown, \`[Tamar](leader:l7)\`. The anchor orders the scenes; the \`dateline\` is in-world flavour and optional. Put the empire whose perspective the scene takes **first** among its \`empire:\` tags: that is how the game counts whose turn in the light it was (“Standings now”).`)
   out.push('- The shape is strict: `title`, `summary`, `segments`, `notebook` and `imagePrompts` at the top level (no wrapping object); `anchor.events` a list of event numbers; `notebook` the **whole** notebook as one Markdown string (it replaces the old one); `imagePrompts` a list of strings.')
   out.push('- Anything new you bring in gets an id (lower case, dashes): a character, place or object `char:<slug>`; a story thread, motif or world-wide theme that runs across scenes (a feud, a succession, an omen) `thread:<slug>`. On its first mention link it in the text as `[Name](char:slug)`, give it a notebook line that contains the id, tag every scene it appears in, and reuse the same id ever after.')
+  out.push('- Every id you link in the text (`[Name](id)`) is also in that scene’s `entities`, and every `char:` or `thread:` id you use has a line in the notebook. The Chronicle tab checks this and asks for a fix before storing.')
   out.push('- The `summary` is what later exports send instead of the whole chapter: make it enough to remember the chapter by.')
   out.push(`- If you can't produce JSON, reply in free text: the chapter with its title on the first line as \`# Title\`, then a line \`${NOTEBOOK_HEADING}\` followed by the whole updated notebook.`)
   out.push('')
@@ -264,9 +267,8 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
       out.push('')
     }
   }
-  const gameOver = state.status === 'completed'
-  const viewer = extras.viewer ?? null
-  const since = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, chapters[chapters.length - 1]?.coversThroughEvent ?? 0), viewer, gameOver)
+  // Every private note goes in, its text too, marked private (see `viewer`).
+  const since = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, chapters[chapters.length - 1]?.coversThroughEvent ?? 0), null, true)
   const earlier = earlierScenes(chapters.filter((c) => !full.includes(c)), since)
   if (earlier.length) {
     out.push('## Earlier scenes of who and what appears now')
@@ -293,7 +295,8 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
     out.push('_Nothing has been played since._')
   }
   out.push('')
-  const notes = d.notes.filter((n) => !n.private || gameOver || (viewer !== null && n.author === viewer))
+  out.push(...turnByTurn(state, feed, since))
+  const notes = d.notes
   if (notes.length) {
     out.push('## The rulers’ notes')
     for (const n of notes) {
@@ -312,6 +315,7 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
     for (const c of extras.chat) out.push(`- [${c.at}] ${c.author}: ${c.text}`)
     out.push('')
   }
+  out.push(...standingsNow(state, feed, chapters))
   out.push('## The world now')
   out.push(...d.world)
   out.push('')
@@ -344,4 +348,4 @@ function earlierScenes(chapters: GameData['chronicleEntries'], since: FeedRecord
   return [...picked.values()].sort((a, b) => a.ref.chapter - b.ref.chapter || a.ref.index - b.ref.index)
 }
 
-export { NOTEBOOK_HEADING, splitChronicleReply, parseChronicleReply } from './chronicleReply.ts'
+export { NOTEBOOK_HEADING, splitChronicleReply, parseChronicleReply, fixRequest } from './chronicleReply.ts'

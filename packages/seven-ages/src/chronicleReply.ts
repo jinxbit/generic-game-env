@@ -29,7 +29,7 @@
 // part of the rules graph through rules.ts.
 
 import { entityExists, listEntities, type PastLeaders } from './chronicleEntities.ts'
-import { canonicalId, inventedEntities } from './chronicleRegistry.ts'
+import { canonicalId, entityLinks, inventedEntities, mentionsId } from './chronicleRegistry.ts'
 import type { GameState } from './rules.ts'
 import type { ChronicleSegment } from './types.ts'
 
@@ -57,6 +57,13 @@ export interface ParsedChronicleReply {
   problems: string[]
   /** Why nothing can be stored as it stands (JSON that doesn't parse, no scenes, too long). Empty when it can. */
   errors: string[]
+  /**
+   * What the chronicler should fix before the chapter is stored (it can be
+   * stored anyway): ids linked in a scene's text but not in its \`entities\`,
+   * new char:/thread: ids tagged but never introduced with a [Name](id) link,
+   * and char:/thread: ids with no notebook line. `fixRequest` words them for Claude.
+   */
+  fixes: string[]
 }
 
 const MAX_SEGMENTS = 200
@@ -265,24 +272,34 @@ export function parseChronicleReply(reply: string, state: GameState, pastLeaders
       const plain = !segments ? str(d.text, MAX_CHAPTER) : ''
       if (!segments && !plain) errors.push('The JSON chapter has no scenes: `segments` needs at least one { "text": ... }.')
       // Game ids must exist; invented ones (char:, thread:) are registered by use (chronicleRegistry.ts),
-      // so a new one is fine — it is only worth a word when nothing names it.
+      // so a new one is fine — as long as the text introduces it and the notebook has its line (`fixes`).
       const known = new Set(listEntities(state, pastLeaders).map((e) => e.id))
       const invented = new Map(inventedEntities(notebook ?? state.game.chronicleNotebook, [...state.game.chronicleEntries, { text: segments ? '' : plain, segments: segments ?? undefined }]).map((e) => [e.id, e]))
       const unknown: string[] = []
-      const unnamed: string[] = []
+      const fixes: string[] = []
+      const nb = notebook ?? state.game.chronicleNotebook ?? ''
+      const earlier = inventedEntities(state.game.chronicleNotebook, state.game.chronicleEntries).map((e) => e.id)
+      const chapterLinks = new Set((segments ?? []).flatMap((s) => entityLinks(s.text).map((l) => l.id)))
+      const isInvented = (id: string) => /^(char|thread):/.test(id)
+      const noLine: string[] = []
+      const unintroduced: string[] = []
       const lastEvent = state.game.chronicle[state.game.chronicle.length - 1]?.seq ?? 0
       for (const s of segments ?? []) {
         for (const id of s.entities) {
           const own = invented.get(id)
           if (own) {
-            if (!own.named && !unnamed.includes(id)) unnamed.push(id)
+            if (!own.named && !chapterLinks.has(id) && !earlier.includes(id) && !unintroduced.includes(id)) unintroduced.push(id)
           } else if (!entityExists(state, id, known, null) && !unknown.includes(id)) unknown.push(id)
         }
+        const untagged = [...new Set(entityLinks(s.text).map((l) => l.id))].filter((id) => !s.entities.includes(id))
+        if (untagged.length) fixes.push(`Scene ${s.id} links ${untagged.join(', ')} in its text but doesn't list ${untagged.length === 1 ? 'it' : 'them'} in its \`entities\`.`)
+        for (const id of [...s.entities, ...entityLinks(s.text).map((l) => l.id)]) if (isInvented(id) && !invented.get(id)?.notebook.length && !mentionsId(nb, id) && !noLine.includes(id)) noLine.push(id)
         const bad = s.anchor.events.filter((e) => e > lastEvent)
         if (bad.length) problems.push(`segment ${s.id}: anchors on events after the last one (#${lastEvent}): ${bad.map((e) => `#${e}`).join(', ')}.`)
       }
       if (unknown.length) problems.push(`Unknown entity ids (kept, but they link nowhere): ${unknown.join(', ')}. Use the game's ids, or char:<slug> / thread:<slug> for something new.`)
-      if (unnamed.length) problems.push(`No name anywhere for ${unnamed.join(', ')} (no [Name](id) link in the text, no notebook line): they will show as their id made readable.`)
+      if (unintroduced.length) fixes.push(`New ${unintroduced.join(', ')} ${unintroduced.length === 1 ? 'is' : 'are'} tagged but never introduced in the text with a [Name](id) link.`)
+      if (noLine.length) fixes.push(`No notebook line for ${noLine.join(', ')}: every char: and thread: id needs a line in the notebook that contains it.`)
       const body = segments ? segmentsText(segments) : plain || (loose?.text ?? '')
       if (body.length > MAX_CHAPTER) errors.push(`The chapter is ${body.length} characters; the limit is ${MAX_CHAPTER}. Ask for a shorter chapter, or split it in two.`)
       const title = str(d.title, 200) || loose?.title || ''
@@ -298,11 +315,29 @@ export function parseChronicleReply(reply: string, state: GameState, pastLeaders
         unknownEntities: unknown,
         problems,
         errors,
+        fixes,
       }
     }
     if (data !== null) errors.push(`The JSON is ${Array.isArray(data) ? 'a list' : 'not an object'}; a chapter is one object { "title", "summary", "segments", "notebook" }.`)
   }
   const split = splitChronicleReply(text)
   if (!errors.length && split.text.length > MAX_CHAPTER) errors.push(`The chapter is ${split.text.length} characters; the limit is ${MAX_CHAPTER}.`)
-  return { ...split, summary: null, segments: null, imagePrompts: null, structured: false, unknownEntities: [], problems, errors }
+  return { ...split, summary: null, segments: null, imagePrompts: null, structured: false, unknownEntities: [], problems, errors, fixes: [] }
+}
+
+/**
+ * A message to paste back to Claude asking it to fix the reply: the errors,
+ * the fixes and the unknown ids, and the shape to send again. Empty when there
+ * is nothing to fix.
+ */
+export function fixRequest(parsed: ParsedChronicleReply): string {
+  const items = [...parsed.errors, ...parsed.fixes, ...(parsed.unknownEntities.length ? [`Unknown entity ids: ${parsed.unknownEntities.join(', ')}. Use the game's ids, or char:<slug> / thread:<slug> for something new.`] : [])]
+  if (!items.length) return ''
+  return [
+    'The game checked your chapter before storing it and found this:',
+    '',
+    ...items.map((x) => `- ${x}`),
+    '',
+    'Please send the whole chapter again, fixed, as one JSON object in the same shape (title, summary, segments, notebook, imagePrompts), with the whole notebook. Change nothing else.',
+  ].join('\n')
 }

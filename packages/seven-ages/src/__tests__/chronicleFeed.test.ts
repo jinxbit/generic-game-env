@@ -129,3 +129,30 @@ describe('narrative feed', () => {
     expect(f.problem).toMatch(/rebuilt|Replay stopped|ends at/)
   })
 })
+
+describe('conflict disorder in the record', () => {
+  // Seed 3's battle at log entry 279 runs into conflict disorder (06.044).
+  const s = botGame(290)
+  const feed = narrativeFeed(s)
+  const battle = feed.records.flatMap((r) => r.battles ?? []).find((b) => b.rounds.some((x) => x.active.opponentConflictDisorder || x.defender.opponentConflictDisorder))!
+
+  it('names whose markers a conflict disorder bonus is for, never the bare "opponent’s"', () => {
+    expect(battle).toBeDefined()
+    for (const rd of battle.rounds) {
+      for (const [side, other] of [[rd.active, battle.defender.empire], [rd.defender, battle.active.empire]] as const) {
+        expect((side.modifiers ?? []).some(([l]) => l === 'opponent’s conflict disorder')).toBe(false)
+        if (side.opponentConflictDisorder) {
+          expect(side.opponentConflictDisorder.empire).toBe(other)
+          expect(side.modifiers).toContainEqual([`conflict disorder markers on ${other} (06.044)`, side.opponentConflictDisorder.bonus])
+        }
+      }
+    }
+  })
+
+  it('says in Markdown who took the marker, and keeps it apart from area disorder', () => {
+    const md = renderFeedMarkdown(feed.records, feedNames(s, feed))
+    expect(md).toMatch(/Before round \d+: the .+ \((attacker|defender)\) had committed every unit, take a conflict disorder marker/)
+    expect(md).toMatch(/bonus for the .+' conflict disorder \+\d+/)
+    expect(md).not.toMatch(/^\s+- Disorder:/m)
+  })
+})

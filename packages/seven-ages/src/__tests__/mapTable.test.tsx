@@ -9,7 +9,7 @@ import { arrange, newGame, play, scenarioGame, simplestMove } from '../testing.t
 import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
 import { ALL_CARDS } from '../data/cards/index.ts'
-import { ageOf } from '../data/progress.ts'
+import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE } from '../engine/query.ts'
@@ -70,6 +70,37 @@ describe('map table', () => {
     expect(screen.getByRole('region', { name: 'Your plan' })).toBeTruthy()
     fireEvent.click(screen.getByText('End Civilise'))
     expect(sent[0]).toMatchObject({ type: 'CIVILISE', parts: [], end: true })
+  })
+
+  it('says why Urbanise offers nothing: a city at its age’s limit (08.044), a disordered area it can’t afford to calm (08.042)', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'civilise' && st.empireId && !st.drawnLeader) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('no Civilise reached')
+    const id = st.empireId
+    s = arrange(s, (g) => {
+      const e = g.empires[id]
+      e.level = firstLevelOf(1)
+      e.money = 0
+      const card = ALL_CARDS.find((c) => !c.empire.barbarianThroughout && !c.empire.barbarianAges?.includes(1) && c.empire.ages.includes(1))!
+      e.cardId = card.id
+      const mine = Object.values(g.units).filter((u) => u.empireId === id)
+      const [a, b] = g.map.areas.filter((x) => x.kind === 'land' && !g.areas[x.id].heldBy).map((x) => x.id)
+      mine[0].area = a
+      ;(mine[1] ?? mine[0]).area = b
+      for (const u of mine.slice(2)) u.area = a
+      for (const [k, st] of Object.entries(g.areas)) if (st.heldBy === id && k !== a && k !== b) st.heldBy = null
+      g.areas[a] = { ...g.areas[a], heldBy: id, city: 1, disordered: false }
+      g.areas[b] = { ...g.areas[b], heldBy: id, city: 0, disordered: true }
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const why = screen.getByRole('list', { name: 'Why not urbanise' })
+    expect(why.textContent).toMatch(/city 1 is the largest age 1 allows \(08\.044\)/)
+    expect(why.textContent).toMatch(/disordered \(08\.042\): removing it costs \$\d+, the treasury has \$0/)
   })
 
   it('raises a named leader in Civilise: the leader first, then where, into the plan', () => {

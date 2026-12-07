@@ -11,7 +11,8 @@
 import { cardById } from '../../data/cards/index.ts'
 import { maxCityValue, nextCityValue } from '../../data/progress.ts'
 import { effectiveTerrain } from '../../data/terrain.ts'
-import { ageOfEmpire, hasEffect, ix, landAreasOf, specialsOf } from '../../engine/query.ts'
+import { disorderCost } from '../../engine/civilise.ts'
+import { ageOfEmpire, hasEffect, isBarbarian, ix, landAreasOf, specialsOf } from '../../engine/query.ts'
 import { contextFor } from '../../rules.ts'
 import type { AreaId, CivilisePart, Leader } from '../../types.ts'
 import type { Table } from './context.ts'
@@ -103,6 +104,38 @@ export function urbaniseOptions(t: Table): Map<AreaId, UrbaniseOption[]> {
         push(a, { area: a, part, kind: what, before, after: what === 'fort' ? before : after, tags: [{ text: 'Builder', title: why, leader: b }, ...(what === 'city' ? cityTags(a, before, after, true) : [])] })
       }
     }
+  }
+  return out
+}
+
+/**
+ * Why Urbanise offers nothing for an area of the civilising empire (shown
+ * when an area has no option): Barbarians build no cities, a disordered area
+ * can't be urbanised (08.042; with what removing the disorder would cost), a
+ * city already as large as the empire's age allows (08.044). Empty when every
+ * area has an option.
+ */
+export function urbaniseBlocked(t: Table): { area: AreaId | null; why: string }[] {
+  const plan = t.civilising
+  const s = t.g.step
+  if (!plan || s.kind !== 'civilise' || !s.empireId) return []
+  const g = plan.preview.game
+  const e = g.empires[s.empireId]
+  if (!e) return []
+  const ctx = contextFor(plan.preview, null)
+  if (isBarbarian(ctx, e)) return [{ area: null, why: `The ${e.name} are Barbarians: they build no cities (08.042).` }]
+  if (s.urbanised.length) return [{ area: null, why: 'The empire has already urbanised this Civilise.' }]
+  const options = urbaniseOptions(t)
+  const age = ageOfEmpire(e)
+  const out: { area: AreaId | null; why: string }[] = []
+  for (const a of landAreasOf(ctx, e.id)) {
+    if (options.has(a)) continue
+    const st = g.areas[a]
+    if (st.disordered) {
+      const cost = disorderCost(ctx, e, [a])
+      out.push({ area: a, why: `disordered (08.042): removing it costs $${cost}${cost > e.money ? `, the treasury has $${e.money}` : ' (Remove disorder, above)'}` })
+    } else if (st.city > 0 && nextCityValue(st.city) > Math.max(maxCityValue(age), st.city)) out.push({ area: a, why: `city ${st.city} is the largest age ${age} allows (08.044)` })
+    else out.push({ area: a, why: 'not possible now' })
   }
   return out
 }

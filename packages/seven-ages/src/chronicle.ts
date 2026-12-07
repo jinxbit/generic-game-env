@@ -149,9 +149,10 @@ export interface ChronicleExportExtras {
   /** The narrative feed, when the caller has it already (it is rebuilt by replay otherwise; a view keeps a feedBuilder). */
   feed?: NarrativeFeed
   /**
-   * Who the brief is for. While the game runs, private notes are left out —
-   * except the viewer's own, marked private; once it is over, all are in.
-   * Absent (the platform's hook): nobody's private notes while it runs.
+   * Who the brief is for. Kept for callers; the brief no longer depends on
+   * it: every note goes in, private ones marked, because players who use the
+   * chronicle aren't playing competitively (Lior, 7 Dec 2026: hidden
+   * information is not a concern; competitive groups turn the feature off).
    */
   viewer?: string | null
 }
@@ -190,8 +191,8 @@ const REPLY_EXAMPLE = `\`\`\`json
  * chapters in full; the latest earlier scenes of everyone and everything the
  * new record touches; the new headline events and the full record since the
  * last chapter (chronicleFeed.ts, JSON lines); the rulers' notes; the moves
- * taken back; the table talk; the world now and the ids in play. Private
- * notes of others stay out while the game runs (`extras.viewer`).
+ * taken back; the table talk; the world now and the ids in play. Every
+ * note goes in, private ones marked (`extras.viewer`).
  * Deterministic: the same state and extras give the same text.
  */
 export function chronicleExport(state: GameState, extras: ChronicleExportExtras = {}): string {
@@ -266,9 +267,8 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
       out.push('')
     }
   }
-  const gameOver = state.status === 'completed'
-  const viewer = extras.viewer ?? null
-  const since = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, chapters[chapters.length - 1]?.coversThroughEvent ?? 0), viewer, gameOver)
+  // Every private note goes in, its text too, marked private (see `viewer`).
+  const since = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, chapters[chapters.length - 1]?.coversThroughEvent ?? 0), null, true)
   const earlier = earlierScenes(chapters.filter((c) => !full.includes(c)), since)
   if (earlier.length) {
     out.push('## Earlier scenes of who and what appears now')
@@ -296,7 +296,7 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
   }
   out.push('')
   out.push(...turnByTurn(state, feed, since))
-  const notes = d.notes.filter((n) => !n.private || gameOver || (viewer !== null && n.author === viewer))
+  const notes = d.notes
   if (notes.length) {
     out.push('## The rulers’ notes')
     for (const n of notes) {

@@ -21,7 +21,7 @@ import type { GameState } from './rules.ts'
 import type { ActionKind, ChronicleEntry, ChronicleEvent } from './types.ts'
 
 /** What Range and borders allow, for the reach lines (05.002; trade 09, adoption 08.031). */
-export const REACH_EXPLAINED = 'An empire’s **Range** (05.002) is how many areas it can count out from its own lands (its age, plus some artefacts and leaders). Within it, an empire can trade with another player’s empire, adopt a religion or government that empire holds, and aim “Take that!” events at it. **Bordering** empires’ lands touch: they can march on each other directly. Two empires in reach that neither trade nor fight are a story too.'
+export const REACH_EXPLAINED = 'An empire’s **Range** (05.002) is how many areas it can count out from its own lands (its age, plus some artefacts and leaders). Within it, an empire can trade with another player’s empire, adopt a religion or government that empire holds, and aim “Take that!” events at it. **Bordering** empires’ lands touch: they can march on each other directly. Two empires in reach that neither trade nor fight are a story too. Range binds only what states do: people, goods, rumours and ideas travel beyond it, more garbled the further they go.'
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
@@ -120,7 +120,13 @@ export function turnByTurn(state: GameState, feed: NarrativeFeed, since: FeedRec
     if (levels.size) {
       out.push(`- Progress: ${[...levels.entries()].sort(([a], [b]) => cmp(a, b)).map(([e, [a, b]]) => `${names.empire(e)} ${a} → ${b} (${b > a ? '+' : ''}${b - a}${ageOf(a) !== ageOf(b) ? `, age ${ageOf(a)} → ${ageOf(b)}` : ''})`).join('; ')}`)
     }
-    const still = [...(acted?.keys() ?? [])].filter((e) => !levels.has(e)).sort(cmp)
+    // An unfinished turn (no harvest yet): who hasn't had their go. Never a choice to do nothing (chronicleGuide.ts).
+    const finished = state.status !== 'active' || turn < state.game.turn || state.game.chronicle.some((e) => e.kind === 'harvest' && e.turn === turn)
+    if (!finished) {
+      const waiting = Object.keys(state.game.empires).filter((e) => !acted?.has(e)).sort(cmp)
+      out.push(`- **This turn is not finished.**${waiting.length ? ` Still to act: ${waiting.map(names.empire).join(', ')}. They have simply not had their go yet; it says nothing about what they will do.` : ''}`)
+    }
+    const still = finished ? [...(acted?.keys() ?? [])].filter((e) => !levels.has(e)).sort(cmp) : []
     if (still.length) out.push(`- No progress: ${still.map(names.empire).join(', ')}`)
     const unrest: string[] = []
     for (const r of recs) for (const x of r.diff.areaDisorder ?? []) unrest.push(`${names.area(x.area)} ${x.now ? `fell into disorder${x.why ? ` (${x.why})` : ''}` : 'calmed'}`)

@@ -123,23 +123,15 @@ describe('private notes in the brief', () => {
   s = play(s, { type: 'NOTE', playerId: 'p2', text: 'P2 secret doubt about the harvest.', private: true })
   s = play(s, { type: 'NOTE', playerId: 'p3', text: 'P3 public speech.', private: false })
 
-  it('leaves out other players’ private notes while the game runs, keeping the viewer’s own, marked', () => {
-    const doc = chronicleExport(s, { viewer: 'p1' })
-    expect(doc).toContain('P1 secret plan')
-    expect(doc).toMatch(/\[private\], turn \d+: P1 secret plan/)
-    expect(doc).not.toContain('P2 secret doubt')
-    expect(doc).toContain('P3 public speech.')
-    // In the record too: only the author's private note carries its text.
-    const record = doc.slice(doc.indexOf('```jsonl'))
-    expect(record).toContain('P1 secret plan')
-    expect(record).not.toContain('P2 secret doubt')
-  })
-
-  it('leaves out every private note for an unknown viewer (the platform hook)', () => {
-    const doc = chronicleExport(s)
-    expect(doc).not.toContain('secret plan')
-    expect(doc).not.toContain('secret doubt')
-    expect(doc).toContain('P3 public speech.')
+  it('includes every player’s private notes, marked, whoever copies it (hidden information is not a concern for the chronicle)', () => {
+    for (const doc of [chronicleExport(s, { viewer: 'p1' }), chronicleExport(s)]) {
+      expect(doc).toMatch(/\[private\], turn \d+: P1 secret plan/)
+      expect(doc).toMatch(/\[private\], turn \d+: P2 secret doubt/)
+      expect(doc).toContain('P3 public speech.')
+      const record = doc.slice(doc.indexOf('```jsonl'))
+      expect(record).toContain('P1 secret plan')
+      expect(record).toContain('P2 secret doubt')
+    }
   })
 
   it('includes them all once the game is over', () => {

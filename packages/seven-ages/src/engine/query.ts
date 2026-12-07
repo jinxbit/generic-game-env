@@ -447,7 +447,7 @@ export function buildLevel(ctx: Ctx, e: Empire): number {
 
 /**
  * Whether a card event played for this action is in force for the empire
- * (`Empire.eventEffects`, rules version 5): Mercenaries, Mechanica
+ * (`Empire.eventEffects`, rules version 7): Mercenaries, Mechanica
  * Miraculum, Mass Mobilisation, Patrie en Danger. It lasts while the step is
  * the action of the marker it was played in.
  */

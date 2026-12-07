@@ -945,7 +945,7 @@ function BuildFlow({ t }: { t: Table }) {
 }
 
 /**
- * Events at the player's own Production or Start empire (rules version 5,
+ * Events at the player's own Production or Start empire (rules version 7,
  * engine/cardEvents.ts) — offered only when the hand holds one, so nothing
  * shows for games under older rules or a hand without such cards.
  */

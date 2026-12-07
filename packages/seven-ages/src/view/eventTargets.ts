@@ -33,7 +33,7 @@ export interface EventTargets {
 
 const play = (me: PlayerId, cardId: number, target?: string, choice?: string): GameAction => ({ type: 'PLAY_EVENT', playerId: me, cardId, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }) as GameAction
 
-/** Whether the event does something in this game (a sample hook, or a CE effect under rules version 5). */
+/** Whether the event does something in this game (a sample hook, or a CE effect under rules version 7). */
 export function eventImplemented(state: GameState, cardId: number): boolean {
   return Boolean(ceEventEffect(state.game, cardId) || cardById(cardId).event.hook)
 }

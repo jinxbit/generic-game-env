@@ -7,7 +7,7 @@ radial menu, Civilise planner, battle board, trade table, retreat, heresy,
 Undo reopening a plan, stack tokens, map modes and wheel zoom).
 
 Empire **special abilities** run (rules version 2). Card **events** run from
-rules version 5, but only at the player's own moments (their Civilise,
+rules version 7, but only at the player's own moments (their Civilise,
 Destiny, Start empire and Production) and only for the 41 CE cards listed in
 `src/data/cards/ce/events.ts`; section O tests them. Artefacts played from
 cards (Civilise) are in.
@@ -750,7 +750,7 @@ work anywhere once two chapters with tagged scenes are posted (N2).
 
 ---
 
-## O. Card events (rules version 5, own moments only)
+## O. Card events (rules version 7, own moments only)
 
 Events are played from the Orders panel at your own moment: the Civilise
 planner, the Destiny panel, under the Production build plan and in Start

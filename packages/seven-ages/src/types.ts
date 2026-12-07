@@ -738,7 +738,9 @@ export interface GameData {
   barbarianIcons?: boolean
   /** A stack that moved into another empire's units stays there until the conflict is fought, unless it could pass through (06.017; rules version 4). Absent on games started under 1-3. */
   stopAtConflict?: boolean
-  /** CE card events take effect when played at the player's own moments (rules version 5, engine/cardEvents.ts). Absent on games started under 1-4: their events stay text only. */
+  /** A stack may not pass through a land area it would leave empty: each area moved through keeps one of the empire's units unless an Explorer goes along (06.021, 06.007; rules version 6). Absent on games started under 1-4. */
+  leaveBehind?: boolean
+  /** CE card events take effect when played at the player's own moments (rules version 7, engine/cardEvents.ts). Absent on games started under 1-6: their events stay text only. */
   cardEvents?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]

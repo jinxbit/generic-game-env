@@ -762,7 +762,7 @@ export const CASES: Case[] = [
     steps: ['After N11, post a chapter with a new scene about the same entity; open its page; Update the retelling; paste the reply; keep it.'],
     expected: ['The retelling is marked out of date: 1 newer scene(s).', 'The update brief carries the previous retelling and only the new scene; once kept, the mark is gone.'],
   },
-  // O. Card events (rules version 5: own moments only)
+  // O. Card events (rules version 7: own moments only)
   {
     id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [93, 144, 21, 14]) },

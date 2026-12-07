@@ -1,4 +1,4 @@
-// CE card events (rules version 5, `GameData.cardEvents`): what an event does
+// CE card events (rules version 7, `GameData.cardEvents`): what an event does
 // when its player plays it at one of their OWN moments — their empire's
 // Civilise (08.002), their Destiny, their empire's Start empire set-up or
 // Production. The user chose (2026-12-06) to leave every other timing for

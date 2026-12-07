@@ -789,16 +789,21 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * empire's units where it is until the conflict is fought: a later move in
  * the same pass may take it on only as it could have passed through (06.017,
  * twice as many units) — `GameData.stopAtConflict`; under 1-3 such a stack
- * could walk on before the battle. Version 5 puts the CE card events in force
- * at the player's own moments (engine/cardEvents.ts, data/cards/ce/events.ts)
- * and lets events be played in their own Start empire set-up and Production —
- * `GameData.cardEvents`; under 1-4 CE events are text only. All run from this
- * one code path and all stay registered (`gameDefinitionV1`-`V4`), so a game
- * replays exactly as it was played.
+ * could walk on before the battle. Version 6 forbids passing through a land
+ * area the stack would leave empty — each area moved through keeps one of
+ * the empire's units, unless an Explorer goes along (06.021, 06.007) —
+ * `GameData.leaveBehind`; under 1-4 only the area a move started from had to
+ * keep one. Version 5 was reserved for the card events and never shipped.
+ * Version 7 puts the CE card events in force at the player's own moments
+ * (engine/cardEvents.ts, data/cards/ce/events.ts) and lets events be played
+ * in their own Start empire set-up and Production — `GameData.cardEvents`;
+ * under 1-6 CE events are text only. All run from this one code path and all
+ * stay registered (`gameDefinitionV1`-`V4`, `V6`), so a game replays exactly
+ * as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 5,
+  rulesVersion: 7,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -817,7 +822,8 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 2) game.specials = true
     if (lobby.rulesVersion >= 3) game.barbarianIcons = true
     if (lobby.rulesVersion >= 4) game.stopAtConflict = true
-    if (lobby.rulesVersion >= 5) game.cardEvents = true
+    if (lobby.rulesVersion >= 6) game.leaveBehind = true
+    if (lobby.rulesVersion >= 7) game.cardEvents = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -885,5 +891,8 @@ export const gameDefinitionV2: GameDefinition<GameData, GameOptions, GameAction>
 /** Rules version 3 — a stack that moved into another empire's units could still move on before the conflict. Kept registered so games started under it still replay. */
 export const gameDefinitionV3: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 3 }
 
-/** Rules version 4 — CE card events were text only, and events could be played only in Civilise and Destiny. Kept registered so games started under it still replay. */
+/** Rules version 4 — a stack could pass through a land area it left empty (only the area it started from had to keep a unit), and CE card events were text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV4: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 4 }
+
+/** Rules version 6 — CE card events were text only, and events could be played only in Civilise and Destiny. Kept registered so games started under it still replay. */
+export const gameDefinitionV6: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 6 }

@@ -1,4 +1,4 @@
-// Which effect each CE card's event runs under rules version 5 (see
+// Which effect each CE card's event runs under rules version 7 (see
 // engine/cardEvents.ts for the effects and the own-moments-only scope), by
 // printed card number. A card missing here is still played and discarded
 // with its text shown, as before; DEFERRED_EVENTS says why each is waiting.

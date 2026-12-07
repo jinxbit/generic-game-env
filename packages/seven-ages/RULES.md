@@ -79,7 +79,7 @@ come from the 7 Ages CE VASSAL module (see `README.md`).
 The map is the one gap. The module ships the map only as an image, so the game
 plays on a **sample map** (`data/maps/sample.ts`). The `ce` card set needs the
 real map, and its start areas are left as text until the map is digitised.
-Card events run from rules version 5 for 41 CE cards, at the player's own
+Card events run from rules version 7 for 41 CE cards, at the player's own
 moments only (AMBIG-15, AMBIG-19); the rest are kept as text on the card.
 Empire specials
 are structured data from rules version 2 (below); the few the engine doesn't
@@ -125,7 +125,7 @@ run stay text (AMBIG-17).
   "takers" for the technology limit. A Wild card used as Destiny isn't known
   in advance, so it doesn't count.
 - **AMBIG-15 (event timing).** Events are played only at the player's own
-  moments: their Civilise and Destiny, and from rules version 5 their own
+  moments: their Civilise and Destiny, and from rules version 7 their own
   Start empire (before choosing a card, and in the set-up build) and
   Production (in the build step). The user chose this on 2026-12-06. Not
   offered yet: cancels ("Cancel X. Alternatively …" plays only the
@@ -179,7 +179,7 @@ liberation (06.061), trade (05.008-05.013). Games started under version 1 keep
 the specials as text (`GameData.specials` absent), so they replay unchanged.
 `npx tsx scripts/listSpecials.ts` prints the families and what stays text.
 
-- **AMBIG-19 (card events, rules version 5).** Readings the engine chose
+- **AMBIG-19 (card events, rules version 7).** Readings the engine chose
   (engine/cardEvents.ts):
   - Where a card says "you remove …" without saying which, the engine takes
     the costliest units first (aircraft first at sea for Tsunami and

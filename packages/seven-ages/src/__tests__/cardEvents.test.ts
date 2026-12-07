@@ -1,4 +1,4 @@
-// CE card events (rules version 5): each family played at its own moment,
+// CE card events (rules version 7): each family played at its own moment,
 // citing the cards by printed number (data/cards/ce/events.ts). Positions are
 // arranged by hand on the engine's working copy (`contextFor`) with the step
 // set to the moment under test, and the deck narrowed to one card wherever a
@@ -17,7 +17,7 @@ import { scoreEmpire } from '../engine/harvest.ts'
 import { costHalvings, placementLimit } from '../engine/production.ts'
 import { buildLevel, ix, UNIT_TYPE } from '../engine/query.ts'
 import { startAge } from '../engine/start.ts'
-import { contextFor, gameDefinition, gameDefinitionV4 } from '../rules.ts'
+import { contextFor, gameDefinition, gameDefinitionV6 } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, Step } from '../types.ts'
 
@@ -91,12 +91,12 @@ describe('the card table', () => {
 })
 
 describe('rules versions', () => {
-  it('version 5 turns card events on; version 4 games keep them as text', () => {
-    expect(gameDefinition.rulesVersion).toBe(5)
+  it('version 7 turns card events on; version 6 games keep them as text', () => {
+    expect(gameDefinition.rulesVersion).toBe(7)
     expect(newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game.cardEvents).toBe(true)
-    const rng = createRandom('v4', 1)
-    const lobby = { ...newGame({ options: { map: 'ce', cardSets: ['ce'] } }), rulesVersion: 4, status: 'lobby' } as unknown as Parameters<typeof gameDefinitionV4.setup>[0]
-    const ctx = contextFor(gameDefinitionV4.setup(lobby, rng), createRandom('v4', 2))
+    const rng = createRandom('v6', 1)
+    const lobby = { ...newGame({ options: { map: 'ce', cardSets: ['ce'] } }), rulesVersion: 6, status: 'lobby' } as unknown as Parameters<typeof gameDefinitionV6.setup>[0]
+    const ctx = contextFor(gameDefinitionV6.setup(lobby, rng), createRandom('v6', 2))
     expect(ctx.g.cardEvents).toBeUndefined()
     const e = raise(ctx, 40, { areas: ['greece'], money: 10 })
     holding(ctx, 144)

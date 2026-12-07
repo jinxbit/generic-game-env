@@ -21,7 +21,7 @@ import type { Table } from './context.ts'
 import { PlanDock, PlanFlow } from './PlanDock.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
-import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
+import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
@@ -263,8 +263,26 @@ function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
 function UrbanisePicker({ t }: { t: Table }) {
   const plan = t.civilising!
   const options = [...urbaniseOptions(t).values()].flat()
-  if (!options.length) return <span className="text-xs text-neutral-500">Nothing to urbanise now.</span>
   const planned = plan.parts.find((p) => p.type === 'URBANISE')
+  // Why the areas without a button have none (a disordered area, a city at its age's limit...).
+  const blocked = planned ? [] : urbaniseBlocked(t)
+  const why = blocked.length > 0 && (
+    <ul className="w-full text-xs text-neutral-500" aria-label="Why not urbanise">
+      {blocked.map((b) => (
+        <li key={b.area ?? 'all'} {...areaHover(t, b.area)}>
+          {b.area ? <span className="text-neutral-300">{t.areaName(b.area)}: </span> : null}
+          {b.why}
+        </li>
+      ))}
+    </ul>
+  )
+  if (!options.length)
+    return (
+      <div className="w-full">
+        <span className="text-xs text-neutral-500">Nothing to urbanise now.</span>
+        {why}
+      </div>
+    )
   return (
     <div className="flex w-full flex-wrap gap-1">
       {options.map((o) => (
@@ -286,6 +304,7 @@ function UrbanisePicker({ t }: { t: Table }) {
           ))}
         </button>
       ))}
+      {why}
     </div>
   )
 }

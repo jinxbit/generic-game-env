@@ -4,7 +4,7 @@
 // separate pieces; seas are never named.
 
 import { describe, expect, it } from 'vitest'
-import { realmGroups, realmLabels } from '../view/realmLabels.ts'
+import { labelsOverlap, MIN_FONT, parseShape, realmGroups, realmLabels, type RealmLabel } from '../view/realmLabels.ts'
 import type { GameData, MapData } from '../types.ts'
 
 const land = (id: string, x: number, y: number) => ({ id, name: id, grid: '', kind: 'land' as const, x, y, regions: [] })
@@ -68,5 +68,69 @@ describe('realm pieces on the Political map', () => {
     const g = { areas: Object.fromEntries(ring.areas.map((a) => [a.id, { heldBy: held[a.id] }])), empires: { e1: { id: 'e1', name: 'Romans' }, e2: { id: 'e2', name: 'Gauls' } } } as unknown as GameData
     const l = realmLabels(ring, g).find((x) => x.empireId === 'e1')!
     expect(ring.areas.some((a) => a.id !== 'hole' && a.x === l.x && a.y === l.y), `${l.x},${l.y}`).toBe(true)
+  })
+})
+
+describe('fitted realm names on an outlined map', () => {
+  // Like Phoenicia beside Babylonia: two small Phoenician areas (a 30 x 20 box
+  // each, side by side) next to one long, thin Babylonian area running
+  // diagonally past them, and a big Persian block further off.
+  const rect = (x: number, y: number, w: number, h: number) => `M${x} ${y} ${x + w} ${y} ${x + w} ${y + h} ${x} ${y + h}Z`
+  const shapes: Record<string, string> = {
+    syria: rect(0, 0, 30, 20),
+    lebanon: rect(0, 20, 30, 20),
+    babylon: 'M30 0 50 0 110 60 90 60Z',
+    persia: rect(120, 0, 120, 80),
+  }
+  const outlined = {
+    areas: [land('syria', 15, 10), land('lebanon', 15, 30), land('babylon', 70, 30), land('persia', 180, 40)],
+    borders: [
+      { a: 'syria', b: 'lebanon' },
+      { a: 'syria', b: 'babylon' },
+      { a: 'lebanon', b: 'babylon' },
+    ],
+    regions: [],
+  } as unknown as MapData
+  const g = {
+    areas: { syria: { heldBy: 'e1' }, lebanon: { heldBy: 'e1' }, babylon: { heldBy: 'e2' }, persia: { heldBy: 'e3' } },
+    empires: { e1: { id: 'e1', name: 'Phoenicians' }, e2: { id: 'e2', name: 'Babylonians' }, e3: { id: 'e3', name: 'Persians' } },
+  } as unknown as GameData
+
+  const inPiece = (l: RealmLabel) => {
+    const polys = l.areas.flatMap((id) => parseShape(shapes[id]))
+    const inside = (x: number, y: number) => polys.some((p) => {
+      let c = false
+      const v = p.pts
+      for (let i = 0, j = v.length - 2; i < v.length; j = i, i += 2) if (v[i + 1] > y !== v[j + 1] > y && x < ((v[j] - v[i]) * (y - v[i + 1])) / (v[j + 1] - v[i + 1]) + v[i]) c = !c
+      return c
+    })
+    const rad = (l.angle * Math.PI) / 180
+    const [ux, uy] = [Math.cos(rad), Math.sin(rad)]
+    const hw = l.length / 2
+    const hh = l.fontSize * 0.4
+    return [-hw, 0, hw].every((t) => [-hh, hh].every((o) => inside(l.x + t * ux - o * uy, l.y + t * uy + o * ux)))
+  }
+
+  it('keeps each name inside its own piece, apart from the others, at no less than the minimum size', () => {
+    const labels = realmLabels(outlined, g, undefined, shapes)
+    for (const l of labels) {
+      expect(inPiece(l), `${l.name} at ${l.x},${l.y} ${l.angle}° size ${l.fontSize}`).toBe(true)
+      expect(l.fontSize).toBeGreaterThanOrEqual(MIN_FONT)
+    }
+    for (const a of labels) for (const b of labels) if (a !== b) expect(labelsOverlap(a, b), `${a.name} / ${b.name}`).toBe(false)
+    expect(labels.find((l) => l.empireId === 'e3')!.name).toBe('Persians')
+    // The thin Babylonian strip runs along its own diagonal.
+    const bab = labels.find((l) => l.empireId === 'e2')
+    expect(bab).toBeDefined()
+    expect(Math.abs(bab!.angle)).toBeGreaterThan(20)
+  })
+
+  it('shortens a name that will not fit whole, and drops one that fits nowhere', () => {
+    const tiny = { ...shapes, syria: rect(0, 0, 18, 9), lebanon: rect(200, 200, 2, 2) }
+    const map2 = { ...outlined, areas: [land('syria', 9, 4), land('lebanon', 201, 201)], borders: [] } as unknown as MapData
+    const g2 = { areas: { syria: { heldBy: 'e1' }, lebanon: { heldBy: 'e2' } }, empires: g.empires } as unknown as GameData
+    const labels = realmLabels(map2, g2, undefined, tiny)
+    expect(labels.find((l) => l.empireId === 'e1')?.name).toBe('Phoe.')
+    expect(labels.find((l) => l.empireId === 'e2')).toBeUndefined()
   })
 })

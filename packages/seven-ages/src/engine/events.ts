@@ -1,8 +1,8 @@
 // Event cards (08.002-08.006). The sample events with a `hook` and, from
-// rules version 5, the CE events in data/cards/ce/events.ts (effects in
+// rules version 7, the CE events in data/cards/ce/events.ts (effects in
 // ./cardEvents.ts) do something; the rest are announced and discarded. An
 // event may be played at the player's own moments only: the acting player's
-// Civilise (08.001) or Destiny, and from version 5 their own Start empire
+// Civilise (08.001) or Destiny, and from version 7 their own Start empire
 // set-up and Production. Other timings (∞ during another player's action,
 // reactions, cancels) are not offered yet (RULES.md AMBIG-15).
 
@@ -35,7 +35,7 @@ registerCoreEvent('plague', (ctx, play) => {
   disorder(ctx, target, 'plague')
 })
 
-/** The player's own moment the current step is, if it is one (rules version 5 adds Production and Start empire). */
+/** The player's own moment the current step is, if it is one (rules version 7 adds Production and Start empire). */
 export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; acting: Empire | null; marker: string | null } | null {
   const g = ctx.g
   const step = g.step
@@ -55,7 +55,7 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
 const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start' }
 const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire' }
 
-/** The CE effect a card's event runs in this game, if any (rules version 5). */
+/** The CE effect a card's event runs in this game, if any (rules version 7). */
 export function ceEventEffect(g: { cardEvents?: boolean }, cardId: number): CeEventEffect | null {
   if (!g.cardEvents || cardId < CE_ID_BASE || cardId > CE_ID_BASE + 999) return null
   const family = CE_EVENT_FAMILY[cardId - CE_ID_BASE]

@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest'
+import { simplestMove } from '../bots.ts'
+import { articleRequest, articleStatus, askRequest, chapterRequest, chronicleAI, retellRequest } from '../chronicleAI.ts'
+import { narrativeFeed } from '../chronicleFeed.ts'
+import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
+import { referenceDelta } from '../chronicleRelevance.ts'
+import type { GameState } from '../rules.ts'
+import { newGame, play, rejection } from '../testing.ts'
+import type { GameAction } from '../types.ts'
+
+function playOn(s: GameState, n: number): GameState {
+  for (let i = 0; i < n && s.status === 'active'; i++) s = play(s, simplestMove(s, 5), 100 + i)
+  return s
+}
+
+/** Plays on until the turn counter moves, returning the states either side of the move that moved it. */
+function roundEnd(s: GameState): { before: GameState; after: GameState } {
+  for (let i = 0; i < 2000; i++) {
+    const next = play(s, simplestMove(s, 5), 300 + i)
+    if (next.turn > s.turn) return { before: s, after: next }
+    s = next
+  }
+  throw new Error('No round ended.')
+}
+
+const keep = chronicleAI.keep
+
+const chapterReply = (s: GameState, title: string, entities: string[] = []) =>
+  '```json\n' +
+  JSON.stringify({
+    title,
+    summary: 'What happened.',
+    segments: [{ id: 'c1-s1', anchor: { turn: s.turn, age: 1, events: [] }, entities, text: 'The scene.' }],
+    notebook: '### Cast\n- nobody yet',
+  }) +
+  '\n```'
+
+describe('the chapter after every round', () => {
+  const { before, after } = roundEnd(newGame({ players: 3, seed: 5 }))
+
+  it('is due when a round ends, not on other moves, and not when switched off', () => {
+    expect(chronicleAI.chapterDue!(before, after)).toBe(true)
+    const mid = play(after, simplestMove(after, 5), 900)
+    expect(mid.turn).toBe(after.turn)
+    expect(chronicleAI.chapterDue!(after, mid)).toBe(false)
+    const off = (s: GameState): GameState => ({ ...s, options: { ...s.options, autoChronicle: false } })
+    expect(chronicleAI.chapterDue!(off(before), off(after))).toBe(false)
+    // A room from before the option reads as on.
+    const { autoChronicle: _, ...legacy } = after.options
+    expect(chronicleAI.chapterDue!(before, { ...after, options: legacy as GameState['options'] })).toBe(true)
+  })
+
+  it('sends the brief with the chat, and keeps the reply as an auto chapter', () => {
+    const req = chapterRequest(after, { chat: [{ author: 'Ana', text: 'Hold the river!', at: '2026-12-08T00:00:00Z' }] })!
+    expect(req).toMatchObject({ kind: 'chapter', background: true })
+    expect(req.prompt).toContain('Hold the river!')
+    const kept = keep('chapter', chapterReply(after, 'The First Year'), after, req.context, 'p2')
+    if (!kept.ok || !kept.action) throw new Error(kept.ok ? 'no action' : kept.error)
+    const s = play(after, kept.action as GameAction)
+    expect(s.game.chronicleEntries.at(-1)).toMatchObject({ title: 'The First Year', auto: true, author: 'p2', coversThroughEvent: after.game.chronicle.at(-1)!.seq })
+    // Nothing new since: no request. A second reply for the same brief is refused.
+    expect(chapterRequest(s)).toBeNull()
+    expect(keep('chapter', chapterReply(after, 'Again'), s, req.context, 'p2').ok).toBe(false)
+  })
+
+  it('asks for a fix when the reply cannot be stored', () => {
+    const req = chapterRequest(after)!
+    const kept = keep('chapter', '```json\n{ "title": \n```', after, req.context, 'p1')
+    expect(kept.ok).toBe(false)
+    if (!kept.ok) expect(kept.fix).toMatch(/JSON/)
+  })
+})
+
+describe('questions, retellings and articles', () => {
+  const start = playOn(newGame({ players: 3, seed: 5 }), 80)
+  const empire = Object.values(start.game.empires)[0]
+  const id = `empire:${empire.id}`
+  const s = play(start, { type: 'CHRONICLE', playerId: 'p1', title: 'One', text: '', coversThroughEvent: start.game.chronicle.at(-1)!.seq, summary: 'Sum.', segments: [{ id: 'c1-s1', anchor: { turn: 1, age: 1, events: [] }, entities: [id], text: 'The scene.' }] } as GameAction)
+
+  it('answers a question without keeping anything', () => {
+    const req = askRequest(s, 'Who rules?', [{ question: 'Earlier?', answer: 'Yes.' }])
+    expect(req.prompt).toMatch(/do not write a chapter/)
+    expect(req.prompt.endsWith('Who rules?')).toBe(true)
+    expect(keep('ask', '  The king.  ', s, req.context, 'p1')).toEqual({ ok: true, action: null, text: 'The king.' })
+  })
+
+  it('keeps a retelling written by Claude', () => {
+    const req = retellRequest(s, id)
+    const kept = keep('retell', '# The Long Road\nThey walked.', s, req.context, 'p3')
+    if (!kept.ok || !kept.action) throw new Error('not kept')
+    const after = play(s, kept.action as GameAction)
+    expect(after.game.chronicleRetellings?.at(-1)).toMatchObject({ entityId: id, title: 'The Long Road', coversSegments: ['c1-s1'] })
+  })
+
+  it('keeps an article, one per entity, and marks it out of date after later chapters', () => {
+    const req = articleRequest(s, id)
+    expect(req.prompt).toContain('The scene.')
+    const reply = (title: string) =>
+      '```json\n' + JSON.stringify({ title, lead: 'A kingdom.', infobox: [['Capital', 'Ur'], ['bad']], sections: [{ heading: 'Origins', text: 'Old.' }], seeAlso: ['area:ur', 'nonsense'], media: [{ caption: 'A tablet', prompt: 'A clay tablet, photographed.' }] }) + '\n```'
+    const kept = keep('article', reply('Kingdom'), s, req.context, 'p2')
+    if (!kept.ok || !kept.action) throw new Error('not kept')
+    let after = play(s, kept.action as GameAction)
+    const article = articleStatus(after, id)
+    expect(article.article).toMatchObject({ title: 'Kingdom', infobox: [['Capital', 'Ur']], seeAlso: ['area:ur'], chapters: 1 })
+    expect(article.outOfDate).toBe(false)
+    const again = keep('article', reply('Kingdom, revised'), after, req.context, 'p2')
+    if (!again.ok || !again.action) throw new Error('not kept')
+    after = play(after, again.action as GameAction)
+    expect(after.game.chronicleArticles).toHaveLength(1)
+    expect(after.game.chronicleArticles![0].title).toBe('Kingdom, revised')
+    after = play(after, { type: 'CHRONICLE', playerId: 'p1', title: 'Two', text: '', coversThroughEvent: after.game.chronicle.at(-1)!.seq, segments: [{ id: 'c2-s1', anchor: { turn: 2, age: 1, events: [] }, entities: [id], text: 'Later.' }] } as GameAction)
+    expect(articleStatus(after, id).outOfDate).toBe(true)
+    const bad = keep('article', 'not json', s, req.context, 'p2')
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.fix).toBeTruthy()
+  })
+
+  it('adds the other players’ private notes for a redacted viewer', () => {
+    const noted = play(play(s, { type: 'NOTE', playerId: 'p2', text: 'I will betray them.', private: true }), { type: 'NOTE', playerId: 'p1', text: 'Mine.', private: true })
+    const hidden = chronicleAI.hiddenContext!(noted, 'p1')
+    expect(hidden).toContain('I will betray them.')
+    expect(hidden).not.toContain('Mine.')
+    expect(chronicleAI.hiddenContext!(s, 'p1')).toBe('')
+  })
+})
+
+describe('clearing the chronicle', () => {
+  const start = playOn(newGame({ players: 3, seed: 5 }), 60)
+  const through = start.game.chronicle.at(-1)!.seq
+  const written = play(play(start, { type: 'CHRONICLE', playerId: 'p1', title: 'One', text: 'Prose.', coversThroughEvent: through, notebook: '### Cast\n- Tamar' }), { type: 'NOTE', playerId: 'p2', text: 'A note.', private: false })
+
+  it('removes every chapter and resets the notebook, keeping notes', () => {
+    const cleared = play(written, { type: 'CHRONICLE_CLEAR', playerId: 'p3' })
+    expect(cleared.game.chronicleEntries).toEqual([])
+    expect(cleared.game.chronicleNotebook).toBe(NOTEBOOK_TEMPLATE)
+    expect(cleared.game.journal).toHaveLength(written.game.journal.length)
+    // The next chapter starts from the first event again.
+    expect(rejection(cleared, { type: 'CHRONICLE', playerId: 'p1', title: 'Again', text: 'From the start.', coversThroughEvent: through })).toBeNull()
+    expect(rejection(cleared, { type: 'CHRONICLE_CLEAR', playerId: 'p1' })).toMatch(/already empty/)
+  })
+
+  it('counts chapters for the reference delta from the last clear', () => {
+    const cleared = play(written, { type: 'CHRONICLE_CLEAR', playerId: 'p3' })
+    const rewritten = play(cleared, { type: 'CHRONICLE', playerId: 'p1', title: 'Again', text: 'From the start.', coversThroughEvent: through })
+    expect(referenceDelta(rewritten, narrativeFeed(rewritten)).given.length).toBeGreaterThan(0)
+  })
+})

@@ -159,6 +159,15 @@ enabled = true
 [functions.apply-action]
 import_map = "./functions/deno.json"
 
+[functions.chronicle-ai]
+import_map = "./functions/deno.json"
+
+# claude.ai's connector sends no Supabase token: the function checks a
+# player's JWT or the room's link key itself.
+[functions.chronicle-mcp]
+import_map = "./functions/deno.json"
+verify_jwt = false
+
 [functions.get-game-state]
 import_map = "./functions/deno.json"
 

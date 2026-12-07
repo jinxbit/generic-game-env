@@ -9,7 +9,13 @@
 // feed is kept per game, view/chronicleFeedCache.ts, so a copy replays only
 // what is new), paste
 // Claude's reply back (chapter and updated notebook in one go), or edit the
-// notebook by hand. Names in the chapters ([Name](id) links) and scene tags
+// notebook by hand. Where the server has Claude (PlatformSlots.askClaude,
+// chronicleAI.ts), a chapter is written after every round on its own
+// (chronicle/autoChapter.ts), a button asks for one now, players can ask the
+// chronicler questions, and the encyclopedia (chronicle/WikiWindow.tsx) has
+// Claude write an article on whatever is opened. "Clear all" starts the
+// chronicle over.
+// Names in the chapters ([Name](id) links) and scene tags
 // open follow pages (view/chronicle/FollowPage.tsx); the index lists and
 // searches everyone and everything the chronicle is about; back and forward
 // move through them.
@@ -26,6 +32,11 @@ import { cachedFeed, lastFeed } from './chronicleFeedCache.ts'
 import { ChronicleIndexView } from './chronicle/ChronicleIndexView.tsx'
 import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
 import { FollowPage } from './chronicle/FollowPage.tsx'
+import { askRequest, autoChronicleOn } from '../chronicleAI.ts'
+import { requestChapter, type AskClaude } from './chronicle/autoChapter.ts'
+import { AskBox } from './chronicle/AskBox.tsx'
+import { WikiWindow } from './chronicle/WikiWindow.tsx'
+import { ConnectBox } from './chronicle/ConnectBox.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
@@ -35,9 +46,18 @@ const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white ho
 /**
  * `loadChat`: the room's chat for the export (PlatformSlots.chatLines), or null when there is none.
  * `actionError`: why the platform's last action was refused (PlatformSlots.actionError), shown here when a post fails.
+ * `askClaude`: the server's Claude (PlatformSlots.askClaude), or null when there is none.
+ * `connectorLink`: the room's link for a player's own Claude (PlatformSlots.connectorLink).
  */
-export function ChroniclePanel({ state, me, submitting, onAction, loadChat = null, actionError = null }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; loadChat?: (() => Promise<ChronicleChatLine[]>) | null; actionError?: string | null }) {
+export function ChroniclePanel({ state, me, submitting, onAction, loadChat = null, actionError = null, askClaude = null, connectorLink = null }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; loadChat?: (() => Promise<ChronicleChatLine[]>) | null; actionError?: string | null; askClaude?: AskClaude | null; connectorLink?: (() => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null }) {
   const g = state.game
+  const [wikiOpen, setWikiOpen] = useState(false)
+  /** The "Write a chapter now" request: asked (the server took it), or why it failed. */
+  const [asked, setAsked] = useState<'no' | 'asking' | 'yes' | { error: string }>('no')
+  /** The chapter count when the server took the request: the note goes once a new chapter is in. */
+  const [askedAt, setAskedAt] = useState(0)
+  if (asked === 'yes' && g.chronicleEntries.length > askedAt) setAsked('no')
+  const [confirmClear, setConfirmClear] = useState(false)
   const [noteText, setNoteText] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   const [asEmpire, setAsEmpire] = useState('')
@@ -106,7 +126,11 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <button type="button" className={view === 'index' ? navOn : navButton} onClick={() => open('index')}>
         Index
       </button>
+      <button type="button" className={navButton} onClick={() => setWikiOpen(true)} title="The encyclopedia of this world">
+        Wiki
+      </button>
       {view !== 'chapters' && view !== 'index' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
+      {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} onClose={() => setWikiOpen(false)} />}
     </div>
   )
   if (view === 'index') {
@@ -121,7 +145,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
     return (
       <div className="flex flex-col gap-3 text-sm text-neutral-200">
         {navBar}
-        <FollowPage state={state} id={view} me={me} submitting={submitting} onAction={onAction} onOpen={open} />
+        <FollowPage state={state} id={view} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} />
       </div>
     )
   }
@@ -130,11 +154,12 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       {navBar}
       <section>
         <h3 className="mb-1 text-base font-semibold">The chronicle</h3>
+        {askClaude && autoChronicleOn(state) && <p className="mb-1 text-xs text-neutral-500">Claude writes a chapter after every round.</p>}
         {g.chronicleEntries.length === 0 && <p className="text-neutral-400">No chapter has been written yet.</p>}
         {g.chronicleEntries.map((c) => (
           <article key={c.seq} className="mb-3 rounded border border-neutral-800 p-2">
             <h4 className="font-semibold text-amber-200">
-              {c.title} <span className="text-xs font-normal text-neutral-500">turn {c.turn}, posted by {name(c.author)}</span>
+              {c.title} <span className="text-xs font-normal text-neutral-500">turn {c.turn}, {c.auto ? 'written by Claude' : `posted by ${name(c.author)}`}</span>
             </h4>
             {c.segments?.length ? (
               c.segments.map((seg) => (
@@ -156,6 +181,53 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
           </article>
         ))}
       </section>
+      {canAct && (askClaude || g.chronicleEntries.length > 0) && (
+        <section className="flex flex-wrap items-center gap-2">
+          {askClaude && (
+            <button
+              className={button}
+              disabled={asked === 'asking' || asked === 'yes' || since.length === 0}
+              title={since.length === 0 ? 'Nothing has happened since the last chapter.' : undefined}
+              onClick={() => {
+                setAsked('asking')
+                void requestChapter(state, askClaude, loadChat).then((r) => {
+                  setAskedAt(g.chronicleEntries.length)
+                  setAsked(!r ? { error: 'nothing has happened since the last chapter' } : r.ok ? 'yes' : { error: r.error })
+                })
+              }}
+            >
+              {asked === 'asking' ? 'Asking…' : asked === 'yes' ? 'Claude is writing…' : 'Write a chapter now'}
+            </button>
+          )}
+          {asked === 'yes' && <span className="text-xs text-neutral-400">It appears here when it’s done, usually within a few minutes.</span>}
+          {typeof asked === 'object' && <span className="text-xs font-medium text-red-400">Couldn’t ask for a chapter: {asked.error}</span>}
+          {g.chronicleEntries.length + (g.chronicleRetellings?.length ?? 0) + (g.chronicleArticles?.length ?? 0) > 0 &&
+            (confirmClear ? (
+              <span className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
+                Clear every chapter, retelling and article, and reset the notebook? Notes stay, and Undo brings it back.
+                <button
+                  className="rounded bg-red-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-600 disabled:opacity-40"
+                  disabled={submitting}
+                  onClick={() => {
+                    onAction({ type: 'CHRONICLE_CLEAR', playerId: me })
+                    setConfirmClear(false)
+                  }}
+                >
+                  Yes, clear all
+                </button>
+                <button className={navButton} onClick={() => setConfirmClear(false)}>
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button className={navButton} onClick={() => setConfirmClear(true)}>
+                Clear all
+              </button>
+            ))}
+        </section>
+      )}
+      {askClaude && me && <AskBox key={state.gameId} ask={async (question, history) => askClaude(askRequest(state, question, history, { chat: loadChat ? await loadChat().catch(() => []) : [], feed: cachedFeed(state) }))} onOpen={open} />}
+      {connectorLink && me && <ConnectBox key={state.gameId} connectorLink={connectorLink} />}
       <section>
         <h3 className="mb-1 font-semibold">Since the last chapter ({since.length} events)</h3>
         <ul className="max-h-48 list-disc overflow-auto pl-5 text-xs text-neutral-300">

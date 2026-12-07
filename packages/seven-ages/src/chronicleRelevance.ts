@@ -156,7 +156,10 @@ export function referenceDelta(state: GameState, feed: NarrativeFeed): Reference
   const now = relevantEntries(state, feed)
   let given: string[] = []
   if (last) {
-    const posted = feed.records.filter((r) => !r.takenBack && r.action.type === 'CHRONICLE')[chapters.length - 1]
+    // Chapters count from the last time the chronicle was cleared (CHRONICLE_CLEAR).
+    const kept = feed.records.filter((r) => !r.takenBack)
+    const cleared = kept.findLastIndex((r) => r.action.type === 'CHRONICLE_CLEAR')
+    const posted = kept.slice(cleared + 1).filter((r) => r.action.type === 'CHRONICLE')[chapters.length - 1]
     given = posted ? relevantIn(state, feed.records.filter((r) => r.i < posted.i)) : relevantEntries(state, feed, last.coversThroughEvent)
   }
   const had = new Set(given)

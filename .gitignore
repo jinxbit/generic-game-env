@@ -26,3 +26,6 @@ supabase/.branches
 *.njsproj
 *.sln
 *.sw?
+
+# Edge Function secrets for the local stack (ANTHROPIC_API_KEY for write-chronicle). Never commit.
+supabase/functions/.env

@@ -15,7 +15,7 @@
 
 import { ARTEFACTS } from '../../artefacts.ts'
 import { namedLeaderTypes } from '../../leaders.ts'
-import type { ActionKind, Card, EmpireSide, EventSide } from '../../../types.ts'
+import type { ActionKind, Card, EmpireSide, EventSide, StartRule } from '../../../types.ts'
 import { parseGlory } from '../notation.ts'
 import { PRINTED_CARDS, type PrintedCard } from './printed.ts'
 import { CE_SPECIALS } from './specials.ts'
@@ -82,6 +82,26 @@ export function parseStarts(printed: string): string[] {
     }
   }
   return [...new Set(out)]
+}
+
+/**
+ * Start rules for the cards whose printed start is a description, not named
+ * areas (03.009), by printed card number. The readings are in RULES.md
+ * (AMBIG-18).
+ */
+export const START_RULES: Record<number, StartRule> = {
+  7: { pick: 'one', terrain: 'steppe' }, // Aryans: any steppe area
+  19: { pick: 'one', terrain: 'steppe' }, // Steppe Nomads
+  68: { pick: 'one', terrain: 'steppe' }, // Huns
+  29: { pick: 'one', region: 'china' }, // Modern Chinese: any one area in China
+  50: { pick: 'one', region: 'northAmerica' }, // United States: one North American area
+  88: { pick: 'one', region: 'northAmerica', terrain: 'tundra' }, // Inuits
+  98: { pick: 'one', neutral: true, coastal: true, nearShipBuilder: 3 }, // Pirate State
+  99: { pick: 'one', leaderless: true, disordered: true, heldFromAnotherContinent: true }, // Free State
+  144: { pick: 'one', coastal: true, adjacentTo: 'easternMediterranean' }, // Sea People
+  146: { pick: 'one', leaderless: true, coastal: true, adjacentTo: 'easternMediterranean' }, // Crusaders
+  151: { pick: 'upToTwoAdjacent', leaderless: true, notCapital: true }, // India
+  162: { pick: 'disorderedOfLeaderlessEmpire' }, // Successor State
 }
 
 function ageNumbers(text: string): number[] {
@@ -213,6 +233,7 @@ export function toCard(p: PrintedCard): Card {
     gold: ages.includes(1) || undefined,
     setup: leadingInt(p.setup) ?? 0,
     starts: parseStarts(p.starts),
+    ...(START_RULES[p.no] ? { startRule: START_RULES[p.no] } : {}),
     ...parseMoney(p.money),
     ...parseTrade(p.trade),
     ...parseLeaders(p.leaders),

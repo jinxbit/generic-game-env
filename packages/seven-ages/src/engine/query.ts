@@ -82,6 +82,11 @@ export function cardOf(e: Empire): Card {
   return cardById(e.cardId)
 }
 
+/** An empire's start areas: the ones picked for a card with a start rule, else the card's named ones (03.009). */
+export function startsOf(e: Empire): AreaId[] {
+  return e.starts ?? cardById(e.cardId).empire.starts
+}
+
 const SPECIALS_ON = new WeakMap<Card, EmpireSpecials>()
 const SPECIALS_OFF = new WeakMap<Card, EmpireSpecials>()
 

@@ -19,7 +19,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
-import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
+import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query.ts'
 import { tradeValue } from '../../engine/trade.ts'
 import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
@@ -59,7 +59,7 @@ function markerText(t: Table, e: Empire): string {
 export function oldestArea(t: Table, e: Empire): string | null {
   const held = new Set(areasOf(t.viewCtx, e.id))
   if (e.homeland && held.has(e.homeland)) return e.homeland
-  return cardById(e.cardId).empire.starts.find((a) => held.has(a)) ?? [...held][0] ?? null
+  return startsOf(e).find((a) => held.has(a)) ?? [...held][0] ?? null
 }
 
 /** Right-click: centre the map on the empire's oldest area (the browser's menu stays shut). */

@@ -8,8 +8,7 @@
 
 import { PlayerHover } from './PlayerTip.tsx'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { gameAge } from '../../engine/query.ts'
-import { cardById } from '../../data/cards/index.ts'
+import { gameAge, startsOf } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
@@ -25,7 +24,7 @@ function homelandAreas(t: Table): AreaId[] {
   const e = mine.find((x) => x.id === acting) ?? mine[0]
   if (!e) return []
   if (e.homeland) return [e.homeland]
-  const starts = cardById(e.cardId).empire.starts
+  const starts = startsOf(e)
   return starts.length ? starts : e.capital ? [e.capital] : []
 }
 

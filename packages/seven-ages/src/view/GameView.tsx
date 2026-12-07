@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf } from '../data/progress.ts'
 import { contextFor, gameDefinition, type GameState } from '../rules.ts'
-import { startAge } from '../engine/start.ts'
+import { startAge, startOptions } from '../engine/start.ts'
 import { cardById } from '../data/cards/index.ts'
 import type { AreaId, GameAction, GameData, GameOptions } from '../types.ts'
 import { ActionPanel } from './ActionPanel.tsx'
@@ -56,7 +56,7 @@ function PageView({ state, myPlayerId, submitting, onAction }: GameViewProps<Gam
     const ctx = contextFor(s, null)
     return (g.players[myPlayerId]?.hand ?? []).filter(Boolean).flatMap((id) => {
       const card = cardById(id)
-      return 'age' in startAge(ctx, card) ? card.empire.starts : []
+      return 'age' in startAge(ctx, card) ? startOptions(ctx, card).flat() : []
     })
   }, [s, g, myPlayerId])
   // A hand card you opened: its start areas are marked and the map scrolls to them.

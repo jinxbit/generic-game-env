@@ -20,10 +20,10 @@ import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts
 import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
 import { pickable } from '../MovePanel.tsx'
 import { groupUnits } from '../groupUnits.ts'
-import { allowedCounterSets, startAge } from '../../engine/start.ts'
+import { allowedCounterSets, startAge, startOptions } from '../../engine/start.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
-import type { AreaId, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
+import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
 import type { BuildChoice } from '../buildOptions.ts'
@@ -597,11 +597,15 @@ function StartFlow({ t }: { t: Table }) {
               </button>
             ))}
           </div>
-          <div className="mt-2">
-            <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
-              Start {card.empire.name}
-            </Act>
-          </div>
+          {card.empire.startRule && 'age' in age ? (
+            <StartRulePicker key={card.id} t={t} card={card} counterSet={counterSet} />
+          ) : (
+            <div className="mt-2">
+              <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
+                Start {card.empire.name}
+              </Act>
+            </div>
+          )}
         </div>
       )}
       <div className="mt-3">
@@ -609,6 +613,59 @@ function StartFlow({ t }: { t: Table }) {
           Start no empire
         </Act>
       </div>
+    </div>
+  )
+}
+
+/**
+ * A card with a start rule ('any steppe area'): pick where it starts, from the
+ * areas the rule allows only (`startOptions`) — a button per area (or a click
+ * on a highlighted map area), then for India an optional adjacent second
+ * area; Successor State picks the leaderless empire whose disordered areas it
+ * takes.
+ */
+function StartRulePicker({ t, card, counterSet }: { t: Table; card: Card; counterSet: string }) {
+  const rule = card.empire.startRule!
+  const options = startOptions(t.ctx, card)
+  const [first, setFirst] = useState<AreaId | null>(null)
+  const name = card.empire.name
+  const start = (starts: AreaId[], label: ReactNode, primary = false) => (
+    <Act key={starts.join('+')} t={t} kind={primary ? 'primary' : 'chip'} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts }}>
+      {label}
+    </Act>
+  )
+  if (rule.pick === 'disorderedOfLeaderlessEmpire') {
+    return (
+      <div className="mt-2">
+        <div className="text-xs text-neutral-400">Take over the disordered areas of a leaderless empire</div>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {options.map((o) => {
+            const owner = t.g.areas[o[0]]?.heldBy
+            return start(o, `${owner && owner !== 'kingdom' ? t.empireName(owner) : '?'}: ${o.map(t.areaName).join(', ')}`)
+          })}
+        </div>
+      </div>
+    )
+  }
+  const singles = options.filter((o) => o.length === 1).map((o) => o[0])
+  const chosen = first && singles.includes(first) ? first : t.selected && singles.includes(t.selected) ? t.selected : null
+  const partners = chosen ? options.filter((o) => o.length === 2 && o.includes(chosen)).map((o) => o.find((a) => a !== chosen)!) : []
+  return (
+    <div className="mt-2">
+      <div className="text-xs text-neutral-400">{chosen ? 'Starts in' : `Where do the ${name} start? (${singles.length} area${singles.length === 1 ? '' : 's'} allowed, outlined on the map)`}</div>
+      <div className="mt-1 flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+        {singles.map((a) => (
+          <button key={a} type="button" className={chip(a === chosen)} onClick={() => setFirst(a === chosen ? null : a)} {...areaHover(t, a)}>
+            {t.areaName(a)}
+          </button>
+        ))}
+      </div>
+      {chosen && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {start([chosen], `Start ${name} in ${t.areaName(chosen)}`, true)}
+          {partners.map((b) => start([chosen, b], `…and ${t.areaName(b)}`))}
+        </div>
+      )}
     </div>
   )
 }

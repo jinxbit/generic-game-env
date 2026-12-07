@@ -416,7 +416,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'USE_PLUS_GO':
       return takePlusGo(ctx, p, a.as, a.empireId)
     case 'START_EMPIRE':
-      return startEmpire(ctx, p, a.cardId, a.counterSet)
+      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts)
     case 'SETUP_LEADER':
       return setupLeader(ctx, p, a.name, a.area)
     case 'SETUP_CAPITAL':

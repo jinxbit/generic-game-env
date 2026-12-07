@@ -188,3 +188,6 @@ import_map = "./functions/deno.json"
 
 [functions.undo-action]
 import_map = "./functions/deno.json"
+
+[functions.write-chronicle]
+import_map = "./functions/deno.json"

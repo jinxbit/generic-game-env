@@ -165,6 +165,19 @@ still need to be set once per project with `supabase secrets set`, as
 described in each function's setup section below — the workflow only
 deploys code, not secrets.
 
+### The chronicler (write-chronicle)
+
+A game with a `chronicleWriter` (7 Ages) can have Claude write its chronicle
+on the server after every round. It needs an Anthropic API key:
+`supabase secrets set ANTHROPIC_API_KEY=...` (or the dashboard: Edge Functions
+→ Secrets). Without it nothing is called. `CHRONICLE_MODEL` (default
+`claude-opus-5-5`) and `CHRONICLE_EFFORT` (default `medium`) tune it. For the
+local stack, put the key in `supabase/functions/.env` (git-ignored) and restart
+`supabase start`. Each chapter logs one `evt: "chronicle"` line with its tokens
+and time. Background work is cut off at the Edge Function's wall-clock limit
+(150 s on the free plan), so a slow model can fail there; the next round's
+chapter then covers both.
+
 ## Email/password sign-in
 
 Supabase's built-in Email provider is enabled by default, so no extra setup

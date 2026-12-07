@@ -46,6 +46,7 @@ import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engi
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
+import { chronicleWriter } from './chronicleWriter.ts'
 import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
@@ -93,6 +94,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   expansions: [],
   scenario: null,
   privateNotes: true,
+  autoChronicle: true,
 }
 
 /**
@@ -153,6 +155,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     expansions: Array.isArray(o.expansions) ? o.expansions.filter((s): s is string => typeof s === 'string') : [],
     scenario: typeof o.scenario === 'string' && o.scenario in SCENARIOS ? o.scenario : null,
     privateNotes: bool('privateNotes'),
+    autoChronicle: bool('autoChronicle'),
   }
 }
 
@@ -383,6 +386,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return note(ctx, p, a.text, a.private, a.empireId ?? null)
     case 'CHRONICLE':
       return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook, a)
+    case 'CHRONICLE_CLEAR':
+      return clearChronicle(ctx, p)
     case 'NOTEBOOK':
       return writeNotebook(ctx, p, a.text)
     case 'CHRONICLE_RETELLING':
@@ -586,7 +591,7 @@ function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empi
   g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
 }
 
-function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number, notebook: string | undefined, parts: { summary?: unknown; segments?: unknown; imagePrompts?: unknown } = {}): void {
+function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number, notebook: string | undefined, parts: { summary?: unknown; segments?: unknown; imagePrompts?: unknown; auto?: unknown } = {}): void {
   const g = ctx.g
   const last = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
   const prev = g.chronicleEntries[g.chronicleEntries.length - 1]?.coversThroughEvent ?? 0
@@ -598,7 +603,7 @@ function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string,
   const body = String(text ?? '').trim() || (extra.segments ? segmentsText(extra.segments) : '')
   if (!body) fail('The chapter is empty.')
   if (body.length > MAX_CHAPTER) fail(`That chapter is too long (${body.length} characters; at most ${MAX_CHAPTER}).`)
-  g.chronicleEntries.push({ seq, turn: g.turn, author: player, title: String(title ?? '').trim().slice(0, 200) || `Chapter ${seq}`, text: body, coversThroughEvent: through, ...extra })
+  g.chronicleEntries.push({ seq, turn: g.turn, author: player, title: String(title ?? '').trim().slice(0, 200) || `Chapter ${seq}`, text: body, coversThroughEvent: through, ...extra, ...(parts.auto === true ? { auto: true } : {}) })
   g.lastEvents.push(`A new chapter of the chronicle: “${g.chronicleEntries[g.chronicleEntries.length - 1].title}”.`)
   if (notebook !== undefined && String(notebook).trim()) writeNotebook(ctx, player, notebook)
 }
@@ -618,6 +623,20 @@ function writeRetelling(ctx: Ctx, player: PlayerId, entityId: string, covers: st
   const coversSegments = [...new Set((Array.isArray(covers) ? covers : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 80)).filter(Boolean))].slice(0, 2000)
   list.push({ seq, turn: ctx.g.turn, author: player, entityId: id, title: String(title ?? '').trim().slice(0, 200) || 'A retelling', text: body, coversSegments })
   ctx.g.lastEvents.push(`${ctx.names[player] ?? player} kept a retelling: “${list[list.length - 1].title}”.`)
+}
+
+/**
+ * Start the chronicle over: no chapters, no retellings, the notebook back to
+ * its template. The game record and the players' notes stay, so the next
+ * chapter covers the whole game from its first event.
+ */
+function clearChronicle(ctx: Ctx, player: PlayerId): void {
+  const g = ctx.g
+  if (!g.chronicleEntries.length && !g.chronicleRetellings?.length && (g.chronicleNotebook ?? NOTEBOOK_TEMPLATE) === NOTEBOOK_TEMPLATE) fail('The chronicle is already empty.')
+  g.chronicleEntries = []
+  if (g.chronicleRetellings) g.chronicleRetellings = []
+  g.chronicleNotebook = NOTEBOOK_TEMPLATE
+  g.lastEvents.push(`${ctx.names[player] ?? player} cleared the chronicle.`)
 }
 
 /** Replace the chronicle notebook (chronicleGuide.ts): Claude's update with a chapter, or a player's edit. */
@@ -870,6 +889,8 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
   chronicle(state, extras) {
     return chronicleExport(state, extras)
   },
+
+  chronicleWriter,
 
   assetKinds: {
     map: {

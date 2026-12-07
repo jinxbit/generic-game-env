@@ -200,6 +200,34 @@ export interface GameDefinition<TData = unknown, TOptions = unknown, TAction ext
    * chronicle.
    */
   chronicle?(state: GameState<TData, TOptions>, extras: { chat: ChronicleChatLine[] }): string
+
+  /**
+   * Optional: let the server write the chronicle itself, with Claude, when
+   * the game says a chapter is due (say, after every full round). The
+   * platform's `write-chronicle` Edge Function asks `request` for the brief,
+   * sends it to the model, and stores the reply through `toAction`'s action,
+   * an ordinary logged action like any other. Never part of the rules:
+   * `due` only decides when to ask. Omit for a game without one.
+   */
+  chronicleWriter?: ChronicleWriter<GameState<TData, TOptions>>
+}
+
+/** How the server writes a game's chronicle (GameDefinition.chronicleWriter). */
+export interface ChronicleWriter<S = GameState> {
+  /** Whether the write from `before` to `after` calls for a new chapter. Runs after every enforced write, so keep it cheap. */
+  due(before: S, after: S): boolean
+  /**
+   * What to send the model: a stable `system` text and the `brief`, plus
+   * whatever `toAction` needs to know about the state the brief was built
+   * from (`context`). Null when there is nothing new to write about.
+   */
+  request(state: S, extras: { chat: ChronicleChatLine[] }): { system: string; brief: string; context: unknown } | null
+  /**
+   * The action that stores `reply` in `state` (the latest one, which may be
+   * later than the brief's), or why it can't: `fix`, when given, is a
+   * follow-up to send the model once for a corrected reply.
+   */
+  toAction(reply: string, state: S, context: unknown): { ok: true; action: GameActionBase } | { ok: false; error: string; fix?: string }
 }
 
 /** One chat message, as handed to GameDefinition.chronicle. */

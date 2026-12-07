@@ -1287,6 +1287,17 @@ async function invokeStartGame(gameId: string): Promise<{ ok: true } | { ok: fal
 }
 
 /**
+ * Ask the server's chronicler (supabase/functions/write-chronicle) for the
+ * next chapter of a game's chronicle now. It answers as soon as it has taken
+ * the request; the chapter arrives later as an ordinary write to the game.
+ */
+export async function requestChronicleChapter(gameId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await supabase.functions.invoke('write-chronicle', { body: { gameId } })
+  if (!error) return { ok: true }
+  return { ok: false, error: await functionErrorMessage(error) }
+}
+
+/**
  * The message to show for a failed Edge Function call. supabase-js reports a
  * non-2xx response as an error whose `context` is the raw Response: the
  * function's own `{ ok: false, error }` is read from it first. When the

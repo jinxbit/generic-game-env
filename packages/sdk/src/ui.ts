@@ -84,6 +84,15 @@ export interface PlatformSlots {
    */
   chatLines?: (() => Promise<ChronicleChatLine[]>) | null
   /**
+   * Ask the server to write the next chapter of the chronicle now, with
+   * Claude (the `write-chronicle` Edge Function, for a game with a
+   * GameDefinition.chronicleWriter). Resolves once the server has taken the
+   * request, not when the chapter is written: that arrives as a move does.
+   * Null when the game isn't rule-enforced or the viewer isn't seated; absent
+   * from older platforms.
+   */
+  writeChronicle?: (() => Promise<{ ok: true } | { ok: false; error: string }>) | null
+  /**
    * The message of the last refused action, as the platform shows it in
    * `notices` (null when there is none) — for a view that wants to show it
    * next to the control that sent the action, too. Optional.

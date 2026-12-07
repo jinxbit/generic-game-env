@@ -388,6 +388,12 @@ export interface GameOptions {
   scenario: string | null
   /** Let players write private notes (deliberations) that are revealed when the game ends. */
   privateNotes: boolean
+  /**
+   * Have Claude write a chapter of the chronicle on the server after every
+   * full round (chronicleWriter.ts). A room from before it has no such key
+   * and reads as on. Only works where the deployment has an API key for it.
+   */
+  autoChronicle: boolean
 }
 
 // ---------------------------------------------------------------- state
@@ -714,6 +720,8 @@ export interface ChronicleEntry {
   segments?: ChronicleSegment[]
   /** Image prompts written with the chapter, for a player to take to an image model. Optional. */
   imagePrompts?: string[]
+  /** Written by the server's chronicler after a round (chronicleWriter.ts), not pasted by `author`. Optional. */
+  auto?: boolean
 }
 
 /**
@@ -961,7 +969,9 @@ export type GameAction =
   // narrative (never affects the rules)
   | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
   /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */
-  | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string; summary?: string; segments?: ChronicleSegment[]; imagePrompts?: string[] })
+  | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string; summary?: string; segments?: ChronicleSegment[]; imagePrompts?: string[]; auto?: boolean })
+  /** Clear the whole chronicle: every chapter, every retelling, and the notebook back to its template. Notes stay. */
+  | (Base & { type: 'CHRONICLE_CLEAR' })
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
 

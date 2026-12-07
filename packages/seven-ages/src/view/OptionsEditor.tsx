@@ -36,6 +36,7 @@ const OPTIONAL_RULES: [BoolKey, string][] = [
   ['artefactEffects', '16. Artefact pre-requisites & effects'],
   ['kingdomsUnits', 'Kingdoms units (elephants, nukes, Star Wars)'],
   ['privateNotes', 'Private notes (revealed at the end)'],
+  ['autoChronicle', 'Claude writes the chronicle after every round'],
 ]
 
 /** Card sets whose start areas are on the sample map only: not offered on the CE map. */

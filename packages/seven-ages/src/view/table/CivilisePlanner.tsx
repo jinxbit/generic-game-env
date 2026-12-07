@@ -510,14 +510,14 @@ export function CivilisePlanner({ t }: { t: Table }) {
           <h3 className="text-base font-semibold">Civilise{e ? ` ${e.name}` : ''}</h3>
           <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
         </div>
-        {/* Events (08.001) join the plan, first with the cards; one a card pick decides is sent with the plan so far. */}
+        {/* Events (08.001), always open, only those playable now: they join the plan, first with the cards; one a card pick decides is sent with the plan so far. */}
         {t.me && eventCards(t.state, t.me, 'civilise').length > 0 && (
-          <details className="rounded border border-neutral-800 px-1.5 py-1">
-            <summary className="cursor-pointer text-xs font-semibold text-neutral-300">Play an event</summary>
+          <div className="rounded border border-neutral-800 px-1.5 py-1">
+            <div className="text-xs font-semibold text-neutral-300">Play an event</div>
             <div className="mt-1.5">
               <EventPicker t={t} timing="civilise" plan={{ state: plan.preview, probe: (x) => plan.check(x), add: (x) => plan.add(x), sendWith: (x) => t.onAction(plan.action(false, x)) }} />
             </div>
-          </details>
+          </div>
         )}
         <Section n={0} now={now}>
           {pe ? <ArtefactPicker t={t} e={pe} /> : <span className="text-xs text-neutral-500">This marker isn’t on an empire: cards only.</span>}

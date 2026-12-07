@@ -74,3 +74,20 @@ export function eventTargets(state: GameState, me: PlayerId, cardId: number, pro
   const players = Object.keys(g.players).filter(ok)
   return { free: false, empires, areas, players, why: empires.length || areas.length || players.length ? null : bare }
 }
+
+/**
+ * The hand's events for this moment that the rules would take now (by the
+ * probe: alone, or in their place in a plan) — with no target, on some
+ * target, or on a target with some second choice. Only these are offered, so
+ * a card with nothing to aim at doesn't show at all.
+ */
+export function playableEventCards(state: GameState, me: PlayerId, timing: ActionKind, probe: EventProbe = alone(state, me)): number[] {
+  const g = state.game
+  let ctx: Ctx | undefined
+  return eventCards(state, me, timing).filter((cardId) => {
+    if (!probe(body(cardId))) return true
+    const choices = Boolean(ceEventEffect(g, cardId)?.choices)
+    const ok = (target: string) => !probe(body(cardId, target)) || (choices && eventChoices(state, me, cardId, target, (ctx ??= contextFor(state, null)), probe).length > 0)
+    return Object.keys(g.empires).some(ok) || g.map.areas.some((a) => ok(a.id)) || Object.keys(g.players).some(ok)
+  })
+}

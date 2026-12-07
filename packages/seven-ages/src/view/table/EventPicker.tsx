@@ -10,7 +10,8 @@
 // picked. Used by Destiny, Production and Start empire (Orders.tsx) and the
 // Civilise planner.
 //
-// Given a `plan` (the Civilise or build plan), a play joins the plan instead
+// Only events the rules would take now on some target are listed (a card
+// with nothing to aim at isn't offered). Given a `plan` (the Civilise or build plan), a play joins the plan instead
 // of being sent: the hand and the targets are those the plan leaves, checked
 // in the event's place in the plan. An event whose effect is random (a card
 // pick) can't be previewed, so it sends the plan so far with it.
@@ -18,7 +19,7 @@
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import type { ActionBody, Table } from './context.ts'
-import { eventCards, eventChoices, eventImplemented, eventRandom, eventTargets, type EventPlay, type EventProbe } from '../eventTargets.ts'
+import { eventChoices, eventImplemented, eventRandom, eventTargets, playableEventCards, type EventPlay, type EventProbe } from '../eventTargets.ts'
 import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -39,16 +40,19 @@ export interface EventPlan {
 export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start'; plan?: EventPlan }) {
   const me = t.me
   const state = plan?.state ?? t.state
-  const cards = me ? eventCards(state, me, timing) : []
+  const probe = plan?.probe
+  // Only the events the rules would take now (on some target), in the plan's place when there is one.
+  // Keyed on the state (a plan's preview changes with the plan): a planner passes a fresh probe each render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cards = useMemo(() => (me ? playableEventCards(state, me, timing, probe) : []), [state, me, timing])
   const [card, setCard] = useState<number | null>(null)
   const [aim, setAim] = useState<string | null>(null)
   const chosen = card !== null && cards.includes(card) ? card : null
-  const probe = plan?.probe
   const targets = useMemo(() => (chosen !== null && me ? eventTargets(state, me, chosen, probe) : null), [state, me, chosen, probe])
   const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(state, me, chosen, aim, undefined, probe) : []), [state, me, chosen, aim, probe])
   const random = chosen !== null && eventRandom(state, chosen)
   if (!me) return null
-  if (!cards.length) return <span className="text-xs text-neutral-500">No {TIMING_LABEL[timing]}events in your hand.</span>
+  if (!cards.length) return <span className="text-xs text-neutral-500">No {TIMING_LABEL[timing]}event in your hand can be played now.</span>
   const send = (target?: string, choice?: string) => {
     if (chosen === null) return
     const action: EventPlay = { type: 'PLAY_EVENT', cardId: chosen, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }

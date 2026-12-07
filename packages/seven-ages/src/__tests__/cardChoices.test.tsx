@@ -104,7 +104,7 @@ describe('cards from the Orders panel', () => {
     // In the planner: Gold mine, then an empire.
     const sent: GameAction[] = []
     render(view(s, me, sent))
-    fireEvent.click(screen.getByText('Play an event'))
+    // The events section is open from the start: no click needed.
     const events = screen.getByRole('group', { name: 'Play an event' })
     fireEvent.click(within(events).getByRole('button', { name: 'Gold mine (the Sumerians card)' }))
     const targets = within(events).getAllByRole('button', { name: /^Play Gold mine on / })

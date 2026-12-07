@@ -19,6 +19,7 @@ import { buildLevel, ix, UNIT_TYPE } from '../engine/query.ts'
 import { startAge } from '../engine/start.ts'
 import { contextFor, gameDefinition, gameDefinitionV6 } from '../rules.ts'
 import { newGame } from '../testing.ts'
+import { playableEventCards } from '../view/eventTargets.ts'
 import type { Empire, Step } from '../types.ts'
 
 const card = (no: number) => CE_ID_BASE + no
@@ -400,6 +401,14 @@ describe('events in a plan', () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.state.game.empires[e.id].money).toBeGreaterThan(0)
+  })
+
+  it('only events with something to aim at are offered (Merchant Fleet needs ships at sea, c14)', () => {
+    const ctx = world()
+    raise(ctx, 40, { areas: ['greece'] })
+    holding(ctx, 93)
+    ctx.g.players.p1.hand.push(card(14))
+    expect(playableEventCards(stateOf(ctx), 'p1', 'civilise')).toEqual([card(93)])
   })
 
   it('only card-drawing events are sent at once rather than planned', () => {

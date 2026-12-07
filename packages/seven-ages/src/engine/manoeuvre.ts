@@ -223,6 +223,15 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     const staying = unitsIn(ctx, from, e.id).filter((u) => !unitIds.includes(u.id) && cls(u) !== 'aircraft' && cls(u) !== 'starwars')
     if (staying.length === 0 && !mayVacate(ctx, e)) fail(`Leave at least one unit in ${m.area.get(from)!.name} (06.021).`)
   }
+  // Rules version 6: the same holds for every land area the stack passes through — it would control it, so it
+  // must keep a unit there (06.021) — unless an Explorer moves with it (06.007) or the card lets it vacate.
+  if (g.leaveBehind && !explorer && units.some((u) => cls(u) !== 'aircraft' && cls(u) !== 'starwars') && !mayVacate(ctx, e)) {
+    for (const a of path.slice(0, -1)) {
+      if (!isLand(m, a)) continue
+      const keeps = unitsIn(ctx, a).some((u) => !unitIds.includes(u.id) && !(u.empireId === e.id && cls(u) === 'aircraft'))
+      if (!keeps) fail(`Moving through ${m.area.get(a)!.name} would leave it empty (06.021): move there first and leave a unit, then go on with the rest.`)
+    }
+  }
   // Apply.
   const reduced: AreaId[] = []
   for (const { area } of entered) if (enterVacant(ctx, e, area, builder)) reduced.push(area)

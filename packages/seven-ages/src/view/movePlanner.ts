@@ -218,12 +218,33 @@ export function movesTo(state: GameState, me: PlayerId, plan: PlannedMove[], tar
     if (!legs) {
       const g = state.game
       const shipless = !p.unitIds.some((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'ship')
-      problems[p.start] = shipless && reachers(state, me, plan).get(target)?.some((r) => r.byShip && r.start === p.start) ? 'These need a ship: pick one here too (one land unit per ship).' : 'These can’t get there, together or split.'
+      problems[p.start] = shipless && reachers(state, me, plan).get(target)?.some((r) => r.byShip && r.start === p.start) ? 'These need a ship: pick one here too (one land unit per ship).' : (emptiedOnTheWay(state, me, next, p, target) ?? 'These can’t get there, together or split.')
       continue
     }
     next = [...next, ...legs.map(({ unitIds, leaderIds, path, from }) => ({ unitIds, leaderIds, path, from }))]
   }
   return { plan: next, problems, error: applyPlan(state, me, next).error }
+}
+
+/**
+ * When a stack could reach `target` only by passing through a land area it
+ * would leave empty (rules version 6, 06.021), says which — so the planner can
+ * tell the player to stop there first and leave a unit. Null otherwise.
+ */
+function emptiedOnTheWay(state: GameState, me: PlayerId, plan: PlannedMove[], p: Pick, target: AreaId): string | null {
+  if (!state.game.leaveBehind) return null
+  const relaxed = { ...state, game: { ...state.game, leaveBehind: false } }
+  const legs = routes(relaxed, me, plan, p.unitIds, p.leaderIds).get(target)
+  if (!legs) return null
+  const g = applyPlan(state, me, plan).g
+  const m = ix({ g } as Ctx)
+  for (const leg of legs) {
+    for (const a of leg.path.slice(0, -1)) {
+      if (m.area.get(a)?.kind !== 'land') continue
+      if (!Object.values(g.units).some((u) => u.area === a && !leg.unitIds.includes(u.id))) return `On the way they'd leave ${m.area.get(a)!.name} empty (06.021): send them there first, leave a unit, then go on.`
+    }
+  }
+  return null
 }
 
 /** One stack of a split move, and how it travels (for the button: "by land", "ship carries Spear"). */

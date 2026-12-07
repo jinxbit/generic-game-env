@@ -733,6 +733,8 @@ export interface GameData {
   barbarianIcons?: boolean
   /** A stack that moved into another empire's units stays there until the conflict is fought, unless it could pass through (06.017; rules version 4). Absent on games started under 1-3. */
   stopAtConflict?: boolean
+  /** A stack may not pass through a land area it would leave empty: each area moved through keeps one of the empire's units unless an Explorer goes along (06.021, 06.007; rules version 6). Absent on games started under 1-4. */
+  leaveBehind?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]

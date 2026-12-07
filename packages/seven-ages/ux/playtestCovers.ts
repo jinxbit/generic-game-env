@@ -22,7 +22,7 @@ export const SECTION_COVERS: Record<string, string[]> = {
   Civilise: [`${P}engine/civilise.ts`, `${P}view/table/CivilisePlanner.tsx`, `${P}view/table/useCivilisePlan.ts`, `${P}data/artefacts.ts`],
   Destiny: [`${P}engine/destiny.ts`, `${P}view/table/HandTray.tsx`, ORDERS],
   'Deus Vult': [`${P}engine/civilise.ts`, `${P}engine/powers.ts`, `${P}engine/turn.ts`, `${P}engine/harvest.ts`, `${P}view/table/CivilisePlanner.tsx`, ORDERS],
-  'Harvest & end': [`${P}engine/harvest.ts`, `${P}engine/turn.ts`, ORDERS],
+  'Harvest & end': [`${P}engine/harvest.ts`, `${P}engine/turn.ts`, `${P}view/table/HarvestReport.tsx`, ORDERS],
   'Real room': ['src/pages/GamePage.tsx', 'supabase/functions/_shared/gameEnforcement.ts', `${P}rules.ts`],
   'Card events': [`${P}engine/cardEvents.ts`, `${P}engine/events.ts`, `${P}data/cards/ce/events.ts`, `${P}view/eventTargets.ts`, `${P}view/table/EventPicker.tsx`, ORDERS],
   Chronicle: [`${P}chronicle.ts`, `${P}chronicleFeed.ts`, `${P}chronicleWorldPack.ts`, `${P}chronicleReply.ts`, `${P}chronicleEntities.ts`, `${P}chronicleGuide.ts`, `${P}chronicleRelevance.ts`, `${P}chronicleRegistry.ts`, `${P}view/ChroniclePanel.tsx`, `${P}view/chronicleFeedCache.ts`],

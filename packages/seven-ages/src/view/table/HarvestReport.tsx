@@ -1,28 +1,44 @@
-// The Harvest report: what each empire scored at a Harvest, and why. One
-// row per glory category the empire competed in — its value against the best
-// rival's, its place, and the glory it brought (+green, −red, a grey 0 for a
-// category it missed) — and, per player, bought glory + harvest = total.
+// The Harvest report: who stands where after a Harvest, and why.
+//
+// Two sizes. The preview (HarvestPreview) is what the Orders panel shows right
+// after a Harvest (`harvestJustHappened`) and what the H on the action track
+// (TopBar) opens: the standings in a line each, and the viewer's own empires'
+// reasons. Its Expand button opens the full report (HarvestOverlay) over the
+// map — the whole screen on a phone — where earlier Harvests can be paged
+// through. The full report is tabbed (HARVEST_TABS), so later views (trends
+// over the turns…) plug in as more tabs:
+//   - Standings: players ranked before and after, the glory moved earlier
+//     this turn (marked ◆), bought glory and Harvest scoring;
+//   - Empires: each empire's own rows — value against the best rival's, place,
+//     glory (+green, −red, a grey 0 for a category it missed);
+//   - Categories: every ranked category once, every empire that competed in
+//     it by place, how its value was made, and which tie-breaker applied.
 //
 // It reads only the 'harvest' chronicle event (engine/harvest.ts writes the
 // detail into its `data`), never live state, so it shows the same thing in
-// history review and in a redacted view as it did at the time. Shown in the
-// Orders panel right after a Harvest (`harvestJustHappened`) and from the H
-// on the action track (TopBar), where earlier harvests can be paged through.
+// history review and in a redacted view as it did at the time. Older events
+// carry less (no standings before, no contests): the tabs say so.
 
-import { useState } from 'react'
-import type { HarvestLine } from '../../engine/harvest.ts'
+import { useEffect, useState, type ReactNode } from 'react'
+import type { HarvestCompetitor, HarvestContest, HarvestLine } from '../../engine/harvest.ts'
 import { ordinal } from '../../engine/harvest.ts'
-import type { ChronicleEvent, EmpireId, GameData, PlayerId } from '../../types.ts'
+import type { ChronicleEvent, EmpireId, GameData, GloryEntry, PlayerId } from '../../types.ts'
 import type { Table } from './context.ts'
 import { empireHover } from './EmpireTip.tsx'
 
-interface HarvestData {
+export interface HarvestData {
   age?: number
   lines?: HarvestLine[]
   perPlayer?: Record<PlayerId, number>
   owners?: Record<EmpireId, PlayerId>
   bought?: Record<PlayerId, number>
   applied?: Record<PlayerId, number>
+  /** Glory just before the Harvest (after the turn's earlier gains). */
+  before?: Record<PlayerId, number>
+  /** The turn's glory gains and losses before the Harvest. */
+  turnGlory?: GloryEntry[]
+  contests?: HarvestContest[]
+  firstPlayer?: PlayerId
 }
 
 /** Every Harvest so far, oldest first. */
@@ -49,6 +65,9 @@ export function harvestJustHappened(t: Table): ChronicleEvent | null {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
 const gloryClass = (l: { glory: number; missed?: boolean }) => (l.glory > 0 ? 'text-emerald-300' : l.glory < 0 ? 'text-rose-400' : 'text-neutral-500')
+/** Glory moved earlier in the turn, before the Harvest: its own mark and colour everywhere. */
+const TURN_MARK = '◆'
+const turnClass = 'text-sky-300'
 
 /** "3 vs 2": the empire's value against the best rival's; just the value when nobody else competed. */
 function valueText(l: HarvestLine): string {
@@ -63,23 +82,185 @@ function placeText(l: HarvestLine): string {
   return l.places ? `${ordinal(l.rank)} of ${l.places}` : ordinal(l.rank)
 }
 
-export function HarvestReport({ t, event }: { t: Table; event: ChronicleEvent }) {
-  const d = (event.data ?? {}) as HarvestData
+// ------------------------------------------------------------------ data
+
+function ownerOf(t: Table, d: HarvestData, id: EmpireId): PlayerId | undefined {
+  return d.owners?.[id] ?? t.g.empires[id]?.owner ?? t.g.fallen.find((e) => e.id === id)?.owner
+}
+
+function playersOf(t: Table, d: HarvestData): PlayerId[] {
+  const perPlayer = d.perPlayer ?? {}
+  return [...t.state.turnOrder.filter((p) => p in perPlayer), ...Object.keys(perPlayer).filter((p) => !t.state.turnOrder.includes(p))]
+}
+
+export interface Standing {
+  player: PlayerId
+  /** Glory at the start of the turn (before its earlier gains). */
+  start: number
+  /** Gained (or lost) earlier this turn, before the Harvest. */
+  earlier: number
+  bought: number
+  /** Harvest scoring, without bought glory. */
+  harvest: number
+  /** Glory after the Harvest, as applied (0 floor, glory bank). */
+  after: number
+  rankBefore: number
+  rankAfter: number
+}
+
+/** Competition ranking (1, 1, 3): ties share a place. */
+function ranks(values: Record<PlayerId, number>): Record<PlayerId, number> {
+  const all = Object.values(values)
+  return Object.fromEntries(Object.entries(values).map(([p, v]) => [p, 1 + all.filter((x) => x > v).length]))
+}
+
+/** The players at the start of the turn and after this Harvest, best first; null for an event that predates `before`. */
+export function standings(t: Table, d: HarvestData): Standing[] | null {
+  const before = d.before
+  if (!before) return null
+  const players = playersOf(t, d)
+  const earlier = (p: PlayerId) => (d.turnGlory ?? []).filter((x) => x.player === p).reduce((n, x) => n + x.n, 0)
+  const start = Object.fromEntries(players.map((p) => [p, (before[p] ?? 0) - earlier(p)]))
+  const after = Object.fromEntries(players.map((p) => [p, (before[p] ?? 0) + (d.applied?.[p] ?? d.perPlayer?.[p] ?? 0)]))
+  const rb = ranks(start)
+  const ra = ranks(after)
+  const rows = players.map((p): Standing => {
+    const bought = d.bought?.[p] ?? 0
+    return { player: p, start: start[p], earlier: earlier(p), bought, harvest: (d.perPlayer?.[p] ?? 0) - bought, after: after[p], rankBefore: rb[p], rankAfter: ra[p] }
+  })
+  return rows.sort((a, b) => a.rankAfter - b.rankAfter || players.indexOf(a.player) - players.indexOf(b.player))
+}
+
+/** Why `a` was placed above `b` on equal values (11.005), or null if they don't tie. */
+export function tieBreak(a: HarvestCompetitor, b: HarvestCompetitor): 'philosophers' | 'seat' | null {
+  if (a.value !== b.value || a.value <= 0 || a.rank === undefined || b.rank === undefined) return null
+  return a.philosophers !== b.philosophers ? 'philosophers' : 'seat'
+}
+
+// ------------------------------------------------------------------ bits
+
+function Dot({ t, p }: { t: Table; p: PlayerId | undefined }) {
+  const seat = t.players.find((x) => x.id === p)
+  return <span className="inline-block h-2.5 w-2.5 shrink-0 self-center rounded-full" style={{ background: seat?.color ?? '#888' }} />
+}
+
+function EmpireName({ t, id, className = '' }: { t: Table; id: EmpireId; className?: string }) {
+  return (
+    <button type="button" {...empireHover(t, id)} className={`min-w-0 truncate text-left ${className}`} onClick={() => t.g.empires[id]?.homeland && t.goTo(t.g.empires[id].homeland!)}>
+      {t.empireName(id)}
+    </button>
+  )
+}
+
+function Move({ s }: { s: Standing }) {
+  const d = s.rankBefore - s.rankAfter
+  if (d > 0)
+    return (
+      <span className="text-emerald-300" title={`Up from ${ordinal(s.rankBefore)}`}>
+        ▲{d}
+      </span>
+    )
+  if (d < 0)
+    return (
+      <span className="text-rose-400" title={`Down from ${ordinal(s.rankBefore)}`}>
+        ▼{-d}
+      </span>
+    )
+  return (
+    <span className="text-neutral-500" title="Same place">
+      =
+    </span>
+  )
+}
+
+/** Where an entry happened: "Civilise", "Conflicts"… */
+const whenText = (w: string) => w.charAt(0).toUpperCase() + w.slice(1)
+
+// ------------------------------------------------------------------ tabs
+
+function StandingsTab({ t, d }: { t: Table; d: HarvestData }) {
+  const rows = standings(t, d)
+  if (!rows) return <p className="text-neutral-400">Standings before this Harvest weren't recorded (an older game). The Empires tab has each player's harvest.</p>
+  const entries = d.turnGlory ?? []
+  return (
+    <div className="flex max-w-3xl flex-col gap-2">
+      <table className="w-full" aria-label="Standings">
+        <thead className="text-[10px] text-neutral-500 uppercase">
+          <tr>
+            <th className="pr-1 text-left font-normal">Place</th>
+            <th className="text-left font-normal">Player</th>
+            <th className="px-1 text-right font-normal">Start → after</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr key={s.player} className="border-t border-neutral-800 align-top" aria-label={`${t.name(s.player)} standing`}>
+              <td className="py-1 pr-1 whitespace-nowrap tabular-nums">
+                {ordinal(s.rankAfter)} <Move s={s} />
+              </td>
+              <td className="py-1">
+                <div className="flex items-center gap-1.5">
+                  <Dot t={t} p={s.player} />
+                  <strong className="truncate text-neutral-50">{t.name(s.player)}</strong>
+                </div>
+                <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-neutral-400">
+                  {s.earlier !== 0 && (
+                    <span className={turnClass} title="Gained earlier this turn, before the Harvest">
+                      {TURN_MARK} this turn {signed(s.earlier)}
+                    </span>
+                  )}
+                  {s.bought !== 0 && <span>bought {signed(s.bought)}</span>}
+                  <span>
+                    harvest <span className={gloryClass({ glory: s.harvest })}>{signed(s.harvest)}</span>
+                  </span>
+                  {d.applied?.[s.player] !== undefined && d.applied[s.player] !== d.perPlayer?.[s.player] && <span className="text-amber-300">gained {signed(d.applied[s.player])} (0 floor / glory bank)</span>}
+                </div>
+              </td>
+              <td className="py-1 pl-1 text-right whitespace-nowrap tabular-nums">
+                <span className="text-neutral-400">{s.start}</span> → <strong className="text-amber-200">{s.after}</strong>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {entries.length > 0 && (
+        <div>
+          <h4 className={`mb-0.5 font-semibold ${turnClass}`}>{TURN_MARK} This turn, before Harvest</h4>
+          <ul className="flex flex-col gap-0.5" aria-label="Glory earlier this turn">
+            {entries.map((x, i) => (
+              <li key={i} className="flex items-baseline gap-1.5">
+                <Dot t={t} p={x.player} />
+                <span className="min-w-0 flex-1">
+                  <span className="text-neutral-300">{t.name(x.player)}</span>
+                  {x.empireId && (
+                    <>
+                      {' · '}
+                      <EmpireName t={t} id={x.empireId} className="inline text-neutral-200" />
+                    </>
+                  )}
+                  <span className="text-neutral-400"> — {x.why}</span>
+                  <span className="text-neutral-600"> · {whenText(x.when)}</span>
+                </span>
+                <span className={`font-semibold tabular-nums ${gloryClass({ glory: x.n })}`}>{signed(x.n)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
   const lines = d.lines ?? []
   const perPlayer = d.perPlayer ?? {}
   const empireIds = [...new Set(lines.map((l) => l.empireId))]
-  const ownerOf = (id: EmpireId): PlayerId | undefined => d.owners?.[id] ?? t.g.empires[id]?.owner ?? t.g.fallen.find((e) => e.id === id)?.owner
-  const players = [...t.state.turnOrder.filter((p) => p in perPlayer), ...Object.keys(perPlayer).filter((p) => !t.state.turnOrder.includes(p))]
+  // A card per player, side by side when there's room (each ~19-28rem): one wide table is hard to read.
   return (
-    <section className="flex flex-col gap-2 text-xs text-neutral-200" aria-label={`Harvest of turn ${event.turn}`}>
-      <h3 className="text-sm font-semibold text-neutral-50">
-        Harvest · turn {event.turn}
-        {d.age ? ` · age ${d.age}` : ''}
-      </h3>
-      {!lines.length && <p className="text-neutral-400">{event.text}</p>}
-      {players.map((p) => {
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),28rem))] items-start gap-2">
+      {playersOf(t, d).map((p) => {
         const seat = t.players.find((x) => x.id === p)
-        const mine = empireIds.filter((id) => ownerOf(id) === p)
+        const mine = empireIds.filter((id) => ownerOf(t, d, id) === p)
         const bought = d.bought?.[p] ?? 0
         const total = perPlayer[p] ?? 0
         const harvest = total - bought
@@ -87,7 +268,7 @@ export function HarvestReport({ t, event }: { t: Table; event: ChronicleEvent })
         return (
           <div key={p} className="rounded border border-neutral-800 bg-neutral-900/60 p-1.5" style={{ borderLeftColor: seat?.color ?? '#888', borderLeftWidth: 3 }}>
             <div className="mb-1 flex flex-wrap items-baseline gap-x-2" aria-label={`${t.name(p)} harvest total`}>
-              <span className="h-2.5 w-2.5 shrink-0 self-center rounded-full" style={{ background: seat?.color ?? '#888' }} />
+              <Dot t={t} p={p} />
               <strong className="text-neutral-50">{t.name(p)}</strong>
               <span className="ml-auto text-neutral-300">
                 {bought ? `bought ${bought} + harvest ${signed(harvest)} = ` : 'harvest '}
@@ -101,9 +282,7 @@ export function HarvestReport({ t, event }: { t: Table; event: ChronicleEvent })
               return (
                 <div key={id} className="mb-1 last:mb-0">
                   <div className="flex items-baseline gap-2">
-                    <button type="button" {...empireHover(t, id)} className="min-w-0 truncate text-left font-semibold text-neutral-100" onClick={() => t.g.empires[id]?.homeland && t.goTo(t.g.empires[id].homeland!)}>
-                      {t.empireName(id)}
-                    </button>
+                    <EmpireName t={t} id={id} className="font-semibold text-neutral-100" />
                     <span className={`ml-auto font-bold ${gloryClass({ glory: sum })}`}>{signed(sum)}</span>
                   </div>
                   <table className="w-full">
@@ -124,18 +303,240 @@ export function HarvestReport({ t, event }: { t: Table; event: ChronicleEvent })
           </div>
         )
       })}
+    </div>
+  )
+}
+
+function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
+  const contests = d.contests
+  if (!contests) return <p className="text-neutral-400">This Harvest predates the category breakdown. The Empires tab has each empire's values.</p>
+  if (!contests.length) return <p className="text-neutral-400">No ranked categories were contested.</p>
+  const lines = d.lines ?? []
+  const first = d.firstPlayer ? t.name(d.firstPlayer) : 'the First player'
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),28rem))] items-start gap-2">
+      {contests.map((c) => {
+        const scorers = lines.filter((l) => l.contest === c.what)
+        // Empires at 0 compete but place nowhere: one line for them all.
+        const placed = c.competitors.filter((x) => x.rank !== undefined)
+        const zero = c.competitors.filter((x) => x.rank === undefined)
+        return (
+          <section key={c.what} className="rounded border border-neutral-800 bg-neutral-900/60 p-1.5" aria-label={`Category ${c.what}`}>
+            <h4 className="mb-1 font-semibold text-neutral-50">{c.what}</h4>
+            <ol className="flex flex-col gap-1">
+              {placed.map((x, i) => {
+                const line = scorers.find((l) => l.empireId === x.empireId)
+                const next = placed[i + 1]
+                const tie = next ? tieBreak(x, next) : null
+                return (
+                  <li
+                    key={x.empireId}
+                    aria-label={`${t.empireName(x.empireId)} in ${c.what}`}
+                    data-eligible={line ? 'true' : undefined}
+                    className={line ? 'rounded border-l-2 border-amber-400 bg-amber-950/40 py-0.5 pr-1 pl-1' : 'py-0.5 pr-1 pl-1.5 opacity-70'}
+                  >
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="w-7 shrink-0 text-neutral-400">{x.rank ? ordinal(x.rank) : '—'}</span>
+                      <Dot t={t} p={ownerOf(t, d, x.empireId)} />
+                      <EmpireName t={t} id={x.empireId} className={line ? 'font-semibold text-amber-100' : 'text-neutral-300'} />
+                      {line && (
+                        <span className="shrink-0 text-amber-300" title="Its card scores this category">
+                          ★
+                        </span>
+                      )}
+                      <span className="ml-auto shrink-0 font-semibold text-neutral-100 tabular-nums">{x.value}</span>
+                      <span
+                        className={`w-14 shrink-0 text-right tabular-nums ${line ? gloryClass(line) : 'text-neutral-600'}`}
+                        title={line ? `Its card scores ${line.places ?? 1} place${line.places === 1 ? '' : 's'} here` : 'Not on its card: it competes, but scores nothing here'}
+                      >
+                        {line ? `${line.places ? `${line.places}p ` : ''}${signed(line.glory)}` : 'n/a'}
+                      </span>
+                    </div>
+                    {x.parts && <div className="pl-9 text-[11px] text-neutral-400">{x.parts.map((p) => `${p.what} ${p.n < 0 ? signed(p.n) : p.n}`).join(' · ')}</div>}
+                    {tie && next && (
+                      <div className="pl-9 text-[11px] text-amber-300">
+                        Tie on {x.value} with {t.empireName(next.empireId)}: {tie === 'philosophers' ? `more Philosophers (${x.philosophers} vs ${next.philosophers})` : `same Philosophers (${x.philosophers}), so seat order from ${first}`} (11.005)
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+            {zero.length > 0 && (
+              <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[11px] text-neutral-500" aria-label={`At 0 in ${c.what}`}>
+                <span>{placed.length ? 'Also at 0:' : 'All at 0:'}</span>
+                {zero.map((x) => {
+                  const eligible = scorers.some((l) => l.empireId === x.empireId)
+                  return (
+                    <span key={x.empireId} className="inline-flex items-baseline gap-1" data-eligible={eligible ? 'true' : undefined}>
+                      <Dot t={t} p={ownerOf(t, d, x.empireId)} />
+                      <EmpireName t={t} id={x.empireId} className={eligible ? 'font-semibold text-amber-100' : 'text-neutral-400'} />
+                      {eligible && <span className="text-amber-300">★</span>}
+                    </span>
+                  )
+                })}
+              </p>
+            )}
+          </section>
+        )
+      })}
+      <p className="col-span-full text-[11px] text-neutral-500">
+        <span className="font-semibold text-amber-200">★ highlighted</span>: its card scores the category, so it could earn glory here. 2p +1: its card scores 2 places and it took 1 glory. Dimmed, n/a: it competes, so it can push others down, but its card doesn't score it.
+      </p>
+    </div>
+  )
+}
+
+/** The full report's tabs, in order: a later view (trends over the turns…) is one more entry. */
+export const HARVEST_TABS: { id: string; label: string; render: (t: Table, d: HarvestData) => ReactNode }[] = [
+  { id: 'standings', label: 'Standings', render: (t, d) => <StandingsTab t={t} d={d} /> },
+  { id: 'empires', label: 'Empires', render: (t, d) => <EmpiresTab t={t} d={d} /> },
+  { id: 'categories', label: 'Categories', render: (t, d) => <CategoriesTab t={t} d={d} /> },
+]
+
+function heading(event: ChronicleEvent, d: HarvestData): string {
+  return `Harvest · turn ${event.turn}${d.age ? ` · age ${d.age}` : ''}`
+}
+
+/** The full, tabbed report of one Harvest. */
+export function HarvestReport({ t, event, initialTab = 'standings' }: { t: Table; event: ChronicleEvent; initialTab?: string }) {
+  const d = (event.data ?? {}) as HarvestData
+  const [tab, setTab] = useState(initialTab)
+  const current = HARVEST_TABS.find((x) => x.id === tab) ?? HARVEST_TABS[0]
+  return (
+    <section className="flex flex-col gap-2 text-xs text-neutral-200" aria-label={`Harvest of turn ${event.turn}`}>
+      <h3 className="text-sm font-semibold text-neutral-50">{heading(event, d)}</h3>
+      {!d.lines?.length ? (
+        <p className="text-neutral-400">{event.text}</p>
+      ) : (
+        <>
+          <div role="tablist" aria-label="Harvest views" className="flex gap-0.5 rounded border border-neutral-800 bg-neutral-900 p-0.5">
+            {HARVEST_TABS.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                role="tab"
+                aria-selected={x.id === current.id}
+                onClick={() => setTab(x.id)}
+                className={`flex-1 rounded px-2 py-1 ${x.id === current.id ? 'bg-amber-900/60 text-amber-100' : 'text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'}`}
+              >
+                {x.label}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" aria-label={current.label}>
+            {current.render(t, d)}
+          </div>
+        </>
+      )}
     </section>
   )
 }
 
-/** The H on the action track opens this: the latest Harvest, with earlier ones a click away. */
+/** The short form: the standings in a line each and the viewer's empires' reasons, with Expand for the full report. */
+export function HarvestPreview({ t, event, onExpand }: { t: Table; event: ChronicleEvent; onExpand: () => void }) {
+  const d = (event.data ?? {}) as HarvestData
+  const rows = standings(t, d)
+  const lines = d.lines ?? []
+  const mine = [...new Set(lines.map((l) => l.empireId))].filter((id) => t.me && ownerOf(t, d, id) === t.me)
+  return (
+    <section className="flex flex-col gap-1.5 text-xs text-neutral-200" aria-label={`Harvest of turn ${event.turn} preview`}>
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold text-neutral-50">{heading(event, d)}</h3>
+        <button type="button" className="ml-auto shrink-0 rounded border border-amber-700 bg-amber-900/40 px-2 py-0.5 text-amber-100 hover:bg-amber-900/70" onClick={onExpand} aria-label="Expand the Harvest report">
+          Expand ⤢
+        </button>
+      </div>
+      {rows ? (
+        <ol className="flex flex-col gap-0.5" aria-label="Standings">
+          {rows.map((s) => (
+            <li key={s.player} className="flex items-baseline gap-1.5">
+              <span className="w-6 shrink-0 text-neutral-400">{ordinal(s.rankAfter)}</span>
+              <span className="w-6 shrink-0">
+                <Move s={s} />
+              </span>
+              <Dot t={t} p={s.player} />
+              <span className="min-w-0 flex-1 truncate">{t.name(s.player)}</span>
+              {s.earlier !== 0 && (
+                <span className={`shrink-0 ${turnClass}`} title="Earlier this turn, before the Harvest">
+                  {TURN_MARK}
+                  {signed(s.earlier)}
+                </span>
+              )}
+              <span className="shrink-0 text-neutral-400 tabular-nums">
+                {s.start} → <strong className="text-amber-200">{s.after}</strong>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-neutral-400">{event.text}</p>
+      )}
+      {mine.map((id) => {
+        const own = lines.filter((l) => l.empireId === id && !l.missed && l.glory !== 0)
+        const sum = own.reduce((n, l) => n + l.glory, 0)
+        return (
+          <div key={id} className="flex flex-wrap items-baseline gap-x-1.5 text-[11px]">
+            <EmpireName t={t} id={id} className="font-semibold text-neutral-100" />
+            <span className={`font-bold ${gloryClass({ glory: sum })}`}>{signed(sum)}</span>
+            <span className="text-neutral-400">{own.map((l) => `${l.what}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${signed(l.glory)}`).join(' · ') || 'nothing scored'}</span>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+/** The full report over the map (the whole screen on a phone), opened by Expand; ◀ ▶ page through the Harvests, ✕ or Esc closes. */
+export function HarvestOverlay({ t }: { t: Table }) {
+  const seq = t.harvestView
+  const show = t.setHarvestView
+  useEffect(() => {
+    if (seq === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') show(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [seq, show])
+  if (seq === null) return null
+  const events = harvestEvents(t.g)
+  const i = events.findIndex((e) => e.seq === seq)
+  if (i < 0) return null
+  const btn = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
+  return (
+    <div role="dialog" aria-label="Harvest report" className="fixed inset-0 z-50 flex flex-col bg-neutral-950 min-[900px]:absolute">
+      <div className="flex shrink-0 items-center gap-1 border-b border-neutral-800 px-2 py-1.5">
+        <button type="button" className={btn} disabled={i <= 0} onClick={() => show(events[i - 1].seq)} aria-label="Earlier harvest">
+          ◀
+        </button>
+        <button type="button" className={btn} disabled={i >= events.length - 1} onClick={() => show(events[i + 1].seq)} aria-label="Later harvest">
+          ▶
+        </button>
+        <span className="ml-1 text-xs text-neutral-500">
+          {i + 1} of {events.length}
+        </span>
+        <button type="button" className={`${btn} ml-auto`} onClick={() => show(null)} aria-label="Close harvest report">
+          ✕
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="mx-auto max-w-6xl">
+          <HarvestReport key={seq} t={t} event={events[i]} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The H on the action track opens this: the latest Harvest's preview, with earlier ones a click away and Expand for the full report. */
 export function HarvestPopover({ t, onClose }: { t: Table; onClose: () => void }) {
   const events = harvestEvents(t.g)
   const [at, setAt] = useState(events.length - 1)
   const i = Math.min(Math.max(at, 0), events.length - 1)
   const btn = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
   return (
-    <div role="dialog" aria-label="Harvest report" className="absolute top-12 right-2 left-2 z-50 max-h-[75vh] overflow-y-auto rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 shadow-xl sm:left-auto sm:w-96">
+    <div role="dialog" aria-label="Harvest preview" className="absolute top-12 right-2 left-2 z-50 max-h-[75vh] overflow-y-auto rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 shadow-xl sm:left-auto sm:w-96">
       <div className="mb-2 flex items-center gap-1">
         {events.length > 1 && (
           <>
@@ -151,7 +552,18 @@ export function HarvestPopover({ t, onClose }: { t: Table; onClose: () => void }
           ✕
         </button>
       </div>
-      {events.length ? <HarvestReport t={t} event={events[i]} /> : <p className="text-xs text-neutral-400">No Harvest yet: glory is scored at the end of each turn.</p>}
+      {events.length ? (
+        <HarvestPreview
+          t={t}
+          event={events[i]}
+          onExpand={() => {
+            t.setHarvestView(events[i].seq)
+            onClose()
+          }}
+        />
+      ) : (
+        <p className="text-xs text-neutral-400">No Harvest yet: glory is scored at the end of each turn.</p>
+      )}
     </div>
   )
 }

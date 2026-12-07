@@ -8,8 +8,8 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
 import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
-import { chronicle, fail, playerName, power, say, type Ctx } from './context.ts'
+import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
+import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
 
 /**
@@ -504,7 +504,7 @@ export function addMoney(e: Empire, amount: number): void {
 }
 
 /** Glory for a player (can't go below 0, 11.006). Option 11: comes out of the glory bank. */
-export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string): void {
+export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string, empire?: Empire): void {
   if (amount === 0) return
   const p = ctx.g.players[player]
   if (!p) return
@@ -518,11 +518,15 @@ export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string
     ctx.g.gloryBank -= delta
   }
   p.glory += delta
-  if (delta !== 0) say(ctx, `${playerName(ctx, player)} ${delta > 0 ? 'gains' : 'loses'} ${Math.abs(delta)} glory (${why}).`)
+  if (delta === 0) return
+  say(ctx, `${playerName(ctx, player)} ${delta > 0 ? 'gains' : 'loses'} ${Math.abs(delta)} glory (${empire ? `${empire.name}: ` : ''}${why}).`)
+  // A record for the Harvest report (engine/harvest.ts); the rules never read it.
+  const entry: GloryEntry = { turn: ctx.g.turn, when: whenOf(ctx), player, n: delta, why, ...(empire ? { empireId: empire.id } : {}) }
+  ctx.g.turnGlory = [...(ctx.g.turnGlory ?? []), entry]
 }
 
 export function empireGlory(ctx: Ctx, e: Empire, amount: number, why: string): void {
-  addGlory(ctx, e.owner, amount, `${e.name}: ${why}`)
+  addGlory(ctx, e.owner, amount, why, e)
 }
 
 /**

@@ -1,0 +1,68 @@
+// Which effect each CE card's event runs under rules version 5 (see
+// engine/cardEvents.ts for the effects and the own-moments-only scope), by
+// printed card number. A card missing here is still played and discarded
+// with its text shown, as before; DEFERRED_EVENTS says why each is waiting.
+
+export const CE_EVENT_FAMILY: Record<number, string> = {
+  // Money
+  14: 'merchantFleet',
+  21: 'inflation',
+  57: 'mine10',
+  89: 'rubesAhoy',
+  93: 'mine15',
+  94: 'mine5',
+  117: 'mine10',
+  123: 'mine5',
+  144: 'topStocks',
+  156: 'mine15',
+  // Glory
+  34: 'gloriousPity',
+  96: 'sunNeverSets',
+  151: 'alms',
+  // Disasters (pick a card less the empire's leaders)
+  8: 'earthquake',
+  11: 'barracksRevolt',
+  26: 'equineFever',
+  59: 'urbanRiots',
+  66: 'hurricane',
+  80: 'volcano',
+  101: 'tsunami',
+  110: 'fire',
+  // Artefacts and cities
+  2: 'vitalHeir',
+  68: 'chaos',
+  73: 'chaos',
+  91: 'landReforms',
+  126: 'chaos',
+  // The empire's own lands
+  155: 'freikorps',
+  157: 'heimat',
+  // Destiny
+  86: 'newAdministrator',
+  // Production
+  3: 'mercenaries',
+  58: 'bumperHarvest',
+  61: 'mechanica',
+  83: 'militia',
+  97: 'massMobilisation',
+  107: 'brilliantFinancier',
+  122: 'colonialTaxes',
+  145: 'patrieEnDanger',
+  147: 'efficientMines',
+  // Start empire
+  24: 'timeRipple',
+  95: 'brilliantBirth',
+  153: 'prodigy',
+}
+
+/** Why the other events still have no effect (todo.md "Card events still to do"). */
+export const DEFERRED_EVENTS: Record<string, number[]> = {
+  /** Timed for another player's action, a shared moment or a reaction — the user chose own moments only for now (2026-12-06). */
+  'not at an own moment': [5, 6, 10, 12, 13, 15, 17, 18, 20, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 54, 55, 56, 60, 62, 64, 67, 69, 70, 71, 72, 75, 76, 77, 78, 79, 81, 82, 84, 85, 87, 88, 90, 98, 99, 104, 105, 106, 109, 111, 113, 114, 115, 118, 119, 120, 121, 125, 127, 128, 129, 130, 131, 132, 134, 135, 136, 137, 138, 139, 140, 141, 142, 149, 150, 152, 160, 161, 162, 163, 164, 165],
+  /** Hurts only the target, so never worth playing on your own empire at your own moment. */
+  'only harms its target, needs another player’s moment': [25, 100, 158],
+  /** Needs a secret back-and-forth with another player (assassination picks, Uprising draws, card stealing, card-by-card draws). */
+  'needs a secret exchange with another player': [7, 9, 19, 22, 45, 65, 116, 124],
+  /** Needs map logic or choices not built yet. */
+  'needs more engine work': [1, 4, 16, 23, 27, 53, 63, 74, 92, 102, 103, 108, 112, 133, 143, 146, 148, 154, 159],
+}

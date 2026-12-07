@@ -29,7 +29,17 @@ src/view/           React: board, action panel, chronicle tab, options editor, m
 
 ## Rules versions and empire specials
 
-Version 4 (the current one) adds one change to version 3: a stack that moved
+Version 5 (the current one) puts 41 CE card events in force, played at the
+player's own moments only: their Civilise and Destiny as before, and now
+also their own Start empire (Time Ripple before choosing a card; Brilliant
+Birth, Prodigy, Mercenaries, Mechanica Miraculum in the set-up build) and
+Production (income events before building, Patrie en Danger, Mass
+Mobilisation, …). `data/cards/ce/events.ts` maps each card to an effect in
+`engine/cardEvents.ts` or says why it waits; `GameData.cardEvents` marks the
+game. Under version 4 CE events stay text. Version 4 stays registered
+(`gameDefinitionV4`).
+
+Version 4 adds one change to version 3: a stack that moved
 into another empire's units stays there until the conflict is fought — a
 later move in the same pass may take it on only as it could have passed
 through (06.017, twice as many units there; `GameData.stopAtConflict`). Under
@@ -94,8 +104,9 @@ Still missing:
 
 - Lincoln, Whitlam and Zelensky are named on cards but have no counter.
 - Elephants come in several strengths in the module; the engine has one.
-- Card events and empire specials are kept as text and are not run by the
-  engine yet, except the ones the rules themselves define (see RULES.md).
+- Card events run for 41 CE cards at the player's own moments (version 5);
+  the rest, and the few empire specials the engine doesn't run, are kept as
+  text (RULES.md AMBIG-15, AMBIG-17, AMBIG-18).
 
 ## Adding cards
 

@@ -463,7 +463,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAY_ARTEFACT':
       return playArtefact(ctx, p, a.cardId, a.empireId, a.area, a.secondEmpireId, a.secondArea)
     case 'PLAY_EVENT':
-      return g.step.kind === 'civilise' ? civiliseEvent(ctx, p, a.cardId, a.target) : playEvent(ctx, p, a.cardId, a.target)
+      return g.step.kind === 'civilise' ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
     case 'REMOVE_LEADER':
       return removeLeader(ctx, p, a.leaderId)
     case 'PROMOTE_NAMED':
@@ -789,13 +789,16 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * empire's units where it is until the conflict is fought: a later move in
  * the same pass may take it on only as it could have passed through (06.017,
  * twice as many units) — `GameData.stopAtConflict`; under 1-3 such a stack
- * could walk on before the battle. All run from this one code path and all
- * stay registered (`gameDefinitionV1`-`V3`), so a game replays exactly as it
- * was played.
+ * could walk on before the battle. Version 5 puts the CE card events in force
+ * at the player's own moments (engine/cardEvents.ts, data/cards/ce/events.ts)
+ * and lets events be played in their own Start empire set-up and Production —
+ * `GameData.cardEvents`; under 1-4 CE events are text only. All run from this
+ * one code path and all stay registered (`gameDefinitionV1`-`V4`), so a game
+ * replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 4,
+  rulesVersion: 5,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -814,6 +817,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 2) game.specials = true
     if (lobby.rulesVersion >= 3) game.barbarianIcons = true
     if (lobby.rulesVersion >= 4) game.stopAtConflict = true
+    if (lobby.rulesVersion >= 5) game.cardEvents = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -880,3 +884,6 @@ export const gameDefinitionV2: GameDefinition<GameData, GameOptions, GameAction>
 
 /** Rules version 3 — a stack that moved into another empire's units could still move on before the conflict. Kept registered so games started under it still replay. */
 export const gameDefinitionV3: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 3 }
+
+/** Rules version 4 — CE card events were text only, and events could be played only in Civilise and Destiny. Kept registered so games started under it still replay. */
+export const gameDefinitionV4: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 4 }

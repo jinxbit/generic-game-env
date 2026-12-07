@@ -6,8 +6,11 @@ plan-then-submit building, Production with upkeep folded in, the manoeuvre
 radial menu, Civilise planner, battle board, trade table, retreat, heresy,
 Undo reopening a plan, stack tokens, map modes and wheel zoom).
 
-Card **events** and empire **special abilities** are not implemented, so
-nothing here tests them. Artefacts played from cards (Civilise) *are* in.
+Empire **special abilities** run (rules version 2). Card **events** run from
+rules version 5, but only at the player's own moments (their Civilise,
+Destiny, Start empire and Production) and only for the 41 CE cards listed in
+`src/data/cards/ce/events.ts`; section O tests them. Artefacts played from
+cards (Civilise) are in.
 
 Each scenario is tagged **R** (representative: what a normal game does all
 the time) or **E** (edge case: rare, tricky, or where bugs like to hide).
@@ -744,6 +747,76 @@ work anywhere once two chapters with tagged scenes are posted (N2).
 - **Expected:** the retelling is marked *out of date: 1 newer scene(s)*.
   The update brief carries the previous retelling and only the new scene
   (not the old ones). Once kept, the mark is gone.
+
+---
+
+## O. Card events (rules version 5, own moments only)
+
+Events are played from the Orders panel at your own moment: the Civilise
+planner, the Destiny panel, under the Production build plan and in Start
+empire. Only legal targets appear as buttons; an event with a second choice
+(Land Reforms, Freikorps, Chaos on an area with two artefacts) shows that
+row once the target is picked. Checks that "pick a card" (08.004) show the
+card's value in the log.
+
+### O1 (R) Money events in Civilise
+- **Steps:** Egyptians civilise; Gold Mine (c93) on the Egyptians, Top
+  Stocks! (c144) on the Phoenicians, Inflation (c21), then look at Merchant
+  Fleet (c14)'s targets.
+- **Expected:** Gold Mine +30 (doubled in Civilise); Top Stocks! doubles;
+  Inflation halves every treasury (.5 up); Merchant Fleet offers only the
+  Phoenicians, 5 per ship at sea.
+
+### O2 (R) Disasters: pick a card less the leaders
+- **Steps:** Tsunami (c101) on the Eastern Mediterranean; Urban Riots (c59)
+  on the Sumerians; look at Equine Fever (c26) and Volcano (c80) targets.
+- **Expected:** Tsunami only on held seas and the galley is lost (min 1);
+  Mesopotamia drops to a level-1 city and is disordered; Equine Fever only
+  where there is cavalry, Volcano only on held mountains.
+
+### O3 (R) Chaos, Land Reforms, Vital Heir
+- **Steps:** French civilise; Chaos (c68) on an artefact's area; Land Reforms
+  (c91) on the French (they hold Revolution and Normandy is disordered); Vital
+  Heir (c2) on the French.
+- **Expected:** the artefact goes and its empire loses a level; Land Reforms
+  asks *Discard Revolution* or *Remove all disorder*; cities grow one level,
+  to one past the age's limit (Burgundy 5 → 7).
+
+### O4 (R) Glory events
+- **Steps:** Germans civilise; Glorious Pity (c34) on the 55-glory player,
+  Alms for the Poor (c151), The sun never sets (c96) on the United States.
+- **Expected:** 55 → 57; each player gives 2 to everyone below them; 1 glory
+  per region with a land area.
+
+### O5 (R) Heimat and Freikorps
+- **Steps:** Heimat (c157) on Nubia; Freikorps (c155) on the Egyptians.
+- **Expected:** Heimat offers only your own land areas and moves the
+  homeland; Freikorps offers the land units the Egyptians may build, places
+  one in each calm city area and adds an elite marker.
+
+### O6 (R) Production events
+- **Steps:** Egyptians produce; Brilliant Financier (c107), Bumper Harvest
+  (c58), Patrie en Danger (c145), Mass Mobilisation (c97), then plan builds.
+  Next Production: build first, then try an income event.
+- **Expected:** income added again / land income without cities added;
+  prices halve; no per-area limit; Gold Mine is offered at 15. After a build,
+  income events are refused ("before building anything").
+
+### O7 (R) Start empire events
+- **Steps:** Time Ripple (c24) on yourself before choosing; start; in the
+  set-up build Brilliant Birth (c95), Prodigy (c153), Mercenaries (c3).
+- **Expected:** cards one age outside their range become startable; +2
+  levels; Prodigy refused for the first empire of the game.
+
+### O8 (R) New Administrator in Destiny
+- **Steps:** New Administrator (c86) on the Egyptians, then draw.
+- **Expected:** the hand fills to 9.
+
+### O9 (E) Events not built yet, other players' moments
+- **Steps:** look at Plague (c102) and Counterspy (c22); switch seat while the
+  Egyptians civilise.
+- **Expected:** "no effect in this version yet" (still playable and
+  discarded); nobody else gets event buttons.
 
 ---
 

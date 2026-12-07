@@ -212,6 +212,12 @@ const kit: Kit = {
   act: (s, a) => play(s, { playerId: s.pendingPlayerIds[0], ...a } as GameAction, 900 + s.actionHistory.length),
 }
 
+/** Puts CE event cards (by printed number) into a seat's hand (seat 0 = p1). */
+function give(g: GameData, seat: number, cards: number[]): void {
+  const hand = g.players[`p${seat + 1}`]?.hand ?? Object.values(g.players)[seat].hand
+  for (const no of cards) if (!hand.includes(1000 + no)) hand.push(1000 + no)
+}
+
 function addUnits(g: GameData, empire: string, area: AreaId, type: string, n: number): void {
   const e = Object.values(g.empires).find((x) => x.name === empire)!
   for (let i = 0; i < n; i++) {
@@ -755,5 +761,60 @@ export const CASES: Case[] = [
     id: 'N12', section: 'Chronicle', title: 'Out of date, and the update', tag: 'R', room: true,
     steps: ['After N11, post a chapter with a new scene about the same entity; open its page; Update the retelling; paste the reply; keep it.'],
     expected: ['The retelling is marked out of date: 1 newer scene(s).', 'The update brief carries the previous retelling and only the new scene; once kept, the mark is gone.'],
+  },
+  // O. Card events (rules version 5: own moments only)
+  {
+    id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [93, 144, 21, 14]) },
+    steps: ['Flip and act. In the planner, Play an event: Gold Mine (c93) on the Egyptians.', 'Top Stocks! (c144) on the Phoenicians.', 'Inflation (c21): no target, one button.', 'Merchant Fleet (c14): hover the empire buttons.'],
+    expected: ['Gold Mine: +30 (15 doubled in Civilise); the log names the card and the money.', 'Top Stocks! doubles the Phoenicians’ treasury.', 'Inflation halves every treasury, rounding .5 up.', 'Merchant Fleet offers only the Phoenicians (the only ships at sea): 5 per ship.'],
+  },
+  {
+    id: 'O2', section: 'Card events', title: 'Disasters: pick a card less the leaders', tag: 'R', rules: '08.004',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [101, 59, 26, 80]) },
+    steps: ['Tsunami (c101): note which areas it offers, then play it on the Eastern Mediterranean.', 'Urban Riots (c59) on the Sumerians.', 'Equine Fever (c26) and Volcano (c80): look at the offered areas.'],
+    expected: ['Tsunami offers only sea areas an empire holds; the galley is lost (min 1); the log shows the card picked.', 'Urban Riots offers only empires with a level 3+ city; Mesopotamia drops to 1 and is disordered.', 'Equine Fever only areas with cavalry (Hopeh); Volcano only held mountain areas (Nubia).'],
+  },
+  {
+    id: 'O3', section: 'Card events', title: 'Chaos, Land Reforms, Vital Heir', tag: 'R', rules: '08.002',
+    setup: { scenario: 'artefacts-ce', options: { artefactEffects: true }, markers: [{ empire: 'French', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'French' }, arrange: (g) => { give(g, 0, [68, 91, 2]); const fr = Object.values(g.empires).find((e) => e.name === 'French')!; fr.cardArtefacts.push('revolution'); g.areas.normandy.disordered = true } },
+    steps: ['Chaos (c68): pick the area with the Ottoman artefact.', 'Land Reforms (c91) on the French: the second row of buttons.', 'Vital Heir (c2) on the French.'],
+    expected: ['Chaos offers only areas with an on-map artefact; it is removed and its empire loses 1 progress level.', 'Land Reforms asks Discard Revolution or Remove all disorder (only those that apply); each works.', 'Every French city grows one level, up to one past what age 4 allows (Burgundy 5 → 7).'],
+  },
+  {
+    id: 'O4', section: 'Card events', title: 'Glory events', tag: 'R', rules: '11.001',
+    setup: { scenario: 'endgame-ce', markers: [{ empire: 'Germans', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Germans' }, arrange: (g) => give(g, 0, [34, 151, 96]) },
+    steps: ['Glorious Pity (c34) on the player with 55.', 'Alms for the Poor (c151).', 'The sun never sets (c96) on the United States.'],
+    expected: ['55 → 57 (half the 3 to the next player, rounded up); on the leader (61) it is +1.', 'With fewer than 6 players each gives 2 to everyone below; the log lists every gift.', '1 glory per region (most specific: China, India, Europe, …) with a land area.'],
+  },
+  {
+    id: 'O5', section: 'Card events', title: 'Heimat and Freikorps', tag: 'R',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [157, 155]) },
+    steps: ['Heimat (c157): look at the offered areas, play it on Nubia.', 'Freikorps (c155) on the Egyptians: pick a unit type.'],
+    expected: ['Heimat offers only your own empires’ land areas; the homeland moves to Nubia.', 'Freikorps lists only land units the Egyptians may build; one goes into each undisordered city area (Egypt); +1 elite marker.'],
+  },
+  {
+    id: 'O6', section: 'Card events', title: 'Production events', tag: 'R', rules: '04.001',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [107, 58, 145, 97, 93]) },
+    steps: ['Flip and act. Under the build plan: Play a Production event.', 'Brilliant Financier (c107), then Bumper Harvest (c58).', 'Patrie en Danger (c145) and Mass Mobilisation (c97), then plan builds.', 'Add a build, Finish, then (new Production) try Brilliant Financier after building.'],
+    expected: ['Only the Egyptians are offered; Financier adds the income again; Bumper Harvest adds the land income without cities.', 'Unit prices halve; more than the city’s limit can be placed in Egypt.', 'Gold Mine (∞) is also offered here at 15 (not doubled).', 'Income events are refused once something is built: “before building anything”.'],
+  },
+  {
+    id: 'O7', section: 'Card events', title: 'Start empire events', tag: 'R', rules: '03.001',
+    setup: { scenario: 'opening-ce', markers: [{ seat: 0, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 0 }, arrange: (g) => give(g, 0, [24, 95, 153, 3]) },
+    steps: ['Flip. Time Ripple (c24) on yourself before choosing a card.', 'Start an empire; in its set-up build play Brilliant Birth (c95), then Prodigy (c153), then Mercenaries (c3).'],
+    expected: ['After Time Ripple, cards one age outside their range turn green.', 'Brilliant Birth +2 levels; Prodigy is refused with no empire ahead (first empire of the game); Mercenaries is accepted (with no other empire in Range nothing changes yet).'],
+  },
+  {
+    id: 'O8', section: 'Card events', title: 'New Administrator in Destiny', tag: 'R', rules: '07.001',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'destiny' }], stop: { step: 'flip', action: 'destiny', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [86]) },
+    steps: ['Flip and act. Play New Administrator (c86) on the Egyptians, then Keep my hand and draw.'],
+    expected: ['The hand fills to 9 instead of 6.'],
+  },
+  {
+    id: 'O9', section: 'Card events', title: 'Events not built yet, and other players’ moments', tag: 'E',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [102, 22]) },
+    steps: ['Pick Plague (c102) and Counterspy (c22) in the event list.', 'As another seat, look for event buttons while the Egyptians civilise.'],
+    expected: ['Both say “no effect in this version yet” and can still be played and discarded.', 'Nobody else gets event buttons: events are only played at your own moment.'],
   },
 ]

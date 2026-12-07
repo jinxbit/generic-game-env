@@ -435,9 +435,27 @@ export function poolLeft(ctx: Ctx, e: Empire, line: string): number {
   return poolSize(e.counterSet, line) - used
 }
 
-/** Highest progress level whose units the empire may build (Great University +1 each, 04.038). */
+/** Highest progress level whose units the empire may build (Great University +1 each, 04.038; Mechanica Miraculum c61 +4 for one action). */
 export function buildLevel(ctx: Ctx, e: Empire): number {
-  return e.level + universities(ctx, e.id)
+  return e.level + universities(ctx, e.id) + (actionEffect(ctx, e, 'mechanica') ? 4 : 0)
+}
+
+/**
+ * Whether a card event played for this action is in force for the empire
+ * (`Empire.eventEffects`, rules version 5): Mercenaries, Mechanica
+ * Miraculum, Mass Mobilisation, Patrie en Danger. It lasts while the step is
+ * the action of the marker it was played in.
+ */
+export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
+  if (!e.eventEffects?.length) return false
+  const step = ctx.g.step as { marker?: string | null }
+  return Boolean(step.marker) && e.eventEffects.some((x) => x.effect === effect && x.marker === step.marker)
+}
+
+/** Mercenaries (c3): the empires in Range whose builds this empire may copy this action (itself included). */
+function mercenaryModels(ctx: Ctx, e: Empire): Empire[] {
+  if (!actionEffect(ctx, e, 'mercenaries')) return [e]
+  return [e, ...Object.values(ctx.g.empires).filter((x) => x.id !== e.id && inRangeOfEmpire(ctx, e, x.id))]
 }
 
 /**
@@ -458,10 +476,13 @@ export function typeProblems(ctx: Ctx, e: Empire, type: UnitType): Problems {
   const sp = specialsOf(ctx, e)
   // Specials: some units from a lower level, some not in the starting age.
   const level = Math.min(type.level, ...(sp.buildFrom ?? []).filter((b) => unitMatches(b.units, type)).map((b) => b.level))
-  if (level > buildLevel(ctx, e) && !sotlByRutters) out.never = `${type.name} needs progress level ${level}.`
+  // Mercenaries (c3): any empire in Range may lend its reach (its progress level, its cavalry and ships).
+  const models = mercenaryModels(ctx, e)
+  const reach = Math.max(buildLevel(ctx, e), ...models.slice(1).map((x) => buildLevel(ctx, x)))
+  if (level > reach && !sotlByRutters) out.never = `${type.name} needs progress level ${level}.`
   if (sp.noInitial?.includes(type.cls) && inStartingAge(e)) out.blocked.push(`${e.name} can't build ${type.cls} in their starting age (special).`)
-  if (type.cls === 'cavalry' && e.noCavalry) out.blocked.push(`${e.name} can't build cavalry until it trades with an empire that can (04.028).`)
-  if (type.cls === 'ship' && e.noShips) out.blocked.push(`${e.name} can't build ships until it trades with an empire that can (04.028).`)
+  if (type.cls === 'cavalry' && models.every((x) => x.noCavalry)) out.blocked.push(`${e.name} can't build cavalry until it trades with an empire that can (04.028).`)
+  if (type.cls === 'ship' && models.every((x) => x.noShips)) out.blocked.push(`${e.name} can't build ships until it trades with an empire that can (04.028).`)
   if (poolLeft(ctx, e, type.line) < 1) out.blocked.push(`No ${type.name} counters left in the ${e.counterSet} unit pool.`)
   return out
 }

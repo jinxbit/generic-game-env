@@ -39,6 +39,7 @@ import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { EventPicker } from './EventPicker.tsx'
+import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
@@ -592,6 +593,7 @@ function StartFlow({ t }: { t: Table }) {
           </div>
         </div>
       )}
+      <OwnMomentEvents t={t} timing="start" />
       <div className="mt-3">
         <Act t={t} action={{ type: 'END_ACTION' }}>
           Start no empire
@@ -793,6 +795,7 @@ function BuildFlow({ t }: { t: Table }) {
       <PlanFlow dock={dock}>
         <Question sub="Pay upkeep first: the units you can't keep leave the map. Then plan the builds; nothing is sent until you finish.">Production for {t.empireName(t.g.step.empireId)}</Question>
         <Upkeep t={t} />
+        <OwnMomentEvents t={t} timing="production" />
       </PlanFlow>
     )
   }
@@ -867,7 +870,23 @@ function BuildFlow({ t }: { t: Table }) {
           </button>
         </div>
       )}
+      <OwnMomentEvents t={t} timing={s.kind === 'setup' ? 'start' : 'production'} />
     </PlanFlow>
+  )
+}
+
+/**
+ * Events at the player's own Production or Start empire (rules version 5,
+ * engine/cardEvents.ts) — offered only when the hand holds one, so nothing
+ * shows for games under older rules or a hand without such cards.
+ */
+function OwnMomentEvents({ t, timing }: { t: Table; timing: 'production' | 'start' }) {
+  if (!t.g.cardEvents || !t.me || !eventCards(t.state, t.me, timing).length) return null
+  return (
+    <div className="mt-2 border-t border-neutral-800 pt-2">
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Play {timing === 'production' ? 'a Production' : 'a Start empire'} event{timing === 'production' ? ' (before building anything)' : ''}</div>
+      <EventPicker t={t} timing={timing} />
+    </div>
   )
 }
 

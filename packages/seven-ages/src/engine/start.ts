@@ -26,8 +26,8 @@ export function beginStart(ctx: Ctx, marker: ActionMarker): void {
   ctx.g.step = { kind: 'startEmpire', marker: marker.id, player: marker.owner }
 }
 
-/** The age a card would start in now, or why it can't start (03.004-03.006, Option 1). */
-export function startAge(ctx: Ctx, card: Card): { age: number; level: number } | { problem: string } {
+/** The age a card would start in now, or why it can't start (03.004-03.006, Option 1). `ripple`: Time Ripple (c24) widens the age range by one each way (by default, as played in this Start empire). */
+export function startAge(ctx: Ctx, card: Card, ripple = ctx.g.step.kind === 'startEmpire' && Boolean(ctx.g.step.ripple)): { age: number; level: number } | { problem: string } {
   const g = ctx.g
   const e = card.empire
   const m = ix(ctx)
@@ -45,7 +45,8 @@ export function startAge(ctx: Ctx, card: Card): { age: number; level: number } |
   const age = gameAge(ctx)
   const names = Object.values(g.empires).map((x) => x.name)
   const conditional = (e.conditionalAges ?? []).some((c) => c.ages.includes(age) && (c.ifEmpireOnMap ?? []).every((n) => names.includes(n)) && (c.ifEmpireNotOnMap ?? []).every((n) => !names.includes(n)))
-  if (!e.ages.includes(age) && !conditional) return { problem: `${e.name} can't start in age ${age} (ages ${e.ages.join(', ')}).` }
+  const rippled = ripple && e.ages.some((a) => Math.abs(a - age) === 1)
+  if (!e.ages.includes(age) && !conditional && !rippled) return { problem: `${e.name} can't start in age ${age} (ages ${e.ages.join(', ')}).` }
   const level = Math.max(1, top + e.setup)
   return { age: ageOf(level), level }
 }

@@ -1,0 +1,675 @@
+// CE card events (rules version 5, `GameData.cardEvents`): what an event does
+// when its player plays it at one of their OWN moments — their empire's
+// Civilise (08.002), their Destiny, their empire's Start empire set-up or
+// Production. The user chose (2026-12-06) to leave every other timing for
+// later: cancels ("Cancel X. Alternatively, …" — only the alternative is
+// played here), reactions to other players' plays, and events timed for
+// Harvest glory, Free progress, marker placement, Trade or conflict. The
+// deferred cards and why are listed in data/cards/ce/events.ts and todo.md.
+//
+// Each event is one entry of CE_EVENT_EFFECTS, keyed by the family id the
+// card table (data/cards/ce/events.ts) gives each card. An entry says at
+// which own moments it may be played (`at`), runs the effect (`run`), and,
+// where the card leaves a second choice to the player, lists the legal
+// choices (`choices`) — the PLAY_EVENT action carries the one taken.
+//
+// "Pick a card" checks draw from the deck through drawCheck (08.004), so
+// replay stays deterministic. Where a card says "you remove …" or "your
+// choice" without naming which, the engine takes the harshest legal choice
+// (costliest units, highest cities) — RULES.md AMBIG-18 lists these readings.
+
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { maxCityValue, nextCityValue, UNIT_COST } from '../data/progress.ts'
+import { OIL_INCOME } from '../data/terrain.ts'
+import { cardById } from '../data/cards/index.ts'
+import { UNIT_TYPES } from '../data/units.ts'
+import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../types.ts'
+import { chronicle, fail, halve, newId, playerName, say, unitsLost, type Ctx } from './context.ts'
+import { isLand, isWater } from './map.ts'
+import { incomeOf, maintenanceCost } from './production.ts'
+import {
+  addGlory,
+  addMoney,
+  ageOfEmpire,
+  areasOf,
+  arrived,
+  controller,
+  disorder,
+  drawCheck,
+  hasLeaderIn,
+  ix,
+  landAreasOf,
+  leadersIn,
+  leadersOf,
+  mayBuildType,
+  mostAdvancedLevel,
+  removeUnit,
+  setLevel,
+  UNIT_TYPE,
+  unitsIn,
+  unitsOf,
+} from './query.ts'
+
+/** The own moments an event may be played at. */
+export type EventMoment = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire'
+
+export interface CeEventPlay {
+  player: PlayerId
+  cardId: number
+  target?: string
+  choice?: string
+  moment: EventMoment
+  /** The empire whose action it is (the civilising, producing or setting-up empire), if any. */
+  acting: Empire | null
+  /** The marker of the action being played in. */
+  marker: string | null
+}
+
+export interface EventChoice {
+  id: string
+  label: string
+}
+
+export interface CeEventEffect {
+  at: EventMoment[]
+  /** The choices the player has for this target; empty or absent = none to make. */
+  choices?: (ctx: Ctx, play: CeEventPlay) => EventChoice[]
+  run: (ctx: Ctx, play: CeEventPlay) => void
+}
+
+// ---------------------------------------------------------------- helpers
+
+function targetEmpire(ctx: Ctx, play: CeEventPlay): Empire {
+  const e = ctx.g.empires[play.target ?? '']
+  if (!e) fail('Play this event on an empire.')
+  return e
+}
+
+function targetPlayer(ctx: Ctx, play: CeEventPlay): PlayerId {
+  const p = play.target ?? ''
+  if (!ctx.g.players[p]) fail('Play this event on a player.')
+  return p
+}
+
+/** The empire controlling an area (not neutral), or a failure. */
+function areaEmpire(ctx: Ctx, area: AreaId): Empire {
+  const c = controller(ctx, area)
+  if (c === null || c === 'kingdom') fail('Play this event on an area an empire controls.')
+  return ctx.g.empires[c]
+}
+
+function targetArea(ctx: Ctx, play: CeEventPlay): AreaId {
+  const a = play.target ?? ''
+  if (!ix(ctx).area.has(a)) fail('Play this event on an area.')
+  return a
+}
+
+/** Only on the empire whose action it is (Production / Start empire events in your own action). */
+function ownActing(play: CeEventPlay, e: Empire): void {
+  if (!play.acting || play.acting.id !== e.id) fail('Play this on the empire taking this action.')
+}
+
+/** Only on one of the player's own empires (events whose benefit the empire's owner decides, AMBIG-18). */
+function ownEmpire(ctx: Ctx, play: CeEventPlay, e: Empire): void {
+  if (e.owner !== play.player) fail(`Play this on one of your own empires (${ctx.names[e.owner] ?? e.owner} would decide for theirs).`)
+}
+
+/** "Pick a card and subtract the number of leaders that empire has" (08.004). */
+function pickLessLeaders(ctx: Ctx, e: Empire, min: number | null): { pick: number; total: number } {
+  const pick = drawCheck(ctx)
+  const raw = pick - leadersOf(ctx, e.id).length
+  return { pick, total: min === null ? raw : Math.max(min, raw) }
+}
+
+const cost = (u: Unit) => UNIT_COST[UNIT_TYPE[u.type]?.cls ?? 'infantry'] ?? 0
+/** Costliest first; `airFirst` puts aircraft ahead (Tsunami, Hurricane at sea). */
+function harshest(units: Unit[], airFirst = false): Unit[] {
+  return [...units].sort((a, b) => {
+    if (airFirst) {
+      const d = Number(UNIT_TYPE[b.type]?.cls === 'aircraft') - Number(UNIT_TYPE[a.type]?.cls === 'aircraft')
+      if (d) return d
+    }
+    return cost(b) - cost(a) || a.id.localeCompare(b.id)
+  })
+}
+
+function lose(ctx: Ctx, units: Unit[], why: string): void {
+  const byEmpire = new Map<EmpireId | 'kingdom', Unit[]>()
+  for (const u of units) byEmpire.set(u.empireId, [...(byEmpire.get(u.empireId) ?? []), u])
+  for (const [empireId, list] of byEmpire) {
+    unitsLost(ctx, { empireId, area: [...new Set(list.map((u) => u.area))], types: list.map((u) => u.type), why, inPlainView: true })
+    for (const u of list) removeUnit(ctx, u.id)
+  }
+}
+
+function terrainOf(ctx: Ctx, area: AreaId): string | undefined {
+  return ix(ctx).area.get(area)?.terrain
+}
+
+function nonNeutral(ctx: Ctx, area: AreaId): boolean {
+  const c = controller(ctx, area)
+  return c !== null && c !== 'kingdom'
+}
+
+/** Areas next to `area` (sorted by id, so the engine's choice is stable). */
+function neighbours(ctx: Ctx, area: AreaId): AreaId[] {
+  return [...(ix(ctx).neighbours.get(area) ?? [])].sort()
+}
+
+/** Reduce a city one level (7 → 5 → 3 → 1 → none). */
+function reduceCity(ctx: Ctx, area: AreaId): void {
+  const st = ctx.g.areas[area]
+  st.city = st.city >= 7 ? 5 : st.city >= 5 ? 3 : st.city >= 3 ? 1 : 0
+}
+
+/** Money from an event, with a chronicle line. */
+function money(ctx: Ctx, e: Empire, amount: number, why: string): void {
+  addMoney(e, amount)
+  chronicle(ctx, { kind: 'eventMoney', text: `${e.name} gain ${amount} money: ${why}.`, players: [e.owner], empires: [e.id], data: { amount, why } })
+}
+
+/** Most specific region of a land area: its non-continent region, else its continent (The sun never sets). */
+function homeRegion(ctx: Ctx, area: AreaId): string | null {
+  const def = ix(ctx).area.get(area)
+  if (!def) return null
+  const continents = new Set(ctx.g.map.regions?.filter((r) => r.isContinent).map((r) => r.id) ?? [])
+  return def.regions.find((r) => !continents.has(r)) ?? def.regions[0] ?? null
+}
+
+/** Card effects in force for one action (`Empire.eventEffects`). */
+function addActionEffect(e: Empire, effect: string, marker: string | null): void {
+  if (!marker) return
+  e.eventEffects = [...(e.eventEffects ?? []).filter((x) => x.marker === marker), { effect, marker }]
+}
+
+/** A Production income event must come first, before anything is built (it changes this action's income). */
+function beforeBuilding(ctx: Ctx): void {
+  const st = ctx.g.step
+  if (st.kind === 'build' && (Object.keys(st.placed).length > 0 || st.eliteBuilt || st.commonBuilt > 0)) fail('Play this at the start of Production, before building anything.')
+}
+
+/** Extra income from a part of each income area, after the empire's income halvings (04.003-04.013). */
+function extraIncome(ctx: Ctx, e: Empire, part: (area: AreaId, value: number) => number): number {
+  const income = incomeOf(ctx, e)
+  const sum = income.areas.reduce((n, a) => n + part(a.area, a.value), 0)
+  return halve(sum, income.halvings.length)
+}
+
+/** An area's income without its city or oil (Bumper Harvest). */
+function landOnlyIncome(ctx: Ctx, e: Empire, area: AreaId, value: number): number {
+  const st = ctx.g.areas[area]
+  const def = ix(ctx).area.get(area)!
+  const factor = (hasLeaderIn(ctx, e.id, 'populist', area) ? 2 : 1) * (ctx.opts.deusVult && st.temple ? 0.5 : 1)
+  const cityPart = st.city * (e.cardArtefacts.includes('industrialRevolution') ? 2 : 1)
+  const oil = !ctx.g.climateCollapsed && def.resources?.includes('oil') && ageOfEmpire(e) >= 7 ? OIL_INCOME : 0
+  return Math.max(0, value - (cityPart + oil) * factor)
+}
+
+/** Land unit types the empire may build now (Freikorps). */
+function buildableLand(ctx: Ctx, e: Empire): string[] {
+  return UNIT_TYPES.filter((t) => ['infantry', 'cavalry', 'missile'].includes(t.cls) && mayBuildType(ctx, e, t) === null).map((t) => t.id)
+}
+
+// ---------------------------------------------------------------- the effects
+
+const MINE = (amount: number): CeEventEffect => ({
+  at: ['civilise', 'destiny', 'production', 'setup'],
+  run(ctx, play) {
+    const e = targetEmpire(ctx, play)
+    const n = play.moment === 'civilise' ? amount * 2 : amount
+    money(ctx, e, n, `${cardById(play.cardId).event.name}${play.moment === 'civilise' ? ' (doubled in Civilise)' : ''}`)
+  },
+})
+
+export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
+  // ---- money
+  mine5: MINE(5),
+  mine10: MINE(10),
+  mine15: MINE(15),
+  merchantFleet: {
+    at: ['civilise', 'destiny', 'production', 'setup'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const m = ix(ctx)
+      const ships = unitsOf(ctx, e.id).filter((u) => UNIT_TYPE[u.type]?.cls === 'ship' && isWater(m, u.area)).length
+      const each = play.moment === 'civilise' ? 5 : 3
+      if (!ships) fail(`${e.name} have no ships at sea.`)
+      money(ctx, e, ships * each, `Merchant Fleet, ${ships} ship${ships === 1 ? '' : 's'} at sea`)
+    },
+  },
+  inflation: {
+    at: ['civilise'],
+    run(ctx) {
+      for (const e of Object.values(ctx.g.empires)) e.money = halve(e.money)
+      chronicle(ctx, { kind: 'eventMoney', text: 'Inflation halves every empire’s saved money.', data: { why: 'inflation' } })
+    },
+  },
+  topStocks: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      money(ctx, e, e.money, 'Top Stocks! doubles their saved money')
+    },
+  },
+  rubesAhoy: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      let n = 0
+      for (const st of Object.values(ctx.g.areas)) {
+        if (st.disordered) continue
+        n += st.artefacts.filter((mk) => mk.empireId === e.id && ['green', 'blue'].includes(ARTEFACT_BY_ID[mk.id]?.colour ?? '')).length
+      }
+      if (!n) fail(`${e.name} have no undisordered green or blue artefact.`)
+      money(ctx, e, 5 * n, `tourists at ${n} artefact${n === 1 ? '' : 's'} (Rubes Ahoy!)`)
+    },
+  },
+
+  // ---- glory
+  gloriousPity: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const p = targetPlayer(ctx, play)
+      const mine = ctx.g.players[p].glory
+      const higher = Object.values(ctx.g.players).map((x) => x.glory).filter((x) => x > mine)
+      // Half the gap to the next higher player (rounded as the engine halves, .5 up), or 1 for the leader.
+      const gain = higher.length ? halve(Math.min(...higher) - mine) : 1
+      addGlory(ctx, p, gain, 'Glorious Pity')
+    },
+  },
+  sunNeverSets: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const regions = new Set(landAreasOf(ctx, e.id).map((a) => homeRegion(ctx, a)).filter((r): r is string => r !== null))
+      addGlory(ctx, e.owner, regions.size, `${e.name}: the sun never sets on ${regions.size} region${regions.size === 1 ? '' : 's'}`)
+    },
+  },
+  alms: {
+    at: ['civilise'],
+    run(ctx, play) {
+      // Each player gives 1 (2 with fewer than 6 players) to every player with less, from the totals as they stand now;
+      // a player short of glory gives to the poorest first (the event's player decides: AMBIG-18).
+      const each = ctx.seats.length < 6 ? 2 : 1
+      const before = Object.fromEntries(ctx.seats.map((p) => [p, ctx.g.players[p].glory]))
+      const gifts: { from: PlayerId; to: PlayerId; n: number }[] = []
+      for (const from of ctx.seats) {
+        let left = before[from]
+        const poorer = ctx.seats.filter((p) => before[p] < before[from]).sort((a, b) => before[a] - before[b])
+        for (const to of poorer) {
+          const n = Math.min(each, left)
+          if (n <= 0) break
+          left -= n
+          gifts.push({ from, to, n })
+        }
+      }
+      for (const gft of gifts) {
+        addGlory(ctx, gft.from, -gft.n, `alms for ${playerName(ctx, gft.to)}`)
+        addGlory(ctx, gft.to, gft.n, `alms from ${playerName(ctx, gft.from)}`)
+      }
+      void play
+      if (!gifts.length) say(ctx, 'Alms for the Poor: nobody has less than anybody else.')
+    },
+  },
+
+  // ---- natural and civil disasters (pick a card less the empire's leaders)
+  equineFever: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      const e = areaEmpire(ctx, area)
+      const cav = unitsIn(ctx, area, e.id).filter((u) => UNIT_TYPE[u.type]?.cls === 'cavalry')
+      if (!cav.length) fail('There is no cavalry there.')
+      const { pick, total } = pickLessLeaders(ctx, e, 1)
+      say(ctx, `Equine Fever: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      lose(ctx, harshest(cav).slice(0, total), 'Equine Fever')
+    },
+  },
+  volcano: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      if (terrainOf(ctx, area) !== 'mountain') fail('Volcano: play on a mountain area.')
+      const e = areaEmpire(ctx, area)
+      const { pick, total } = pickLessLeaders(ctx, e, 1)
+      say(ctx, `Volcano: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      lose(ctx, harshest(unitsIn(ctx, area)).slice(0, total), 'a volcano erupts')
+    },
+  },
+  tsunami: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      if (!isWater(ix(ctx), area)) fail('Tsunami: play on a sea or ocean area.')
+      const e = areaEmpire(ctx, area)
+      const { pick, total } = pickLessLeaders(ctx, e, 1)
+      say(ctx, `Tsunami: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      lose(ctx, harshest(unitsIn(ctx, area), true).slice(0, total), 'a tsunami')
+    },
+  },
+  hurricane: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      if (!isWater(ix(ctx), area)) fail('Hurricane: play on a sea or ocean area.')
+      const e = areaEmpire(ctx, area)
+      const { pick, total } = pickLessLeaders(ctx, e, 1)
+      say(ctx, `Hurricane: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      const hit = [area, ...neighbours(ctx, area).filter((a) => unitsIn(ctx, a).length > 0)].slice(0, total)
+      const m = ix(ctx)
+      for (const a of hit) {
+        const u = harshest(unitsIn(ctx, a), isWater(m, a))[0]
+        if (u) lose(ctx, [u], 'a hurricane')
+        if (isLand(m, a)) disorder(ctx, a, 'a hurricane')
+      }
+    },
+  },
+  earthquake: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      if (terrainOf(ctx, area) !== 'mountain') fail('Earthquake: play on a mountain area.')
+      const e = areaEmpire(ctx, area)
+      const { pick, total } = pickLessLeaders(ctx, e, null)
+      say(ctx, `Earthquake: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      if (total <= 0) return
+      reduceCity(ctx, area)
+      const chain = [area, ...neighbours(ctx, area).filter((a) => terrainOf(ctx, a) === 'mountain' && nonNeutral(ctx, a))].slice(0, total)
+      const shaken = new Set<EmpireId>()
+      for (const a of chain) {
+        const owner = controller(ctx, a)
+        if (disorder(ctx, a, 'an earthquake') && owner && owner !== 'kingdom') shaken.add(owner)
+      }
+      for (const id of shaken) setLevel(ctx, ctx.g.empires[id], ctx.g.empires[id].level - 1, 'Earthquake')
+    },
+  },
+  fire: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      const burns = (a: AreaId) => ['forest', 'jungle'].includes(terrainOf(ctx, a) ?? '')
+      if (!burns(area)) fail('Fire: play on a forest or jungle area.')
+      const e = areaEmpire(ctx, area)
+      const { pick, total } = pickLessLeaders(ctx, e, 1)
+      say(ctx, `Fire: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      const chain = [area, ...neighbours(ctx, area).filter((a) => burns(a) && nonNeutral(ctx, a))].slice(0, total)
+      for (const a of chain) disorder(ctx, a, 'fire')
+    },
+  },
+  urbanRiots: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const cities = areasOf(ctx, e.id).filter((a) => [3, 5, 7].includes(ctx.g.areas[a].city)).sort((a, b) => ctx.g.areas[b].city - ctx.g.areas[a].city || a.localeCompare(b))
+      if (!cities.length) fail(`${e.name} have no city of level 3, 5 or 7.`)
+      const { pick, total } = pickLessLeaders(ctx, e, 1)
+      say(ctx, `Urban Riots: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      for (const a of cities.slice(0, total)) {
+        reduceCity(ctx, a)
+        disorder(ctx, a, 'urban riots')
+      }
+    },
+  },
+  barracksRevolt: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const leaderless = (a: AreaId) => (leadersIn(ctx, a, e.id).length ? 0 : unitsIn(ctx, a, e.id).length)
+      const areas = landAreasOf(ctx, e.id).filter((a) => leaderless(a) > 0).sort((a, b) => leaderless(b) - leaderless(a) || a.localeCompare(b))
+      if (!areas.length) fail(`${e.name} have no leaderless units in a land area.`)
+      disorder(ctx, areas[0], 'a barracks revolt')
+      const pick = drawCheck(ctx)
+      const total = pick + leadersOf(ctx, e.id).length
+      say(ctx, `Barracks Revolt: picked ${pick}, plus ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      for (const a of areas.slice(1)) if (leaderless(a) > total) disorder(ctx, a, 'a barracks revolt')
+    },
+  },
+
+  // ---- artefacts and cities
+  chaos: {
+    at: ['civilise'],
+    choices(ctx, play) {
+      const st = ctx.g.areas[play.target ?? '']
+      if (!st || st.artefacts.length < 2) return []
+      return [...new Set(st.artefacts.map((mk) => mk.id))].map((id) => ({ id, label: ARTEFACT_BY_ID[id]?.name ?? id }))
+    },
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      const st = ctx.g.areas[area]
+      if (!st.artefacts.length) fail('Chaos: play on an area with an artefact.')
+      const i = play.choice ? st.artefacts.findIndex((mk) => mk.id === play.choice) : 0
+      if (i < 0) fail('That artefact isn’t there.')
+      const [mk] = st.artefacts.splice(i, 1)
+      const e = ctx.g.empires[mk.empireId]
+      chronicle(ctx, { kind: 'artefactLost', text: `Chaos: ${ARTEFACT_BY_ID[mk.id]?.name ?? mk.id}${e ? ` of the ${e.name}` : ''} in ${ix(ctx).area.get(area)!.name} is destroyed.`, players: e ? [e.owner] : [], empires: e ? [e.id] : [], areas: [area], data: { artefact: mk.id } })
+      if (e) setLevel(ctx, e, e.level - 1, 'Chaos')
+    },
+  },
+  landReforms: {
+    at: ['civilise'],
+    choices(ctx, play) {
+      const e = ctx.g.empires[play.target ?? '']
+      if (!e) return []
+      const out: EventChoice[] = []
+      for (const id of ['revolution', 'concentratedOwnership']) if (e.cardArtefacts.includes(id)) out.push({ id, label: `Discard ${ARTEFACT_BY_ID[id]?.name ?? id}` })
+      if (areasOf(ctx, e.id).some((a) => ctx.g.areas[a].disordered)) out.push({ id: 'disorder', label: 'Remove all disorder' })
+      return out
+    },
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const choice = play.choice
+      if (choice === 'disorder') {
+        const calmed = areasOf(ctx, e.id).filter((a) => ctx.g.areas[a].disordered)
+        for (const a of calmed) ctx.g.areas[a].disordered = false
+        chronicle(ctx, { kind: 'disorderRemoved', text: `Land reforms calm all disorder in the ${e.name} (${calmed.length} area${calmed.length === 1 ? '' : 's'}).`, players: [e.owner], empires: [e.id], areas: calmed })
+      } else if (choice && e.cardArtefacts.includes(choice)) {
+        e.cardArtefacts = e.cardArtefacts.filter((x, i) => x !== choice || e.cardArtefacts.indexOf(choice) !== i)
+        chronicle(ctx, { kind: 'artefactLost', text: `Land reforms end ${ARTEFACT_BY_ID[choice]?.name ?? choice} in the ${e.name}.`, players: [e.owner], empires: [e.id], data: { artefact: choice } })
+      } else fail('Land Reforms: choose what it does.')
+    },
+  },
+  vitalHeir: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const cap = nextCityValue(maxCityValue(ageOfEmpire(e)))
+      const grown = areasOf(ctx, e.id).filter((a) => {
+        const st = ctx.g.areas[a]
+        if (st.city <= 0 || st.city >= cap) return false
+        st.city = Math.min(cap, nextCityValue(st.city))
+        return true
+      })
+      if (!grown.length) fail(`${e.name} have no city that can grow.`)
+      chronicle(ctx, { kind: 'citiesGrow', text: `A vital heir: the ${e.name}’s cities grow (${grown.length}).`, players: [e.owner], empires: [e.id], areas: grown })
+    },
+  },
+
+  // ---- the empire's own lands
+  heimat: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const area = targetArea(ctx, play)
+      if (!isLand(ix(ctx), area)) fail('Heimat: play on a land area.')
+      const e = areaEmpire(ctx, area)
+      ownEmpire(ctx, play, e)
+      e.homeland = area
+      e.heimat = true
+      chronicle(ctx, { kind: 'homeland', text: `${ix(ctx).area.get(area)!.name} becomes the new homeland of the ${e.name} (Heimat).`, players: [e.owner], empires: [e.id], areas: [area] })
+    },
+  },
+  freikorps: {
+    at: ['civilise'],
+    choices(ctx, play) {
+      const e = ctx.g.empires[play.target ?? '']
+      return e ? buildableLand(ctx, e).map((id) => ({ id, label: UNIT_TYPE[id]?.name ?? id })) : []
+    },
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownEmpire(ctx, play, e)
+      const type = play.choice ?? ''
+      if (!buildableLand(ctx, e).includes(type)) fail('Freikorps: choose a land unit the empire may build.')
+      const placed: AreaId[] = []
+      for (const a of landAreasOf(ctx, e.id).sort()) {
+        const st = ctx.g.areas[a]
+        if (st.city <= 0 || st.disordered || mayBuildType(ctx, e, UNIT_TYPE[type])) continue
+        const id = newId(ctx, 'u')
+        ctx.g.units[id] = { id, empireId: e.id, type, set: e.counterSet, area: a, mp: 0 }
+        arrived(ctx.g, id)
+        placed.push(a)
+      }
+      e.elites += 1
+      chronicle(ctx, { kind: 'unitsRaised', text: `Freikorps rally to the ${e.name} in ${placed.length} cit${placed.length === 1 ? 'y' : 'ies'}, and they gain an elite marker.`, players: [e.owner], empires: [e.id], areas: placed, data: { units: placed.length } })
+    },
+  },
+
+  // ---- Destiny
+  newAdministrator: {
+    at: ['destiny'],
+    run(ctx, play) {
+      const st = ctx.g.step
+      if (st.kind !== 'destiny' || !play.acting) fail('Play New Administrator at the start of your empire’s Destiny.')
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      st.limit += 3
+      say(ctx, `New Administrator: ${e.name} draw 3 more cards this Destiny.`)
+    },
+  },
+
+  // ---- Production (own empire, before building)
+  brilliantFinancier: {
+    at: ['production'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      beforeBuilding(ctx)
+      money(ctx, e, incomeOf(ctx, e).total, 'Brilliant Financier doubles their income')
+    },
+  },
+  bumperHarvest: {
+    at: ['production'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      beforeBuilding(ctx)
+      const n = extraIncome(ctx, e, (a, v) => landOnlyIncome(ctx, e, a, v))
+      if (n <= 0) fail(`${e.name} earn nothing from the land this Production.`)
+      money(ctx, e, n, 'a bumper harvest')
+    },
+  },
+  efficientMines: {
+    at: ['production'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      beforeBuilding(ctx)
+      const n = extraIncome(ctx, e, (a) => (terrainOf(ctx, a) === 'mountain' ? 4 : 0))
+      if (n <= 0) fail(`${e.name} earn nothing from mountains this Production.`)
+      money(ctx, e, n, 'efficient mines')
+    },
+  },
+  colonialTaxes: {
+    at: ['production'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      beforeBuilding(ctx)
+      if (!e.capital) fail(`${e.name} have no capital.`)
+      const m = ix(ctx)
+      const continent = (a: AreaId) => ix(ctx).area.get(a)?.regions.find((r) => ctx.g.map.regions?.some((x) => x.id === r && x.isContinent)) ?? null
+      const home = continent(e.capital)
+      const abroad = incomeOf(ctx, e).areas.filter((x) => continent(x.area) !== home && x.value > 0)
+      if (!abroad.length) fail(`${e.name} earn nothing outside their capital’s continent.`)
+      const n = extraIncome(ctx, e, (a, v) => (continent(a) !== home ? v : 0))
+      money(ctx, e, n, 'colonial taxes')
+      const worst = [...abroad].sort((a, b) => b.value - a.value || a.area.localeCompare(b.area))[0]
+      if (isLand(m, worst.area)) disorder(ctx, worst.area, 'colonial taxes')
+    },
+  },
+  militia: {
+    at: ['production'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      beforeBuilding(ctx)
+      const st = ctx.g.step
+      if (st.kind === 'maintain') {
+        ctx.g.step = { kind: 'build', marker: st.marker, player: st.player, empireId: e.id, eliteBuilt: false, commonBuilt: 0, placed: {} }
+        say(ctx, `Militia: ${e.name} pay no maintenance.`)
+      } else {
+        const paid = maintenanceCost(ctx, e)
+        if (paid > 0) money(ctx, e, paid, 'the militia need no pay (maintenance refunded)')
+      }
+      if (e.elites > 0) e.elites -= 1
+    },
+  },
+  massMobilisation: {
+    at: ['production'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      addActionEffect(e, 'massMobilisation', play.marker)
+      say(ctx, `Mass Mobilisation: ${e.name} may place any number of new units in each area this Production.`)
+    },
+  },
+  patrieEnDanger: {
+    at: ['production'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      if (ctx.opts.artefactEffects && ctx.g.worldWar !== null) fail('Patrie en Danger can’t be played during a World War.')
+      addActionEffect(e, 'patrieEnDanger', play.marker)
+      if (e.elites > 0) e.elites -= 1
+      say(ctx, `Patrie en Danger: ${e.name} build units at half cost this Production.`)
+    },
+  },
+  mercenaries: {
+    at: ['production', 'setup'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      addActionEffect(e, 'mercenaries', play.marker)
+      say(ctx, `Mercenaries: ${e.name} may build units any empire in Range may build this action.`)
+    },
+  },
+  mechanica: {
+    at: ['production', 'setup'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      addActionEffect(e, 'mechanica', play.marker)
+      say(ctx, `Mechanica Miraculum: ${e.name} build as if 4 progress levels higher this action.`)
+    },
+  },
+
+  // ---- Start empire (own empire)
+  brilliantBirth: {
+    at: ['setup'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      setLevel(ctx, e, e.level + 2, 'Brilliant Birth')
+    },
+  },
+  prodigy: {
+    at: ['setup'],
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      ownActing(play, e)
+      const others = Object.values(ctx.g.empires).filter((x) => x.id !== e.id).map((x) => x.level)
+      const top = others.length ? Math.max(...others) : (mostAdvancedLevel(ctx) ?? e.level)
+      if (top <= e.level) fail(`${e.name} are already as advanced as anyone.`)
+      setLevel(ctx, e, top, 'Prodigy')
+    },
+  },
+  timeRipple: {
+    at: ['startEmpire'],
+    run(ctx, play) {
+      const st = ctx.g.step
+      if (st.kind !== 'startEmpire') fail('Play Time Ripple before choosing the empire to start.')
+      if (targetPlayer(ctx, play) !== play.player) fail('Play Time Ripple on yourself as you start an empire.')
+      if (st.ripple) fail('Time Ripple is already in play this action.')
+      st.ripple = true
+      say(ctx, `Time Ripple: ${playerName(ctx, play.player)} may start an empire one age outside its range.`)
+    },
+  },
+}

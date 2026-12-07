@@ -79,7 +79,9 @@ come from the 7 Ages CE VASSAL module (see `README.md`).
 The map is the one gap. The module ships the map only as an image, so the game
 plays on a **sample map** (`data/maps/sample.ts`). The `ce` card set needs the
 real map, and its start areas are left as text until the map is digitised.
-Card events beyond the rules are kept as text on the card. Empire specials
+Card events run from rules version 5 for 41 CE cards, at the player's own
+moments only (AMBIG-15, AMBIG-18); the rest are kept as text on the card.
+Empire specials
 are structured data from rules version 2 (below); the few the engine doesn't
 run stay text (AMBIG-17).
 
@@ -122,9 +124,15 @@ run stay text (AMBIG-17).
 - **AMBIG-14 (Technology, Option 7).** Only markers showing Destiny count as
   "takers" for the technology limit. A Wild card used as Destiny isn't known
   in advance, so it doesn't count.
-- **AMBIG-15 (event timing).** Only events timed for Civilise and Destiny are
-  offered. Out-of-turn timings, such as during another player's action, aren't
-  offered yet.
+- **AMBIG-15 (event timing).** Events are played only at the player's own
+  moments: their Civilise and Destiny, and from rules version 5 their own
+  Start empire (before choosing a card, and in the set-up build) and
+  Production (in the build step). The user chose this on 2026-12-06. Not
+  offered yet: cancels ("Cancel X. Alternatively …" plays only the
+  alternative), reactions to another player's play, ∞ events during another
+  player's action, and events timed for Harvest glory, Free progress, marker
+  placement, Trade and conflict. `data/cards/ce/events.ts` lists every
+  deferred card and why.
 - **AMBIG-16 (Defender of the faith vote).** Votes are cast automatically:
   every empire of the religion except the defender votes against, the defender
   votes for, and each undisordered religious site adds a vote for its
@@ -143,6 +151,31 @@ liberation (06.061), trade (05.008-05.013). Games started under version 1 keep
 the specials as text (`GameData.specials` absent), so they replay unchanged.
 `npx tsx scripts/listSpecials.ts` prints the families and what stays text.
 
+- **AMBIG-18 (card events, rules version 5).** Readings the engine chose
+  (engine/cardEvents.ts):
+  - Where a card says "you remove …" without saying which, the engine takes
+    the costliest units first (aircraft first at sea for Tsunami and
+    Hurricane), the biggest cities first (Urban Riots), and areas by id where
+    an adjacent chain has a choice (Earthquake, Fire, Hurricane).
+  - Earthquake's "up to the total" counts the target area. Hurricane's "that,
+    and each adjacent area" counts only adjacent areas with units.
+  - Halving (Inflation) and halves (Glorious Pity) round .5 up, as everywhere
+    in the engine. Alms for the Poor gives from the totals before any gift; a
+    player short of glory gives to the poorest first.
+  - The sun never sets counts each land area's most specific region (Britain,
+    China, India, …, else its continent).
+  - Vital Heir grows cities to one level past the age's limit (age 2: 3 → 5).
+  - Events whose benefit "the owner may" take (Heimat, Freikorps) are played
+    only on the player's own empires; Production and Start empire events only
+    on the empire taking that action. Freikorps places one unit type, chosen
+    once, in every calm city area.
+  - Production income events (Brilliant Financier, Bumper Harvest, Efficient
+    Mines, Colonial Taxes) come after income is paid, before anything is
+    built, and add the extra income through the empire's halvings. Militia
+    refunds the maintenance just paid (or skips it if unpaid). Something's
+    Fishy and Fruits de Mer don't run: sea income isn't modelled.
+  - New Administrator raises this Destiny's hand limit by 3.
+  - Time Ripple widens the age range only for this Start empire action.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

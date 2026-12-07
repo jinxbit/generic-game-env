@@ -70,12 +70,6 @@ Each chapter, look in the brief for these and use the ones that carry story (nev
 - **Conflict disorder is not disorder.** *Conflict disorder* markers belong to one side of a battle in progress: a side that has committed every unit it has takes a marker and starts committing again (rule 06.044), and its OPPONENT adds a bonus to its total for each marker. They vanish when the battle ends. *Disorder* (area disorder) is unrest in an area on the map, from fighting, revolt, religion and so on, and lasts until it is calmed. A battle can end with an area falling into disorder; that is a separate event.
 - **Battle rounds.** "Attacker" is the side that moved in; each modifier counts for the side whose total it appears in. The record names whose conflict disorder markers a bonus is for.
 
-## Reading the game record
-
-- **The record is authoritative.** The rules engine has already applied every rule; don't second-guess its results, and never report suspected rules or engine errors in the chapter or the notebook. If something looks odd, tell it as the record has it.
-- **Conflict disorder is not disorder.** *Conflict disorder* markers belong to one side of a battle in progress: a side that has committed every unit it has takes a marker and starts committing again (rule 06.044), and its OPPONENT adds a bonus to its total for each marker. They vanish when the battle ends. *Disorder* (area disorder) is unrest in an area on the map, from fighting, revolt, religion and so on, and lasts until it is calmed. A battle can end with an area falling into disorder; that is a separate event.
-- **Battle rounds.** "Attacker" is the side that moved in; each modifier counts for the side whose total it appears in. The record names whose conflict disorder markers a bonus is for.
-
 ## Keeping the chronicle
 
 - Each game has its own chronicle and its own notebook. Keep recurring characters, places and objects consistent across turns.

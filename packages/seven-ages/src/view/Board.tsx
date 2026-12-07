@@ -651,7 +651,7 @@ function realmsOf(map: MapData, game: GameData, shapes: Record<string, string>):
 
 /** The realms' names, one on each separate piece of a realm — drawn under the markers (see Realms), and faint when zoomed in close. */
 function RealmNames({ map, game, shapes, faint }: { map: MapData; game: GameData; shapes: Record<string, string>; faint?: boolean }) {
-  const labels = useMemo(() => realmLabels(map, game, (id) => Boolean(shapes[id])), [map, game, shapes])
+  const labels = useMemo(() => realmLabels(map, game, (id) => Boolean(shapes[id]), shapes), [map, game, shapes])
   return (
     <g pointerEvents="none">
       {labels.map((l) => (

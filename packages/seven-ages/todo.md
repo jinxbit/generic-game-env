@@ -100,7 +100,9 @@ choice or a rule the engine doesn't model yet (RULES.md, AMBIG-17):
 - c84 Vietnamese: retreat before conflict when defending.
 - c89 Papal States, c148 Tibet: promote Il Papa / the Dalai Lama once per age.
 - c98 Pirate State: a prize ship or 3 money after a sea win.
-- c99 Free State, c162 Successor State: inherit the converted empire's special.
+- c99 Free State, c162 Successor State: inherit the converted empire's special — and its set-up level, trade number and glory categories ("same as the start area empire"); they use the printed values for now (RULES.md AMBIG-18).
+- c151 India: may also start in age 6 when all its start areas are held by an empire with no capital or a disordered one.
+- c50 United States: may also start in age 5 when the start area's capital is outside North America.
 - c109 Assassins: assassination during Civilise.
 - c114 Numidians: swap cavalry into a trade partner's capital.
 - c125 Visigoths: Alaric at sea goes to Dacia.

@@ -18,7 +18,9 @@
 // built from; when any of them changes the case is marked "changed" so it
 // gets played again. `node
 // packages/seven-ages/ux/affected.ts [base]` lists the same from a git diff.
-// Not part of the app itself.
+// In the case list a double-click moves a case's status one step on and a
+// triple-click one step back; "Copy id" puts the open case's id and title on
+// the clipboard. Not part of the app itself.
 
 import '../../../src/index.css'
 import { applyRedoAction, applyUndoAction, buildGameLog, resolveHistory } from '@game-platform/sdk'
@@ -131,6 +133,19 @@ function PlayTest() {
     history.replaceState(null, '', u)
   }, [built, c.id])
 
+  // Keep the open case in view in the list, after a reload too.
+  const listRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-case="${c.id}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [c.id, filter, open])
+  const [copied, setCopied] = useState(false)
+  const copyId = () => {
+    void navigator.clipboard.writeText(`${c.id} (${c.title})`).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    })
+  }
+
   const status = (x: Case) => statusOf(records[x.id], hashes[x.id])
   const shown = CASES.filter((x) => (filter === 'all' ? true : filter === 'R' || filter === 'E' ? x.tag === filter : filter === 'changed' ? status(x) === 'changed' : status(x) !== 'pass'))
   const idx = shown.findIndex((x) => x.id === c.id)
@@ -148,19 +163,21 @@ function PlayTest() {
     saved(store?.record(c.id, rec))
     if (result !== 'fail') go(1)
   }
-  // A click in the list opens a case, a double-click cycles its status: the
-  // click waits a moment so a double-click doesn't also open the case.
+  // In the list a click opens a case, a double-click moves its status one
+  // step on and a triple-click one step back. Each waits a moment for a
+  // further click, so a double-click doesn't also open the case and a
+  // triple-click doesn't first step forward.
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pick = (x: Case) => {
+  const listClick = (x: Case, clicks: number) => {
     if (clickTimer.current) clearTimeout(clickTimer.current)
-    clickTimer.current = setTimeout(() => setCaseId(x.id), 220)
+    if (clicks >= 3) return cycle(x, -1)
+    clickTimer.current = setTimeout(() => (clicks === 2 ? cycle(x, 1) : setCaseId(x.id)), 220)
   }
-  /** Double-click in the list: to do → pass → fail → skip → to do, without leaving the case you're on. */
-  const cycle = (x: Case) => {
-    if (clickTimer.current) clearTimeout(clickTimer.current)
+  /** One step along to do → pass → fail → skip → to do (back with -1), without leaving the case you're on. */
+  const cycle = (x: Case, d: 1 | -1) => {
     const order: (Result | null)[] = [null, 'pass', 'fail', 'skip']
     const now = records[x.id]?.result ?? null
-    const next = order[(order.indexOf(now) + 1) % order.length]
+    const next = order[(order.indexOf(now) + d + order.length) % order.length]
     if (!next) {
       const rest = { ...records }
       delete rest[x.id]
@@ -292,11 +309,11 @@ function PlayTest() {
             )}
             {saveError && <div className="mt-1 rounded bg-rose-950 p-1.5 text-rose-200">{saveError}</div>}
           </div>
-          <div className="max-h-[38%] overflow-y-auto border-b border-neutral-800">
+          <div ref={listRef} className="max-h-[38%] overflow-y-auto border-b border-neutral-800">
             {shown.map((x, i) => (
               <div key={x.id}>
                 {(i === 0 || shown[i - 1].section !== x.section) && <div className="bg-neutral-950/60 px-2 pt-1.5 pb-0.5 text-[10px] tracking-wide text-neutral-500 uppercase">{x.section}</div>}
-                <button type="button" onClick={() => pick(x)} onDoubleClick={() => cycle(x)} title="Double-click to cycle: to do → pass → fail → skip" className={`flex w-full items-center gap-2 px-2 py-0.5 text-left text-xs hover:bg-neutral-800 ${x.id === c.id ? 'bg-neutral-800 text-amber-200' : ''}`}>
+                <button type="button" data-case={x.id} onClick={(e) => listClick(x, e.detail)} title="Double-click: status one step on (to do → pass → fail → skip). Triple-click: one step back." className={`flex w-full items-center gap-2 px-2 py-0.5 text-left text-xs hover:bg-neutral-800 ${x.id === c.id ? 'bg-neutral-800 text-amber-200' : ''}`}>
                   <span className="w-8 shrink-0 font-mono text-neutral-400">{x.id}</span>
                   <span className={`shrink-0 rounded px-1 text-[10px] ${x.tag === 'E' ? 'bg-violet-900 text-violet-200' : 'bg-sky-900 text-sky-200'}`}>{x.tag}</span>
                   <span className="truncate">{x.title}</span>
@@ -309,6 +326,9 @@ function PlayTest() {
           <div className="flex-1 overflow-y-auto p-3">
             <div className="flex items-center gap-2">
               <span className="font-mono text-neutral-400">{c.id}</span>
+              <button type="button" className={chip} onClick={copyId} title="Copy the case id and title, to paste into a message">
+                {copied ? 'Copied' : 'Copy id'}
+              </button>
               <span className={`rounded px-1 text-[10px] ${c.tag === 'E' ? 'bg-violet-900 text-violet-200' : 'bg-sky-900 text-sky-200'}`}>{c.tag === 'E' ? 'edge case' : 'everyday'}</span>
               <span className={`ml-auto rounded px-1.5 text-[11px] ${BADGE[status(c)]}`}>{status(c) === 'changed' ? 'code changed since it passed' : status(c)}</span>
             </div>

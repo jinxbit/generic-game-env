@@ -4,7 +4,7 @@
 
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, Empire, EmpireId, GloryCategory, GloryKind, PlayerId, Religion } from '../types.ts'
+import type { AreaId, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion } from '../types.ts'
 import { chronicle, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
@@ -112,6 +112,93 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
   }
 }
 
+/** One piece of how a category value was made: "Roma 2", "land 3", "Scientist ×2". */
+export interface ValuePart {
+  what: string
+  n: number
+}
+
+/**
+ * How `categoryValue` came to its number, for the Harvest report's
+ * Categories tab: the same sums, itemised. Empty where the value explains
+ * itself (units, progress, money).
+ */
+export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[] {
+  const g = ctx.g
+  const m = ix(ctx)
+  const areas = gloryAreas(ctx, e)
+  const name = (a: AreaId) => m.area.get(a)?.name ?? a
+  const uncounted = areasOf(ctx, e.id).length - areas.length
+  const disordered: ValuePart[] = uncounted ? [{ what: 'disordered, not counted', n: uncounted }] : []
+  const landSea = (list: AreaId[]): ValuePart[] => {
+    const land = list.filter((a) => isLand(m, a)).length
+    return [...(land ? [{ what: 'land', n: land }] : []), ...(list.length - land ? [{ what: 'sea', n: list.length - land }] : [])]
+  }
+  switch (cat.kind) {
+    case 'cities':
+      return [...areas.filter((a) => g.areas[a].city > 0).map((a) => ({ what: name(a), n: g.areas[a].city })), ...disordered]
+    case 'areas': {
+      const counted = areas.filter((a) => {
+        if (!countsAsArea(ctx, e, a)) return false
+        const def = m.area.get(a)!
+        if (cat.areaKind === 'land' && def.kind !== 'land') return false
+        if (cat.areaKind === 'sea' && def.kind === 'land') return false
+        return inRegion(m, a, cat.region ?? 'world')
+      })
+      const barren = areas.filter((a) => !countsAsArea(ctx, e, a) && inRegion(m, a, cat.region ?? 'world')).length
+      return [...landSea(counted), ...(barren ? [{ what: 'desert/tundra, not counted', n: barren }] : []), ...disordered]
+    }
+    case 'nonEuropean': {
+      if (!e.capital || !inEurope(ctx, e.capital)) return []
+      const counted = areas.filter((a) => !inEurope(ctx, a) && countsAsArea(ctx, e, a) && (cat.areaKind === 'land' ? isLand(m, a) : cat.areaKind === 'sea' ? isWater(m, a) : true))
+      return [...landSea(counted), ...disordered]
+    }
+    case 'artefacts': {
+      const out: ValuePart[] = []
+      for (const a of areas) {
+        for (const mk of g.areas[a].artefacts) {
+          if (mk.empireId !== e.id) continue
+          const def = ARTEFACT_BY_ID[mk.id]
+          const helper = def?.colour === 'blue' ? 'scientist' : 'artist'
+          const doubled = hasLeaderIn(ctx, e.id, helper, a)
+          out.push({ what: `${def?.name ?? mk.id}${doubled ? ` (${helper === 'scientist' ? 'Scientist' : 'Artist'} ×2)` : ''}`, n: doubled ? 2 : 1 })
+        }
+      }
+      for (const id of e.cardArtefacts) {
+        const def = ARTEFACT_BY_ID[id]
+        if (def?.colour === 'red') out.push({ what: `${def.name} (red)`, n: -1 })
+        else if (def?.colour === 'green') out.push({ what: `${def.name} (green)`, n: 1 })
+      }
+      for (const l of leadersOf(ctx, e.id)) if (l.types.includes('artist')) out.push({ what: `Artist ${l.name}`, n: 1 })
+      return out
+    }
+    case 'religion': {
+      const r = cat.religion ?? religionsOf(e)[0]
+      if (!r) return []
+      if (ctx.opts.deusVult) return templeParts(ctx, e, r)
+      const out: ValuePart[] = landSea(areas.filter((a) => countsAsArea(ctx, e, a) && isLand(m, a))).map((p) => ({ ...p, what: `${p.what} areas` }))
+      for (const l of leadersOf(ctx, e.id)) if (l.types.includes('religious')) out.push({ what: `Religious ${l.name}${g.areas[l.area].city ? ` + city ${g.areas[l.area].city}` : ''}`, n: 1 + g.areas[l.area].city })
+      return [...out, ...disordered]
+    }
+    default:
+      return []
+  }
+}
+
+/** religiousValue, itemised: each undisordered temple area's income, doubled by a Religious leader there. */
+function templeParts(ctx: Ctx, e: Empire, religion: Religion): ValuePart[] {
+  const m = ix(ctx)
+  const out: ValuePart[] = []
+  for (const a of areasOf(ctx, e.id)) {
+    const st = ctx.g.areas[a]
+    if (st.disordered || st.temple?.religion !== religion) continue
+    const income = areaIncome(ctx, e, a)
+    const doubled = hasLeaderIn(ctx, e.id, 'religious', a)
+    out.push({ what: `${m.area.get(a)?.name ?? a} temple${doubled ? ' (Religious leader ×2)' : ''}`, n: doubled ? income * 2 : income })
+  }
+  return out
+}
+
 /** Philosophers (in different areas) break ties, then seat order from the First player (11.005). */
 function tieOrder(ctx: Ctx): (a: Empire, b: Empire) => number {
   const order = playerOrder(ctx)
@@ -148,10 +235,37 @@ export interface HarvestLine {
   rivals?: Record<EmpireId, number>
   /** Competed, scored nothing: too low a place, or a value of 0. */
   missed?: boolean
+  /** The HarvestContest this line was ranked in (its `what`), for ranked categories. */
+  contest?: string
 }
 
+/**
+ * One ranked category as every competing empire stood in it: each one's value,
+ * how it was made, and its place. Several empires may score the same contest
+ * (each by its own card's places); their HarvestLines name it in `contest`.
+ */
+export interface HarvestContest {
+  what: string
+  competitors: HarvestCompetitor[]
+}
+
+export interface HarvestCompetitor {
+  empireId: EmpireId
+  value: number
+  /** Place among the empires with a value > 0 (1 = most); absent at 0. */
+  rank?: number
+  parts?: ValuePart[]
+  /** Philosophers (in different areas), the first tie-breaker (11.005). */
+  philosophers: number
+  /** Seat from the First player (0 = First), the second tie-breaker. */
+  seat: number
+}
+
+/** Collects the contests of one Harvest as scoreEmpire meets them. */
+type ContestSink = (what: string, cat: GloryCategory, values: Map<EmpireId, number>) => void
+
 /** Score one empire's categories (11.002-11.016, 11.020); returns the lines. */
-export function scoreEmpire(ctx: Ctx, e: Empire): HarvestLine[] {
+export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): HarvestLine[] {
   const g = ctx.g
   const m = ix(ctx)
   const lines: HarvestLine[] = []
@@ -186,26 +300,24 @@ export function scoreEmpire(ctx: Ctx, e: Empire): HarvestLine[] {
       lines.push({ empireId: e.id, what: `${cat.resource}`, glory: n, value: n, ...(n ? {} : { missed: true }) })
       continue
     }
-    const competitors = Object.values(g.empires)
+    // Religion names the empire's own (dominant) one when the card doesn't.
+    const r = cat.kind === 'religion' ? (cat.religion ?? religionsOf(e)[0]) : undefined
+    const scored = r ? { ...cat, religion: r } : cat
     const values = new Map<EmpireId, number>()
-    for (const x of competitors) {
-      if (cat.kind === 'religion') {
-        // Only empires sharing the religion compete (11.014).
-        const r = cat.religion ?? religionsOf(e)[0]
-        if (!r || !religionsOf(x).includes(r)) continue
-        const v = categoryValue(ctx, x, { ...cat, religion: r })
-        if (v !== null) values.set(x.id, v)
-        continue
-      }
-      const v = categoryValue(ctx, x, cat)
+    for (const x of Object.values(g.empires)) {
+      // Only empires sharing the religion compete (11.014).
+      if (cat.kind === 'religion' && (!r || !religionsOf(x).includes(r))) continue
+      const v = categoryValue(ctx, x, scored)
       if (v !== null) values.set(x.id, v)
     }
     const rank = rankOf(ctx, e, values)
     const n = cat.n ?? 1
     if (!values.has(e.id)) continue
-    const detail = { value: values.get(e.id)!, places: n, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}) }
-    if (rank !== null && rank < n) lines.push({ empireId: e.id, what: label(cat), glory: n - rank, ...detail })
-    else lines.push({ empireId: e.id, what: label(cat), glory: 0, missed: true, ...detail })
+    const what = label(scored)
+    contest?.(what, scored, values)
+    const detail = { value: values.get(e.id)!, places: n, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}), contest: what }
+    if (rank !== null && rank < n) lines.push({ empireId: e.id, what, glory: n - rank, ...detail })
+    else lines.push({ empireId: e.id, what, glory: 0, missed: true, ...detail })
   }
   return lines
 }
@@ -230,7 +342,7 @@ function label(cat: GloryCategory): string {
 }
 
 /** Option 12 temple glory (11.016b), and +1 per undisordered religious site (11.014). */
-function religionLines(ctx: Ctx): HarvestLine[] {
+function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
   const g = ctx.g
   const lines: HarvestLine[] = []
   const m = ix(ctx)
@@ -240,9 +352,10 @@ function religionLines(ctx: Ctx): HarvestLine[] {
     const faithful = Object.values(g.empires).filter((e) => religionsOf(e).includes(r) && !e.renouncedReligions.includes(r))
     if (ctx.opts.deusVult) {
       const values = new Map(faithful.map((e) => [e.id, religiousValue(ctx, e, r)]))
+      contest?.(`temples of ${r}`, { kind: 'religion', religion: r }, values)
       for (const e of faithful) {
         const rank = rankOf(ctx, e, values)
-        const detail = { value: values.get(e.id)!, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}) }
+        const detail = { value: values.get(e.id)!, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}), contest: `temples of ${r}` }
         const glory = rank === null ? 0 : templeGlory(faithful.length, rank)
         lines.push({ empireId: e.id, what: `temples of ${r}`, glory, ...detail, ...(glory ? {} : { missed: true }) })
       }
@@ -263,8 +376,22 @@ function religionLines(ctx: Ctx): HarvestLine[] {
 export function harvestScoring(ctx: Ctx): void {
   const g = ctx.g
   const lines: HarvestLine[] = []
-  for (const e of Object.values(g.empires)) lines.push(...scoreEmpire(ctx, e))
-  lines.push(...religionLines(ctx))
+  // Each ranked category once, with every competitor's value itemised (the report's Categories tab).
+  const order = playerOrder(ctx)
+  const contests: HarvestContest[] = []
+  const sink: ContestSink = (what, cat, values) => {
+    if (contests.some((c) => c.what === what)) return
+    const competitors = [...values].map(([id, value]): HarvestCompetitor => {
+      const x = g.empires[id]
+      const rank = rankOf(ctx, x, values)
+      const parts = valueParts(ctx, x, cat)
+      return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), ...(parts.length ? { parts } : {}), philosophers: leaderTypeCount(ctx, id, 'philosopher'), seat: order.indexOf(x.owner) }
+    })
+    competitors.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
+    contests.push({ what, competitors })
+  }
+  for (const e of Object.values(g.empires)) lines.push(...scoreEmpire(ctx, e, sink))
+  lines.push(...religionLines(ctx, sink))
   const perEmpire = new Map<EmpireId, number>()
   for (const l of lines) perEmpire.set(l.empireId, (perEmpire.get(l.empireId) ?? 0) + l.glory)
   // 11.021 Hinduism: ≤1 → +1, ≥7 → −1.
@@ -281,6 +408,9 @@ export function harvestScoring(ctx: Ctx): void {
   for (const p of Object.keys(g.players)) perPlayer[p] = g.boughtGlory?.[p] ?? 0
   for (const [id, n] of perEmpire) perPlayer[g.empires[id].owner] += n
   // What each player really gained: a loss can't go below 0 glory, and the glory bank (option 11) can run out.
+  // Glory as it stood before this Harvest, and what moved it earlier this turn (addGlory's record).
+  const before: Record<PlayerId, number> = Object.fromEntries(Object.keys(g.players).map((p) => [p, g.players[p].glory]))
+  const turnGlory: GloryEntry[] = (g.turnGlory ?? []).filter((x) => x.turn === g.turn)
   const applied: Record<PlayerId, number> = {}
   for (const p of playerOrder(ctx)) {
     const before = g.players[p]?.glory ?? 0
@@ -288,6 +418,7 @@ export function harvestScoring(ctx: Ctx): void {
     applied[p] = (g.players[p]?.glory ?? 0) - before
   }
   g.lastHarvest = perPlayer
+  g.turnGlory = []
   const empires = Object.values(g.empires)
   const reasons = (e: Empire) => {
     const mine = lines.filter((l) => l.empireId === e.id && !l.missed && l.glory !== 0)
@@ -299,6 +430,6 @@ export function harvestScoring(ctx: Ctx): void {
     text: `Harvest of turn ${g.turn} (age ${gameAge(ctx)}): ${empires.map((e) => `${e.name} ${perEmpire.get(e.id) ?? 0}${reasons(e)}`).join(', ') || 'no empires'}.`,
     empires: empires.map((e) => e.id),
     players: Object.keys(perPlayer),
-    data: { age: gameAge(ctx), lines, perPlayer, owners: Object.fromEntries(empires.map((e) => [e.id, e.owner])), bought: { ...(g.boughtGlory ?? {}) }, ...(Object.keys(applied).some((p) => applied[p] !== perPlayer[p]) ? { applied } : {}) },
+    data: { age: gameAge(ctx), lines, perPlayer, owners: Object.fromEntries(empires.map((e) => [e.id, e.owner])), bought: { ...(g.boughtGlory ?? {}) }, before, turnGlory, contests, firstPlayer: g.firstPlayer, ...(Object.keys(applied).some((p) => applied[p] !== perPlayer[p]) ? { applied } : {}) },
   })
 }

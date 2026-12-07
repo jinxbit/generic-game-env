@@ -48,6 +48,7 @@ import { EmpireChips, EmpiresPanel } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { HandTray } from './HandTray.tsx'
+import { HarvestOverlay } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
@@ -82,6 +83,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [empirePeek, setEmpirePeek] = useState<{ at: number; p: EmpirePeek | null }>({ at, p: null })
   const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
+  const [harvestView, setHarvestView] = useState<number | null>(null)
   const q = useMemo(() => makeQueries(state, players), [state, players])
   const moving = useMovePlan(state, myPlayerId, converting.at === at && converting.on ? 'christianity' : 'manoeuvre')
   const civilising = useCivilisePlan(state, myPlayerId)
@@ -159,6 +161,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setPlacing: (p) => setPlacing({ at, p }),
     combatOpen,
     setCombatOpen,
+    harvestView,
+    setHarvestView,
     name: q.name,
     areaName: q.areaName,
     empireName: q.empireName,
@@ -522,6 +526,7 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
         <HandTray t={t} focus={focus} setFocus={setFocus} />
       </div>
       <FloatingPanels api={api} render={render} />
+      <HarvestOverlay t={t} />
     </div>
   )
 }

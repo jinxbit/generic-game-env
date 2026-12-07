@@ -38,7 +38,7 @@ import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
-import { HarvestReport, harvestJustHappened } from './HarvestReport.tsx'
+import { HarvestPreview, harvestJustHappened } from './HarvestReport.tsx'
 import { EventPicker, type EventPlan } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
@@ -109,7 +109,7 @@ export function Orders({ t }: { t: Table }) {
   if (!harvest) return <OrdersFlow t={t} />
   return (
     <div className="flex flex-col gap-3">
-      <HarvestReport t={t} event={harvest} />
+      <HarvestPreview t={t} event={harvest} onExpand={() => t.setHarvestView(harvest.seq)} />
       <OrdersFlow t={t} />
     </div>
   )

@@ -75,7 +75,7 @@ export function power(ctx: Ctx, id: string, event: Omit<ChronicleEvent, 'seq' | 
   chronicle(ctx, { kind: 'power', ...event, data: { power: id, ...event.data } })
 }
 
-function whenOf(ctx: Ctx): string {
+export function whenOf(ctx: Ctx): string {
   const step = ctx.g.step
   if ('action' in step && typeof step.action === 'string') return step.action
   switch (step.kind) {

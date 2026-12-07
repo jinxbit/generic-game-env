@@ -651,6 +651,18 @@ export type Step =
   | { kind: 'hocking'; player: PlayerId }
   | { kind: 'gameOver' }
 
+/** One glory gain or loss outside Harvest scoring (addGlory), as applied. */
+export interface GloryEntry {
+  turn: number
+  /** The part of the turn, as ChronicleEvent.when. */
+  when: string
+  player: PlayerId
+  /** Glory really gained (+) or lost (−), after the 0 floor and the glory bank. */
+  n: number
+  why: string
+  empireId?: EmpireId
+}
+
 export interface ChronicleEvent {
   seq: number
   turn: number
@@ -834,6 +846,13 @@ export interface GameData {
   lastEvents: string[]
   /** Glory scored last Harvest, per player (for the view/chronicle). */
   lastHarvest: Record<PlayerId, number> | null
+  /**
+   * Every glory gain or loss since the last Harvest (GloryEntry), copied into
+   * the next 'harvest' chronicle event for the Harvest report and then
+   * cleared. A record only: the rules never read it. Absent until the first
+   * gain, so older states are unchanged.
+   */
+  turnGlory?: GloryEntry[]
   /** Option 11: glory markers left in the bank. */
   gloryBank: number | null
   ended: { reason: string } | null

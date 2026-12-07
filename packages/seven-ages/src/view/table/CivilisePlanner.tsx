@@ -55,6 +55,10 @@ function describePart(t: Table, p: CivilisePart): string {
     }
     case 'DRAW_LEADER':
       return 'Draw a leader'
+    case 'PLAY_EVENT': {
+      const target = p.target ? (t.g.empires[p.target] ? t.empireName(p.target) : t.g.players[p.target] ? (t.state.players.find((x) => x.id === p.target)?.displayName ?? p.target) : area(p.target)) : null
+      return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}${p.choice ? ` (${UNIT_TYPE[p.choice]?.name ?? ARTEFACT_BY_ID[p.choice]?.name ?? (p.choice === 'disorder' ? 'remove disorder' : p.choice)})` : ''}`
+    }
     case 'KEEP_LEADER':
       return p.keep ? `Keep the leader${p.area ? ` in ${area(p.area)}` : ''}` : 'Return the leader'
     case 'ADOPT':
@@ -506,12 +510,12 @@ export function CivilisePlanner({ t }: { t: Table }) {
           <h3 className="text-base font-semibold">Civilise{e ? ` ${e.name}` : ''}</h3>
           <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
         </div>
-        {/* Events may be played at any point of your Civilise (08.001): one is played at once, and the plan so far is kept. */}
+        {/* Events (08.001) join the plan, first with the cards; one a card pick decides is sent with the plan so far. */}
         {t.me && eventCards(t.state, t.me, 'civilise').length > 0 && (
           <details className="rounded border border-neutral-800 px-1.5 py-1">
             <summary className="cursor-pointer text-xs font-semibold text-neutral-300">Play an event</summary>
             <div className="mt-1.5">
-              <EventPicker t={t} timing="civilise" />
+              <EventPicker t={t} timing="civilise" plan={{ state: plan.preview, probe: (x) => plan.check(x), add: (x) => plan.add(x), sendWith: (x) => t.onAction(plan.action(false, x)) }} />
             </div>
           </details>
         )}

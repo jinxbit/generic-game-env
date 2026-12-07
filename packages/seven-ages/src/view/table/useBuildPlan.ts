@@ -5,7 +5,10 @@
 // local list, can be dropped again, and the map and the build ring show the
 // game as the plan leaves it — so only what the rules would still accept is
 // offered, with the money left. One button sends the whole build as one
-// BUILD_PLAN action and ends it.
+// BUILD_PLAN action and ends it. The action's own events (Brilliant
+// Financier, Patrie en Danger, Brilliant Birth…, rules version 7) join the
+// plan too, after the upkeep and before every build, since income events
+// must come first.
 
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
@@ -22,13 +25,21 @@ export interface BuildPlan {
   /** Why the rules refuse the plan as it stands (after dropping a part), or null. */
   error: string | null
   add: (part: BuildPlanPart) => void
+  /** Null when the rules would accept this part in its place in the plan; else why not. */
+  check: (part: BuildPlanPart) => string | null
   /** The units not maintained (a Production that can't pay for them all): the plan's first part. */
   notMaintained: UnitId[]
   setNotMaintained: (ids: UnitId[]) => void
   remove: (index: number) => void
   clear: () => void
   /** The action that sends the plan (and ends the build unless `end` is false). */
-  action: (end: boolean) => GameAction
+  action: (end: boolean, extra?: BuildPlanPart) => GameAction
+}
+
+/** Upkeep first, then the action's events, then the builds. */
+const rank = (p: BuildPlanPart) => (p.type === 'DISBAND' ? 0 : p.type === 'PLAY_EVENT' ? 1 : 2)
+function placed(parts: BuildPlanPart[], part: BuildPlanPart): BuildPlanPart[] {
+  return [...parts.filter((p) => rank(p) <= rank(part)), part, ...parts.filter((p) => rank(p) > rank(part))]
 }
 
 function run(state: GameState, me: PlayerId, parts: BuildPlanPart[]): { state: GameState | null; error: string | null } {
@@ -61,7 +72,8 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
     restored: seed.length > 0 && parts === seed,
     preview: result.state ?? state,
     error: result.error,
-    add: (part) => set([...parts, part]),
+    add: (part) => set(placed(parts, part)),
+    check: (part) => run(state, me, placed(parts, part)).error,
     notMaintained: parts[0]?.type === 'DISBAND' ? parts[0].unitIds : [],
     setNotMaintained: (ids) => {
       const rest = parts.filter((p) => p.type !== 'DISBAND')
@@ -69,6 +81,6 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
     },
     remove: (i) => set(parts.filter((_, j) => j !== i)),
     clear: () => set([]),
-    action: (end) => ({ type: 'BUILD_PLAN', playerId: me, parts, end }),
+    action: (end, extra) => ({ type: 'BUILD_PLAN', playerId: me, parts: extra ? placed(parts, extra) : parts, end }),
   }
 }

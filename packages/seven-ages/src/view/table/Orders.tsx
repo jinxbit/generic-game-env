@@ -39,7 +39,7 @@ import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestReport, harvestJustHappened } from './HarvestReport.tsx'
-import { EventPicker } from './EventPicker.tsx'
+import { EventPicker, type EventPlan } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { LoadButtons } from './LoadButtons.tsx'
@@ -712,6 +712,10 @@ export function buildNow(t: Table, area: AreaId, c: BuildChoice): void {
 }
 
 function partName(t: Table, p: BuildPlanPart): string {
+  if (p.type === 'PLAY_EVENT') {
+    const target = p.target ? (t.g.empires[p.target] ? t.empireName(p.target) : t.g.players[p.target] ? (t.state.players.find((x) => x.id === p.target)?.displayName ?? p.target) : t.areaName(p.target)) : null
+    return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}`
+  }
   const known = plannedPrice.get(p)?.what
   if (p.type === 'BUILD_ELITE') return known ?? 'Elite marker'
   if (p.type === 'DISBAND') return `${p.unitIds.length} unit(s) not maintained`
@@ -950,11 +954,16 @@ function BuildFlow({ t }: { t: Table }) {
  * shows for games under older rules or a hand without such cards.
  */
 function OwnMomentEvents({ t, timing }: { t: Table; timing: 'production' | 'start' }) {
-  if (!t.g.cardEvents || !t.me || !eventCards(t.state, t.me, timing).length) return null
+  // During a build (Production, or the set-up build) a chosen event joins the
+  // build plan, ahead of every build; with no plan open (choosing the empire
+  // to start) it is played at once.
+  const bp = t.buildPlan
+  const plan: EventPlan | undefined = bp ? { state: bp.preview, probe: (x) => bp.check(x), add: (x) => bp.add(x), sendWith: (x) => t.onAction(bp.action(false, x)) } : undefined
+  if (!t.g.cardEvents || !t.me || !eventCards(plan?.state ?? t.state, t.me, timing).length) return null
   return (
     <div className="mt-2 border-t border-neutral-800 pt-2">
       <div className="mb-1 text-xs font-semibold text-neutral-300">Play {timing === 'production' ? 'a Production' : 'a Start empire'} event{timing === 'production' ? ' (before building anything)' : ''}</div>
-      <EventPicker t={t} timing={timing} />
+      <EventPicker t={t} timing={timing} plan={plan} />
     </div>
   )
 }

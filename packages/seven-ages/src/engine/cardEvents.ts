@@ -72,6 +72,8 @@ export interface EventChoice {
 
 export interface CeEventEffect {
   at: EventMoment[]
+  /** The effect draws from the deck (a card pick, or a disorder that Just rule / Confucianism may check): the table can't preview it, so it isn't planned ahead. */
+  random?: boolean
   /** The choices the player has for this target; empty or absent = none to make. */
   choices?: (ctx: Ctx, play: CeEventPlay) => EventChoice[]
   run: (ctx: Ctx, play: CeEventPlay) => void
@@ -314,6 +316,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
 
   // ---- natural and civil disasters (pick a card less the empire's leaders)
   equineFever: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const area = targetArea(ctx, play)
@@ -326,6 +329,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   volcano: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const area = targetArea(ctx, play)
@@ -337,6 +341,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   tsunami: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const area = targetArea(ctx, play)
@@ -348,6 +353,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   hurricane: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const area = targetArea(ctx, play)
@@ -365,6 +371,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   earthquake: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const area = targetArea(ctx, play)
@@ -384,6 +391,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   fire: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const area = targetArea(ctx, play)
@@ -397,6 +405,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   urbanRiots: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const e = targetEmpire(ctx, play)
@@ -411,6 +420,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   barracksRevolt: {
+    random: true,
     at: ['civilise'],
     run(ctx, play) {
       const e = targetEmpire(ctx, play)
@@ -568,6 +578,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     },
   },
   colonialTaxes: {
+    random: true,
     at: ['production'],
     run(ctx, play) {
       const e = targetEmpire(ctx, play)

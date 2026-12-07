@@ -759,11 +759,22 @@ empire. Only legal targets appear as buttons; an event with a second choice
 row once the target is picked. Checks that "pick a card" (08.004) show the
 card's value in the log.
 
+Inside the Civilise planner and the build plan (Production, the set-up
+build) an event **joins the plan** like any other part: it shows in the plan
+list, can be dropped again, the preview includes it, and the whole plan is
+sent as one action with one log entry. In a build plan events always run
+after upkeep and before every build. An event that picks a card (the
+disasters, Colonial Taxes…) can't be previewed: its button says so and
+playing it sends the plan so far with it. Destiny and choosing the empire to
+start have no plan, so events there play at once.
+
 ### O1 (R) Money events in Civilise
 - **Steps:** Egyptians civilise; Gold Mine (c93) on the Egyptians, Top
   Stocks! (c144) on the Phoenicians, Inflation (c21), then look at Merchant
-  Fleet (c14)'s targets.
-- **Expected:** Gold Mine +30 (doubled in Civilise); Top Stocks! doubles;
+  Fleet (c14)'s targets. Drop Gold Mine from the plan, add it again, then
+  send the plan.
+- **Expected:** each event appears in the plan list and nothing is sent
+  until the plan is; one log entry. Gold Mine +30 (doubled in Civilise); Top Stocks! doubles;
   Inflation halves every treasury (.5 up); Merchant Fleet offers only the
   Phoenicians, 5 per ship at sea.
 
@@ -797,10 +808,12 @@ card's value in the log.
 ### O6 (R) Production events
 - **Steps:** Egyptians produce; Brilliant Financier (c107), Bumper Harvest
   (c58), Patrie en Danger (c145), Mass Mobilisation (c97), then plan builds.
-  Next Production: build first, then try an income event.
+  Next Production: plan builds first, then add an income event.
 - **Expected:** income added again / land income without cities added;
-  prices halve; no per-area limit; Gold Mine is offered at 15. After a build,
-  income events are refused ("before building anything").
+  prices halve; no per-area limit; Gold Mine is offered at 15. An income
+  event added after planned builds still counts (the plan puts events before
+  builds); once builds were sent, income events are refused ("before
+  building anything").
 
 ### O7 (R) Start empire events
 - **Steps:** Time Ripple (c24) on yourself before choosing; start; in the

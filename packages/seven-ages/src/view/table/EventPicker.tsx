@@ -9,11 +9,17 @@
 // area) shows those choices, again only the legal ones, once the target is
 // picked. Used by Destiny, Production and Start empire (Orders.tsx) and the
 // Civilise planner.
+//
+// Given a `plan` (the Civilise or build plan), a play joins the plan instead
+// of being sent: the hand and the targets are those the plan leaves, checked
+// in the event's place in the plan. An event whose effect is random (a card
+// pick) can't be previewed, so it sends the plan so far with it.
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import type { ActionBody, Table } from './context.ts'
-import { eventCards, eventChoices, eventImplemented, eventTargets } from '../eventTargets.ts'
+import { eventCards, eventChoices, eventImplemented, eventRandom, eventTargets, type EventPlay, type EventProbe } from '../eventTargets.ts'
+import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { cardHover } from './CardTip.tsx'
@@ -22,25 +28,38 @@ const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-a
 
 const TIMING_LABEL = { destiny: 'Destiny ', civilise: '', production: 'Production ', start: 'Start empire ' } as const
 
-export function EventPicker({ t, timing }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start' }) {
+/** A plan the event joins: the game as it leaves it, its check for a part, and how to add one or send the plan with one. */
+export interface EventPlan {
+  state: GameState
+  probe: EventProbe
+  add: (play: EventPlay) => void
+  sendWith: (play: EventPlay) => void
+}
+
+export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start'; plan?: EventPlan }) {
   const me = t.me
-  const cards = me ? eventCards(t.state, me, timing) : []
+  const state = plan?.state ?? t.state
+  const cards = me ? eventCards(state, me, timing) : []
   const [card, setCard] = useState<number | null>(null)
   const [aim, setAim] = useState<string | null>(null)
   const chosen = card !== null && cards.includes(card) ? card : null
-  const targets = useMemo(() => (chosen !== null && me ? eventTargets(t.state, me, chosen) : null), [t.state, me, chosen])
-  const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(t.state, me, chosen, aim) : []), [t.state, me, chosen, aim])
+  const probe = plan?.probe
+  const targets = useMemo(() => (chosen !== null && me ? eventTargets(state, me, chosen, probe) : null), [state, me, chosen, probe])
+  const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(state, me, chosen, aim, undefined, probe) : []), [state, me, chosen, aim, probe])
+  const random = chosen !== null && eventRandom(state, chosen)
   if (!me) return null
   if (!cards.length) return <span className="text-xs text-neutral-500">No {TIMING_LABEL[timing]}events in your hand.</span>
   const send = (target?: string, choice?: string) => {
     if (chosen === null) return
-    const action: ActionBody = { type: 'PLAY_EVENT', cardId: chosen, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }
-    t.act(action)
+    const action: EventPlay = { type: 'PLAY_EVENT', cardId: chosen, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }
+    if (!plan) t.act(action as ActionBody)
+    else if (random) plan.sendWith(action)
+    else plan.add(action)
     setCard(null)
     setAim(null)
   }
   const play = (target?: string) => {
-    if (chosen !== null && me && target && eventChoices(t.state, me, chosen, target).length) setAim(target)
+    if (chosen !== null && me && target && eventChoices(state, me, chosen, target, undefined, probe).length) setAim(target)
     else send(target)
   }
   const ev = chosen !== null ? cardById(chosen).event : null
@@ -77,10 +96,11 @@ export function EventPicker({ t, timing }: { t: Table; timing: 'destiny' | 'civi
           <p className="text-xs text-neutral-300">
             <strong>{ev.name}</strong>: {ev.text}
             {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
+            {plan && <span className="ml-1 text-neutral-500">{random ? '(a card decides it: playing it sends your plan so far with it)' : '(joins your plan)'}</span>}
           </p>
           {targets.free && (
             <button type="button" className={`${chip(false)} self-start`} disabled={t.submitting} onClick={() => play()}>
-              Play {ev.name}
+              {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
             </button>
           )}
           {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}

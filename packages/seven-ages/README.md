@@ -106,7 +106,7 @@ Still missing:
 - Elephants come in several strengths in the module; the engine has one.
 - Card events run for 41 CE cards at the player's own moments (version 5);
   the rest, and the few empire specials the engine doesn't run, are kept as
-  text (RULES.md AMBIG-15, AMBIG-17, AMBIG-18).
+  text (RULES.md AMBIG-15, AMBIG-17, AMBIG-19).
 
 ## Adding cards
 

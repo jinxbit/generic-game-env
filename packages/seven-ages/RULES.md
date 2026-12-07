@@ -80,7 +80,7 @@ The map is the one gap. The module ships the map only as an image, so the game
 plays on a **sample map** (`data/maps/sample.ts`). The `ce` card set needs the
 real map, and its start areas are left as text until the map is digitised.
 Card events run from rules version 5 for 41 CE cards, at the player's own
-moments only (AMBIG-15, AMBIG-18); the rest are kept as text on the card.
+moments only (AMBIG-15, AMBIG-19); the rest are kept as text on the card.
 Empire specials
 are structured data from rules version 2 (below); the few the engine doesn't
 run stay text (AMBIG-17).
@@ -179,7 +179,7 @@ liberation (06.061), trade (05.008-05.013). Games started under version 1 keep
 the specials as text (`GameData.specials` absent), so they replay unchanged.
 `npx tsx scripts/listSpecials.ts` prints the families and what stays text.
 
-- **AMBIG-18 (card events, rules version 5).** Readings the engine chose
+- **AMBIG-19 (card events, rules version 5).** Readings the engine chose
   (engine/cardEvents.ts):
   - Where a card says "you remove …" without saying which, the engine takes
     the costliest units first (aircraft first at sea for Tsunami and

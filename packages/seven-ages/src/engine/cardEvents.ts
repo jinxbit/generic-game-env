@@ -16,7 +16,7 @@
 // "Pick a card" checks draw from the deck through drawCheck (08.004), so
 // replay stays deterministic. Where a card says "you remove …" or "your
 // choice" without naming which, the engine takes the harshest legal choice
-// (costliest units, highest cities) — RULES.md AMBIG-18 lists these readings.
+// (costliest units, highest cities) — RULES.md AMBIG-19 lists these readings.
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { maxCityValue, nextCityValue, UNIT_COST } from '../data/progress.ts'
@@ -109,7 +109,7 @@ function ownActing(play: CeEventPlay, e: Empire): void {
   if (!play.acting || play.acting.id !== e.id) fail('Play this on the empire taking this action.')
 }
 
-/** Only on one of the player's own empires (events whose benefit the empire's owner decides, AMBIG-18). */
+/** Only on one of the player's own empires (events whose benefit the empire's owner decides, AMBIG-19). */
 function ownEmpire(ctx: Ctx, play: CeEventPlay, e: Empire): void {
   if (e.owner !== play.player) fail(`Play this on one of your own empires (${ctx.names[e.owner] ?? e.owner} would decide for theirs).`)
 }
@@ -289,7 +289,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     at: ['civilise'],
     run(ctx, play) {
       // Each player gives 1 (2 with fewer than 6 players) to every player with less, from the totals as they stand now;
-      // a player short of glory gives to the poorest first (the event's player decides: AMBIG-18).
+      // a player short of glory gives to the poorest first (the event's player decides: AMBIG-19).
       const each = ctx.seats.length < 6 ? 2 : 1
       const before = Object.fromEntries(ctx.seats.map((p) => [p, ctx.g.players[p].glory]))
       const gifts: { from: PlayerId; to: PlayerId; n: number }[] = []

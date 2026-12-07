@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { chronicleExport } from '../chronicle.ts'
 import { narrativeFeed, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from '../chronicleFeed.ts'
-import { CHRONICLE_GUIDE } from '../chronicleGuide.ts'
+import { CHRONICLE_GUIDE, NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
 import { perspectivesOf, standingsNow, turnByTurn } from '../chronicleTurns.ts'
 import type { GameState } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
@@ -77,6 +77,14 @@ describe('turn by turn', () => {
     expect(out).toContain(`the ${name(ids[2])} never`)
   })
 
+  it('names who has yet to act in an unfinished turn, and never calls them idle', () => {
+    expect(s.status).toBe('active')
+    const out = turnByTurn(s, feed, feed.records).join('\n')
+    const last = out.slice(out.lastIndexOf('### Turn'))
+    expect(last).toMatch(/- \*\*This turn is not finished.\*\* Still to act: the .*have simply not had their go yet/)
+    expect(last).not.toContain('- No progress:')
+  })
+
   it('puts both sections in the chapter brief', () => {
     const brief = chronicleExport(s, { feed })
     expect(brief.indexOf('## Turn by turn')).toBeGreaterThan(brief.indexOf('## The full record since the last chapter'))
@@ -86,14 +94,15 @@ describe('turn by turn', () => {
 })
 
 describe('the chronicler’s instructions', () => {
-  it('leave full scenes to the chronicler’s judgement, with a line for every other empire, fairness over chapters, the standing prompts and the glory lens', () => {
-    expect(CHRONICLE_GUIDE).not.toMatch(/one from EACH empire/)
-    expect(CHRONICLE_GUIDE).toContain('judge whether its period carried enough for a full scene')
-    expect(CHRONICLE_GUIDE).toContain('There is no fixed number')
-    expect(CHRONICLE_GUIDE).toContain('An empire without a scene still gets at least one line of its own')
+  it('give every empire a story every turn, and carry the new notes: invention, hindsight, predictions, groups, soft range, places, altitude, unfinished turns', () => {
+    expect(CHRONICLE_GUIDE).toContain('**A story for every empire, every turn.**')
+    expect(CHRONICLE_GUIDE).not.toContain('There is no fixed number')
     expect(CHRONICLE_GUIDE).toContain('## Standing story prompts')
     expect(CHRONICLE_GUIDE).toContain('**The glory lens.**')
     expect(CHRONICLE_GUIDE).toContain('Never name the players')
     expect(CHRONICLE_GUIDE).toContain('**Examples are illustrations, not phrases to reuse.**')
+    expect(CHRONICLE_GUIDE).toContain('You may fill those silences with history revealed in hindsight, as long as nothing already written is contradicted.')
+    for (const rule of ['**Invent boldly.**', '**Make predictions.**', '**Find groups.**', '**Range is soft for people and ideas.**', '**A counter is a symbol.**', '**Tell the stories of places, not only empires,**', '**Choose your altitude.**', '**An unfinished turn says nothing about inaction.**']) expect(CHRONICLE_GUIDE).toContain(rule)
+    expect(NOTEBOOK_TEMPLATE).toContain('### Groups')
   })
 })

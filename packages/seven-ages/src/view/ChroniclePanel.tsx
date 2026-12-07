@@ -301,7 +301,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
             <textarea className={`${input} h-20`} placeholder="Your deliberations, a speech, a letter…" value={noteText} onChange={(e) => setNoteText(e.target.value)} />
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={isPrivate} disabled={!state.options.privateNotes} onChange={(e) => setIsPrivate(e.target.checked)} /> private until the game ends
+                <input type="checkbox" checked={isPrivate} disabled={!state.options.privateNotes} onChange={(e) => setIsPrivate(e.target.checked)} /> private (hidden from the other players here, but it goes into the chapter brief anyone can copy)
               </label>
               <select className={input} value={asEmpire} onChange={(e) => setAsEmpire(e.target.value)}>
                 <option value="">as yourself</option>

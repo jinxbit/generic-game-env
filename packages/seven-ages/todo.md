@@ -22,15 +22,54 @@ what stands in for it today. Remove an item when it ships.
   SVG, and the level of detail switches at fixed zooms (1.3×, 2.75×) once the
   wheel stops, so tokens and labels pop. The rest, about 1–2 days: zoom by one
   GPU transform (`translate3d` + `scale`) on a wrapper during the gesture and
-  commit the width and scroll only when it settles (the scroll maths, the
-  minimap, hover and click hit-testing all have to agree with the transform
+  commit the width and scroll only when it settles (the scroll maths, hover
+  and click hit-testing all have to agree with the transform
   in between); crossfade the detail levels from a `--z` CSS variable instead of
   switching them; non-scaling strokes for borders. If that still stalls on a
   busy map, the next step is drawing the map to a canvas — a much bigger
   change.
-- **Tooltips on touch screens.** Hover cards need a hover; on a phone a long
-  press could open them (and a tap choose), or a small ⓘ beside an area
-  button. Not built yet.
+- **Minimap (removed for now).** The map table had a minimap of the whole
+  world (bottom right) with the visible part outlined, click to pan there. It
+  was taken out to keep the table uncluttered; it could come back later —
+  e.g. as a layer toggle or tucked into the zoom controls (the old component
+  is in git history: `Minimap` in `view/Board.tsx`, with the `view`/`measure`
+  tracking of the visible rectangle).
+- **Path choice in a Manoeuvre.** Moving "to an area" (and the map's arrows)
+  always takes the cheapest path the rules accept (`destinations` in
+  view/movePlanner.ts). Choosing another route — around a conflict, or
+  through an area on purpose — isn't offered yet.
+- **Saxon ships in the planner (c23).** The Saxons carry 2 land units per
+  ship in age 2, but that special is text only (AMBIG-17 below), so the
+  Manoeuvre planner and its Load buttons still allow one land unit per ship.
+- **Other unit moves through the Manoeuvre planner.** Christianity's
+  conversion move uses it (useMovePlan source 'christianity'). Retreats
+  after a conflict round (06.046) would fit next: each unit picks one
+  adjacent area from the rules' own list. Placements (Union, free or
+  captured units) add units rather than move them, so they suit the build
+  planner better.
+- **Card names in the log.** Card names in the game log have no tooltip;
+  elsewhere (hand, Orders panel, trade table) hovering a card shows its text
+  (view/table/CardTip.tsx).
+- **Build reasons in the old ActionPanel layout.** The old ActionPanel
+  layout doesn't say why a build is unavailable; the Orders panel does.
+
+## Phone / no-hover
+
+The Orders panel is meant to play the whole game without the map or a mouse
+(and so on a phone). What still needs a hover today:
+
+- **Tap to show cards.** Area, empire, player and production cards open on
+  hover only; on a phone a long press (or a small ⓘ beside the button) should
+  open them, and a tap choose.
+- **Visible disabled reasons.** Why a button is greyed (builds, actions) is in
+  its tooltip; show it inline when there is no hover.
+- **Pinned area card.** A way to keep an area's card open while choosing.
+- **Hand-card text.** A card's full text (special, artefact, event) is only in
+  its tooltip (view/table/CardTip.tsx) — in the hand tray and in the Orders
+  panel's card buttons alike, which open no details panel when picked. On a
+  phone it needs tap-to-show.
+- **Retire the fallback fields.** Once every action has its own buttons, drop
+  the generic typed-id forms (ActionPanel's fallback).
 
 ## Empire specials — in progress
 
@@ -61,7 +100,9 @@ choice or a rule the engine doesn't model yet (RULES.md, AMBIG-17):
 - c84 Vietnamese: retreat before conflict when defending.
 - c89 Papal States, c148 Tibet: promote Il Papa / the Dalai Lama once per age.
 - c98 Pirate State: a prize ship or 3 money after a sea win.
-- c99 Free State, c162 Successor State: inherit the converted empire's special.
+- c99 Free State, c162 Successor State: inherit the converted empire's special — and its set-up level, trade number and glory categories ("same as the start area empire"); they use the printed values for now (RULES.md AMBIG-18).
+- c151 India: may also start in age 6 when all its start areas are held by an empire with no capital or a disordered one.
+- c50 United States: may also start in age 5 when the start area's capital is outside North America.
 - c109 Assassins: assassination during Civilise.
 - c114 Numidians: swap cavalry into a trade partner's capital.
 - c125 Visigoths: Alaric at sea goes to Dacia.

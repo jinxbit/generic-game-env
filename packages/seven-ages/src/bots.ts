@@ -8,12 +8,12 @@
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { cardById } from './data/cards/index.ts'
 import { MARKER_SET } from './engine/turn.ts'
-import { allowedCounterSets, startAge } from './engine/start.ts'
+import { allowedCounterSets, startAge, startOptions } from './engine/start.ts'
 import { candidates, markerFaces, nonEmpireAllowance } from './engine/turn.ts'
 import { maintenanceCost } from './engine/production.ts'
 import { tradePartners } from './engine/trade.ts'
 import { availableColours } from './engine/setup.ts'
-import { empiresOf, ix, unitType } from './engine/query.ts'
+import { empiresOf, ix, startsOf, unitType } from './engine/query.ts'
 import { contextFor, gameDefinition, pendingOf, type GameState } from './rules.ts'
 import type { ActionKind, GameAction, MarkerFace, PlayerId } from './types.ts'
 import { createRandom } from '@game-platform/sdk'
@@ -103,18 +103,20 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
     case 'startEmpire':
       for (const c of [...hand].sort((a, b) => Math.min(...cardById(a).empire.ages) - Math.min(...cardById(b).empire.ages))) {
         if ('problem' in startAge(ctx, cardById(c))) continue
-        for (const set of allowedCounterSets(ctx, player)) add({ type: 'START_EMPIRE', cardId: c, counterSet: set })
+        const card = cardById(c)
+        const options = card.empire.startRule ? startOptions(ctx, card).slice(0, 3) : [undefined]
+        for (const set of allowedCounterSets(ctx, player)) for (const starts of options) add({ type: 'START_EMPIRE', cardId: c, counterSet: set, ...(starts ? { starts } : {}) })
       }
       add({ type: 'END_ACTION' })
       break
     case 'setup': {
       const e = g.empires[s.empireId]
       if (s.stage === 'capital') {
-        for (const a of cardById(e.cardId).empire.starts) add({ type: 'SETUP_CAPITAL', area: a })
+        for (const a of startsOf(e)) add({ type: 'SETUP_CAPITAL', area: a })
         break
       }
       const units = Object.values(g.units).filter((u) => u.empireId === e.id).length
-      if (units < 4) for (const a of cardById(e.cardId).empire.starts) for (const t of ['spear', 'archer', 'sword', 'rifle']) add({ type: 'BUILD', unitType: t, area: a })
+      if (units < 4) for (const a of startsOf(e)) for (const t of ['spear', 'archer', 'sword', 'rifle']) add({ type: 'BUILD', unitType: t, area: a })
       add({ type: 'END_ACTION' })
       break
     }

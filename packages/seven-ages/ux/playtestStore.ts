@@ -29,11 +29,18 @@ export interface Store {
   record(caseId: string, rec: TestRecord): Promise<void>
   /** Only the note changed. */
   note(caseId: string, rec: TestRecord): Promise<void>
+  /** Back to "to do": the current result goes (history keeps it). */
+  clear(caseId: string): Promise<void>
 }
 
 const KEY = 'seven-ages:playtest'
 export const readBrowser = (): Record<string, TestRecord> => JSON.parse(localStorage.getItem(KEY) ?? '{}')
 const writeBrowser = (id: string, rec: TestRecord) => localStorage.setItem(KEY, JSON.stringify({ ...readBrowser(), [id]: rec }))
+const clearBrowser = (id: string) => {
+  const all = readBrowser()
+  delete all[id]
+  localStorage.setItem(KEY, JSON.stringify(all))
+}
 
 function browserStore(problem: string | null = null): Store {
   return {
@@ -42,6 +49,7 @@ function browserStore(problem: string | null = null): Store {
     load: async () => readBrowser(),
     record: async (id, rec) => writeBrowser(id, rec),
     note: async (id, rec) => writeBrowser(id, rec),
+    clear: async (id) => clearBrowser(id),
   }
 }
 
@@ -101,6 +109,11 @@ export async function openStore(): Promise<Store> {
       writeBrowser(id, rec)
       const up = await db.from('playtest_results').upsert(toRow(id, rec))
       fail('the note', up.error)
+    },
+    async clear(id) {
+      clearBrowser(id)
+      const del = await db.from('playtest_results').delete().eq('case_id', id)
+      fail('clearing the result', del.error)
     },
   }
 }

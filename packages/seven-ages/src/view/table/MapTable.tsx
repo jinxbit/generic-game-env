@@ -4,7 +4,7 @@
 //
 //   ┌──────────────────────── top bar (TopBar.tsx) ────────────────────────┐
 //   │ Empires │            the map, with its overlays           │ Orders   │
-//   │─────────│  mode bar · layers · zoom · minimap · hover card │ (choices │
+//   │─────────│  mode bar · layers · zoom · hover card │ (choices │
 //   │ Log|…   │  battle board / trade table · hand tray         │  + plan) │
 //   └─────────┴──────────── optional bottom dock ─────────────────┴──────────┘
 //
@@ -25,11 +25,11 @@ import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
 import { placementLimit } from '../../engine/production.ts'
 import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
-import { startAge } from '../../engine/start.ts'
+import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
 import { MapSvg } from '../Board.tsx'
-import { buildOptions } from '../buildOptions.ts'
+import { buildOptions, type BuildChoice } from '../buildOptions.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
 import { HandList } from '../HandCard.tsx'
@@ -45,6 +45,8 @@ import { useMovePlan } from '../useMovePlan.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel } from './EmpiresPanel.tsx'
+import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
+import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { HandTray } from './HandTray.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
@@ -52,6 +54,7 @@ import { buildNow, Orders } from './Orders.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { TradeTable } from './TradeTable.tsx'
+import { WhyNotCard } from './WhyNot.tsx'
 
 const GAME_TYPE = 'seven-ages'
 
@@ -65,6 +68,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [selected, setSelected] = useState<AreaId | null>(null)
   const [mode, setMode] = useState<MapMode>('terrain')
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
+  const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
   const [focus, setFocus] = useState<number | null>(null)
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
@@ -75,9 +79,11 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     return () => clearTimeout(id)
   }, [flash])
   const [peek, setPeek] = useState<{ at: number; p: { area: AreaId; x: number; y: number } | null }>({ at, p: null })
+  const [empirePeek, setEmpirePeek] = useState<{ at: number; p: EmpirePeek | null }>({ at, p: null })
+  const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
   const q = useMemo(() => makeQueries(state, players), [state, players])
-  const moving = useMovePlan(state, myPlayerId)
+  const moving = useMovePlan(state, myPlayerId, converting.at === at && converting.on ? 'christianity' : 'manoeuvre')
   const civilising = useCivilisePlan(state, myPlayerId)
   const buildPlan = useBuildPlan(state, myPlayerId)
   const planned = buildPlan?.preview ?? state
@@ -123,6 +129,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setMode,
     rangeFrom,
     moving,
+    setConverting: (on) => setConverting({ at, on }),
     building,
     civilising,
     buildPlan,
@@ -145,6 +152,10 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     // A new action (the button gone with the question) drops the peek.
     peek: peek.at === at ? peek.p : null,
     setPeek: (p) => setPeek({ at, p }),
+    empirePeek: empirePeek.at === at ? empirePeek.p : null,
+    setEmpirePeek: (p) => setEmpirePeek({ at, p }),
+    cardPeek: cardPeek.at === at ? cardPeek.p : null,
+    setCardPeek: (p) => setCardPeek({ at, p }),
     setPlacing: (p) => setPlacing({ at, p }),
     combatOpen,
     setCombatOpen,
@@ -165,7 +176,7 @@ function stepMarks(t: Table, focus: number | null) {
   const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }> = {}
   if (t.moving) {
     for (const a of t.moving.highlight) highlight.add(a)
-    for (const [to, paths] of t.moving.targets) badges[to] = { text: `${Math.max(...[...paths.values()].map((p) => p.length))} mp`, tone: 'info' }
+    for (const [to, paths] of t.moving.targets) badges[to] = { text: t.moving.source === 'christianity' ? 'convert' : `${Math.max(...[...paths.values()].map((p) => p.length))} mp`, tone: 'info' }
   }
   // Upkeep: units left unpaid in the plan (gone from the preview), and every area of the empire to pick from.
   if (t.buildPlan && s.kind === 'maintain') {
@@ -178,7 +189,9 @@ function stepMarks(t: Table, focus: number | null) {
       const n = t.buildPlan?.parts.filter((p) => 'area' in p && p.area === a.id).length ?? 0
       if (!a.choices.length) {
         dimmed.push(a.id)
-        badges[a.id] = n ? { text: `+${n} planned · full`, tone: 'info' } : { text: 'full', tone: 'off' }
+        // Only builds that can't be made now (money, counters, the limit…): the ring says why.
+        const why = a.unavailable.length ? 'none now' : 'full'
+        badges[a.id] = n ? { text: `+${n} planned · ${why}`, tone: 'info' } : { text: why, tone: 'off' }
         continue
       }
       highlight.add(a.id)
@@ -194,7 +207,9 @@ function stepMarks(t: Table, focus: number | null) {
     for (const id of t.g.players[t.me]?.hand ?? []) {
       if (!id) continue
       const card = cardById(id)
-      if ('age' in startAge(t.ctx, card)) for (const a of card.empire.starts) highlight.add(a)
+      // With a card picked, only its start areas are outlined.
+      if (t.handPick.length && !t.handPick.includes(id)) continue
+      if ('age' in startAge(t.ctx, card)) for (const a of startOptions(t.ctx, card).flat()) highlight.add(a)
     }
   }
   if (s.kind === 'setup' && s.stage === 'capital' && t.myTurn) for (const [id, a] of Object.entries(g.areas)) if (a.heldBy === s.empireId) highlight.add(id)
@@ -230,7 +245,7 @@ function stepMarks(t: Table, focus: number | null) {
   }
   if (t.peek) highlight.add(t.peek.area)
   for (const a of t.flash) highlight.add(a)
-  const focusAreas = focus ? cardById(focus).empire.starts : []
+  const focusAreas = focus ? startOptions(t.ctx, cardById(focus)).flat() : []
   for (const a of focusAreas) highlight.add(a)
   return { highlight: [...highlight], dimmed, badges, focusAreas }
 }
@@ -256,11 +271,12 @@ function modeTint(t: Table): Record<AreaId, string> | undefined {
   return undefined
 }
 
-/** The ring of priced builds around the area picked on the map. */
+/** The ring of priced builds around the area picked on the map; what can't be built now is greyed out and says why on hover. */
 function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
+  const [why, setWhy] = useState<{ i: number; x: number; y: number } | null>(null)
   const a = t.building?.areas.find((x) => x.id === area)
-  if (!a || !a.choices.length) return null
-  const items = a.choices
+  if (!a || !(a.choices.length || a.unavailable.length)) return null
+  const items: (BuildChoice & { reasons?: string[] })[] = [...a.choices, ...a.unavailable]
   const w = 26 * k
   const radius = Math.max(40 * k, (items.length * (w + 10 * k)) / (2 * Math.PI))
   const money = t.building?.money ?? 0
@@ -271,10 +287,20 @@ function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
         const angle = -Math.PI / 2 + (i * 2 * Math.PI) / items.length
         const x = Math.cos(angle) * radius
         const y = Math.sin(angle) * radius
-        const afford = c.cost <= money && !t.submitting
+        const afford = !c.reasons && c.cost <= money && !t.submitting
         return (
-          <g key={`${c.kind}-${c.id}`} role="button" aria-label={`Build ${c.name} for ${c.cost}`} aria-disabled={!afford} onClick={(ev) => (ev.stopPropagation(), afford && buildNow(t, area, c))} style={{ cursor: afford ? 'pointer' : 'not-allowed' }} opacity={afford ? 1 : 0.35}>
-            <title>{`${c.name} — $${c.cost}${afford ? '' : ' (not enough money)'}`}</title>
+          <g
+            key={`${c.kind}-${c.id}`}
+            role="button"
+            aria-label={c.reasons ? `${c.name} $${c.cost}: ${c.reasons.join(' ')}` : `Build ${c.name} for ${c.cost}`}
+            aria-disabled={!afford}
+            onClick={(ev) => (ev.stopPropagation(), afford && buildNow(t, area, c))}
+            onMouseMove={c.reasons ? (ev) => setWhy({ i, x: ev.clientX, y: ev.clientY }) : undefined}
+            onMouseLeave={c.reasons ? () => setWhy(null) : undefined}
+            style={{ cursor: afford ? 'pointer' : 'not-allowed' }}
+            opacity={afford ? 1 : 0.35}
+          >
+            {!c.reasons && <title>{`${c.name} — $${c.cost}`}</title>}
             <circle cx={x} cy={y} r={w * 0.72} fill="#020617" fillOpacity={0.8} stroke="#f472b6" strokeWidth={1 * k} />
             {c.kind === 'unit' ? (
               <UnitShield box={{ x: x - w / 2, y: y - w * 0.68, width: w }} type={c.id} set={t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined} />
@@ -289,6 +315,11 @@ function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
           </g>
         )
       })}
+      {why && items[why.i]?.reasons && (
+        <Tooltip x={why.x} y={why.y}>
+          <WhyNotCard name={items[why.i].name} cost={items[why.i].cost} reasons={items[why.i].reasons!} />
+        </Tooltip>
+      )}
     </g>
   )
 }
@@ -413,7 +444,7 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
   const b = t.building
   const overlay = t.moving?.origin
     ? { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
-    : b && t.selected && b.areas.some((a) => a.id === t.selected && a.choices.length)
+    : b && t.selected && b.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length))
       ? { area: t.selected, render: (k: number) => <BuildRadial t={t} area={t.selected!} k={k} /> }
       : undefined
   const onSelect = (a: AreaId) => {
@@ -446,6 +477,7 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
         political={t.mode === 'political'}
         tint={tint}
         highlight={marks.highlight}
+        rings={t.moving?.starts.map((x) => x.area)}
         dimmed={marks.dimmed}
         badges={marks.badges}
         focus={glide.areas}
@@ -473,9 +505,20 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
           <HoverCard t={t} area={t.peek.area} />
         </Tooltip>
       )}
+      {!hover && !t.peek && t.empirePeek && (
+        <Tooltip x={t.empirePeek.x} y={t.empirePeek.y}>
+          <EmpireTipCard t={t} peek={t.empirePeek} />
+        </Tooltip>
+      )}
+      {!hover && !t.peek && !t.empirePeek && t.cardPeek && (
+        <Tooltip x={t.cardPeek.x} y={t.cardPeek.y}>
+          <CardTipCard t={t} id={t.cardPeek.card} />
+        </Tooltip>
+      )}
       <CombatBoard t={t} />
       <TradeTable t={t} />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-40">
+      {/* The hand: inside the map's visible part, clear of its scrollbars (HandTray.tsx keeps the cards whole). */}
+      <div className="pointer-events-none absolute inset-x-3 bottom-4 z-20 flex justify-center">
         <HandTray t={t} focus={focus} setFocus={setFocus} />
       </div>
       <FloatingPanels api={api} render={render} />

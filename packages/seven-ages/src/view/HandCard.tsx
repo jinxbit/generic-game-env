@@ -112,10 +112,11 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
       </Row>
       <Row label="Glory">{e.glory.length ? e.glory.map(gloryText).join(' · ') : '—'}</Row>
       {e.immediateGlory?.length ? <Row label="Immediate">{e.immediateGlory.map((x) => `${x.glory} per ${x.on}`).join(', ')}</Row> : null}
-      {Boolean(e.barbarianAges?.length || e.noCavalry || e.noShips || e.elites || e.freeForts || e.convert || e.specialManoeuvres) && (
+      {Boolean(e.barbarianAges?.length || e.barbarianThroughout || e.noCavalry || e.noShips || e.elites || e.freeForts || e.convert || e.specialManoeuvres) && (
         <Row label="Notes">
           {[
             e.barbarianAges?.length ? `Barbarian in age ${agesText(e.barbarianAges)} (no cities)` : '',
+            e.barbarianThroughout ? 'Barbarian in every age (no cities)' : '',
             e.noCavalry ? 'no cavalry' : '',
             e.noShips ? 'no ships until it trades with an empire that has them' : '',
             e.elites ? `${e.elites} elite${e.elites > 1 ? 's' : ''}` : '',
@@ -160,7 +161,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
             <span className="text-[10px] text-neutral-500">#{card.id}</span>
             {noFixedStart && (
               <span className="rounded bg-amber-900/60 px-1 text-[10px] text-amber-200" title={printedStarts(card.empire) ?? 'No fixed start area'}>
-                ⚓ no fixed start area
+                {e.startRule ? '⚓ you pick its start' : '⚓ no fixed start area'}
               </span>
             )}
           </span>

@@ -2,16 +2,19 @@
 // top bar, the Orders panel and the map for a game in progress, and the
 // Orders panel offers only what the rules accept.
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
-import { newGame, play, simplestMove } from '../testing.ts'
+import { arrange, newGame, play, scenarioGame, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
 import { ALL_CARDS } from '../data/cards/index.ts'
-import { ageOf } from '../data/progress.ts'
+import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
+import { UNIT_TYPE } from '../engine/query.ts'
+import { problem } from '../view/probe.ts'
+import { destinations, movesLeft, reachers, routes } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -67,6 +70,37 @@ describe('map table', () => {
     expect(screen.getByRole('region', { name: 'Your plan' })).toBeTruthy()
     fireEvent.click(screen.getByText('End Civilise'))
     expect(sent[0]).toMatchObject({ type: 'CIVILISE', parts: [], end: true })
+  })
+
+  it('says why Urbanise offers nothing: a city at its age’s limit (08.044), a disordered area it can’t afford to calm (08.042)', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'civilise' && st.empireId && !st.drawnLeader) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('no Civilise reached')
+    const id = st.empireId
+    s = arrange(s, (g) => {
+      const e = g.empires[id]
+      e.level = firstLevelOf(1)
+      e.money = 0
+      const card = ALL_CARDS.find((c) => !c.empire.barbarianThroughout && !c.empire.barbarianAges?.includes(1) && c.empire.ages.includes(1))!
+      e.cardId = card.id
+      const mine = Object.values(g.units).filter((u) => u.empireId === id)
+      const [a, b] = g.map.areas.filter((x) => x.kind === 'land' && !g.areas[x.id].heldBy).map((x) => x.id)
+      mine[0].area = a
+      ;(mine[1] ?? mine[0]).area = b
+      for (const u of mine.slice(2)) u.area = a
+      for (const [k, st] of Object.entries(g.areas)) if (st.heldBy === id && k !== a && k !== b) st.heldBy = null
+      g.areas[a] = { ...g.areas[a], heldBy: id, city: 1, disordered: false }
+      g.areas[b] = { ...g.areas[b], heldBy: id, city: 0, disordered: true }
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const why = screen.getByRole('list', { name: 'Why not urbanise' })
+    expect(why.textContent).toMatch(/city 1 is the largest age 1 allows \(08\.044\)/)
+    expect(why.textContent).toMatch(/disordered \(08\.042\): removing it costs \$\d+, the treasury has \$0/)
   })
 
   it('raises a named leader in Civilise: the leader first, then where, into the plan', () => {
@@ -134,6 +168,23 @@ describe('map table', () => {
     const plan = screen.getByRole('region', { name: 'Your plan' })
     expect(plan.textContent).toContain(`Urbanise ${name(calm)}: city`)
     expect(sent).toHaveLength(0)
+  })
+
+  it('summarises Production (income, upkeep, what is left) when its marker face is hovered', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'markers' && Object.values(s.game.empires).some((e) => e.owner === st.waiting[0])) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'markers') throw new Error('no marker placement reached')
+    const me = st.waiting[0]
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.mouseMove(screen.getAllByRole('button', { name: /^Production \(/ })[0], { clientX: 50, clientY: 50 })
+    const card = screen.getByRole('tooltip', { name: 'Production outlook' })
+    for (const text of ['Treasury now', 'Upkeep for', 'Income']) expect(card.textContent).toContain(text)
+    expect(card.textContent).toMatch(/Left to build with|Short for upkeep/)
   })
 
   it('lists every shortcut while ? is held, and hides it on release', () => {
@@ -224,4 +275,171 @@ describe('map table', () => {
     fireEvent.click(screen.getByText('clear it'))
     expect(screen.queryByText(/Restored from your undone plan/)).toBeNull()
   })
+
+  it('offers unpaid upkeep as one button per unit type in an area, with how many are unpaid', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active' && s.game.step.kind !== 'build'; i++) s = play(s, simplestMove(s, 1), i)
+    const st = s.game.step
+    if (st.kind !== 'build') throw new Error('no Production reached')
+    const unit = Object.values(s.game.units).find((u) => u.empireId === st.empireId)!
+    // Three alike units in one area, and a treasury short of their upkeep.
+    s = arrange(s, (g) => {
+      g.units['twin-1'] = { ...unit, id: 'twin-1' }
+      g.units['twin-2'] = { ...unit, id: 'twin-2' }
+      g.step = { kind: 'maintain', marker: st.marker, player: st.player, empireId: st.empireId }
+      g.empires[st.empireId].money = 0
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const leave = () => screen.getByRole('button', { name: /^Leave one .* unpaid \(\d of 3 unpaid\)$/ })
+    expect(leave().getAttribute('aria-label')).toMatch(/0 of 3/)
+    expect(leave().textContent).toContain('×3')
+    fireEvent.click(leave())
+    fireEvent.click(leave())
+    expect(leave().getAttribute('aria-label')).toMatch(/2 of 3/)
+    expect(leave().textContent).toContain('2 unpaid')
+    fireEvent.click(screen.getByRole('button', { name: /^Pay for one .* in .* again$/ }))
+    expect(leave().getAttribute('aria-label')).toMatch(/1 of 3/)
+  })
+
+  it('plans a whole Manoeuvre from the Orders panel: area, units, destination — the destinations the map offers', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'move' && s.game.turn >= 2 && !s.game.disorderRemovedThisPass) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('no Manoeuvre reached')
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    // Step 1: where movement can start.
+    const start = within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0]
+    fireEvent.click(start)
+    // Step 2: one unit of the first kind.
+    const unitsBox = screen.getByRole('group', { name: /^Units in / })
+    fireEvent.click(within(unitsBox).getAllByRole('button', { pressed: false })[0])
+    // Step 3: the destinations are exactly where the engine lets that unit go (as the map outlines them).
+    const picked = Object.values(s.game.units).filter((u) => u.empireId === st.empireId && !u.landed && movesLeft(u) > 0)
+    const sendBox = screen.getByRole('group', { name: 'Send them to' })
+    const shown = within(sendBox).getAllByRole('button').map((b) => b.getAttribute('aria-label')!.replace(/^Send to (.*) \(.*$/, '$1'))
+    const unit = picked.find((u) => destinations(s, s.game, st.player, [u.id], []).size === shown.length && [...destinations(s, s.game, st.player, [u.id], []).keys()].every((a) => shown.includes(s.game.map.areas.find((x) => x.id === a)!.name)))
+    expect(unit, 'the shown destinations are one unit’s legal moves').toBeTruthy()
+    fireEvent.click(within(sendBox).getAllByRole('button')[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Submit 1 move$/ }))
+    expect(sent).toHaveLength(1)
+    expect(sent[0].type).toBe('MOVES')
+  })
+
+  it('plans a Manoeuvre "to an area": the targets the units can reach, units from several areas, one send', () => {
+    let s: GameState | null = null
+    for (let seed = 1; seed <= 6 && !s; seed++) {
+      let x = scenarioGame('conflict', { players: 2 })
+      for (let i = 0; i < 600 && x.status === 'active'; i++) {
+        const st = x.game.step
+        if (st.kind === 'move' && [...reachers(x, st.player, []).values()].some((rs) => new Set(rs.map((r) => r.start)).size >= 2)) {
+          s = x
+          break
+        }
+        x = play(x, simplestMove(x, seed), seed * 1000 + i)
+      }
+    }
+    if (!s) throw new Error('no Manoeuvre with an area reachable from two areas')
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const reach = reachers(s, st.player, [])
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
+    // The targets are the areas units can reach, each with how many can.
+    const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')
+    expect(targets.map((b) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')).sort()).toEqual([...reach.keys()].map(name).sort())
+    const [target, rs] = [...reach].find(([, x]) => new Set(x.map((r) => r.start)).size >= 2)!
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
+    const box = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
+    const send = () => within(box).getByRole('button', { name: /^Send / })
+    expect(send()).toBeDisabled()
+    // One unit from each of two areas.
+    const starts = [...new Set(rs.map((r) => r.start))].slice(0, 2)
+    for (const a of starts) fireEvent.click(within(box).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
+    expect(send()).toBeEnabled()
+    expect(send().textContent).toBe(`Send 2 to ${name(target)}`)
+    expect(within(box).getByText(/From 2 areas: one move each/)).toBeTruthy()
+    // Every unit of an area the rules won't let go together is marked red, and nothing can be sent.
+    const all = rs.filter((r) => r.start === starts[0])
+    for (const r of all) for (let k = 0; k < r.unitIds.length; k++) {
+      const b = within(box).getByRole('button', { name: new RegExp(`^${UNIT_NAME(s, r.unitIds[0])} from ${name(starts[0])}: `) })
+      if (!/: (\d+) of \1 chosen/.test(b.getAttribute('aria-label')!)) fireEvent.click(b)
+    }
+    if (!routes(s, st.player, [], all.flatMap((r) => r.unitIds), []).has(target)) {
+      expect(within(box).getByText(/These can’t get there/)).toBeTruthy()
+      expect(send()).toBeDisabled()
+    }
+    // Back to one unit per area, and send: the plan has a move per area, submitted as one action.
+    fireEvent.click(screen.getByRole('button', { name: '← Other area' }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
+    const box2 = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
+    for (const a of starts) fireEvent.click(within(box2).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
+    fireEvent.click(within(box2).getByRole('button', { name: /^Send 2 / }))
+    fireEvent.click(screen.getByRole('button', { name: /^Submit 2 moves$/ }))
+    expect(sent).toHaveLength(1)
+    const mv = sent[0]
+    if (mv.type !== 'MOVES') throw new Error('not MOVES')
+    expect(mv.moves.map((m) => m.path[m.path.length - 1])).toEqual([target, target])
+  })
+
+  it('removes disorder in a Manoeuvre from buttons: every disordered area held at its start, disabled with the rules’ reason', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'move' && s.game.turn >= 2 && !s.game.disorderRemovedThisPass && st.startControl.length) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('no Manoeuvre reached')
+    // Every area held at the start disordered; one of them crowded enough to calm.
+    const crowded = st.startControl[0]
+    const unit = Object.values(s.game.units).find((u) => u.empireId === st.empireId)!
+    // And one more held area with a single unit: too few to calm it (it takes 2 at least).
+    const empty = s.game.map.areas.find((a) => a.kind === 'land' && !st.startControl.includes(a.id) && !s.game.areas[a.id]?.heldBy && !Object.values(s.game.units).some((u) => u.area === a.id))!.id
+    s = arrange(s, (g) => {
+      g.areas[empty].heldBy = st.empireId
+      g.units['lone'] = { ...unit, id: 'lone', area: empty, aboard: undefined }
+      if (g.step.kind === 'move') g.step.startControl = [...st.startControl, empty]
+      for (const a of [...st.startControl, empty]) g.areas[a].disordered = true
+      for (let k = 0; k < 6; k++) g.units[`calm-${k}`] = { ...unit, id: `calm-${k}`, area: crowded, aboard: undefined }
+    })
+    const sent: GameAction[] = []
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    const box = screen.getByRole('group', { name: 'Remove disorder' })
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const buttons = within(box).getAllByRole('button')
+    const held = [...st.startControl, empty]
+    expect(buttons.map((b) => b.textContent).sort()).toEqual(held.map(name).sort())
+    for (const a of held) {
+      const reason = problem(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: a })
+      const b = within(box).getByRole('button', { name: name(a) })
+      expect(b.hasAttribute('disabled'), name(a)).toBe(Boolean(reason))
+      if (reason) expect(within(box).getByText(reason)).toBeTruthy()
+    }
+    expect(problem(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: crowded })).toBeNull()
+    expect(within(box).getByRole('button', { name: name(empty) })).toBeDisabled()
+    expect(problem(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: empty })).toMatch(/You need \d+ units there/)
+    fireEvent.click(within(box).getByRole('button', { name: name(crowded) }))
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ type: 'REMOVE_DISORDER', area: crowded })
+    // Movement is then over, and the other areas are still offered, with End manoeuvre.
+    cleanup()
+    const after = play(s, { type: 'REMOVE_DISORDER', playerId: st.player, area: crowded })
+    render(<GameView state={after} players={after.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    expect(after.game.step.kind).toBe('move')
+    expect(screen.getByText(/Movement is over/)).toBeTruthy()
+    const others = [...st.startControl, empty].filter((a) => a !== crowded).map(name).sort()
+    const group = screen.queryByRole('group', { name: 'Remove disorder' })
+    expect(group ? within(group).getAllByRole('button').map((b) => b.textContent).sort() : []).toEqual(others)
+    expect(screen.getByRole('button', { name: 'End manoeuvre' })).toBeEnabled()
+  })
 })
+
+
+const UNIT_NAME = (s: GameState, id: string) => UNIT_TYPE[s.game.units[id].type]?.name ?? s.game.units[id].type

@@ -2,7 +2,8 @@
 // Production builds with their upkeep, the manoeuvre, Civilise, markers,
 // glory, heresy, Destiny's discards, the sub-deck and cadence drafts) is laid
 // out the same way — what you can choose on top, scrolling on its own, and
-// the plan pinned below it: the planned items (✕ drops one), Clear, the
+// the plan directly below it (no gap; kept in view at the panel's bottom when
+// the choices are long): the planned items (✕ drops one), Clear, the
 // running totals, the "restored from your undone plan" note, and the button
 // that sends it. However long the choices get, the plan and its button stay
 // in view without scrolling (on the mobile bottom sheet too). The plan's own
@@ -32,11 +33,15 @@ export type PlanItem = {
   area?: string
 }
 
-/** A flow with a pinned plan: the choices scroll above, the dock stays put below. */
+/**
+ * A flow with its plan right under the choices: the choices take only the
+ * height they need (no gap above the plan), and when they are taller than the
+ * panel they scroll while the dock stays in view at the bottom.
+ */
 export function PlanFlow({ children, dock }: { children: ReactNode; dock: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="min-h-0 flex-1 overflow-auto pr-0.5">{children}</div>
+      <div className="min-h-0 flex-initial overflow-auto pr-0.5">{children}</div>
       {dock}
     </div>
   )

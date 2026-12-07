@@ -20,8 +20,11 @@ import { placeAt, placingAreas } from './leaderPlacing.ts'
 import type { Table } from './context.ts'
 import { PlanDock, PlanFlow } from './PlanDock.tsx'
 import { areaHover } from './areaHover.ts'
-import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
+import { empireHover } from './EmpireTip.tsx'
+import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
+import { EventPicker } from './EventPicker.tsx'
+import { eventCards } from '../eventTargets.ts'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -142,7 +145,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         <div className="flex flex-wrap items-center gap-1 pl-3">
           <span className="text-[11px] text-neutral-500">on</span>
           {empires.map((x) => (
-            <button key={x.id} type="button" className={pick.on === x.id ? on : btn} onClick={() => setPick({ ...pick, on: x.id, area: null, second: null })}>
+            <button key={x.id} type="button" {...empireHover(t, x.id)} className={pick.on === x.id ? on : btn} onClick={() => setPick({ ...pick, on: x.id, area: null, second: null })}>
               {x.name}
             </button>
           ))}
@@ -180,7 +183,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
             {Object.values(g.empires)
               .filter((x) => x.id !== target.id)
               .map((x) => (
-                <button key={x.id} type="button" className={pick.second === x.id ? on : btn} onClick={() => setPick({ ...pick, second: x.id })}>
+                <button key={x.id} type="button" {...empireHover(t, x.id)} className={pick.second === x.id ? on : btn} onClick={() => setPick({ ...pick, second: x.id })}>
                   {x.name}
                 </button>
               ))}
@@ -260,8 +263,26 @@ function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
 function UrbanisePicker({ t }: { t: Table }) {
   const plan = t.civilising!
   const options = [...urbaniseOptions(t).values()].flat()
-  if (!options.length) return <span className="text-xs text-neutral-500">Nothing to urbanise now.</span>
   const planned = plan.parts.find((p) => p.type === 'URBANISE')
+  // Why the areas without a button have none (a disordered area, a city at its age's limit...).
+  const blocked = planned ? [] : urbaniseBlocked(t)
+  const why = blocked.length > 0 && (
+    <ul className="w-full text-xs text-neutral-500" aria-label="Why not urbanise">
+      {blocked.map((b) => (
+        <li key={b.area ?? 'all'} {...areaHover(t, b.area)}>
+          {b.area ? <span className="text-neutral-300">{t.areaName(b.area)}: </span> : null}
+          {b.why}
+        </li>
+      ))}
+    </ul>
+  )
+  if (!options.length)
+    return (
+      <div className="w-full">
+        <span className="text-xs text-neutral-500">Nothing to urbanise now.</span>
+        {why}
+      </div>
+    )
   return (
     <div className="flex w-full flex-wrap gap-1">
       {options.map((o) => (
@@ -283,6 +304,7 @@ function UrbanisePicker({ t }: { t: Table }) {
           ))}
         </button>
       ))}
+      {why}
     </div>
   )
 }
@@ -484,6 +506,15 @@ export function CivilisePlanner({ t }: { t: Table }) {
           <h3 className="text-base font-semibold">Civilise{e ? ` ${e.name}` : ''}</h3>
           <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
         </div>
+        {/* Events may be played at any point of your Civilise (08.001): one is played at once, and the plan so far is kept. */}
+        {t.me && eventCards(t.state, t.me, 'civilise').length > 0 && (
+          <details className="rounded border border-neutral-800 px-1.5 py-1">
+            <summary className="cursor-pointer text-xs font-semibold text-neutral-300">Play an event</summary>
+            <div className="mt-1.5">
+              <EventPicker t={t} timing="civilise" />
+            </div>
+          </details>
+        )}
         <Section n={0} now={now}>
           {pe ? <ArtefactPicker t={t} e={pe} /> : <span className="text-xs text-neutral-500">This marker isn’t on an empire: cards only.</span>}
         </Section>

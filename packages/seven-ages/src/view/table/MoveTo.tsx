@@ -1,0 +1,168 @@
+// The Manoeuvre "To an area": pick where to go first, then who goes there.
+//
+// 1. Targets: every area some movable unit of the empire can reach
+//    (../movePlanner.ts reachers — the engine's move() for each kind of unit
+//    in each area), most reachers first, grouped: a conflict (another empire
+//    stands there), your areas, elsewhere. Opens on the area selected on the
+//    map, if units can reach it.
+// 2. Who can reach it: one row per start area — its path (cheapest only),
+//    its kinds of unit ("Spear ×3 · 2 mp", a click for one more), a
+//    "redirect" tag on units already planned elsewhere, and its leaders.
+// 3. Send: one move per start area (each area's units are a stack), checked
+//    together against the rules first (movesTo): a row that can't go, or a
+//    plan the rules refuse, is shown in red and nothing is sent. Arriving
+//    where another empire stands is only warned about — it is a conflict.
+//
+// The plan, its arrows and Submit are shared with "From an area" (Orders.tsx
+// MoveFlow); a send just replaces the plan.
+
+import { useMemo, useState } from 'react'
+import { UNIT_TYPE } from '../../engine/query.ts'
+import type { AreaId, LeaderId, UnitId } from '../../types.ts'
+import { movesLeft, movesTo, reachers, type Pick } from '../movePlanner.ts'
+import { areaHover } from './areaHover.ts'
+import type { Table } from './context.ts'
+import { LoadButtons } from './LoadButtons.tsx'
+
+const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
+
+export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  const me = t.me!
+  const reach = useMemo(() => reachers(t.state, me, p.plan), [t.state, me, p.plan])
+  const g = p.preview
+  const mover = t.g.step.kind === 'move' ? t.g.step.empireId : ''
+  const [target, setTarget] = useState<AreaId | null>(() => (t.selected && reach.has(t.selected) ? t.selected : null))
+  const [units, setUnits] = useState<UnitId[]>([])
+  const [leaders, setLeaders] = useState<LeaderId[]>([])
+  const conflictAt = (a: AreaId) => Object.values(g.units).some((u) => u.area === a && !u.aboard && u.empireId !== mover)
+  const count = (a: AreaId) => reach.get(a)!.reduce((n, r) => n + r.unitIds.length, 0)
+  const pickTarget = (a: AreaId | null) => (setTarget(a), setUnits([]), setLeaders([]))
+  // The ship a land unit would go aboard ("by sea, carried by Galley"): one of the empire's ships in its area.
+  const shipName = (a: AreaId) => {
+    const ship = Object.values(t.g.units).find((u) => u.area === a && u.empireId === mover && UNIT_TYPE[u.type]?.cls === 'ship' && !u.landed)
+    return ship ? (UNIT_TYPE[ship.type]?.name ?? 'a ship') : 'a ship'
+  }
+
+  if (!target || !reach.has(target)) {
+    const all = [...reach.keys()].sort((a, b) => count(b) - count(a) || t.areaName(a).localeCompare(t.areaName(b)))
+    const sections: [string, AreaId[]][] = [
+      ['Conflict ⚔', all.filter(conflictAt)],
+      ['Your areas', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy === mover)],
+      ['Elsewhere', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy !== mover)],
+    ]
+    return (
+      <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label="Move to">
+        {!all.length && <span className="text-xs text-neutral-500">Nothing left can move.</span>}
+        {sections
+          .filter(([, areas]) => areas.length)
+          .map(([title, areas]) => (
+            <div key={title}>
+              <div className="mb-1 text-[11px] text-neutral-400">{title}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {areas.map((a) => (
+                  <button key={a} type="button" {...areaHover(t, a)} className={chip(false)} onClick={() => pickTarget(a)} aria-label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it`}>
+                    {t.areaName(a)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+      </div>
+    )
+  }
+
+  // Who can reach the target, by start area.
+  const rows = new Map<AreaId, typeof reach extends Map<AreaId, infer R> ? R : never>()
+  for (const r of reach.get(target)!) rows.set(r.start, [...(rows.get(r.start) ?? []), r])
+  const picks: Pick[] = [...rows.keys()].map((start) => ({
+    start,
+    unitIds: units.filter((id) => t.g.units[id]?.area === start),
+    leaderIds: leaders.filter((id) => t.g.leaders[id]?.area === start),
+  }))
+  const chosen = picks.filter((x) => x.unitIds.length)
+  const result = chosen.length ? movesTo(t.state, me, p.plan, target, picks) : null
+  const blocked = Boolean(result && (result.error || Object.keys(result.problems).length))
+  const total = units.length
+  const fromAreas = chosen.length
+  return (
+    <div className="mb-2 flex flex-col gap-2" role="group" aria-label={`Units that can reach ${t.areaName(target)}`}>
+      <div className="flex items-center gap-2 text-xs">
+        <span className="text-neutral-400">To</span>
+        <strong {...areaHover(t, target)}>{t.areaName(target)}</strong>
+        {conflictAt(target) && <span className="text-rose-300">⚔ another empire is there</span>}
+        <button type="button" className="ml-auto text-sky-300 hover:underline" onClick={() => pickTarget(null)}>
+          ← Other area
+        </button>
+      </div>
+      {[...rows].map(([start, rs]) => {
+        const path = rs[0].path
+        const here = Object.values(t.g.leaders).filter((l) => l.empireId === mover && l.area === start)
+        const problem = result?.problems[start]
+        return (
+          <div key={start} className={`rounded border p-1.5 ${problem ? 'border-rose-700 bg-rose-950/30' : 'border-neutral-800'}`}>
+            <div className="mb-1 text-[11px] text-neutral-400">
+              <span {...areaHover(t, start)} className="font-semibold text-neutral-200">
+                {t.areaName(start)}
+              </span>{' '}
+              · {path.length} area{path.length === 1 ? '' : 's'} away{path.length > 1 ? ` (via ${path.slice(0, -1).map(t.areaName).join(', ')})` : ''}
+              {problem && <span className="ml-1 text-rose-300">— {problem}</span>}
+            </div>
+            <div className="mb-1">
+              <LoadButtons t={t} area={start} picked={units} setPicked={setUnits} />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {rs.map((r) => {
+                const u = t.g.units[r.unitIds[0]]
+                const name = UNIT_TYPE[u.type]?.name ?? u.type
+                const picked = r.unitIds.filter((id) => units.includes(id))
+                const free = r.unitIds.filter((id) => !units.includes(id))
+                const mp = movesLeft(u)
+                return (
+                  <button
+                    key={r.unitIds[0]}
+                    type="button"
+                    className={chip(picked.length > 0)}
+                    aria-pressed={picked.length > 0}
+                    aria-label={`${name} from ${t.areaName(start)}: ${picked.length} of ${r.unitIds.length} chosen${r.redirect ? ', redirect' : ''}${r.byShip ? `, by sea, carried by ${shipName(start)}` : ''}`}
+                    onClick={() => setUnits(free.length ? [...units, free[0]] : units.filter((id) => !picked.includes(id)))}
+                  >
+                    {name} <span className="opacity-70">{picked.length ? `${picked.length}/${r.unitIds.length}` : `×${r.unitIds.length}`}</span>
+                    <span className="ml-1 text-[10px] text-sky-300">{mp === Infinity ? '∞' : mp} mp</span>
+                    {r.redirect && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
+                    {r.byShip && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">by sea, carried by {shipName(start)}</span>}
+                  </button>
+                )
+              })}
+              {here.map((l) => {
+                const on = leaders.includes(l.id)
+                return (
+                  <button key={l.id} type="button" className={chip(on)} aria-pressed={on} onClick={() => setLeaders(on ? leaders.filter((x) => x !== l.id) : [...leaders, l.id])}>
+                    ♛ {l.name}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+      {result?.error && <div className="text-xs text-rose-300">{result.error}</div>}
+      {total > 0 && conflictAt(target) && !blocked && <div className="text-xs text-amber-300">They’ll arrive where another empire stands: a conflict.</div>}
+      {total > 0 && fromAreas > 1 && !blocked && <div className="text-xs text-neutral-400">From {fromAreas} areas: one move each, ending as one stack.</div>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="rounded bg-sky-700 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-40"
+          disabled={!total || blocked}
+          onClick={() => {
+            if (!result) return
+            p.replacePlan(result.plan)
+            setUnits([])
+            setLeaders([])
+          }}
+        >
+          Send {total || ''} to {t.areaName(target)}
+        </button>
+      </div>
+    </div>
+  )
+}

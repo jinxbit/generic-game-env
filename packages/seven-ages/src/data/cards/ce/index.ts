@@ -15,7 +15,7 @@
 
 import { ARTEFACTS } from '../../artefacts.ts'
 import { namedLeaderTypes } from '../../leaders.ts'
-import type { ActionKind, Card, EmpireSide, EventSide } from '../../../types.ts'
+import type { ActionKind, Card, EmpireSide, EventSide, StartRule } from '../../../types.ts'
 import { parseGlory } from '../notation.ts'
 import { PRINTED_CARDS, type PrintedCard } from './printed.ts'
 import { CE_SPECIALS } from './specials.ts'
@@ -82,6 +82,26 @@ export function parseStarts(printed: string): string[] {
     }
   }
   return [...new Set(out)]
+}
+
+/**
+ * Start rules for the cards whose printed start is a description, not named
+ * areas (03.009), by printed card number. The readings are in RULES.md
+ * (AMBIG-18).
+ */
+export const START_RULES: Record<number, StartRule> = {
+  7: { pick: 'one', terrain: 'steppe' }, // Aryans: any steppe area
+  19: { pick: 'one', terrain: 'steppe' }, // Steppe Nomads
+  68: { pick: 'one', terrain: 'steppe' }, // Huns
+  29: { pick: 'one', region: 'china' }, // Modern Chinese: any one area in China
+  50: { pick: 'one', region: 'northAmerica' }, // United States: one North American area
+  88: { pick: 'one', region: 'northAmerica', terrain: 'tundra' }, // Inuits
+  98: { pick: 'one', neutral: true, coastal: true, nearShipBuilder: 3 }, // Pirate State
+  99: { pick: 'one', leaderless: true, disordered: true, heldFromAnotherContinent: true }, // Free State
+  144: { pick: 'one', coastal: true, adjacentTo: 'easternMediterranean' }, // Sea People
+  146: { pick: 'one', leaderless: true, coastal: true, adjacentTo: 'easternMediterranean' }, // Crusaders
+  151: { pick: 'upToTwoAdjacent', leaderless: true, notCapital: true }, // India
+  162: { pick: 'disorderedOfLeaderlessEmpire' }, // Successor State
 }
 
 function ageNumbers(text: string): number[] {
@@ -195,6 +215,11 @@ export function toCard(p: PrintedCard): Card {
   const { glory, immediate } = parseGlory(`${gloryNotation(p.glory)} ${immediateNotation(p.immediate)}`)
   const prohibits = (p.prohibits ?? []).map((x) => x.replace(/\?$/, ''))
   const barbarianUntil = prohibits.map((x) => /^cities<(\d)$/.exec(x)?.[1]).find(Boolean)
+  // The 'no cities' icon makes the empire Barbarian (13.009) before age N. Read as N ≤ 1 (the icon with no
+  // age on it: c7 Aryans, c59 Cimmerians, c94 Early Finns, c106 Medes, c116 Thracians), it is Barbarian in
+  // every age (`barbarianThroughout`) — from rules version 3; earlier games played them as never Barbarian.
+  const throughout = Boolean(barbarianUntil && Number(barbarianUntil) <= 1)
+  const barbarianAges = barbarianUntil && !throughout ? Array.from({ length: Number(barbarianUntil) - 1 }, (_, i) => i + 1) : []
   const notes = [
     p.ages.includes('(') ? `Ages: ${p.ages}.` : '',
     !/^[+-]?\d+$/.test(p.setup.trim()) ? `Set-up: ${p.setup}.` : '',
@@ -208,12 +233,14 @@ export function toCard(p: PrintedCard): Card {
     gold: ages.includes(1) || undefined,
     setup: leadingInt(p.setup) ?? 0,
     starts: parseStarts(p.starts),
+    ...(START_RULES[p.no] ? { startRule: START_RULES[p.no] } : {}),
     ...parseMoney(p.money),
     ...parseTrade(p.trade),
     ...parseLeaders(p.leaders),
     glory,
     ...(immediate.length ? { immediateGlory: immediate } : {}),
-    ...(barbarianUntil ? { barbarianAges: Array.from({ length: Number(barbarianUntil) - 1 }, (_, i) => i + 1) } : {}),
+    ...(barbarianAges.length ? { barbarianAges } : {}),
+    ...(throughout ? { barbarianThroughout: true } : {}),
     ...(prohibits.includes('cavalry') ? { noCavalry: true } : {}),
     ...(prohibits.includes('ships') ? { noShips: true } : {}),
     ...(notes.length ? { specialText: notes.join(' ') } : {}),

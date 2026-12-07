@@ -29,6 +29,7 @@ export const SECTION_COVERS: Record<string, string[]> = {
 
 export const CASE_COVERS: Record<string, string[]> = {
   A6: HIDDEN,
+  A7: [`${P}view/Board.tsx`, `${P}view/table/context.ts`],
   E4: HIDDEN,
   B5: UNDO,
   C7: UNDO,

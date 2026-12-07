@@ -28,6 +28,7 @@ import {
 } from '../lib/gameApi'
 import { allPlayersReady, canStartGame, isPlayerReady } from '../lib/roomReadiness'
 import { toAppError, type AppError } from '../lib/errors'
+import { nextLocalPlayerName } from '../lib/localPlayerNames'
 import { describeRoomAssets, roomAssetModes, type RoomAssets } from '../lib/roomAssets'
 import type { GameRow, GameSettings, PlayerRow } from '../lib/dbTypes'
 
@@ -43,7 +44,8 @@ export function LobbyPage() {
   const [players, setPlayers] = useState<PlayerRow[]>([])
   const [error, setError] = useState<AppError | null>(null)
   const [busy, setBusy] = useState(false)
-  const [newPlayerName, setNewPlayerName] = useState('')
+  // null = untouched: the field shows the next suggested name (src/lib/localPlayerNames.ts), still editable.
+  const [typedPlayerName, setNewPlayerName] = useState<string | null>(null)
   const [linkCopied, setLinkCopied] = useState(false)
 
   // Same in-game chat (CHAT_PLAN.md), the same gameId, shown a screen
@@ -177,6 +179,7 @@ export function LobbyPage() {
   const isHotseat = game.play_mode === 'hotseat'
   const canStart = isCreator && gameDefinition !== null && canStartGame(game, players)
   const canAddPlayer = isHotseat && isCreator && game.status === 'lobby' && players.length < game.max_players
+  const newPlayerName = typedPlayerName ?? nextLocalPlayerName(players.map((p) => p.display_name))
   // Owner-only lifecycle actions (RLS is the real guard; these just decide
   // what to render). Admins bypass both the ownership and status
   // restrictions — the matching RLS policy is the real guard here too.
@@ -236,7 +239,7 @@ export function LobbyPage() {
     setBusy(true)
     try {
       await addLocalPlayer({ game, hostUserId: user.id, displayName })
-      setNewPlayerName('')
+      setNewPlayerName(null)
       await load()
     } catch (err) {
       setError(toAppError(err, 'Failed to add player'))

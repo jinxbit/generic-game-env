@@ -7,14 +7,20 @@
 // When the step asks for cards (Destiny discards, the empire to start, a
 // trade card, a bid) a click picks it for the Orders panel; otherwise a click
 // opens the card and shows its start areas on the map.
+//
+// Cards are always whole: the row keeps room above them (a picked card
+// rises) and below them (its own scrollbar), and when the hand is wider than
+// the map it scrolls sideways, with ‹ › buttons at the ends that show while
+// there is more to see.
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
 import { SpecialText } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
+import { cardHover } from './CardTip.tsx'
 
 /** What the step wants from the hand: nothing, one card or several. */
 export function handPickMode(t: Table): { many: boolean; label: string } | null {
@@ -54,6 +60,24 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
     }
     return out
   }, [hand, t.ctx])
+  // Whether the row has more to show on either side (the ‹ › buttons).
+  const row = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState({ left: false, right: false })
+  const measure = () => {
+    const el = row.current
+    if (!el) return
+    const next = { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
+    setMore((m) => (m.left === next.left && m.right === next.right ? m : next))
+  }
+  useEffect(() => {
+    const el = row.current
+    measure()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
+  const scrollBy = (dir: number) => row.current?.scrollBy({ left: dir * Math.max(140, (row.current?.clientWidth ?? 0) * 0.8), behavior: 'smooth' })
   if (!t.me || hand.length === 0) return null
   const cards = hand.filter(Boolean).map((id) => cardById(id)).sort((x, y) => Math.min(...x.empire.ages) - Math.min(...y.empire.ages) || x.id - y.id)
   const click = (id: number) => {
@@ -68,7 +92,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
       {focused && !mode && (
         <div className="max-w-xl rounded border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl">
           <strong className="text-sm">{focused.empire.name}</strong> <span className="text-neutral-500">#{focused.id}</span>
-          {focused.empire.starts.length > 0 ? <span className="text-neutral-400"> · start areas outlined on the map</span> : <span className="text-amber-300"> · no fixed start area</span>}
+          {focused.empire.starts.length > 0 ? <span className="text-neutral-400"> · start areas outlined on the map</span> : focused.empire.startRule ? <span className="text-neutral-400"> · you pick its start area; where it may start now is outlined on the map</span> : <span className="text-amber-300"> · no fixed start area</span>}
           {focused.empire.specialText && (
             <div className="mt-1">
               <span className="text-amber-200">Special: </span>
@@ -83,7 +107,13 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
         </div>
       )}
       {mode && <div className="rounded bg-amber-900/90 px-2 py-0.5 text-xs text-amber-100">{mode.label}</div>}
-      <div className="flex max-w-full gap-1.5 overflow-x-auto rounded-t-lg bg-neutral-950/80 px-2 pt-1.5 pb-1 backdrop-blur" aria-label="Your hand">
+      <div className="relative flex max-w-full items-stretch rounded-lg bg-neutral-950/85 backdrop-blur">
+        {more.left && (
+          <button type="button" className="shrink-0 rounded-l-lg px-1.5 text-2xl leading-none text-neutral-300 hover:bg-neutral-800 hover:text-white" onClick={() => scrollBy(-1)} aria-label="Earlier cards">
+            ‹
+          </button>
+        )}
+      <div ref={row} onScroll={measure} className="flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden px-2 pt-3 pb-2 [scrollbar-width:thin]" aria-label="Your hand">
         {cards.map((c, i) => {
           const picked = t.handPick.includes(c.id)
           const usable = mode ? true : t.g.step.kind === 'startEmpire' ? startable.has(c.id) : false
@@ -93,7 +123,8 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
               type="button"
               onClick={() => click(c.id)}
               aria-pressed={mode ? picked : focus === c.id}
-              title={`${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name}${startable.has(c.id) ? ' · can start now' : ''}`}
+              aria-label={`${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name}${startable.has(c.id) ? ' · can start now' : ''}`}
+              {...cardHover(t, c.id)}
               className={`flex w-32 shrink-0 flex-col gap-1 rounded-md border bg-neutral-900 p-1.5 text-left transition ${picked ? '-translate-y-2 border-amber-300 ring-2 ring-amber-300' : focus === c.id ? 'border-sky-400' : usable ? 'border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.55)]' : 'border-neutral-700'} hover:-translate-y-1`}
             >
               <span className="flex items-start gap-1">
@@ -110,6 +141,12 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
             </button>
           )
         })}
+      </div>
+        {more.right && (
+          <button type="button" className="shrink-0 rounded-r-lg px-1.5 text-2xl leading-none text-neutral-300 hover:bg-neutral-800 hover:text-white" onClick={() => scrollBy(1)} aria-label="More cards">
+            ›
+          </button>
+        )}
       </div>
     </div>
   )

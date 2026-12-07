@@ -232,6 +232,69 @@ function attack(from: AreaId, to: AreaId, empire: string, leave = 1) {
   }
 }
 
+/** Empire shapes for the Political view (A7): repaint the map with big, split, long thin, ring-shaped and holed empires. */
+function paintShapes(g: GameData): void {
+  const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+  const next: Record<AreaId, AreaId[]> = {}
+  for (const b of g.map.borders) {
+    if (b.wrap) continue
+    ;(next[b.a] ??= []).push(b.b)
+    ;(next[b.b] ??= []).push(b.a)
+  }
+  // Land steps only (crossing arrows count, open sea doesn't).
+  const landNext = (a: AreaId) => (next[a] ?? []).filter((x) => land.has(x))
+  const owner: Record<AreaId, string> = {}
+  const capitals: AreaId[] = ['muscovy', 'chile', 'theCape', 'asiaMinor']
+  const free = (a: AreaId) => land.has(a) && !owner[a]
+  const dist = (from: AreaId) => {
+    const d: Record<AreaId, number> = { [from]: 0 }
+    const q = [from]
+    while (q.length) {
+      const a = q.shift()!
+      for (const b of landNext(a)) if (d[b] === undefined) { d[b] = d[a] + 1; q.push(b) }
+    }
+    return d
+  }
+  const path = (from: AreaId, to: AreaId): AreaId[] => {
+    const prev: Record<AreaId, AreaId | null> = { [from]: null }
+    const q = [from]
+    while (q.length && !(to in prev)) {
+      const a = q.shift()!
+      for (const b of landNext(a)) if (!(b in prev)) { prev[b] = a; q.push(b) }
+    }
+    const out: AreaId[] = []
+    let a: AreaId | null = to in prev ? to : null
+    while (a) { out.unshift(a); a = prev[a] }
+    return out
+  }
+  const id = (name: string) => Object.values(g.empires).find((e) => e.name === name)!.id
+  const [germans, soviets, americans, chinese] = ['Germans', 'Soviet Union', 'United States', 'Modern Chinese'].map(id)
+  const take = (empire: string, areas: AreaId[]) => { for (const a of areas) if (free(a)) owner[a] = empire }
+  // Germans: a ring round Hungary (the hole is Soviet), plus far-off pieces.
+  owner.hungary = soviets
+  take(germans, landNext('hungary'))
+  take(germans, ['theCape', 'papua', 'honshu'])
+  // Modern Chinese: the rest of the Black Sea's shore, a horseshoe round the sea.
+  take(chinese, next.blackSea ?? [])
+  // United States: one long thin line, Chile to Mexico.
+  take(americans, path('chile', 'mexico'))
+  // Soviet Union: big, ~30 areas grown from Muscovy.
+  const ds = dist('muscovy')
+  take(soviets, ['muscovy'])
+  take(soviets, Object.keys(ds).filter(free).sort((a, b) => ds[a] - ds[b]).slice(0, 30))
+  // Clear the board, then place one rifle per area and a capital per empire.
+  g.units = {}
+  for (const a of Object.values(g.areas)) { a.heldBy = null; a.capitalOf = null }
+  for (const e of Object.values(g.empires)) { e.capital = null; e.homeland = null }
+  for (const [a, empire] of Object.entries(owner)) {
+    const e = g.empires[empire]
+    g.areas[a].heldBy = empire
+    const uid = `pt-shape-${a}`
+    g.units[uid] = { id: uid, empireId: empire, type: 'rifle', set: e.counterSet, area: a, mp: 0 }
+    if (capitals.includes(a)) { e.capital = a; e.homeland = a; g.areas[a].capitalOf = empire; g.areas[a].city = Math.max(g.areas[a].city, 7) }
+  }
+}
+
 // ------------------------------------------------------------ the cases
 
 const romansMove: Setup = { scenario: 'conflict-ce', markers: [{ empire: 'Romans', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Romans' } }
@@ -251,9 +314,9 @@ export const CASES: Case[] = [
     expected: ['Map + bottom sheet with tabs (Orders, Hand, Empires, Log, Chronicle).', 'Every button reachable.', 'Desktop layout returns without losing the unsent choice.'],
   },
   {
-    id: 'A3', section: 'Table', title: 'Zoom, pan, minimap', tag: 'R',
+    id: 'A3', section: 'Table', title: 'Zoom and pan', tag: 'R',
     setup: { scenario: 'conflict-ce', stop: { step: 'markers' } },
-    steps: ['Wheel-zoom over Italy, then over a map corner and the Pacific islands.', 'Drag to pan; use the minimap.'],
+    steps: ['Wheel-zoom over Italy, then over a map corner and the Pacific islands.', 'Drag to pan.'],
     expected: ['Zoom is smooth and centred on the cursor; no jump at the limits.', 'Detail grows with zoom (far: dots and values; close: labelled glyphs, counter values).'],
   },
   {
@@ -273,6 +336,12 @@ export const CASES: Case[] = [
     setup: { ...romansMove, hidden: true },
     steps: ['Viewer: Romans’ player. Plan a move of 2 units from Rome into Cisalpine’s stack and submit.', 'Switch “View as” to the Celts’ player.', 'Hover the Roman stacks, read the log and the hover card.'],
     expected: ['The Celts see only each Roman stack’s top counter and height.', 'The top counter is the last unit to arrive.', 'The log never names the hidden units.', 'Real check: repeat in a Live room with two browsers (network responses).'],
+  },
+  {
+    id: 'A7', section: 'Table', title: 'Empire shapes on the Political map', tag: 'E',
+    setup: { scenario: 'endgame-ce', stop: { step: 'markers' }, arrange: paintShapes },
+    steps: ['Switch the map to Political.', 'Look at each empire: Soviet Union (big, from Muscovy, plus Hungary as an enclave), United States (one thin line Chile → Mexico), Modern Chinese (a horseshoe round the Black Sea, Thracia → Caucasus), Germans (a ring round Hungary: Poland, Pripet Marshes, Ukraine, Dacia, Austria; plus the Cape, Papua and Honshu).', 'Zoom far out, then close in on each piece; pan to the map edges.', 'Hover a few areas of each empire.'],
+    expected: ['Every separate piece carries its empire’s name; the big empire has one label, not one per area.', 'Labels sit on their own land: not over the Black Sea, not over Hungary (the hole), not off the map.', 'The thin US line and the rings stay readable (label fits or follows the shape); one-area pieces get a small label.', 'Hungary shows Soviet colour and its own label inside the German ring.', 'Labels scale or fade sensibly with zoom; homelands (each first area) hatched.'],
   },
   // B. Markers
   {
@@ -447,8 +516,15 @@ export const CASES: Case[] = [
   },
   {
     id: 'F5', section: 'Manoeuvre', title: 'Ships and transport', tag: 'E', rules: '06.010 06.014 06.015 13.010',
-    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Phoenicians', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Phoenicians' } },
-    steps: ['Load the spear onto the galley, sail, land; try two units; try moving the landed unit again.', 'End the galley away from a friendly coast.'],
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ empire: 'Phoenicians', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Phoenicians' },
+      // A ship carries units that start the move in its area: the galley waits in Syria's port, with spears to spare (06.021 keeps one at home).
+      arrange: (g) => {
+        for (const u of Object.values(g.units)) if (u.type === 'galley' && u.area === 'easternMediterranean') u.area = 'syria'
+        addUnits(g, 'Phoenicians', 'syria', 'spear', 2)
+      },
+    },
+    steps: ['In Syria pick the galley and one spear, sail into the Eastern Mediterranean and land in Egypt or Cyprus; try the galley with two spears; try moving the landed spear again.', 'End the galley away from a friendly coast.'],
     expected: ['One land unit per ship; landed units can’t move again.', 'Galleys never enter oceans; lost at the end of the action away from friendly coast.'],
   },
   {

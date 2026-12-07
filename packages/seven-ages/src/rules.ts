@@ -28,7 +28,7 @@
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
 import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
-import { DEFAULT_MAP, MAPS } from './data/maps/index.ts'
+import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
 import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
@@ -36,7 +36,7 @@ import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
 import { playEvent } from './engine/events.ts'
-import { endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
+import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
 import { normalizeMap } from './engine/map.ts'
 import { preAction } from './engine/powers.ts'
 import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
@@ -57,6 +57,13 @@ export type * from './types.ts'
 /** This game's GameState. */
 export type GameState = PlatformGameState<GameData, GameOptions>
 
+/**
+ * The options of a room that stored none, and what stored options fall back
+ * to key by key (normalizeGameOptions): the sample map and deck, no optional
+ * rules. They must never change — a game's genesis is rebuilt from its room
+ * row, so a changed fallback would change an older room's game on replay.
+ * New rooms start from NEW_ROOM_OPTIONS instead.
+ */
 export const DEFAULT_GAME_OPTIONS: GameOptions = {
   colours: 7,
   totalHistory: false,
@@ -86,6 +93,26 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   expansions: [],
   scenario: null,
   privateNotes: true,
+}
+
+/**
+ * A new room's options (the room form starts from these): the CE world map
+ * and deck, with optional rules 6 Pursuit, 7 Technology, 10 Neutral
+ * kingdoms, 12 Deus Vult!, 14 Marines and 16 Artefact effects, and the
+ * Kingdoms units, on (GameDefinition.newRoomOptions). Complete, so a room
+ * stores every key and never depends on DEFAULT_GAME_OPTIONS.
+ */
+export const NEW_ROOM_OPTIONS: GameOptions = {
+  ...DEFAULT_GAME_OPTIONS,
+  pursuit: true,
+  technology: true,
+  neutralKingdoms: true,
+  deusVult: true,
+  marines: true,
+  artefactEffects: true,
+  kingdomsUnits: true,
+  map: NEW_ROOM_MAP,
+  cardSets: ['ce'],
 }
 
 function int(v: unknown, min: number, max: number, fallback: number): number {
@@ -149,7 +176,7 @@ const OPTION_LABELS: [keyof GameOptions, string][] = [
 
 export function describeGameOptions(o: GameOptions): string {
   const parts = [o.colours >= 7 ? 'Deluxe' : `${o.colours} colours`]
-  if (o.map !== DEFAULT_MAP) parts.push(MAPS[o.map]?.name ?? o.map)
+  if (o.map !== NEW_ROOM_MAP) parts.push(MAPS[o.map]?.name ?? o.map)
   for (const [k, label] of OPTION_LABELS) if (o[k]) parts.push(label)
   if (o.takeThat !== 'off') parts.push(o.takeThat === 'strict' ? 'Take that! (strict)' : 'Take that!')
   if (o.scenario) parts.push(`scenario: ${SCENARIOS[o.scenario]?.title ?? o.scenario}`)
@@ -262,6 +289,7 @@ export function contextFor(state: GameState, random: Random | null): Ctx {
     opts: state.options,
     seats: state.turnOrder,
     names: Object.fromEntries(state.players.map((p) => [p.id, p.displayName])),
+    hidden: !!state.hiddenInformationEnabled,
   }
 }
 
@@ -388,7 +416,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'USE_PLUS_GO':
       return takePlusGo(ctx, p, a.as, a.empireId)
     case 'START_EMPIRE':
-      return startEmpire(ctx, p, a.cardId, a.counterSet)
+      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts)
     case 'SETUP_LEADER':
       return setupLeader(ctx, p, a.name, a.area)
     case 'SETUP_CAPITAL':
@@ -408,11 +436,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'TRADE_SETTLE':
       return tradeSettle(ctx, p, a.gift, a.keep, a.advance)
     case 'MOVE':
-      return move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)
+      return chronicleMoves(ctx, [move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)])
     case 'MOVES':
       if (!Array.isArray(a.moves) || !a.moves.length) fail('Give at least one move.')
-      for (const mv of a.moves) move(ctx, p, mv.unitIds, mv.leaderIds ?? [], mv.path)
-      return
+      return chronicleMoves(ctx, a.moves.map((mv) => move(ctx, p, mv.unitIds, mv.leaderIds ?? [], mv.path)))
     case 'REMOVE_DISORDER':
       return removeDisorder(ctx, p, a.area)
     case 'END_MOVEMENT':
@@ -754,19 +781,32 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Rules versions. Version 2 puts the empire specials in force (the CE table,
  * data/cards/ce/specials.ts): `setup` marks the game (`GameData.specials`)
  * and the engine reads specials through `specialsOf` (engine/query.ts).
- * Version 1 had them as text only. Both run from this one code path and both
- * stay registered (`gameDefinitionV1`), so a game started under version 1
- * replays exactly as it was played.
+ * Version 1 had them as text only. Version 3 makes the CE cards whose 'no
+ * cities' icon carries no age (c7 Aryans, c59 Cimmerians, c94 Early Finns,
+ * c106 Medes, c116 Thracians) Barbarian in every age (13.009: no upkeep, no
+ * cities or forts, no capital) — `GameData.barbarianIcons`; under 1 and 2
+ * they were never Barbarian. Version 4 stops a stack that moved into another
+ * empire's units where it is until the conflict is fought: a later move in
+ * the same pass may take it on only as it could have passed through (06.017,
+ * twice as many units) — `GameData.stopAtConflict`; under 1-3 such a stack
+ * could walk on before the battle. Version 6 forbids passing through a land
+ * area the stack would leave empty — each area moved through keeps one of
+ * the empire's units, unless an Explorer goes along (06.021, 06.007) —
+ * `GameData.leaveBehind`; under 1-4 only the area a move started from had to
+ * keep one. (Version 5 is reserved for the card events of another branch.)
+ * All run from this one code path and all stay registered
+ * (`gameDefinitionV1`-`V4`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 2,
+  rulesVersion: 6,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
   maxPlayers: 7,
 
   defaultOptions: DEFAULT_GAME_OPTIONS,
+  newRoomOptions: NEW_ROOM_OPTIONS,
   normalizeOptions: normalizeGameOptions,
   describeOptions: describeGameOptions,
 
@@ -776,6 +816,10 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     const seats = [...lobby.turnOrder]
     const game = initialGame(mapFromAssets(lobby.assets, options.map), options, seats)
     if (lobby.rulesVersion >= 2) game.specials = true
+    if (lobby.rulesVersion >= 3) game.barbarianIcons = true
+    if (lobby.rulesVersion >= 4) game.stopAtConflict = true
+    // Version 5 is taken by another branch's card events; this one is 6 (see the note above gameDefinition).
+    if (lobby.rulesVersion >= 6) game.leaveBehind = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -836,3 +880,12 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
 
 /** Rules version 1 — empire specials as text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV1: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 1 }
+
+/** Rules version 2 — specials in force, but a 'no cities' icon with no age never Barbarian. Kept registered so games started under it still replay. */
+export const gameDefinitionV2: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 2 }
+
+/** Rules version 3 — a stack that moved into another empire's units could still move on before the conflict. Kept registered so games started under it still replay. */
+export const gameDefinitionV3: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 3 }
+
+/** Rules version 4 — a stack could pass through a land area it left empty (only the area it started from had to keep a unit). Kept registered so games started under it still replay. */
+export const gameDefinitionV4: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 4 }

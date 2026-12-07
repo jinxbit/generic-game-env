@@ -2,6 +2,8 @@
 // selection and mode, and the plans being made (a manoeuvre, a hand pick).
 // Built once per render in MapTable.tsx and handed down as one prop.
 
+import type { EmpirePeek } from './EmpireTip.tsx'
+import type { CardPeek } from './CardTip.tsx'
 import type { SeatInfo } from '@game-platform/sdk/ui'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { Ctx } from '../../engine/context.ts'
@@ -46,6 +48,8 @@ export interface Table {
   /** The empire Range mode measures from: the acting one, or the viewer's selection. */
   rangeFrom: EmpireId | null
   moving: MovePlan | null
+  /** Plan Christianity's conversion move with the Manoeuvre planner (`moving` then has source 'christianity'), or stop. Resets when the game moves on. */
+  setConverting: (on: boolean) => void
   building: BuildOptions | null
   /** A Civilise being planned (the map shows its result). */
   civilising: CivilisePlan | null
@@ -66,6 +70,12 @@ export interface Table {
   /** An area hovered outside the map (any button or row naming one, ./areaHover.ts): lit on the map, its hover card at the cursor. */
   peek: { area: AreaId; x: number; y: number } | null
   setPeek: (peek: { area: AreaId; x: number; y: number } | null) => void
+  /** An empire hovered (any button or row naming one, ./EmpireTip.tsx): its tooltip at the cursor. */
+  empirePeek: EmpirePeek | null
+  setEmpirePeek: (peek: EmpirePeek | null) => void
+  /** The card under the pointer, for its tooltip (./CardTip.tsx). */
+  cardPeek: CardPeek | null
+  setCardPeek: (peek: CardPeek | null) => void
   /** A named leader picked in Civilise, waiting for its area (./leaderPlacing.ts). */
   placing: Placing | null
   setPlacing: (p: Placing | null) => void

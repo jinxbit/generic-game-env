@@ -12,6 +12,8 @@ import { cardById } from '../../data/cards/index.ts'
 import type { GameAction } from '../../types.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
+import { empireHover } from './EmpireTip.tsx'
+import { cardHover } from './CardTip.tsx'
 
 export function TradeTable({ t }: { t: Table }) {
   const s = t.g.step
@@ -45,16 +47,16 @@ export function TradeTable({ t }: { t: Table }) {
     const mine = owner === me
     return (
       <div className={`flex flex-1 flex-col items-center gap-2 rounded-lg border p-3 ${mine ? 'border-amber-500/70' : 'border-neutral-700'}`}>
-        <strong>{id === 'deck' ? 'Distant lands' : t.empireName(id)}</strong>
+        <strong {...(id === 'deck' ? {} : empireHover(t, id))}>{id === 'deck' ? 'Distant lands' : t.empireName(id)}</strong>
         {owner && <span className="text-xs text-neutral-400">{t.name(owner)}</span>}
         <div className="flex gap-2">
           {played.map((c, i) => (
-            <div key={i} className={`flex h-20 w-14 items-center justify-center rounded text-xl font-bold ${c && (r || mine) ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`}>
+            <div key={i} {...(c && (r || mine) ? cardHover(t, c) : {})} className={`flex h-20 w-14 items-center justify-center rounded text-xl font-bold ${c && (r || mine) ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`}>
               {c && (r || mine) ? cardById(c).value : '?'}
             </div>
           ))}
           {mine && waiting && (
-            <div className={`flex h-20 w-14 items-center justify-center rounded border-2 border-dashed text-xs ${staged ? 'border-amber-400 bg-amber-100/90 text-lg font-bold text-neutral-900' : 'border-neutral-600 text-neutral-500'}`}>
+            <div {...cardHover(t, staged)} className={`flex h-20 w-14 items-center justify-center rounded border-2 border-dashed text-xs ${staged ? 'border-amber-400 bg-amber-100/90 text-lg font-bold text-neutral-900' : 'border-neutral-600 text-neutral-500'}`}>
               {staged ? cardById(staged).value : 'your card'}
             </div>
           )}

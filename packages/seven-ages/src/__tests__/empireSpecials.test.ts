@@ -23,7 +23,7 @@ import { beginProduction, capitalValue, incomeOf, unitCost } from '../engine/pro
 import { ix, mayBuildType, rangeOf, specialsOf, tradeNumber, UNIT_TYPE } from '../engine/query.ts'
 import { finishSetupStage, setupCapital, startEmpire } from '../engine/start.ts'
 import { tradeCard, tradeSettle, tradeWith } from '../engine/trade.ts'
-import { contextFor, gameDefinition, gameDefinitionV1 } from '../rules.ts'
+import { contextFor, gameDefinition, gameDefinitionV1, gameDefinitionV2 } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Conflict, ConflictSide, Empire, Step, Terrain, Unit } from '../types.ts'
 
@@ -95,12 +95,21 @@ function free(ctx: Ctx, n = 1): string[] {
 }
 
 describe('rules versions', () => {
-  it('a new game has specials on (version 2); version 1 stays registered without them', () => {
-    expect(gameDefinition.rulesVersion).toBe(2)
+  it('a new game has specials and the no-age Barbarian icon on (version 3); versions 1 and 2 stay registered without them', () => {
+    expect(gameDefinition.rulesVersion).toBe(6)
+    expect(gameDefinitionV2.rulesVersion).toBe(2)
     expect(gameDefinitionV1.rulesVersion).toBe(1)
-    expect(newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game.specials).toBe(true)
-    const lobby = { ...newGame(), rulesVersion: 1, status: 'lobby' } as unknown as Parameters<typeof gameDefinitionV1.setup>[0]
-    expect(gameDefinitionV1.setup(lobby, { next: () => 0.5, int: () => 0, pick: <T,>(xs: T[]) => xs[0], shuffle: <T,>(xs: T[]) => xs } as never).game.specials).toBeUndefined()
+    const fresh = newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game
+    expect(fresh.specials).toBe(true)
+    expect(fresh.barbarianIcons).toBe(true)
+    const rng = { next: () => 0.5, int: () => 0, pick: <T,>(xs: T[]) => xs[0], shuffle: <T,>(xs: T[]) => xs } as never
+    const lobby = (v: number) => ({ ...newGame(), rulesVersion: v, status: 'lobby' }) as unknown as Parameters<typeof gameDefinitionV1.setup>[0]
+    const v1 = gameDefinitionV1.setup(lobby(1), rng).game
+    expect(v1.specials).toBeUndefined()
+    expect(v1.barbarianIcons).toBeUndefined()
+    const v2 = gameDefinitionV2.setup(lobby(2), rng).game
+    expect(v2.specials).toBe(true)
+    expect(v2.barbarianIcons).toBeUndefined()
   })
 
   it('reads no special in a version 1 game (Pharaonic Egyptians c1: chariots back to 4)', () => {

@@ -189,8 +189,10 @@ export interface EmpireSide {
   gold?: boolean
   /** Progress offset from the most advanced empire (03.008). */
   setup: number
-  /** Start areas, by map area id (03.009). */
+  /** Start areas, by map area id (03.009). Empty when the card names a rule instead (`startRule`). */
   starts: AreaId[]
+  /** A start rule instead of named areas ('any steppe area'): the player picks the start area(s) when starting it (engine/start.ts `startOptions`). */
+  startRule?: StartRule
   /** Starting money; `perAge` adds that many per starting age (03.010). */
   money: number
   moneyPerAge?: number
@@ -205,6 +207,8 @@ export interface EmpireSide {
   immediateGlory?: ImmediateGlory[]
   /** Ages in which the empire is Barbarian (the 'no cities' icon, 13.009). */
   barbarianAges?: number[]
+  /** The 'no cities' icon with no age on it: Barbarian in every age — in force from rules version 3 (`GameData.barbarianIcons`). */
+  barbarianThroughout?: boolean
   noCavalry?: boolean
   noShips?: boolean
   /** Elite markers placed at set-up (03.013). */
@@ -429,6 +433,31 @@ export interface AreaState {
   greatTemple: Religion | null
 }
 
+/**
+ * A card's start rule (03.009), for cards whose start areas are described
+ * rather than named. Every condition listed must hold for each start area,
+ * which is always a land area. `pick` says how many: one area, up to two
+ * adjacent ones (India), or every disordered area of one leaderless empire
+ * (Successor State).
+ */
+export interface StartRule {
+  pick: 'one' | 'upToTwoAdjacent' | 'disorderedOfLeaderlessEmpire'
+  terrain?: Terrain
+  region?: string
+  coastal?: boolean
+  /** Next to this area (a sea: "adjacent to the Eastern Mediterranean"). */
+  adjacentTo?: AreaId
+  /** No empire or kingdom holds it and no units are in it. */
+  neutral?: boolean
+  leaderless?: boolean
+  notCapital?: boolean
+  disordered?: boolean
+  /** Within this many areas of an area controlled by an empire that may build ships, not counting through ocean areas. */
+  nearShipBuilder?: number
+  /** Controlled by an empire whose capital is on another continent. */
+  heldFromAnotherContinent?: boolean
+}
+
 export interface Empire {
   id: EmpireId
   cardId: number
@@ -439,6 +468,8 @@ export interface Empire {
   money: number
   capital: AreaId | null
   homeland: AreaId | null
+  /** The start areas picked for a card with a start rule; absent = the card's named start areas (read through `startsOf`). */
+  starts?: AreaId[]
   elites: number
   /** Artefacts on the card (red markers, religions, governments, option-16 card artefacts). Religions in dominance order. */
   cardArtefacts: string[]
@@ -698,6 +729,12 @@ export interface GameData {
   map: MapData
   /** Empire specials are in force (rules version 2, data/cards/ce/specials.ts). Absent on games started under version 1. */
   specials?: boolean
+  /** A 'no cities' icon with no age makes a Barbarian throughout (`EmpireSide.barbarianThroughout`; rules version 3). Absent on games started under 1 or 2. */
+  barbarianIcons?: boolean
+  /** A stack that moved into another empire's units stays there until the conflict is fought, unless it could pass through (06.017; rules version 4). Absent on games started under 1-3. */
+  stopAtConflict?: boolean
+  /** A stack may not pass through a land area it would leave empty: each area moved through keeps one of the empire's units unless an Explorer goes along (06.021, 06.007; rules version 6). Absent on games started under 1-4. */
+  leaveBehind?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]
@@ -820,7 +857,7 @@ export type GameAction =
   | (Base & { type: 'HERESY_VOTE'; prompt: number; yes: boolean })
   | (Base & { type: 'USE_PLUS_GO'; as: ActionKind; empireId: EmpireId })
   // 1 start empire
-  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId })
+  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** For a card with a start rule: the start areas picked, one of `startOptions`. */ starts?: AreaId[] })
   | (Base & { type: 'SETUP_LEADER'; name: string; area: AreaId })
   | (Base & { type: 'SETUP_CAPITAL'; area: AreaId })
   // 2 production

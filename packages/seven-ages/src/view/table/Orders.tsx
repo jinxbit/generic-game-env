@@ -18,10 +18,12 @@ import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
 import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
-import { allowedCounterSets, startAge } from '../../engine/start.ts'
-import { tradePartners } from '../../engine/trade.ts'
+import { pickable } from '../MovePanel.tsx'
+import { groupUnits } from '../groupUnits.ts'
+import { allowedCounterSets, startAge, startOptions } from '../../engine/start.ts'
+import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
-import type { AreaId, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, UnitId } from '../../types.ts'
+import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
 import type { BuildChoice } from '../buildOptions.ts'
@@ -31,7 +33,16 @@ import { handPickMode } from './HandTray.tsx'
 import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
 import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
+import { convertAction } from '../christianityPlan.ts'
+import { ProductionHover } from './ProductionTip.tsx'
 import { areaHover } from './areaHover.ts'
+import { WhyNot } from './WhyNot.tsx'
+import { MoveTo } from './MoveTo.tsx'
+import { HarvestReport, harvestJustHappened } from './HarvestReport.tsx'
+import { EventPicker } from './EventPicker.tsx'
+import { CardChoices } from './CardChoices.tsx'
+import { LoadButtons } from './LoadButtons.tsx'
+import { empireHover } from './EmpireTip.tsx'
 
 // ------------------------------------------------------------------ pieces
 
@@ -51,12 +62,13 @@ function Question({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
 /**
  * A button for one complete action: disabled with the rules' reason when they'd refuse it.
  * `area`: the area it names — hovered, its card shows; right-clicked, the map goes there (./areaHover.ts).
+ * `empire`: the empire it names — hovered, its tooltip shows (./EmpireTip.tsx; `vs`: compared with that one's trade value).
  */
-function Act({ t, action, children, kind = 'secondary', className, area }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId }) {
+function Act({ t, action, children, kind = 'secondary', className, area, empire, vs }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId }) {
   const full = { ...action, playerId: t.me ?? '' } as GameAction
   const why = t.me ? problem(t.state, full) : 'You are not seated.'
   return (
-    <button type="button" {...areaHover(t, area)} className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? undefined} onClick={() => t.act(action)}>
+    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? undefined} onClick={() => t.act(action)}>
       {children}
     </button>
   )
@@ -92,6 +104,17 @@ function AllOptions({ t, open: initial = false, label = 'All options' }: { t: Ta
 // ------------------------------------------------------------------ entry
 
 export function Orders({ t }: { t: Table }) {
+  const harvest = harvestJustHappened(t)
+  if (!harvest) return <OrdersFlow t={t} />
+  return (
+    <div className="flex flex-col gap-3">
+      <HarvestReport t={t} event={harvest} />
+      <OrdersFlow t={t} />
+    </div>
+  )
+}
+
+function OrdersFlow({ t }: { t: Table }) {
   const s = t.g.step
   if (t.state.status !== 'active' || s.kind === 'gameOver') return <GameOverOrders t={t} />
   if (!t.me) return <Waiting t={t} />
@@ -265,11 +288,21 @@ function MarkersFlow({ t }: { t: Table }) {
         {extra}
       </div>
       <div className="flex flex-wrap gap-1">
-        {FACES.filter((f) => pool.includes(f.face)).map((f) => (
-          <button key={f.face} type="button" title={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} onClick={() => set(value === f.face ? null : f.face)}>
-            {f.letter}
-          </button>
-        ))}
+        {FACES.filter((f) => pool.includes(f.face)).map((f) => {
+          const b = (
+            <button key={f.face} type="button" title={f.face === 'production' && t.g.empires[key] ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} onClick={() => set(value === f.face ? null : f.face)}>
+              {f.letter}
+            </button>
+          )
+          // Production: hovering shows what it would bring this empire (income, upkeep, what's left).
+          return f.face === 'production' && t.g.empires[key] ? (
+            <ProductionHover key={f.face} t={t} empires={[t.g.empires[key]]}>
+              {b}
+            </ProductionHover>
+          ) : (
+            b
+          )
+        })}
       </div>
     </div>
   )
@@ -301,7 +334,7 @@ function MarkersFlow({ t }: { t: Table }) {
       <Question sub="Secret: nobody sees your faces until you flip them. Map: Political mode.">Place your action markers</Question>
       <p className="mb-2 text-xs text-neutral-400">S P T M D C X W = Start, Production, Trade, Manoeuvre, Destiny, Civilise, Discard, Wild</p>
       <div className="flex flex-col gap-1.5">
-        {mine.map((e) => row(e.id, <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong>{e.name}</strong></>, faces[e.id] ?? null, (f) => setFaces({ ...faces, [e.id]: f })))}
+        {mine.map((e) => row(e.id, <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>, faces[e.id] ?? null, (f) => setFaces({ ...faces, [e.id]: f })))}
         {loose.map((f, i) =>
           row(
             `loose-${i}`,
@@ -336,7 +369,8 @@ function FlipFlow({ t }: { t: Table }) {
       <Question sub="Flip a marker to take the action with that empire now, or wait for a later go.">{ACTION_LABEL[s.action]}: act now?</Question>
       <div className="flex flex-col gap-1.5">
         {ms.map((m) => (
-          <div key={m.id} className="flex items-center gap-2 rounded border border-neutral-800 p-1.5">
+          <ProductionHover key={m.id} t={t} empires={s.action === 'production' && m.empireId && t.g.empires[m.empireId] ? [t.g.empires[m.empireId]] : []}>
+          <div className="flex items-center gap-2 rounded border border-neutral-800 p-1.5">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
             <span className="text-sm">
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
@@ -351,6 +385,7 @@ function FlipFlow({ t }: { t: Table }) {
               </Act>
             </span>
           </div>
+          </ProductionHover>
         ))}
       </div>
       {plusGo && (
@@ -372,6 +407,58 @@ function FlipFlow({ t }: { t: Table }) {
           Not yet
         </Act>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Christianity's conversion move, planned like a Manoeuvre (useMovePlan with
+ * source 'christianity'): where from, which unit, which neutral area — only
+ * what the power allows (engine/powers.ts christianityTargets), on the map
+ * or with these buttons — then one Submit.
+ */
+function ConvertPlanner({ t }: { t: Table }) {
+  const p = t.moving
+  if (!p || p.source !== 'christianity') return null
+  const mv = p.plan[0]
+  const to = mv?.path[mv.path.length - 1]
+  const unit = mv ? t.g.units[mv.unitIds[0]] : null
+  const dock = (
+    <PlanDock
+      t={t}
+      title="Conversion"
+      items={mv && unit && to ? [{ label: <>{UNIT_TYPE[unit.type]?.name ?? 'Unit'}: {t.areaName(unit.area)} → {t.areaName(to)}</>, area: to, onDrop: p.clear, dropLabel: 'Drop the move' }] : []}
+      empty="No move planned yet."
+      onClear={p.clear}
+      error={p.error}
+      actions={
+        <button type="button" className={primary} disabled={t.submitting || !mv || !to} onClick={() => mv && to && (t.act(convertAction(mv.unitIds[0], to)), t.setConverting(false))}>
+          Convert{to ? ` ${t.areaName(to)}` : ''}
+        </button>
+      }
+    >
+      {p.narration.length > 0 && (
+        <div className="mt-1 border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">
+          <div className="mb-0.5 font-semibold">What this will do</div>
+          {p.narration.map((x, i) => (
+            <div key={i}>{x}</div>
+          ))}
+        </div>
+      )}
+    </PlanDock>
+  )
+  return (
+    <div className="w-full">
+      <PlanFlow dock={dock}>
+        <Question sub={!p.origin ? 'Pick where the unit goes from — below, or an outlined area on the map.' : !p.units.length ? `Pick the unit to send from ${t.areaName(p.origin)}.` : 'Pick the neutral area it converts — below, or an outlined area on the map.'}>Christianity: move one unit into a neutral area</Question>
+        <MoveStarts t={t} p={p} />
+        {p.origin && <MoveSteps t={t} p={p} />}
+        {p.origin && (
+          <button type="button" className={secondary} onClick={p.cancel}>
+            ← Back to areas
+          </button>
+        )}
+      </PlanFlow>
     </div>
   )
 }
@@ -402,7 +489,12 @@ function PreActionFlow({ t }: { t: Table }) {
   const christian = e && (powers.includes('christianityConvert') || powers.includes('christianityDisorder')) ? christianityTargets(t.ctx, e) : null
   const disordered = e ? areasOf(t.ctx, e.id).filter((a) => t.g.areas[a].disordered) : []
   const others = t.state.players.filter((p) => p.id !== t.me)
-  const pick = (power: string) => setPlan({ power: plan.power === power ? null : power, area: null, target: null, cards: 1 })
+  const pick = (power: string) => {
+    const next = plan.power === power ? null : power
+    setPlan({ power: next, area: null, target: null, cards: 1 })
+    // The conversion move is planned with the Manoeuvre planner (map and buttons alike).
+    t.setConverting(next === 'christianityConvert')
+  }
   const head = (power: string, label: string) => (
     <button type="button" className={chip(plan.power === power)} onClick={() => pick(power)}>
       {label}
@@ -413,24 +505,7 @@ function PreActionFlow({ t }: { t: Table }) {
       <Question sub={`Powers that act before ${ACTION_LABEL[s.action]}. Pick one, then its target.`}>Use a power first?</Question>
       <div className="flex flex-wrap gap-1.5">{powers.map((p) => <span key={p}>{head(p, POWER_LABEL[p] ?? p)}</span>)}</div>
       <div className="mt-2 flex flex-wrap gap-1">
-        {plan.power === 'christianityConvert' &&
-          christian?.convert.map((c) => (
-            <button key={c.area} type="button" {...areaHover(t, c.area)} className={chip(plan.area === c.area)} onClick={() => setPlan({ ...plan, area: c.area })}>
-              → {t.areaName(c.area)}
-            </button>
-          ))}
-        {plan.power === 'christianityConvert' && plan.area && (
-          <div className="mt-1 flex w-full flex-wrap items-center gap-1">
-            <span className="text-[11px] text-neutral-500">send</span>
-            {christian?.convert
-              .find((c) => c.area === plan.area)
-              ?.units.map((id) => (
-                <Opt key={id} t={t} kind="chip" action={{ type: 'PRE_ACTION', power: 'christianityConvert', area: plan.area!, unitId: id }}>
-                  {UNIT_TYPE[t.g.units[id]?.type]?.name ?? 'unit'} from {t.areaName(t.g.units[id]?.area)}
-                </Opt>
-              ))}
-          </div>
-        )}
+        {plan.power === 'christianityConvert' && <ConvertPlanner t={t} />}
         {plan.power === 'christianityDisorder' &&
           christian?.disorder.map((a) => (
             <Opt key={a} t={t} kind="chip" area={a} action={{ type: 'PRE_ACTION', power: 'christianityDisorder', area: a }}>
@@ -501,15 +576,9 @@ function StartFlow({ t }: { t: Table }) {
   const counterSet = set && sets.includes(set) ? set : sets[0]
   return (
     <div>
-      <Question sub="Pick a card in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
-      <div className="flex flex-wrap gap-1">
-        {startable.map((id) => (
-          <button key={id} type="button" className={chip(pick === id)} onClick={() => t.setHandPick(pick === id ? [] : [id])}>
-            {cardById(id).empire.name} <span className="opacity-70">· age {(startAge(t.ctx, cardById(id)) as { age: number }).age}</span>
-          </button>
-        ))}
-        {startable.length === 0 && <span className="text-xs text-neutral-500">No card in your hand can start now.</span>}
-      </div>
+      <Question sub="Pick a card — below or in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
+      {startable.length === 0 && <p className="mb-1 text-xs text-neutral-500">No card in your hand can start now.</p>}
+      <CardChoices t={t} many={false} label="Cards to start" why={(id) => { const a = startAge(t.ctx, cardById(id)); return 'problem' in a ? a.problem : null }} />
       {card && age && (
         <div className="mt-2 rounded border border-emerald-800 bg-emerald-950/30 p-2">
           <div className="flex items-center gap-2">
@@ -528,11 +597,15 @@ function StartFlow({ t }: { t: Table }) {
               </button>
             ))}
           </div>
-          <div className="mt-2">
-            <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
-              Start {card.empire.name}
-            </Act>
-          </div>
+          {card.empire.startRule && 'age' in age ? (
+            <StartRulePicker key={card.id} t={t} card={card} counterSet={counterSet} />
+          ) : (
+            <div className="mt-2">
+              <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
+                Start {card.empire.name}
+              </Act>
+            </div>
+          )}
         </div>
       )}
       <div className="mt-3">
@@ -540,6 +613,59 @@ function StartFlow({ t }: { t: Table }) {
           Start no empire
         </Act>
       </div>
+    </div>
+  )
+}
+
+/**
+ * A card with a start rule ('any steppe area'): pick where it starts, from the
+ * areas the rule allows only (`startOptions`) — a button per area (or a click
+ * on a highlighted map area), then for India an optional adjacent second
+ * area; Successor State picks the leaderless empire whose disordered areas it
+ * takes.
+ */
+function StartRulePicker({ t, card, counterSet }: { t: Table; card: Card; counterSet: string }) {
+  const rule = card.empire.startRule!
+  const options = startOptions(t.ctx, card)
+  const [first, setFirst] = useState<AreaId | null>(null)
+  const name = card.empire.name
+  const start = (starts: AreaId[], label: ReactNode, primary = false) => (
+    <Act key={starts.join('+')} t={t} kind={primary ? 'primary' : 'chip'} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, starts }}>
+      {label}
+    </Act>
+  )
+  if (rule.pick === 'disorderedOfLeaderlessEmpire') {
+    return (
+      <div className="mt-2">
+        <div className="text-xs text-neutral-400">Take over the disordered areas of a leaderless empire</div>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {options.map((o) => {
+            const owner = t.g.areas[o[0]]?.heldBy
+            return start(o, `${owner && owner !== 'kingdom' ? t.empireName(owner) : '?'}: ${o.map(t.areaName).join(', ')}`)
+          })}
+        </div>
+      </div>
+    )
+  }
+  const singles = options.filter((o) => o.length === 1).map((o) => o[0])
+  const chosen = first && singles.includes(first) ? first : t.selected && singles.includes(t.selected) ? t.selected : null
+  const partners = chosen ? options.filter((o) => o.length === 2 && o.includes(chosen)).map((o) => o.find((a) => a !== chosen)!) : []
+  return (
+    <div className="mt-2">
+      <div className="text-xs text-neutral-400">{chosen ? 'Starts in' : `Where do the ${name} start? (${singles.length} area${singles.length === 1 ? '' : 's'} allowed, outlined on the map)`}</div>
+      <div className="mt-1 flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+        {singles.map((a) => (
+          <button key={a} type="button" className={chip(a === chosen)} onClick={() => setFirst(a === chosen ? null : a)} {...areaHover(t, a)}>
+            {t.areaName(a)}
+          </button>
+        ))}
+      </div>
+      {chosen && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {start([chosen], `Start ${name} in ${t.areaName(chosen)}`, true)}
+          {partners.map((b) => start([chosen, b], `…and ${t.areaName(b)}`))}
+        </div>
+      )}
     </div>
   )
 }
@@ -633,7 +759,24 @@ function Upkeep({ t }: { t: Table }) {
   const short = cost - e.money
   const units = Object.values(t.g.units).filter((u) => u.empireId === e.id)
   const areas = [...new Set(units.map((u) => u.area))]
-  const toggle = (id: UnitId) => bp.setNotMaintained(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
+  // Alike units (same area — its disorder is what an unpaid unit costs — type and counter set) are one button:
+  // a click leaves one more unpaid (the first by id), − pays one again (the last picked).
+  const groups = (a: string) => {
+    const out = new Map<string, Unit[]>()
+    for (const u of units.filter((x) => x.area === a).sort((x, y) => x.id.localeCompare(y.id))) {
+      const k = `${u.type}|${u.set}`
+      out.set(k, [...(out.get(k) ?? []), u])
+    }
+    return [...out.values()]
+  }
+  const leaveOne = (of: Unit[]) => {
+    const next = of.find((u) => !picked.includes(u.id))
+    if (next) bp.setNotMaintained([...picked, next.id])
+  }
+  const payOne = (of: Unit[]) => {
+    const last = [...picked].reverse().find((id) => of.some((u) => u.id === id))
+    if (last) bp.setNotMaintained(picked.filter((x) => x !== last))
+  }
   return (
     <div className={box}>
       {head}
@@ -653,13 +796,23 @@ function Upkeep({ t }: { t: Table }) {
             <span className="w-28 truncate text-neutral-400" {...areaHover(t, a)}>
               {t.areaName(a)}
             </span>
-            {units
-              .filter((u) => u.area === a)
-              .map((u) => (
-                <button key={u.id} type="button" className={`${chip(picked.includes(u.id))} ${picked.includes(u.id) ? 'line-through' : ''}`} onClick={() => toggle(u.id)} title={picked.includes(u.id) ? 'Keep paying for it' : 'Leave it unpaid'}>
-                  {UNIT_TYPE[u.type]?.name ?? u.type}
-                </button>
-              ))}
+            {groups(a).map((of) => {
+              const name = UNIT_TYPE[of[0].type]?.name ?? of[0].type
+              const unpaid = of.filter((u) => picked.includes(u.id)).length
+              return (
+                <span key={of[0].id} className="inline-flex items-center">
+                  <button type="button" className={`${chip(unpaid > 0)} ${unpaid ? 'rounded-r-none' : ''}`} disabled={unpaid >= of.length} onClick={() => leaveOne(of)} aria-label={`Leave one ${name} in ${t.areaName(a)} unpaid (${unpaid} of ${of.length} unpaid)`}>
+                    {name} <span className="opacity-70">×{of.length}</span>
+                    {unpaid > 0 && <span className="ml-1 rounded bg-rose-900/70 px-1 text-[10px] text-rose-200">{unpaid} unpaid</span>}
+                  </button>
+                  {unpaid > 0 && (
+                    <button type="button" className={`${chip(true)} rounded-l-none border-l-0 px-1.5`} onClick={() => payOne(of)} aria-label={`Pay for one ${name} in ${t.areaName(a)} again`}>
+                      −
+                    </button>
+                  )}
+                </span>
+              )
+            })}
           </div>
         ))}
       </div>
@@ -677,7 +830,25 @@ function BuildFlow({ t }: { t: Table }) {
     const dock = (
       <PlanDock
         t={t}
-        items={bp.notMaintained.map((id) => ({ label: <>Leave unpaid: {UNIT_TYPE[t.g.units[id]?.type]?.name ?? 'unit'} in {t.areaName(t.g.units[id]?.area)}</>, onDrop: () => bp.setNotMaintained(bp.notMaintained.filter((x) => x !== id)), dropLabel: 'Keep paying for it' }))}
+        items={(() => {
+          // Alike units left unpaid (area, type, counter set) are one line; ✕ pays for one of them again.
+          const lines = new Map<string, string[]>()
+          for (const id of bp.notMaintained) {
+            const u = t.g.units[id]
+            const k = `${u?.area}|${u?.type}|${u?.set}`
+            lines.set(k, [...(lines.get(k) ?? []), id])
+          }
+          return [...lines.values()].map((ids) => {
+            const u = t.g.units[ids[0]]
+            const name = UNIT_TYPE[u?.type]?.name ?? 'unit'
+            return {
+              label: <>Leave unpaid: {name}{ids.length > 1 ? ` ×${ids.length}` : ''} in {t.areaName(u?.area)}</>,
+              area: u?.area,
+              onDrop: () => bp.setNotMaintained(bp.notMaintained.filter((x) => x !== ids[ids.length - 1])),
+              dropLabel: `Pay for one ${name} again`,
+            }
+          })
+        })()}
         empty="Upkeep first: pick the units to leave unpaid above."
         error={bp.notMaintained.length > 0 ? bp.error : null}
         actions={
@@ -730,9 +901,11 @@ function BuildFlow({ t }: { t: Table }) {
       <Question sub={area ? `Click a unit to add it to the plan in ${area.name}.` : 'Click a pink area on the map (or below) — a ring of priced units opens. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
       <div className="flex flex-wrap gap-1">
         {b.areas.map((a) => {
-          const full = a.choices.length === 0
+          // Nothing at all: struck through. Only things that can't be built now: open, to see why.
+          const full = a.choices.length === 0 && a.unavailable.length === 0
+          const blocked = a.choices.length === 0 && !full
           return (
-            <button key={a.id} type="button" {...areaHover(t, a.id)} disabled={full} onClick={() => t.setSelected(t.selected === a.id ? null : a.id)} className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''}`} title={full ? 'Nothing more can be built here' : undefined}>
+            <button key={a.id} type="button" {...areaHover(t, a.id)} disabled={full} onClick={() => t.setSelected(t.selected === a.id ? null : a.id)} className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''} ${blocked ? 'text-neutral-500' : ''}`} title={full ? 'Nothing more can be built here' : undefined}>
               {a.name}
               {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
             </button>
@@ -746,7 +919,14 @@ function BuildFlow({ t }: { t: Table }) {
               {c.name} <strong className="text-amber-300">${c.cost}</strong>
             </button>
           ))}
-          {area.choices.length === 0 && <span className="text-xs text-neutral-500">Nothing more can be built in {area.name}.</span>}
+          {area.unavailable.map((c) => (
+            <WhyNot key={`${c.kind}-${c.id}`} name={c.name} cost={c.cost} reasons={c.reasons}>
+              <button type="button" disabled className={`${secondary} pointer-events-none`} aria-label={`${c.name} $${c.cost}: ${c.reasons.join(' ')}`}>
+                {c.name} <strong className="text-neutral-400">${c.cost}</strong>
+              </button>
+            </WhyNot>
+          ))}
+          {area.choices.length === 0 && area.unavailable.length === 0 && <span className="text-xs text-neutral-500">Nothing more can be built in {area.name}.</span>}
         </div>
       )}
       {elite !== null && (
@@ -771,18 +951,35 @@ function TradePartnerFlow({ t }: { t: Table }) {
   if (s.kind !== 'tradePartner') return null
   const e = t.g.empires[s.empireId]
   const partners = e ? tradePartners(t.ctx, e) : []
+  const mine = e ? tradeValue(t.ctx, e).total : 0
   return (
     <div>
       <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: empires in range are lit.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
       <div className="flex flex-wrap gap-1.5">
-        {partners.map((p) => (
-          <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }}>
-            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(t.g.empires[p]?.counterSet ?? '') }} />
-            {t.empireName(p)} <span className="opacity-60">({t.name(t.g.empires[p]?.owner ?? '')})</span>
-          </Act>
-        ))}
+        {partners.map((p) => {
+          // Each side's trade value before the cards (engine/trade.ts tradeValue): yours against theirs.
+          const theirs = t.g.empires[p] ? tradeValue(t.ctx, t.g.empires[p]).total : 0
+          const lead = mine - theirs
+          // Their progress level against the trading empire's: ▲ ahead, = same, ▼ behind.
+          const gap = (t.g.empires[p]?.level ?? 0) - (e?.level ?? 0)
+          return (
+            <Act key={p} t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: p }} empire={p} vs={s.empireId}>
+              <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: unitColour(t.g.empires[p]?.counterSet ?? '') }} />
+              {t.empireName(p)} <span className="opacity-60">({t.name(t.g.empires[p]?.owner ?? '')})</span>
+              <span className={`ml-1.5 rounded px-1 text-[10px] tabular-nums ${lead > 0 ? 'bg-emerald-900/60 text-emerald-200' : lead < 0 ? 'bg-rose-900/60 text-rose-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={`Trade value ${mine} against ${theirs}`}>
+                {mine} vs {theirs}
+              </span>
+              <span className={`ml-1 rounded px-1 text-[10px] tabular-nums ${gap > 0 ? 'bg-sky-900/60 text-sky-200' : 'bg-neutral-800 text-neutral-300'}`} aria-label={gap > 0 ? `${gap} level${gap === 1 ? '' : 's'} ahead` : gap < 0 ? `${-gap} level${gap === -1 ? '' : 's'} behind` : 'Same level'}>
+                {gap > 0 ? `▲+${gap}` : gap < 0 ? `▼−${-gap}` : '='}
+              </span>
+            </Act>
+          )
+        })}
         <Act t={t} kind="chip" action={{ type: 'TRADE_WITH', partner: 'deck' }}>
           Distant lands (the deck)
+          <span className="ml-1.5 rounded bg-emerald-900/60 px-1 text-[10px] tabular-nums text-emerald-200" title="The deck has no trade value: only the card it draws." aria-label={`Trade value ${mine} against the deck's card`}>
+            {mine} vs card
+          </span>
         </Act>
         {s.again && (
           <Act t={t} kind="chip" action={{ type: 'END_ACTION' }}>
@@ -804,7 +1001,20 @@ function TradeOrders({ t }: { t: Table }) {
       <Question sub="Play and settle at the trade table on the map.">
         Trade: {t.empireName(tr.empireId)} and {tr.partner === 'deck' ? 'distant lands' : t.empireName(tr.partner)}
       </Question>
-      <p className="text-xs text-neutral-400">{tr.waiting.includes(t.me!) ? 'Pick a card in your hand and play it face-down.' : tr.settling.includes(t.me!) ? 'Settle: levels, gifts.' : 'Waiting for the other side.'}</p>
+      <p className="text-xs text-neutral-400">{tr.waiting.includes(t.me!) ? 'Pick a card — below or in your hand — and play it face-down.' : tr.settling.includes(t.me!) ? 'Settle: levels, gifts.' : 'Waiting for the other side.'}</p>
+      {tr.waiting.includes(t.me!) && (
+        <>
+          <CardChoices t={t} many={false} label="Trade card" why={(id) => why(t, { type: 'TRADE_CARD', prompt: tr.prompt, cardId: id })} />
+          {(() => {
+            const staged = t.handPick.find((id) => t.g.players[t.me!]?.hand.includes(id))
+            return staged ? (
+              <Act t={t} kind="primary" action={{ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged }}>
+                Play {cardById(staged).empire.name} face-down
+              </Act>
+            ) : null
+          })()}
+        </>
+      )}
       <AllOptions t={t} />
     </div>
   )
@@ -815,11 +1025,21 @@ function TradeOrders({ t }: { t: Table }) {
 function MoveFlow({ t }: { t: Table }) {
   const p = t.moving
   const s = t.g.step
+  // "From an area" (pick a start, its units, then where) or "To an area" (./MoveTo.tsx); one plan either way.
+  const [mode, setMode] = useState<'from' | 'to'>('from')
   if (!p) {
     return (
       <div>
-        <Question>Manoeuvre</Question>
-        <AllOptions t={t} open />
+        <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over: remove disorder in more areas, or end the manoeuvre.' : undefined}>Manoeuvre</Question>
+        <DisorderButtons t={t} />
+        {s.kind === 'move' && (
+          <div className="mb-2">
+            <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
+              End manoeuvre
+            </Act>
+          </div>
+        )}
+        <AllOptions t={t} />
       </div>
     )
   }
@@ -827,6 +1047,10 @@ function MoveFlow({ t }: { t: Table }) {
   const name = (id: string) => g.map.areas.find((a) => a.id === id)?.name ?? id
   const submit: ActionBody = { type: 'MOVES', moves: p.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) }
   const conflicts = p.arrows.filter((a) => a.danger).length
+  // Conflicts already standing (moves submitted this pass): fought when movement ends, before any Strategist's movement (06.074).
+  const mover = s.kind === 'move' ? s.empireId : ''
+  const fights = new Set(Object.values(t.g.units).filter((u) => u.empireId === mover && !u.aboard && Object.values(t.g.units).some((x) => x.area === u.area && !x.aboard && x.empireId !== mover)).map((u) => u.area)).size
+  const strategist = s.kind === 'move' && s.strategistOnly
   const dock = (
     <PlanDock
       t={t}
@@ -856,7 +1080,7 @@ function MoveFlow({ t }: { t: Table }) {
           </button>
         ) : (
           <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
-            End manoeuvre
+            {fights ? `End movement and fight ${fights} conflict${fights === 1 ? '' : 's'}` : s.kind === 'move' && s.strategistOnly ? 'End the Strategist’s movement' : 'End manoeuvre'}
           </Act>
         )
       }
@@ -873,23 +1097,42 @@ function MoveFlow({ t }: { t: Table }) {
   )
   return (
     <PlanFlow dock={dock}>
+      {strategist && <p className="mb-1 rounded border border-emerald-800 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-200">The conflicts are fought. Now the Strategist’s second movement: only units stacked with a Strategist may move (06.074).</p>}
+      {!strategist && fights > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights} conflict{fights === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
       <Question
         sub={
           !p.origin
-            ? 'Click an outlined area with your units. Click an arrow to pick its units again; drag its head to send them elsewhere. Nothing is final until you submit.'
+            ? 'Pick where to move from — below, or an outlined area on the map. On the map an arrow can be clicked to pick its units again, or its head dragged elsewhere. Nothing is final until you submit.'
             : !p.units.length
-              ? `Pick units in the ring around ${name(p.origin)}.`
+              ? `Pick the units to move from ${name(p.origin)} — below, or in the ring on the map.`
               : p.targets.size
-                ? 'Click an outlined area to send them there.'
+                ? 'Pick where to send them — below, or an outlined area on the map.'
                 : 'These units can’t go anywhere together.'
         }
       >
-        {s.kind === 'setup' ? 'Move the starting units' : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
+        {s.kind === 'setup' ? 'Move the starting units' : strategist ? `Strategist’s movement of ${t.empireName(s.empireId)}` : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
+      {s.kind === 'move' && (
+        <div className="mb-2 inline-flex overflow-hidden rounded border border-neutral-700 text-xs" role="group" aria-label="Plan moves">
+          {(['from', 'to'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} className={`px-2 py-1 ${mode === m ? 'bg-amber-900/60 text-amber-100' : 'text-neutral-300 hover:bg-neutral-800'}`} onClick={() => (p.cancel(), setMode(m))}>
+              {m === 'from' ? 'From an area' : 'To an area'}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === 'to' && s.kind === 'move' ? (
+        <MoveTo t={t} p={p} />
+      ) : (
+        <>
+      <MoveStarts t={t} p={p} />
+      {p.origin && <MoveSteps t={t} p={p} />}
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {p.origin && (
           <button type="button" className={secondary} onClick={p.cancel}>
-            Cancel pick
+            ← Back to areas
           </button>
         )}
         {p.pickedPlanned && (
@@ -897,13 +1140,152 @@ function MoveFlow({ t }: { t: Table }) {
             Send back
           </button>
         )}
-        {t.selected && s.kind === 'move' && !p.plan.length && !why(t, { type: 'REMOVE_DISORDER', area: t.selected }) && (
-          <Act t={t} area={t.selected} action={{ type: 'REMOVE_DISORDER', area: t.selected }}>
-            Remove disorder in {t.areaName(t.selected)}
-          </Act>
+      </div>
+      <DisorderButtons t={t} />
+    </PlanFlow>
+  )
+}
+
+/** Every area movement can still start from, with the plan so far; a click opens its units as the map's ring menu does. */
+function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  return (
+    <div className="mb-2" role="group" aria-label="Movement can start from">
+      <div className="mb-1 text-[11px] text-neutral-400">{p.starts.length ? 'Movement can start from' : 'Nothing left can move.'}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {p.starts.map(({ area, count }) => (
+          <button key={area} type="button" {...areaHover(t, area)} className={chip(p.origin === area)} onClick={() => p.open(area)} aria-label={`${t.areaName(area)}: ${count} unit${count === 1 ? '' : 's'} can move`}>
+            {t.areaName(area)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Remove disorder (06.029): every disordered area the empire held when the
+ * Manoeuvre began, a button each — disabled with the rules' reason when they'd
+ * refuse it (too few units there, a fort counting one), the reason also shown
+ * beside it. It ends movement, so while moves are planned it waits for them to
+ * be submitted or cleared.
+ */
+function DisorderButtons({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'move') return null
+  const areas = s.startControl.filter((a) => t.g.areas[a]?.disordered)
+  if (!areas.length) return null
+  const planned = Boolean(t.moving?.plan.length)
+  return (
+    <div className="mt-2 mb-2 border-t border-neutral-800 pt-2" role="group" aria-label="Remove disorder">
+      <div className="mb-1 text-[11px] text-neutral-400">Remove disorder{t.g.disorderRemovedThisPass ? '' : ' — no more movement once you start'}</div>
+      <div className="flex flex-col items-start gap-1">
+        {areas.map((a) => {
+          const reason = planned ? 'Submit or clear your planned moves first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
+          return (
+            <div key={a} className="flex flex-wrap items-center gap-2">
+              {planned ? (
+                <button type="button" {...areaHover(t, a)} className={chip(false)} disabled title={reason ?? undefined}>
+                  {t.areaName(a)}
+                </button>
+              ) : (
+                <Act t={t} kind="chip" area={a} action={{ type: 'REMOVE_DISORDER', area: a }}>
+                  {t.areaName(a)}
+                </Act>
+              )}
+              {reason && <span className="text-[11px] text-rose-300">{reason}</span>}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The Manoeuvre without the map, steps 2 and 3: the picked area's units
+ * (grouped as the map's ring groups them, a click for one more of a kind) and
+ * leaders, then where the picked units can go — `p.targets`, the same engine
+ * dry runs the map outlines — nearest first, a ⚔ where another empire stands.
+ * A destination plans the move (the map draws its arrow) and keeps the area
+ * open for the rest.
+ */
+function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  const { units, leaders } = pickable(t.g, p)
+  const groups = groupUnits(units)
+  const g = p.preview
+  const mover = p.empireId
+  const manoeuvre = p.source === 'manoeuvre'
+  const cost = (paths: Map<AreaId, AreaId[]>) => Math.max(...[...paths.values()].map((x) => x.length))
+  // Split stacks (land units overland, ships by sea, a ship carrying one) say how they go.
+  const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
+  const targets = [...p.targets].map(([area, paths]) => ({ area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) })).sort((a, b) => a.steps - b.steps || t.areaName(a.area).localeCompare(t.areaName(b.area)))
+  return (
+    <div className="mb-2 flex flex-col gap-2">
+      <div role="group" aria-label={`Units in ${t.areaName(p.origin!)}`}>
+        <div className="mb-1 flex items-center gap-2 text-[11px] text-neutral-400">
+          Units in {t.areaName(p.origin!)}
+          <button type="button" className="text-sky-300 hover:underline" onClick={() => p.setUnits(units.map((u) => u.id))}>
+            all
+          </button>
+          {p.units.length > 0 && (
+            <button type="button" className="text-sky-300 hover:underline" onClick={() => (p.setUnits([]), p.setLeaders([]))}>
+              none
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {groups.map(({ unit }) => {
+            const same = units.filter((u) => u.type === unit.type && u.set === unit.set && u.front === unit.front && u.support === unit.support && u.move === unit.move)
+            const picked = same.filter((u) => p.units.includes(u.id))
+            const free = same.filter((u) => !p.units.includes(u.id))
+            const name = UNIT_TYPE[unit.type]?.name ?? unit.type
+            return (
+              <button
+                key={unit.id}
+                type="button"
+                className={chip(picked.length > 0)}
+                aria-pressed={picked.length > 0}
+                aria-label={`${name}: ${picked.length} of ${same.length} chosen${manoeuvre ? `, ${unit.move === Infinity ? 'any distance' : `${unit.move} movement left`}` : ''}`}
+                onClick={() => p.setUnits(free.length ? [...p.units, free[0].id] : p.units.filter((x) => !picked.some((u) => u.id === x)))}
+                title={free.length ? 'One more' : 'All chosen — click for none'}
+              >
+                {name}
+                {same.length > 1 && <span className="ml-1 opacity-70">{picked.length ? `${picked.length}/${same.length}` : `×${same.length}`}</span>}
+                {manoeuvre && <span className="ml-1 text-[10px] text-sky-300">{unit.move === Infinity ? '∞' : unit.move} mp</span>}
+              </button>
+            )
+          })}
+          {leaders.map((l) => {
+            const on = p.leaders.includes(l.id)
+            return (
+              <button key={l.id} type="button" className={chip(on)} aria-pressed={on} onClick={() => p.setLeaders(on ? p.leaders.filter((id) => id !== l.id) : [...p.leaders, l.id])} title={`${l.types.join(', ')} — ${on ? 'leave behind' : 'take along'}`}>
+                ♛ {l.name}
+              </button>
+            )
+          })}
+          {!groups.length && <span className="text-xs text-neutral-500">Nothing here can move.</span>}
+        </div>
+        {manoeuvre && (
+          <div className="mt-1.5">
+            <LoadButtons t={t} area={p.origin!} picked={p.units} setPicked={p.setUnits} />
+          </div>
         )}
       </div>
-    </PlanFlow>
+      {p.units.length > 0 && (
+        <div role="group" aria-label="Send them to">
+          <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : manoeuvre ? 'These units can’t go anywhere together.' : 'Christianity sends one unit: pick just one.'}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {targets.map(({ area, steps, conflict, how }) => (
+              <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${conflict ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)} (${steps} area${steps === 1 ? '' : 's'} away${conflict ? ', conflict' : ''}${how ? `, ${how}` : ''})`}>
+                {conflict && <span className="mr-0.5 text-rose-300">⚔</span>}
+                {t.areaName(area)} <span className="text-[10px] text-neutral-400">{steps}</span>
+                {how && <span className="ml-1 text-[10px] text-sky-300">{how}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -968,7 +1350,8 @@ function DestinyFlow({ t }: { t: Table }) {
           />
         }
       >
-        <Question sub={`Pick ${need} card${need === 1 ? '' : 's'} in your hand.`}>Discard down to {s.limit}</Question>
+        <Question sub={`Pick ${need} card${need === 1 ? '' : 's'} — below or in your hand.`}>Discard down to {s.limit}</Question>
+        <CardChoices t={t} many label="Cards to discard" />
       </PlanFlow>
     )
   }
@@ -988,8 +1371,12 @@ function DestinyFlow({ t }: { t: Table }) {
         />
       }
     >
-      <Question sub="Pick the cards to throw away in your hand, then draw.">Destiny: discard, then draw</Question>
-      <AllOptions t={t} label="Play a Destiny event" />
+      <Question sub="Pick the cards to throw away — below or in your hand — then draw.">Destiny: discard, then draw</Question>
+      <CardChoices t={t} many label="Cards to discard" />
+      <div className="mt-2 border-t border-neutral-800 pt-2">
+        <div className="mb-1 text-xs font-semibold text-neutral-300">Play a Destiny event</div>
+        <EventPicker t={t} timing="destiny" />
+      </div>
     </PlanFlow>
   )
 }
@@ -1010,7 +1397,7 @@ function CadenceChoiceFlow({ t }: { t: Table }) {
       <Question>Which empire takes the cadence bonus?</Question>
       <div className="flex flex-wrap gap-1.5">
         {mine.map((e) => (
-          <Act key={e.id} t={t} kind="chip" action={{ type: 'CADENCE_BONUS', empireId: e.id }}>
+          <Act key={e.id} t={t} kind="chip" action={{ type: 'CADENCE_BONUS', empireId: e.id }} empire={e.id}>
             {e.name}
           </Act>
         ))}
@@ -1058,7 +1445,7 @@ function GlorySheet({ t }: { t: Table }) {
             return (
               <tr key={e.id} className="border-b border-neutral-800">
                 <td className="py-1">
-                  <strong>{e.name}</strong>
+                  <strong {...empireHover(t, e.id)}>{e.name}</strong>
                   <div className="text-neutral-500">treasury ${e.money}</div>
                 </td>
                 <td className="py-1 text-right">
@@ -1191,7 +1578,7 @@ function HeresyFlow({ t }: { t: Table }) {
       <div className="my-2 flex flex-col gap-1">
         {affected.map((x) => (
           <div key={x.id} className="flex items-center gap-1 text-sm">
-            <span className="w-40 truncate">{x.name}</span>
+            <span className="w-40 truncate" {...empireHover(t, x.id)}>{x.name}</span>
             <button type="button" className={secondary} disabled={!(p[x.id] > 0)} onClick={() => set(x.id, (p[x.id] ?? 0) - 1)} aria-label={`One level fewer for ${x.name}`}>
               −
             </button>
@@ -1354,7 +1741,8 @@ function HandPickFlow({ t }: { t: Table }) {
         />
       }
     >
-      <Question sub="Pick in your hand at the bottom of the map.">{mode?.label ?? 'Pick cards'}</Question>
+      <Question sub="Pick below or in your hand at the bottom of the map.">{mode?.label ?? 'Pick cards'}</Question>
+      <CardChoices t={t} many={mode?.many ?? true} label={s.kind === 'bid' ? 'Card to bid' : 'Cards to discard'} why={s.kind === 'bid' ? (id) => why(t, { type: 'BID', prompt: s.prompt, cardId: id }) : undefined} />
     </PlanFlow>
   )
 }

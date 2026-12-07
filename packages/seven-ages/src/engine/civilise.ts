@@ -641,7 +641,7 @@ function urbanisable(ctx: Ctx, e: Empire, area: AreaId): void {
 export function urbanise(ctx: Ctx, player: PlayerId, areas: AreaId[]): void {
   const g = ctx.g
   const { step, e } = enter(ctx, player, 'urbanise')
-  if (isBarbarian(e)) fail('Barbarians don’t build cities (08.042).')
+  if (isBarbarian(ctx, e)) fail('Barbarians don’t build cities (08.042).')
   once(step, 'urbanise', 'The empire has already urbanised this Civilise.')
   if (new Set(areas).size !== areas.length) fail('One city per area (08.042).')
   const m = ix(ctx)

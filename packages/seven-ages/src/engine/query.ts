@@ -82,6 +82,11 @@ export function cardOf(e: Empire): Card {
   return cardById(e.cardId)
 }
 
+/** An empire's start areas: the ones picked for a card with a start rule, else the card's named ones (03.009). */
+export function startsOf(e: Empire): AreaId[] {
+  return e.starts ?? cardById(e.cardId).empire.starts
+}
+
 const SPECIALS_ON = new WeakMap<Card, EmpireSpecials>()
 const SPECIALS_OFF = new WeakMap<Card, EmpireSpecials>()
 
@@ -228,8 +233,11 @@ export function isNeutral(ctx: Ctx, area: AreaId): boolean {
   return c === null || c === 'kingdom'
 }
 
-export function isBarbarian(e: Empire): boolean {
-  return cardOf(e).empire.barbarianAges?.includes(ageOfEmpire(e)) ?? false
+/** Barbarian now (13.009): in an age its card's 'no cities' icon covers — every age for an icon with no age, from rules version 3. */
+export function isBarbarian(ctx: Ctx, e: Empire): boolean {
+  const card = cardOf(e).empire
+  if (card.barbarianThroughout && ctx.g.barbarianIcons) return true
+  return card.barbarianAges?.includes(ageOfEmpire(e)) ?? false
 }
 
 /** Number of distinct areas holding a leader of `type` — only one of each type benefits an area (08.029). */
@@ -313,17 +321,35 @@ export function immuneToReligion(ctx: Ctx, target: EmpireId): boolean {
 
 // ---------------------------------------------------------------- numbers on the card
 
-export function tradeNumber(ctx: Ctx, e: Empire): number {
+/** One line of a number's make-up: where it comes from and what it adds. */
+export interface NumberPart {
+  label: string
+  amount: number
+}
+
+/**
+ * The empire's trade number and where it comes from: the card's (for its age,
+ * when the card gives one per age), then each modifier. tradeNumber is the
+ * sum, so an explanation built from this always adds up to what the rules use.
+ */
+export function tradeNumberParts(ctx: Ctx, e: Empire): NumberPart[] {
   const card = cardOf(e).empire
-  let n = card.tradeByAge?.[ageOfEmpire(e)] ?? card.trade
-  if (religionPenalty(ctx, e.id, 'confucianism')) n -= 1
-  if (hasEffect(ctx, e.id, 'pharos')) n += 1
-  if (hasEffect(ctx, e.id, 'printing')) n += 1
-  n += universities(ctx, e.id)
+  const age = ageOfEmpire(e)
+  const byAge = card.tradeByAge?.[age]
+  const parts: NumberPart[] = [{ label: byAge !== undefined ? `Empire card (age ${age})` : 'Empire card', amount: byAge ?? card.trade }]
+  if (religionPenalty(ctx, e.id, 'confucianism')) parts.push({ label: 'Confucianism', amount: -1 })
+  if (hasEffect(ctx, e.id, 'pharos')) parts.push({ label: 'Pharos lighthouse', amount: 1 })
+  if (hasEffect(ctx, e.id, 'printing')) parts.push({ label: 'Printing', amount: 1 })
+  const unis = universities(ctx, e.id)
+  if (unis) parts.push({ label: `Great Universit${unis === 1 ? 'y' : 'ies'}${unis > 1 ? ` ×${unis}` : ''}`, amount: unis })
   // Special: a fort in the homeland (Zimbabweans, c42).
   const homelandFort = specialsOf(ctx, e).tradeWithHomelandFort
-  if (homelandFort && e.homeland && ctx.g.areas[e.homeland]?.fort && controller(ctx, e.homeland) === e.id) n += homelandFort
-  return n
+  if (homelandFort && e.homeland && ctx.g.areas[e.homeland]?.fort && controller(ctx, e.homeland) === e.id) parts.push({ label: 'Fort in the homeland (special)', amount: homelandFort })
+  return parts
+}
+
+export function tradeNumber(ctx: Ctx, e: Empire): number {
+  return tradeNumberParts(ctx, e).reduce((n, p) => n + p.amount, 0)
 }
 
 export function universities(ctx: Ctx, empireId: EmpireId): number {
@@ -419,18 +445,35 @@ export function buildLevel(ctx: Ctx, e: Empire): number {
   return e.level + universities(ctx, e.id)
 }
 
-export function mayBuildType(ctx: Ctx, e: Empire, type: UnitType): string | null {
-  if (type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars') return null // common units: see production.ts
+/**
+ * Why the empire can't build a type now, split in two: `never` — out of its
+ * reach for now (its progress level), so the view doesn't offer it at all —
+ * and `blocked`, every other reason, which the view shows on a disabled button.
+ * The type is buildable exactly when both are empty (mayBuildType).
+ */
+export interface Problems {
+  never: string | null
+  blocked: string[]
+}
+
+export function typeProblems(ctx: Ctx, e: Empire, type: UnitType): Problems {
+  const out: Problems = { never: null, blocked: [] }
+  if (type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars') return out // common units: see production.ts
   const sotlByRutters = type.shipOfTheLine && hasEffect(ctx, e.id, 'rutters')
   const sp = specialsOf(ctx, e)
   // Specials: some units from a lower level, some not in the starting age.
   const level = Math.min(type.level, ...(sp.buildFrom ?? []).filter((b) => unitMatches(b.units, type)).map((b) => b.level))
-  if (level > buildLevel(ctx, e) && !sotlByRutters) return `${type.name} needs progress level ${level}.`
-  if (sp.noInitial?.includes(type.cls) && inStartingAge(e)) return `${e.name} can't build ${type.cls} in their starting age (special).`
-  if (type.cls === 'cavalry' && e.noCavalry) return `${e.name} can't build cavalry until it trades with an empire that can (04.028).`
-  if (type.cls === 'ship' && e.noShips) return `${e.name} can't build ships until it trades with an empire that can (04.028).`
-  if (poolLeft(ctx, e, type.line) < 1) return `No ${type.name} counters left in the ${e.counterSet} unit pool.`
-  return null
+  if (level > buildLevel(ctx, e) && !sotlByRutters) out.never = `${type.name} needs progress level ${level}.`
+  if (sp.noInitial?.includes(type.cls) && inStartingAge(e)) out.blocked.push(`${e.name} can't build ${type.cls} in their starting age (special).`)
+  if (type.cls === 'cavalry' && e.noCavalry) out.blocked.push(`${e.name} can't build cavalry until it trades with an empire that can (04.028).`)
+  if (type.cls === 'ship' && e.noShips) out.blocked.push(`${e.name} can't build ships until it trades with an empire that can (04.028).`)
+  if (poolLeft(ctx, e, type.line) < 1) out.blocked.push(`No ${type.name} counters left in the ${e.counterSet} unit pool.`)
+  return out
+}
+
+export function mayBuildType(ctx: Ctx, e: Empire, type: UnitType): string | null {
+  const p = typeProblems(ctx, e, type)
+  return p.never ?? p.blocked[0] ?? null
 }
 
 // ---------------------------------------------------------------- mutations shared by every action
@@ -492,7 +535,7 @@ export function disorder(ctx: Ctx, area: AreaId, why: string): boolean {
     }
   }
   a.disordered = true
-  say(ctx, `${m.area.get(area)!.name} is disordered (${why}).`)
+  chronicle(ctx, { kind: 'disorder', text: `${m.area.get(area)!.name} of the ${e.name} falls into disorder: ${why}.`, players: [e.owner], empires: [c], areas: [area], data: { why } })
   return true
 }
 
@@ -628,7 +671,9 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
   chronicle(ctx, { kind: 'newAge', text: `${e.name} enter age ${newAge}.`, empires: [e.id], data: { from: oldAge, to: newAge } })
   for (const l of leadersOf(ctx, e.id)) loseLeader(ctx, l.id, `${e.name} left age ${oldAge}`, false)
   if (newAge >= 7 && ctx.opts.kingdomsUnits) {
-    for (const u of Object.values(ctx.g.units)) if (u.type === 'elephant') delete ctx.g.units[u.id]
+    const gone = Object.values(ctx.g.units).filter((u) => u.type === 'elephant')
+    for (const u of gone) delete ctx.g.units[u.id]
+    if (gone.length) chronicle(ctx, { kind: 'unitsLost', text: `The age of elephants is over: ${gone.length === 1 ? 'an Elephant leaves' : `${gone.length} Elephants leave`} the map (${e.name} enter age ${newAge}).`, areas: [...new Set(gone.map((u) => u.area))], data: { units: gone.length, types: gone.map((u) => u.type), why: 'age 7' } })
   }
   // Artefacts that end with the age.
   const drop = (id: string) => (e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id))
@@ -651,7 +696,7 @@ function onAgeChange(ctx: Ctx, e: Empire, oldAge: number, newAge: number): void 
       if (m.empireId !== e.id) return true
       const ages = ARTEFACT_BY_ID[m.id]?.ages
       const keep = !ages || ages.includes(newAge) || ARTEFACT_BY_ID[m.id]?.colour === 'blue'
-      if (!keep) say(ctx, `${ARTEFACT_BY_ID[m.id]?.name ?? m.id} in ${ix(ctx).area.get(areaId)!.name} passes into history.`)
+      if (!keep) chronicle(ctx, { kind: 'artefactLost', text: `${ARTEFACT_BY_ID[m.id]?.name ?? m.id} of the ${e.name} in ${ix(ctx).area.get(areaId)!.name} passes into history with age ${newAge}.`, players: [e.owner], empires: [e.id], areas: [areaId], data: { artefact: m.id } })
       return keep
     })
   }

@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf } from '../data/progress.ts'
 import { contextFor, gameDefinition, type GameState } from '../rules.ts'
-import { startAge } from '../engine/start.ts'
+import { startAge, startOptions } from '../engine/start.ts'
 import { cardById } from '../data/cards/index.ts'
 import type { AreaId, GameAction, GameData, GameOptions } from '../types.ts'
 import { ActionPanel } from './ActionPanel.tsx'
@@ -56,7 +56,7 @@ function PageView({ state, myPlayerId, submitting, onAction }: GameViewProps<Gam
     const ctx = contextFor(s, null)
     return (g.players[myPlayerId]?.hand ?? []).filter(Boolean).flatMap((id) => {
       const card = cardById(id)
-      return 'age' in startAge(ctx, card) ? card.empire.starts : []
+      return 'age' in startAge(ctx, card) ? startOptions(ctx, card).flat() : []
     })
   }, [s, g, myPlayerId])
   // A hand card you opened: its start areas are marked and the map scrolls to them.
@@ -131,7 +131,7 @@ function PageView({ state, myPlayerId, submitting, onAction }: GameViewProps<Gam
               </button>
               {highlight.length > 0 && <span className="text-neutral-500">Pink outline: {[building && 'where you can build', moving && (moving.units.length ? 'where the chosen units can go' : !moving.origin && 'areas with units that can move'), startAreas.length && 'start areas of cards you can start', focusCard && `${cardById(focusCard).empire.name} start areas`].filter(Boolean).join(' · ')}</span>}
             </div>
-            <MapSvg map={g.map} game={moving?.preview ?? g} highlight={highlight} dimmed={dimmed} dimOthers={dimOthers} focus={focusAreas} focusKey={focusKey} arrows={moving?.arrows} political={political} overlay={moving?.origin ? { area: moving.origin, render: (k) => <RadialUnits game={g} plan={moving} k={k} /> } : undefined} selected={moving ? moving.origin : selected} onSelect={(a) => (moving ? moving.clickArea(a) : setSelected(a === selected ? null : a))} />
+            <MapSvg map={g.map} game={moving?.preview ?? g} highlight={highlight} rings={moving?.starts.map((x) => x.area)} dimmed={dimmed} dimOthers={dimOthers} focus={focusAreas} focusKey={focusKey} arrows={moving?.arrows} political={political} overlay={moving?.origin ? { area: moving.origin, render: (k) => <RadialUnits game={g} plan={moving} k={k} /> } : undefined} selected={moving ? moving.origin : selected} onSelect={(a) => (moving ? moving.clickArea(a) : setSelected(a === selected ? null : a))} />
             {sel && selState && (
               <div className="rounded bg-neutral-900 p-2 text-xs">
                 <strong>{sel.name}</strong> ({sel.grid}) · {sel.kind === 'land' ? sel.terrain : sel.kind}
@@ -199,7 +199,7 @@ function Sidebar({ state, me, focusCard, onFocusCard }: { state: GameState; me: 
               .map((e) => (
                 <div key={e.id} className="mt-1 border-t border-neutral-800 pt-1">
                   <span className="mr-1 inline-block h-2 w-2" style={{ background: unitColour(e.counterSet) }} />
-                  <strong>{e.name}</strong> — level {e.level} (age {ageOf(e.level)}), money {e.money}
+                  <strong>{e.name}</strong> — age {ageOf(e.level)} (level {e.level}), money {e.money}
                   {e.elites ? `, ${e.elites} elite` : ''}
                   {e.cardArtefacts.length > 0 && <div className="text-neutral-400">{e.cardArtefacts.map((a) => ARTEFACT_BY_ID[a]?.name ?? a).join(', ')}</div>}
                   <div className="text-neutral-500">

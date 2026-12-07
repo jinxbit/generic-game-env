@@ -11,4 +11,14 @@ export const MAPS: Record<string, { name: string; map: MapData }> = {
   ce: { name: '7 Ages CE world map (341 areas)', map: CE_MAP },
 }
 
+/**
+ * The map a stored room's options fall back to when they name none — the
+ * sample map, which was the default before the CE map took its place. It
+ * stays the fallback so older rooms replay exactly as they started; new rooms
+ * get the CE map from NEW_ROOM_OPTIONS (rules.ts), and the room form
+ * offers no other (OptionsEditor.tsx).
+ */
 export const DEFAULT_MAP = 'sample'
+
+/** The map new rooms play on: the only one the room form offers. */
+export const NEW_ROOM_MAP = 'ce'

@@ -86,7 +86,9 @@ export function useCivilisePlan(state: GameState, me: PlayerId | null): Civilise
     return parts
   }, [active, state, me])
   const [raw, setRaw] = useState<{ at: number; parts: CivilisePart[] }>({ at, parts: seed })
-  const parts = raw.at === at ? raw.parts : seed
+  // An event played meanwhile (08.001: at any point of Civilise) keeps the plan so far.
+  const last = state.actionHistory[at - 1]?.action
+  const parts = raw.at === at ? raw.parts : raw.at === at - 1 && last?.type === 'PLAY_EVENT' && last.playerId === me ? raw.parts : seed
   const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
   const cache = useMemo(() => new Map<string, { state: GameState | null; error: string | null }>(), [result])
   if (!active || !me || !result) return null

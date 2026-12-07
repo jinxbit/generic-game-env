@@ -5,34 +5,56 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, Empire } from '../types.ts'
-import { chronicle, newId, playerName, say, type Ctx } from './context.ts'
+import type { AreaId, Empire, Unit } from '../types.ts'
+import { areaName, chronicle, list, newId, playerName, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
 import { controller, hasLeaderIn, ix, presentIn, removeLoneLeaders, removeUnit, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 
 /** Run after every action and after every step that can move or remove units. */
 export function endOfAction(ctx: Ctx): void {
   const m = ix(ctx)
-  const units = Object.values(ctx.g.units)
-  for (const u of units) {
-    if (!ctx.g.units[u.id] || u.empireId === 'kingdom') continue
-    const t = UNIT_TYPE[u.type]
-    if (!isWater(m, u.area)) continue
-    const friendlyCoast = (m.neighbours.get(u.area) ?? []).some((n) => isLand(m, n) && controller(ctx, n) === u.empireId)
-    if (t.cls === 'infantry' || t.cls === 'missile' || t.cls === 'cavalry') {
-      // Marines (02.016): infantry/missiles may stay aboard next to a friendly coast; anything else at sea is lost.
-      const marine = ctx.opts.marines && (t.cls === 'infantry' || t.cls === 'missile') && u.aboard && ctx.g.units[u.aboard] && friendlyCoast
-      if (!marine) lose(ctx, u.id, `${t.name} stranded at sea`)
-    } else if (t.galley && !friendlyCoast && !hasLeaderIn(ctx, u.empireId, 'explorer', u.area)) {
-      // Galleys away from a friendly coast are lost (06.014).
-      const special = ctx.g.empires[u.empireId]
-      lose(ctx, u.id, `${special?.name ?? ''} galley lost far from a friendly coast`.trim())
-    } else if (t.cls === 'aircraft') {
-      // Aircraft must be with or next to their empire's non-aircraft units (06.020).
-      const near = [u.area, ...(m.neighbours.get(u.area) ?? [])].some((a) => unitsIn(ctx, a, u.empireId).some((x) => UNIT_TYPE[x.type].cls !== 'aircraft' && UNIT_TYPE[x.type].cls !== 'starwars'))
-      if (!near) lose(ctx, u.id, 'aircraft with nowhere to land')
+  // Losses at sea, gathered per empire, area and cause into one chronicle event each.
+  const lost = new Map<string, { empireId: string; area: AreaId; why: string; types: string[] }>()
+  const sank = new Set<string>()
+  const lose = (u: Unit, why: string) => {
+    const k = `${u.empireId}|${u.area}|${why}`
+    const rec = lost.get(k) ?? { empireId: u.empireId, area: u.area, why, types: [] }
+    rec.types.push(u.type)
+    lost.set(k, rec)
+    for (const x of Object.values(ctx.g.units)) if (x.aboard === u.id) sank.add(x.id)
+    removeUnit(ctx, u.id)
+  }
+  // Again until nothing more is lost: a ship that goes down leaves what it carried at sea (02.016).
+  for (let again = true; again; ) {
+    again = false
+    for (const u of Object.values(ctx.g.units)) {
+      if (!ctx.g.units[u.id] || u.empireId === 'kingdom') continue
+      const t = UNIT_TYPE[u.type]
+      if (!isWater(m, u.area)) continue
+      const friendlyCoast = (m.neighbours.get(u.area) ?? []).some((n) => isLand(m, n) && controller(ctx, n) === u.empireId)
+      if (t.cls === 'infantry' || t.cls === 'missile' || t.cls === 'cavalry') {
+        // Marines (02.016): infantry/missiles may stay aboard next to a friendly coast; anything else at sea is lost.
+        const marine = ctx.opts.marines && (t.cls === 'infantry' || t.cls === 'missile') && u.aboard && ctx.g.units[u.aboard] && friendlyCoast
+        if (!marine) {
+          lose(u, sank.has(u.id) ? 'gone down with the ship that carried them' : 'stranded at sea with no ship to carry them (02.016)')
+          again = true
+        }
+      } else if (t.galley && !friendlyCoast && !hasLeaderIn(ctx, u.empireId, 'explorer', u.area)) {
+        // Galleys away from a friendly coast are lost (06.014).
+        lose(u, 'too far from a friendly coast for galleys (06.014)')
+        again = true
+      } else if (t.cls === 'aircraft') {
+        // Aircraft must be with or next to their empire's non-aircraft units (06.020).
+        const near = [u.area, ...(m.neighbours.get(u.area) ?? [])].some((a) => unitsIn(ctx, a, u.empireId).some((x) => UNIT_TYPE[x.type].cls !== 'aircraft' && UNIT_TYPE[x.type].cls !== 'starwars'))
+        if (!near) {
+          lose(u, 'no friendly units for aircraft to land with (06.020)')
+          again = true
+        }
+      }
     }
   }
+  // A lost unit's type is public once it is off the map only where the game shows types (context.ts, chronicle wording).
+  for (const r of lost.values()) unitsLost(ctx, { empireId: r.empireId, area: r.area, types: r.types, why: r.why, verb: 'lose', kind: 'lostAtSea' })
   removeLoneLeaders(ctx)
   clearVacantAreas(ctx)
   dropArtefactsOfLostAreas(ctx)
@@ -42,15 +64,11 @@ export function endOfAction(ctx: Ctx): void {
   ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => controller(ctx, t.areaA) === t.a && controller(ctx, t.areaB) === t.b)
 }
 
-function lose(ctx: Ctx, unitId: string, why: string): void {
-  say(ctx, `A unit is lost: ${why}.`)
-  removeUnit(ctx, unitId)
-}
-
 /** Vacant areas lose leaders, artefacts, fort and disorder; a capital becomes a city (02.014). */
 export function clearVacantAreas(ctx: Ctx): void {
   for (const [id, a] of Object.entries(ctx.g.areas)) {
     if (presentIn(ctx, id).length > 0) continue
+    const was = { capital: a.capitalOf ? ctx.g.empires[a.capitalOf] : null, fort: a.fort, artefacts: a.artefacts.map((mk) => ARTEFACT_BY_ID[mk.id]?.name ?? mk.id), owner: a.heldBy }
     if (a.capitalOf) {
       const e = ctx.g.empires[a.capitalOf]
       if (e && e.capital === id) e.capital = null
@@ -61,6 +79,12 @@ export function clearVacantAreas(ctx: Ctx): void {
     a.disordered = false
     if (a.artefacts.length) a.artefacts = []
     for (const l of Object.values(ctx.g.leaders)) if (l.area === id) delete ctx.g.leaders[l.id]
+    // Left empty: what the area loses is chronicled (a capital, a fort, artefacts).
+    const losses = [...(was.capital ? [`no longer the capital of the ${was.capital.name}`] : []), ...(was.fort ? ['its fort is abandoned'] : []), ...(was.artefacts.length ? [`${list(was.artefacts)} ${was.artefacts.length === 1 ? 'is' : 'are'} lost`] : [])]
+    if (losses.length) {
+      const owner = was.owner && was.owner !== 'kingdom' ? ctx.g.empires[was.owner] : undefined
+      chronicle(ctx, { kind: 'areaAbandoned', text: `${areaName(ctx, id)} is left empty: ${list(losses)}.`, empires: owner ? [owner.id] : undefined, areas: [id], data: { capital: !!was.capital, fort: was.fort, artefacts: was.artefacts } })
+    }
   }
 }
 
@@ -81,7 +105,10 @@ function dropArtefactsOfLostAreas(ctx: Ctx): void {
         mk.empireId = c
         return true
       }
-      if (!keep) say(ctx, `${ARTEFACT_BY_ID[mk.id]?.name ?? mk.id} is lost.`)
+      if (!keep) {
+        const owner = ctx.g.empires[mk.empireId]
+        chronicle(ctx, { kind: 'artefactLost', text: `${ARTEFACT_BY_ID[mk.id]?.name ?? mk.id} in ${areaName(ctx, id)} is lost${owner ? ` to the ${owner.name}` : ''}: they no longer hold the area.`, empires: owner ? [owner.id] : undefined, areas: [id], data: { artefact: mk.id } })
+      }
       return keep
     })
   }

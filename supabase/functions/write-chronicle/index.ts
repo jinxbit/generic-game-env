@@ -34,7 +34,9 @@ import {
   jsonResponse,
   loadGameContext,
   loadRandomSeed,
+  sendViewPush,
   serviceRoleClient,
+  viewPushMessages,
   writeGameStateCAS,
 } from '../_shared/gameEnforcement.ts'
 
@@ -157,6 +159,8 @@ async function writeChapter(supabase: SupabaseClient, gameId: string, writer: Ch
     }
     const version = await writeGameStateCAS(supabase, gameId, result.state, ctx.gameState.version)
     if (version !== null) {
+      // Like every write endpoint's respondToWrite: each player gets their view of the new chapter pushed.
+      await sendViewPush(viewPushMessages(ctx, result.state, version, state.actionHistory.length))
       log(gameId, started, usage, { ok: true, fixed })
       return
     }

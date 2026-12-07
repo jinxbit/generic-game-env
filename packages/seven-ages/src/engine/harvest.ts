@@ -128,10 +128,26 @@ function rankOf(ctx: Ctx, e: Empire, values: Map<EmpireId, number>): number | nu
 
 const BONUS: Partial<Record<GloryKind, string>> = { ships: 'colossus', artefacts: 'hangingGardens', progress: 'greatLibrary', money: 'greatZimbabwe', cities: 'forbiddenCity' }
 
+/**
+ * One reason an empire's harvest glory went up or down — or, with `missed`,
+ * a category it competed in and scored nothing for. The detail fields are for
+ * the chronicle and the Harvest report (view/table/HarvestReport.tsx); the
+ * rules read only `glory`.
+ */
 export interface HarvestLine {
   empireId: EmpireId
   what: string
   glory: number
+  /** The empire's value in the category (cities, units, areas, sites…). */
+  value?: number
+  /** Its place among the empires scoring > 0 (1 = most), for ranked categories. */
+  rank?: number
+  /** How many places score in the category (its icon count). */
+  places?: number
+  /** The other competing empires' values, by empire. */
+  rivals?: Record<EmpireId, number>
+  /** Competed, scored nothing: too low a place, or a value of 0. */
+  missed?: boolean
 }
 
 /** Score one empire's categories (11.002-11.016, 11.020); returns the lines. */
@@ -154,7 +170,7 @@ export function scoreEmpire(ctx: Ctx, e: Empire): HarvestLine[] {
   for (const cat of cats) {
     if (cat.kind === 'homeland') {
       const held = e.homeland !== null && areasOf(ctx, e.id).includes(e.homeland)
-      lines.push({ empireId: e.id, what: 'homeland', glory: held ? 1 : -1 })
+      lines.push({ empireId: e.id, what: 'homeland', glory: held ? 1 : -1, value: held ? 1 : 0 })
       continue
     }
     if (cat.kind === 'resource') {
@@ -167,7 +183,7 @@ export function scoreEmpire(ctx: Ctx, e: Empire): HarvestLine[] {
         if (cat.resource === 'grain') return effectiveTerrain(def.terrain!, ageOfEmpire(e), g.climateCollapsed) === 'fertile' || ageOfEmpire(e) >= 5
         return true
       }).length
-      if (n) lines.push({ empireId: e.id, what: `${cat.resource}`, glory: n })
+      lines.push({ empireId: e.id, what: `${cat.resource}`, glory: n, value: n, ...(n ? {} : { missed: true }) })
       continue
     }
     const competitors = Object.values(g.empires)
@@ -186,9 +202,24 @@ export function scoreEmpire(ctx: Ctx, e: Empire): HarvestLine[] {
     }
     const rank = rankOf(ctx, e, values)
     const n = cat.n ?? 1
-    if (rank !== null && rank < n) lines.push({ empireId: e.id, what: label(cat), glory: n - rank })
+    if (!values.has(e.id)) continue
+    const detail = { value: values.get(e.id)!, places: n, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}) }
+    if (rank !== null && rank < n) lines.push({ empireId: e.id, what: label(cat), glory: n - rank, ...detail })
+    else lines.push({ empireId: e.id, what: label(cat), glory: 0, missed: true, ...detail })
   }
   return lines
+}
+
+/** "cities 1st +2", "homeland lost −1", "grain +3". */
+function reason(l: HarvestLine): string {
+  const sign = l.glory > 0 ? `+${l.glory}` : `−${-l.glory}`
+  if (l.what === 'homeland') return l.glory < 0 ? `homeland lost ${sign}` : `homeland ${sign}`
+  return `${l.what}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${sign}`
+}
+
+export function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
+  return `${n}${s}`
 }
 
 function label(cat: GloryCategory): string {
@@ -211,9 +242,9 @@ function religionLines(ctx: Ctx): HarvestLine[] {
       const values = new Map(faithful.map((e) => [e.id, religiousValue(ctx, e, r)]))
       for (const e of faithful) {
         const rank = rankOf(ctx, e, values)
-        if (rank === null) continue
-        const glory = templeGlory(faithful.length, rank)
-        if (glory) lines.push({ empireId: e.id, what: `temples of ${r}`, glory })
+        const detail = { value: values.get(e.id)!, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}) }
+        const glory = rank === null ? 0 : templeGlory(faithful.length, rank)
+        lines.push({ empireId: e.id, what: `temples of ${r}`, glory, ...detail, ...(glory ? {} : { missed: true }) })
       }
     }
     // Religious sites: option 16 counts the dominant religion only, and Great Temples (11.014).
@@ -222,7 +253,7 @@ function religionLines(ctx: Ctx): HarvestLine[] {
       if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
       if (!cardOf(e).empire.glory.some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
       const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (siteReligions(m.area.get(a)!).includes(r) || (ctx.opts.artefactEffects && g.areas[a].greatTemple === r))).length
-      if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites })
+      if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites, value: sites })
     }
   }
   return lines
@@ -249,13 +280,25 @@ export function harvestScoring(ctx: Ctx): void {
   const perPlayer: Record<PlayerId, number> = {}
   for (const p of Object.keys(g.players)) perPlayer[p] = g.boughtGlory?.[p] ?? 0
   for (const [id, n] of perEmpire) perPlayer[g.empires[id].owner] += n
-  for (const p of playerOrder(ctx)) addGlory(ctx, p, perPlayer[p], 'Harvest glory')
+  // What each player really gained: a loss can't go below 0 glory, and the glory bank (option 11) can run out.
+  const applied: Record<PlayerId, number> = {}
+  for (const p of playerOrder(ctx)) {
+    const before = g.players[p]?.glory ?? 0
+    addGlory(ctx, p, perPlayer[p], 'Harvest glory')
+    applied[p] = (g.players[p]?.glory ?? 0) - before
+  }
   g.lastHarvest = perPlayer
   const empires = Object.values(g.empires)
+  const reasons = (e: Empire) => {
+    const mine = lines.filter((l) => l.empireId === e.id && !l.missed && l.glory !== 0)
+    return mine.length ? ` (${mine.map(reason).join(', ')})` : ''
+  }
   chronicle(ctx, {
     kind: 'harvest',
     when: 'harvest',
-    text: `Harvest of turn ${g.turn} (age ${gameAge(ctx)}): ${empires.map((e) => `${e.name} ${perEmpire.get(e.id) ?? 0}`).join(', ') || 'no empires'}.`,
-    data: { lines, perPlayer },
+    text: `Harvest of turn ${g.turn} (age ${gameAge(ctx)}): ${empires.map((e) => `${e.name} ${perEmpire.get(e.id) ?? 0}${reasons(e)}`).join(', ') || 'no empires'}.`,
+    empires: empires.map((e) => e.id),
+    players: Object.keys(perPlayer),
+    data: { age: gameAge(ctx), lines, perPlayer, owners: Object.fromEntries(empires.map((e) => [e.id, e.owner])), bought: { ...(g.boughtGlory ?? {}) }, ...(Object.keys(applied).some((p) => applied[p] !== perPlayer[p]) ? { applied } : {}) },
   })
 }

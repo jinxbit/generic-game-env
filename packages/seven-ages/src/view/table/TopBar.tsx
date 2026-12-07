@@ -3,17 +3,19 @@
 // or how many markers are left), every player's glory in their colour with the
 // first-player flag, who the game is waiting for, and the platform's
 // undo / redo / history buttons — and the table's keyboard shortcuts
-// (../hotkeys.tsx), with a "? Shortcuts" hint: hold ? to list them.
+// (../hotkeys.tsx), with a "? Shortcuts" hint: hold ? to list them. The
+// Harvest pill opens the Harvest report (HarvestReport.tsx) at any time.
 
 import { PlayerHover } from './PlayerTip.tsx'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { gameAge } from '../../engine/query.ts'
-import { cardById } from '../../data/cards/index.ts'
+import { gameAge, startsOf } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
+import { HarvestPopover } from './HarvestReport.tsx'
+import { useState } from 'react'
 
 /** H: the empire acting now if it is yours, else your first; its homeland, or its card's start areas while it has none. */
 function homelandAreas(t: Table): AreaId[] {
@@ -22,7 +24,7 @@ function homelandAreas(t: Table): AreaId[] {
   const e = mine.find((x) => x.id === acting) ?? mine[0]
   if (!e) return []
   if (e.homeland) return [e.homeland]
-  const starts = cardById(e.cardId).empire.starts
+  const starts = startsOf(e)
   return starts.length ? starts : e.capital ? [e.capital] : []
 }
 
@@ -51,6 +53,7 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
   const keys = tableHotkeys(t)
   const mine = Object.values(g.empires).filter((e) => e.owner === t.me)
   const helpHeld = useHotkeys(keys)
+  const [harvestOpen, setHarvestOpen] = useState(false)
   return (
     <header className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-2 text-sm">
       {platform?.menu}
@@ -66,19 +69,30 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
           const done = at >= 0 && i < at
           const current = i === at && !over
           const who = current && 'player' in s && typeof s.player === 'string' ? t.name(s.player) : null
-          const pill = (
-            <li
-              key={x.key}
-              className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${current ? 'bg-amber-600 font-semibold text-white ring-2 ring-amber-300/60' : done ? 'bg-neutral-800 text-neutral-500' : 'bg-neutral-800/60 text-neutral-300'}`}
-              title={x.key === 'production' ? undefined : x.label}
-            >
+          const cls = `flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${current ? 'bg-amber-600 font-semibold text-white ring-2 ring-amber-300/60' : done ? 'bg-neutral-800 text-neutral-500' : 'bg-neutral-800/60 text-neutral-300'}`
+          const content = (
+            <>
               {done && <span aria-hidden="true">✓</span>}
               {x.label}
               {current && x.key === 'markers' && s.kind === 'markers' && <span className="font-normal">· {s.waiting.length} placing</span>}
               {current && x.key !== 'markers' && who && <span className="font-normal">· {who}</span>}
               {current && x.key !== 'markers' && x.key !== 'harvest' && <span className="font-normal opacity-80">· {markersLeft} left</span>}
+            </>
+          )
+          const pill = (
+            <li key={x.key} className={cls} title={x.key === 'production' ? undefined : x.label}>
+              {content}
             </li>
           )
+          // Harvest: a click opens the Harvest report.
+          if (x.key === 'harvest')
+            return (
+              <li key={x.key} className="shrink-0">
+                <button type="button" className={`${cls} cursor-pointer underline decoration-dotted underline-offset-2 hover:ring-1 hover:ring-amber-300/60`} title="Harvest report: what each empire scored" aria-expanded={harvestOpen} onClick={() => setHarvestOpen(!harvestOpen)}>
+                  {content}
+                </button>
+              </li>
+            )
           // Production: hovering shows what it would bring each of your empires.
           return x.key === 'production' ? (
             <ProductionHover key={x.key} t={t} empires={mine}>
@@ -119,6 +133,7 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
         {platform?.nextGame}
         {platform?.history}
       </div>
+      {harvestOpen && <HarvestPopover t={t} onClose={() => setHarvestOpen(false)} />}
     </header>
   )
 }

@@ -9,7 +9,7 @@
 import { ARTEFACT_BY_ID, ARTEFACTS } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
-import { COLOURS, counterSetId, parseCounterSet, SHADES } from '../data/units.ts'
+import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId } from '../types.ts'
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
@@ -17,8 +17,8 @@ import { startWithArtefact } from './civilise.ts'
 import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
-import { inRegion } from './map.ts'
-import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leadersIn, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, takeFromHand, unitsIn } from './query.ts'
+import { inRegion, isOcean } from './map.ts'
+import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -31,8 +31,12 @@ export function startAge(ctx: Ctx, card: Card, ripple = ctx.g.step.kind === 'sta
   const g = ctx.g
   const e = card.empire
   const m = ix(ctx)
-  const missing = e.starts.filter((a) => !m.area.has(a))
-  if (missing.length || e.starts.length === 0) return { problem: `${e.name}' start areas aren't on this map.` }
+  if (e.startRule) {
+    if (!startOptions(ctx, card).length) return { problem: `No area fits where the ${e.name} may start right now.` }
+  } else {
+    const missing = e.starts.filter((a) => !m.area.has(a))
+    if (missing.length || e.starts.length === 0) return { problem: `${e.name}' start areas aren't on this map.` }
+  }
   const top = mostAdvancedLevel(ctx)
   if (top === null) {
     const age = Math.min(...e.ages)
@@ -74,7 +78,97 @@ export function allowedCounterSets(ctx: Ctx, player: PlayerId): string[] {
   return free.filter((s) => !others.has(parseCounterSet(s).colour))
 }
 
-export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterSet: string): void {
+/**
+ * The start-area choices for a card (03.009): its named start areas as the one
+ * choice, or — for a card with a start rule — every set of areas the rule
+ * allows on this map now (one area each; India also adjacent pairs; Successor
+ * State one set per leaderless empire with disordered areas). Readings in
+ * RULES.md AMBIG-18.
+ */
+export function startOptions(ctx: Ctx, card: Card): AreaId[][] {
+  const rule = card.empire.startRule
+  if (!rule) return [card.empire.starts]
+  const g = ctx.g
+  const m = ix(ctx)
+  if (rule.pick === 'disorderedOfLeaderlessEmpire') {
+    const out: AreaId[][] = []
+    for (const x of Object.values(g.empires)) {
+      if (leadersOf(ctx, x.id).length) continue
+      const areas = m.map.areas.filter((a) => g.areas[a.id]?.disordered && controller(ctx, a.id) === x.id).map((a) => a.id)
+      if (areas.length) out.push(areas)
+    }
+    return out
+  }
+  const near = rule.nearShipBuilder ? nearShipBuilders(ctx, rule.nearShipBuilder) : null
+  const fits = (a: AreaId): boolean => {
+    const def = m.area.get(a)
+    if (!def || def.kind !== 'land') return false
+    const st = g.areas[a]
+    if (rule.terrain && def.terrain !== rule.terrain) return false
+    if (rule.region && !inRegion(m, a, rule.region)) return false
+    if (rule.coastal && !m.coastal.has(a)) return false
+    if (rule.adjacentTo && !m.neighbours.get(a)?.includes(rule.adjacentTo)) return false
+    if (rule.neutral && (st.heldBy || presentIn(ctx, a).length)) return false
+    if (rule.leaderless && leadersIn(ctx, a).length) return false
+    if (rule.notCapital && st.capitalOf) return false
+    if (rule.disordered && !st.disordered) return false
+    if (near && !near.has(a)) return false
+    if (rule.heldFromAnotherContinent) {
+      const owner = controller(ctx, a)
+      const x = owner && owner !== 'kingdom' ? g.empires[owner] : null
+      if (!x?.capital || sameContinent(ctx, x.capital, a)) return false
+    }
+    return true
+  }
+  const ok = m.map.areas.map((a) => a.id).filter(fits)
+  const out: AreaId[][] = ok.map((a) => [a])
+  if (rule.pick === 'upToTwoAdjacent') {
+    const set = new Set(ok)
+    for (const a of ok) for (const n of m.neighbours.get(a) ?? []) if (a < n && set.has(n)) out.push([a, n])
+  }
+  return out
+}
+
+function continentsOf(ctx: Ctx, a: AreaId): string[] {
+  const m = ix(ctx)
+  return [...(m.regionsOf.get(a) ?? [])].filter((r) => m.map.regions.some((x) => x.id === r && x.isContinent))
+}
+
+function sameContinent(ctx: Ctx, a: AreaId, b: AreaId): boolean {
+  const ca = continentsOf(ctx, a)
+  return continentsOf(ctx, b).some((c) => ca.includes(c))
+}
+
+/** Areas within `n` steps of an area controlled by an empire that may build ships, never stepping through an ocean area. */
+function nearShipBuilders(ctx: Ctx, n: number): Set<AreaId> {
+  const g = ctx.g
+  const m = ix(ctx)
+  const builders = Object.values(g.empires).filter((e) => !e.noShips && UNIT_TYPES.some((t) => t.cls === 'ship' && typeProblems(ctx, e, t).never === null))
+  let frontier = m.map.areas.map((a) => a.id).filter((a) => { const c = controller(ctx, a); return c !== null && c !== 'kingdom' && builders.some((e) => e.id === c) })
+  const seen = new Set(frontier)
+  for (let step = 0; step < n; step++) {
+    const next: AreaId[] = []
+    for (const a of frontier) {
+      for (const b of m.neighbours.get(a) ?? []) {
+        if (seen.has(b)) continue
+        seen.add(b)
+        // An ocean area isn't counted through, nor ends a count.
+        if (isOcean(m, b)) continue
+        next.push(b)
+      }
+    }
+    frontier = next
+  }
+  return seen
+}
+
+/** Whether `starts` is one of the card's start choices (same areas, any order). */
+function isStartOption(ctx: Ctx, card: Card, starts: AreaId[]): boolean {
+  const want = [...new Set(starts)].sort().join('|')
+  return startOptions(ctx, card).some((o) => [...o].sort().join('|') === want)
+}
+
+export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterSet: string, starts?: AreaId[]): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'startEmpire' || step.player !== player) fail('You are not starting an empire now.')
@@ -83,6 +177,10 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   const when = startAge(ctx, card)
   if ('problem' in when) fail(when.problem)
   if (!allowedCounterSets(ctx, player).includes(counterSet)) fail('That counter set is not available to you (03.002, 03.007).')
+  const rule = card.empire.startRule
+  if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
+  if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)
+  const chosen = rule ? [...new Set(starts!)] : card.empire.starts
   const firstEmpireOfGame = Object.keys(g.empires).length === 0
   takeFromHand(ctx, player, cardId)
   const id = newId(ctx, 'e')
@@ -113,9 +211,10 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     defendedAgainst: [],
     renouncedReligions: [],
     passed49At: null,
+    ...(rule ? { starts: chosen } : {}),
   }
   g.empires[id] = e
-  chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${c.starts.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: c.starts, data: { card: cardId, level: when.level } })
+  chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${chosen.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: chosen, data: { card: cardId, level: when.level } })
   if (firstEmpireOfGame && ctx.opts.artefactEffects) placeLateStartBlueMarkers(ctx, when.age)
   if (sp.convert) convertStartAreas(ctx, e, sp.convert)
   for (const artefact of sp.startsWith ?? []) startWithArtefact(ctx, e, artefact)
@@ -161,7 +260,7 @@ export function convertible(ctx: Ctx, rule: true | ConvertRule, area: AreaId, ow
 function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void {
   const g = ctx.g
   const barbarian = isBarbarian(ctx, e)
-  for (const area of cardOf(e).empire.starts) {
+  for (const area of startsOf(e)) {
     const others = unitsIn(ctx, area).filter((u) => u.empireId !== e.id && convertible(ctx, rule, area, u.empireId))
     if (!others.length) continue
     const from = new Set<string>(others.map((u) => u.empireId))
@@ -216,7 +315,7 @@ export function setupLeader(ctx: Ctx, player: PlayerId, name: string, area: Area
   const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name && l.age === ageOfEmpire(e))
   if (!named) fail(`${name} is not available to ${e.name} in age ${ageOfEmpire(e)}.`)
   if (g.namedUsed.includes(name)) fail(`${name} has already appeared in this game.`)
-  if (!cardOf(e).empire.starts.includes(area)) fail('Set the leader up in a start area.')
+  if (!startsOf(e).includes(area)) fail('Set the leader up in a start area.')
   const id = newId(ctx, 'l')
   g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area }
   g.namedUsed.push(name)
@@ -232,7 +331,7 @@ export function finishSetupStage(ctx: Ctx, player: PlayerId): void {
   if (!e) return finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
   if (step.stage === 'build') {
     // Leaders placed without units are lost; areas contested go to conflict (03.015).
-    const contested = cardOf(e).empire.starts.filter((a) => presentIn(ctx, a).includes(e.id) && presentIn(ctx, a).length > 1)
+    const contested = startsOf(e).filter((a) => presentIn(ctx, a).includes(e.id) && presentIn(ctx, a).length > 1)
     if (contested.length) return startConflicts(ctx, step.marker, player, e, contested, 'setup')
     return afterStartConflicts(ctx, step.marker, player, e.id)
   }
@@ -245,7 +344,7 @@ export function afterStartConflicts(ctx: Ctx, markerId: string, player: PlayerId
   const e = g.empires[empireId]
   const marker = g.markers.find((m) => m.id === markerId)!
   if (!e) return finishMarker(ctx, marker)
-  const held = cardOf(e).empire.starts.filter((a) => controller(ctx, a) === e.id)
+  const held = startsOf(e).filter((a) => controller(ctx, a) === e.id)
   if (held.length === 0) {
     // Nothing held: the empire is wiped out at the end of the action.
     return finishMarker(ctx, marker)
@@ -262,7 +361,7 @@ export function setupCapital(ctx: Ctx, player: PlayerId, area: AreaId): void {
   const step = g.step
   if (step.kind !== 'setup' || step.player !== player || step.stage !== 'capital') fail('You aren’t placing a capital now.')
   const e = g.empires[step.empireId]
-  if (!cardOf(e).empire.starts.includes(area) || controller(ctx, area) !== e.id) fail('Put the capital in a start area you hold.')
+  if (!startsOf(e).includes(area) || controller(ctx, area) !== e.id) fail('Put the capital in a start area you hold.')
   placeCapital(ctx, e, area)
   afterCapital(ctx, step.marker, player, e)
 }
@@ -284,11 +383,10 @@ function placeCapital(ctx: Ctx, e: Empire, area: AreaId): void {
 
 function afterCapital(ctx: Ctx, markerId: string, player: PlayerId, e: Empire): void {
   const g = ctx.g
-  const card = cardOf(e).empire
   const sp = specialsOf(ctx, e)
   // Free forts (03.019) — placed in start areas without one, in card order.
   let free = sp.freeForts ?? 0
-  for (const a of card.starts) {
+  for (const a of startsOf(e)) {
     if (free <= 0) break
     if (controller(ctx, a) === e.id && !g.areas[a].fort) {
       g.areas[a].fort = true

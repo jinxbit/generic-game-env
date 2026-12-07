@@ -25,7 +25,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
 import { placementLimit } from '../../engine/production.ts'
 import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
-import { startAge } from '../../engine/start.ts'
+import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
 import { MapSvg } from '../Board.tsx'
@@ -207,7 +207,9 @@ function stepMarks(t: Table, focus: number | null) {
     for (const id of t.g.players[t.me]?.hand ?? []) {
       if (!id) continue
       const card = cardById(id)
-      if ('age' in startAge(t.ctx, card)) for (const a of card.empire.starts) highlight.add(a)
+      // With a card picked, only its start areas are outlined.
+      if (t.handPick.length && !t.handPick.includes(id)) continue
+      if ('age' in startAge(t.ctx, card)) for (const a of startOptions(t.ctx, card).flat()) highlight.add(a)
     }
   }
   if (s.kind === 'setup' && s.stage === 'capital' && t.myTurn) for (const [id, a] of Object.entries(g.areas)) if (a.heldBy === s.empireId) highlight.add(id)
@@ -243,7 +245,7 @@ function stepMarks(t: Table, focus: number | null) {
   }
   if (t.peek) highlight.add(t.peek.area)
   for (const a of t.flash) highlight.add(a)
-  const focusAreas = focus ? cardById(focus).empire.starts : []
+  const focusAreas = focus ? startOptions(t.ctx, cardById(focus)).flat() : []
   for (const a of focusAreas) highlight.add(a)
   return { highlight: [...highlight], dimmed, badges, focusAreas }
 }

@@ -92,7 +92,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
       {focused && !mode && (
         <div className="max-w-xl rounded border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl">
           <strong className="text-sm">{focused.empire.name}</strong> <span className="text-neutral-500">#{focused.id}</span>
-          {focused.empire.starts.length > 0 ? <span className="text-neutral-400"> · start areas outlined on the map</span> : <span className="text-amber-300"> · no fixed start area</span>}
+          {focused.empire.starts.length > 0 ? <span className="text-neutral-400"> · start areas outlined on the map</span> : focused.empire.startRule ? <span className="text-neutral-400"> · you pick its start area; where it may start now is outlined on the map</span> : <span className="text-amber-300"> · no fixed start area</span>}
           {focused.empire.specialText && (
             <div className="mt-1">
               <span className="text-amber-200">Special: </span>

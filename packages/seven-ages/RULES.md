@@ -137,6 +137,34 @@ run stay text (AMBIG-17).
   every empire of the religion except the defender votes against, the defender
   votes for, and each undisordered religious site adds a vote for its
   controller's side.
+- **AMBIG-18 (start rules, 03.009).** Twelve CE cards describe their start
+  areas instead of naming them. Each one has a typed rule, `START_RULES` in
+  `data/cards/ce/index.ts`. When the player starts the empire, they pick one of
+  the areas the rule allows on the map at that moment (`startOptions`,
+  `engine/start.ts`). The picked areas are stored on the empire (`starts`), so
+  set-up, the capital, the free forts and the chronicle all use them.
+  - Every start area is a land area.
+  - A "steppe" or "tundra" area means its printed terrain.
+  - China and North America are the map's regions of those names.
+  - "Coastal" means a land area next to a sea or ocean area.
+  - "Neutral" means no empire or kingdom holds the area and no units are in it.
+  - Pirate State: a ship builder is an empire without the no-ships restriction
+    whose progress already reaches some ship type. "Within 3 (non-ocean)
+    areas" counts up to 3 steps from any area such an empire controls, and a
+    step never enters an ocean area.
+  - Free State: the controlling empire's capital (not a barbarian homeland)
+    shares no continent with the area.
+  - India may pick one area, or two adjacent areas that both qualify, anywhere
+    on the map.
+  - Successor State picks a leaderless empire (one with no leader anywhere)
+    and takes every disordered area it controls.
+  - Rules that depend on the start area are not implemented. These are
+    India's extra age-6 condition, United States' age-5 condition, and the
+    Free State's and Successor State's "same as the start area empire" set-up,
+    trade, glory and special. Such cards keep their printed values instead.
+  - No rules-version bump. These cards could never start before, so no
+    recorded action changes on replay, and no automatic path in a stored game
+    reads start areas.
 
 ## Empire specials (rules version 2)
 

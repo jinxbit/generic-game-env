@@ -20,6 +20,7 @@ import {
   areasOf,
   arrived,
   cardOf,
+  startsOf,
   controller,
   disorder,
   empireGlory,
@@ -363,7 +364,7 @@ export function buildCheck(ctx: Ctx, typeId: string, area: AreaId): Problems & {
   if (!(step.kind === 'build' || inSetup)) return { never: 'You can’t build now.', blocked: [], cost: null }
   const e = g.empires[step.empireId]
   const type = unitType(typeId)
-  const where = buildAreaProblem(ctx, e, type, area, inSetup ? cardOf(e).empire.starts : undefined)
+  const where = buildAreaProblem(ctx, e, type, area, inSetup ? startsOf(e) : undefined)
   if (where) return { never: where, blocked: [], cost: null }
   const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
   const out = common ? commonProblems(ctx, e, type, step.kind === 'build' ? step.commonBuilt : 0) : typeProblems(ctx, e, type)
@@ -418,7 +419,7 @@ export function fortCheck(ctx: Ctx, area: AreaId): Problems {
   const inSetup = step.kind === 'setup'
   if (!(step.kind === 'build' || inSetup)) return { never: 'You can’t build a fort now.', blocked: [] }
   const e = g.empires[step.empireId]
-  if (inSetup && !cardOf(e).empire.starts.includes(area)) return { never: 'Fortify only start areas during set-up.', blocked: [] }
+  if (inSetup && !startsOf(e).includes(area)) return { never: 'Fortify only start areas during set-up.', blocked: [] }
   if (controller(ctx, area) !== e.id || !isLand(ix(ctx), area)) return { never: 'Build forts only in your land areas.', blocked: [] }
   if (g.areas[area].fort) return { never: 'There is already a fort there.', blocked: [] }
   const blocked: string[] = []

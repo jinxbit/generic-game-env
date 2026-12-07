@@ -16,7 +16,7 @@ import { cardById } from '../data/cards/index.ts'
 import { FORT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { buildCheck, fortCheck } from '../engine/production.ts'
-import { ageOfEmpire, areasOf } from '../engine/query.ts'
+import { ageOfEmpire, areasOf, startsOf } from '../engine/query.ts'
 import { setupLeader } from '../engine/start.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { AreaId, PlayerId } from '../types.ts'
@@ -56,7 +56,7 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
   if (!e) return null
   const ctx = contextFor(state, null)
   const card = cardById(e.cardId).empire
-  const candidates = inSetup ? card.starts : areasOf(ctx, e.id)
+  const candidates = inSetup ? startsOf(e) : areasOf(ctx, e.id)
   const leaders = inSetup ? (card.namedLeaders ?? []).filter((l) => l.age === ageOfEmpire(e)) : []
   const areas: BuildArea[] = []
   for (const id of candidates) {

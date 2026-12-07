@@ -165,18 +165,32 @@ still need to be set once per project with `supabase secrets set`, as
 described in each function's setup section below — the workflow only
 deploys code, not secrets.
 
-### The chronicler (write-chronicle)
+### The chronicler (chronicle-ai, chronicle-mcp)
 
-A game with a `chronicleWriter` (7 Ages) can have Claude write its chronicle
-on the server after every round. It needs an Anthropic API key:
-`supabase secrets set ANTHROPIC_API_KEY=...` (or the dashboard: Edge Functions
-→ Secrets). Without it nothing is called. `CHRONICLE_MODEL` (default
-`claude-opus-5-5`) and `CHRONICLE_EFFORT` (default `medium`) tune it. For the
-local stack, put the key in `supabase/functions/.env` (git-ignored) and restart
-`supabase start`. Each chapter logs one `evt: "chronicle"` line with its tokens
-and time. Background work is cut off at the Edge Function's wall-clock limit
-(150 s on the free plan), so a slow model can fail there; the next round's
-chapter then covers both.
+A game with a `chronicleAI` (7 Ages) can have Claude write its chronicle on
+the server: a chapter after every round, answers to "Ask the chronicler",
+"Tell it as one story" and the encyclopedia's articles. It needs an Anthropic
+API key: `supabase secrets set ANTHROPIC_API_KEY=...` (or the dashboard: Edge
+Functions → Secrets). Without it the `chronicle-ai` function answers 503 and
+the game falls back to its copy-a-brief buttons. `CHRONICLE_MODEL` (default
+`claude-opus-5-5`) picks the model. For the local stack, put the key in
+`supabase/functions/.env` (git-ignored) and restart `supabase start`.
+
+The player's own view builds each prompt from the state it already holds
+(building it on the server would mean a replay, far past an Edge Function's
+2 s of CPU); the server adds what a redacted view lacks (`hiddenContext`),
+asks Claude, and stores the reply through the game's `keep` as an ordinary
+action. A chapter runs in the background (202, then it arrives as a move);
+background work is cut off at the wall-clock limit (150 s on the free plan),
+and the next round's chapter then covers both. Each request logs one
+`evt: "chronicle-ai"` line with its tokens and time.
+
+`chronicle-mcp` is a read-only MCP server per room for a player's own Claude:
+the game's "Connect your own Claude" button gets the room's link (an HMAC of
+the game id under the service-role key; anyone holding it can read that
+room's chronicle), which goes into claude.ai under Settings → Connectors →
+Add custom connector. It runs with `verify_jwt = false` and checks the JWT or
+the link key itself.
 
 ## Email/password sign-in
 

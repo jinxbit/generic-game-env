@@ -390,7 +390,7 @@ export interface GameOptions {
   privateNotes: boolean
   /**
    * Have Claude write a chapter of the chronicle on the server after every
-   * full round (chronicleWriter.ts). A room from before it has no such key
+   * full round (chronicleAI.ts). A room from before it has no such key
    * and reads as on. Only works where the deployment has an API key for it.
    */
   autoChronicle: boolean
@@ -700,6 +700,32 @@ export interface ChronicleRetelling {
   coversSegments: string[]
 }
 
+/**
+ * An encyclopedia article about one entity of the chronicle, written by Claude
+ * when a player first opens it in the wiki (chronicleAI.ts) and kept
+ * for everyone. Narrative only: it never affects the rules. The latest
+ * article of an entity replaces the earlier ones.
+ */
+export interface ChronicleArticle {
+  seq: number
+  turn: number
+  /** The player whose browsing asked for it. */
+  author: PlayerId
+  entityId: string
+  title: string
+  /** The opening paragraph(s). */
+  lead: string
+  /** The infobox: label and value pairs. */
+  infobox: [label: string, value: string][]
+  sections: { heading: string; text: string }[]
+  /** Ids of related articles. */
+  seeAlso: string[]
+  /** Illustrations to make elsewhere: a caption and a prompt for an image model (ChatGPT). */
+  media: { caption: string; prompt: string }[]
+  /** How many chapters existed when it was written: newer chapters about the entity make it out of date. */
+  chapters: number
+}
+
 /** A chapter of the persistent chronicle — written (by Claude or a player) and kept for the rest of the game. */
 export interface ChronicleEntry {
   seq: number
@@ -720,7 +746,7 @@ export interface ChronicleEntry {
   segments?: ChronicleSegment[]
   /** Image prompts written with the chapter, for a player to take to an image model. Optional. */
   imagePrompts?: string[]
-  /** Written by the server's chronicler after a round (chronicleWriter.ts), not pasted by `author`. Optional. */
+  /** Written by the server's chronicler after a round (chronicleAI.ts), not pasted by `author`. Optional. */
   auto?: boolean
 }
 
@@ -849,6 +875,8 @@ export interface GameData {
   chronicleNotebook?: string
   /** Retellings of one entity's story (ChronicleRetelling), oldest first. Absent until the first, so older states are unchanged. */
   chronicleRetellings?: ChronicleRetelling[]
+  /** Encyclopedia articles (ChronicleArticle), one per entity. Optional: absent before the wiki. */
+  chronicleArticles?: ChronicleArticle[]
   journal: JournalNote[]
   /** One-shot narration of what the last action did, for describeAction. */
   lastEvents: string[]
@@ -970,7 +998,9 @@ export type GameAction =
   | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
   /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */
   | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string; summary?: string; segments?: ChronicleSegment[]; imagePrompts?: string[]; auto?: boolean })
-  /** Clear the whole chronicle: every chapter, every retelling, and the notebook back to its template. Notes stay. */
+  /** Keep an encyclopedia article (ChronicleArticle); it replaces the entity's earlier one. */
+  | (Base & { type: 'CHRONICLE_ARTICLE'; entityId: string; title: string; lead: string; infobox: [string, string][]; sections: { heading: string; text: string }[]; seeAlso: string[]; media: { caption: string; prompt: string }[] })
+  /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR' })
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })

@@ -3,9 +3,10 @@
 // its stored retelling (marked out of date when newer scenes exist), then its
 // timeline in game order — its scenes with the chapter each came from, and
 // greyed between them the events about it nobody has narrated yet — and the
-// entities it most often appears with. "Tell it as one story" copies a brief
-// for Claude (chronicleRetelling.ts); the reply is pasted back and kept with
-// CHRONICLE_RETELLING.
+// entities it most often appears with. "Tell it as one story" has Claude
+// write it on the server (chronicleAI.ts retellRequest) where the platform
+// has Claude, and otherwise copies a brief for Claude (chronicleRetelling.ts)
+// whose reply is pasted back; either way CHRONICLE_RETELLING keeps it.
 
 import { useMemo, useState } from 'react'
 import { appearsWith, entityAliases, entityDirectory, entityTimeline, notebookLines } from '../../chronicleIndex.ts'
@@ -13,14 +14,16 @@ import { parseRetellingReply, retellingBrief, retellingStatus } from '../../chro
 import { estimateTokens } from '../../chronicleWorldPack.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
-import { lastFeed } from '../chronicleFeedCache.ts'
+import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
+import { retellRequest } from '../../chronicleAI.ts'
+import type { AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
 const KIND_LABEL: Record<string, string> = { empire: 'Empire', leader: 'Leader', area: 'Place', artefact: 'Artefact, religion or government', card: 'Card', player: 'Player', char: 'Character, place or thing', thread: 'Story thread' }
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 
-export function FollowPage({ state, id, me, submitting, onAction, onOpen }: { state: GameState; id: string; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; onOpen: (id: string) => void }) {
+export function FollowPage({ state, id, me, submitting, onAction, onOpen, askClaude = null }: { state: GameState; id: string; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; onOpen: (id: string) => void; askClaude?: AskClaude | null }) {
   const g = state.game
   const feed = lastFeed(state.gameId) ?? undefined
   const names = useMemo(() => entityDirectory(state, feed), [state, feed])
@@ -41,6 +44,15 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen }: { st
     const brief = retellingBrief(state, id, { feed, update })
     await navigator.clipboard.writeText(brief.text)
     setCopied({ tokens: estimateTokens(brief.text), covers: brief.covers })
+  }
+  /** Claude writing the retelling on the server: busy, or why it failed. */
+  const [writing, setWriting] = useState<'no' | 'busy' | { error: string }>('no')
+  const tell = (update: boolean) => {
+    if (!askClaude) return void copy(update)
+    setWriting('busy')
+    void askClaude(retellRequest(state, id, { feed: cachedFeed(state), update }))
+      .then((r) => setWriting(r.ok ? (r.stored ? 'no' : { error: r.note ?? 'it was written but not kept' }) : { error: r.error }))
+      .catch((e: unknown) => setWriting({ error: String((e as Error)?.message ?? e) }))
   }
   const known = names.has(id) || status.scenes.length > 0
   return (
@@ -75,15 +87,21 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen }: { st
         )}
         <div className="flex flex-wrap items-center gap-2">
           {status.scenes.length > 0 && (
-            <button className={button} onClick={() => void copy(false)}>
-              {status.latest ? 'Tell it again, whole' : 'Tell it as one story'}
+            <button className={button} disabled={writing === 'busy' || (!!askClaude && !canAct)} onClick={() => tell(false)}>
+              {writing === 'busy' ? 'Claude is writing…' : status.latest ? 'Tell it again, whole' : 'Tell it as one story'}
             </button>
           )}
           {status.outOfDate && (
-            <button className={button} onClick={() => void copy(true)}>
+            <button className={button} disabled={writing === 'busy' || (!!askClaude && !canAct)} onClick={() => tell(true)}>
               Update the retelling
             </button>
           )}
+          {askClaude && status.scenes.length > 0 && (
+            <button type="button" className="text-xs text-neutral-500 underline hover:text-neutral-300" onClick={() => void copy(!!status.outOfDate)}>
+              or copy a brief for your own Claude
+            </button>
+          )}
+          {typeof writing === 'object' && <span className="text-xs font-medium text-red-400">Couldn’t write it: {writing.error}</span>}
           {copied && <span className="text-xs text-neutral-500">Copied a brief for Claude (about {copied.tokens.toLocaleString('en')} tokens). Paste its reply below.</span>}
         </div>
         {copied && canAct && (

@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { GameActionBase, LoggedAction } from './actions.ts'
 import type { GameState } from './types.ts'
-import type { ChronicleChatLine } from './gameDefinition.ts'
+import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from './gameDefinition.ts'
 
 /**
  * A seated player as the platform hands them to a game's view — the display
@@ -84,14 +84,21 @@ export interface PlatformSlots {
    */
   chatLines?: (() => Promise<ChronicleChatLine[]>) | null
   /**
-   * Ask the server to write the next chapter of the chronicle now, with
-   * Claude (the `write-chronicle` Edge Function, for a game with a
-   * GameDefinition.chronicleWriter). Resolves once the server has taken the
-   * request, not when the chapter is written: that arrives as a move does.
-   * Null when the game isn't rule-enforced or the viewer isn't seated; absent
-   * from older platforms.
+   * Send a request to Claude about the chronicle (the `chronicle-ai` Edge
+   * Function, for a game with a GameDefinition.chronicleAI): the view builds
+   * `system` and `prompt`; the server answers with Claude's text and keeps
+   * what the game says to keep. `background`: answer at once and do the work
+   * afterwards (a chapter, which then arrives as a move does). Null when the
+   * game isn't rule-enforced or the viewer isn't seated; absent from older
+   * platforms.
    */
-  writeChronicle?: (() => Promise<{ ok: true } | { ok: false; error: string }>) | null
+  askClaude?: ((request: ChronicleAIRequest) => Promise<ChronicleAIResponse>) | null
+  /**
+   * The room's private connector link for the player's own Claude (the
+   * `chronicle-mcp` Edge Function, read-only tools from
+   * `chronicleAI.tools`). Null under the same conditions as `askClaude`.
+   */
+  connectorLink?: (() => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null
   /**
    * The message of the last refused action, as the platform shows it in
    * `notices` (null when there is none) — for a view that wants to show it
@@ -183,3 +190,4 @@ export interface GameUi<TData = unknown, TOptions = unknown, TAction extends Gam
 /** A UI for any game — what the app's UI registry holds. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyGameUi = GameUi<any, any, any>
+

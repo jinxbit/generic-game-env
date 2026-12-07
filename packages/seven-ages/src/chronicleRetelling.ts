@@ -47,7 +47,7 @@ export function retellingStatus(state: GameState, id: string): RetellingStatus {
 }
 
 /** The world-pack entry an entity id is described by, if any (an empire by its card). */
-function packEntryOf(state: GameState, id: string): string | null {
+export function packEntryOf(state: GameState, id: string): string | null {
   const p = parseEntityId(id)
   if (!p) return null
   if (p.kind === 'card' || p.kind === 'area' || p.kind === 'artefact') return id

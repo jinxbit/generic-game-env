@@ -88,6 +88,7 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'NOTE':
     case 'CHRONICLE':
     case 'NOTEBOOK':
+    case 'CHRONICLE_ARTICLE':
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
       return `${who} cleared the chronicle, then took it back`

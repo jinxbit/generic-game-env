@@ -202,32 +202,54 @@ export interface GameDefinition<TData = unknown, TOptions = unknown, TAction ext
   chronicle?(state: GameState<TData, TOptions>, extras: { chat: ChronicleChatLine[] }): string
 
   /**
-   * Optional: let the server write the chronicle itself, with Claude, when
-   * the game says a chapter is due (say, after every full round). The
-   * platform's `write-chronicle` Edge Function asks `request` for the brief,
-   * sends it to the model, and stores the reply through `toAction`'s action,
-   * an ordinary logged action like any other. Never part of the rules:
-   * `due` only decides when to ask. Omit for a game without one.
+   * Optional: Claude working on the game's chronicle, through the platform's
+   * `chronicle-ai` Edge Function and the deployment's API key. The view
+   * builds each request itself (a chapter brief, a question, an article to
+   * write) from the state and narrative it already holds, because building it
+   * on the server would mean replaying the game there, past an Edge
+   * Function's CPU limit. The server adds what that viewer's own view lacks
+   * (`hiddenContext`), asks Claude, and keeps what `keep` says to keep as an
+   * ordinary logged action. Never part of the rules. Omit for a game without one.
    */
-  chronicleWriter?: ChronicleWriter<GameState<TData, TOptions>>
+  chronicleAI?: ChronicleAI<GameState<TData, TOptions>>
 }
 
-/** How the server writes a game's chronicle (GameDefinition.chronicleWriter). */
-export interface ChronicleWriter<S = GameState> {
-  /** Whether the write from `before` to `after` calls for a new chapter. Runs after every enforced write, so keep it cheap. */
-  due(before: S, after: S): boolean
+/** Claude and a game's chronicle (GameDefinition.chronicleAI). */
+export interface ChronicleAI<S = GameState> {
+  /** Whether the write from `before` to `after` calls for a new chapter: the view of the player who made it then asks for one. */
+  chapterDue?(before: S, after: S): boolean
   /**
-   * What to send the model: a stable `system` text and the `brief`, plus
-   * whatever `toAction` needs to know about the state the brief was built
-   * from (`context`). Null when there is nothing new to write about.
+   * Text from the true state that `viewer`'s redacted view lacks and a prompt
+   * should still have (say, other players' private notes), which the server
+   * appends to that viewer's prompts. Cheap: no replay. '' for nothing.
    */
-  request(state: S, extras: { chat: ChronicleChatLine[] }): { system: string; brief: string; context: unknown } | null
+  hiddenContext?(state: S, viewer: string | null): string
   /**
-   * The action that stores `reply` in `state` (the latest one, which may be
-   * later than the brief's), or why it can't: `fix`, when given, is a
-   * follow-up to send the model once for a corrected reply.
+   * What to keep of Claude's reply to a request of `kind`, built against
+   * `state` (the latest): an action to submit for `playerId`, or null when the
+   * answer is only shown, and the text to show. `fix`, on an error, is a
+   * follow-up to send Claude once for a corrected reply.
    */
-  toAction(reply: string, state: S, context: unknown): { ok: true; action: GameActionBase } | { ok: false; error: string; fix?: string }
+  keep(kind: string, reply: string, state: S, context: unknown, playerId: string): { ok: true; action: GameActionBase | null; text: string } | { ok: false; error: string; fix?: string }
+  /**
+   * Read-only tools over the chronicle for the room's MCP connector
+   * (`chronicle-mcp`), so a player can ask their own Claude about the story.
+   * Each reads the stored state and returns text (Markdown). Cheap: no replay,
+   * since an Edge Function has 2 s of CPU.
+   */
+  tools?: ChronicleTool<S>[]
+  /** What the connector tells Claude about the game and its tools, once, when it connects. */
+  connectorInstructions?: string
+}
+
+/** One read-only tool of a room's MCP connector (ChronicleAI.tools). */
+export interface ChronicleTool<S = GameState> {
+  /** Lower case, digits and underscores. */
+  name: string
+  description: string
+  /** JSON Schema of its arguments (an object). */
+  inputSchema: Record<string, unknown>
+  run(state: S, args: Record<string, unknown>): string
 }
 
 /** One chat message, as handed to GameDefinition.chronicle. */
@@ -237,6 +259,22 @@ export interface ChronicleChatLine {
   /** ISO timestamp. */
   at: string
 }
+
+/** A request to Claude about the chronicle (PlatformSlots.askClaude). */
+export interface ChronicleAIRequest {
+  /** What it is, for GameDefinition.chronicleAI.keep ('chapter', 'ask', ...). */
+  kind: string
+  system: string
+  prompt: string
+  /** Whatever `keep` needs to know about the state the prompt was built from. */
+  context?: unknown
+  effort?: 'low' | 'medium' | 'high'
+  maxTokens?: number
+  /** Answer at once and do the work in the background. */
+  background?: boolean
+}
+
+export type ChronicleAIResponse = { ok: true; text: string; stored: boolean; note?: string } | { ok: false; error: string }
 
 /** A definition of any game — what the registry holds. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

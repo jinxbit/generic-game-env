@@ -30,6 +30,7 @@ import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
 import { MapSvg } from '../Board.tsx'
 import { buildOptions, type BuildChoice } from '../buildOptions.ts'
+import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
 import { HandList } from '../HandCard.tsx'
@@ -425,7 +426,7 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
       case 'chat':
         return platform?.chat ? platform.chat(true) : <p className="text-xs text-neutral-500">Chat is off in this game.</p>
       case 'chronicle':
-        return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} loadChat={platform?.chatLines ?? null} actionError={platform?.actionError ?? null} writeChapter={platform?.writeChronicle ?? null} />
+        return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} loadChat={platform?.chatLines ?? null} actionError={platform?.actionError ?? null} askClaude={platform?.askClaude ?? null} connectorLink={platform?.connectorLink ?? null} />
       case 'cards':
         return t.me ? <HandList state={t.state} hand={t.g.players[t.me]?.hand ?? []} expanded /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
     }
@@ -540,6 +541,7 @@ export function MapTable(props: Props) {
   const t = useTable(props)
   const api = useTableLayout(GAME_TYPE)
   const platform = props.platform
+  useAutoChapter(t.state, t.me, platform?.askClaude ?? null, platform?.chatLines ?? null)
   const render = usePanelRenderer(t, platform)
   const badges = { chat: platform?.chatUnread ?? 0 }
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)

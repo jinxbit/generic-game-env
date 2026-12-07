@@ -21,7 +21,7 @@ import type {
 import type { MyGameEntry } from './myGamesView'
 import type { PublicRoomEntry } from './publicRoomsView'
 import { resolveChatNotificationsEnabled } from './chatNotificationPreference'
-import { applyRedactedGameStateDelta, getGameDefinition, toClientGameState, type GameState as EngineGameState, type GameStatus, type PlayMode, type Action, type RedactedGameState, type RedactedGameStateDelta, type RedactedLoggedAction, type InFlightOverlay } from '@game-platform/sdk'
+import { applyRedactedGameStateDelta, getGameDefinition, type ChronicleAIRequest, type ChronicleAIResponse, toClientGameState, type GameState as EngineGameState, type GameStatus, type PlayMode, type Action, type RedactedGameState, type RedactedGameStateDelta, type RedactedLoggedAction, type InFlightOverlay } from '@game-platform/sdk'
 import type { DeltaReplayContext } from './deltaReplayContext'
 import { applyReplayDelta, deriveBaseFromView, type ReplayDeltaFailure, type ReplayDeltaResponse } from './replayDelta'
 import { applyViewLogResponse, isViewLogState, type ViewLogFailure, type ViewLogHistory, type ViewLogResponse } from './viewLogClient'
@@ -1287,14 +1287,23 @@ async function invokeStartGame(gameId: string): Promise<{ ok: true } | { ok: fal
 }
 
 /**
- * Ask the server's chronicler (supabase/functions/write-chronicle) for the
- * next chapter of a game's chronicle now. It answers as soon as it has taken
- * the request; the chapter arrives later as an ordinary write to the game.
+ * Send a request to Claude about a game's chronicle (supabase/functions/chronicle-ai):
+ * the game's view built the prompt; the server answers with Claude's text and
+ * keeps what the game says to keep, which then reaches everyone as a move does.
  */
-export async function requestChronicleChapter(gameId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { error } = await supabase.functions.invoke('write-chronicle', { body: { gameId } })
-  if (!error) return { ok: true }
-  return { ok: false, error: await functionErrorMessage(error) }
+export async function askChronicleAI(gameId: string, request: ChronicleAIRequest): Promise<ChronicleAIResponse> {
+  const { data, error } = await supabase.functions.invoke('chronicle-ai', { body: { gameId, ...request } })
+  if (error) return { ok: false, error: await functionErrorMessage(error) }
+  const body = (data ?? {}) as { text?: unknown; stored?: unknown; note?: unknown }
+  return { ok: true, text: typeof body.text === 'string' ? body.text : '', stored: body.stored === true, ...(typeof body.note === 'string' ? { note: body.note } : {}) }
+}
+
+/** The room's connector link for a player's own Claude (supabase/functions/chronicle-mcp). */
+export async function chronicleConnectorLink(gameId: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const { data, error } = await supabase.functions.invoke('chronicle-mcp', { body: { gameId } })
+  if (error) return { ok: false, error: await functionErrorMessage(error) }
+  const url = (data as { url?: unknown } | null)?.url
+  return typeof url === 'string' ? { ok: true, url } : { ok: false, error: 'The server sent no link.' }
 }
 
 /**

@@ -18,7 +18,7 @@
 // the acting player's own submission would otherwise be the easiest way to
 // see what the game keeps secret, since it hands back the very state the
 // action just produced. See redactedResponseState.
-import { findGameDefinition, type Action, type GameState } from '@game-platform/sdk'
+import type { Action } from '@game-platform/sdk'
 import {
   applyActionEnforced,
   corsHeaders,
@@ -116,34 +116,7 @@ Deno.serve(async (req) => {
     return jsonResponse(409, { ok: false, error: 'Game state changed concurrently — refetch and retry.' })
   }
 
-  askForChapterIfDue(gameId, ctx.gameState.state, result.state)
-
   // The response is redacted the same way get-game-state's read is — the CAS
   // write above always persists the real, unredacted result.state.
   return respondToWrite('apply-action', ctx, callerUserId, result.state, newVersion, { sinceActionIndex, protocol, fallbackReason, viewLog })
 })
-
-/**
- * When the game's chronicler says this write calls for a chapter (a round
- * just ended — GameDefinition.chronicleWriter), ask write-chronicle for one,
- * in the background: it answers at once and writes the chapter on its own
- * time, so this move's response never waits for the model. Only on the Edge
- * Runtime (the in-process test stack has no background tasks) and only where
- * the deployment has the API key write-chronicle needs.
- */
-function askForChapterIfDue(gameId: string, before: GameState, after: GameState): void {
-  const edgeRuntime = (globalThis as unknown as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime
-  if (!edgeRuntime || !Deno.env.get('ANTHROPIC_API_KEY')) return
-  const writer = findGameDefinition(after.gameType, after.rulesVersion)?.chronicleWriter
-  if (!writer?.due(before, after)) return
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  edgeRuntime.waitUntil(
-    fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/write-chronicle`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ gameId }),
-    })
-      .then((response) => response.body?.cancel())
-      .catch((error) => console.error(JSON.stringify({ evt: 'chronicle', gameId, ok: false, error: `Could not ask for a chapter: ${String(error?.message ?? error)}` }))),
-  )
-}

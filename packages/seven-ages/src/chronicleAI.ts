@@ -1,0 +1,467 @@
+// Claude and the chronicle, through the platform's `chronicle-ai` Edge
+// Function and the deployment's API key (GameDefinition.chronicleAI). Lior,
+// 8 Dec 2026: a chapter after every full round, a "Clear all", questions to
+// the chronicler, "Tell it as one story" written by Claude, and a wiki whose
+// articles Claude writes as they are browsed.
+//
+// Two halves, both pure:
+// - the requests (`chapterRequest`, `askRequest`, `retellRequest`,
+//   `articleRequest`), built in the browser from the state and narrative feed
+//   the view already holds — building them on the server would mean
+//   replaying the whole game there, far past an Edge Function's CPU limit;
+// - `chronicleAI` (in the rules entry, run by the server): when a chapter is
+//   due, what a redacted viewer's prompt lacks (other players' private notes),
+//   and how each reply is kept — a CHRONICLE, CHRONICLE_RETELLING or
+//   CHRONICLE_ARTICLE action, or nothing for an answer that is only shown.
+//
+// Never part of the rules: nothing here changes what a move does.
+
+import type { ChronicleAI, ChronicleTool } from '@game-platform/sdk'
+import { chronicleExport, type ChatLine } from './chronicle.ts'
+import type { NarrativeFeed } from './chronicleFeed.ts'
+import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
+import { appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
+import { parseChronicleReply } from './chronicleReply.ts'
+import { packEntryOf, parseRetellingReply, retellingBrief, retellingStatus } from './chronicleRetelling.ts'
+import { worldPackEntries } from './chronicleWorldPack.ts'
+import type { GameState } from './rules.ts'
+import type { ChronicleArticle, GameAction } from './types.ts'
+
+/** One request to Claude, as PlatformSlots.askClaude takes it. */
+export interface AIRequest {
+  kind: 'chapter' | 'ask' | 'retell' | 'article'
+  system: string
+  prompt: string
+  context?: unknown
+  effort?: 'low' | 'medium' | 'high'
+  maxTokens?: number
+  background?: boolean
+}
+
+/** Is the automatic chronicle on in this game? Rooms from before the option read as on. */
+export function autoChronicleOn(state: GameState): boolean {
+  return state.options.autoChronicle !== false
+}
+
+function lastEvent(state: GameState): number {
+  return state.game.chronicle[state.game.chronicle.length - 1]?.seq ?? 0
+}
+
+function coveredEvent(state: GameState): number {
+  const c = state.game.chronicleEntries
+  return c[c.length - 1]?.coversThroughEvent ?? 0
+}
+
+const SYSTEM = {
+  chapter: [
+    'You are the chronicler of a game of 7 Ages, writing the next chapter of its chronicle.',
+    'The message is the chapter brief: the instructions, the reply shape, the notebook, the story so far and the record of what happened since the last chapter.',
+    'Follow the brief. Reply with the chapter exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
+  ask: [
+    'You are the chronicler of a game of 7 Ages, answering a player’s question about the history you have been writing.',
+    'The message holds the chronicle brief (the chronicle so far, its notebook and the game record), then the conversation, then the question.',
+    'Do not write a chapter. Answer the question in the chronicler’s voice: clear, specific, grounded in the chapters and the record. Where they are silent, you may offer an interpretation consistent with them, and say that it is one. Never invent board events.',
+    'Link names to their ids as Markdown, [Name](id), with the ids the brief uses. Keep it short (under 250 words) unless asked for more. Reply in Markdown, with no preamble.',
+  ].join('\n'),
+  retell: [
+    'You are the chronicler of a game of 7 Ages, retelling one figure’s or thing’s story as a single account.',
+    'Follow the instructions in the message. Reply in Markdown: a title on the first line as “# Title”, then the account. Nothing else.',
+  ].join('\n'),
+  article: [
+    'You are writing an encyclopedia of the world of a game of 7 Ages, in the style of a historical Wikipedia article: neutral, encyclopedic, past tense, citing what the chronicle records.',
+    'Follow the instructions in the message. Reply with one JSON object in a ```json block and nothing else.',
+  ].join('\n'),
+}
+
+// ---------------------------------------------------------------- requests (built by the view)
+
+/** The next chapter, after a round: the chapter brief with the whole reference so far, since each request is a fresh conversation. Null when nothing happened since the last chapter. */
+export function chapterRequest(state: GameState, extras: { chat?: ChatLine[]; feed?: NarrativeFeed } = {}): AIRequest | null {
+  const through = lastEvent(state)
+  if (through <= coveredEvent(state)) return null
+  const prompt = chronicleExport(state, { chat: extras.chat ?? [], feed: extras.feed, worldPack: 'relevant' })
+  return { kind: 'chapter', system: SYSTEM.chapter, prompt, context: { through }, effort: 'medium', maxTokens: 64000, background: true }
+}
+
+/**
+ * A question to the chronicler, with the conversation so far. The brief
+ * leads and the conversation follows, so follow-up questions within a few
+ * minutes reuse the cached brief.
+ */
+export function askRequest(state: GameState, question: string, history: { question: string; answer: string }[], extras: { chat?: ChatLine[]; feed?: NarrativeFeed } = {}): AIRequest {
+  const out: string[] = []
+  out.push('# The chronicle brief (context only: do not write a chapter)')
+  out.push('')
+  out.push(chronicleExport(state, { chat: extras.chat ?? [], feed: extras.feed, worldPack: 'relevant' }))
+  out.push('')
+  if (history.length) {
+    out.push('# The conversation so far')
+    for (const h of history) out.push('', `**Question:** ${h.question}`, '', `**Answer:** ${h.answer}`)
+    out.push('')
+  }
+  out.push('# The question')
+  out.push('')
+  out.push(question.trim())
+  return { kind: 'ask', system: SYSTEM.ask, prompt: out.join('\n'), effort: 'low', maxTokens: 8000 }
+}
+
+/** "Tell it as one story", written by Claude: the follow page's retelling brief. */
+export function retellRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; update?: boolean } = {}): AIRequest {
+  const brief = retellingBrief(state, id, options)
+  return { kind: 'retell', system: SYSTEM.retell, prompt: brief.text, context: { entityId: id, covers: brief.covers }, effort: 'medium', maxTokens: 16000 }
+}
+
+const ARTICLE_EXAMPLE = `\`\`\`json
+{
+  "title": "Kingdom of Babylon",
+  "lead": "The Kingdom of Babylon was ... (one or two paragraphs; the most important facts first).",
+  "infobox": [["Capital", "Babylon"], ["Founded", "Turn 2, Age 1"], ["Ruler", "Nabu-shar"]],
+  "sections": [
+    { "heading": "Origins", "text": "Markdown, with [Name](id) links." },
+    { "heading": "Wars with the Oxus", "text": "..." },
+    { "heading": "Legacy", "text": "..." }
+  ],
+  "seeAlso": ["empire:e3", "char:ninsun-iddin"],
+  "media": [
+    { "caption": "A clay tablet recording the grain decree", "prompt": "A self-contained prompt for ChatGPT's image generation: subject, setting, period style, medium, composition, lighting." }
+  ]
+}
+\`\`\``
+
+/** The ids of the chronicle's entities that already have an article, for "See also" links. */
+function articleIds(state: GameState): string[] {
+  return (state.game.chronicleArticles ?? []).map((a) => a.entityId)
+}
+
+/**
+ * An encyclopedia article about one entity: what the chronicle knows of it —
+ * the notebook, every scene about it, its events, its retelling, the reference
+ * entries — with the story so far as chapter summaries for context.
+ */
+export function articleRequest(state: GameState, id: string, options: { feed?: NarrativeFeed } = {}): AIRequest {
+  const g = state.game
+  const names = entityDirectory(state, options.feed)
+  const name = (x: string) => names.get(x)?.name ?? x
+  const out: string[] = []
+  out.push(`# Write the encyclopedia article on ${name(id)} (\`${id}\`)`)
+  out.push('')
+  out.push('Write it as a historical Wikipedia article about this world, from what the chronicle below records: a lead that says what the subject is and why it matters, an infobox of key facts, then sections in the order that suits the subject (origins, rise, wars and alliances, rulers, culture and beliefs, decline, legacy...). Neutral and encyclopedic, in the past tense, as a historian writing after the events; where the chronicle is silent, say so (“sources are silent on...”) rather than invent board events. Quote the chronicle’s own names, sayings and epithets. Link people, empires, places and things to their ids as Markdown, `[Name](id)`, using the ids below.')
+  out.push('')
+  out.push('Add two or three illustrations as `media`: for each, a museum-style caption and a self-contained prompt for ChatGPT to generate the image (subject, place and period style, medium — fresco, relief, manuscript illumination, oil painting, period photograph... — composition and light; no modern objects, no text in the image).')
+  out.push('')
+  out.push('Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:')
+  out.push('')
+  out.push(ARTICLE_EXAMPLE)
+  out.push('')
+  out.push('## The chronicler’s guide (for names, tone and the world)')
+  out.push(CHRONICLE_GUIDE.trim())
+  out.push('')
+  out.push(`## ${name(id)} in the notebook`)
+  const notes = notebookLines(state, id)
+  out.push(notes.length ? notes.join('\n') : '_Nothing in the notebook._')
+  out.push('')
+  const status = retellingStatus(state, id)
+  if (status.latest) {
+    out.push(`## The retelling: ${status.latest.title}`)
+    out.push(status.latest.text)
+    out.push('')
+  }
+  out.push('## The scenes about it, in game order')
+  const scenes = segmentsByEntity(g.chronicleEntries).get(id) ?? []
+  if (!scenes.length) out.push('_No scene is about it yet._')
+  for (const ref of scenes) {
+    const s = ref.segment
+    out.push(`### ${s.id} — chapter ${ref.chapter}, turn ${s.anchor.turn}, age ${s.anchor.age}${s.dateline ? `, “${s.dateline}”` : ''}`)
+    out.push(s.text)
+    out.push('')
+  }
+  out.push('## Its events in the game record')
+  const events = eventsOfEntity(state, id, options.feed)
+  if (!events.length) out.push('_None recorded._')
+  for (const e of events.slice(-200)) out.push(`- #${e.seq} (turn ${e.turn}, ${e.when}) ${e.text}`)
+  out.push('')
+  out.push('## The story so far (chapter summaries)')
+  if (!g.chronicleEntries.length) out.push('_No chapter yet._')
+  for (const c of g.chronicleEntries) out.push(`- **${c.title}** (turn ${c.turn}): ${c.summary ?? c.text.slice(0, 600)}`)
+  out.push('')
+  const company = appearsWith(g.chronicleEntries, id, 12)
+  const refIds = [...new Set([id, ...company.map((c) => c.id)].map((x) => packEntryOf(state, x)).filter((x): x is string => x !== null))]
+  if (refIds.length) {
+    out.push('## Reference')
+    out.push(worldPackEntries(state, refIds))
+    out.push('')
+  }
+  out.push('## Ids')
+  for (const x of [id, ...company.map((c) => c.id)]) out.push(`- \`${x}\` ${name(x)}`)
+  const others = articleIds(state).filter((x) => x !== id)
+  if (others.length) out.push('', `Articles already written (good “See also” candidates): ${others.map((x) => `\`${x}\` ${name(x)}`).join(', ')}.`)
+  return { kind: 'article', system: SYSTEM.article, prompt: out.join('\n'), context: { entityId: id }, effort: 'medium', maxTokens: 16000 }
+}
+
+// ---------------------------------------------------------------- articles
+
+/** The entity's article, and whether chapters about it have come since. */
+export function articleStatus(state: GameState, id: string): { article: ChronicleArticle | null; outOfDate: boolean } {
+  const article = (state.game.chronicleArticles ?? []).find((a) => a.entityId === id) ?? null
+  if (!article) return { article, outOfDate: false }
+  const scenes = segmentsByEntity(state.game.chronicleEntries).get(id) ?? []
+  return { article, outOfDate: scenes.some((s) => s.chapter > article.chapters) }
+}
+
+/** The JSON object in a reply: a ```json block, or the reply's outermost braces. */
+function jsonOf(reply: string): unknown {
+  const block = /```(?:json)?[^\n]*\n([\s\S]*?)\n?```/.exec(reply)
+  const body = block ? block[1] : reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)
+  return JSON.parse(body)
+}
+
+/** An article reply as a CHRONICLE_ARTICLE action, or why it can't be one. */
+export function articleAction(reply: string, id: string, playerId: string): { ok: true; action: GameAction } | { ok: false; error: string } {
+  let data: Record<string, unknown>
+  try {
+    const parsed = jsonOf(reply)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
+    data = parsed as Record<string, unknown>
+  } catch (error) {
+    return { ok: false, error: `The article’s JSON doesn’t parse (${(error as Error).message}).` }
+  }
+  const str = (x: unknown) => (typeof x === 'string' ? x : '')
+  const sections = Array.isArray(data.sections) ? data.sections.map((s) => ({ heading: str((s as Record<string, unknown>)?.heading), text: str((s as Record<string, unknown>)?.text) })).filter((s) => s.text.trim()) : []
+  if (!str(data.lead).trim() && !sections.length) return { ok: false, error: 'The article has no lead and no sections.' }
+  return {
+    ok: true,
+    action: {
+      type: 'CHRONICLE_ARTICLE',
+      playerId,
+      entityId: id,
+      title: str(data.title),
+      lead: str(data.lead),
+      infobox: Array.isArray(data.infobox) ? data.infobox.filter((r): r is [string, string] => Array.isArray(r) && typeof r[0] === 'string' && typeof r[1] === 'string').map((r) => [r[0], r[1]] as [string, string]) : [],
+      sections,
+      seeAlso: Array.isArray(data.seeAlso) ? data.seeAlso.filter((x): x is string => typeof x === 'string') : [],
+      media: Array.isArray(data.media) ? data.media.map((m) => ({ caption: str((m as Record<string, unknown>)?.caption), prompt: str((m as Record<string, unknown>)?.prompt) })).filter((m) => m.prompt.trim()) : [],
+    },
+  }
+}
+
+// ---------------------------------------------------------------- the room's MCP connector
+
+const MAX_TOOL_TEXT = 200_000
+
+function clip(text: string): string {
+  return text.length > MAX_TOOL_TEXT ? `${text.slice(0, MAX_TOOL_TEXT)}\n\n_(cut: ask for less)_` : text
+}
+
+function chapterText(c: GameState['game']['chronicleEntries'][number]): string {
+  if (!c.segments?.length) return c.text
+  return c.segments.map((s) => `${s.dateline ? `_${s.dateline}_\n\n` : ''}${s.text}`).join('\n\n')
+}
+
+/** An entity by id, or by name (the closest match). */
+function findEntity(state: GameState, ref: string): { id: string; name: string } | null {
+  const names = entityDirectory(state)
+  const want = ref.trim()
+  if (names.has(want)) return { id: want, name: names.get(want)!.name }
+  const lower = want.toLowerCase()
+  for (const e of names.values()) if (e.name.toLowerCase() === lower) return { id: e.id, name: e.name }
+  for (const e of names.values()) if (e.name.toLowerCase().includes(lower)) return { id: e.id, name: e.name }
+  return null
+}
+
+const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.floor(x) : typeof x === 'string' && /^\d+$/.test(x) ? Number(x) : d)
+
+/**
+ * Read-only tools over the stored chronicle, for a player's own Claude
+ * through the room's connector (supabase/functions/chronicle-mcp). Lior,
+ * 8 Dec 2026: "connect to a specific room, and ask questions about the
+ * narrative". Every note goes in, private ones marked, like the brief.
+ */
+export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
+  {
+    name: 'overview',
+    description: 'Start here: the game (turn, players and their empires), the chronicle’s chapters with their summaries, and the encyclopedia articles written so far.',
+    inputSchema: { type: 'object', properties: {} },
+    run(state) {
+      const g = state.game
+      const out = [`# 7 Ages: the chronicle so far`, '', `Turn ${g.turn}, ${state.status === 'completed' ? 'game over' : 'in play'}.`, '', '## Players and their empires']
+      for (const p of state.players) {
+        const empires = Object.values(g.empires).filter((e) => e.owner === p.id)
+        out.push(`- ${p.displayName}: ${empires.length ? empires.map((e) => `${e.name} (\`empire:${e.id}\`)`).join(', ') : 'no empire in play'}`)
+      }
+      if (g.fallen.length) out.push('', `Fallen empires: ${g.fallen.map((f) => f.name).join(', ')}.`)
+      out.push('', '## Chapters')
+      if (!g.chronicleEntries.length) out.push('_No chapter yet._')
+      for (const c of g.chronicleEntries) out.push(`${c.seq}. **${c.title}** (turn ${c.turn}): ${c.summary ?? `${c.text.slice(0, 300)}…`}`)
+      const articles = g.chronicleArticles ?? []
+      out.push('', '## Encyclopedia articles')
+      out.push(articles.length ? articles.map((a) => `${a.title} (\`${a.entityId}\`)`).join(', ') : '_None yet._')
+      return out.join('\n')
+    },
+  },
+  {
+    name: 'read_chapter',
+    description: 'One chapter of the chronicle, whole, by its number (1 is the first).',
+    inputSchema: { type: 'object', properties: { number: { type: 'integer', minimum: 1 } }, required: ['number'] },
+    run(state, args) {
+      const n = num(args.number, 0)
+      const c = state.game.chronicleEntries.find((x) => x.seq === n) ?? state.game.chronicleEntries[n - 1]
+      return c ? `# ${c.title}\n\n_Turn ${c.turn}_\n\n${clip(chapterText(c))}` : `There is no chapter ${n}; there are ${state.game.chronicleEntries.length}.`
+    },
+  },
+  {
+    name: 'read_notebook',
+    description: 'The chronicle’s notebook: its cast of characters, places, objects, nicknames, groups and running threads, with their ids.',
+    inputSchema: { type: 'object', properties: {} },
+    run(state) {
+      return clip(state.game.chronicleNotebook ?? '_The notebook is empty._')
+    },
+  },
+  {
+    name: 'about',
+    description: 'Everything the chronicle holds on one person, empire, place, thing or thread, by id (empire:e3, leader:l7, area:rome, char:…, thread:…) or by name: its encyclopedia article and retelling if any, its notebook lines, and every scene about it.',
+    inputSchema: { type: 'object', properties: { entity: { type: 'string' } }, required: ['entity'] },
+    run(state, args) {
+      const found = findEntity(state, String(args.entity ?? ''))
+      if (!found) return `Nothing in this game is called “${String(args.entity ?? '')}”. The overview and the notebook list the names and ids.`
+      const out = [`# ${found.name} (\`${found.id}\`)`]
+      const article = (state.game.chronicleArticles ?? []).find((a) => a.entityId === found.id)
+      if (article) {
+        out.push('', `## Encyclopedia: ${article.title}`, '', article.lead)
+        for (const [k, v] of article.infobox) out.push(`- ${k}: ${v}`)
+        for (const sec of article.sections) out.push('', `### ${sec.heading}`, sec.text)
+      }
+      const retelling = retellingStatus(state, found.id).latest
+      if (retelling) out.push('', `## Retelling: ${retelling.title}`, '', retelling.text)
+      const notes = notebookLines(state, found.id)
+      if (notes.length) out.push('', '## In the notebook', ...notes)
+      const scenes = segmentsByEntity(state.game.chronicleEntries).get(found.id) ?? []
+      out.push('', `## Scenes (${scenes.length})`)
+      for (const ref of scenes) out.push('', `### Chapter ${ref.chapter}, turn ${ref.segment.anchor.turn}${ref.segment.dateline ? `, ${ref.segment.dateline}` : ''}`, ref.segment.text)
+      return clip(out.join('\n'))
+    },
+  },
+  {
+    name: 'search',
+    description: 'Find a word or name across the chapters, the notebook, the encyclopedia and the game record. Returns where it appears, with a little context.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    run(state, args) {
+      const q = String(args.query ?? '').trim().toLowerCase()
+      if (!q) return 'Search for something.'
+      const hits: string[] = []
+      const around = (text: string) => {
+        const i = text.toLowerCase().indexOf(q)
+        return i < 0 ? null : `…${text.slice(Math.max(0, i - 120), i + q.length + 120).replace(/\s+/g, ' ')}…`
+      }
+      for (const c of state.game.chronicleEntries) {
+        for (const seg of c.segments ?? [{ id: `c${c.seq}`, text: c.text }]) {
+          const h = around(seg.text)
+          if (h) hits.push(`- Chapter ${c.seq} “${c.title}” (${seg.id}): ${h}`)
+        }
+      }
+      for (const a of state.game.chronicleArticles ?? []) {
+        const h = around([a.lead, ...a.sections.map((x) => x.text)].join('\n'))
+        if (h) hits.push(`- Encyclopedia “${a.title}” (\`${a.entityId}\`): ${h}`)
+      }
+      for (const line of String(state.game.chronicleNotebook ?? '').split('\n')) if (line.toLowerCase().includes(q)) hits.push(`- Notebook: ${line.trim()}`)
+      for (const e of state.game.chronicle) if (e.text.toLowerCase().includes(q)) hits.push(`- Record #${e.seq} (turn ${e.turn}): ${e.text}`)
+      return hits.length ? clip(`${hits.length} place(s):\n${hits.slice(0, 80).join('\n')}`) : `“${String(args.query)}” isn’t in the chronicle.`
+    },
+  },
+  {
+    name: 'read_record',
+    description: 'The game record: what happened on the board, event by event, for a range of turns (the facts the chronicle is written from).',
+    inputSchema: { type: 'object', properties: { from_turn: { type: 'integer' }, to_turn: { type: 'integer' } } },
+    run(state, args) {
+      const from = num(args.from_turn, 0)
+      const to = num(args.to_turn, state.game.turn)
+      const events = state.game.chronicle.filter((e) => e.turn >= from && e.turn <= to)
+      return events.length ? clip(events.map((e) => `- #${e.seq} turn ${e.turn} (${e.when}): ${e.text}`).join('\n')) : 'No events in those turns.'
+    },
+  },
+  {
+    name: 'read_notes',
+    description: 'The players’ notes: their rulers’ thoughts and deliberations, public and private (marked), by turn.',
+    inputSchema: { type: 'object', properties: {} },
+    run(state) {
+      const name = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
+      const notes = state.game.journal
+      return notes.length ? clip(notes.map((n) => `- Turn ${n.turn}, ${name(n.author)}${n.empireId ? ` (as the ${state.game.empires[n.empireId]?.name ?? 'an empire'})` : ''}${n.private ? ' [private]' : ''}: ${n.text}`).join('\n')) : 'No notes yet.'
+    },
+  },
+]
+
+const CONNECTOR_INSTRUCTIONS = [
+  'This connects you to one room of 7 Ages, a board game of empires rising and falling over seven ages, and to its chronicle: a history of the game written chapter by chapter by Claude, with a notebook of its cast and an encyclopedia.',
+  'Use it to answer the player’s questions about the story. Start with `overview`; use `about` for a person, empire, place or thread, `read_chapter` for a chapter, `search` to find where something is mentioned, `read_record` for what happened on the board and `read_notes` for the rulers’ own thoughts.',
+  'The chapters and the record are the truth of this world: quote and build on them, keep their names and voices, and say when the chronicle is silent rather than invent events. The tools are read-only.',
+].join('\n')
+
+// ---------------------------------------------------------------- the server's half
+
+function fixOf(why: string, shape: string): string {
+  return `Your reply can't be stored: ${why}\n\nSend it again, whole, ${shape}, with nothing before or after it.`
+}
+
+export const chronicleAI: ChronicleAI<GameState> = {
+  tools: CHRONICLE_TOOLS,
+  connectorInstructions: CONNECTOR_INSTRUCTIONS,
+
+  // A full round ends when the turn counter moves on; the game's end closes the last one.
+  chapterDue(before, after) {
+    if (!autoChronicleOn(after)) return false
+    return after.turn > before.turn || (after.status === 'completed' && before.status !== 'completed')
+  },
+
+  // Other players' private notes: a redacted view drops them, and the chronicle is written from everyone's (Lior, 7 Dec 2026).
+  hiddenContext(state, viewer) {
+    const hidden = state.game.journal.filter((n) => n.private && n.author !== viewer)
+    if (!hidden.length) return ''
+    const name = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
+    const lines = hidden.map((n) => `- ${name(n.author)}${n.empireId ? ` (as the ${state.game.empires[n.empireId]?.name ?? 'an empire'})` : ''} [private], turn ${n.turn}: ${n.text}`)
+    return ['## The other rulers’ private notes', '', 'Written privately by the other players (the brief above could not show them). Use them like the other notes: as the inner life of their rulers.', '', ...lines].join('\n')
+  },
+
+  keep(kind, reply, state, context, playerId) {
+    const ctx = (context ?? {}) as { through?: number; entityId?: string; covers?: string[] }
+    if (kind === 'ask') return { ok: true, action: null, text: reply.trim() }
+    if (kind === 'chapter') {
+      const through = ctx.through
+      if (typeof through !== 'number') return { ok: false, error: 'The brief’s context is missing.' }
+      if (coveredEvent(state) >= through) return { ok: false, error: `A chapter through event ${coveredEvent(state)} is already in the game.` }
+      if (through > lastEvent(state)) return { ok: false, error: 'The game record is shorter than the brief (a move was taken back).' }
+      const parsed = parseChronicleReply(reply, state)
+      if (parsed.errors.length || !parsed.text.trim()) {
+        const why = parsed.errors.length ? parsed.errors.join(' ') : 'The reply has no chapter.'
+        return { ok: false, error: why, fix: fixOf(why, 'as one valid JSON object in the shape the brief asks for') }
+      }
+      const action: GameAction = {
+        type: 'CHRONICLE',
+        playerId,
+        title: parsed.title,
+        text: parsed.segments ? '' : parsed.text,
+        coversThroughEvent: through,
+        ...(parsed.notebook ? { notebook: parsed.notebook } : {}),
+        ...(parsed.summary ? { summary: parsed.summary } : {}),
+        ...(parsed.segments ? { segments: parsed.segments } : {}),
+        ...(parsed.imagePrompts ? { imagePrompts: parsed.imagePrompts } : {}),
+        auto: true,
+      }
+      return { ok: true, action, text: parsed.title }
+    }
+    if (kind === 'retell') {
+      if (typeof ctx.entityId !== 'string') return { ok: false, error: 'The retelling’s context is missing.' }
+      const parsed = parseRetellingReply(reply)
+      if (!parsed.text.trim()) return { ok: false, error: 'The retelling is empty.', fix: fixOf('it is empty', 'as Markdown: “# Title”, then the account') }
+      const action: GameAction = { type: 'CHRONICLE_RETELLING', playerId, entityId: ctx.entityId, coversSegments: Array.isArray(ctx.covers) ? ctx.covers.filter((x): x is string => typeof x === 'string') : [], title: parsed.title, text: parsed.text }
+      return { ok: true, action, text: parsed.title }
+    }
+    if (kind === 'article') {
+      if (typeof ctx.entityId !== 'string') return { ok: false, error: 'The article’s context is missing.' }
+      const built = articleAction(reply, ctx.entityId, playerId)
+      if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape asked for') }
+      return { ok: true, action: built.action, text: (built.action as { title: string }).title }
+    }
+    return { ok: false, error: `Unknown request: ${kind}.` }
+  },
+}

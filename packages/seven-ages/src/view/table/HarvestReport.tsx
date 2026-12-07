@@ -183,7 +183,7 @@ function StandingsTab({ t, d }: { t: Table; d: HarvestData }) {
   if (!rows) return <p className="text-neutral-400">Standings before this Harvest weren't recorded (an older game). The Empires tab has each player's harvest.</p>
   const entries = d.turnGlory ?? []
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex max-w-3xl flex-col gap-2">
       <table className="w-full" aria-label="Standings">
         <thead className="text-[10px] text-neutral-500 uppercase">
           <tr>
@@ -255,8 +255,9 @@ function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
   const lines = d.lines ?? []
   const perPlayer = d.perPlayer ?? {}
   const empireIds = [...new Set(lines.map((l) => l.empireId))]
+  // A card per player, side by side when there's room (each ~19-28rem): one wide table is hard to read.
   return (
-    <div className="flex flex-col gap-2">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),28rem))] items-start gap-2">
       {playersOf(t, d).map((p) => {
         const seat = t.players.find((x) => x.id === p)
         const mine = empireIds.filter((id) => ownerOf(t, d, id) === p)
@@ -313,7 +314,7 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
   const lines = d.lines ?? []
   const first = d.firstPlayer ? t.name(d.firstPlayer) : 'the First player'
   return (
-    <div className="flex flex-col gap-2">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),28rem))] items-start gap-2">
       {contests.map((c) => {
         const scorers = lines.filter((l) => l.contest === c.what)
         // Empires at 0 compete but place nowhere: one line for them all.
@@ -328,11 +329,21 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
                 const next = placed[i + 1]
                 const tie = next ? tieBreak(x, next) : null
                 return (
-                  <li key={x.empireId} aria-label={`${t.empireName(x.empireId)} in ${c.what}`}>
+                  <li
+                    key={x.empireId}
+                    aria-label={`${t.empireName(x.empireId)} in ${c.what}`}
+                    data-eligible={line ? 'true' : undefined}
+                    className={line ? 'rounded border-l-2 border-amber-400 bg-amber-950/40 py-0.5 pr-1 pl-1' : 'py-0.5 pr-1 pl-1.5 opacity-70'}
+                  >
                     <div className="flex items-baseline gap-1.5">
                       <span className="w-7 shrink-0 text-neutral-400">{x.rank ? ordinal(x.rank) : '—'}</span>
                       <Dot t={t} p={ownerOf(t, d, x.empireId)} />
-                      <EmpireName t={t} id={x.empireId} className="text-neutral-100" />
+                      <EmpireName t={t} id={x.empireId} className={line ? 'font-semibold text-amber-100' : 'text-neutral-300'} />
+                      {line && (
+                        <span className="shrink-0 text-amber-300" title="Its card scores this category">
+                          ★
+                        </span>
+                      )}
                       <span className="ml-auto shrink-0 font-semibold text-neutral-100 tabular-nums">{x.value}</span>
                       <span
                         className={`w-14 shrink-0 text-right tabular-nums ${line ? gloryClass(line) : 'text-neutral-600'}`}
@@ -354,18 +365,24 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
             {zero.length > 0 && (
               <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[11px] text-neutral-500" aria-label={`At 0 in ${c.what}`}>
                 <span>{placed.length ? 'Also at 0:' : 'All at 0:'}</span>
-                {zero.map((x) => (
-                  <span key={x.empireId} className="inline-flex items-baseline gap-1">
-                    <Dot t={t} p={ownerOf(t, d, x.empireId)} />
-                    <EmpireName t={t} id={x.empireId} className="text-neutral-400" />
-                  </span>
-                ))}
+                {zero.map((x) => {
+                  const eligible = scorers.some((l) => l.empireId === x.empireId)
+                  return (
+                    <span key={x.empireId} className="inline-flex items-baseline gap-1" data-eligible={eligible ? 'true' : undefined}>
+                      <Dot t={t} p={ownerOf(t, d, x.empireId)} />
+                      <EmpireName t={t} id={x.empireId} className={eligible ? 'font-semibold text-amber-100' : 'text-neutral-400'} />
+                      {eligible && <span className="text-amber-300">★</span>}
+                    </span>
+                  )
+                })}
               </p>
             )}
           </section>
         )
       })}
-      <p className="text-[11px] text-neutral-500">2p +1: the empire's card scores 2 places in the category and it took 1 glory; n/a: it competes, but its card doesn't score it.</p>
+      <p className="col-span-full text-[11px] text-neutral-500">
+        <span className="font-semibold text-amber-200">★ highlighted</span>: its card scores the category, so it could earn glory here. 2p +1: its card scores 2 places and it took 1 glory. Dimmed, n/a: it competes, so it can push others down, but its card doesn't score it.
+      </p>
     </div>
   )
 }
@@ -504,7 +521,7 @@ export function HarvestOverlay({ t }: { t: Table }) {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-6xl">
           <HarvestReport key={seq} t={t} event={events[i]} />
         </div>
       </div>

@@ -186,9 +186,13 @@ describe('the Harvest report', () => {
     expect(items).toHaveLength(2)
     expect(items[0].textContent).toContain('land 3')
     expect(items[0].textContent).toMatch(/Tie on 3 with .*same Philosophers \(0\), so seat order from/)
-    // The Romans compete in it, but their card doesn't score it.
+    // The Romans compete in it, but their card doesn't score it: dimmed; the Celts' card does: highlighted.
     const romans = within(block).getByLabelText(/^Romans in/)
     expect(romans.textContent).toContain('n/a')
+    expect(romans.dataset.eligible).toBeUndefined()
+    const celts = within(block).getByLabelText(/^Celts/)
+    expect(celts.dataset.eligible).toBe('true')
+    expect(celts.textContent).toContain('★')
   })
 
   it('the preview shows standings and expands into the overlay, which Esc closes', () => {

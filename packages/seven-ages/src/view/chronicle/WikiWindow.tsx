@@ -7,6 +7,13 @@
 // once. An article that later chapters have added to offers an update; nothing
 // is rewritten on its own. Illustrations are not generated here: each article
 // carries captions with ready-made prompts to take to ChatGPT.
+//
+// It looks like an encyclopedia site on purpose (Lior, 8 Dec 2026: "make
+// the wikipedia section truly look like wikipedia"): a white page, serif
+// headings, blue links to entries that have an article and red ones to entries
+// that don't yet, an infobox, a contents box, image frames (holding the
+// prompts), categories and a last-edited line. Its own name and no logo, so
+// it borrows the look and not the brand.
 
 import { useEffect, useMemo, useState } from 'react'
 import { articleRequest, articleStatus } from '../../chronicleAI.ts'
@@ -15,17 +22,24 @@ import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
-import { ChronicleText, EntityChip } from './ChronicleText.tsx'
+import { ChronicleText } from './ChronicleText.tsx'
 
-const GROUPS: { id: IndexGroup; label: string }[] = [
-  { id: 'empires', label: 'Empires' },
-  { id: 'people', label: 'People' },
-  { id: 'places', label: 'Places' },
-  { id: 'items', label: 'Items' },
-  { id: 'threads', label: 'Threads' },
+const GROUPS: { id: IndexGroup; label: string; category: string }[] = [
+  { id: 'empires', label: 'Empires', category: 'Empires' },
+  { id: 'people', label: 'People', category: 'People' },
+  { id: 'places', label: 'Places', category: 'Places' },
+  { id: 'items', label: 'Items', category: 'Objects and artefacts' },
+  { id: 'threads', label: 'Threads', category: 'Stories and threads' },
 ]
 
-const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
+// The encyclopedia's own palette: page, rules, links (blue = has an article, red = not yet), muted text.
+const SERIF = "'Linux Libertine', 'Georgia', 'Times', serif"
+const SANS = "-apple-system, 'Segoe UI', 'Helvetica Neue', 'Arial', sans-serif"
+const BLUE = 'text-[#3366cc] hover:underline visited:text-[#795cb2]'
+const RED = 'text-[#d73333] hover:underline'
+const RULE = 'border-[#a2a9b1]'
+const BOX = 'border border-[#a2a9b1] bg-[#f8f9fa]'
+const MUTED = 'text-[#54595d]'
 
 /** Articles being written, per game and entity: shared by every open window, so browsing back and forth asks once. */
 const writing = new Map<string, Promise<string | null>>()
@@ -40,7 +54,10 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
     return first ? [first] : []
   })
   const current = history[history.length - 1] ?? null
-  const open = (id: string) => setHistory((h) => (h[h.length - 1] === id ? h : [...h, id]))
+  const open = (id: string) => {
+    setQuery('')
+    setHistory((h) => (h[h.length - 1] === id ? h : [...h, id]))
+  }
   const name = (id: string) => names.get(id)?.name ?? id
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -48,6 +65,12 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
     return [...names.values()].filter((e) => e.name.toLowerCase().includes(q) || e.id.toLowerCase().includes(q)).slice(0, 80)
   }, [query, names])
   const withArticle = new Set((state.game.chronicleArticles ?? []).map((a) => a.entityId))
+  const linkClass = (id: string) => (withArticle.has(id) ? BLUE : RED)
+  const groupOf = (id: string) => GROUPS.find((g) => entries[g.id].some((e) => e.id === id)) ?? null
+  const random = () => {
+    const all = GROUPS.flatMap((g) => entries[g.id])
+    if (all.length) open(all[Math.floor(Math.random() * all.length)].id)
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -55,43 +78,70 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  const listItem = (id: string, label: string) => (
-    <li key={id}>
-      <button type="button" className={`w-full truncate rounded px-1 text-left text-xs hover:bg-neutral-800 ${id === current ? 'bg-neutral-800 text-amber-200' : withArticle.has(id) ? 'text-sky-300' : 'text-neutral-400'}`} onClick={() => open(id)} title={withArticle.has(id) ? 'Has an article' : 'No article yet'}>
+  const sideLink = (id: string, label: string) => (
+    <li key={id} className="leading-snug">
+      <button type="button" className={`text-left text-[13px] ${id === current ? 'font-semibold text-[#202122]' : linkClass(id)}`} onClick={() => open(id)} title={withArticle.has(id) ? label : `${label} (no article yet)`}>
         {label}
       </button>
     </li>
   )
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 p-2 sm:p-6" onClick={onClose}>
-      <div className="flex w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-neutral-700 bg-neutral-950 text-neutral-200 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <header className="flex items-center gap-2 border-b border-neutral-800 px-3 py-2">
-          <button type="button" className="rounded border border-neutral-700 px-2 py-0.5 text-xs disabled:opacity-30" disabled={history.length < 2} onClick={() => setHistory((h) => h.slice(0, -1))} title="Back">
-            ←
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 p-0 sm:p-4" onClick={onClose}>
+      <div className="flex w-full max-w-7xl flex-col overflow-hidden bg-white text-[#202122] shadow-2xl sm:rounded" style={{ fontFamily: SANS }} onClick={(e) => e.stopPropagation()}>
+        <header className={`flex flex-wrap items-center gap-3 border-b ${RULE} px-4 py-2`}>
+          <button type="button" className="text-left" onClick={() => setHistory((h) => (h.length ? [h[0]] : h))} title="Main page">
+            <div className="text-xl leading-none tracking-wide" style={{ fontFamily: SERIF }}>
+              T<span className="text-base">HE</span> C<span className="text-base">HRONICLE</span>
+            </div>
+            <div className={`text-[11px] ${MUTED}`}>The Encyclopedia of the World</div>
           </button>
-          <h2 className="font-serif text-lg text-amber-100">The Encyclopedia of the World</h2>
-          <span className="ml-auto text-xs text-neutral-500">{withArticle.size} article(s)</span>
-          <button type="button" className="rounded border border-neutral-700 px-2 py-0.5 text-xs hover:border-neutral-500" onClick={onClose}>
-            Close
-          </button>
+          <form
+            className="flex min-w-[12rem] flex-1 sm:max-w-md"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (results?.length) open(results[0].id)
+            }}
+          >
+            <input className={`flex-1 border ${RULE} px-2 py-1 text-sm outline-none focus:border-[#3366cc]`} placeholder="Search The Chronicle" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <button type="submit" className={`border border-l-0 ${RULE} bg-[#f8f9fa] px-3 text-sm hover:bg-white`}>
+              Search
+            </button>
+          </form>
+          <div className="ml-auto flex items-center gap-3 text-[13px]">
+            <button type="button" className={`${BLUE} disabled:text-[#a2a9b1] disabled:no-underline`} disabled={history.length < 2} onClick={() => setHistory((h) => h.slice(0, -1))}>
+              ← Back
+            </button>
+            <button type="button" className={BLUE} onClick={onClose}>
+              Close
+            </button>
+          </div>
         </header>
         <div className="flex min-h-0 flex-1">
-          <nav className="flex w-56 shrink-0 flex-col gap-2 overflow-auto border-r border-neutral-800 p-2">
-            <input className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100" placeholder="Search the encyclopedia…" value={query} onChange={(e) => setQuery(e.target.value)} />
-            {results ? (
-              <ul>{results.map((e) => listItem(e.id, e.name))}</ul>
-            ) : (
-              GROUPS.filter((g) => entries[g.id].length).map((g) => (
-                <div key={g.id}>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{g.label}</h3>
-                  <ul>{entries[g.id].map((e) => listItem(e.id, e.name))}</ul>
-                </div>
-              ))
-            )}
-            {!results && GROUPS.every((g) => !entries[g.id].length) && <p className="text-xs text-neutral-500">The encyclopedia fills as chapters are written.</p>}
+          <nav className="hidden w-48 shrink-0 overflow-auto px-4 py-3 md:block">
+            <ul className="mb-3 space-y-0.5 text-[13px]">
+              <li>
+                <button type="button" className={BLUE} onClick={random}>
+                  Random article
+                </button>
+              </li>
+              <li className={MUTED}>{withArticle.size} article(s) written</li>
+            </ul>
+            {GROUPS.filter((g) => entries[g.id].length).map((g) => (
+              <div key={g.id} className="mb-3">
+                <h3 className={`mb-1 border-b ${RULE} pb-0.5 text-[12px] ${MUTED}`}>{g.label}</h3>
+                <ul className="space-y-0.5">{entries[g.id].map((e) => sideLink(e.id, e.name))}</ul>
+              </div>
+            ))}
+            {GROUPS.every((g) => !entries[g.id].length) && <p className={`text-[13px] ${MUTED}`}>The encyclopedia fills as chapters are written.</p>}
           </nav>
-          <main className="min-w-0 flex-1 overflow-auto p-4">
-            {current ? <Article key={current} state={state} id={current} name={name} me={me} askClaude={askClaude} onOpen={open} /> : <p className="text-sm text-neutral-500">Nothing to read yet.</p>}
+          <main className="min-w-0 flex-1 overflow-auto px-4 py-3 sm:px-8">
+            {results ? (
+              <SearchResults query={query} results={results} linkClass={linkClass} onOpen={open} />
+            ) : current ? (
+              <Article key={current} state={state} id={current} name={name} me={me} askClaude={askClaude} onOpen={open} linkClass={linkClass} category={groupOf(current)?.category ?? null} />
+            ) : (
+              <p className={`text-sm ${MUTED}`}>Nothing to read yet.</p>
+            )}
           </main>
         </div>
       </div>
@@ -99,7 +149,49 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
   )
 }
 
-function Article({ state, id, name, me, askClaude, onOpen }: { state: GameState; id: string; name: (id: string) => string; me: PlayerId | null; askClaude: AskClaude | null; onOpen: (id: string) => void }) {
+function SearchResults({ query, results, linkClass, onOpen }: { query: string; results: { id: string; name: string }[]; linkClass: (id: string) => string; onOpen: (id: string) => void }) {
+  return (
+    <div>
+      <h1 className={`mb-3 border-b ${RULE} pb-1 text-[1.8em]`} style={{ fontFamily: SERIF }}>
+        Search results
+      </h1>
+      {results.length ? (
+        <ul className="space-y-2 text-sm">
+          {results.map((r) => (
+            <li key={r.id}>
+              <button type="button" className={`text-base ${linkClass(r.id)}`} onClick={() => onOpen(r.id)}>
+                {r.name}
+              </button>
+              <div className={`text-xs ${MUTED}`}>{r.id}</div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm">
+          There were no results matching the query “{query}”.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** A section's text as paragraphs (blank lines), links live. */
+function Paragraphs({ text, onOpen, linkClass }: { text: string; onOpen: (id: string) => void; linkClass: (id: string) => string }) {
+  return (
+    <>
+      {text
+        .split(/\n\s*\n/)
+        .filter((p) => p.trim())
+        .map((p, i) => (
+          <ChronicleText key={i} text={p.trim()} onOpen={onOpen} linkClass={linkClass} className="mb-2 text-[14px] leading-[1.6]" />
+        ))}
+    </>
+  )
+}
+
+const slug = (heading: string, i: number) => `s${i}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+
+function Article({ state, id, name, me, askClaude, onOpen, linkClass, category }: { state: GameState; id: string; name: (id: string) => string; me: PlayerId | null; askClaude: AskClaude | null; onOpen: (id: string) => void; linkClass: (id: string) => string; category: string | null }) {
   const { article, outOfDate } = articleStatus(state, id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -128,93 +220,184 @@ function Article({ state, id, name, me, askClaude, onOpen }: { state: GameState;
     if (!article && canWrite && !writing.has(`${state.gameId}|${id}`)) write()
     else if (writing.has(`${state.gameId}|${id}`)) write()
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const copy = (i: number, prompt: string) => {
+    void navigator.clipboard?.writeText(prompt).then(() => setCopied(i))
+  }
+  const tabs = (
+    <div className={`mb-1 flex items-end justify-between border-b ${RULE} text-[13px]`}>
+      <div className="flex gap-4">
+        <span className="-mb-px border-b-2 border-[#202122] pb-1">Article</span>
+        <span className={`pb-1 ${MUTED}`} title="The players’ table talk is in the chat">
+          Talk
+        </span>
+      </div>
+      <div className="flex gap-4">
+        <span className="-mb-px border-b-2 border-[#202122] pb-1">Read</span>
+        {canWrite && (
+          <button type="button" className={`pb-1 ${BLUE} disabled:text-[#a2a9b1]`} disabled={busy} onClick={write}>
+            {busy ? 'Writing…' : article ? 'Rewrite' : 'Create'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
   if (!article) {
     return (
-      <div className="flex flex-col gap-2">
-        <h1 className="font-serif text-2xl text-amber-100">{name(id)}</h1>
-        {busy ? (
-          <p className="text-sm text-neutral-400">Claude is writing this article from the chronicle… (usually under a minute)</p>
-        ) : canWrite ? (
-          <button className={`${button} self-start`} onClick={write}>
-            Write this article
-          </button>
-        ) : (
-          <p className="text-sm text-neutral-500">No article has been written yet.</p>
-        )}
-        {error && <p className="text-xs font-medium text-red-400">Couldn’t write it: {error}</p>}
+      <div>
+        {tabs}
+        <h1 className={`mb-1 border-b ${RULE} pb-1 text-[1.8em] leading-tight`} style={{ fontFamily: SERIF }}>
+          {name(id)}
+        </h1>
+        <div className={`${BOX} my-3 border-l-4 border-l-[#36c] px-3 py-2 text-sm`}>
+          {busy ? (
+            <p>The Chronicle does not have an article with this exact name yet. Claude is writing it from the chronicle now; this usually takes under a minute.</p>
+          ) : canWrite ? (
+            <p>
+              The Chronicle does not have an article with this exact name.{' '}
+              <button type="button" className={RED} onClick={write}>
+                Write this article
+              </button>
+              .
+            </p>
+          ) : (
+            <p>The Chronicle does not have an article with this exact name.</p>
+          )}
+        </div>
+        {error && <p className="text-sm text-[#d73333]">Couldn’t write it: {error}</p>}
       </div>
     )
   }
+  const [lead, ...figures] = article.media
   return (
-    <article className="flex flex-col gap-3 font-serif">
-      <h1 className="border-b border-neutral-700 pb-1 text-2xl text-amber-100">{article.title}</h1>
-      <p className="-mt-2 font-sans text-xs text-neutral-500">
-        From the Encyclopedia of the World · written turn {article.turn}
-        {outOfDate && <span className="ml-2 rounded bg-amber-900 px-1.5 text-amber-100">later chapters add to this</span>}
-      </p>
-      {article.infobox.length > 0 && (
-        <table className="float-right mb-2 ml-4 w-64 border border-neutral-700 bg-neutral-900 font-sans text-xs sm:float-right">
-          <caption className="bg-neutral-800 px-2 py-1 text-left font-semibold text-amber-200">{article.title}</caption>
+    <article>
+      {tabs}
+      <h1 className={`border-b ${RULE} pb-1 text-[1.8em] leading-tight`} style={{ fontFamily: SERIF }}>
+        {article.title}
+      </h1>
+      <p className={`mb-3 mt-1 text-[13px] ${MUTED}`}>From The Chronicle, the encyclopedia of this world</p>
+      {outOfDate && (
+        <div className={`${BOX} mb-3 flex items-center gap-3 border-l-4 border-l-[#fc3] px-3 py-2 text-[13px]`}>
+          <span className="text-xl leading-none">⚠</span>
+          <span>
+            This article may need to be updated: chapters written since turn {article.turn} add to it.{' '}
+            {canWrite && (
+              <button type="button" className={BLUE} disabled={busy} onClick={write}>
+                {busy ? 'Updating…' : 'Update it now'}
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+      {error && <p className="mb-2 text-sm text-[#d73333]">Couldn’t write it: {error}</p>}
+      {(article.infobox.length > 0 || lead) && (
+        <table className={`mb-3 w-full border-separate border-spacing-y-1 ${BOX} p-1.5 text-[12.3px] leading-snug sm:float-right sm:ml-4 sm:w-[22em]`}>
+          <caption className="pb-1 text-center text-[15px] font-bold">{article.title}</caption>
           <tbody>
+            {lead && (
+              <tr>
+                <td colSpan={2} className="text-center">
+                  <ImageFrame caption={lead.caption} onCopy={() => copy(0, lead.prompt)} copied={copied === 0} />
+                </td>
+              </tr>
+            )}
             {article.infobox.map(([k, v], i) => (
-              <tr key={i} className="border-t border-neutral-800 align-top">
-                <th className="px-2 py-1 text-left font-medium text-neutral-400">{k}</th>
-                <td className="px-2 py-1">
-                  <ChronicleText text={v} onOpen={onOpen} />
+              <tr key={i} className="align-top">
+                <th className="w-[40%] pr-2 text-left font-bold">{k}</th>
+                <td>
+                  <ChronicleText text={v} onOpen={onOpen} linkClass={linkClass} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {article.lead && <ChronicleText text={article.lead} onOpen={onOpen} className="text-neutral-200" />}
+      {article.lead && <Paragraphs text={article.lead} onOpen={onOpen} linkClass={linkClass} />}
+      {article.sections.length >= 3 && (
+        <div className={`${BOX} my-3 inline-block px-3 py-2 text-[13px]`}>
+          <div className="mb-1 text-center font-bold">Contents</div>
+          <ol className="space-y-0.5">
+            {article.sections.map((s, i) => (
+              <li key={i}>
+                <a href={`#${slug(s.heading, i)}`} className={BLUE} onClick={(e) => (e.preventDefault(), document.getElementById(slug(s.heading, i))?.scrollIntoView({ behavior: 'smooth' }))}>
+                  <span className="mr-1.5 text-[#202122]">{i + 1}</span>
+                  {s.heading}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {article.sections.map((s, i) => (
         <section key={i}>
-          <h2 className="mb-1 border-b border-neutral-800 text-lg text-amber-100">{s.heading}</h2>
-          <ChronicleText text={s.text} onOpen={onOpen} className="text-neutral-200" />
+          <h2 id={slug(s.heading, i)} className={`mb-2 mt-5 overflow-hidden border-b ${RULE} pb-0.5 text-[1.5em] leading-tight`} style={{ fontFamily: SERIF }}>
+            {s.heading}
+          </h2>
+          {figures[i] && (
+            <div className="mb-2 ml-4 w-[220px] sm:float-right">
+              <ImageFrame caption={figures[i].caption} onCopy={() => copy(i + 1, figures[i].prompt)} copied={copied === i + 1} />
+            </div>
+          )}
+          <Paragraphs text={s.text} onOpen={onOpen} linkClass={linkClass} />
         </section>
       ))}
-      {article.media.length > 0 && (
-        <section className="clear-both font-sans">
-          <h2 className="mb-1 border-b border-neutral-800 font-serif text-lg text-amber-100">Illustrations</h2>
-          <p className="mb-2 text-xs text-neutral-500">Not drawn here: copy a prompt into ChatGPT to make the image.</p>
-          <ul className="flex flex-col gap-2">
-            {article.media.map((m, i) => (
-              <li key={i} className="rounded border border-neutral-800 p-2 text-xs">
-                <p className="italic text-neutral-300">{m.caption || `Illustration ${i + 1}`}</p>
-                <p className="mt-1 text-neutral-500">{m.prompt}</p>
-                <button
-                  type="button"
-                  className="mt-1 rounded border border-neutral-700 px-2 py-0.5 hover:border-neutral-500"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(m.prompt).then(() => setCopied(i))
-                  }}
-                >
-                  {copied === i ? 'Copied: paste it into ChatGPT' : 'Copy prompt for ChatGPT'}
+      {figures.length > article.sections.length && (
+        <section className="clear-both">
+          <h2 className={`mb-2 mt-5 overflow-hidden border-b ${RULE} pb-0.5 text-[1.5em]`} style={{ fontFamily: SERIF }}>
+            Gallery
+          </h2>
+          <div className="flex flex-wrap gap-3">
+            {figures.slice(article.sections.length).map((m, j) => {
+              const i = article.sections.length + j + 1
+              return (
+                <div key={i} className="w-[200px]">
+                  <ImageFrame caption={m.caption} onCopy={() => copy(i, m.prompt)} copied={copied === i} />
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+      {article.seeAlso.length > 0 && (
+        <section className="clear-both">
+          <h2 className={`mb-2 mt-5 overflow-hidden border-b ${RULE} pb-0.5 text-[1.5em]`} style={{ fontFamily: SERIF }}>
+            See also
+          </h2>
+          <ul className="list-disc pl-6 text-[14px]">
+            {article.seeAlso.map((x) => (
+              <li key={x}>
+                <button type="button" className={linkClass(x)} onClick={() => onOpen(x)}>
+                  {name(x)}
                 </button>
               </li>
             ))}
           </ul>
         </section>
       )}
-      {article.seeAlso.length > 0 && (
-        <section className="clear-both font-sans">
-          <h2 className="mb-1 border-b border-neutral-800 font-serif text-lg text-amber-100">See also</h2>
-          <div className="flex flex-wrap gap-1">
-            {article.seeAlso.map((x) => (
-              <EntityChip key={x} id={x} name={name(x)} onOpen={onOpen} />
-            ))}
-          </div>
-        </section>
-      )}
-      {canWrite && (
-        <div className="clear-both flex items-center gap-2 font-sans">
-          <button className={outOfDate ? button : 'text-xs text-neutral-500 underline hover:text-neutral-300'} disabled={busy} onClick={write}>
-            {busy ? 'Claude is rewriting…' : outOfDate ? 'Update with the later chapters' : 'Rewrite this article'}
-          </button>
-          {error && <span className="text-xs font-medium text-red-400">Couldn’t write it: {error}</span>}
-        </div>
-      )}
+      <div className={`clear-both mt-6 ${BOX} px-2 py-1 text-[12.3px]`}>
+        <span className="font-semibold">Categories</span>: <span className={BLUE}>{category ?? 'Uncategorised'}</span> | <span className={BLUE}>Written in turn {article.turn}</span>
+        {article.media.length > 0 && (
+          <>
+            {' '}
+            | <span className={BLUE}>Articles with image prompts</span>
+          </>
+        )}
+      </div>
+      <p className={`mt-3 border-t ${RULE} pt-2 text-[12px] ${MUTED}`}>
+        This page was last written in turn {article.turn}, from the first {article.chapters} chapter(s) of the chronicle. Images are not drawn here: each frame holds a prompt to copy into ChatGPT.
+      </p>
     </article>
+  )
+}
+
+/** An image frame without an image: the caption, and the prompt to take to ChatGPT. */
+function ImageFrame({ caption, onCopy, copied }: { caption: string; onCopy: () => void; copied: boolean }) {
+  return (
+    <figure className={`${BOX} p-1 text-left`}>
+      <button type="button" onClick={onCopy} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 border border-dashed border-[#c8ccd1] bg-[#eaecf0] text-[12px] text-[#54595d] hover:bg-[#dfe2e7]" title="Copy this image’s prompt for ChatGPT">
+        <span className="text-2xl leading-none">🖼</span>
+        {copied ? 'Copied: paste it into ChatGPT' : 'Copy image prompt for ChatGPT'}
+      </button>
+      <figcaption className="px-0.5 pt-1 text-[12px] leading-snug">{caption}</figcaption>
+    </figure>
   )
 }

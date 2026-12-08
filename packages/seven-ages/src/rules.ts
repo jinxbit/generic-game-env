@@ -629,9 +629,13 @@ function writeRetelling(ctx: Ctx, player: PlayerId, entityId: string, covers: st
 
 /**
  * Keep an encyclopedia article (ChronicleArticle, chronicleAI.ts):
- * narrative only, shaped and capped here, never read by the rules. It
- * replaces the entity's earlier article.
+ * narrative only, shaped and capped here, never read by the rules. It is
+ * the entity's newest revision; the earlier ones stay as its history (the
+ * wiki's "View history"), the last ARTICLE_REVISIONS of them.
  */
+/** How many revisions of one article the game keeps, the newest included. */
+const ARTICLE_REVISIONS = 10
+
 function writeArticle(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type: 'CHRONICLE_ARTICLE' }>): void {
   const g = ctx.g
   const id = String(a.entityId ?? '').trim().slice(0, 120)
@@ -655,7 +659,8 @@ function writeArticle(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type:
   const articles = (g.chronicleArticles ??= [])
   const seq = (articles.reduce((m, x) => Math.max(m, x.seq), 0)) + 1
   const article = { seq, turn: g.turn, author: player, entityId: id, title: str(a.title, 200) || id, lead, infobox, sections, seeAlso, media, chapters: g.chronicleEntries.length }
-  g.chronicleArticles = [...articles.filter((x) => x.entityId !== id), article]
+  const earlier = articles.filter((x) => x.entityId === id).slice(-(ARTICLE_REVISIONS - 1))
+  g.chronicleArticles = [...articles.filter((x) => x.entityId !== id), ...earlier, article]
   g.lastEvents.push(`The encyclopedia has an article on “${article.title}”.`)
 }
 

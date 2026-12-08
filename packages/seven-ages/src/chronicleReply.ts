@@ -4,7 +4,7 @@
 //   { "title": "...", "summary": "...",
 //     "segments": [ { "id": "c3-s1",
 //                     "anchor": { "turn": 4, "age": 2, "events": [57, 58] },
-//                     "dateline": "The third winter of Queen Tamar",
+//                     "dateline": "c. 1240 BC, Mtskheta",
 //                     "entities": ["empire:e5", "leader:l23", "char:aelia-the-scribe"],
 //                     "text": "..." } ],
 //     "notebook": "...the whole updated notebook...",

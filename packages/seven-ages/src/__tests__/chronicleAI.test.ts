@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { articleRequest, articleStatus, askRequest, chapterRequest, chronicleAI, mentionTerms, retellRequest } from '../chronicleAI.ts'
+import { articleHistory, articleRequest, articleStatus, askRequest, chapterRequest, chronicleAI, latestArticles, mentionTerms, retellRequest } from '../chronicleAI.ts'
 import { listEntities } from '../chronicleEntities.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
@@ -93,7 +93,7 @@ describe('questions, retellings and articles', () => {
     expect(after.game.chronicleRetellings?.at(-1)).toMatchObject({ entityId: id, title: 'The Long Road', coversSegments: ['c1-s1'] })
   })
 
-  it('keeps an article, one per entity, and marks it out of date after later chapters', () => {
+  it('keeps an article per entity with its earlier revisions, and marks it out of date after later chapters', () => {
     const req = articleRequest(s, id)
     expect(req.prompt).toContain('The scene.')
     const reply = (title: string) =>
@@ -107,8 +107,12 @@ describe('questions, retellings and articles', () => {
     const again = keep('article', reply('Kingdom, revised'), after, req.context, 'p2')
     if (!again.ok || !again.action) throw new Error('not kept')
     after = play(after, again.action as GameAction)
-    expect(after.game.chronicleArticles).toHaveLength(1)
-    expect(after.game.chronicleArticles![0].title).toBe('Kingdom, revised')
+    expect(articleStatus(after, id).article?.title).toBe('Kingdom, revised')
+    expect(articleHistory(after, id).map((a) => a.title)).toEqual(['Kingdom', 'Kingdom, revised'])
+    expect(latestArticles(after)).toHaveLength(1)
+    let many = after
+    for (let i = 0; i < 12; i++) many = play(many, again.action as GameAction)
+    expect(articleHistory(many, id)).toHaveLength(10)
     after = play(after, { type: 'CHRONICLE', playerId: 'p1', title: 'Two', text: '', coversThroughEvent: after.game.chronicle.at(-1)!.seq, segments: [{ id: 'c2-s1', anchor: { turn: 2, age: 1, events: [] }, entities: [id], text: 'Later.' }] } as GameAction)
     expect(articleStatus(after, id).outOfDate).toBe(true)
     const bad = keep('article', 'not json', s, req.context, 'p2')

@@ -93,6 +93,7 @@ describe('identities in a CE game', () => {
   it('tells the chronicler how to use them in the brief, not in the shared guide', () => {
     expect(chronicleExport(s, { feed })).toContain(IDENTITY_GUIDE)
     expect(IDENTITY_GUIDE).toContain('### Story items')
+    expect(IDENTITY_GUIDE).toContain('**Identities give a battle its why.**')
     expect(CHRONICLE_GUIDE).not.toContain('story items')
     expect(CHRONICLE_GUIDE).toContain('## People decide, and why')
   })

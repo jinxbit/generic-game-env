@@ -53,6 +53,8 @@ export const CASE_COVERS: Record<string, string[]> = {
   N12: [`${P}chronicleRetelling.ts`],
   N13: [`${P}chronicleAnnals.ts`, `${P}view/ChroniclePanel.tsx`, `${P}view/chronicle/AnnalsView.tsx`],
   N14: [`${P}chronicleAnnals.ts`, `${P}view/ChroniclePanel.tsx`, `${P}view/chronicle/AnnalsView.tsx`],
+  N16: [`${P}view/chronicle/autoChapter.ts`, `${P}chronicleAI.ts`, `${P}chronicleAnnals.ts`, `${P}rules.ts`],
+  N15: [`${P}view/chronicle/autoChapter.ts`, `${P}view/chronicle/AnnalsView.tsx`, `${P}view/ChroniclePanel.tsx`],
   N7: HIDDEN,
   N8: UNDO,
 }

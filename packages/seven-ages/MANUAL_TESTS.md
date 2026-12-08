@@ -781,6 +781,32 @@ work anywhere once two chapters with tagged scenes are posted (N2).
   last event, and once added the annals buttons go away (nothing left). A
   reply to the ordinary one-round brief still adds just that round.
 
+### N15 (R) Write all missing annals
+- **Setup:** a real room with Claude on (the server's key set), two or more
+  rounds played and the annals behind.
+- **Steps:** Chronicle tab (or the Annals page) → *Write all missing annals
+  (N turns)*; stay in the game.
+- **Expected:** the button turns into *Claude is writing the annals (N turns
+  to go)…*; the annals arrive one round at a time, the count going down, until
+  they are up to date and the button goes away. Leaving the game stops the
+  chain after the round in flight; pressing the button again carries on.
+  With the automatic chronicle on, each round's chapter follows its annals.
+
+### N16 (R) Chapters from the annals, write all, clear the chapters only
+- **Setup:** a real room with Claude on, the automatic chronicle on, two or
+  more rounds played.
+- **Steps:** end a round; then *Write all missing chapters (N turns)*; then
+  *Clear chapters only* → *Yes, clear the chapters*; then *Write all missing
+  chapters* again. Paste an annals reply that says "raised 4,000 spearmen"
+  for a city founded.
+- **Expected:** at a round's end the annals come first, then the chapter
+  told from them (no game words, no fixed round thousands; numbers only in
+  battles). Write all writes missing annals first, then one chapter per
+  round, until caught up. Clearing the chapters keeps the annals and the
+  wiki and resets the notebook; the chapters can be written again from the
+  annals. The pasted reply is flagged: numbers outside a battle. Undo brings
+  the chapters back.
+
 ---
 
 ## O. Card events (rules version 7, own moments only)

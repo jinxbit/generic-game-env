@@ -772,6 +772,16 @@ export const CASES: Case[] = [
     steps: ['With two or more rounds not in the annals: Copy full annals brief (all N unwritten turns), on the Chronicle tab or the Annals page.', 'Give it to Claude; paste its JSON reply; Add annals.'],
     expected: ['The button shows only with more than one unwritten turn, and counts them.', 'The brief covers every event from the annals’ end to now and asks for each turn in order with its own year.', 'Add annals goes to the last event; afterwards the annals buttons go away. A one-round reply still adds just that round.'],
   },
+  {
+    id: 'N15', section: 'Chronicle', title: 'Write all missing annals', tag: 'R', room: true,
+    steps: ['Claude on, two or more rounds behind in the annals: Write all missing annals (N turns), on the Chronicle tab or the Annals page; stay in the game.'],
+    expected: ['The button shows Claude is writing the annals (N turns to go)…; annals arrive one round at a time, the count going down, until up to date and the button goes away.', 'Leaving the game stops the chain after the round in flight; pressing again carries on.'],
+  },
+  {
+    id: 'N16', section: 'Chronicle', title: 'Chapters from the annals, write all, clear the chapters only', tag: 'R', room: true,
+    steps: ['Claude and the automatic chronicle on: end a round.', 'Write all missing chapters (N turns); then Clear chapters only → Yes, clear the chapters; then Write all missing chapters again.', 'Paste an annals reply that says “raised 4,000 spearmen” for a city founded.'],
+    expected: ['Annals first, then the chapter told from them; numbers only in battles, no fixed round thousands.', 'Write all writes missing annals first, then one chapter per round until caught up.', 'Clearing the chapters keeps the annals and the wiki and resets the notebook; Undo brings them back.', 'The pasted reply is flagged: numbers outside a battle.'],
+  },
   // O. Card events (rules version 7: own moments only)
   {
     id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',

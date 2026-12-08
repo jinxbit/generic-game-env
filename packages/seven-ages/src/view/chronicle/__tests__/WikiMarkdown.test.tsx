@@ -18,4 +18,9 @@ describe('wiki Markdown', () => {
     fireEvent.click(screen.getByRole('button'))
     expect(opened).toEqual(['empire:minoans'])
   })
+  it('shows footnote marks as superscript links to the references', () => {
+    const { container } = render(<WikiMarkdown text={'The longest dynasty.[3][4] See [the city](area:ur).'} onOpen={() => {}} linkClass={() => 'x'} serif="serif" />)
+    expect([...container.querySelectorAll('sup a')].map((a) => a.getAttribute('href'))).toEqual(['#cite-note-3', '#cite-note-4'])
+    expect(screen.getByRole('button').textContent).toBe('the city')
+  })
 })

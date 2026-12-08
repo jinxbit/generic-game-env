@@ -7,7 +7,8 @@
 //
 // Blocks: paragraphs (blank lines), `###`/`####` sub-headings, `-`/`*` and
 // `1.` lists, `>` quotations, `---` rules. Inline: **bold**, *italic* / _italic_,
-// `code`, entity and external links. Anything else shows as written.
+// `code`, entity and external links, and footnote marks `[3]` as superscript
+// links to the article's References. Anything else shows as written.
 
 import { Fragment, type ReactNode } from 'react'
 import { entityLinks } from '../../chronicleRegistry.ts'
@@ -54,7 +55,7 @@ export function markdownBlocks(text: string): Block[] {
   return out
 }
 
-const INLINE = /\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g
+const INLINE = /\[(\d{1,3})\](?!\()|\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g
 
 /** Bold, italic, code and external links in a run of plain text. */
 function styled(text: string, key: string): ReactNode[] {
@@ -64,10 +65,18 @@ function styled(text: string, key: string): ReactNode[] {
     const i = m.index ?? 0
     if (i > at) out.push(text.slice(at, i))
     const k = `${key}-${i}`
-    if (m[1] ?? m[2]) out.push(<b key={k}>{styled(m[1] ?? m[2], k)}</b>)
-    else if (m[3] ?? m[4]) out.push(<i key={k}>{styled(m[3] ?? m[4], k)}</i>)
-    else if (m[5]) out.push(<code key={k} className="rounded-sm bg-[#f8f9fa] px-1 text-[0.92em]">{m[5]}</code>)
-    else if (m[6] && m[7]) out.push(<a key={k} href={m[7]} target="_blank" rel="noopener noreferrer" className="text-[#36c] hover:underline">{m[6]}</a>)
+    if (m[1])
+      out.push(
+        <sup key={k}>
+          <a href={`#cite-note-${m[1]}`} className="text-[#36c] hover:underline" onClick={(e) => (e.preventDefault(), document.getElementById(`cite-note-${m[1]}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))}>
+            [{m[1]}]
+          </a>
+        </sup>,
+      )
+    else if (m[2] ?? m[3]) out.push(<b key={k}>{styled(m[2] ?? m[3], k)}</b>)
+    else if (m[4] ?? m[5]) out.push(<i key={k}>{styled(m[4] ?? m[5], k)}</i>)
+    else if (m[6]) out.push(<code key={k} className="rounded-sm bg-[#f8f9fa] px-1 text-[0.92em]">{m[6]}</code>)
+    else if (m[7] && m[8]) out.push(<a key={k} href={m[8]} target="_blank" rel="noopener noreferrer" className="text-[#36c] hover:underline">{m[7]}</a>)
     at = i + m[0].length
   }
   if (at < text.length) out.push(text.slice(at))

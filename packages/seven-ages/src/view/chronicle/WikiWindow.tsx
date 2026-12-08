@@ -239,6 +239,15 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
   // Rewrite: an optional wish for what should change, sent with the current revision.
   const [asking, setAsking] = useState(false)
   const [wish, setWish] = useState('')
+  // Copy prompt: the same request Claude would get (minus the other players' private notes, which only the server adds), to paste into any chat.
+  const [promptCopied, setPromptCopied] = useState(false)
+  const copyPrompt = (request?: string) => {
+    const req = articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id), request })
+    void navigator.clipboard?.writeText(`${req.system}\n\n${req.prompt}`).then(() => {
+      setPromptCopied(true)
+      setTimeout(() => setPromptCopied(false), 2500)
+    })
+  }
   const write = (request?: string) => {
     if (!askClaude || busy) return
     setAsking(false)
@@ -301,6 +310,9 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
             {busy ? 'Writing…' : latest ? 'Rewrite' : 'Create'}
           </button>
         )}
+        <button type="button" className={`pb-1 ${BLUE}`} title="Copy the prompt that writes this article, to paste into Claude or another chat" onClick={() => copyPrompt(asking ? wish : undefined)}>
+          {promptCopied ? 'Prompt copied' : 'Copy prompt'}
+        </button>
         {history.length > 0 && (
           <button type="button" className={view === 'history' ? '-mb-px border-b-2 border-[#202122] pb-1' : `pb-1 ${BLUE}`} onClick={() => setView('history')}>
             View history
@@ -442,6 +454,9 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
             <button type="submit" className="rounded-sm border border-[#36c] bg-[#36c] px-3 py-0.5 text-white">
               Rewrite
             </button>
+            <button type="button" className={BLUE} onClick={() => copyPrompt(wish)}>
+              {promptCopied ? 'Prompt copied' : 'Copy prompt instead'}
+            </button>
             <button type="button" className={BLUE} onClick={() => setAsking(false)}>
               Cancel
             </button>
@@ -533,6 +548,20 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {(article.references?.length ?? 0) > 0 && (
+        <section className="clear-both">
+          <h2 className={`mb-2 mt-5 overflow-hidden border-b ${RULE} pb-0.5 text-[1.5em]`} style={{ fontFamily: SERIF }}>
+            References
+          </h2>
+          <ol className="list-decimal pl-8 text-[12.6px] leading-snug">
+            {article.references!.map((r, i) => (
+              <li key={i} id={`cite-note-${i + 1}`} className="mb-0.5">
+                <WikiInline text={r} onOpen={onOpen} linkClass={linkClass} />
+              </li>
+            ))}
+          </ol>
         </section>
       )}
       <div className={`clear-both mt-6 ${BOX} px-2 py-1 text-[12.3px]`}>

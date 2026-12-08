@@ -101,12 +101,14 @@ describe('questions, retellings and articles', () => {
     const req = articleRequest(s, id)
     expect(req.prompt).toContain('The scene.')
     const reply = (title: string) =>
-      '```json\n' + JSON.stringify({ title, lead: 'A kingdom.', infobox: [['Capital', 'Ur'], ['bad']], sections: [{ heading: 'Origins', text: 'Old.' }], seeAlso: ['area:ur', 'nonsense'], media: [{ caption: 'A tablet', prompt: 'A clay tablet, photographed.' }] }) + '\n```'
+      '```json\n' + JSON.stringify({ title, lead: 'A kingdom.', infobox: [['Capital', 'Ur'], ['bad']], sections: [{ heading: 'Origins', text: 'Old.' }], seeAlso: ['area:ur', 'nonsense'], media: [{ caption: 'A tablet', prompt: 'A clay tablet, photographed.' }], references: ['The Chronicle, chapter 1.', 7, ' '] }) + '\n```'
+    expect(req.prompt).toContain('about the **state and its land**, not the people')
+    expect(req.prompt).toContain('**Footnotes.**')
     const kept = keep('article', reply('Kingdom'), s, req.context, 'p2')
     if (!kept.ok || !kept.action) throw new Error('not kept')
     let after = play(s, kept.action as GameAction)
     const article = articleStatus(after, id)
-    expect(article.article).toMatchObject({ title: 'Kingdom', infobox: [['Capital', 'Ur']], seeAlso: ['area:ur'], chapters: 1 })
+    expect(article.article).toMatchObject({ title: 'Kingdom', infobox: [['Capital', 'Ur']], seeAlso: ['area:ur'], chapters: 1, references: ['The Chronicle, chapter 1.'] })
     expect(article.outOfDate).toBe(false)
     const again = keep('article', reply('Kingdom, revised'), after, req.context, 'p2')
     if (!again.ok || !again.action) throw new Error('not kept')

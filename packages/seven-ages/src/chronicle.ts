@@ -271,7 +271,7 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
   out.push('## The notebook')
   out.push(d.notebook)
   out.push('')
-  out.push(...identitySection(state, feed))
+  out.push(...identitySection(state))
   const chapters = d.previousChapters
   const full = chapters.slice(Math.max(0, chapters.length - FULL_CHAPTERS))
   const older = chapters.slice(0, chapters.length - full.length)

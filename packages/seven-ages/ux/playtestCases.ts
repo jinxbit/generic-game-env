@@ -701,7 +701,7 @@ export const CASES: Case[] = [
   // N. Chronicle
   {
     id: 'N1', section: 'Chronicle', title: 'One chapter brief that carries the reference as it grows', tag: 'R', room: true,
-    steps: ['Hotseat room, 3 players, endAfterTurn 4: before any chapter, Copy chapter brief; paste it in an editor.', 'Post a chapter (N2), play into a new area, write a note, move a stack and Undo it; Copy chapter brief again.', 'Click the links: Starting a new Claude chat? Copy the brief with the whole reference so far; Copy full pack.'],
+    steps: ['Hotseat room, 3 players, endAfterTurn 4: before any chapter, Or write the chapter in one pass; paste it in an editor.', 'Post a chapter (N2), play into a new area, write a note, move a stack and Undo it; Or write the chapter in one pass again.', 'Click the links: Starting a new Claude chat? Copy the annals brief with the whole reference so far; Copy full pack.'],
     expected: ['One main button; its token estimate shows after copying.', 'First brief: Reference = The reference so far (guide plus only the cards, units, leaders, artefacts and areas in play — no card in a hand). Second: New reference since the last chapter plus a line listing earlier entries by id; it says to ask for anything else by id.', 'The new-chat link copies the brief with the whole reference so far; Copy full pack copies every card and area.', 'Then, in order: How to reply, notebook, story so far, last chapters, earlier scenes, What happened since, the full record (jsonl), notes, moves taken back, table talk, world now, ids in play. Copying twice gives the same text.'],
   },
   {
@@ -761,6 +761,11 @@ export const CASES: Case[] = [
     id: 'N12', section: 'Chronicle', title: 'Out of date, and the update', tag: 'R', room: true,
     steps: ['After N11, post a chapter with a new scene about the same entity; open its page; Update the retelling; paste the reply; keep it.'],
     expected: ['The retelling is marked out of date: 1 newer scene(s).', 'The update brief carries the previous retelling and only the new scene; once kept, the mark is gone.'],
+  },
+  {
+    id: 'N13', section: 'Chronicle', title: 'Two passes: the annals, then the story', tag: 'R', room: true,
+    steps: ['Copy annals brief (1 of 2); give it to Claude; paste its JSON reply (title, annals, notebook); Add annals.', 'Copy story brief (2 of 2) in the same chat; paste the chapter; Add chapter.', 'Once more with: Starting a new Claude chat? Copy the story brief with the guide and the story so far.'],
+    expected: ['The annals brief carries the game record and asks only for annals, readable without knowing the game.', 'Added annals show under the chapters (story not yet written); the notebook is the reply’s; the main button becomes Copy story brief, with Write the annals again.', 'The story brief has the annals, notebook and identities, and no game record, battles, table talk or world.', 'The chapter covers the annals’ events and opens them under its title; Undo removes the annals.'],
   },
   // O. Card events (rules version 7: own moments only)
   {

@@ -418,6 +418,7 @@ const SHORTEN: Record<string, (a: Record<string, unknown>) => Record<string, unk
   NOTEBOOK: (a) => ({ type: a.type, playerId: a.playerId, length: String(a.text ?? '').length }),
   CHRONICLE_IMAGE: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, media: a.media }),
   CHRONICLE_RETELLING: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, title: a.title }),
+  CHRONICLE_ANNALS: (a) => ({ type: a.type, playerId: a.playerId, title: a.title, coversThroughEvent: a.coversThroughEvent }),
   CHRONICLE_ARTICLE: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, title: a.title }),
 }
 

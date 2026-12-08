@@ -31,7 +31,7 @@
 import { entityExists, listEntities, type PastLeaders } from './chronicleEntities.ts'
 import { canonicalId, entityLinks, inventedEntities, mentionsId } from './chronicleRegistry.ts'
 import type { GameState } from './rules.ts'
-import type { ChronicleSegment } from './types.ts'
+import type { ChronicleAnnalsEntry, ChronicleSegment } from './types.ts'
 
 export interface ChronicleChapter {
   title: string
@@ -95,6 +95,22 @@ export function eventNumbers(raw: unknown): { events: number[]; bad: unknown[] }
     else bad.push(x)
   }
   return { events: [...new Set(events)], bad }
+}
+
+/** The annals' entries shaped and capped (what CHRONICLE_ANNALS stores, chronicleAnnals.ts): each needs its text; turn, year and events are kept when sound. */
+export function sanitizeAnnalsEntries(raw: unknown): ChronicleAnnalsEntry[] {
+  if (!Array.isArray(raw)) return []
+  const out: ChronicleAnnalsEntry[] = []
+  for (const x of raw.slice(0, 300)) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue
+    const r = x as Record<string, unknown>
+    const text = str(r.text, MAX_TEXT)
+    if (!text) continue
+    const turn = int(r.turn)
+    const year = str(r.year ?? r.date, 80)
+    out.push({ turn: turn > 0 ? turn : 0, ...(year ? { year } : {}), events: eventNumbers(r.events).events.slice(0, 500), text })
+  }
+  return out
 }
 
 /** One segment shaped and capped; null when it has no text. `fallbackId` names it when it has no id. */
@@ -168,7 +184,7 @@ export function splitChronicleReply(reply: string): { title: string; text: strin
 }
 
 /** The JSON of a reply: its fenced blocks (```json, or ``` holding an object), else the whole reply when it is a bare object. */
-function jsonBlocks(reply: string): { body: string; start: number; end: number }[] {
+export function jsonBlocks(reply: string): { body: string; start: number; end: number }[] {
   const out: { body: string; start: number; end: number }[] = []
   const re = /```([A-Za-z]*)[^\n]*\n([\s\S]*?)\n?```/g
   for (const m of reply.matchAll(re)) {
@@ -179,7 +195,7 @@ function jsonBlocks(reply: string): { body: string; start: number; end: number }
   const first = reply.indexOf('{')
   const last = reply.lastIndexOf('}')
   // Bare JSON: the reply is an object, perhaps with a line of chat before or after it.
-  if (first >= 0 && last > first && /^\{\s*"?[A-Za-z_]/.test(reply.slice(first, first + 200)) && !reply.slice(0, first).includes('\n#') && /"?(segments|title|chapter|text)"?\s*:/.test(reply)) {
+  if (first >= 0 && last > first && /^\{\s*"?[A-Za-z_]/.test(reply.slice(first, first + 200)) && !reply.slice(0, first).includes('\n#') && /"?(segments|title|chapter|text|annals)"?\s*:/.test(reply)) {
     out.push({ body: reply.slice(first, last + 1), start: first, end: last + 1 })
   }
   return out

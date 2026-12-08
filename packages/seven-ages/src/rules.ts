@@ -47,7 +47,7 @@ import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
-import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
+import { MAX_CHAPTER, sanitizeAnnalsEntries, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
@@ -398,6 +398,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return writeNotebook(ctx, p, a.text)
     case 'CHRONICLE_RETELLING':
       return writeRetelling(ctx, p, a.entityId, a.coversSegments, a.title, a.text)
+    case 'CHRONICLE_ANNALS':
+      return writeAnnals(ctx, p, a)
     case 'SUBDECK_PICK':
       return subdeckPick(ctx, p, a.middle, a.discard, a.happy)
     case 'REDEEM':
@@ -615,6 +617,29 @@ function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string,
 }
 
 /**
+ * Keep the annals of the events since the last chapter (ChronicleAnnals, the
+ * chronicle's first pass; chronicleAnnals.ts): narrative only, shaped and
+ * capped here, never read by the rules. Written again before the story, the
+ * newer annals take over (the story is written from the latest).
+ */
+function writeAnnals(ctx: Ctx, player: PlayerId, a: { title: string; coversThroughEvent: number; entries: unknown; notebook?: string }): void {
+  const g = ctx.g
+  const last = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
+  const prev = g.chronicleEntries[g.chronicleEntries.length - 1]?.coversThroughEvent ?? 0
+  const through = a.coversThroughEvent
+  if (!Number.isInteger(through) || through <= prev || through > last) fail(`The annals cover events after ${prev}, up to ${last}.`)
+  const entries = sanitizeAnnalsEntries(a.entries)
+  if (!entries.length) fail('The annals are empty.')
+  const size = entries.reduce((n, e) => n + e.text.length, 0)
+  if (size > MAX_CHAPTER) fail(`Those annals are too long (${size} characters; at most ${MAX_CHAPTER}).`)
+  const list = (g.chronicleAnnals ??= [])
+  const seq = (list[list.length - 1]?.seq ?? 0) + 1
+  list.push({ seq, turn: g.turn, author: player, title: String(a.title ?? '').trim().slice(0, 200) || 'Annals', coversThroughEvent: through, entries })
+  g.lastEvents.push(`${ctx.names[player] ?? player} kept the annals: “${list[list.length - 1].title}”.`)
+  if (a.notebook !== undefined && String(a.notebook).trim()) writeNotebook(ctx, player, a.notebook)
+}
+
+/**
  * Keep a retelling of one entity's story (ChronicleRetelling, chronicleRetelling.ts):
  * narrative only, shaped and capped here, never read by the rules.
  */
@@ -701,14 +726,15 @@ function chronicleSettings(ctx: Ctx, identities: boolean): void {
 }
 
 /**
- * Start the chronicle over: no chapters, retellings or articles, the notebook back to
+ * Start the chronicle over: no chapters, annals, retellings or articles, the notebook back to
  * its template. The game record and the players' notes stay, so the next
  * chapter covers the whole game from its first event.
  */
 function clearChronicle(ctx: Ctx, player: PlayerId): void {
   const g = ctx.g
-  if (!g.chronicleEntries.length && !g.chronicleRetellings?.length && !g.chronicleArticles?.length && (g.chronicleNotebook ?? NOTEBOOK_TEMPLATE) === NOTEBOOK_TEMPLATE) fail('The chronicle is already empty.')
+  if (!g.chronicleEntries.length && !g.chronicleAnnals?.length && !g.chronicleRetellings?.length && !g.chronicleArticles?.length && (g.chronicleNotebook ?? NOTEBOOK_TEMPLATE) === NOTEBOOK_TEMPLATE) fail('The chronicle is already empty.')
   g.chronicleEntries = []
+  if (g.chronicleAnnals) g.chronicleAnnals = []
   if (g.chronicleRetellings) g.chronicleRetellings = []
   if (g.chronicleArticles) g.chronicleArticles = []
   g.chronicleNotebook = NOTEBOOK_TEMPLATE

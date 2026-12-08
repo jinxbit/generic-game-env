@@ -688,6 +688,34 @@ export interface ChronicleEvent {
  * the scenes tagged with it into one narrative, from a brief the follow page
  * copies (chronicleRetelling.ts). Narrative only: it never affects the rules.
  */
+/**
+ * The annals of a stretch of the game (the chronicle's first pass,
+ * chronicleAnnals.ts): the game record turned into plain historical fact,
+ * turn by turn, readable without knowing the game. The story (a CHRONICLE
+ * chapter, the second pass) is written from them; a chapter and its annals
+ * cover the same events (`coversThroughEvent`). Narrative only: never read
+ * by the rules.
+ */
+export interface ChronicleAnnals {
+  seq: number
+  turn: number
+  author: PlayerId
+  title: string
+  /** The last game event they cover; they start after the last chapter's. */
+  coversThroughEvent: number
+  entries: ChronicleAnnalsEntry[]
+}
+
+export interface ChronicleAnnalsEntry {
+  /** The game turn it tells. */
+  turn: number
+  /** The in-world date ("c. 1780 BC"), when given. */
+  year?: string
+  /** The game events (ChronicleEvent.seq) it tells. */
+  events: number[]
+  text: string
+}
+
 export interface ChronicleRetelling {
   seq: number
   turn: number
@@ -878,6 +906,8 @@ export interface GameData {
    * only so states saved before it existed still load.
    */
   chronicleNotebook?: string
+  /** The annals (ChronicleAnnals), oldest first: the first pass of each chapter. Absent until the first, so older states are unchanged. */
+  chronicleAnnals?: ChronicleAnnals[]
   /** Retellings of one entity's story (ChronicleRetelling), oldest first. Absent until the first, so older states are unchanged. */
   chronicleRetellings?: ChronicleRetelling[]
   /** Encyclopedia articles (ChronicleArticle), one per entity. Optional: absent before the wiki. */
@@ -1014,6 +1044,7 @@ export type GameAction =
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_IMAGE'; entityId: string; media: number; url: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
+  | (Base & { type: 'CHRONICLE_ANNALS'; title: string; coversThroughEvent: number; entries: ChronicleAnnalsEntry[]; notebook?: string })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
 export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const

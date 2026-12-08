@@ -618,10 +618,12 @@ work anywhere once two chapters with tagged scenes are posted (N2).
 ### N1 (R) One chapter brief that carries the reference as it grows
 - **Setup:** hotseat room, 3 players, `endAfterTurn = 4`; play to turn 2 or
   later, write a note, and move a stack then Undo it.
-- **Steps:** before the first chapter, Chronicle tab → *Copy chapter brief*;
-  paste it in an editor. Post a chapter (N2), play on into a new area, then
-  *Copy chapter brief* again. Then click the links *Starting a new Claude
-  chat? Copy the brief with the whole reference so far* and *Copy full pack*.
+- **Steps:** before the first chapter, Chronicle tab → *Or write the chapter
+  in one pass*; paste it in an editor. Post a chapter (N2), play on into a
+  new area, then *Or write the chapter in one pass* again. Then click the
+  links *Starting a new Claude chat? Copy the annals brief with the whole
+  reference so far* and *Copy full pack*. (The main button, *Copy annals
+  brief (1 of 2)*, copies the same brief asking for annals instead: N13.)
 - **Expected:** there is one main button; its token estimate shows after
   copying. The first brief's *Reference* section is *The reference so far*:
   the chronicler's instructions, *Reading the game record*, and only the
@@ -747,6 +749,22 @@ work anywhere once two chapters with tagged scenes are posted (N2).
 - **Expected:** the retelling is marked *out of date: 1 newer scene(s)*.
   The update brief carries the previous retelling and only the new scene
   (not the old ones). Once kept, the mark is gone.
+
+### N13 (R) Two passes: the annals, then the story
+- **Setup:** a real room with events since the last chapter.
+- **Steps:** Chronicle tab → *Copy annals brief (1 of 2)*; give it to Claude;
+  paste its JSON reply (`title`, `annals`, `notebook`) and *Add annals*.
+  Then *Copy story brief (2 of 2)*; give it to Claude in the same chat; paste
+  the chapter and *Add chapter*. Repeat once with *Starting a new Claude
+  chat? Copy the story brief with the guide and the story so far*.
+- **Expected:** the annals brief has the whole game record and asks only for
+  annals (no scenes), readable without knowing the game. Once added, the
+  annals show under the chapters marked *the story is not written yet*, the
+  notebook is the reply's, and the main button becomes *Copy story brief*,
+  with *Write the annals again* beside it. The story brief carries the
+  annals, notebook and identities, and no game record, battles, table talk
+  or world. The chapter covers the annals' events; under its title, *The
+  annals this chapter was told from* opens them. Undo removes the annals.
 
 ---
 

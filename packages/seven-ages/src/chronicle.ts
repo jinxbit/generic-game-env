@@ -37,7 +37,8 @@
 import { resolveHistory, type ChronicleChatLine, type LoggedAction } from '@game-platform/sdk'
 import { listEntities } from './chronicleEntities.ts'
 import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderBattle, renderBattleSequels, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
-import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
+import { annalsInstructions, annalsMarkdown, pendingAnnals, storyInstructions } from './chronicleAnnals.ts'
+import { CHRONICLE_GUIDE, NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
 import { NOTEBOOK_HEADING } from './chronicleReply.ts'
 import { referenceDelta } from './chronicleRelevance.ts'
@@ -91,6 +92,8 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'NOTEBOOK':
     case 'CHRONICLE_ARTICLE':
     case 'CHRONICLE_IMAGE':
+    case 'CHRONICLE_ANNALS':
+    case 'CHRONICLE_RETELLING':
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
       return `${who} cleared the chronicle, then took it back`
@@ -172,6 +175,12 @@ export interface ChronicleExportExtras {
    * information is not a concern; competitive groups turn the feature off).
    */
   viewer?: string | null
+  /**
+   * 'annals': the first of two passes (chronicleAnnals.ts): the same brief,
+   * asking for the annals of the record instead of a chapter. Default: the
+   * chapter, in one pass.
+   */
+  pass?: 'annals'
 }
 
 /** How many of the latest chapters go in whole; earlier ones go in as their summaries. */
@@ -199,6 +208,24 @@ const REPLY_EXAMPLE = `\`\`\`json
 }
 \`\`\``
 
+/** How to reply with a chapter: its JSON shape and the rules for segments and ids (the one-pass brief and the story brief). */
+function chapterReplyInstructions(nextChapter: number): string[] {
+  return [
+    '## How to reply',
+    '',
+    'Reply with one JSON object in exactly this shape, in a ```json block, and nothing else, so the Chronicle tab can store the chapter, its scenes and the notebook:',
+    '',
+    REPLY_EXAMPLE,
+    '',
+    `- Cut the chapter into **segments** (scenes), in reading order. Give each an \`id\` (\`c${nextChapter}-s1\`, \`c${nextChapter}-s2\`...), an \`anchor\` in game time — the turn, the age, and the numbers of the events it narrates (#N below) — and the \`entities\` it is about, by the ids this export uses (\`empire:\`, \`leader:\`, \`area:\`, \`artefact:\`, \`card:\`, \`player:\`, and your \`char:\` and \`thread:\` ids). In the text, you may link a name to its id as Markdown, \`[Tamar](leader:l7)\`. The anchor orders the scenes; the \`dateline\` is in-world flavour and optional. Put the empire whose perspective the scene takes **first** among its \`empire:\` tags: that is how the game counts whose turn in the light it was (“Standings now”).`,
+    '- The shape is strict: `title`, `summary`, `segments`, `notebook` and `imagePrompts` at the top level (no wrapping object); `anchor.events` a list of event numbers; `notebook` the **whole** notebook as one Markdown string (it replaces the old one); `imagePrompts` a list of strings.',
+    '- Anything new you bring in gets an id (lower case, dashes): a character, place or object `char:<slug>`; a story thread, motif or world-wide theme that runs across scenes (a feud, a succession, an omen) `thread:<slug>`. On its first mention link it in the text as `[Name](char:slug)`, give it a notebook line that contains the id, tag every scene it appears in, and reuse the same id ever after.',
+    '- Every id you link in the text (`[Name](id)`) is also in that scene’s `entities`, and every `char:` or `thread:` id you use has a line in the notebook. The Chronicle tab checks this and asks for a fix before storing.',
+    '- The `summary` is what later exports send instead of the whole chapter: make it enough to remember the chapter by.',
+    `- If you can't produce JSON, reply in free text: the chapter with its title on the first line as \`# Title\`, then a line \`${NOTEBOOK_HEADING}\` followed by the whole updated notebook.`,
+  ]
+}
+
 /**
  * The Markdown document to give Claude for the next chapter, in layers, the
  * most stable first so a cache covers as much as possible: the instructions
@@ -222,22 +249,15 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
   const out: string[] = []
   out.push(`# 7 Ages — chronicle export (turn ${d.turn})`)
   out.push('')
-  out.push('You are the chronicler of this world. Write the next chapter of its history, covering everything below “What happened since”: the rise and fall of empires, and the political and personal stories behind them. Build on the earlier chapters and the notebook: keep their names, voices and running threads, and pick up what they left unresolved. Use the players’ chat, their notes and the moves they took back as the inner life of the world’s rulers (a move taken back is a decision almost made). Don’t contradict the events.')
-  out.push('')
-  out.push('## How to reply')
-  out.push('')
-  out.push('Reply with one JSON object in exactly this shape, in a ```json block, and nothing else, so the Chronicle tab can store the chapter, its scenes and the notebook:')
-  out.push('')
-  out.push(REPLY_EXAMPLE)
-  out.push('')
-  out.push(`- Cut the chapter into **segments** (scenes), in reading order. Give each an \`id\` (\`c${nextChapter}-s1\`, \`c${nextChapter}-s2\`...), an \`anchor\` in game time — the turn, the age, and the numbers of the events it narrates (#N below) — and the \`entities\` it is about, by the ids this export uses (\`empire:\`, \`leader:\`, \`area:\`, \`artefact:\`, \`card:\`, \`player:\`, and your \`char:\` and \`thread:\` ids). In the text, you may link a name to its id as Markdown, \`[Tamar](leader:l7)\`. The anchor orders the scenes; the \`dateline\` is in-world flavour and optional. Put the empire whose perspective the scene takes **first** among its \`empire:\` tags: that is how the game counts whose turn in the light it was (“Standings now”).`)
-  out.push('- The shape is strict: `title`, `summary`, `segments`, `notebook` and `imagePrompts` at the top level (no wrapping object); `anchor.events` a list of event numbers; `notebook` the **whole** notebook as one Markdown string (it replaces the old one); `imagePrompts` a list of strings.')
-  out.push('- Anything new you bring in gets an id (lower case, dashes): a character, place or object `char:<slug>`; a story thread, motif or world-wide theme that runs across scenes (a feud, a succession, an omen) `thread:<slug>`. On its first mention link it in the text as `[Name](char:slug)`, give it a notebook line that contains the id, tag every scene it appears in, and reuse the same id ever after.')
-  out.push('- Every id you link in the text (`[Name](id)`) is also in that scene’s `entities`, and every `char:` or `thread:` id you use has a line in the notebook. The Chronicle tab checks this and asks for a fix before storing.')
-  out.push('- The `summary` is what later exports send instead of the whole chapter: make it enough to remember the chapter by.')
-  out.push(`- If you can't produce JSON, reply in free text: the chapter with its title on the first line as \`# Title\`, then a line \`${NOTEBOOK_HEADING}\` followed by the whole updated notebook.`)
-  out.push('')
-  out.push(`The chapter covers events up to #${d.coversThroughEvent}.`)
+  if (extras.pass === 'annals') {
+    out.push(...annalsInstructions(d.coversThroughEvent))
+  } else {
+    out.push('You are the chronicler of this world. Write the next chapter of its history, covering everything below “What happened since”: the rise and fall of empires, and the political and personal stories behind them. Build on the earlier chapters and the notebook: keep their names, voices and running threads, and pick up what they left unresolved. Use the players’ chat, their notes and the moves they took back as the inner life of the world’s rulers (a move taken back is a decision almost made). Don’t contradict the events.')
+    out.push('')
+    out.push(...chapterReplyInstructions(nextChapter))
+    out.push('')
+    out.push(`The chapter covers events up to #${d.coversThroughEvent}.`)
+  }
   if (laterEvents) {
     out.push('')
     out.push(`**This chapter covers turn ${endTurn} only.** The game has moved on since (${laterEvents} later events), and those turns get chapters of their own, written next. Tell this turn as if its future were still open: “The world now” and the standings below show the board after the later turns, for orientation only; don’t narrate anything after event #${d.coversThroughEvent}.`)
@@ -361,6 +381,71 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
   out.push('## Ids in play')
   out.push(extras.worldPack === 'delta' || extras.worldPack === 'relevant' ? '_Areas, cards and artefacts are in the reference (ask for any other by id)._' : '_Areas, cards and artefacts are listed in the world pack._')
   for (const e of listEntities(state, feed.leaders).filter((x) => x.kind === 'player' || x.kind === 'empire' || x.kind === 'leader' || x.kind === 'char')) {
+    out.push(`- \`${e.id}\` ${e.name}${e.note ? ` (${e.note})` : ''}`)
+  }
+  return out.join('\n')
+}
+
+/**
+ * The story brief: the second of two passes (chronicleAnnals.ts). The annals
+ * waiting for their story are the only source of what happened; there is no
+ * game record, battle report, turn-by-turn or table talk, so nothing gamey can
+ * leak into the chapter. With the notebook, the identities, the chapter's reply
+ * shape and the ids in play. `full` (a new Claude chat, which hasn't seen the
+ * annals brief) adds the chronicler's guide, the story so far and the last
+ * chapters in full. Null when no annals are waiting.
+ */
+export function storyExport(state: GameState, options: { full?: boolean } = {}): string | null {
+  const a = pendingAnnals(state)
+  if (!a) return null
+  const g = state.game
+  const chapters = g.chronicleEntries
+  const nextChapter = (chapters[chapters.length - 1]?.seq ?? 0) + 1
+  const out: string[] = []
+  out.push(`# 7 Ages — the story of “${a.title}” (turn ${a.turn})`)
+  out.push('')
+  out.push(...storyInstructions(a))
+  out.push('')
+  out.push(...chapterReplyInstructions(nextChapter))
+  out.push('')
+  if (options.full) {
+    out.push('# The chronicler’s guide')
+    out.push('')
+    out.push(CHRONICLE_GUIDE.trimEnd())
+    out.push('')
+  }
+  out.push('# This game')
+  out.push('')
+  out.push('## The notebook')
+  out.push(g.chronicleNotebook ?? NOTEBOOK_TEMPLATE)
+  out.push('')
+  out.push(...identitySection(state))
+  if (options.full) {
+    const full = chapters.slice(Math.max(0, chapters.length - FULL_CHAPTERS))
+    out.push('## The story so far')
+    if (!chapters.length) out.push('_Nothing has been written yet: this is the first chapter._')
+    for (const c of chapters.slice(0, chapters.length - full.length)) {
+      out.push(`### ${c.title} (chapter ${c.seq}, turn ${c.turn}${c.summary ? ', summary' : ''})`)
+      out.push(c.summary ?? c.text)
+      out.push('')
+    }
+    if (full.length) {
+      out.push('')
+      out.push('## The last chapters, in full')
+      for (const c of full) {
+        out.push(`### ${c.title} (chapter ${c.seq}, turn ${c.turn})`)
+        out.push(c.text)
+        out.push('')
+      }
+    }
+  }
+  out.push('## The annals to tell')
+  out.push('')
+  out.push(annalsMarkdown(a))
+  out.push('')
+  out.push('## Ids in play')
+  out.push('_The ids the annals link, and every player, empire and leader. Areas, cards and artefacts keep the ids the annals give them._')
+  for (const e of listEntities(state).filter((x) => x.kind === 'player' || x.kind === 'empire' || x.kind === 'leader' || x.kind === 'char')) {
     out.push(`- \`${e.id}\` ${e.name}${e.note ? ` (${e.note})` : ''}`)
   }
   return out.join('\n')

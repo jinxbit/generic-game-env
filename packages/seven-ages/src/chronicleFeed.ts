@@ -1134,6 +1134,12 @@ export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
     out.push(`  - Where: ${names.area(b.area)}, ${held}${seat ? `, ${seat}` : ''}${came}`)
     const share = (who: string, [here, all]: [number, number]) => `the ${who} ${here} of ${all} units${all ? ` (${here === all ? 'everything they had' : shareWord(here / all)})` : ''}`
     out.push(`  - Scale: ${b.active.army?.length ?? 0} against ${b.defender.army?.length ?? 0}; ${share(attacker, cx.share.active)}, ${share(defender, cx.share.defender)}`)
+    // Printed strength (front + support of every counter): for sizing armies in proportion, not just counting counters.
+    const strength = (sd: BattleSide) => (sd.army ?? []).reduce((t, u) => t + u.front + u.support, 0)
+    if (b.active.army?.length && b.defender.army?.length) {
+      const [x, y] = [strength(b.active), strength(b.defender)]
+      out.push(`  - Strength: ${x} against ${y} (front + support of every counter; ${x === y ? 'evenly matched' : `${x > y ? attacker : defender} ${(Math.max(x, y) / Math.max(1, Math.min(x, y))).toFixed(1).replace(/\.0$/, '')} times as strong`}); losses ${b.active.lost} of ${b.active.army.length} and ${b.defender.lost} of ${b.defender.army.length} counters`)
+    }
     const past = [cx.betweenThem.length ? `${cx.betweenThem.length} earlier battle(s) between them (${cx.betweenThem.map((e) => `#${e}`).join(', ')})` : `their first battle against each other`, cx.here.length ? `${cx.here.length} earlier battle(s) here (${cx.here.map((e) => `#${e}`).join(', ')})` : 'the first battle here'].join('; ')
     out.push(`  - Before it: ${past}`)
   }

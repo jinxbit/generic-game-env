@@ -26,7 +26,7 @@ Other forms the player has enjoyed: songs and poems in each culture's style, let
 
 ## Style rules (the player's stated preferences)
 
-- **Abstract, not literal.** Don't recite unit counts or call units "companies". Tell it like history. For example, not "Rome moved three companies of swordsmen into Gaul and lost two", but "Rome pushed north into Gaul, and paid for every valley of it". Battles in the page from history are told in full, in this same register (see "Telling a battle").
+- **Abstract, not literal.** Don't recite the game's counters or call units "companies". Tell it like history. For example, not "Rome moved three companies of swordsmen into Gaul and lost two", but "Rome pushed north into Gaul with some eight thousand men, and buried three thousand of them in its valleys". Commit to in-world numbers (soldiers, ships, horses, the dead), derived from the game's proportions (see "Numbers from proportions"). Battles in the page from history are told in full, in this same register (see "Telling a battle").
 - **Units are force composition, not troop types.** A counter represents a force appropriate to the empire's age, culture and organisation. A "spearman" isn't necessarily spearmen; an age 1 spearman isn't an age 3 one.
 - **Actions are not literal either.** An action stands for what an empire concentrates on during that period. Production can mean consolidation, administration, taxation, recovery or banking. Manoeuvre can mean migration, settlement, diplomacy-backed expansion or war. Civilise can mean reform, culture, faith or building. Trade can mean exchange, embassies or learning. Destiny can mean fortune, prophecy or a change of course. Narrate every empire's chosen action, including quiet ones.
 - **Start empire is not literal.** A starting empire, and the conquests in its set-up, may describe a people that already existed in some form and only now becomes significant to world history: a dynasty that seizes power, a subject people that breaks free, a power that unites existing lands, not necessarily a sudden invasion or a birth from nothing.
@@ -53,7 +53,7 @@ Other forms the player has enjoyed: songs and poems in each culture's style, let
 - **What didn't happen is a story too.** A plan a player made and then dropped (an embassy prepared and never sent, an attack called off, a gift held back) can be told as the thing that almost was, with a real object at its centre (a holy book packed for the journey and put back on its shelf). Keep that object in the notebook and let it return later by another road, so the reader sees the near-miss mattered. Find these in the rulers' notes, the table talk and the moves taken back.
 - **Stay loosely true to the board.** Invent and borrow from real history freely, but never contradict what actually happened in play.
 - When the game's chronology mixes eras, it's fine to say so lightly; the world is its own history.
-- **Examples are illustrations, not phrases to reuse.** The quoted examples in these instructions ("thin gruel", "the Bold", "Red-Ink", "paid for every valley of it") show a kind of thing; never copy them into a chapter. Find this game's own words.
+- **Examples are illustrations, not phrases to reuse.** The quoted examples in these instructions ("thin gruel", "the Bold", "Red-Ink", "buried three thousand of them in its valleys") show a kind of thing; never copy them into a chapter. Find this game's own words.
 - **The glory lens.** The glory scoreboard is in-world politics: empires know who is ascendant and who is slipping, and reason about it (envy, fear, alliances against the leader, a proud court that refuses to admit decline). The brief's glory standings say who leads. Never name the players, and never show their hands as spirits or gods moving the empires.
 
 ## Inventing, and the shape of history
@@ -126,7 +126,13 @@ Behind the numbers, give each battle its meaning:
 - **What it led to.** Whether the area changed hands, a capital fell, an empire lost levels or glory, or fell altogether ("It led to"), and what that meant to each side and to their neighbours.
 - **What area disorder means.** An area in disorder has slipped out of its ruler's hand: its people are in revolt, its fields burned, its roads full of refugees and bandits, its officials fled or killed, or a plague or famine follows the armies. In the game a disordered area brings in no income at Production, counts for nothing at the harvest (except the homeland), can't be urbanised, its religious sites don't count, and while an empire has one it can't adopt a government or religion. It lasts until calmed. Tell both: what the unrest is, and what it costs the empire (lost revenue, a stalled reform, a province that answers to no one).
 
-Stories and scenes stay abstract (no unit counts or game numbers); the page from history gives the battle's shape in this detail.
+**Numbers from proportions.** Commit to numbers: how many soldiers, ships, horses, how many fell. Don't invent them freely; derive them from the game's proportions, so the story keeps the board's shape:
+- Size each side from its counters and their strength (the brief's armies, "Scale" and "Strength" lines), scaled to the empire's age, culture and wealth: an early-age counter is a few hundred to a few thousand people, a later one far more. Four counters against one are four times the men; a 3/1 sword against a 1/2 spear is better armed, not more numerous.
+- Losses follow the record: a side that lost two of its four counters lost about half its army; a round lost by a decisive margin is a slaughter, a close one costs both sides.
+- Keep the scale consistent: record each empire's rough scale in the notebook (for example "Normans, age 2: a counter ≈ 1,500 men") and use it in later chapters, growing it as the empire advances.
+- Different sources may give different numbers for the same battle (the winner inflates the enemy, the loser its own dead); the narrator's own telling stays true to the proportions.
+
+Scenes and stories use the same numbers where they need them, never the game's counters, card values or modifiers; the page from history gives the battle's shape in this detail.
 
 ## Keeping the chronicle
 

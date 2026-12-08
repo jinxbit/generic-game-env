@@ -101,6 +101,7 @@ describe('narrative feed', () => {
     expect(text).toMatch(/Card values in this deck run \d+–\d+, median \d+/)
     expect(text).toMatch(/ {2}- Where: .+, held by the .+/)
     expect(text).toMatch(/ {2}- Scale: \d+ against \d+; the .+ \d+ of \d+ units \((everything they had|nearly all their strength|a large part of their army|a detachment|a small part of their forces)\)/)
+    expect(text).toMatch(/ {2}- Strength: \d+ against \d+ \(front \+ support of every counter; (evenly matched|.+ [\d.]+ times as strong)\); losses \d+ of \d+ and \d+ of \d+ counters/)
     expect(text).toMatch(/ {2}- Before it: (their first battle against each other|\d+ earlier battle\(s\) between them)/)
     expect(text).toMatch(/ {2}- It led to: .+ passed from the .+ to the /)
   })

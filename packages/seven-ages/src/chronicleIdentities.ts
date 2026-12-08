@@ -10,18 +10,9 @@
 // why it needs no rulesVersion bump, and why an empire that was undone and
 // started again rolls the same people.
 //
-// Later empires inherit by how they entered play, read from the narrative feed
-// (chronicleFeed.ts): the areas an empire gained in the turn it rose, and who
-// last held each of them (a fallen people's areas pass to the neutral kingdoms
-// or lie empty, and still count as theirs).
-//   - On a FALLEN empire's land: that people's first identity becomes its
-//     driver (it is their heir), its own first identity the second, and the
-//     fallen people's story items are its to carry on.
-//   - Taken from a LIVING empire: its own two identities, plus one story item
-//     from the people it took the land from, and that people's grudge.
-//   - On empty land (the game's first empires too): its own two, a seed.
-// Without a feed (a redacted viewer, or a caller that has none) empires keep
-// their own roll and no origin.
+// Every empire keeps its own roll: there is no inheritance between peoples
+// (an heir taking a fallen people's identity, grudges from taken land). That
+// was tried and dropped to keep the system simple (8 Dec 2026).
 //
 // The whole system lives here and in data/identities, behind one switch the
 // table flips in-game (the Chronicle tab's "Empire identities"; the action
@@ -37,10 +28,8 @@
 //
 // Pure — no React, no I/O; part of the rules graph through chronicle.ts.
 
-import type { NarrativeFeed } from './chronicleFeed.ts'
 import { identitiesOf, type EmpireIdentity } from './data/identities/index.ts'
 import type { GameState } from './rules.ts'
-import type { Empire } from './types.ts'
 
 /** Whether this game's chronicle uses identities: on unless the table switched them off in-game (CHRONICLE_SETTINGS). */
 export function identitiesOn(state: GameState): boolean {
@@ -52,23 +41,16 @@ export const IDENTITY_GUIDE = `Above is each empire's two identities: who that p
 
 - **Identities are the world, events are the plot.** Use them to explain why a ruler chooses as they do and how their people take it; show them in what people do and say. Never recite the identity's name as a label, and never quote its lines; find this game's own words for them.
 - **The story changes, not the identity.** What changes is the people's **story items**: a tradition, a myth, a grudge, a rivalry, a debt, a borrowed custom. Mint one from an event that earns it (a famous victory becomes a tradition; an insult, a grudge; a gift, a debt), and keep them in the notebook under a heading "### Story items" (add it if it isn't there), by empire, each with the turn and event it came from. At most five live items per people; retire or merge the rest.
-- **Fortune sets the direction.** A people ahead in glory and progress grows traditions, pride and myths of its own greatness; a people falling behind grows grudges and debts, and borrows customs from those ahead.
-- **Heirs and grudges.** An empire that rose on a fallen people's land is its heir: one of its identities is inherited from them, and it carries on their story items (changed, claimed, half-remembered). An empire that took its land from a living people carries one of their story items as its own (a custom, a god, a name), and those people now carry a grudge against it. An empire on empty land starts with no story items: a seed.`
+- **Fortune sets the direction.** A people ahead in glory and progress grows traditions, pride and myths of its own greatness; a people falling behind grows grudges and debts, and borrows customs from those ahead.`
 
 /** How many identities each empire rolls (agreed: two). */
 export const IDENTITIES_ROLLED = 2
 
-export type Origin =
-  | { kind: 'empty' }
-  | { kind: 'fallen'; from: string; areas: string[] }
-  | { kind: 'taken'; from: string; areas: string[] }
-
 export interface PeopleIdentity {
   empireId: string
   name: string
-  /** The two that drive its stories, the inherited one first when it has one. */
-  identities: (EmpireIdentity & { inheritedFrom?: string })[]
-  origin: Origin | null
+  /** The two that drive its stories. */
+  identities: EmpireIdentity[]
 }
 
 /** FNV-1a: a string to 32 bits. */
@@ -101,103 +83,29 @@ export function rolledIdentities(gameId: string, cardId: number, empireId: strin
   return out
 }
 
-/** Every empire the game has had, living or fallen, by id. */
-function everyEmpire(state: GameState): Map<string, Empire> {
-  const all = new Map<string, Empire>()
-  for (const e of state.game.fallen) all.set(e.id, e)
-  for (const e of Object.values(state.game.empires)) all.set(e.id, e)
-  return all
-}
-
-/**
- * How each empire entered play, from the feed: the areas it gained in the turn
- * it rose (its start builds and first conquests; START_EMPIRE itself gains
- * none), and who last held each (an area left empty by a fall still counts for
- * the people who held it). The predecessor holding the most of them decides;
- * a fallen one wins over a living one. Moves taken back don't count.
- */
-export function originsOf(feed: NarrativeFeed): Map<string, Origin> {
-  const lastHolder = new Map<string, string>()
-  const fell = new Set<string>()
-  const entering = new Map<string, { turn: number; gained: Map<string, string[]>; fallen: Set<string> }>()
-  for (const r of feed.records) {
-    if (r.takenBack) continue
-    const d = r.diff
-    for (const e of d.empires?.rose ?? []) entering.set(e, { turn: r.turn, gained: new Map(), fallen: new Set() })
-    for (const c of d.control ?? []) {
-      const e = c.to ? entering.get(c.to) : undefined
-      if (!e || e.turn !== r.turn) continue
-      // An empty area, or one the neutral kingdoms hold, belongs in the story to whoever last held it.
-      const before = c.from === null || c.from === 'kingdom' ? lastHolder.get(c.area) : c.from
-      if (!before || before === c.to) continue
-      e.gained.set(before, [...(e.gained.get(before) ?? []), c.area])
-      if (fell.has(before)) e.fallen.add(before)
-    }
-    for (const e of d.empires?.fell ?? []) fell.add(e)
-    for (const c of d.control ?? []) if (c.to && c.to !== 'kingdom') lastHolder.set(c.area, c.to)
-  }
-  const out = new Map<string, Origin>()
-  for (const [id, e] of entering) {
-    const rank = (ids: string[]) => ids.sort((a, b) => e.gained.get(b)!.length - e.gained.get(a)!.length || a.localeCompare(b))[0]
-    const fallen = rank([...e.gained.keys()].filter((x) => e.fallen.has(x)))
-    const living = rank([...e.gained.keys()].filter((x) => !e.fallen.has(x)))
-    out.set(id, fallen ? { kind: 'fallen', from: fallen, areas: e.gained.get(fallen)! } : living ? { kind: 'taken', from: living, areas: e.gained.get(living)! } : { kind: 'empty' })
-  }
-  return out
-}
-
 /** Who every empire's people are: living ones first in play order, then the fallen. Empires without a menu (the sample deck) are left out. */
-export function peopleIdentities(state: GameState, feed?: NarrativeFeed | null): PeopleIdentity[] {
+export function peopleIdentities(state: GameState): PeopleIdentity[] {
   if (!identitiesOn(state)) return []
-  const all = everyEmpire(state)
-  const origins = feed && !(feed.problem && !feed.records.length) ? originsOf(feed) : new Map<string, Origin>()
-  const done = new Map<string, PeopleIdentity>()
-  const of = (id: string, seen: Set<string>): PeopleIdentity | null => {
-    if (done.has(id)) return done.get(id)!
-    const e = all.get(id)
-    if (!e) return null
-    const own = rolledIdentities(state.gameId, e.cardId, e.id)
-    if (!own.length) return null
-    const origin = origins.get(id) ?? (feed ? { kind: 'empty' as const } : null)
-    let identities: PeopleIdentity['identities'] = own
-    if (origin?.kind === 'fallen' && !seen.has(origin.from)) {
-      const heir = of(origin.from, new Set([...seen, id]))?.identities[0]
-      if (heir) identities = [{ ...heir, inheritedFrom: origin.from }, ...own.filter((x) => x.id !== heir.id)].slice(0, IDENTITIES_ROLLED)
-    }
-    const people = { empireId: id, name: e.name, identities, origin }
-    done.set(id, people)
-    return people
-  }
   const order = [...Object.values(state.game.empires).sort((a, b) => a.startedTurn - b.startedTurn || a.id.localeCompare(b.id)), ...state.game.fallen]
-  return order.map((e) => of(e.id, new Set())).filter((x): x is PeopleIdentity => x !== null)
+  return order
+    .map((e) => ({ empireId: e.id, name: e.name, identities: rolledIdentities(state.gameId, e.cardId, e.id) }))
+    .filter((p) => p.identities.length > 0)
 }
 
 /** One identity as a brief line. */
-export function identityLine(x: EmpireIdentity & { inheritedFrom?: string }, nameOf: (empireId: string) => string): string {
-  return `**${x.name}**${x.inheritedFrom ? ` (inherited from the ${nameOf(x.inheritedFrom)})` : ''}: ${x.life} _${x.contradiction}_`
-}
-
-/** How an empire entered play, as a brief line, or null. */
-export function originLine(o: Origin | null, nameOf: (empireId: string) => string): string | null {
-  if (!o) return null
-  if (o.kind === 'fallen') return `Rose on the land of the fallen ${nameOf(o.from)} (\`empire:${o.from}\`): their heir, carrying on their story items.`
-  if (o.kind === 'taken') return `Took its land from the living ${nameOf(o.from)} (\`empire:${o.from}\`): it carries one of their story items, and they carry a grudge against it.`
-  return 'Rose on land no people held: a seed, with no story items yet.'
+export function identityLine(x: EmpireIdentity): string {
+  return `**${x.name}**: ${x.life} _${x.contradiction}_`
 }
 
 /** The brief's "Who the peoples are" section. */
-export function identitySection(state: GameState, feed?: NarrativeFeed | null): string[] {
-  const peoples = peopleIdentities(state, feed)
+export function identitySection(state: GameState): string[] {
+  const peoples = peopleIdentities(state)
   if (!peoples.length) return []
-  const all = everyEmpire(state)
-  const nameOf = (id: string) => all.get(id)?.name ?? feed?.empireNames[id] ?? id
   const out = ['## Who the peoples are', '', '_Each people’s two identities, rolled when it entered play; they never change. Its story items (traditions, myths, grudges, rivalries, debts, borrowed customs) are in the notebook and change with the game. How to use them follows the list._', '']
   for (const p of peoples) {
     const fallen = !state.game.empires[p.empireId]
     out.push(`### ${p.name} (\`empire:${p.empireId}\`)${fallen ? ', fallen' : ''}`)
-    for (const x of p.identities) out.push(`- ${identityLine(x, nameOf)}`)
-    const o = originLine(p.origin, nameOf)
-    if (o) out.push(`- ${o}`)
+    for (const x of p.identities) out.push(`- ${identityLine(x)}`)
     out.push('')
   }
   out.push('### Identities and story items', '', IDENTITY_GUIDE, '')

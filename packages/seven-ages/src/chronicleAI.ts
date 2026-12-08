@@ -136,16 +136,39 @@ export function retellRequest(state: GameState, id: string, options: { feed?: Na
   return { kind: 'retell', system: SYSTEM.retell, prompt: brief.text, context: { entityId: id, covers: brief.covers }, effort: 'medium', maxTokens: 16000, background: true }
 }
 
+/**
+ * How an encyclopedia article is written: the register and shape of a real
+ * Wikipedia history article (modelled on the English Wikipedia's
+ * "Babylonia", December 2026), applied to this world.
+ */
+export const ARTICLE_STYLE = `Write it as an article of the English Wikipedia on a historical subject (its article “Babylonia” is the model), about this world and from what the chronicle below records.
+
+**The subject.** An article on an empire is about the **state and its land**, not the people: title it by the polity (“Babylonia”, “Kingdom of Kush”, “Phoenicia”), not by the people (“the Babylonians”). Its people, their language, beliefs and customs are one part of the article. A person, place, battle or thing gets the article a historian would write on it.
+
+**The lead** (one to three paragraphs). Open with the subject’s name in **bold**, then in brackets its other names, and a native name in a period language if the chronicle gives or suggests one (“**Babylonia** (Akkadian: *māt Akkadī*)”). The first sentence says what it was, where, and when, with the modern region in brackets (“…a state based on the city of Babylon in central-southern Mesopotamia (present-day Iraq)”). Then: how it arose (“It emerged as … c. 1894 BC”), its chief rivals, its high point and under whom, how it declined or what became of it, and its lasting importance.
+
+**The infobox.** Short label–value pairs, values as on Wikipedia: for a state, Capital, Common languages, Religion, Government, Notable rulers, Established and Disestablished (each a rough year, “c. 1894 BC”), Preceded by, Succeeded by, Today part of. For a person: Reign, Predecessor, Successor, Dynasty, Born, Died. For a battle: Date, Location, Result, Belligerents, Commanders and leaders, Strength, Casualties and losses (“Unknown” where the sources don’t say). Use only what fits.
+
+**The body.** For a state, mainly a chronological **History** cut into periods named by dynasty or era with their dates (“First dynasty, c. 1894–1595 BC”, “Kassite period, 1595–1155 BC”, “Decline”), then **Culture** with short subsections where the chronicle supports them (Religion, Art and architecture, Science and learning, Literature, Law and government, Economy and trade), then **Legacy**. Write reign by reign and campaign by campaign: each ruler named with reign dates in brackets the first time (“Nebuchadnezzar I (c. 1124–1103 BC) was the most famous ruler of this dynasty.”), who succeeded whom, whom they fought, married, allied with, what they built, and what they lost. Name places as the chronicle does, with the map area or a modern equivalent in brackets where it helps (“Dilmun (modern Bahrain)”). Use sub-headings (\`###\`) inside a long period.
+
+**Sources and scholarship.** This world has its own sources: the empires’ annals, inscriptions, chronicles, letters, songs, later histories (named from the chronicle, or invented consistently with it, e.g. “the Telepinu Proclamation”). Report what each says and how reliable it is (“The later inscription of Agum-kakrime claims he returned the images”); give the scholarly debate where accounts differ or are thin (“Past scholars extrapolated from this text that…, but some scholars believe…”), including uncertain dates (“Suggestions for its precise date vary by as much as…”). Quote a source as a block quotation (\`> …\`), introduced and attributed, where the chronicle gives its words or a saying. Mention later discovery of objects where it suits (“In 1901 a copy of the code was found at Susa; it is now in the Louvre.”).
+
+**Footnotes.** Mark statements with footnote numbers in square brackets, Wikipedia style (“…the longest dynasty in its history.[3]”), and list the sources in \`references\`, in number order: in-world works and their modern editions, chapters of the chronicle (“The Chronicle, chapter 4”), and modern historians of this world. Keep them plausible and consistent with the article.
+
+**The register.** Dry, dense and factual, as a historian summarising sources long after the events: many names, dates and places; no scene-setting, dialogue, metaphor, drama or moral. An occasional “ironically” or “notably” where Wikipedia would use one is fine. Past tense for events, reigns and the dead; present tense for places and lands that still exist (“Crete is a mountainous island”). Dates as rough years (“c. 1240 BC”, “the 18th century BC”), never game turns or seasons; the notebook’s Calendar gives the years used so far. Where the chronicle is silent, say so (“Sources are silent on…”) rather than invent events on the board; you may invent the texture a historian would know (names of officials, building works, titles, sources) as long as it never contradicts the chronicle.`
+
 const ARTICLE_EXAMPLE = `\`\`\`json
 {
-  "title": "Kingdom of Babylon",
-  "lead": "The Kingdom of Babylon was ... (one or two paragraphs; the most important facts first).",
-  "infobox": [["Capital", "Babylon"], ["Founded", "c. 2300 BC"], ["Ruler", "Nabu-shar"]],
+  "title": "Babylonia",
+  "lead": "**Babylonia** (Akkadian: *māt Akkadī*) was a state based on the city of [Babylon](area:babylon) in central-southern Mesopotamia (present-day Iraq). It emerged c. 1894 BC ...[1]",
+  "infobox": [["Capital", "Babylon"], ["Established", "c. 1894 BC"], ["Notable rulers", "Nabu-shar"], ["Succeeded by", "Achaemenid Empire"], ["Today part of", "Iraq"]],
   "sections": [
-    { "heading": "Origins", "text": "Markdown, with [Name](id) links." },
-    { "heading": "Wars with the Oxus", "text": "..." },
+    { "heading": "History", "text": "Markdown, with [Name](id) links and footnotes.[2]" },
+    { "heading": "First dynasty, c. 1894–1595 BC", "text": "..." },
+    { "heading": "Culture", "text": "### Religion\n..." },
     { "heading": "Legacy", "text": "..." }
   ],
+  "references": ["The Chronicle, chapter 1.", "Annals of Nabu-shar, tablet 3, ed. and trans. in a modern edition (c. 1900)."],
   "seeAlso": ["empire:e3", "char:ninsun-iddin"],
   "media": [
     { "caption": "A clay tablet recording the grain decree", "prompt": "A self-contained prompt for ChatGPT's image generation: subject, setting, period style, medium, composition, lighting." }
@@ -189,9 +212,11 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   const out: string[] = []
   out.push(`# Write the encyclopedia article on ${name(id)} (\`${id}\`)`)
   out.push('')
-  out.push('Write it as a historical Wikipedia article about this world, from what the chronicle below records: a lead of two to four sentences that says what the subject is, when and where, and why it matters; an infobox of key facts (dates as rough years); then sections in the order that suits the subject (background, course, aftermath for an event; origins, rise, wars and alliances, rulers, culture and beliefs, decline, legacy for a state or person). The register is a reference work’s: dry, factual and compressed, as a historian summarising the sources after the events, never the chronicle’s storytelling voice — no scene-setting, dialogue, metaphor or drama; report what the sources say (“according to the Hittite annals…”, “later accounts claim…”) and where they disagree; where the chronicle is silent, say so (“sources are silent on...”) rather than invent board events. Quote the chronicle’s own names, sayings and epithets. Link people, empires, places and things to their ids as Markdown, `[Name](id)`, using the ids below.')
+  out.push(ARTICLE_STYLE)
   out.push('')
-  out.push('Add two or three illustrations as `media`: for each, a museum-style caption and a self-contained prompt for ChatGPT to generate the image (subject, place and period style, medium — fresco, relief, manuscript illumination, oil painting, period photograph... — composition and light; no modern objects, no text in the image).')
+  out.push('Link people, empires, places and things to their ids as Markdown, `[Name](id)`, using the ids below.')
+  out.push('')
+  out.push('Add two or three illustrations as `media`: for each, a Wikipedia-style caption that says what the object is, its date and where it is kept or was found (“Clay tablet recording the grain decree, c. 1240 BC. Found at Kalhu.”), and a self-contained prompt for ChatGPT to generate the image (subject, place and period style, medium — fresco, relief, cylinder seal, manuscript illumination, oil painting, museum photograph... — composition and light; no modern objects, no text in the image).')
   out.push('')
   out.push('Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:')
   out.push('')
@@ -287,6 +312,7 @@ function articleMarkdown(a: ChronicleArticle): string {
   if (a.infobox.length) out.push('', ...a.infobox.map(([k, v]) => `- ${k}: ${v}`))
   for (const x of a.sections) out.push('', `## ${x.heading}`, x.text)
   if (a.media.length) out.push('', '## Illustrations', ...a.media.map((m) => `- ${m.caption}`))
+  if (a.references?.length) out.push('', '## References', ...a.references.map((r, i) => `${i + 1}. ${r}`))
   return out.join('\n')
 }
 
@@ -330,6 +356,7 @@ export function articleAction(reply: string, id: string, playerId: string, reque
       sections,
       seeAlso: Array.isArray(data.seeAlso) ? data.seeAlso.filter((x): x is string => typeof x === 'string') : [],
       media: Array.isArray(data.media) ? data.media.map((m) => ({ caption: str((m as Record<string, unknown>)?.caption), prompt: str((m as Record<string, unknown>)?.prompt) })).filter((m) => m.prompt.trim()) : [],
+      ...(Array.isArray(data.references) ? { references: data.references.filter((x): x is string => typeof x === 'string' && !!x.trim()) } : {}),
       ...(request?.trim() ? { request: request.trim().slice(0, REQUEST_MAX) } : {}),
     },
   }

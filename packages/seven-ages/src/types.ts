@@ -725,6 +725,8 @@ export interface ChronicleArticle {
   media: { caption: string; prompt: string; image?: string }[]
   /** How many chapters existed when it was written: newer chapters about the entity make it out of date. */
   chapters: number
+  /** Its sources, Wikipedia style: footnote [n] in the text is references[n-1]. Absent in older articles. */
+  references?: string[]
   /** What the player asked to change when regenerating it, if they said; shown in the revision history. */
   request?: string
 }
@@ -1002,7 +1004,7 @@ export type GameAction =
   /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */
   | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string; summary?: string; segments?: ChronicleSegment[]; imagePrompts?: string[]; auto?: boolean })
   /** Keep an encyclopedia article (ChronicleArticle); it replaces the entity's earlier one. */
-  | (Base & { type: 'CHRONICLE_ARTICLE'; entityId: string; title: string; lead: string; infobox: [string, string][]; sections: { heading: string; text: string }[]; seeAlso: string[]; media: { caption: string; prompt: string }[]; request?: string })
+  | (Base & { type: 'CHRONICLE_ARTICLE'; entityId: string; title: string; lead: string; infobox: [string, string][]; sections: { heading: string; text: string }[]; seeAlso: string[]; media: { caption: string; prompt: string }[]; references?: string[]; request?: string })
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR' })
   | (Base & { type: 'NOTEBOOK'; text: string })

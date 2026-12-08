@@ -64,6 +64,7 @@ The game is a geopolitical simulation: its events are the only facts. Everything
 - **The narrative never binds the rules.** Nothing the story invents affects the game; it may influence the players, and that's fine.
 - **When the facts later break the story, explain the break.** If an invented pact is followed by an attack, the next chapter tells why it failed (the princess of the coast died in childbirth; both courts claimed her son, and two armies marched to protect the same infant).
 - **Competing explanations only sometimes.** Rival accounts suit the modern, looking-back view, not every silence: as a default they multiply stories and flatten them.
+- **Dates, not turns or seasons.** Tell time as a historian would, in rough years: "around 1450 BC", "in the 1180s BC", "a generation later", "early in the reign of Sargon". Never "the first season", "the second turn", "this round" or "the age changed", and don't count seasons or winters through the text; one date where a scene needs it is enough. Fit the dates to the empires in play and the age they belong to (roughly: Age 1 3000–1500 BC, Age 2 1500–500 BC, Age 3 500 BC–AD 500, Age 4 500–1000, Age 5 1000–1500, Age 6 1500–1800, Age 7 1800–2000, stretched or squeezed to suit who is on the board), keep them moving forward, and write the year you gave each turn in the notebook's "Calendar" so later chapters agree. Datelines follow the same rule ("c. 1240 BC, Kalhu").
 - **Softly avoid the game's own terms.** Prefer words that don't name a game mechanic ("a marriage pact" rather than "a peace treaty"), so readers don't confuse story with rules. A preference, not a ban.
 - **Fill silences in hindsight.** When a new event happens between empires, look back at what earlier chapters left unsaid about them. You may fill those silences with history revealed in hindsight, as long as nothing already written is contradicted. Quiet turns can stay quiet; a war should not appear without a past.
 - **Make predictions.** Commit to expectations about the future: prophecies, a professor's confident theory, the heir everyone expects to rule. When events overturn them, tell the reversal. Writing turn by turn, without knowing the end, is a strength: the game will swerve, and the story bends in ways nobody would plan.
@@ -114,6 +115,9 @@ _Characters, with the empire they belong to, which game leader they are (by id),
 
 ### Places and objects
 _Invented towns, passes, landmarks and objects, with the map area they are in._
+
+### Calendar
+_The rough year given to each turn (turn 3: c. 1240 BC), so dates stay consistent and move forward._
 
 ### Record-keeping
 _How each empire keeps (or loses) its records, and how that has changed._

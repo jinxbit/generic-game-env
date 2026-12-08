@@ -69,7 +69,8 @@ const SYSTEM = {
     'Follow the instructions in the message. Reply in Markdown: a title on the first line as “# Title”, then the account. Nothing else.',
   ].join('\n'),
   article: [
-    'You are writing an encyclopedia of the world of a game of 7 Ages, in the style of a historical Wikipedia article: neutral, encyclopedic, past tense, citing what the chronicle records.',
+    'You are writing an encyclopedia of the world of a game of 7 Ages, in the style of a historical Wikipedia article: dry, neutral, encyclopedic, past tense, summarising what the chronicle records.',
+    'The chronicle is the storyteller; the encyclopedia is the reference. Write plain declarative sentences of fact. No scene-setting, no dialogue, no metaphors or flourishes, no rhetorical questions, no suspense, no moral; adjectives only where they carry information. Quote a saying or epithet only as a quotation, attributed (“known in Assyrian annals as ‘the Lame’”). Dates as rough years (“c. 1240 BC”), never game turns or seasons.',
     'Follow the instructions in the message. Reply with one JSON object in a ```json block and nothing else.',
   ].join('\n'),
 }
@@ -109,14 +110,14 @@ export function askRequest(state: GameState, question: string, history: { questi
 /** "Tell it as one story", written by Claude: the follow page's retelling brief. */
 export function retellRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; update?: boolean } = {}): AIRequest {
   const brief = retellingBrief(state, id, options)
-  return { kind: 'retell', system: SYSTEM.retell, prompt: brief.text, context: { entityId: id, covers: brief.covers }, effort: 'medium', maxTokens: 16000 }
+  return { kind: 'retell', system: SYSTEM.retell, prompt: brief.text, context: { entityId: id, covers: brief.covers }, effort: 'medium', maxTokens: 16000, background: true }
 }
 
 const ARTICLE_EXAMPLE = `\`\`\`json
 {
   "title": "Kingdom of Babylon",
   "lead": "The Kingdom of Babylon was ... (one or two paragraphs; the most important facts first).",
-  "infobox": [["Capital", "Babylon"], ["Founded", "Turn 2, Age 1"], ["Ruler", "Nabu-shar"]],
+  "infobox": [["Capital", "Babylon"], ["Founded", "c. 2300 BC"], ["Ruler", "Nabu-shar"]],
   "sections": [
     { "heading": "Origins", "text": "Markdown, with [Name](id) links." },
     { "heading": "Wars with the Oxus", "text": "..." },
@@ -131,7 +132,19 @@ const ARTICLE_EXAMPLE = `\`\`\`json
 
 /** The ids of the chronicle's entities that already have an article, for "See also" links. */
 function articleIds(state: GameState): string[] {
-  return (state.game.chronicleArticles ?? []).map((a) => a.entityId)
+  return latestArticles(state).map((a) => a.entityId)
+}
+
+/** Each entity's newest article (the store keeps earlier revisions too), in the order they were first written. */
+export function latestArticles(state: GameState): ChronicleArticle[] {
+  const latest = new Map<string, ChronicleArticle>()
+  for (const a of state.game.chronicleArticles ?? []) latest.set(a.entityId, a)
+  return [...latest.values()]
+}
+
+/** Every kept revision of an entity's article, oldest first. */
+export function articleHistory(state: GameState, id: string): ChronicleArticle[] {
+  return (state.game.chronicleArticles ?? []).filter((a) => a.entityId === id)
 }
 
 /**
@@ -153,7 +166,7 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   const out: string[] = []
   out.push(`# Write the encyclopedia article on ${name(id)} (\`${id}\`)`)
   out.push('')
-  out.push('Write it as a historical Wikipedia article about this world, from what the chronicle below records: a lead that says what the subject is and why it matters, an infobox of key facts, then sections in the order that suits the subject (origins, rise, wars and alliances, rulers, culture and beliefs, decline, legacy...). Neutral and encyclopedic, in the past tense, as a historian writing after the events; where the chronicle is silent, say so (“sources are silent on...”) rather than invent board events. Quote the chronicle’s own names, sayings and epithets. Link people, empires, places and things to their ids as Markdown, `[Name](id)`, using the ids below.')
+  out.push('Write it as a historical Wikipedia article about this world, from what the chronicle below records: a lead of two to four sentences that says what the subject is, when and where, and why it matters; an infobox of key facts (dates as rough years); then sections in the order that suits the subject (background, course, aftermath for an event; origins, rise, wars and alliances, rulers, culture and beliefs, decline, legacy for a state or person). The register is a reference work’s: dry, factual and compressed, as a historian summarising the sources after the events, never the chronicle’s storytelling voice — no scene-setting, dialogue, metaphor or drama; report what the sources say (“according to the Hittite annals…”, “later accounts claim…”) and where they disagree; where the chronicle is silent, say so (“sources are silent on...”) rather than invent board events. Quote the chronicle’s own names, sayings and epithets. Link people, empires, places and things to their ids as Markdown, `[Name](id)`, using the ids below.')
   out.push('')
   out.push('Add two or three illustrations as `media`: for each, a museum-style caption and a self-contained prompt for ChatGPT to generate the image (subject, place and period style, medium — fresco, relief, manuscript illumination, oil painting, period photograph... — composition and light; no modern objects, no text in the image).')
   out.push('')
@@ -161,7 +174,7 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   out.push('')
   out.push(ARTICLE_EXAMPLE)
   out.push('')
-  out.push('## The chronicler’s guide (for names, tone and the world)')
+  out.push('## The chronicler’s guide (for the world, its names and its dates only: the article does not take its storytelling voice)')
   out.push(CHRONICLE_GUIDE.trim())
   out.push('')
   out.push(`## ${name(id)} in the notebook`)
@@ -214,14 +227,14 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   for (const x of [id, ...company.map((c) => c.id)]) out.push(`- \`${x}\` ${name(x)}`)
   const others = articleIds(state).filter((x) => x !== id)
   if (others.length) out.push('', `Articles already written (good “See also” candidates): ${others.map((x) => `\`${x}\` ${name(x)}`).join(', ')}.`)
-  return { kind: 'article', system: SYSTEM.article, prompt: out.join('\n'), context: { entityId: id }, effort: 'medium', maxTokens: 16000 }
+  return { kind: 'article', system: SYSTEM.article, prompt: out.join('\n'), context: { entityId: id }, effort: 'low', maxTokens: 16000, background: true }
 }
 
 // ---------------------------------------------------------------- articles
 
 /** The entity's article, and whether chapters about it have come since. */
 export function articleStatus(state: GameState, id: string): { article: ChronicleArticle | null; outOfDate: boolean } {
-  const article = (state.game.chronicleArticles ?? []).find((a) => a.entityId === id) ?? null
+  const article = articleHistory(state, id).at(-1) ?? null
   if (!article) return { article, outOfDate: false }
   const scenes = segmentsByEntity(state.game.chronicleEntries).get(id) ?? []
   return { article, outOfDate: scenes.some((s) => s.chapter > article.chapters) }
@@ -311,7 +324,7 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
       out.push('', '## Chapters')
       if (!g.chronicleEntries.length) out.push('_No chapter yet._')
       for (const c of g.chronicleEntries) out.push(`${c.seq}. **${c.title}** (turn ${c.turn}): ${c.summary ?? `${c.text.slice(0, 300)}…`}`)
-      const articles = g.chronicleArticles ?? []
+      const articles = latestArticles(state)
       out.push('', '## Encyclopedia articles')
       out.push(articles.length ? articles.map((a) => `${a.title} (\`${a.entityId}\`)`).join(', ') : '_None yet._')
       return out.join('\n')
@@ -343,7 +356,7 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
       const found = findEntity(state, String(args.entity ?? ''))
       if (!found) return `Nothing in this game is called “${String(args.entity ?? '')}”. The overview and the notebook list the names and ids.`
       const out = [`# ${found.name} (\`${found.id}\`)`]
-      const article = (state.game.chronicleArticles ?? []).find((a) => a.entityId === found.id)
+      const article = articleHistory(state, found.id).at(-1)
       if (article) {
         out.push('', `## Encyclopedia: ${article.title}`, '', article.lead)
         for (const [k, v] of article.infobox) out.push(`- ${k}: ${v}`)
@@ -377,7 +390,7 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
           if (h) hits.push(`- Chapter ${c.seq} “${c.title}” (${seg.id}): ${h}`)
         }
       }
-      for (const a of state.game.chronicleArticles ?? []) {
+      for (const a of latestArticles(state)) {
         const h = around([a.lead, ...a.sections.map((x) => x.text)].join('\n'))
         if (h) hits.push(`- Encyclopedia “${a.title}” (\`${a.entityId}\`): ${h}`)
       }

@@ -16,12 +16,13 @@
 // it borrows the look and not the brand.
 
 import { useEffect, useMemo, useState } from 'react'
-import { articleRequest, articleStatus } from '../../chronicleAI.ts'
+import { articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
 import { entityDirectory, indexEntries, indexGroup, type IndexEntry, type IndexGroup } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
+import { useBackgroundWrite } from './backgroundWrite.ts'
 import { ChronicleText } from './ChronicleText.tsx'
 
 const GROUPS: { id: IndexGroup; label: string; category: string }[] = [
@@ -42,18 +43,15 @@ const RULE = 'border-[#a2a9b1]'
 const BOX = 'border border-[#a2a9b1] bg-[#f8f9fa]'
 const MUTED = 'text-[#54595d]'
 
-/** Articles being written, per game and entity: shared by every open window, so browsing back and forth asks once. */
-const writing = new Map<string, Promise<string | null>>()
-
 export function WikiWindow({ state, me, askClaude, onClose, start = null }: { state: GameState; me: PlayerId | null; askClaude: AskClaude | null; onClose: () => void; start?: string | null }) {
   const feed = lastFeed(state.gameId) ?? undefined
   const names = useMemo(() => entityDirectory(state, feed), [state, feed])
-  const articles = state.game.chronicleArticles ?? []
+  const articles = latestArticles(state)
   // The index (entities in the chapters' scenes), plus pages asked for by name that have an article now.
   const entries = useMemo(() => {
     const out = indexEntries(state, feed)
     const listed = new Set(Object.values(out).flatMap((l) => l.map((e) => e.id)))
-    for (const a of state.game.chronicleArticles ?? []) if (!listed.has(a.entityId)) out[indexGroup(a.entityId)].push({ id: a.entityId, name: a.title, scenes: 0 } satisfies IndexEntry)
+    for (const a of latestArticles(state)) if (!listed.has(a.entityId)) out[indexGroup(a.entityId)].push({ id: a.entityId, name: a.title, scenes: 0 } satisfies IndexEntry)
     return out
   }, [state, feed])
   // Titles of pages asked for by name that have no entity behind them yet ("Battle of Tel Ashur").
@@ -79,10 +77,10 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
     if (!q) return null
     const hits = new Map<string, { id: string; name: string }>()
     for (const e of names.values()) if (e.name.toLowerCase().includes(q) || e.id.toLowerCase().includes(q)) hits.set(e.id, { id: e.id, name: e.name })
-    for (const a of state.game.chronicleArticles ?? []) if (a.title.toLowerCase().includes(q)) hits.set(a.entityId, { id: a.entityId, name: a.title })
+    for (const a of latestArticles(state)) if (a.title.toLowerCase().includes(q)) hits.set(a.entityId, { id: a.entityId, name: a.title })
     return [...hits.values()].slice(0, 80)
   }, [query, names, state])
-  const withArticle = new Set((state.game.chronicleArticles ?? []).map((a) => a.entityId))
+  const withArticle = new Set(articles.map((a) => a.entityId))
   const linkClass = (id: string) => (withArticle.has(id) ? BLUE : RED)
   const groupOf = (id: string) => GROUPS.find((g) => entries[g.id].some((e) => e.id === id)) ?? null
   const random = () => {
@@ -236,33 +234,24 @@ function Paragraphs({ text, onOpen, linkClass }: { text: string; onOpen: (id: st
 const slug = (heading: string, i: number) => `s${i}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 
 function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, category }: { state: GameState; id: string; title: string | null; name: (id: string) => string; me: PlayerId | null; askClaude: AskClaude | null; onOpen: (id: string) => void; linkClass: (id: string) => string; category: string | null }) {
-  const { article, outOfDate } = articleStatus(state, id)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { article: latest, outOfDate } = articleStatus(state, id)
+  const history = articleHistory(state, id)
+  const [view, setView] = useState<'read' | 'history'>('read')
+  // An earlier revision being read (its seq), or null for the current one.
+  const [revSeq, setRevSeq] = useState<number | null>(null)
+  const article = revSeq !== null ? (history.find((a) => a.seq === revSeq) ?? latest) : latest
+  const old = !!latest && !!article && article.seq !== latest.seq
   const [copied, setCopied] = useState<number | null>(null)
   const canWrite = !!askClaude && !!me && state.status === 'active'
+  // Claude writes in the background: busy until a newer revision arrives (backgroundWrite.ts).
+  const { busy, error, start } = useBackgroundWrite(`article|${state.gameId}|${id}`, latest?.seq ?? null)
   const write = () => {
-    if (!askClaude) return
-    const key = `${state.gameId}|${id}`
-    let job = writing.get(key)
-    if (!job) {
-      job = askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id) }))
-        .then((r) => (r.ok ? (r.stored ? null : r.note ?? 'it was written but not kept') : r.error))
-        .catch((e: unknown) => String((e as Error)?.message ?? e))
-        .finally(() => writing.delete(key))
-      writing.set(key, job)
-    }
-    setBusy(true)
-    setError(null)
-    void job.then((why) => {
-      setBusy(false)
-      setError(why)
-    })
+    if (!askClaude || busy) return
+    start(() => askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id) })))
   }
   // Opening an entry with no article has Claude write one.
   useEffect(() => {
-    if (!article && canWrite && !writing.has(`${state.gameId}|${id}`)) write()
-    else if (writing.has(`${state.gameId}|${id}`)) write()
+    if (!article && canWrite && !busy) write()
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   const copy = (i: number, prompt: string) => {
     void navigator.clipboard?.writeText(prompt).then(() => setCopied(i))
@@ -276,10 +265,17 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
         </span>
       </div>
       <div className="flex gap-4">
-        <span className="-mb-px border-b-2 border-[#202122] pb-1">Read</span>
+        <button type="button" className={view === 'read' && !old ? '-mb-px border-b-2 border-[#202122] pb-1' : `pb-1 ${BLUE}`} onClick={() => (setView('read'), setRevSeq(null))}>
+          Read
+        </button>
         {canWrite && (
           <button type="button" className={`pb-1 ${BLUE} disabled:text-[#a2a9b1]`} disabled={busy} onClick={write}>
             {busy ? 'Writing…' : article ? 'Rewrite' : 'Create'}
+          </button>
+        )}
+        {history.length > 0 && (
+          <button type="button" className={view === 'history' ? '-mb-px border-b-2 border-[#202122] pb-1' : `pb-1 ${BLUE}`} onClick={() => setView('history')}>
+            View history
           </button>
         )}
       </div>
@@ -294,7 +290,7 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
         </h1>
         <div className={`${BOX} my-3 border-l-4 border-l-[#36c] px-3 py-2 text-sm`}>
           {busy ? (
-            <p>The Chronicle does not have an article with this exact name yet. Claude is writing it from the chronicle now; this usually takes under a minute.</p>
+            <p>The Chronicle does not have an article with this exact name yet. Claude is writing it from the chronicle now; it appears here when it is done, usually within a minute or two. You can keep browsing meanwhile.</p>
           ) : canWrite ? (
             <p>
               The Chronicle does not have an article with this exact name.{' '}
@@ -311,6 +307,57 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
       </div>
     )
   }
+  if (view === 'history' && latest) {
+    const player = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
+    const summary = (a: (typeof history)[number], i: number) => {
+      const prev = history[i - 1]
+      if (!prev) return i === 0 && history.length > 1 ? 'Created (earlier revisions not kept)' : 'Created'
+      return a.chapters > prev.chapters ? `Updated with chapter${a.chapters - prev.chapters > 1 ? `s ${prev.chapters + 1}–${a.chapters}` : ` ${a.chapters}`}` : 'Rewritten from the same chapters'
+    }
+    const size = (a: (typeof history)[number]) => [a.lead, ...a.sections.map((x) => x.text)].join('').length
+    return (
+      <div>
+        {tabs}
+        <h1 className={`border-b ${RULE} pb-1 text-[1.8em] leading-tight`} style={{ fontFamily: SERIF }}>
+          {latest.title}: Revision history
+        </h1>
+        <p className={`mb-3 mt-1 text-[13px] ${MUTED}`}>Each revision was written by Claude from the chapters of its time, at a player’s request. The newest is first.</p>
+        <ul className="space-y-1 text-[13px]">
+          {history
+            .map((a, i) => ({ a, i }))
+            .reverse()
+            .map(({ a, i }) => {
+              const prev = history[i - 1]
+              return (
+                <li key={a.seq} className="leading-snug">
+                  <span className={MUTED}>(</span>
+                  {a.seq === latest.seq ? (
+                    <span className={MUTED}>cur</span>
+                  ) : (
+                    <button type="button" className={BLUE} onClick={() => (setRevSeq(null), setView('read'))}>
+                      cur
+                    </button>
+                  )}
+                  <span className={MUTED}> | </span>
+                  {prev ? (
+                    <button type="button" className={BLUE} onClick={() => (setRevSeq(prev.seq), setView('read'))}>
+                      prev
+                    </button>
+                  ) : (
+                    <span className={MUTED}>prev</span>
+                  )}
+                  <span className={MUTED}>)</span>{' '}
+                  <button type="button" className={BLUE} onClick={() => (setRevSeq(a.seq === latest.seq ? null : a.seq), setView('read'))}>
+                    Turn {a.turn}, from {a.chapters} chapter{a.chapters === 1 ? '' : 's'}
+                  </button>{' '}
+                  <span>· requested by {player(a.author)}</span> <span className={MUTED}>· {size(a).toLocaleString('en')} characters</span> <i className={MUTED}>({summary(a, i)})</i>
+                </li>
+              )
+            })}
+        </ul>
+      </div>
+    )
+  }
   const [lead, ...figures] = article.media
   return (
     <article>
@@ -319,7 +366,16 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
         {article.title}
       </h1>
       <p className={`mb-3 mt-1 text-[13px] ${MUTED}`}>From The Chronicle, the encyclopedia of this world</p>
-      {outOfDate && (
+      {old && (
+        <div className={`${BOX} mb-3 px-3 py-2 text-[13px]`}>
+          This is an old revision of this page, as written in turn {article.turn} from the first {article.chapters} chapter(s). It may differ significantly from the{' '}
+          <button type="button" className={BLUE} onClick={() => setRevSeq(null)}>
+            current revision
+          </button>
+          .
+        </div>
+      )}
+      {outOfDate && !old && (
         <div className={`${BOX} mb-3 flex items-center gap-3 border-l-4 border-l-[#fc3] px-3 py-2 text-[13px]`}>
           <span className="text-xl leading-none">⚠</span>
           <span>

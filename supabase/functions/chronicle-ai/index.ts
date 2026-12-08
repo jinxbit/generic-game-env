@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
     const edgeRuntime = (globalThis as unknown as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime
     if (edgeRuntime) {
       edgeRuntime.waitUntil(work)
-      return jsonResponse(202, { ok: true, text: '', stored: false, note: 'Claude is writing it.' })
+      return jsonResponse(202, { ok: true, text: '', stored: false, pending: true, note: 'Claude is writing it.' })
     }
   }
   const outcome = await work

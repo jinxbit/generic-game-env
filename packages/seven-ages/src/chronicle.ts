@@ -175,7 +175,7 @@ const REPLY_EXAMPLE = `\`\`\`json
     {
       "id": "c4-s1",
       "anchor": { "turn": 5, "age": 2, "events": [57, 58] },
-      "dateline": "The third winter of Queen Tamar",
+      "dateline": "c. 1240 BC, Mtskheta",
       "entities": ["empire:e5", "leader:l23", "area:rome", "char:aelia-the-scribe", "thread:the-succession"],
       "text": "The scene itself, in Markdown."
     }

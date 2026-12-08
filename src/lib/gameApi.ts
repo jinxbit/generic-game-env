@@ -1294,8 +1294,8 @@ async function invokeStartGame(gameId: string): Promise<{ ok: true } | { ok: fal
 export async function askChronicleAI(gameId: string, request: ChronicleAIRequest): Promise<ChronicleAIResponse> {
   const { data, error } = await supabase.functions.invoke('chronicle-ai', { body: { gameId, ...request } })
   if (error) return { ok: false, error: await functionErrorMessage(error) }
-  const body = (data ?? {}) as { text?: unknown; stored?: unknown; note?: unknown }
-  return { ok: true, text: typeof body.text === 'string' ? body.text : '', stored: body.stored === true, ...(typeof body.note === 'string' ? { note: body.note } : {}) }
+  const body = (data ?? {}) as { text?: unknown; stored?: unknown; note?: unknown; pending?: unknown }
+  return { ok: true, text: typeof body.text === 'string' ? body.text : '', stored: body.stored === true, ...(typeof body.note === 'string' ? { note: body.note } : {}), ...(body.pending === true ? { pending: true } : {}) }
 }
 
 /** The player's own connector link, to all their games' chronicles, for their own Claude (supabase/functions/chronicle-mcp). */

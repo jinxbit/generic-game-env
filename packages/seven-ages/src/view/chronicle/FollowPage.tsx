@@ -16,6 +16,7 @@ import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import { retellRequest } from '../../chronicleAI.ts'
+import { useBackgroundWrite } from './backgroundWrite.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
@@ -45,14 +46,13 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen, askCla
     await navigator.clipboard.writeText(brief.text)
     setCopied({ tokens: estimateTokens(brief.text), covers: brief.covers })
   }
-  /** Claude writing the retelling on the server: busy, or why it failed. */
-  const [writing, setWriting] = useState<'no' | 'busy' | { error: string }>('no')
+  /** Claude writing the retelling on the server, in the background: busy until a newer retelling arrives, or why it failed. */
+  const background = useBackgroundWrite(`retell|${state.gameId}|${id}`, status.latest?.seq ?? null)
+  const writing: 'no' | 'busy' | { error: string } = background.busy ? 'busy' : background.error ? { error: background.error } : 'no'
   const tell = (update: boolean) => {
     if (!askClaude) return void copy(update)
-    setWriting('busy')
-    void askClaude(retellRequest(state, id, { feed: cachedFeed(state), update }))
-      .then((r) => setWriting(r.ok ? (r.stored ? 'no' : { error: r.note ?? 'it was written but not kept' }) : { error: r.error }))
-      .catch((e: unknown) => setWriting({ error: String((e as Error)?.message ?? e) }))
+    if (background.busy) return
+    background.start(() => askClaude(retellRequest(state, id, { feed: cachedFeed(state), update })))
   }
   const known = names.has(id) || status.scenes.length > 0
   return (

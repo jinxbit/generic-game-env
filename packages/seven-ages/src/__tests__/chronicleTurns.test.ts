@@ -105,6 +105,7 @@ describe('turn by turn', () => {
     expect(CHRONICLE_GUIDE).toContain('The cards are fortune, and can be read many ways.')
     expect(CHRONICLE_GUIDE).toContain('**How close it was.**')
     expect(CHRONICLE_GUIDE).toContain('**The ground and the bonuses matter.**')
+    for (const part of ['**What the forces stand for.**', '**Where it happened.**', '**What led to it.**', '**What it led to.**', '**What area disorder means.**']) expect(CHRONICLE_GUIDE).toContain(part)
   })
 })
 

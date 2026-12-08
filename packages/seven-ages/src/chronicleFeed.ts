@@ -163,6 +163,27 @@ export interface BattleRoundSide {
   opponentConflictDisorder?: { empire: string; bonus: number }
 }
 
+export interface BattleContext {
+  /** Areas the attacker's units moved in from this turn (most first), and how they came. */
+  approach?: { from: string[]; bySea?: true; acrossRiver?: true }
+  /** Who held the area before the battle ('kingdom' for a neutral kingdom, null for nobody). */
+  heldBy: string | null
+  /** The empire whose capital, or homeland, the area was. */
+  capitalOf?: string
+  homelandOf?: string
+  /** Units in the area against all the empire's units on the map, per side ([here, total]). */
+  share: { active: [number, number]; defender: [number, number] }
+  /** Earlier battles (event numbers) between the same two empires, and in this area. */
+  betweenThem: number[]
+  here: number[]
+  /**
+   * What the same action changed for this area and these two empires: the
+   * area changing hands, falling into disorder, the empires' levels and
+   * glory, an empire falling. (Shared by the battles of one action.)
+   */
+  ledTo?: { control?: [string | null, string | null]; disorder?: string; levels?: Record<string, Change<number>>; glory?: Record<string, Change<number>>; fell?: string[] }
+}
+
 export interface BattleRecord {
   /** The chronicle event (kind 'battle') that recorded it. */
   event: number
@@ -177,6 +198,14 @@ export interface BattleRecord {
   winner: 'active' | 'defender' | null
   /** The card values in this game's deck, for reading a pick (low, middling, high). */
   deck?: { min: number; median: number; max: number }
+  /**
+   * The setting, for reading what the forces stood for and what led to the
+   * fight: where the attackers came from (and whether by sea or across a
+   * river), who held the area and whether it was someone's capital or
+   * homeland, how much of each empire's army was here, and the history
+   * between the two (earlier battles between them, earlier battles here).
+   */
+  context?: BattleContext
   /** What came of it, from the same action's chronicle events in this area (retreats, pursuit, an elite marker lost, a capital falling, a leader lost, disorder). */
   aftermath?: { event: number; kind: string; text: string }[]
   text: string
@@ -515,6 +544,64 @@ function betterThan(deck: DeckValues, value: number): number {
   return Math.round((100 * deck.sorted.filter((v) => v < value).length) / deck.sorted.length)
 }
 
+/** A battle's setting (BattleContext), from the state before it and the records so far. */
+function battleContext(b: BattleRecord, before: GameState, records: FeedRecord[], turn: number, diff: FeedDiff): BattleContext {
+  const g = before.game
+  const step = g.step
+  const conflict = step.kind === 'conflicts' && step.conflict?.area === b.area ? step.conflict : null
+  const from = new Map<string, number>()
+  for (const r of [...records.filter((x) => x.turn === turn && !x.takenBack), { diff } as FeedRecord]) {
+    for (const m of r.diff.moved ?? []) if (m.to === b.area && m.empire === b.active.empire && m.from !== b.area) from.set(m.from, (from.get(m.from) ?? 0) + m.n)
+  }
+  const mem = g.moveMemory
+  const bySea = !!mem?.invaded.includes(b.area)
+  const acrossRiver = !!mem?.crossed.includes(b.area)
+  const approach = from.size || bySea || acrossRiver ? { from: [...from].sort((x, y) => y[1] - x[1] || cmp(x[0], y[0])).map(([a]) => a), ...(bySea ? { bySea: true as const } : {}), ...(acrossRiver ? { acrossRiver: true as const } : {}) } : undefined
+  // The army as the battle began (a battle can span several actions, so the state before this one may be after
+  // earlier rounds' losses), against everything else the empire has on the map.
+  const count = (side: BattleSide): [number, number] => {
+    const here = side.army?.length ?? Object.values(side.forces).reduce((x, y) => x + y, 0)
+    // Neutral kingdoms are not one army: count only the units here.
+    if (side.empire === 'kingdom') return [here, here]
+    return [here, here + Object.values(g.units).filter((u) => u.empireId === side.empire && u.area !== b.area).length]
+  }
+  const capitalOf = Object.values(g.empires).find((e) => e.capital === b.area)?.id
+  const homelandOf = Object.values(g.empires).find((e) => e.homeland === b.area)?.id
+  const earlier = records.filter((r) => !r.takenBack).flatMap((r) => r.battles ?? [])
+  const pair = new Set([b.active.empire, b.defender.empire])
+  return {
+    ...(approach ? { approach } : {}),
+    heldBy: conflict ? conflict.controllerBefore : (g.areas[b.area]?.heldBy ?? null),
+    ...(capitalOf ? { capitalOf } : {}),
+    ...(homelandOf ? { homelandOf } : {}),
+    share: { active: count(b.active), defender: count(b.defender) },
+    betweenThem: earlier.filter((x) => pair.has(x.active.empire) && pair.has(x.defender.empire) && x.active.empire !== x.defender.empire).map((x) => x.event),
+    here: earlier.filter((x) => x.area === b.area).map((x) => x.event),
+    ...ledTo(b, diff),
+  }
+}
+
+function ledTo(b: BattleRecord, diff: FeedDiff): Pick<BattleContext, 'ledTo'> {
+  const them = [b.active.empire, b.defender.empire]
+  const pick = (r?: Record<string, Change<number>>) => {
+    const out = Object.fromEntries(Object.entries(r ?? {}).filter(([e]) => them.includes(e)))
+    return Object.keys(out).length ? out : undefined
+  }
+  const control = diff.control?.find((c) => c.area === b.area)
+  const disorder = diff.areaDisorder?.find((d) => d.area === b.area && d.now)
+  const levels = pick(diff.levels)
+  const glory = pick(diff.glory)
+  const fell = (diff.empires?.fell ?? []).filter((e) => them.includes(e))
+  const out = {
+    ...(control ? { control: [control.from, control.to] as [string | null, string | null] } : {}),
+    ...(disorder ? { disorder: disorder.why ?? 'unrest' } : {}),
+    ...(levels ? { levels } : {}),
+    ...(glory ? { glory } : {}),
+    ...(fell.length ? { fell } : {}),
+  }
+  return Object.keys(out).length ? { ledTo: out } : {}
+}
+
 /** Modifier groups for `decidedBy`: which part of a total a modifier label belongs to. */
 function modifierGroup(label: string): string | null {
   if (label.startsWith('terrain')) return 'terrain'
@@ -833,6 +920,7 @@ function startWalk(state: GameState, given: GameState | undefined) {
         const prevTurn = records[records.length - 1]?.turn
         const reach = prevTurn !== entry.turn ? reachOf(before.state) : null
         const battles = battlesOf(before.state, after.state, events)
+        for (const b of battles) b.context = battleContext(b, before.state, records, entry.turn, diff)
         const actor = String((action as { playerId?: string }).playerId ?? '')
         const privateText = action.type === 'NOTE' && action.private ? action.text : undefined
         records.push({
@@ -987,6 +1075,11 @@ function pickWord(betterThan: number): string {
   return betterThan < 25 ? 'a poor pick' : betterThan < 75 ? 'a middling pick' : 'a strong pick'
 }
 
+/** How much of an empire's army a battle drew, in words. */
+function shareWord(f: number): string {
+  return f >= 0.75 ? 'nearly all their strength' : f >= 0.4 ? 'a large part of their army' : f >= 0.15 ? 'a detachment' : 'a small part of their forces'
+}
+
 /** A round's margin, in words. */
 export function marginWord(margin: number): string {
   return margin === 0 ? 'a tie' : margin <= 2 ? 'close' : margin <= 6 ? 'clear' : 'decisive'
@@ -1022,6 +1115,22 @@ export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
   out.push(`- Battle in ${names.area(b.area)}${where ? ` (${where})` : ''} (event #${b.event})`)
   out.push(`  - ${attacker} (attacker): ${army(b.active)}${leaders(b.active)}`)
   out.push(`  - ${defender} (defender): ${army(b.defender)}${leaders(b.defender)}`)
+  const cx = b.context
+  if (cx) {
+    const held = cx.heldBy === null ? 'held by nobody' : cx.heldBy === 'kingdom' ? 'held by a neutral kingdom' : `held by the ${names.empire(cx.heldBy)}`
+    const seat =
+      cx.capitalOf && cx.capitalOf === cx.homelandOf
+        ? `the ${names.empire(cx.capitalOf)}' capital and homeland`
+        : [cx.capitalOf ? `the ${names.empire(cx.capitalOf)}' capital` : '', cx.homelandOf ? `the ${names.empire(cx.homelandOf)}' homeland` : ''].filter(Boolean).join(' and ')
+    const came = cx.approach
+      ? `; the ${attacker} came ${[cx.approach.from.length ? `from ${cx.approach.from.map((a) => names.area(a)).join(', ')}` : '', cx.approach.bySea ? 'by sea' : '', cx.approach.acrossRiver ? 'across a river' : ''].filter(Boolean).join(', ')}`
+      : ''
+    out.push(`  - Where: ${names.area(b.area)}, ${held}${seat ? `, ${seat}` : ''}${came}`)
+    const share = (who: string, [here, all]: [number, number]) => `the ${who} ${here} of ${all} units${all ? ` (${here === all ? 'everything they had' : shareWord(here / all)})` : ''}`
+    out.push(`  - Scale: ${b.active.army?.length ?? 0} against ${b.defender.army?.length ?? 0}; ${share(attacker, cx.share.active)}, ${share(defender, cx.share.defender)}`)
+    const past = [cx.betweenThem.length ? `${cx.betweenThem.length} earlier battle(s) between them (${cx.betweenThem.map((e) => `#${e}`).join(', ')})` : `their first battle against each other`, cx.here.length ? `${cx.here.length} earlier battle(s) here (${cx.here.map((e) => `#${e}`).join(', ')})` : 'the first battle here'].join('; ')
+    out.push(`  - Before it: ${past}`)
+  }
   if (b.deck) out.push(`  - Card values in this deck run ${b.deck.min}–${b.deck.max}, median ${b.deck.median}; front/support strengths as printed for the counter`)
   const label = (l: string, s: BattleRoundSide) => (s.opponentConflictDisorder && l.startsWith('conflict disorder markers on ') ? `bonus for the ${names.empire(s.opponentConflictDisorder.empire)}' conflict disorder` : l)
   const side = (who: string, s: BattleRoundSide) => {
@@ -1062,6 +1171,18 @@ export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
   }
   out.push(`  - Losses ${b.active.lost} (${attacker}) and ${b.defender.lost} (${defender}); ${b.winner === null ? 'both armies destroyed' : `the ${names.empire(b.winner === 'active' ? b.active.empire : b.defender.empire)} hold the field`}`)
   for (const a of b.aftermath ?? []) out.push(`  - Then (#${a.event}): ${a.text}`)
+  const led = b.context?.ledTo
+  if (led) {
+    const who = (x: string | null) => (x === null ? 'nobody' : x === 'kingdom' ? 'a neutral kingdom' : `the ${names.empire(x)}`)
+    const parts = [
+      led.control ? `${names.area(b.area)} passed from ${who(led.control[0])} to ${who(led.control[1])}` : '',
+      led.disorder ? `${names.area(b.area)} fell into disorder (${led.disorder})` : '',
+      ...Object.entries(led.levels ?? {}).map(([e, [x, y]]) => `the ${names.empire(e)} went from level ${x} to ${y}`),
+      ...Object.entries(led.glory ?? {}).map(([e, [x, y]]) => `the ${names.empire(e)}' glory went from ${x} to ${y}`),
+      ...(led.fell ?? []).map((e) => `the ${names.empire(e)} fell`),
+    ].filter(Boolean)
+    if (parts.length) out.push(`  - It led to: ${parts.join('; ')}`)
+  }
   return out
 }
 

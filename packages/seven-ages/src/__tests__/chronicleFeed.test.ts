@@ -96,6 +96,27 @@ describe('narrative feed', () => {
     expect(text).toMatch(/lose, by \d+ \((close|clear|decisive)\)/)
     expect(text).toMatch(/it turned on the cards|the armies alone decided it/)
     expect(text).toMatch(/Card values in this deck run \d+–\d+, median \d+/)
+    expect(text).toMatch(/ {2}- Where: .+, held by the .+/)
+    expect(text).toMatch(/ {2}- Scale: \d+ against \d+; the .+ \d+ of \d+ units \((everything they had|nearly all their strength|a large part of their army|a detachment|a small part of their forces)\)/)
+    expect(text).toMatch(/ {2}- Before it: (their first battle against each other|\d+ earlier battle\(s\) between them)/)
+    expect(text).toMatch(/ {2}- It led to: .+ passed from the .+ to the /)
+  })
+
+  it('sets each battle in context: the approach, who held the place, how much of each army, the history between them, what it led to', () => {
+    const battles = feed.records.flatMap((r) => r.battles ?? [])
+    for (const [i, b] of battles.entries()) {
+      const c = b.context!
+      for (const [side, [here, all]] of [[b.active, c.share.active], [b.defender, c.share.defender]] as const) {
+        expect(here).toBe(Object.values(side.forces).reduce((x, y) => x + y, 0))
+        expect(all).toBeGreaterThanOrEqual(here)
+      }
+      const before = battles.slice(0, i)
+      expect(c.here).toEqual(before.filter((x) => x.area === b.area).map((x) => x.event))
+      const pair = [b.active.empire, b.defender.empire].sort().join()
+      expect(c.betweenThem).toEqual(before.filter((x) => [x.active.empire, x.defender.empire].sort().join() === pair).map((x) => x.event))
+    }
+    expect(battles.some((b) => b.context!.approach?.from.length)).toBe(true)
+    expect(battles.some((b) => b.context!.ledTo?.control)).toBe(true)
   })
 
   it('is deterministic, and renders as JSON lines and Markdown', () => {

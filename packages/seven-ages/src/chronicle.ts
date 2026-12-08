@@ -95,7 +95,7 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'CHRONICLE_ANNALS':
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
-      return `${who} cleared the chronicle, then took it back`
+      return a.keepAnnals ? `${who} cleared the chapters, then took it back` : `${who} cleared the chronicle, then took it back`
     case 'CHRONICLE_SETTINGS':
       return `${who} changed the chronicle’s settings, then took it back`
     default:

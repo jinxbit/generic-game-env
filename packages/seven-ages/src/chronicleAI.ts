@@ -102,6 +102,12 @@ export function chapterEnd(state: GameState): number | null {
   return untold.filter((e) => e.turn === turn).at(-1)!.seq
 }
 
+/** How many turns have events no chapter has told yet. */
+export function chapterTurnsLeft(state: GameState): number {
+  const covered = coveredEvent(state)
+  return new Set(state.game.chronicle.filter((e) => e.seq > covered).map((e) => e.turn)).size
+}
+
 /** Untold events from finished rounds remain: the view that stored a chapter asks for the next one. */
 export function chapterBacklog(state: GameState): boolean {
   const covered = coveredEvent(state)

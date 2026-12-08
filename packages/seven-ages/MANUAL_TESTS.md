@@ -791,6 +791,27 @@ work anywhere once two chapters with tagged scenes are posted (N2).
   they are up to date and the button goes away. Leaving the game stops the
   chain after the round in flight; pressing the button again carries on.
 
+### N16 (R) Write all missing chapters, and the full chapter brief
+- **Setup:** as N15, with chapters two or more rounds behind.
+- **Steps:** Chronicle tab → *Write all missing chapters (N turns)*; stay in
+  the game. Separately, with N turns untold, look at the chapter copy
+  button.
+- **Expected:** chapters arrive one round at a time, the button counting
+  down (*Writing all missing chapters… (N turns left)*), until they are up to
+  date. The copy button reads *Copy full chapter brief (all N unwritten
+  turns)* (or *Or write the chapter in one pass (all N unwritten turns)*
+  beside the annals buttons), and the story brief names how many turns of
+  annals it tells.
+
+### N17 (R) Clear the chapters, keep the annals
+- **Setup:** a room with annals and at least one chapter.
+- **Steps:** Chronicle tab → *Clear chapters, keep annals* → *Yes, clear the
+  chapters*; then Undo.
+- **Expected:** the chapters, retellings and notebook go; the Annals page,
+  its ledger, the wiki's articles and the notes stay; *Copy story brief*
+  offers every annal again. *Clear all* still clears the annals too. Undo
+  brings the chapters back.
+
 ---
 
 ## O. Card events (rules version 7, own moments only)

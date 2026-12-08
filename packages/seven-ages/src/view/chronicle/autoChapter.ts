@@ -16,6 +16,8 @@
 // marks the game, so the chain also runs through the turn still in play, one
 // round per request until the annals are up to date: a single request for
 // every turn would outrun an Edge Function's time limit and the reply's size.
+// "Write all missing chapters" (requestAllChapters) does the same for the
+// chapters.
 
 import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from '@game-platform/sdk'
 import { useEffect, useRef } from 'react'
@@ -53,6 +55,22 @@ export async function requestAllAnnals(state: GameState, askClaude: AskClaude): 
   writingAll.add(state.gameId)
   const r = await requestAnnals(state, askClaude).catch((error: unknown) => ({ ok: false as const, error: (error as Error).message }))
   if (!r || !r.ok) writingAll.delete(state.gameId)
+  return r
+}
+
+/** Games whose view is writing every missing chapter, one round per request (requestAllChapters). */
+const writingAllChapters = new Set<string>()
+
+/** Is this game's view writing all its missing chapters? */
+export function writingAllChaptersOf(state: GameState): boolean {
+  return writingAllChapters.has(state.gameId) && chapterEnd(state) !== null
+}
+
+/** Write every missing chapter: ask for the next now; useAutoChapter asks for each next one as the last arrives. */
+export async function requestAllChapters(state: GameState, askClaude: AskClaude, loadChat: (() => Promise<ChronicleChatLine[]>) | null): Promise<ChronicleAIResponse | null> {
+  writingAllChapters.add(state.gameId)
+  const r = await requestChapter(state, askClaude, loadChat).catch((error: unknown) => ({ ok: false as const, error: (error as Error).message }))
+  if (!r || !r.ok) writingAllChapters.delete(state.gameId)
   return r
 }
 
@@ -94,7 +112,9 @@ export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude:
         }, 50)
       }
     }
-    const chained = lastWasMine(state, me, 'CHRONICLE') && state.game.chronicleEntries.length > before.game.chronicleEntries.length && chapterBacklog(state)
+    const allChapters = writingAllChapters.has(state.gameId)
+    if (allChapters && chapterEnd(state) === null) writingAllChapters.delete(state.gameId)
+    const chained = lastWasMine(state, me, 'CHRONICLE') && state.game.chronicleEntries.length > before.game.chronicleEntries.length && (chapterBacklog(state) || (allChapters && chapterEnd(state) !== null))
     if (!roundEnded && !chained) return
     const through = chapterEnd(state) ?? 0
     if (!through || through <= asked.current) return

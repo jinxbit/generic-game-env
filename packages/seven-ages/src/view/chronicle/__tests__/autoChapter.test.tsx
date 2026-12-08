@@ -3,10 +3,10 @@ import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../../../bots.ts'
 import { annalsEnd, annalsThrough, eventsToTell, unwrittenTurns } from '../../../chronicleAnnals.ts'
-import { chronicleAI } from '../../../chronicleAI.ts'
+import { chapterEnd, chapterTurnsLeft, chronicleAI } from '../../../chronicleAI.ts'
 import type { GameState } from '../../../rules.ts'
 import { newGame, play } from '../../../testing.ts'
-import { requestAllAnnals, useAutoChapter, writingAllAnnals } from '../autoChapter.ts'
+import { requestAllAnnals, requestAllChapters, useAutoChapter, writingAllAnnals, writingAllChaptersOf } from '../autoChapter.ts'
 
 function playTo(turn: number): GameState {
   let s = newGame({ players: 3, seed: 5, options: { map: 'ce', cardSets: ['ce'] } })
@@ -50,6 +50,35 @@ describe('write all missing annals', () => {
     expect(writingAllAnnals(s)).toBe(false)
     // One request per round, none twice.
     const throughs = asked.map((r) => (r.context as { through: number }).through)
+    expect(new Set(throughs).size).toBe(throughs.length)
+  }, 30000)
+
+  it('writes all missing chapters the same way, one round per request', async () => {
+    let s = playTo(4)
+    expect(chapterTurnsLeft(s)).toBeGreaterThan(2)
+    const asked: ChronicleAIRequest[] = []
+    const ask = async (r: ChronicleAIRequest) => {
+      asked.push(r)
+      return { ok: true as const, text: '', stored: false, pending: true }
+    }
+    const hook = renderHook(({ state }) => useAutoChapter(state, 'p1', ask, null), { initialProps: { state: s } })
+    await requestAllChapters(s, ask, null)
+    expect(writingAllChaptersOf(s)).toBe(true)
+    for (let round = 0; round < 20 && chapterEnd(s) !== null; round++) {
+      const r = asked.filter((x) => x.kind === 'chapter').at(-1)!
+      const through = (r.context as { through: number }).through
+      expect(through).toBe(chapterEnd(s))
+      const text = '```json\n' + JSON.stringify({ title: `Round ${round}`, summary: 'S.', segments: [{ id: 'c1-s1', anchor: { turn: 1, age: 1, events: [] }, entities: [], text: 'The scene.' }], notebook: '### Cast' }) + '\n```'
+      const kept = chronicleAI.keep('chapter', text, s, { through }, 'p1') as unknown as { ok: boolean; action: never }
+      expect(kept.ok).toBe(true)
+      s = play(s, kept.action)
+      hook.rerender({ state: s })
+      await new Promise((done) => setTimeout(done, 80))
+    }
+    expect(chapterEnd(s)).toBeNull()
+    expect(chapterTurnsLeft(s)).toBe(0)
+    expect(writingAllChaptersOf(s)).toBe(false)
+    const throughs = asked.filter((x) => x.kind === 'chapter').map((r) => (r.context as { through: number }).through)
     expect(new Set(throughs).size).toBe(throughs.length)
   }, 30000)
 })

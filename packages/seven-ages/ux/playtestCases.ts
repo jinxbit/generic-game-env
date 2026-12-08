@@ -777,6 +777,16 @@ export const CASES: Case[] = [
     steps: ['Claude on, two or more rounds behind in the annals: Write all missing annals (N turns), on the Chronicle tab or the Annals page; stay in the game.'],
     expected: ['The button shows Writing all missing annals… (N turns left); annals arrive one round at a time, the count going down, until up to date and the button goes away.', 'Leaving the game stops the chain after the round in flight; pressing again carries on.'],
   },
+  {
+    id: 'N16', section: 'Chronicle', title: 'Write all missing chapters, and the full chapter brief', tag: 'R', room: true,
+    steps: ['Claude on, chapters two or more rounds behind: Write all missing chapters (N turns); stay in the game.', 'Look at the chapter copy button and the story brief button.'],
+    expected: ['Chapters arrive one round at a time, the button counting down, until up to date.', 'The copy button reads Copy full chapter brief (all N unwritten turns); the story brief names how many turns of annals it tells.'],
+  },
+  {
+    id: 'N17', section: 'Chronicle', title: 'Clear the chapters, keep the annals', tag: 'R', room: true,
+    steps: ['With annals and a chapter: Clear chapters, keep annals → Yes, clear the chapters; then Undo.'],
+    expected: ['Chapters, retellings and notebook go; the annals, their ledger, wiki articles and notes stay; Copy story brief offers every annal again.', 'Clear all still clears the annals; Undo brings the chapters back.'],
+  },
   // O. Card events (rules version 7: own moments only)
   {
     id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',

@@ -1039,7 +1039,8 @@ export type GameAction =
   /** Keep an encyclopedia article (ChronicleArticle); it replaces the entity's earlier one. */
   | (Base & { type: 'CHRONICLE_ARTICLE'; entityId: string; title: string; lead: string; infobox: [string, string][]; sections: { heading: string; text: string }[]; seeAlso: string[]; media: { caption: string; prompt: string }[]; references?: string[]; request?: string })
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
-  | (Base & { type: 'CHRONICLE_CLEAR' })
+  /** Clear the chronicle; `keepAnnals` clears only the chapters (and their retellings and notebook), keeping the annals and their ledger. */
+  | (Base & { type: 'CHRONICLE_CLEAR'; keepAnnals?: boolean })
   /** Chronicle settings, changeable mid-game and shared by the table: `identities` turns empire identities in the chronicle on or off (chronicleIdentities.ts). */
   | (Base & { type: 'CHRONICLE_SETTINGS'; identities: boolean })
   | (Base & { type: 'NOTEBOOK'; text: string })

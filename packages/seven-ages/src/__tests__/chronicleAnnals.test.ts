@@ -97,6 +97,21 @@ describe('the annals pass', () => {
     expect(gameWords('A thousand men crossed under fire; the walls held.')).toEqual([])
   })
 
+  it('stays when only the chapters are cleared', () => {
+    const kept = chronicleAI.keep('annals', replyFor(s, through), s, { through }, 'p1') as unknown as { action: never }
+    const written = play(play(play(s, kept.action), { type: 'CHRONICLE', playerId: 'p1', title: 'One', text: 'Prose.', coversThroughEvent: through, notebook: '### Cast\n- Tamar' }), { type: 'NOTE', playerId: 'p2', text: 'A note.', private: false })
+    const cleared = play(written, { type: 'CHRONICLE_CLEAR', playerId: 'p3', keepAnnals: true })
+    expect(cleared.game.chronicleEntries).toEqual([])
+    expect(cleared.game.chronicleNotebook).not.toContain('Tamar')
+    expect(cleared.game.annals).toEqual(written.game.annals)
+    expect(cleared.game.annalsLedger).toBe(written.game.annalsLedger)
+    expect(annalsThrough(cleared)).toBe(through)
+    expect(cleared.game.journal).toHaveLength(written.game.journal.length)
+    // The story can be told again from the kept annals.
+    expect(storyAnnals(cleared).entries).toHaveLength(written.game.annals!.length)
+    expect(rejection(cleared, { type: 'CHRONICLE_CLEAR', playerId: 'p1', keepAnnals: true })).toMatch(/no chapters/)
+  })
+
   it('is cleared with the rest of the chronicle', () => {
     const kept = chronicleAI.keep('annals', replyFor(s, through), s, { through }, 'p1') as unknown as { action: never }
     const cleared = play(play(s, kept.action), { type: 'CHRONICLE_CLEAR', playerId: 'p1' })

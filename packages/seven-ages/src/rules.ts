@@ -388,7 +388,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'CHRONICLE':
       return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook, a)
     case 'CHRONICLE_CLEAR':
-      return clearChronicle(ctx, p)
+      return a.keepAnnals ? clearChapters(ctx, p) : clearChronicle(ctx, p)
     case 'CHRONICLE_SETTINGS':
       return chronicleSettings(ctx, a.identities)
     case 'CHRONICLE_ARTICLE':
@@ -751,6 +751,20 @@ function clearChronicle(ctx: Ctx, player: PlayerId): void {
   delete g.annalsLedger
   g.chronicleNotebook = NOTEBOOK_TEMPLATE
   g.lastEvents.push(`${ctx.names[player] ?? player} cleared the chronicle.`)
+}
+
+/**
+ * Clear the chapters only (Lior, 8 Dec 2026): the chapters, the retellings of
+ * their scenes and the chapters' notebook go; the annals, their ledger and the
+ * wiki's articles stay, so the story can be written again from the annals.
+ */
+function clearChapters(ctx: Ctx, player: PlayerId): void {
+  const g = ctx.g
+  if (!g.chronicleEntries.length && !g.chronicleRetellings?.length && (g.chronicleNotebook ?? NOTEBOOK_TEMPLATE) === NOTEBOOK_TEMPLATE) fail('There are no chapters to clear.')
+  g.chronicleEntries = []
+  if (g.chronicleRetellings) g.chronicleRetellings = []
+  g.chronicleNotebook = NOTEBOOK_TEMPLATE
+  g.lastEvents.push(`${ctx.names[player] ?? player} cleared the chapters, keeping the annals.`)
 }
 
 /** Replace the chronicle notebook (chronicleGuide.ts): Claude's update with a chapter, or a player's edit. */

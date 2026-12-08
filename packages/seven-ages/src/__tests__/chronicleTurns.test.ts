@@ -106,7 +106,7 @@ describe('turn by turn', () => {
     expect(CHRONICLE_GUIDE).toContain('each side sees its card before it commits units')
     expect(CHRONICLE_GUIDE).toContain('**How close it was.**')
     expect(CHRONICLE_GUIDE).toContain('**The ground and the bonuses matter.**')
-    for (const part of ['**What the forces stand for.**', '**Where it happened.**', '**What led to it.**', '**What it led to.**', '**What area disorder means.**', '**Numbers from proportions.**']) expect(CHRONICLE_GUIDE).toContain(part)
+    for (const part of ['**What the forces stand for.**', '**Where it happened.**', '**What led to it.**', '**What it led to.**', '**What area disorder means.**', '**Numbers from proportions.**', '**A card is an event, never a number.**']) expect(CHRONICLE_GUIDE).toContain(part)
   })
 })
 

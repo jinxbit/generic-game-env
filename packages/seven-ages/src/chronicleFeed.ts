@@ -1143,7 +1143,7 @@ export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
     const past = [cx.betweenThem.length ? `${cx.betweenThem.length} earlier battle(s) between them (${cx.betweenThem.map((e) => `#${e}`).join(', ')})` : `their first battle against each other`, cx.here.length ? `${cx.here.length} earlier battle(s) here (${cx.here.map((e) => `#${e}`).join(', ')})` : 'the first battle here'].join('; ')
     out.push(`  - Before it: ${past}`)
   }
-  if (b.deck) out.push(`  - Card values in this deck run ${b.deck.min}–${b.deck.max}, median ${b.deck.median} (${b.deck.min} is exceptionally bad, ${b.deck.max} exceptionally good; each side sees its card before committing units); front/support strengths as printed for the counter`)
+  if (b.deck) out.push(`  - Card values in this deck run ${b.deck.min}–${b.deck.max}, median ${b.deck.median} (${b.deck.min} is exceptionally bad, ${b.deck.max} exceptionally good; each side sees its card before committing units; in the chapter a card is an event in the world, never a number); front/support strengths as printed for the counter`)
   const label = (l: string, s: BattleRoundSide) => (s.opponentConflictDisorder && l.startsWith('conflict disorder markers on ') ? `bonus for the ${names.empire(s.opponentConflictDisorder.empire)}' conflict disorder` : l)
   const side = (who: string, s: BattleRoundSide) => {
     const card = `card ${s.card}${s.cardBetterThan !== undefined ? ` (${pickWord(s.card, s.cardBetterThan, b.deck)}: above ${s.cardBetterThan}% of the deck)` : ''}`

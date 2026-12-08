@@ -13,6 +13,13 @@
 // Every empire, the game's first and later ones alike, keeps its own two:
 // there is no inheritance between peoples (kept simple on purpose).
 //
+// Each people's CORE is what it prizes, read from its card's harvest glory
+// categories (`gloryCore`, words in data/chronicleTerms.ts GLORY_CORE); its
+// identities grow from it. PROVISIONAL (Lior, 8 Dec 2026, option C of point 3
+// in "what to build"): keep the rolled menus plus this core for now, and ask
+// him again later whether identities should be written once per empire
+// instead. The annals never read any of it; only the story pass does.
+//
 // The whole system lives here and in data/identities, behind one switch the
 // table flips in-game (the Chronicle tab's "Empire identities"; the action
 // CHRONICLE_SETTINGS, `identitiesOn`), so stories can be compared. Off, the
@@ -29,6 +36,9 @@
 
 import { identitiesOf, type EmpireIdentity } from './data/identities/index.ts'
 import type { GameState } from './rules.ts'
+import { cardById, hasCard } from './data/cards/index.ts'
+import { GLORY_CORE } from './data/chronicleTerms.ts'
+import type { GloryCategory } from './types.ts'
 
 /** Whether this game's chronicle uses identities: on unless the table switched them off in-game (CHRONICLE_SETTINGS). */
 export function identitiesOn(state: GameState): boolean {
@@ -49,6 +59,7 @@ export const IDENTITIES_ROLLED = 2
 export interface PeopleIdentity {
   empireId: string
   name: string
+  cardId: number
   /** Its own two, as rolled. */
   identities: EmpireIdentity[]
 }
@@ -88,7 +99,7 @@ export function peopleIdentities(state: GameState): PeopleIdentity[] {
   if (!identitiesOn(state)) return []
   const order = [...Object.values(state.game.empires).sort((a, b) => a.startedTurn - b.startedTurn || a.id.localeCompare(b.id)), ...state.game.fallen]
   return order
-    .map((e) => ({ empireId: e.id, name: e.name, identities: rolledIdentities(state.gameId, e.cardId, e.id) }))
+    .map((e) => ({ empireId: e.id, name: e.name, cardId: e.cardId, identities: rolledIdentities(state.gameId, e.cardId, e.id) }))
     .filter((p) => p.identities.length > 0)
 }
 
@@ -97,14 +108,35 @@ export function identityLine(x: EmpireIdentity): string {
   return `**${x.name}**: ${x.life} _${x.contradiction}_`
 }
 
+/** One glory category as what a people prizes (data/chronicleTerms.ts GLORY_CORE). */
+function gloryWord(c: GloryCategory): string {
+  const w = GLORY_CORE[c.kind] ?? c.kind
+  const region = c.region === 'world' ? 'land and sea everywhere' : c.region ?? 'its region'
+  return w.replace('{region}', `${region}${c.areaKind && c.areaKind !== 'all' ? ` (${c.areaKind})` : ''}`).replace('{resource}', c.resource ?? 'a resource').replace('{religion}', c.religion ?? 'its own')
+}
+
+/**
+ * What a people prizes, from its card's harvest glory categories, weightiest
+ * first: the core its two identities grow from (Lior, 8 Dec 2026, point 3 of
+ * "what to build": PROVISIONAL, ask him again whether identities should be
+ * written once per empire instead). Story pass only, never the annals.
+ */
+export function gloryCore(cardId: number): string[] {
+  if (!hasCard(cardId)) return []
+  const glory = [...cardById(cardId).empire.glory].sort((a, b) => (b.n ?? 1) - (a.n ?? 1))
+  return [...new Set(glory.map(gloryWord))]
+}
+
 /** The brief's "Who the peoples are" section. */
 export function identitySection(state: GameState): string[] {
   const peoples = peopleIdentities(state)
   if (!peoples.length) return []
-  const out = ['## Who the peoples are', '', '_Each people’s two identities, rolled when it entered play; they never change. Its story items (traditions, myths, grudges, rivalries, debts, borrowed customs) are in the notebook and change with the game. How to use them follows the list._', '']
+  const out = ['## Who the peoples are', '', '_Each people’s core (what it prizes, from what brings it renown) and its two identities, rolled when it entered play; they never change. Its story items (traditions, myths, grudges, rivalries, debts, borrowed customs) are in the notebook and change with the game. How to use them follows the list._', '']
   for (const p of peoples) {
     const fallen = !state.game.empires[p.empireId]
     out.push(`### ${p.name} (\`empire:${p.empireId}\`)${fallen ? ', fallen' : ''}`)
+    const core = gloryCore(p.cardId)
+    if (core.length) out.push(`- **What it prizes** (its core): ${core.join('; ')}`)
     for (const x of p.identities) out.push(`- ${identityLine(x)}`)
     out.push('')
   }

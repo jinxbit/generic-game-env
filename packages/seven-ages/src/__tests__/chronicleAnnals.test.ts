@@ -4,7 +4,8 @@ import { annalsRequest, chronicleAI, storyRequest } from '../chronicleAI.ts'
 import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsEndAll, annalsMarkdown, annalsReplyThrough, annalsThrough, chapterAnnals, eventsToTell, gameWords, parseAnnalsReply, storyAnnals, unwrittenTurns } from '../chronicleAnnals.ts'
 import { storyExport } from '../chronicle.ts'
 import { narrativeFeed, type BattleRecord, type FeedNames } from '../chronicleFeed.ts'
-import { CIRCUMSTANCES, circumstance, lossWord, renderBattleSheet } from '../chronicleBattleSheet.ts'
+import { lossWord, outsideControl, renderBattleSheet } from '../chronicleBattleSheet.ts'
+import { OUTSIDE_CONTROL } from '../data/chronicleTerms.ts'
 import { CHRONICLE_GUIDE, RECORD_TO_ANNALS } from '../chronicleGuide.ts'
 import type { GameState } from '../rules.ts'
 import { newGame, play, rejection } from '../testing.ts'
@@ -222,6 +223,17 @@ describe('the chapter after the annals, and clearing the chapters only', () => {
     expect(storyRequest(cleared)).not.toBeNull()
     expect(play(told, { type: 'CHRONICLE_CLEAR', playerId: 'p1' } as never).game.annals).toBeUndefined()
   })
+
+  it('clears the annals and keeps the chapters, so the annals are written again from the start', () => {
+    const one = storyAnnals(after, { oneTurn: true })
+    const told = play(after, { type: 'CHRONICLE', playerId: 'p1', title: 'One', text: 'It began.', coversThroughEvent: one.through } as never)
+    const cleared = play(told, { type: 'CHRONICLE_CLEAR', playerId: 'p1', only: 'annals' } as never)
+    expect(cleared.game.annals).toBeUndefined()
+    expect(annalsThrough(cleared)).toBe(0)
+    expect(cleared.game.chronicleEntries).toEqual(told.game.chronicleEntries)
+    expect(annalsEnd(cleared)).not.toBeNull()
+    expect(rejection(cleared, { type: 'CHRONICLE_CLEAR', playerId: 'p1', only: 'annals' } as never)).toMatch(/no annals/)
+  })
 })
 
 describe('the battle sheet', () => {
@@ -234,26 +246,23 @@ describe('the battle sheet', () => {
     rounds: [{ round: 1, loser: 'active', margin: 5, decidedBy: ['fort'], active: { card: 0, cardBetterThan: 0, total: 4, units: ['spear', 'spear', 'spear', 'spear'], tactician: false }, defender: { card: 4, cardBetterThan: 55, total: 9, units: ['spear', 'spear', 'spear'], tactician: false } }],
   } as unknown as BattleRecord
   const names = { player: (x: string) => x, empire: (x: string) => (x === 'e27' ? 'Kushites' : 'Minoans'), area: () => 'Egypt', unit: (x: string) => x, artefact: (x: string) => x, card: (x: string) => x } as unknown as FeedNames
-  const sheet = renderBattleSheet(b, names, 'game-1').join('\n')
+  const sheet = renderBattleSheet(b, names, 'trade or debt').join('\n')
 
-  it('gives proportions, bouts and losses in words, never the game’s numbers', () => {
+  it('gives the lens, proportions, bouts and losses in words, never the game’s numbers or unit names', () => {
+    expect(sheet).toContain('lens: trade or debt')
     expect(sheet).toContain('about four for every three')
     expect(sheet).toContain('more lightly armed')
     expect(sheet).toContain('one clash')
-    expect(sheet).toContain('a bout is not a day')
+    expect(sheet).toContain('no fixed length of time')
     expect(sheet).toContain('the fortifications')
     expect(sheet).toMatch(/Minoans, light losses/)
-    expect(sheet).not.toMatch(/card|counter|round \d|\bluck/i)
+    expect(sheet).not.toMatch(/card|counter|round \d|\bluck|spear/i)
   })
 
-  it('names a circumstance only for a card well off the middle, picked the same way every time but varying between battles', () => {
-    const kush = circumstance('game-1', b, 1, 'active')!
-    expect(CIRCUMSTANCES.disaster).toContain(kush)
-    expect(sheet).toContain(kush)
-    expect(circumstance('game-1', b, 1, 'defender')).toBeNull()
-    expect(circumstance('game-1', b, 1, 'active')).toBe(kush)
-    const picks = new Set(Array.from({ length: 30 }, (_, i) => circumstance(`game-${i}`, b, 1, 'active')))
-    expect(picks.size).toBeGreaterThan(3)
+  it('says only that something lay outside their control, for a card well off the middle, and leaves what it was to the narrator', () => {
+    expect(outsideControl(b, 1, 'active')).toBe(OUTSIDE_CONTROL.disaster)
+    expect(sheet).toContain(`The Kushites committed everything they had there and ${OUTSIDE_CONTROL.disaster}`)
+    expect(outsideControl(b, 1, 'defender')).toBeNull()
     expect(lossWord(b.defender, true)).not.toMatch(/no one|none/)
   })
 

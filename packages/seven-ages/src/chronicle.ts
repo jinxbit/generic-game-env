@@ -95,7 +95,8 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'CHRONICLE_ANNALS':
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
-      return (entry.action as { only?: string }).only === 'chapters' ? `${who} cleared the chapters, then took it back` : `${who} cleared the chronicle, then took it back`
+      const only = (entry.action as { only?: string }).only
+      return only === 'chapters' ? `${who} cleared the chapters, then took it back` : only === 'annals' ? `${who} cleared the annals, then took it back` : `${who} cleared the chronicle, then took it back`
     case 'CHRONICLE_SETTINGS':
       return `${who} changed the chronicle’s settings, then took it back`
     default:
@@ -432,7 +433,7 @@ export function storyExport(state: GameState, options: { full?: boolean; oneTurn
     out.push('')
   }
   out.push('## The annals’ ledger')
-  out.push('_The calendar, scale, names and translations the annals keep: the story keeps them too._')
+  out.push('_The calendar, names, translations, origins, contests, threads and links the annals keep: the story keeps them too._')
   out.push(annalsLedger(state))
   out.push('')
   out.push('## The annals to tell')

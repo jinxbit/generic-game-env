@@ -16,7 +16,7 @@
 // it borrows the look and not the brand.
 
 import { useEffect, useMemo, useState } from 'react'
-import { articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
+import { REQUEST_MAX, articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
 import { entityDirectory, indexEntries, indexGroup, type IndexEntry, type IndexGroup } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
@@ -245,9 +245,14 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
   const canWrite = !!askClaude && !!me && state.status === 'active'
   // Claude writes in the background: busy until a newer revision arrives (backgroundWrite.ts).
   const { busy, error, start } = useBackgroundWrite(`article|${state.gameId}|${id}`, latest?.seq ?? null)
-  const write = () => {
+  // Regenerate: an optional wish for what should change, sent with the current revision.
+  const [asking, setAsking] = useState(false)
+  const [wish, setWish] = useState('')
+  const write = (request?: string) => {
     if (!askClaude || busy) return
-    start(() => askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id) })))
+    setAsking(false)
+    setWish('')
+    start(() => askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id), request })))
   }
   // Opening an entry with no article has Claude write one.
   useEffect(() => {
@@ -301,8 +306,8 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
           Read
         </button>
         {canWrite && (
-          <button type="button" className={`pb-1 ${BLUE} disabled:text-[#a2a9b1]`} disabled={busy} onClick={write}>
-            {busy ? 'Writing…' : article ? 'Rewrite' : 'Create'}
+          <button type="button" className={asking ? '-mb-px border-b-2 border-[#202122] pb-1' : `pb-1 ${BLUE} disabled:text-[#a2a9b1]`} disabled={busy} onClick={() => (latest ? (setAsking(!asking), setView('read'), setRevSeq(null)) : write())}>
+            {busy ? 'Writing…' : latest ? 'Regenerate' : 'Create'}
           </button>
         )}
         {history.length > 0 && (
@@ -326,7 +331,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
           ) : canWrite ? (
             <p>
               The Chronicle does not have an article with this exact name.{' '}
-              <button type="button" className={RED} onClick={write}>
+              <button type="button" className={RED} onClick={() => write()}>
                 Write this article
               </button>
               .
@@ -343,6 +348,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
     const player = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
     const summary = (a: (typeof history)[number], i: number) => {
       const prev = history[i - 1]
+      if (a.request) return `Regenerated: “${a.request}”`
       if (!prev) return i === 0 && history.length > 1 ? 'Created (earlier revisions not kept)' : 'Created'
       return a.chapters > prev.chapters ? `Updated with chapter${a.chapters - prev.chapters > 1 ? `s ${prev.chapters + 1}–${a.chapters}` : ` ${a.chapters}`}` : 'Rewritten from the same chapters'
     }
@@ -413,13 +419,45 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
           <span>
             This article may need to be updated: chapters written since turn {article.turn} add to it.{' '}
             {canWrite && (
-              <button type="button" className={BLUE} disabled={busy} onClick={write}>
+              <button type="button" className={BLUE} disabled={busy} onClick={() => write()}>
                 {busy ? 'Updating…' : 'Update it now'}
               </button>
             )}
           </span>
         </div>
       )}
+      {asking && canWrite && !busy && (
+        <form
+          className={`${BOX} mb-3 border-l-4 border-l-[#36c] px-3 py-2 text-[13px]`}
+          onSubmit={(e) => {
+            e.preventDefault()
+            write(wish)
+          }}
+        >
+          <label className="mb-1 block font-bold" htmlFor="wiki-regenerate">
+            Regenerate this article
+          </label>
+          <p className={`mb-1 ${MUTED}`}>Claude writes it again from the chronicle. Say what should change, or leave it empty for a fresh draft. The current version stays in the history.</p>
+          <textarea
+            id="wiki-regenerate"
+            className={`w-full rounded-sm border ${RULE} bg-white p-1.5`}
+            rows={2}
+            maxLength={REQUEST_MAX}
+            placeholder="e.g. shorter; more on its rulers; drop the gallery"
+            value={wish}
+            onChange={(e) => setWish(e.target.value)}
+          />
+          <div className="mt-1 flex gap-3">
+            <button type="submit" className="rounded-sm border border-[#36c] bg-[#36c] px-3 py-0.5 text-white">
+              Regenerate
+            </button>
+            <button type="button" className={BLUE} onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {busy && <p className={`mb-2 text-[13px] ${MUTED}`}>Claude is writing a new revision; it replaces this one when it is done, usually within a minute or two.</p>}
       {error && <p className="mb-2 text-sm text-[#d73333]">Couldn’t write it: {error}</p>}
       {putError && <p className="mb-2 text-sm text-[#d73333]">{putError}</p>}
       {(article.infobox.length > 0 || lead) && (

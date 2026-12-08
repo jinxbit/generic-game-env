@@ -114,6 +114,13 @@ describe('questions, retellings and articles', () => {
     expect(articleStatus(after, id).article?.title).toBe('Kingdom, revised')
     expect(articleHistory(after, id).map((a) => a.title)).toEqual(['Kingdom', 'Kingdom, revised'])
     expect(latestArticles(after)).toHaveLength(1)
+    const wished = articleRequest(after, id, { request: '  Shorter, please.  ' })
+    expect(wished.prompt).toContain('“Shorter, please.”')
+    expect(wished.prompt).toContain('## The current revision')
+    expect(articleRequest(after, id).prompt).not.toContain('## The current revision')
+    const shorter = keep('article', reply('Kingdom, short'), after, wished.context, 'p2')
+    if (!shorter.ok || !shorter.action) throw new Error('not kept')
+    expect(articleHistory(play(after, shorter.action as GameAction), id).at(-1)).toMatchObject({ title: 'Kingdom, short', request: 'Shorter, please.' })
     let many = after
     for (let i = 0; i < 12; i++) many = play(many, again.action as GameAction)
     expect(articleHistory(many, id)).toHaveLength(10)

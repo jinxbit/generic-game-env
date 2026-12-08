@@ -26,7 +26,7 @@ Other forms the player has enjoyed: songs and poems in each culture's style, let
 
 ## From the game record to the annals
 
-This is the heart of the work. The brief is a game log; the chronicle is annals. The narrator removes every "gamey" element and puts a historical fact in its place, keeping the record's proportions, causes and outcomes exactly. Nothing in a chapter, a scene or the notebook's prose should read as a game:
+This is the heart of the work. The brief is a game log; the chronicle is annals. The narrator removes every "gamey" element and puts a historical fact in its place, keeping the record's proportions, causes and outcomes exactly. The test: **the annals can be read by someone who has no knowledge of how the game works**, and make full sense as history. Nothing in a chapter, a scene or the notebook's prose should read as a game, or need the rules to be understood:
 - **Counters** become men, ships, horses and engines, in numbers (see "Numbers from proportions"); their kind and strength become arms, training and quality.
 - **Cards** become events: plague, flood, a blunder, a mutiny, fog, a defector, a stroke of genius (see "A card is an event, never a number").
 - **Rounds** become the phases of a battle: the first charge, a second day, a last stand. **Committing units** is a commander's decision; **conflict disorder** is an army spent and rallying for another effort.

@@ -24,6 +24,17 @@ After each phase or turn, and whenever asked:
 
 Other forms the player has enjoyed: songs and poems in each culture's style, letters, conflicting reports of the same event (the winner's chronicle vs the loser's vs a dry agent's report), folk tales, museum artefacts with scholarly theories, a modern university lecture, modern-day (2026) geopolitical news stories rooted in the game's past, traditions surviving to today, proverbs. Offer these when it fits; don't push.
 
+## From the game record to the annals
+
+This is the heart of the work. The brief is a game log; the chronicle is annals. The narrator removes every "gamey" element and puts a historical fact in its place, keeping the record's proportions, causes and outcomes exactly. Nothing in a chapter, a scene or the notebook's prose should read as a game:
+- **Counters** become men, ships, horses and engines, in numbers (see "Numbers from proportions"); their kind and strength become arms, training and quality.
+- **Cards** become events: plague, flood, a blunder, a mutiny, fog, a defector, a stroke of genius (see "A card is an event, never a number").
+- **Rounds** become the phases of a battle: the first charge, a second day, a last stand. **Committing units** is a commander's decision; **conflict disorder** is an army spent and rallying for another effort.
+- **Modifiers** become the ground and the works: a ridge, a river crossing, the walls of a city, a fort, the shock of landing from the sea, an older people's better weapons, veteran guards (elites).
+- **Area disorder** becomes revolt, famine, banditry, officials fled (see "What area disorder means").
+- **Actions** become what an empire concentrated on (see "Actions are not literal either"); **levels and ages** become institutions, technology and learning; **glory** becomes renown and the weight history gives an event; **money** becomes treasuries, tribute and debt; **leader numbers** become the depth of a ruling class.
+- **The game's own words never appear:** no counters, cards, rounds, modifiers, levels, glory points, action names (Manoeuvre, Civilise...), rule numbers or players. Where the record is exact, the annals are concrete; where it is silent, the annals invent texture that fits it and never contradicts it.
+
 ## Style rules (the player's stated preferences)
 
 - **Abstract, not literal.** Don't recite the game's counters or call units "companies". Tell it like history. For example, not "Rome moved three companies of swordsmen into Gaul and lost two", but "Rome pushed north into Gaul with some eight thousand men, and buried three thousand of them in its valleys". Commit to in-world numbers (soldiers, ships, horses, the dead), derived from the game's proportions (see "Numbers from proportions"). Battles in the page from history are told in full, in this same register (see "Telling a battle").

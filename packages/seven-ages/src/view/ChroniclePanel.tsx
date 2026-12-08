@@ -62,7 +62,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   /** The chapter count when the server took the request: the note goes once a new chapter is in. */
   const [askedAt, setAskedAt] = useState(0)
   if (asked === 'yes' && g.chronicleEntries.length > askedAt) setAsked('no')
-  const [confirmClear, setConfirmClear] = useState<false | 'all' | 'chapters'>(false)
+  const [confirmClear, setConfirmClear] = useState<false | 'all' | 'chapters' | 'annals'>(false)
   const [noteText, setNoteText] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   const [asEmpire, setAsEmpire] = useState('')
@@ -261,16 +261,18 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               <span className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
                 {confirmClear === 'chapters'
                   ? 'Clear every chapter and retelling, and reset the notebook? The annals, the wiki and the notes stay, and Undo brings it back.'
+                  : confirmClear === 'annals'
+                  ? 'Clear the annals and their ledger, so they are written again from the start? The chapters, the notebook, the wiki and the notes stay, and Undo brings it back.'
                   : 'Clear every chapter, retelling, article and annal, and reset the notebook? Notes stay, and Undo brings it back.'}
                 <button
                   className="rounded bg-red-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-600 disabled:opacity-40"
                   disabled={submitting}
                   onClick={() => {
-                    onAction({ type: 'CHRONICLE_CLEAR', playerId: me, ...(confirmClear === 'chapters' ? { only: 'chapters' as const } : {}) })
+                    onAction({ type: 'CHRONICLE_CLEAR', playerId: me, ...(confirmClear === 'chapters' || confirmClear === 'annals' ? { only: confirmClear } : {}) })
                     setConfirmClear(false)
                   }}
                 >
-                  {confirmClear === 'chapters' ? 'Yes, clear the chapters' : 'Yes, clear all'}
+                  {confirmClear === 'chapters' ? 'Yes, clear the chapters' : confirmClear === 'annals' ? 'Yes, clear the annals' : 'Yes, clear all'}
                 </button>
                 <button className={navButton} onClick={() => setConfirmClear(false)}>
                   Cancel
@@ -281,6 +283,11 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 {g.chronicleEntries.length > 0 && (
                   <button className={navButton} onClick={() => setConfirmClear('chapters')} title="The chapters, their retellings and the notebook; the annals stay, so the chapters can be written again from them.">
                     Clear chapters only
+                  </button>
+                )}
+                {(g.annals?.length ?? 0) > 0 && (
+                  <button className={navButton} onClick={() => setConfirmClear('annals')} title="The annals and their ledger; the chapters, the notebook and the wiki stay. The annals are then written again from the first event.">
+                    Clear annals only
                   </button>
                 )}
                 <button className={navButton} onClick={() => setConfirmClear('all')}>

@@ -78,3 +78,15 @@ describe('identities in a CE game', () => {
     expect(articleRequest(off, `empire:${peoples[0].empireId}`, { feed }).prompt).not.toContain(`## Who the ${peoples[0].name} are`)
   })
 })
+
+describe('the identity core', () => {
+  it('reads what a people prizes from its harvest glory, weightiest first', async () => {
+    const { gloryCore } = await import('../chronicleIdentities.ts')
+    const { ALL_CARDS } = await import('../data/cards/index.ts')
+    const card = ALL_CARDS.find((c) => c.empire.glory.length >= 2)!
+    const core = gloryCore(card.id)
+    expect(core.length).toBeGreaterThan(0)
+    for (const w of core) expect(w).not.toMatch(/\{|\}/)
+    expect(gloryCore(-1)).toEqual([])
+  })
+})

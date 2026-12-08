@@ -388,7 +388,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'CHRONICLE':
       return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook, a)
     case 'CHRONICLE_CLEAR':
-      return clearChronicle(ctx, p, a.only === 'chapters' ? 'chapters' : undefined)
+      return clearChronicle(ctx, p, a.only === 'chapters' || a.only === 'annals' ? a.only : undefined)
     case 'CHRONICLE_SETTINGS':
       return chronicleSettings(ctx, a.identities)
     case 'CHRONICLE_ARTICLE':
@@ -740,8 +740,17 @@ function chronicleSettings(ctx: Ctx, identities: boolean): void {
  * its template. The game record and the players' notes stay, so the next
  * chapter covers the whole game from its first event.
  */
-function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters'): void {
+function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters' | 'annals'): void {
   const g = ctx.g
+  if (only === 'annals') {
+    // The annals only (Lior, 8 Dec 2026): written again from the first event; the chapters already told stay.
+    if (!g.annals?.length && g.annalsLedger === undefined && !g.annalsThroughEvent) fail('There are no annals to clear.')
+    delete g.annals
+    delete g.annalsThroughEvent
+    delete g.annalsLedger
+    g.lastEvents.push(`${ctx.names[player] ?? player} cleared the annals (the chapters stay).`)
+    return
+  }
   if (only === 'chapters') {
     // The chapters only: the annals stay, so the chapters can be told again from them (chronicleAnnals.ts storyAnnals).
     if (!g.chronicleEntries.length && !g.chronicleRetellings?.length && (g.chronicleNotebook ?? NOTEBOOK_TEMPLATE) === NOTEBOOK_TEMPLATE) fail('There are no chapters to clear.')

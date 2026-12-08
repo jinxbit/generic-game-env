@@ -39,7 +39,7 @@
 import { applyLoggedAction, createNewGame, resolveHistory, type LoggedAction } from '@game-platform/sdk'
 import { entityId, type PastLeaders } from './chronicleEntities.ts'
 import { ageOf } from './data/progress.ts'
-import { UNIT_TYPES } from './data/units.ts'
+import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
 import { cardById, cardsInSets, hasCard } from './data/cards/index.ts'
 import { areasOf as empireAreas, inRangeOfEmpire, ix, statsOf } from './engine/query.ts'
 import { contextFor, type GameState } from './rules.ts'
@@ -236,6 +236,30 @@ export interface FeedRecord {
   privateText?: string
   /** On the first record of a turn: who could reach whom as the turn began (chronicleTurns.ts). Not in the JSON lines. */
   reach?: Reach
+  /** On the first record of a turn: each empire's strength and lands as the turn began (chronicleReadings.ts reads presence from it). Not in the JSON lines. */
+  start?: TurnStart
+}
+
+/** Per empire as a turn began: the printed front and support of all its units, how many, the areas it held, and its level. */
+export type TurnStart = Record<string, { front: number; support: number; units: number; held: string[]; level: number }>
+
+/** Each empire's strength and lands in `state` (the first record of a turn keeps it). */
+export function turnStartOf(state: GameState): TurnStart {
+  const g = state.game
+  const out: TurnStart = {}
+  for (const e of Object.values(g.empires)) out[e.id] = { front: 0, support: 0, units: 0, held: [], level: e.level }
+  for (const u of Object.values(g.units)) {
+    const x = out[u.empireId]
+    if (!x) continue
+    const shade = u.set === 'kingdom' ? 'striped' : parseCounterSet(u.set).shade
+    const st = STATS[u.type]?.[shade]
+    x.front += st?.front ?? 0
+    x.support += st?.support ?? 0
+    x.units += 1
+  }
+  for (const [id, a] of Object.entries(g.areas)) if (a.heldBy && out[a.heldBy]) out[a.heldBy].held.push(id)
+  for (const x of Object.values(out)) x.held.sort(cmp)
+  return out
 }
 
 /** Per empire: the empires in its Range (05.002), and those whose areas border its own. Sorted ids. */
@@ -920,6 +944,7 @@ function startWalk(state: GameState, given: GameState | undefined) {
         }
         const prevTurn = records[records.length - 1]?.turn
         const reach = prevTurn !== entry.turn ? reachOf(before.state) : null
+        const start = prevTurn !== entry.turn ? turnStartOf(before.state) : null
         const battles = battlesOf(before.state, after.state, events)
         for (const b of battles) b.context = battleContext(b, before.state, records, entry.turn, diff)
         const actor = String((action as { playerId?: string }).playerId ?? '')
@@ -938,6 +963,7 @@ function startWalk(state: GameState, given: GameState | undefined) {
           at: entry.timestamp,
           ...(privateText !== undefined ? { privateText } : {}),
           ...(reach ? { reach } : {}),
+          ...(start ? { start } : {}),
         })
       }
       // Which records an undo has taken back can change with every new entry: flag them afresh.
@@ -999,10 +1025,11 @@ export function recordsSince(feed: NarrativeFeed, through: number): FeedRecord[]
 export function renderFeedJsonl(records: FeedRecord[]): string {
   return records
     .map((r) => {
-      const { at: _at, privateText: _p, reach: _r, ...rest } = r
+      const { at: _at, privateText: _p, reach: _r, start: _s, ...rest } = r
       void _at
       void _p
       void _r
+      void _s
       return JSON.stringify(rest)
     })
     .join('\n')

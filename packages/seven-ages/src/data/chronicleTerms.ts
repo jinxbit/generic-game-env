@@ -1,0 +1,231 @@
+// Every pool of terms the chronicle's engine side draws from, in one place so
+// they are easy to update (Lior, 8 Dec 2026). Narrative only: nothing here
+// touches the rules, so a change needs no rulesVersion bump (a running game's
+// later briefs just read differently).
+//
+// Read by chronicleReadings.ts (calendar, presence, lenses, origins,
+// mechanics that are already a story) and chronicleBattleSheet.ts (battles).
+// A pool is a menu the engine rolls inside, seeded by the game, so it varies
+// between games; the narrator may still go beyond it where the guide says so.
+// Keep entries plain and uneven: every label here shows up in stories.
+
+// ---------------------------------------------------------------- time (point 11)
+
+/** The year the game's first turn begins (astronomical year: -1799 is 1800 BC). */
+export const START_YEAR = -1799
+
+/**
+ * How long one turn lasts, by the world's age (the highest age any empire has
+ * reached as the turn begins): [shortest, longest] in years. Ancient turns can
+ * span decades or a century; later ages are shorter and more even (`even`:
+ * the roll averages two draws).
+ */
+export const TURN_SPANS: Record<number, { min: number; max: number; even?: true }> = {
+  1: { min: 20, max: 150 },
+  2: { min: 15, max: 110 },
+  3: { min: 12, max: 80 },
+  4: { min: 10, max: 50, even: true },
+  5: { min: 6, max: 35, even: true },
+  6: { min: 4, max: 20, even: true },
+  7: { min: 1, max: 10, even: true },
+}
+
+// ---------------------------------------------------------------- places (point 2)
+
+/** Who held an area, when no tracked empire did. */
+export const UNTRACKED = {
+  nobody: 'lands outside any tracked state',
+  kingdom: 'a state outside the tracked empires',
+}
+
+// ---------------------------------------------------------------- presence outside contests (point 1)
+
+export const PRESENCE = {
+  reach: { sea: 'by sea: ships for crossing and carrying, not warships', land: 'overland' },
+  distance: { near: 'next door to its own lands', sea: 'across the sea from its own lands', far: 'well beyond its own lands' },
+  spread: { one: 'a single move: a deliberate venture', two: 'two directions at once', many: 'many directions at once: clans scattering' },
+  /** What it sent, against its own other forces: its commitment. */
+  commitment: { humble: 'its humblest forces: testing the water', ordinary: 'its ordinary strength', best: 'its best: a statement' },
+  /** Against its neighbours, from the third turn: the impression it makes. */
+  impression: { ahead: 'better equipped than its neighbours: something to be awed by, imitated or envied', behind: 'less advanced than its neighbours' },
+  /** Share of the empire's effective strength. `young`: an empire that rose this turn or the last. */
+  share: {
+    most: 'most of its strength',
+    mostYoung: 'most of a young people: a founding gamble, almost an exodus',
+    large: 'a large part of its strength',
+    part: 'a part of its strength',
+    small: 'a small part of its strength',
+  },
+  /** Front and support in what it sent. */
+  balance: {
+    whole: 'front and support together: a whole community that can last',
+    front: 'all front and little support: adventurers or a war band',
+    support: 'all support and little front: traders or priests, with nobody settling',
+  },
+  /** What became of a foothold by now. */
+  follows: { rooted: 'took root: it was built up', outpost: 'is still held, an outpost', faded: 'faded: it was lost or abandoned' },
+}
+
+// ---------------------------------------------------------------- contests (points 1, 5, 7)
+
+/**
+ * What kind of happening a contest between two empires was. One is rolled per
+ * pair of empires per turn: all their clashes that turn are one struggle. The
+ * weight is the base chance; chronicleReadings.ts lowers kinds used recently
+ * and follows mechanics that already name the kind. A game may write its own
+ * list in the ledger's "Lenses" section, which then replaces this one.
+ */
+export const LENSES: { id: string; weight: number }[] = [
+  { id: 'war', weight: 3 },
+  { id: 'trade or debt', weight: 2 },
+  { id: 'faith or prophecy', weight: 1.5 },
+  { id: 'a marriage', weight: 1 },
+  { id: 'succession', weight: 1 },
+  { id: 'migration', weight: 1.5 },
+  { id: 'revolt', weight: 1 },
+  { id: 'diplomacy', weight: 1.5 },
+  { id: 'betrayal', weight: 1 },
+]
+
+/** A lens used this recently (in the ledger's Contests, newest last) weighs this much less, unless it is the same pair (an echo). */
+export const LENS_RECENT = { lines: 8, factor: 0.25 }
+
+/** In a contest, how much better one side's forces were (effective strength per force). */
+export const ARMS = { even: 'about as well armed', better: 'better armed and trained', lighter: 'more lightly armed' }
+
+/** Front and support in a contest: roles, not weapons; the lens decides what they are. */
+export const CONTEST_BALANCE = {
+  whole: 'a strong front with support behind it',
+  front: 'all front and little support',
+  support: 'much support and a thin front',
+}
+
+/** How far a commitment went, in a bout. */
+export const BOUT_COMMITMENT = { all: 'committed everything they had there', most: 'committed most of their strength', part: 'committed a part and kept the rest back', small: 'committed only a small part' }
+
+/**
+ * Something outside a commander's control, by how far the side's card stood
+ * from the middle. No menu of causes: the narrator chooses what it was,
+ * fitted to the lens, the people and the place, and never reuses one the
+ * ledger's Contests already used except as a deliberate echo.
+ */
+export const OUTSIDE_CONTROL = {
+  disaster: 'something outside their control went badly wrong for them',
+  setback: 'something outside their control went against them',
+  advantage: 'something outside their control went their way',
+  windfall: 'something outside their control went remarkably their way',
+}
+
+/** What the winner of a bout could not have done without, as qualities. */
+export const DECIDED_BY: Record<string, string> = {
+  cards: 'what lay outside the commanders’ control',
+  terrain: 'ground that favoured the defender',
+  fort: 'the fortifications',
+  city: 'the city and its walls',
+  'river or crossing': 'a river to cross',
+  invasion: 'the disorder of a landing from the sea',
+  age: 'being more advanced',
+  elites: 'veteran guards',
+  'conflict disorder': 'an enemy already spent',
+}
+
+/** The engine's notes on a matchup, read as qualities. */
+export const MATCHUPS: [RegExp, string][] = [
+  [/horse|cavalry|chariot/i, 'the faster side, which the other had no answer to'],
+  [/siege|city ignored/i, 'engines that made the walls count for nothing'],
+  [/ship|sea|naval/i, 'one side at home on the water'],
+]
+
+/** Losses, never none. */
+export const LOSSES = {
+  lightWon: 'light losses: dead and wounded, but no part of their strength broken',
+  lightLost: 'real losses, though they held together',
+  significant: 'significant losses, a part of their strength broken',
+  heavy: 'heavy losses, about half their strength',
+  most: 'most of their strength lost',
+  all: 'everything they brought, destroyed or scattered',
+}
+
+// ---------------------------------------------------------------- origins (point 4)
+
+/**
+ * How an empire came about, rolled when it starts. `signals` multiply the
+ * weight: `converts` (its start won over another people's forces), `taken`
+ * (its start lands were another empire's), `neighbours` (per neighbouring
+ * empire), `alone` (no neighbouring empire), `coastal` (it starts on a coast).
+ * The narrator may invent another when the place and neighbours suggest one.
+ */
+export const ORIGINS: { id: string; weight: number; converts?: number; taken?: number; neighbours?: number; alone?: number; coastal?: number }[] = [
+  { id: 'native: a people of the land rising', weight: 1, alone: 4 },
+  { id: 'offshoot of a neighbouring people', weight: 0.5, neighbours: 1.5 },
+  { id: 'breakaway', weight: 0.3, taken: 5 },
+  { id: 'invaders', weight: 0.6 },
+  { id: 'refugees', weight: 0.5 },
+  { id: 'successor', weight: 0.2, converts: 8 },
+  { id: 'colonists, or a colony broken free', weight: 0.4, coastal: 2.5 },
+  { id: 'exiles or a banished faction', weight: 0.5, neighbours: 1.2 },
+  { id: 'mercenaries or a war band that seized power', weight: 0.5, taken: 2 },
+  { id: 'a confederation of tribes', weight: 0.8, alone: 2 },
+  { id: 'a sect that became a state', weight: 0.4 },
+  { id: 'a merchant league or city alliance', weight: 0.4, coastal: 2 },
+  { id: 'a conquered people rising against its masters', weight: 0.2, taken: 4, converts: 2 },
+  { id: 'a junior branch of a neighbouring dynasty', weight: 0.3, neighbours: 1.5 },
+  { id: 'settled nomads', weight: 0.7, alone: 2 },
+  { id: 'a vassal or frontier province turned sovereign', weight: 0.2, taken: 3 },
+  { id: 'heirs of a fallen empire', weight: 0.2, converts: 3 },
+]
+
+// ---------------------------------------------------------------- mechanics that are already a story (point 6)
+
+/** Card events whose record is a betrayal: the narrator tells the betrayal that is actually there. */
+export const BETRAYAL_EVENTS = ['Treachery', 'Defector!', 'Treason!']
+/** Empire powers (ChronicleEvent data.power) that are already a story, with what kind. */
+export const STORY_POWERS: Record<string, string> = {}
+
+// ---------------------------------------------------------------- identity core (point 3, PROVISIONAL)
+
+/**
+ * What a people prizes, from its harvest glory categories: the core of its
+ * identity in the story pass (never the annals). Lior chose on 8 Dec 2026 to
+ * keep the rolled identity menus with these as their core, PROVISIONALLY:
+ * ask him again whether identities should instead be written once per empire.
+ * `{region}`, `{resource}` and `{religion}` are filled in.
+ */
+export const GLORY_CORE: Record<string, string> = {
+  cities: 'its cities: building, crowding, ruling from walls',
+  ships: 'its ships: the sea as its road and its pride',
+  cavalry: 'its horsemen: speed, raiding, the open plain',
+  landUnits: 'its hosts on land: numbers under arms',
+  artefacts: 'its wonders and treasures: things that outlast their makers',
+  progress: 'learning and new ways: being ahead',
+  money: 'wealth: the treasury and what it buys',
+  homeland: 'its homeland: the land it came from, held at any cost',
+  nonEuropean: 'lands far from the old centres',
+  religion: 'its faith ({religion}) and its spread',
+  resource: 'a good of the earth: {resource}',
+  areas: 'holding {region}',
+}
+
+// ---------------------------------------------------------------- how a people fares (point 3, PROVISIONAL with the core)
+
+/** The four stories of fidelity (doing what its ambition wants) and fortune (actually gaining). */
+export const FORTUNES = {
+  goldenAge: 'a golden age: doing what it has always wanted, and thriving on it',
+  fallingBehind: 'a proud people falling behind: true to what it prizes, and losing ground anyway',
+  becoming: 'a people becoming something else: its renown now comes from outside what it has prized',
+  decline: 'decline: neither true to what it prized nor gaining',
+}
+
+/** Its standing among the peoples moving while it stayed the same. */
+export const RELATIVE = {
+  eclipsed: 'eclipsed through no fault of its own: it stayed the same while others rose past it',
+  raised: 'a quiet power made great by others’ fall: it stayed the same while those above it fell',
+}
+
+/** Story points and shifts in where its renown comes from. */
+export const GLORY_SHIFTS = {
+  storyPoint: 'more of what it prizes',
+  lessOf: 'less of what it prizes',
+  newSource: 'renown from a new source',
+  lostSource: 'no longer renowned for',
+}

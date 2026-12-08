@@ -4,11 +4,14 @@
 // (PlatformSlots.askClaude), which writes it in the background. Only that
 // player's view asks, so one round gives one request; the server refuses a
 // second chapter over the same events anyway. A view that is closed when its
-// move ends the round asks nothing: the next round's chapter then covers both.
+// move ends the round asks nothing; the next request then finds two rounds
+// untold and asks for the first only (chronicleAI.ts chapterEnd), and when that
+// chapter arrives the view that asked for it asks for the next, one chapter
+// per round until the finished rounds are told.
 
 import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from '@game-platform/sdk'
 import { useEffect, useRef } from 'react'
-import { chapterRequest, chronicleAI } from '../../chronicleAI.ts'
+import { chapterBacklog, chapterEnd, chapterRequest, chronicleAI } from '../../chronicleAI.ts'
 import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
 import { cachedFeed } from '../chronicleFeedCache.ts'
@@ -20,6 +23,12 @@ export async function requestChapter(state: GameState, askClaude: AskClaude, loa
   const chat = loadChat ? await loadChat().catch(() => []) : []
   const request = chapterRequest(state, { chat, feed: cachedFeed(state) })
   return request ? askClaude(request) : null
+}
+
+/** Is the last entry in the log a chapter stored for `me` (one I asked Claude for)? */
+function lastWasMyChapter(state: GameState, me: PlayerId): boolean {
+  const last = state.actionHistory[state.actionHistory.length - 1]?.action as { type?: string; playerId?: string } | undefined
+  return !!last && last.type === 'CHRONICLE' && last.playerId === me
 }
 
 /** Did `me` make the last move in the log? (Undo and redo don't count: they never end a round.) */
@@ -39,9 +48,12 @@ export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude:
     previous.current = state
     const ask = tools.current.askClaude
     if (!before || !ask || !me || before.gameId !== state.gameId) return
-    if (!chronicleAI.chapterDue?.(before, state) || !lastMoveWasMine(state, me)) return
-    const through = state.game.chronicle[state.game.chronicle.length - 1]?.seq ?? 0
-    if (through <= asked.current) return
+    // A round just ended with my move; or a chapter I asked for just arrived and finished rounds are still untold (one chapter per round).
+    const roundEnded = !!chronicleAI.chapterDue?.(before, state) && lastMoveWasMine(state, me)
+    const chained = lastWasMyChapter(state, me) && state.game.chronicleEntries.length > before.game.chronicleEntries.length && chapterBacklog(state)
+    if (!roundEnded && !chained) return
+    const through = chapterEnd(state) ?? 0
+    if (!through || through <= asked.current) return
     asked.current = through
     // After this render: the brief can take a moment on a long game the feed hasn't followed yet.
     setTimeout(() => {

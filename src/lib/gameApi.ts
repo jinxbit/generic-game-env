@@ -1298,6 +1298,15 @@ export async function askChronicleAI(gameId: string, request: ChronicleAIRequest
   return { ok: true, text: typeof body.text === 'string' ? body.text : '', stored: body.stored === true, ...(typeof body.note === 'string' ? { note: body.note } : {}), ...(body.pending === true ? { pending: true } : {}) }
 }
 
+/** A picture for a game's chronicle (migration 0005's public bucket): uploaded under the game's folder, its public URL back. */
+export async function uploadChronicleImage(gameId: string, image: Blob): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const ext = image.type === 'image/png' ? 'png' : image.type === 'image/jpeg' ? 'jpg' : 'webp'
+  const path = `${gameId}/${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage.from('chronicle-images').upload(path, image, { contentType: image.type || 'image/webp', upsert: false })
+  if (error) return { ok: false, error: error.message }
+  return { ok: true, url: supabase.storage.from('chronicle-images').getPublicUrl(path).data.publicUrl }
+}
+
 /** The player's own connector link, to all their games' chronicles, for their own Claude (supabase/functions/chronicle-mcp). */
 export async function chronicleConnectorLink(): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const { data, error } = await supabase.functions.invoke('chronicle-mcp', { body: {} })

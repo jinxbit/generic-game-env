@@ -89,6 +89,7 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'CHRONICLE':
     case 'NOTEBOOK':
     case 'CHRONICLE_ARTICLE':
+    case 'CHRONICLE_IMAGE':
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
       return `${who} cleared the chronicle, then took it back`
@@ -120,21 +121,24 @@ function world(state: GameState): string[] {
   return lines
 }
 
-export function chronicleDigest(state: GameState): ChronicleDigest {
+/** `through`: the chapter stops at this event (a backlog written chapter by chapter); the latest event otherwise. */
+export function chronicleDigest(state: GameState, through?: number): ChronicleDigest {
   const g = state.game
   const last = g.chronicleEntries[g.chronicleEntries.length - 1]
   const from = last?.coversThroughEvent ?? 0
   const lastTurn = last?.turn ?? 0
+  const end = through ?? g.chronicle[g.chronicle.length - 1]?.seq ?? 0
+  const endTurn = through === undefined ? Number.POSITIVE_INFINITY : (g.chronicle.find((e) => e.seq === through)?.turn ?? Number.POSITIVE_INFINITY)
   return {
     title: '7 Ages',
     turn: g.turn,
     notebook: g.chronicleNotebook ?? NOTEBOOK_TEMPLATE,
     previousChapters: g.chronicleEntries,
-    newEvents: g.chronicle.filter((e) => e.seq > from),
-    notes: g.journal.filter((n) => !last || n.turn >= lastTurn),
-    undone: undoneEntries(state.actionHistory).filter((e) => !last || e.turn >= lastTurn).map((e) => describeUndone(state, e)),
+    newEvents: g.chronicle.filter((e) => e.seq > from && e.seq <= end),
+    notes: g.journal.filter((n) => (!last || n.turn >= lastTurn) && n.turn <= endTurn),
+    undone: undoneEntries(state.actionHistory).filter((e) => (!last || e.turn >= lastTurn) && e.turn <= endTurn).map((e) => describeUndone(state, e)),
     world: world(state),
-    coversThroughEvent: g.chronicle[g.chronicle.length - 1]?.seq ?? 0,
+    coversThroughEvent: end,
   }
 }
 
@@ -151,6 +155,13 @@ export interface ChronicleExportExtras {
   worldPack?: 'inline' | 'omit' | 'delta' | 'relevant'
   /** The narrative feed, when the caller has it already (it is rebuilt by replay otherwise; a view keeps a feedBuilder). */
   feed?: NarrativeFeed
+  /**
+   * Stop the chapter at this event: a backlog of several rounds is written
+   * one chapter per round (chronicleAI.ts chapterRequest), so no single
+   * request has to tell them all. The record, notes and moves taken back stop
+   * at its turn; the world and standings still show the board now.
+   */
+  through?: number
   /**
    * Who the brief is for. Kept for callers; the brief no longer depends on
    * it: every note goes in, private ones marked, because players who use the
@@ -199,9 +210,11 @@ const REPLY_EXAMPLE = `\`\`\`json
  * Deterministic: the same state and extras give the same text.
  */
 export function chronicleExport(state: GameState, extras: ChronicleExportExtras = {}): string {
-  const d = chronicleDigest(state)
+  const d = chronicleDigest(state, extras.through)
   const g = state.game
   const feed = extras.feed ?? narrativeFeed(state)
+  const endTurn = extras.through === undefined ? Number.POSITIVE_INFINITY : (g.chronicle.find((e) => e.seq === extras.through)?.turn ?? Number.POSITIVE_INFINITY)
+  const laterEvents = g.chronicle.filter((e) => e.seq > d.coversThroughEvent).length
   const nextChapter = (g.chronicleEntries[g.chronicleEntries.length - 1]?.seq ?? 0) + 1
   const out: string[] = []
   out.push(`# 7 Ages — chronicle export (turn ${d.turn})`)
@@ -222,6 +235,10 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
   out.push(`- If you can't produce JSON, reply in free text: the chapter with its title on the first line as \`# Title\`, then a line \`${NOTEBOOK_HEADING}\` followed by the whole updated notebook.`)
   out.push('')
   out.push(`The chapter covers events up to #${d.coversThroughEvent}.`)
+  if (laterEvents) {
+    out.push('')
+    out.push(`**This chapter covers turn ${endTurn} only.** The game has moved on since (${laterEvents} later events), and those turns get chapters of their own, written next. Tell this turn as if its future were still open: “The world now” and the standings below show the board after the later turns, for orientation only; don’t narrate anything after event #${d.coversThroughEvent}.`)
+  }
   out.push('')
   const pack = worldPack(state)
   if (extras.worldPack === 'delta' || extras.worldPack === 'relevant') {
@@ -271,7 +288,7 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
     }
   }
   // Every private note goes in, its text too, marked private (see `viewer`).
-  const since = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, chapters[chapters.length - 1]?.coversThroughEvent ?? 0), null, true)
+  const since = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, chapters[chapters.length - 1]?.coversThroughEvent ?? 0), null, true).filter((r) => r.turn <= endTurn)
   const earlier = earlierScenes(chapters.filter((c) => !full.includes(c)), since)
   if (earlier.length) {
     out.push('## Earlier scenes of who and what appears now')

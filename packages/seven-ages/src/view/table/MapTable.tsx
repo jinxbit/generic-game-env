@@ -426,7 +426,7 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
       case 'chat':
         return platform?.chat ? platform.chat(true) : <p className="text-xs text-neutral-500">Chat is off in this game.</p>
       case 'chronicle':
-        return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} loadChat={platform?.chatLines ?? null} actionError={platform?.actionError ?? null} askClaude={platform?.askClaude ?? null} connectorLink={platform?.connectorLink ?? null} />
+        return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} loadChat={platform?.chatLines ?? null} actionError={platform?.actionError ?? null} askClaude={platform?.askClaude ?? null} connectorLink={platform?.connectorLink ?? null} uploadImage={platform?.uploadImage ?? null} />
       case 'cards':
         return t.me ? <HandList state={t.state} hand={t.g.players[t.me]?.hand ?? []} expanded /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
     }

@@ -390,6 +390,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return clearChronicle(ctx, p)
     case 'CHRONICLE_ARTICLE':
       return writeArticle(ctx, p, a)
+    case 'CHRONICLE_IMAGE':
+      return setArticleImage(ctx, a)
     case 'NOTEBOOK':
       return writeNotebook(ctx, p, a.text)
     case 'CHRONICLE_RETELLING':
@@ -633,6 +635,25 @@ function writeRetelling(ctx: Ctx, player: PlayerId, entityId: string, covers: st
  * the entity's newest revision; the earlier ones stay as its history (the
  * wiki's "View history"), the last ARTICLE_REVISIONS of them.
  */
+/** A picture's URL as the platform stores it: a public object in the `chronicle-images` bucket (migration 0005). */
+const IMAGE_URL = /^https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/public\/chronicle-images\/[^\s"'<>]+$/
+
+/**
+ * Put a picture a player pasted (uploaded by the platform; only its URL comes
+ * here) into a frame of an entity's current article. Narrative only.
+ */
+function setArticleImage(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_IMAGE' }>): void {
+  const g = ctx.g
+  const url = String(a.url ?? '').trim()
+  if (url.length > 500 || !IMAGE_URL.test(url)) fail('That is not a picture this site stored.')
+  const current = (g.chronicleArticles ?? []).filter((x) => x.entityId === a.entityId).at(-1)
+  if (!current) fail('There is no article to put it in.')
+  const frame = current.media[Number(a.media)]
+  if (!Number.isInteger(Number(a.media)) || !frame) fail('That article has no such picture frame.')
+  frame.image = url
+  g.lastEvents.push(`The encyclopedia’s article “${current.title}” has a new picture.`)
+}
+
 /** How many revisions of one article the game keeps, the newest included. */
 const ARTICLE_REVISIONS = 10
 
@@ -660,6 +681,9 @@ function writeArticle(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type:
   const seq = (articles.reduce((m, x) => Math.max(m, x.seq), 0)) + 1
   const article = { seq, turn: g.turn, author: player, entityId: id, title: str(a.title, 200) || id, lead, infobox, sections, seeAlso, media, chapters: g.chronicleEntries.length }
   const earlier = articles.filter((x) => x.entityId === id).slice(-(ARTICLE_REVISIONS - 1))
+  // Pictures players put in carry over to the new revision, frame by frame.
+  const before = earlier[earlier.length - 1]
+  for (const [i, m] of media.entries()) if (before?.media[i]?.image) (m as { image?: string }).image = before.media[i].image
   g.chronicleArticles = [...articles.filter((x) => x.entityId !== id), ...earlier, article]
   g.lastEvents.push(`The encyclopedia has an article on “${article.title}”.`)
 }

@@ -101,6 +101,12 @@ export interface PlatformSlots {
    */
   connectorLink?: (() => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null
   /**
+   * Store a picture for the game (the `chronicle-images` bucket, migration
+   * 0005) and give back its public URL, for the game to keep by a move. Null
+   * when the viewer isn't seated or the platform has no storage.
+   */
+  uploadImage?: ((image: Blob) => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null
+  /**
    * The message of the last refused action, as the platform shows it in
    * `notices` (null when there is none) — for a view that wants to show it
    * next to the control that sent the action, too. Optional.

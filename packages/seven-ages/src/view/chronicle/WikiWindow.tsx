@@ -19,7 +19,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
 import { entityDirectory, indexEntries, indexGroup, type IndexEntry, type IndexGroup } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
-import type { PlayerId } from '../../types.ts'
+import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
@@ -43,7 +43,7 @@ const RULE = 'border-[#a2a9b1]'
 const BOX = 'border border-[#a2a9b1] bg-[#f8f9fa]'
 const MUTED = 'text-[#54595d]'
 
-export function WikiWindow({ state, me, askClaude, onClose, start = null }: { state: GameState; me: PlayerId | null; askClaude: AskClaude | null; onClose: () => void; start?: string | null }) {
+export function WikiWindow({ state, me, askClaude, onClose, start = null, uploadImage = null, onAction = null }: { state: GameState; me: PlayerId | null; askClaude: AskClaude | null; onClose: () => void; start?: string | null; uploadImage?: UploadImage | null; onAction?: ((a: GameAction) => void) | null }) {
   const feed = lastFeed(state.gameId) ?? undefined
   const names = useMemo(() => entityDirectory(state, feed), [state, feed])
   const articles = latestArticles(state)
@@ -154,7 +154,7 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
             {results ? (
               <SearchResults query={query} results={results} linkClass={linkClass} onOpen={open} onCreate={create} canCreate={!!askClaude && !!me && state.status === 'active'} />
             ) : current ? (
-              <Article key={current} state={state} id={current} title={asked[current] ?? null} name={name} me={me} askClaude={askClaude} onOpen={open} linkClass={linkClass} category={groupOf(current)?.category ?? null} />
+              <Article key={current} state={state} id={current} title={asked[current] ?? null} name={name} me={me} askClaude={askClaude} uploadImage={uploadImage} onAction={onAction} onOpen={open} linkClass={linkClass} category={groupOf(current)?.category ?? null} />
             ) : (
               <p className={`text-sm ${MUTED}`}>Nothing to read yet.</p>
             )}
@@ -233,7 +233,7 @@ function Paragraphs({ text, onOpen, linkClass }: { text: string; onOpen: (id: st
 
 const slug = (heading: string, i: number) => `s${i}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 
-function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, category }: { state: GameState; id: string; title: string | null; name: (id: string) => string; me: PlayerId | null; askClaude: AskClaude | null; onOpen: (id: string) => void; linkClass: (id: string) => string; category: string | null }) {
+function Article({ state, id, title, name, me, askClaude, uploadImage, onAction, onOpen, linkClass, category }: { state: GameState; id: string; title: string | null; name: (id: string) => string; me: PlayerId | null; askClaude: AskClaude | null; uploadImage: UploadImage | null; onAction: ((a: GameAction) => void) | null; onOpen: (id: string) => void; linkClass: (id: string) => string; category: string | null }) {
   const { article: latest, outOfDate } = articleStatus(state, id)
   const history = articleHistory(state, id)
   const [view, setView] = useState<'read' | 'history'>('read')
@@ -253,6 +253,38 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
   useEffect(() => {
     if (!article && canWrite && !busy) write()
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Pictures: paste (anywhere in the article: into the chosen frame, else the first empty one), drop or choose a file.
+  const canPut = !!uploadImage && !!onAction && !!me && !old
+  const [chosen, setChosen] = useState<number | null>(null)
+  const [putting, setPutting] = useState<number | null>(null)
+  const [putError, setPutError] = useState<string | null>(null)
+  const put = (i: number, file: Blob) => {
+    if (!uploadImage || !onAction || !me || putting !== null) return
+    if (!file.type.startsWith('image/')) return setPutError('That isn’t a picture.')
+    setPutting(i)
+    setPutError(null)
+    void shrinkImage(file)
+      .then((small) => uploadImage(small))
+      .then((r) => (r.ok ? onAction({ type: 'CHRONICLE_IMAGE', playerId: me, entityId: id, media: i, url: r.url } as GameAction) : setPutError(`Couldn’t store the picture: ${r.error}`)))
+      .catch((e: unknown) => setPutError(`Couldn’t store the picture: ${String((e as Error)?.message ?? e)}`))
+      .finally(() => setPutting(null))
+  }
+  const media = article?.media ?? []
+  useEffect(() => {
+    if (!canPut || !media.length) return
+    const onPaste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+      if (!file) return
+      e.preventDefault()
+      const empty = media.findIndex((m) => !m.image)
+      put(chosen ?? (empty >= 0 ? empty : 0), file)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }) // eslint-disable-line react-hooks/exhaustive-deps
+  const frame = (i: number, m: { caption: string; prompt: string; image?: string }) => (
+    <ImageFrame caption={m.caption} image={m.image ?? null} onCopy={() => copy(i, m.prompt)} copied={copied === i} canPut={canPut} chosen={chosen === i} onChoose={() => setChosen(i)} putting={putting === i} onFile={(f) => put(i, f)} />
+  )
   const copy = (i: number, prompt: string) => {
     void navigator.clipboard?.writeText(prompt).then(() => setCopied(i))
   }
@@ -389,6 +421,7 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
         </div>
       )}
       {error && <p className="mb-2 text-sm text-[#d73333]">Couldn’t write it: {error}</p>}
+      {putError && <p className="mb-2 text-sm text-[#d73333]">{putError}</p>}
       {(article.infobox.length > 0 || lead) && (
         <table className={`mb-3 w-full border-separate border-spacing-y-1 ${BOX} p-1.5 text-[12.3px] leading-snug sm:float-right sm:ml-4 sm:w-[22em]`}>
           <caption className="pb-1 text-center text-[15px] font-bold">{article.title}</caption>
@@ -396,7 +429,7 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
             {lead && (
               <tr>
                 <td colSpan={2} className="text-center">
-                  <ImageFrame caption={lead.caption} onCopy={() => copy(0, lead.prompt)} copied={copied === 0} />
+                  {frame(0, lead)}
                 </td>
               </tr>
             )}
@@ -434,7 +467,7 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
           </h2>
           {figures[i] && (
             <div className="mb-2 ml-4 w-[220px] sm:float-right">
-              <ImageFrame caption={figures[i].caption} onCopy={() => copy(i + 1, figures[i].prompt)} copied={copied === i + 1} />
+              {frame(i + 1, figures[i])}
             </div>
           )}
           <Paragraphs text={s.text} onOpen={onOpen} linkClass={linkClass} />
@@ -450,7 +483,7 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
               const i = article.sections.length + j + 1
               return (
                 <div key={i} className="w-[200px]">
-                  <ImageFrame caption={m.caption} onCopy={() => copy(i, m.prompt)} copied={copied === i} />
+                  {frame(i, m)}
                 </div>
               )
             })}
@@ -489,15 +522,79 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
   )
 }
 
-/** An image frame without an image: the caption, and the prompt to take to ChatGPT. */
-function ImageFrame({ caption, onCopy, copied }: { caption: string; onCopy: () => void; copied: boolean }) {
+/** A picture frame: the picture a player put in, or a placeholder offering the ChatGPT prompt; players can paste, drop or choose a picture into it. */
+function ImageFrame({ caption, image, onCopy, copied, canPut, chosen, onChoose, putting, onFile }: { caption: string; image: string | null; onCopy: () => void; copied: boolean; canPut: boolean; chosen: boolean; onChoose: () => void; putting: boolean; onFile: (file: File) => void }) {
+  const [over, setOver] = useState(false)
   return (
-    <figure className={`${BOX} p-1 text-left`}>
-      <button type="button" onClick={onCopy} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 border border-dashed border-[#c8ccd1] bg-[#eaecf0] text-[12px] text-[#54595d] hover:bg-[#dfe2e7]" title="Copy this image’s prompt for ChatGPT">
-        <span className="text-2xl leading-none">🖼</span>
-        {copied ? 'Copied: paste it into ChatGPT' : 'Copy image prompt for ChatGPT'}
-      </button>
+    <figure
+      className={`${BOX} p-1 text-left ${chosen ? 'outline outline-2 outline-[#36c]' : ''} ${over ? 'bg-[#eaf3ff]' : ''}`}
+      onClick={canPut ? onChoose : undefined}
+      onDragOver={canPut ? (e) => (e.preventDefault(), setOver(true)) : undefined}
+      onDragLeave={() => setOver(false)}
+      onDrop={
+        canPut
+          ? (e) => {
+              e.preventDefault()
+              setOver(false)
+              const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'))
+              if (file) onFile(file)
+            }
+          : undefined
+      }
+    >
+      {image ? (
+        <a href={image} target="_blank" rel="noreferrer" title="Open the picture">
+          <img src={image} alt={caption} className="block w-full border border-[#c8ccd1]" loading="lazy" />
+        </a>
+      ) : (
+        <button type="button" onClick={onCopy} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 border border-dashed border-[#c8ccd1] bg-[#eaecf0] px-2 text-center text-[12px] text-[#54595d] hover:bg-[#dfe2e7]" title="Copy this image’s prompt for ChatGPT">
+          <span className="text-2xl leading-none">🖼</span>
+          {putting ? 'Storing the picture…' : copied ? 'Copied: paste it into ChatGPT, then paste the picture back here' : 'Copy image prompt for ChatGPT'}
+        </button>
+      )}
       <figcaption className="px-0.5 pt-1 text-[12px] leading-snug">{caption}</figcaption>
+      {canPut && (
+        <div className={`flex items-center gap-2 px-0.5 pt-0.5 text-[11px] ${MUTED}`}>
+          {image && (
+            <button type="button" className={BLUE} onClick={onCopy}>
+              {copied ? 'Prompt copied' : 'Prompt'}
+            </button>
+          )}
+          <label className={`cursor-pointer ${BLUE}`}>
+            {putting ? 'Storing…' : image ? 'Replace' : 'Choose a picture'}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) onFile(file)
+                e.target.value = ''
+              }}
+            />
+          </label>
+          <span>{chosen ? '· Ctrl+V pastes here' : '· or paste / drop'}</span>
+        </div>
+      )}
     </figure>
   )
 }
+
+/** A pasted picture made web-sized: at most 1600 px wide or high, as WebP (the original when the browser can't). */
+async function shrinkImage(file: Blob): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85))
+    return out && out.type === 'image/webp' ? out : file
+  } catch {
+    return file
+  }
+}
+
+/** The platform's picture store (PlatformSlots.uploadImage). */
+export type UploadImage = (image: Blob) => Promise<{ ok: true; url: string } | { ok: false; error: string }>

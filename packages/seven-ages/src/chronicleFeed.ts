@@ -349,6 +349,7 @@ function minus(xs: string[], ys: string[]): string[] {
 const SHORTEN: Record<string, (a: Record<string, unknown>) => Record<string, unknown>> = {
   CHRONICLE: (a) => ({ type: a.type, playerId: a.playerId, title: a.title, coversThroughEvent: a.coversThroughEvent, ...(a.notebook !== undefined ? { notebook: 'updated' } : {}), ...(Array.isArray(a.segments) ? { segments: a.segments.length } : {}) }),
   NOTEBOOK: (a) => ({ type: a.type, playerId: a.playerId, length: String(a.text ?? '').length }),
+  CHRONICLE_IMAGE: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, media: a.media }),
   CHRONICLE_RETELLING: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, title: a.title }),
   CHRONICLE_ARTICLE: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, title: a.title }),
 }

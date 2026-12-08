@@ -35,7 +35,7 @@ import { FollowPage } from './chronicle/FollowPage.tsx'
 import { askRequest, autoChronicleOn } from '../chronicleAI.ts'
 import { requestChapter, type AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
-import { WikiWindow } from './chronicle/WikiWindow.tsx'
+import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -49,7 +49,7 @@ const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white ho
  * `askClaude`: the server's Claude (PlatformSlots.askClaude), or null when there is none.
  * `connectorLink`: the room's link for a player's own Claude (PlatformSlots.connectorLink).
  */
-export function ChroniclePanel({ state, me, submitting, onAction, loadChat = null, actionError = null, askClaude = null, connectorLink = null }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; loadChat?: (() => Promise<ChronicleChatLine[]>) | null; actionError?: string | null; askClaude?: AskClaude | null; connectorLink?: (() => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null }) {
+export function ChroniclePanel({ state, me, submitting, onAction, loadChat = null, actionError = null, askClaude = null, connectorLink = null, uploadImage = null }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; loadChat?: (() => Promise<ChronicleChatLine[]>) | null; actionError?: string | null; askClaude?: AskClaude | null; connectorLink?: (() => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null; uploadImage?: UploadImage | null }) {
   const g = state.game
   const [wikiOpen, setWikiOpen] = useState(false)
   /** The "Write a chapter now" request: asked (the server took it), or why it failed. */
@@ -130,7 +130,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
         Wiki
       </button>
       {view !== 'chapters' && view !== 'index' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
-      {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} onClose={() => setWikiOpen(false)} />}
+      {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} uploadImage={uploadImage} onAction={submitting ? null : onAction} onClose={() => setWikiOpen(false)} />}
     </div>
   )
   if (view === 'index') {

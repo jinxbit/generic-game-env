@@ -77,11 +77,31 @@ const SYSTEM = {
 
 // ---------------------------------------------------------------- requests (built by the view)
 
+/**
+ * Where the next chapter stops, or null when nothing is left to tell. Several
+ * rounds waiting (the chronicle was off, or a chapter failed) are told one
+ * chapter per round, Lior, 8 Dec 2026: the next chapter stops at the last
+ * event of the first untold turn when later turns have events too.
+ */
+export function chapterEnd(state: GameState): number | null {
+  const covered = coveredEvent(state)
+  const untold = state.game.chronicle.filter((e) => e.seq > covered)
+  if (!untold.length) return null
+  const turn = untold[0].turn
+  return untold.filter((e) => e.turn === turn).at(-1)!.seq
+}
+
+/** Untold events from finished rounds remain: the view that stored a chapter asks for the next one. */
+export function chapterBacklog(state: GameState): boolean {
+  const covered = coveredEvent(state)
+  return state.game.chronicle.some((e) => e.seq > covered && e.turn < state.game.turn)
+}
+
 /** The next chapter, after a round: the chapter brief with the whole reference so far, since each request is a fresh conversation. Null when nothing happened since the last chapter. */
 export function chapterRequest(state: GameState, extras: { chat?: ChatLine[]; feed?: NarrativeFeed } = {}): AIRequest | null {
-  const through = lastEvent(state)
-  if (through <= coveredEvent(state)) return null
-  const prompt = chronicleExport(state, { chat: extras.chat ?? [], feed: extras.feed, worldPack: 'relevant' })
+  const through = chapterEnd(state)
+  if (through === null) return null
+  const prompt = chronicleExport(state, { chat: extras.chat ?? [], feed: extras.feed, worldPack: 'relevant', through: through < lastEvent(state) ? through : undefined })
   return { kind: 'chapter', system: SYSTEM.chapter, prompt, context: { through }, effort: 'medium', maxTokens: 64000, background: true }
 }
 

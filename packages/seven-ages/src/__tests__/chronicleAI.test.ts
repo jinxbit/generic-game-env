@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { articleHistory, articleRequest, articleStatus, askRequest, chapterRequest, chronicleAI, latestArticles, mentionTerms, retellRequest } from '../chronicleAI.ts'
+import { articleHistory, articleRequest, articleStatus, askRequest, chapterBacklog, chapterEnd, chapterRequest, chronicleAI, latestArticles, mentionTerms, retellRequest } from '../chronicleAI.ts'
 import { listEntities } from '../chronicleEntities.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
@@ -58,9 +58,13 @@ describe('the chapter after every round', () => {
     const kept = keep('chapter', chapterReply(after, 'The First Year'), after, req.context, 'p2')
     if (!kept.ok || !kept.action) throw new Error(kept.ok ? 'no action' : kept.error)
     const s = play(after, kept.action as GameAction)
-    expect(s.game.chronicleEntries.at(-1)).toMatchObject({ title: 'The First Year', auto: true, author: 'p2', coversThroughEvent: after.game.chronicle.at(-1)!.seq })
-    // Nothing new since: no request. A second reply for the same brief is refused.
-    expect(chapterRequest(s)).toBeNull()
+    // The finished round only: what the new turn has begun with waits for its own chapter.
+    const lastOfRound = after.game.chronicle.filter((e) => e.turn < after.turn).at(-1)!.seq
+    expect(s.game.chronicleEntries.at(-1)).toMatchObject({ title: 'The First Year', auto: true, author: 'p2', coversThroughEvent: lastOfRound })
+    expect(chapterBacklog(s)).toBe(false)
+    const rest = chapterEnd(s)
+    expect(rest === null || rest === after.game.chronicle.at(-1)!.seq).toBe(true)
+    // A second reply for the same brief is refused.
     expect(keep('chapter', chapterReply(after, 'Again'), s, req.context, 'p2').ok).toBe(false)
   })
 
@@ -166,5 +170,44 @@ describe('named events', () => {
     const s = newGame({ players: 3, seed: 5 })
     s.game.chronicleNotebook = '### Named events\n- [Battle of Tel Ashur](event:battle-of-tel-ashur), turn 3'
     expect(listEntities(s, {}).find((e) => e.id === 'event:battle-of-tel-ashur')).toMatchObject({ kind: 'event', name: 'Battle of Tel Ashur' })
+  })
+})
+
+describe('a backlog of rounds, one chapter per round', () => {
+  it('stops the next chapter at the end of the first untold turn', () => {
+    let s = newGame({ players: 3, seed: 5 })
+    for (let i = 0; i < 3000 && s.status === 'active' && s.game.turn < 3; i++) s = play(s, simplestMove(s, 5), 500 + i)
+    const turns = [...new Set(s.game.chronicle.map((e) => e.turn))]
+    expect(turns.length).toBeGreaterThan(1)
+    const end = chapterEnd(s)!
+    const first = s.game.chronicle.find((e) => e.seq === end)!
+    expect(first.turn).toBe(turns[0])
+    expect(s.game.chronicle.filter((e) => e.turn === first.turn).every((e) => e.seq <= end)).toBe(true)
+    const req = chapterRequest(s)!
+    expect(req.context).toEqual({ through: end })
+    expect(req.prompt).toContain(`This chapter covers turn ${first.turn} only.`)
+    expect(chapterBacklog(s)).toBe(true)
+    const kept = keep('chapter', chapterReply(s, 'First'), s, req.context, 'p1')
+    if (!kept.ok || !kept.action) throw new Error(kept.ok ? 'nothing kept' : kept.error)
+    const after = play(s, kept.action as GameAction)
+    expect(after.game.chronicleEntries.at(-1)!.coversThroughEvent).toBe(end)
+    expect(chapterEnd(after)!).toBeGreaterThan(end)
+  })
+})
+
+describe('pictures in the encyclopedia', () => {
+  it('puts a stored picture into a frame and keeps it in the next revision', () => {
+    let s = newGame({ players: 3, seed: 5 })
+    const id = `empire:${Object.values(s.game.empires)[0]?.id ?? 'x'}`
+    const article = { type: 'CHRONICLE_ARTICLE', playerId: 'p1', entityId: id, title: 'A', lead: 'L.', infobox: [], sections: [], seeAlso: [], media: [{ caption: 'c', prompt: 'p' }, { caption: 'd', prompt: 'q' }] } as unknown as GameAction
+    s = play(s, article)
+    const url = 'https://x.supabase.co/storage/v1/object/public/chronicle-images/g1/abc.webp'
+    expect(rejection(s, { type: 'CHRONICLE_IMAGE', playerId: 'p2', entityId: id, media: 0, url: 'https://evil.example/x.png' } as GameAction)).toBeTruthy()
+    expect(rejection(s, { type: 'CHRONICLE_IMAGE', playerId: 'p2', entityId: id, media: 5, url } as GameAction)).toBeTruthy()
+    s = play(s, { type: 'CHRONICLE_IMAGE', playerId: 'p2', entityId: id, media: 1, url } as GameAction)
+    expect(articleStatus(s, id).article!.media[1].image).toBe(url)
+    s = play(s, article)
+    expect(articleStatus(s, id).article!.media[1].image).toBe(url)
+    expect(articleHistory(s, id)).toHaveLength(2)
   })
 })

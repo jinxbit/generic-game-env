@@ -721,7 +721,8 @@ export interface ChronicleArticle {
   /** Ids of related articles. */
   seeAlso: string[]
   /** Illustrations to make elsewhere: a caption and a prompt for an image model (ChatGPT). */
-  media: { caption: string; prompt: string }[]
+  /** `image`: the public URL of a picture a player pasted in for it (CHRONICLE_IMAGE); none until then. */
+  media: { caption: string; prompt: string; image?: string }[]
   /** How many chapters existed when it was written: newer chapters about the entity make it out of date. */
   chapters: number
 }
@@ -1003,6 +1004,7 @@ export type GameAction =
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR' })
   | (Base & { type: 'NOTEBOOK'; text: string })
+  | (Base & { type: 'CHRONICLE_IMAGE'; entityId: string; media: number; url: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */

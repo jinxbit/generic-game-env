@@ -276,6 +276,60 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   return { prompt: out.join('\n'), through }
 }
 
+// ---------------------------------------------------------------- the story (pass 2)
+
+/** The last event the chapters have told. */
+function chaptersThrough(state: GameState): number {
+  return state.game.chronicleEntries.at(-1)?.coversThroughEvent ?? 0
+}
+
+/**
+ * The annal entries waiting for their story: those after the last chapter,
+ * through where the annals stand. The story brief (chronicle.ts storyExport)
+ * tells them; the chapter it gives covers events through `through`. Empty
+ * when the chapters have caught up with the annals.
+ */
+export function storyAnnals(state: GameState): { entries: AnnalEntry[]; through: number } {
+  const from = chaptersThrough(state)
+  const through = annalsThrough(state)
+  if (through <= from) return { entries: [], through }
+  return { entries: (state.game.annals ?? []).filter((a) => a.events[0] > from && a.events[0] <= through), through }
+}
+
+/** The annal entries a chapter was told from: those within its events. */
+export function chapterAnnals(state: GameState, chapterSeq: number): AnnalEntry[] {
+  const chapters = state.game.chronicleEntries
+  const i = chapters.findIndex((c) => c.seq === chapterSeq)
+  if (i < 0) return []
+  const from = chapters[i - 1]?.coversThroughEvent ?? 0
+  const to = chapters[i].coversThroughEvent
+  return (state.game.annals ?? []).filter((a) => a.events[0] > from && a.events[0] <= to)
+}
+
+/** Annal entries as Markdown, by year: what the story brief carries. */
+export function annalsMarkdown(entries: AnnalEntry[]): string {
+  const out: string[] = []
+  let year = ''
+  for (const a of entries) {
+    if (a.year !== year) {
+      year = a.year
+      out.push('', `### ${year || `Turn ${a.turn}`}`)
+    }
+    const links = [a.knownTo.length ? `known to ${a.knownTo.join(', ')}` : '', a.followsFrom.length ? `follows from ${a.followsFrom.join(', ')}` : ''].filter(Boolean).join('; ')
+    out.push(`- \`${a.id}\` (events ${a.events.map((e) => `#${e}`).join(', ')}) **${a.place}.** ${a.text}${links ? ` _(${links})_` : ''}`)
+  }
+  return out.join('\n').trim()
+}
+
+/** What the story brief asks for (pass 2), before the chapter's reply shape. */
+export function storyInstructions(through: number): string[] {
+  return [
+    'You are the chronicler of this world. **This is the second of two passes: the story.** The annals below (“The annals to tell”), written in the first pass, are your **only source** of what happened. Tell them as the next chapter of the chronicle, as the guide asks: the page from history, the political layer, a story for every empire, the people who decided. Don’t add events, change outcomes, places, names or numbers, or contradict the annals and their ledger; invent only what the annals leave open: the why (from the peoples’ identities and the rulers’ own notes below), the people, their words and doubts, the texture of places. There is no game record in this pass, and the chapter must never read as a game.',
+    '',
+    `Anchor each scene to the events of the annals it tells (#N, as the annals give them). The chapter covers the same events as the annals: up to #${through}.`,
+  ]
+}
+
 // ---------------------------------------------------------------- the reply
 
 /** Words that give the game away, outside link targets. Matched case-insensitively unless noted. */

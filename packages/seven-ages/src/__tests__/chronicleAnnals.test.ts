@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { annalsRequest, chronicleAI } from '../chronicleAI.ts'
-import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsThrough, eventsToTell, gameWords, parseAnnalsReply } from '../chronicleAnnals.ts'
+import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsMarkdown, annalsThrough, chapterAnnals, eventsToTell, gameWords, parseAnnalsReply, storyAnnals } from '../chronicleAnnals.ts'
+import { storyExport } from '../chronicle.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { CHRONICLE_GUIDE, RECORD_TO_ANNALS } from '../chronicleGuide.ts'
 import type { GameState } from '../rules.ts'
@@ -106,5 +107,44 @@ describe('the annals pass', () => {
   it('caps what the rules store, and only events of the stretch', () => {
     const entry: AnnalEntry = { id: 'x', turn: 1, events: [through + 5], year: '', place: '', text: 'Later.', entities: [], knownTo: [], followsFrom: [] }
     expect(rejection(s, { type: 'CHRONICLE_ANNALS', playerId: 'p1', entries: [entry], coversThroughEvent: through })).toMatch(/at least one event of this stretch/)
+  })
+})
+
+describe('the story pass', () => {
+  const s = playTo(3)
+  const through = annalsEnd(s)!
+  const kept = chronicleAI.keep('annals', replyFor(s, through), s, { through }, 'p1')
+  const after = play(s, (kept as unknown as { action: never }).action)
+
+  it('has nothing to tell before any annals are written', () => {
+    expect(storyAnnals(s).entries).toEqual([])
+    expect(storyExport(s)).toBeNull()
+  })
+
+  it('tells the stored annals with the notebook and identities, and no game record', () => {
+    const story = storyAnnals(after)
+    expect(story.through).toBe(through)
+    expect(story.entries.length).toBe(after.game.annals!.length)
+    const brief = storyExport(after)!
+    expect(brief).toContain('second of two passes')
+    expect(brief).toContain('## The annals to tell')
+    expect(brief).toContain(after.game.annals![0].id)
+    expect(brief).toContain('## The notebook')
+    expect(brief).toContain('char:the-old-ford')
+    expect(brief).toContain(`up to #${through}`)
+    expect(brief).not.toContain('```jsonl')
+    expect(brief).not.toContain('Battles, round by round')
+    expect(brief).not.toContain('Table talk')
+    expect(brief).not.toContain('# The chronicler’s guide')
+    expect(storyExport(after, { full: true })).toContain('# The chronicler’s guide')
+  })
+
+  it('is done once a chapter covers the annals, which the chapter then shows', () => {
+    const chapter = play(after, { type: 'CHRONICLE', playerId: 'p1', title: 'The first year', text: 'It began.', coversThroughEvent: through } as never)
+    expect(storyAnnals(chapter).entries).toEqual([])
+    expect(storyExport(chapter)).toBeNull()
+    const seq = chapter.game.chronicleEntries.at(-1)!.seq
+    expect(chapterAnnals(chapter, seq).length).toBe(after.game.annals!.length)
+    expect(annalsMarkdown(chapterAnnals(chapter, seq))).toContain('**Somewhere.**')
   })
 })

@@ -36,7 +36,7 @@
 
 import { resolveHistory, type ChronicleChatLine, type LoggedAction } from '@game-platform/sdk'
 import { listEntities } from './chronicleEntities.ts'
-import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderBattle, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
+import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderBattle, renderBattleSequels, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
 import { NOTEBOOK_HEADING } from './chronicleReply.ts'
@@ -325,6 +325,13 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
     out.push('## Battles, round by round')
     out.push('_Every battle since the last chapter, in full: the two armies unit by unit (front/support strength), each round’s cards and how lucky they were, the front line and support with what each counted for, every bonus (terrain, fort, city, river, invasion, age, elites, conflict disorder), who was held back, the margin, what the round turned on, what was lost, and what came of it. Material for the page from history (see the guide’s “Telling a battle”)._')
     for (const b of battles) out.push(...renderBattle(b, names))
+    out.push('')
+  }
+  const sequels = since.length ? renderBattleSequels(feed.records, since, feedNames(state, feed)) : []
+  if (sequels.length) {
+    out.push('## Earlier battles, continued')
+    out.push('_Battles told in earlier chapters, and what has happened since to their place and people. The annals carry a battle on: what became of the field, the survivors and the dead, how each side remembers it (see the guide’s “After the battle”)._')
+    out.push(...sequels)
     out.push('')
   }
   out.push(...turnByTurn(state, feed, since))

@@ -19,9 +19,9 @@
 // Never part of the rules: nothing here changes what a move does.
 
 import type { ChronicleAI, ChronicleTool } from '@game-platform/sdk'
-import { chronicleExport, type ChatLine } from './chronicle.ts'
+import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
-import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough } from './chronicleAnnals.ts'
+import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
@@ -65,6 +65,11 @@ const SYSTEM = {
   chapter: [
     'You are the chronicler of a game of 7 Ages, writing the next chapter of its chronicle.',
     'The message is the chapter brief: the instructions, the reply shape, the notebook, the story so far and the record of what happened since the last chapter.',
+    'Follow the brief. Reply with the chapter exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
+  story: [
+    'You are the chronicler of a game of 7 Ages, writing the next chapter of its chronicle from its annals.',
+    'The message is the story brief: the instructions, the reply shape, the guide, the notebook, the story so far and the annals to tell, which are your only source of what happened.',
     'Follow the brief. Reply with the chapter exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   ask: [
@@ -114,6 +119,20 @@ export function chapterRequest(state: GameState, extras: { chat?: ChatLine[]; fe
   if (through === null) return null
   const prompt = chronicleExport(state, { chat: extras.chat ?? [], feed: extras.feed, worldPack: 'relevant', through: through < lastEvent(state) ? through : undefined })
   return { kind: 'chapter', system: SYSTEM.chapter, prompt, context: { through }, effort: 'medium', maxTokens: 64000, background: true }
+}
+
+/**
+ * The next chapter told from the annals (the second pass, chronicle.ts
+ * storyExport): the first turn of annals no chapter has told yet, with the
+ * guide and the story so far, since each request is a fresh conversation.
+ * Null when the chapters have caught up with the annals.
+ */
+export function storyRequest(state: GameState): AIRequest | null {
+  const { entries, through } = storyAnnals(state, { oneTurn: true })
+  if (!entries.length) return null
+  const prompt = storyExport(state, { full: true, oneTurn: true })
+  if (!prompt) return null
+  return { kind: 'chapter', system: SYSTEM.story, prompt, context: { through }, effort: 'medium', maxTokens: 64000, background: true }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { annalsRequest, chronicleAI } from '../chronicleAI.ts'
-import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsMarkdown, annalsThrough, chapterAnnals, eventsToTell, gameWords, parseAnnalsReply, storyAnnals } from '../chronicleAnnals.ts'
+import { annalsRequest, chronicleAI, storyRequest } from '../chronicleAI.ts'
+import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsEndAll, annalsMarkdown, annalsReplyThrough, annalsThrough, chapterAnnals, eventsToTell, gameWords, parseAnnalsReply, storyAnnals, unwrittenTurns } from '../chronicleAnnals.ts'
 import { storyExport } from '../chronicle.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { CHRONICLE_GUIDE, RECORD_TO_ANNALS } from '../chronicleGuide.ts'
@@ -104,6 +104,28 @@ describe('the annals pass', () => {
     expect(annalsThrough(cleared)).toBe(0)
   })
 
+  it('tells every unwritten turn in one brief, and reads its reply against that stretch', () => {
+    const all = annalsEndAll(s)!
+    expect(all).toBe(s.game.chronicle.at(-1)!.seq)
+    expect(all).toBeGreaterThan(through)
+    expect(unwrittenTurns(s)).toBeGreaterThan(1)
+    const brief = annalsBrief(s, { feed, through: all })!
+    expect(brief.through).toBe(all)
+    expect(brief.prompt).toMatch(/Every unwritten turn at once, turns 1 to \d/)
+    for (const e of eventsToTell(s, all).tell) expect(brief.prompt).toContain(`#${e.seq} `)
+    // A reply to the full brief is read to its own end; one to the next round, to the round's.
+    const full = replyFor(s, all)
+    expect(annalsReplyThrough(s, full)).toBe(all)
+    expect(annalsReplyThrough(s, replyFor(s, through))).toBe(through)
+    expect(parseAnnalsReply(full, s, all).errors).toEqual([])
+    const after = play(s, { type: 'CHRONICLE_ANNALS', playerId: 'p1', entries: parseAnnalsReply(full, s, all).entries, coversThroughEvent: all })
+    expect(annalsThrough(after)).toBe(all)
+    expect(annalsEnd(after)).toBeNull()
+    expect(annalsEndAll(after)).toBeNull()
+    expect(unwrittenTurns(after)).toBe(0)
+    expect(annalsReplyThrough(after, full)).toBeNull()
+  })
+
   it('caps what the rules store, and only events of the stretch', () => {
     const entry: AnnalEntry = { id: 'x', turn: 1, events: [through + 5], year: '', place: '', text: 'Later.', entities: [], knownTo: [], followsFrom: [] }
     expect(rejection(s, { type: 'CHRONICLE_ANNALS', playerId: 'p1', entries: [entry], coversThroughEvent: through })).toMatch(/at least one event of this stretch/)
@@ -146,5 +168,57 @@ describe('the story pass', () => {
     const seq = chapter.game.chronicleEntries.at(-1)!.seq
     expect(chapterAnnals(chapter, seq).length).toBe(after.game.annals!.length)
     expect(annalsMarkdown(chapterAnnals(chapter, seq))).toContain('**Somewhere.**')
+  })
+})
+
+describe('numbers only where size is the story', () => {
+  const s = playTo(3)
+  const through = annalsEnd(s)!
+
+  it('asks for numbers only in battles, judged from the people, with no fixed table', () => {
+    const brief = annalsBrief(s)!.prompt
+    expect(brief).toContain('Numbers only where size is the story')
+    expect(brief).not.toMatch(/first age ≈ 1,000 men/)
+    expect(CHRONICLE_GUIDE).toContain('only where size is the story')
+  })
+
+  it('flags counts of men outside a battle, and the same round figure repeated', () => {
+    const peaceful = parseAnnalsReply(replyFor(s, through, (es) => (es[0].text = 'They raised about 4,000 spearmen and 2,000 archers.')), s, through)
+    expect(peaceful.errors).toEqual([])
+    expect(peaceful.problems.join(' ')).toMatch(/numbers outside a battle/)
+    const repeated = parseAnnalsReply(replyFor(s, through, (es) => es.forEach((e) => (e.text = 'A host of 3,000 gathered.'))), s, through)
+    if (repeated.entries.length >= 3) expect(repeated.problems.join(' ')).toMatch(/same round figures repeat \(3,000\)/)
+    expect(parseAnnalsReply(replyFor(s, through), s, through).problems.join(' ')).not.toMatch(/numbers|round figures/)
+  })
+})
+
+describe('the chapter after the annals, and clearing the chapters only', () => {
+  const s = playTo(4)
+  let after = s
+  for (let i = 0; i < 2; i++) {
+    const through = annalsEnd(after)!
+    after = play(after, (chronicleAI.keep('annals', replyFor(after, through), after, { through }, 'p1') as unknown as { action: never }).action)
+  }
+
+  it('asks for one turn of annals at a time, told from the annals', () => {
+    expect(new Set(storyAnnals(after).entries.map((a) => a.turn)).size).toBe(2)
+    const one = storyAnnals(after, { oneTurn: true })
+    expect(new Set(one.entries.map((a) => a.turn)).size).toBe(1)
+    expect(one.through).toBeLessThan(annalsThrough(after))
+    const request = storyRequest(after)!
+    expect(request).toMatchObject({ kind: 'chapter', context: { through: one.through }, background: true })
+    expect(request.prompt).toContain('## The annals to tell')
+    expect(request.prompt).not.toContain('```jsonl')
+  })
+
+  it('clears the chapters and keeps the annals, so the chapters can be told again', () => {
+    const one = storyAnnals(after, { oneTurn: true })
+    const told = play(after, { type: 'CHRONICLE', playerId: 'p1', title: 'One', text: 'It began.', coversThroughEvent: one.through } as never)
+    const cleared = play(told, { type: 'CHRONICLE_CLEAR', playerId: 'p1', only: 'chapters' } as never)
+    expect(cleared.game.chronicleEntries).toEqual([])
+    expect(cleared.game.annals).toEqual(after.game.annals)
+    expect(annalsThrough(cleared)).toBe(annalsThrough(after))
+    expect(storyRequest(cleared)).not.toBeNull()
+    expect(play(told, { type: 'CHRONICLE_CLEAR', playerId: 'p1' } as never).game.annals).toBeUndefined()
   })
 })

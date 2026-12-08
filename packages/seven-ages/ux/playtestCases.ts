@@ -767,6 +767,21 @@ export const CASES: Case[] = [
     steps: ['Copy annals brief (1 of 2); give it to Claude; paste its JSON reply (entries, ledger) in the chapter box; Add annals.', 'Copy story brief (2 of 2); paste the chapter; Add chapter.', 'Once more with: Starting a new Claude chat? Copy the story brief with the guide and the story so far.'],
     expected: ['The annals brief carries one round’s record and asks only for annals, readable without knowing the game; game words or a missed event are refused with a fix request.', 'Added annals show on the Annals page; the annals button moves on to the next round.', 'The story brief has the annals, ledger, notebook, identities and rulers’ notes, and no game record, battles, table talk or world.', 'The chapter covers to the annals’ last event and opens them under its title; Copy story brief goes away; Undo removes annals or chapter.'],
   },
+  {
+    id: 'N14', section: 'Chronicle', title: 'The full annals brief, every unwritten turn at once', tag: 'R', room: true,
+    steps: ['With two or more rounds not in the annals: Copy full annals brief (all N unwritten turns), on the Chronicle tab or the Annals page.', 'Give it to Claude; paste its JSON reply; Add annals.'],
+    expected: ['The button shows only with more than one unwritten turn, and counts them.', 'The brief covers every event from the annals’ end to now and asks for each turn in order with its own year.', 'Add annals goes to the last event; afterwards the annals buttons go away. A one-round reply still adds just that round.'],
+  },
+  {
+    id: 'N15', section: 'Chronicle', title: 'Write all missing annals', tag: 'R', room: true,
+    steps: ['Claude on, two or more rounds behind in the annals: Write all missing annals (N turns), on the Chronicle tab or the Annals page; stay in the game.'],
+    expected: ['The button shows Claude is writing the annals (N turns to go)…; annals arrive one round at a time, the count going down, until up to date and the button goes away.', 'Leaving the game stops the chain after the round in flight; pressing again carries on.'],
+  },
+  {
+    id: 'N16', section: 'Chronicle', title: 'Chapters from the annals, write all, clear the chapters only', tag: 'R', room: true,
+    steps: ['Claude and the automatic chronicle on: end a round.', 'Write all missing chapters (N turns); then Clear chapters only → Yes, clear the chapters; then Write all missing chapters again.', 'Paste an annals reply that says “raised 4,000 spearmen” for a city founded.'],
+    expected: ['Annals first, then the chapter told from them; numbers only in battles, no fixed round thousands.', 'Write all writes missing annals first, then one chapter per round until caught up.', 'Clearing the chapters keeps the annals and the wiki and resets the notebook; Undo brings them back.', 'The pasted reply is flagged: numbers outside a battle.'],
+  },
   // O. Card events (rules version 7: own moments only)
   {
     id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',

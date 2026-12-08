@@ -9,14 +9,19 @@
 // chapter arrives the view that asked for it asks for the next, one chapter
 // per round until the finished rounds are told.
 //
-// The annals (chronicleAnnals.ts), the chronicle's first pass, follow the
-// same rules on their own track: asked for with the chapter when a round
-// ends, one round per request, and chained by the view whose annals arrived.
+// Two passes (chronicleAnnals.ts; Lior, 8 Dec 2026): when a round ends, the
+// view asks for that round's annals only; when annals it asked for arrive, it
+// asks for the chapter told from them (chronicleAI.ts storyRequest, one turn
+// per chapter) and for the next round's annals while finished rounds are
+// untold. A story chapter that arrives asks for the next while told annals
+// wait. "Write all missing annals" (writeAllAnnals) chains the annals on
+// through the turn in play. The one-pass chapter (requestChapter) is still
+// there for a game whose annals can't be written.
 
 import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from '@game-platform/sdk'
 import { useEffect, useRef } from 'react'
-import { annalsBacklog, annalsEnd } from '../../chronicleAnnals.ts'
-import { annalsRequest, chapterBacklog, chapterEnd, chapterRequest, chronicleAI } from '../../chronicleAI.ts'
+import { annalsBacklog, annalsEnd, storyAnnals } from '../../chronicleAnnals.ts'
+import { annalsRequest, autoChronicleOn, chapterRequest, chronicleAI, storyRequest } from '../../chronicleAI.ts'
 import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
 import { cachedFeed } from '../chronicleFeedCache.ts'
@@ -36,6 +41,60 @@ export async function requestAnnals(state: GameState, askClaude: AskClaude): Pro
   return request ? askClaude(request) : null
 }
 
+/** Ask the server for the next chapter told from the annals. Null when the chapters have caught up with them. */
+export async function requestStory(state: GameState, askClaude: AskClaude): Promise<ChronicleAIResponse | null> {
+  const request = storyRequest(state)
+  if (!request) return null
+  storyAsked.set(state.gameId, Math.max(storyAsked.get(state.gameId) ?? 0, (request.context as { through: number }).through))
+  return askClaude(request)
+}
+
+/** Per game, the last event a chapter from the annals was asked through, so a button and the automatic chain don't ask twice. */
+const storyAsked = new Map<string, number>()
+
+/** Games whose view was asked to write every missing annal: each arriving round asks for the next, the turn in play too. */
+const writingAll = new Set<string>()
+
+/** Write all missing annals: ask for the next round now, and keep asking as each arrives until the annals are up to date. */
+export async function writeAllAnnals(state: GameState, askClaude: AskClaude): Promise<ChronicleAIResponse | null> {
+  writingAll.add(state.gameId)
+  const r = await requestAnnals(state, askClaude)
+  if (!r || !r.ok) writingAll.delete(state.gameId)
+  return r
+}
+
+/** Games whose view was asked to write every missing chapter: each chapter that arrives asks for the next while annals wait to be told. */
+const writingAllChapters = new Set<string>()
+
+/**
+ * Write all missing chapters: a chapter from the annals for each turn they
+ * tell that no chapter has (one per round), writing the missing annals first
+ * when the annals are behind the game; each arrival asks for the next.
+ */
+export async function writeAllChapters(state: GameState, askClaude: AskClaude): Promise<ChronicleAIResponse | null> {
+  writingAllChapters.add(state.gameId)
+  const annalsBehind = annalsEnd(state) !== null
+  if (annalsBehind) writingAll.add(state.gameId)
+  const story = storyAnnals(state, { oneTurn: true }).entries.length ? await requestStory(state, askClaude) : null
+  const annals = annalsBehind ? await requestAnnals(state, askClaude) : null
+  const r = story ?? annals
+  if (!r || !r.ok) {
+    writingAllChapters.delete(state.gameId)
+    writingAll.delete(state.gameId)
+  }
+  return r
+}
+
+/** Is this view writing all missing chapters for the game? */
+export function isWritingAllChapters(gameId: string): boolean {
+  return writingAllChapters.has(gameId)
+}
+
+/** Is this view writing all missing annals for the game? */
+export function isWritingAllAnnals(gameId: string): boolean {
+  return writingAll.has(gameId)
+}
+
 /** Is the last entry in the log a `type` stored for `me` (one I asked Claude for)? */
 function lastWasMine(state: GameState, me: PlayerId, type: 'CHRONICLE' | 'CHRONICLE_ANNALS'): boolean {
   const last = state.actionHistory[state.actionHistory.length - 1]?.action as { type?: string; playerId?: string } | undefined
@@ -50,7 +109,6 @@ function lastMoveWasMine(state: GameState, me: PlayerId): boolean {
 
 export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude: AskClaude | null, loadChat: (() => Promise<ChronicleChatLine[]>) | null): void {
   const previous = useRef<GameState | null>(null)
-  const asked = useRef<number>(-1)
   const askedAnnals = useRef<number>(-1)
   // The platform hands new functions every render: keep the latest without re-running the effect for them.
   const tools = useRef({ askClaude, loadChat })
@@ -60,26 +118,30 @@ export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude:
     previous.current = state
     const ask = tools.current.askClaude
     if (!before || !ask || !me || before.gameId !== state.gameId) return
-    // A round just ended with my move; or a chapter I asked for just arrived and finished rounds are still untold (one chapter per round).
+    // Chapters cleared: they may be asked for again.
+    if (state.game.chronicleEntries.length < before.game.chronicleEntries.length) storyAsked.delete(state.gameId)
+    const later = (f: () => Promise<unknown>, what: string) => setTimeout(() => void f().catch((error) => console.warn(`Could not ask for ${what}:`, error)), 50)
+    // A round just ended with my move (the chronicle writes itself), or annals I asked for just arrived.
     const roundEnded = !!chronicleAI.chapterDue?.(before, state) && lastMoveWasMine(state, me)
-    const annalsChained = lastWasMine(state, me, 'CHRONICLE_ANNALS') && (state.game.annalsThroughEvent ?? 0) > (before.game.annalsThroughEvent ?? 0) && annalsBacklog(state)
-    if (roundEnded || annalsChained) {
+    const annalsArrived = lastWasMine(state, me, 'CHRONICLE_ANNALS') && (state.game.annalsThroughEvent ?? 0) > (before.game.annalsThroughEvent ?? 0)
+    const wantAll = writingAll.has(state.gameId)
+    if (roundEnded || (annalsArrived && (annalsBacklog(state) || wantAll))) {
       const upTo = annalsEnd(state) ?? 0
       if (upTo && upTo > askedAnnals.current) {
         askedAnnals.current = upTo
-        setTimeout(() => {
-          void requestAnnals(state, ask).catch((error) => console.warn('Could not ask for the annals:', error))
-        }, 50)
-      }
+        later(() => requestAnnals(state, ask), 'the annals')
+      } else if (!upTo) writingAll.delete(state.gameId)
+    } else if (annalsArrived && wantAll && annalsEnd(state) === null) writingAll.delete(state.gameId)
+    // The chapter follows the annals: when annals arrive, or a story chapter I asked for arrives and told annals still wait.
+    const chapterArrived = lastWasMine(state, me, 'CHRONICLE') && state.game.chronicleEntries.length > before.game.chronicleEntries.length
+    const wantChapters = writingAllChapters.has(state.gameId)
+    if (!(autoChronicleOn(state) || wantChapters) || !(annalsArrived || chapterArrived)) return
+    const story = storyAnnals(state, { oneTurn: true })
+    if (!story.entries.length) {
+      if (wantChapters && annalsEnd(state) === null) writingAllChapters.delete(state.gameId)
+      return
     }
-    const chained = lastWasMine(state, me, 'CHRONICLE') && state.game.chronicleEntries.length > before.game.chronicleEntries.length && chapterBacklog(state)
-    if (!roundEnded && !chained) return
-    const through = chapterEnd(state) ?? 0
-    if (!through || through <= asked.current) return
-    asked.current = through
-    // After this render: the brief can take a moment on a long game the feed hasn't followed yet.
-    setTimeout(() => {
-      void requestChapter(state, ask, tools.current.loadChat).catch((error) => console.warn('Could not ask for a chapter:', error))
-    }, 50)
+    if (story.through <= (storyAsked.get(state.gameId) ?? 0)) return
+    later(() => requestStory(state, ask), 'a chapter')
   }, [state, me])
 }

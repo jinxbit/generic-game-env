@@ -12,15 +12,18 @@
 // - `chronicleAI` (in the rules entry, run by the server): when a chapter is
 //   due, what a redacted viewer's prompt lacks (other players' private notes),
 //   and how each reply is kept — a CHRONICLE, CHRONICLE_RETELLING or
-//   CHRONICLE_ARTICLE action, or nothing for an answer that is only shown.
+//   CHRONICLE_ARTICLE action, or nothing for an answer that is only shown;
+//   and the annals (`annalsRequest`, chronicleAnnals.ts), the first of the
+//   chronicle's two passes, kept by CHRONICLE_ANNALS.
 //
 // Never part of the rules: nothing here changes what a move does.
 
 import type { ChronicleAI, ChronicleTool } from '@game-platform/sdk'
 import { chronicleExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
+import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
-import { identityLine, originLine, peopleIdentities } from './chronicleIdentities.ts'
+import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
 import { parseChronicleReply } from './chronicleReply.ts'
 import { packEntryOf, parseRetellingReply, retellingBrief, retellingStatus } from './chronicleRetelling.ts'
@@ -30,7 +33,7 @@ import type { ChronicleArticle, GameAction } from './types.ts'
 
 /** One request to Claude, as PlatformSlots.askClaude takes it. */
 export interface AIRequest {
-  kind: 'chapter' | 'ask' | 'retell' | 'article'
+  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals'
   system: string
   prompt: string
   context?: unknown
@@ -54,6 +57,11 @@ function coveredEvent(state: GameState): number {
 }
 
 const SYSTEM = {
+  annals: [
+    'You write the annals of a game of 7 Ages: the dry, dated record of what happened, turned from the game’s record into history that someone who has never seen the game can read.',
+    'The message is the annals brief: the instructions and glossary, the reply shape, the ledger, and the record of this stretch of play.',
+    'Follow the brief. Reply with the entries and the whole ledger exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
   chapter: [
     'You are the chronicler of a game of 7 Ages, writing the next chapter of its chronicle.',
     'The message is the chapter brief: the instructions, the reply shape, the notebook, the story so far and the record of what happened since the last chapter.',
@@ -106,6 +114,13 @@ export function chapterRequest(state: GameState, extras: { chat?: ChatLine[]; fe
   if (through === null) return null
   const prompt = chronicleExport(state, { chat: extras.chat ?? [], feed: extras.feed, worldPack: 'relevant', through: through < lastEvent(state) ? through : undefined })
   return { kind: 'chapter', system: SYSTEM.chapter, prompt, context: { through }, effort: 'medium', maxTokens: 64000, background: true }
+}
+
+/** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
+export function annalsRequest(state: GameState, extras: { feed?: NarrativeFeed } = {}): AIRequest | null {
+  const brief = annalsBrief(state, { feed: extras.feed })
+  if (!brief) return null
+  return { kind: 'annals', system: SYSTEM.annals, prompt: brief.prompt, context: { through: brief.through }, effort: 'low', maxTokens: 32000, background: true }
 }
 
 /**
@@ -242,14 +257,12 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   const notes = notebookLines(state, id)
   out.push(notes.length ? notes.join('\n') : '_Nothing in the notebook._')
   out.push('')
-  // An empire's people: its identities and how it entered play (chronicleIdentities.ts).
-  const people = id.startsWith('empire:') ? peopleIdentities(state, options.feed).find((p) => `empire:${p.empireId}` === id) : undefined
+  // An empire's people: its identities (chronicleIdentities.ts).
+  const people = id.startsWith('empire:') ? peopleIdentities(state).find((p) => `empire:${p.empireId}` === id) : undefined
   if (people) {
     out.push(`## Who the ${people.name} are`)
     out.push('_Their identities, for the article’s culture and beliefs: describe them as a historian would, in this world’s terms, without quoting these lines._')
-    for (const x of people.identities) out.push(`- ${identityLine(x, (e) => name(`empire:${e}`))}`)
-    const o = originLine(people.origin, (e) => name(`empire:${e}`))
-    if (o) out.push(`- ${o}`)
+    for (const x of people.identities) out.push(`- ${identityLine(x)}`)
     out.push('')
   }
   const status = retellingStatus(state, id)
@@ -450,9 +463,8 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
       }
       const retelling = retellingStatus(state, found.id).latest
       if (retelling) out.push('', `## Retelling: ${retelling.title}`, '', retelling.text)
-      // Identities only: replaying the game for origins is too heavy for the server.
       const people = found.id.startsWith('empire:') ? peopleIdentities(state).find((p) => `empire:${p.empireId}` === found.id) : undefined
-      if (people) out.push('', '## Who they are', ...people.identities.map((x) => `- ${identityLine(x, (e) => e)}`))
+      if (people) out.push('', '## Who they are', ...people.identities.map((x) => `- ${identityLine(x)}`))
       const notes = notebookLines(state, found.id)
       if (notes.length) out.push('', '## In the notebook', ...notes)
       const scenes = segmentsByEntity(state.game.chronicleEntries).get(found.id) ?? []
@@ -568,6 +580,15 @@ export const chronicleAI: ChronicleAI<GameState> = {
         auto: true,
       }
       return { ok: true, action, text: parsed.title }
+    }
+    if (kind === 'annals') {
+      const through = ctx.through
+      if (typeof through !== 'number') return { ok: false, error: 'The brief’s context is missing.' }
+      if (annalsThrough(state) >= through) return { ok: false, error: `The annals already reach event ${annalsThrough(state)}.` }
+      if (through > lastEvent(state)) return { ok: false, error: 'The game record is shorter than the brief (a move was taken back).' }
+      const built = annalsAction(reply, state, through, playerId, undefined, true)
+      if (!built.ok) return { ok: false, error: built.error, fix: annalsFixRequest(built.parsed) }
+      return { ok: true, action: built.action, text: `${built.parsed.entries.length} annal entries` }
     }
     if (kind === 'retell') {
       if (typeof ctx.entityId !== 'string') return { ok: false, error: 'The retelling’s context is missing.' }

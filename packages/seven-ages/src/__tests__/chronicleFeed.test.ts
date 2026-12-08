@@ -1,7 +1,7 @@
 import { applyUndoAction, replayActions } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { feedBuilder, feedNames, genesisOf, narrativeFeed, recordsSince, renderFeedJsonl, renderFeedMarkdown } from '../chronicleFeed.ts'
+import { feedBuilder, feedNames, genesisOf, narrativeFeed, recordsSince, renderBattle, renderFeedJsonl, renderFeedMarkdown } from '../chronicleFeed.ts'
 import { listEntities } from '../chronicleEntities.ts'
 import type { GameState } from '../rules.ts'
 import { newGame, play, withoutTimestamps } from '../testing.ts'
@@ -57,6 +57,70 @@ describe('narrative feed', () => {
     expect(b.rounds.length).toBeGreaterThan(0)
     expect(b.rounds[0].active.total).toBeGreaterThanOrEqual(0)
     expect(battle!.entities).toContain(`area:${b.area}`)
+  })
+
+  it('records each battle in full: armies, card luck, the line, margins, what decided a round, losses', () => {
+    const battles = feed.records.flatMap((r) => r.battles ?? [])
+    for (const b of battles) {
+      expect(b.deck!.max).toBeGreaterThan(b.deck!.min)
+      for (const side of [b.active, b.defender]) {
+        if (!side.army) continue
+        expect(side.army.length).toBe(Object.values(side.forces).reduce((x, y) => x + y, 0))
+        for (const u of side.army) expect(u.front + u.support).toBeGreaterThan(0)
+      }
+      for (const rd of b.rounds) {
+        expect(rd.margin).toBe(Math.abs(rd.active.total - rd.defender.total))
+        for (const [s, mine] of [[rd.active, 'active'], [rd.defender, 'defender']] as const) {
+          expect(s.cardBetterThan).toBeGreaterThanOrEqual(0)
+          expect(s.cardBetterThan).toBeLessThanOrEqual(100)
+          const mods = (s.modifiers ?? []).reduce((t, [, v]) => t + v, 0)
+          if (s.line) expect(s.card + s.unitTotal! + mods).toBe(s.total)
+          const loses = rd.loser === mine || (rd.loser === 'both' && !s.tactician)
+          expect(s.lost ?? []).toEqual(loses ? s.units : [])
+        }
+        if (rd.loser === 'active' || rd.loser === 'defender') {
+          const [win, lose] = rd.loser === 'active' ? [rd.defender, rd.active] : [rd.active, rd.defender]
+          expect((rd.decidedBy ?? []).includes('cards')).toBe(win.total - win.card <= lose.total - lose.card)
+        } else expect(rd.decidedBy).toBeUndefined()
+      }
+    }
+    expect(battles.some((b) => b.rounds.some((r) => r.decidedBy?.includes('cards')))).toBe(true)
+    expect(battles.some((b) => b.rounds.some((r) => r.decidedBy?.includes('terrain')))).toBe(true)
+  })
+
+  it('tells a battle round by round in words', () => {
+    const battles = feed.records.flatMap((r) => r.battles ?? [])
+    const text = battles.map((b) => renderBattle(b, feedNames(s, feed)).join('\n')).join('\n')
+    expect(text).toMatch(/\(attacker\): \d+ \S+ \((light|striped|dark), \d+\/\d+\)/)
+    expect(text).not.toMatch(/card 0 \((?!exceptionally bad: above 0% of the deck\))/)
+    expect(text).not.toMatch(/card 7 \((?!exceptionally good)/)
+    expect(text).toMatch(/card 7 \(exceptionally good: above \d+% of the deck\)/)
+    expect(text).toMatch(/card \d+ \((a (poor|middling|strong) pick|exceptionally (bad|good)): above \d+% of the deck\); committed \d+ of \d+ knowing its card; front .+ = units \d+/)
+    expect(text).toMatch(/lose, by \d+ \((close|clear|decisive)\)/)
+    expect(text).toMatch(/it turned on the cards|the armies alone decided it/)
+    expect(text).toMatch(/Card values in this deck run \d+–\d+, median \d+/)
+    expect(text).toMatch(/ {2}- Where: .+, held by the .+/)
+    expect(text).toMatch(/ {2}- Scale: \d+ against \d+; the .+ \d+ of \d+ units \((everything they had|nearly all their strength|a large part of their army|a detachment|a small part of their forces)\)/)
+    expect(text).toMatch(/ {2}- Strength: \d+ against \d+ \(front \+ support of every counter; (evenly matched|.+ [\d.]+ times as strong)\); losses \d+ of \d+ and \d+ of \d+ counters/)
+    expect(text).toMatch(/ {2}- Before it: (their first battle against each other|\d+ earlier battle\(s\) between them)/)
+    expect(text).toMatch(/ {2}- It led to: .+ passed from the .+ to the /)
+  })
+
+  it('sets each battle in context: the approach, who held the place, how much of each army, the history between them, what it led to', () => {
+    const battles = feed.records.flatMap((r) => r.battles ?? [])
+    for (const [i, b] of battles.entries()) {
+      const c = b.context!
+      for (const [side, [here, all]] of [[b.active, c.share.active], [b.defender, c.share.defender]] as const) {
+        expect(here).toBe(Object.values(side.forces).reduce((x, y) => x + y, 0))
+        expect(all).toBeGreaterThanOrEqual(here)
+      }
+      const before = battles.slice(0, i)
+      expect(c.here).toEqual(before.filter((x) => x.area === b.area).map((x) => x.event))
+      const pair = [b.active.empire, b.defender.empire].sort().join()
+      expect(c.betweenThem).toEqual(before.filter((x) => [x.active.empire, x.defender.empire].sort().join() === pair).map((x) => x.event))
+    }
+    expect(battles.some((b) => b.context!.approach?.from.length)).toBe(true)
+    expect(battles.some((b) => b.context!.ledTo?.control)).toBe(true)
   })
 
   it('is deterministic, and renders as JSON lines and Markdown', () => {

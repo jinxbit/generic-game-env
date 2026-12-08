@@ -706,6 +706,31 @@ export interface ChronicleRetelling {
  * for everyone. Narrative only: it never affects the rules. The latest
  * article of an entity replaces the earlier ones.
  */
+/**
+ * One entry of the annals (chronicleAnnals.ts): the game record of one or
+ * more chronicle events told as plain history, with nothing of the game in it.
+ * Written by Claude in its own pass after each round, binding on every later
+ * telling. Narrative only: it never affects the rules.
+ */
+export interface AnnalEntry {
+  /** `annal:<seq of its first event>`. */
+  id: string
+  turn: number
+  /** The chronicle events it tells (ChronicleEvent.seq). */
+  events: number[]
+  /** In-world date, rough ("c. 1790 BC"). */
+  year: string
+  /** Where, in-world ("the ford of Tell Hadid, Assyria"). */
+  place: string
+  text: string
+  /** Who and what it is about: game ids and ids the annals minted (their ledger). */
+  entities: string[]
+  /** The empires that would know of it (`empire:` ids). */
+  knownTo: string[]
+  /** Earlier entries it follows from (`annal:` ids). */
+  followsFrom: string[]
+}
+
 export interface ChronicleArticle {
   seq: number
   turn: number
@@ -884,6 +909,12 @@ export interface GameData {
   chronicleArticles?: ChronicleArticle[]
   /** Empire identities in the chronicle switched off by the table (CHRONICLE_SETTINGS). Absent = on. */
   chronicleIdentitiesOff?: true
+  /** The annals (AnnalEntry, chronicleAnnals.ts), oldest first. Absent until the first, so older states are unchanged. */
+  annals?: AnnalEntry[]
+  /** The last chronicle event the annals have told. */
+  annalsThroughEvent?: number
+  /** The annals' ledger (Markdown): the facts they fixed (calendar, each empire's scale, names, translations), carried to the next pass. */
+  annalsLedger?: string
   journal: JournalNote[]
   /** One-shot narration of what the last action did, for describeAction. */
   lastEvents: string[]
@@ -1014,6 +1045,8 @@ export type GameAction =
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_IMAGE'; entityId: string; media: number; url: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
+  /** Keep the annals of one stretch of play (chronicleAnnals.ts): its entries, through event `coversThroughEvent`, and the updated ledger. */
+  | (Base & { type: 'CHRONICLE_ANNALS'; entries: AnnalEntry[]; coversThroughEvent: number; ledger?: string; auto?: boolean })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
 export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const

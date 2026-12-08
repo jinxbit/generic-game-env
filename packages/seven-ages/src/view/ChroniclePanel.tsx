@@ -37,11 +37,11 @@ import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
 import { FollowPage } from './chronicle/FollowPage.tsx'
 import { askRequest, autoChronicleOn } from '../chronicleAI.ts'
 import { identitiesOn } from '../chronicleIdentities.ts'
-import { requestChapter, type AskClaude } from './chronicle/autoChapter.ts'
+import { requestChapter, requestStory, type AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
-import { AnnalsView } from './chronicle/AnnalsView.tsx'
+import { AnnalsView, WriteAllAnnals, WriteAllChapters } from './chronicle/AnnalsView.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
@@ -62,7 +62,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   /** The chapter count when the server took the request: the note goes once a new chapter is in. */
   const [askedAt, setAskedAt] = useState(0)
   if (asked === 'yes' && g.chronicleEntries.length > askedAt) setAsked('no')
-  const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmClear, setConfirmClear] = useState<false | 'all' | 'chapters'>(false)
   const [noteText, setNoteText] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   const [asEmpire, setAsEmpire] = useState('')
@@ -99,6 +99,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   // Two passes (chronicleAnnals.ts): the annals of the next untold round, then the story of the annals the chapters haven't told.
   const annalsNext = annalsEnd(state)
   const story = useMemo(() => storyAnnals(state), [state])
+  const storyTurns = new Set(story.entries.map((x) => x.turn)).size
   /** A pasted annals reply (its JSON has `entries`, no `segments`): stored as annals, not as a chapter. */
   const annalsIsReply = annalsNext !== null && /"entries"\s*:/.test(chapterText) && !/"segments"\s*:/.test(chapterText)
   /** Where a pasted annals reply stops: the next round, or further for a reply to the full annals brief (every unwritten turn). */
@@ -241,7 +242,8 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               title={since.length === 0 ? 'Nothing has happened since the last chapter.' : undefined}
               onClick={() => {
                 setAsked('asking')
-                void requestChapter(state, askClaude, loadChat).then((r) => {
+                // Told from the annals when they are ahead of the chapters (the second pass), else in one pass from the record.
+                void (storyAnnals(state, { oneTurn: true }).entries.length ? requestStory(state, askClaude) : requestChapter(state, askClaude, loadChat)).then((r) => {
                   setAskedAt(g.chronicleEntries.length)
                   setAsked(!r ? { error: 'nothing has happened since the last chapter' } : r.ok ? 'yes' : { error: r.error })
                 })
@@ -250,30 +252,41 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               {asked === 'asking' ? 'Asking…' : asked === 'yes' ? 'Claude is writing…' : 'Write a chapter now'}
             </button>
           )}
+          {askClaude && <WriteAllChapters state={state} askClaude={askClaude} />}
+          {askClaude && <WriteAllAnnals state={state} askClaude={askClaude} />}
           {asked === 'yes' && <span className="text-xs text-neutral-400">It appears here when it’s done, usually within a few minutes.</span>}
           {typeof asked === 'object' && <span className="text-xs font-medium text-red-400">Couldn’t ask for a chapter: {asked.error}</span>}
           {g.chronicleEntries.length + (g.chronicleRetellings?.length ?? 0) + (g.chronicleArticles?.length ?? 0) + (g.annals?.length ?? 0) > 0 &&
             (confirmClear ? (
               <span className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
-                Clear every chapter, retelling, article and annal, and reset the notebook? Notes stay, and Undo brings it back.
+                {confirmClear === 'chapters'
+                  ? 'Clear every chapter and retelling, and reset the notebook? The annals, the wiki and the notes stay, and Undo brings it back.'
+                  : 'Clear every chapter, retelling, article and annal, and reset the notebook? Notes stay, and Undo brings it back.'}
                 <button
                   className="rounded bg-red-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-600 disabled:opacity-40"
                   disabled={submitting}
                   onClick={() => {
-                    onAction({ type: 'CHRONICLE_CLEAR', playerId: me })
+                    onAction({ type: 'CHRONICLE_CLEAR', playerId: me, ...(confirmClear === 'chapters' ? { only: 'chapters' as const } : {}) })
                     setConfirmClear(false)
                   }}
                 >
-                  Yes, clear all
+                  {confirmClear === 'chapters' ? 'Yes, clear the chapters' : 'Yes, clear all'}
                 </button>
                 <button className={navButton} onClick={() => setConfirmClear(false)}>
                   Cancel
                 </button>
               </span>
             ) : (
-              <button className={navButton} onClick={() => setConfirmClear(true)}>
-                Clear all
-              </button>
+              <>
+                {g.chronicleEntries.length > 0 && (
+                  <button className={navButton} onClick={() => setConfirmClear('chapters')} title="The chapters, their retellings and the notebook; the annals stay, so the chapters can be written again from them.">
+                    Clear chapters only
+                  </button>
+                )}
+                <button className={navButton} onClick={() => setConfirmClear('all')}>
+                  Clear all
+                </button>
+              </>
             ))}
           {state.status === 'active' && (
             <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Each empire’s two identities (who that people is) and their story items, in the chapters and the wiki. Switch off to compare stories without them; anyone at the table can switch it, and Undo takes it back.">
@@ -313,7 +326,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
             )}
             {story.entries.length > 0 && (
               <button className={button} onClick={() => void copyPass('story')}>
-                {passCopied === 'story' ? 'Copied' : 'Copy story brief (2 of 2)'}
+                {passCopied === 'story' ? 'Copied' : storyTurns > 1 ? `Copy story brief (2 of 2, all ${storyTurns} untold turns)` : 'Copy story brief (2 of 2)'}
               </button>
             )}
             <span className="text-xs text-neutral-500">

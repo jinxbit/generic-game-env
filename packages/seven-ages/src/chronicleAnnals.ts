@@ -47,7 +47,7 @@ export const ANNALS_LEDGER_TEMPLATE = `### Calendar
 _The rough year of each turn (turn 3: c. 1780 BC), always moving forward._
 
 ### Scale
-_For each empire, the men behind one force of each kind in each age (Babylonians, first age: a force of foot ≈ 1,000 men; chariots ≈ 150 chariots), growing as it advances._
+_For each people, once it first fights: how large its hosts are (an island raiding state: a few hundred men in a few dozen ships; a river empire: tens of thousands), so later battles stay consistent._
 
 ### Names
 _Every place, site, person, group and thing the annals named, with its id and where it is: \`char:tell-hadid\` Tell Hadid, a ford on the upper river (Assyria). Named battles and events as \`event:<slug>\`._
@@ -140,7 +140,7 @@ ${RECORD_TO_ANNALS}
 
 - **A chronicler's list.** Who, where, when, how many, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no praise or blame, no metaphors.
 - **No why.** Don't explain motives or causes beyond what the record shows (a march led to a battle; a battle left the province in revolt). Leave the why to the historian. The one exception: a ruler's own note (the brief's "Rulers' notes") may give an intention or a reason; state it as theirs, with its source ("by the king's own account, he meant to found a city there").
-- **Concrete where the record is exact.** Numbers of men from the scale, the day of each phase of a battle, who held the field, what was lost. Never vaguer than the record.
+- **Concrete where the record is exact.** In a battle: how many men each side brought and lost, the day of each phase, who held the field. Elsewhere: what was done, by whom, where. Never vaguer than the record.
 - **Name what has no name.** Give every battle a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename.
 - **Players are never named, and the game's words never appear** (see the list above). Rulers and commanders are named people: the game's leaders by their names, others by a name you give them in the ledger.
 - **Translate cards and artefacts.** A card's or artefact's name stays in the game; the annals say what it became among that people in that place (an artefact "Great Pyramid" among the Babylonians becomes a great temple-tower of Babylon). Register each translation in the ledger.
@@ -148,7 +148,11 @@ ${RECORD_TO_ANNALS}
 
 ## The glossary
 
-**Scale.** A force on the board stands for a body of men, ships or horses that grows with its empire's age. Unless the ledger already fixes it for that empire, use: first age ≈ 1,000 men per force of foot or archers; second ≈ 1,500; third ≈ 2,500; fourth ≈ 4,000; fifth ≈ 8,000; sixth ≈ 15,000; seventh ≈ 30,000. Horse and chariots: a force is about a tenth as many horses or chariots as a force of foot has men. A ship force is a squadron (first age ≈ 20 ships, doubling every two ages). A stronger or darker counter is better armed or trained, not more numerous. Work out each side as a proportion of the forces on the board, then commit to round numbers; record each empire's scale in the ledger and keep to it.
+**Numbers only where size is the story.** Give numbers of men, ships or horses only in a battle (what each side brought, committed and lost), a fight against revolt or disorder, or a stark contrast (a small band against a great host). Everywhere else (a people rising, a city founded, a stronghold built, a garrison moved, forces raised) give **no numbers**: say what kind of force it was and what it did (ships and crews, a garrison, a host of foot and archers, chariots), or use words that keep the proportions ("the largest army the island had seen", "a small garrison", "most of their strength"). Not "they raised about 4,000 spearmen and 2,000 archers", but "they manned ships and walled a harbour at Alasiya, and the walls and the crews took all they had".
+
+**Size from the people and the place, not from a table.** When a battle needs numbers, judge what is plausible for that people, its age and its land: an island raiding state fields hundreds of men in a few dozen ships; a river empire can field tens of thousands; horse peoples count riders, sea peoples ships. Within a battle the board's proportions hold (twice the forces is about twice the men, and losses follow the record); only the absolute size is yours to judge. A stronger or darker counter is better armed or trained, not more numerous. Record each people's size in the ledger's Scale the first time it fights, and keep to it.
+
+**No identical round figures.** Give the numbers a chronicle would give ("some 600 men", "forty ships", "near nine thousand"), never the same round figure for every force of a people or every people of an age. Repeated round thousands are the game showing through.
 
 **A battle.** Each round is a day or a phase (the first assault, a second day, a last stand). Say what each side brought, what it put into the line and what it held back, how each day went (with the margin in words: undecided for a tie, narrowly for close, clearly, or a rout for decisive), what each side lost, who held the field, and what came of it. The brief's "what decided it" becomes the hinge of the day (the walls, the river, the ground, the enemy spent), stated plainly.
 
@@ -329,11 +333,16 @@ function chaptersThrough(state: GameState): number {
  * tells them; the chapter it gives covers events through `through`. Empty
  * when the chapters have caught up with the annals.
  */
-export function storyAnnals(state: GameState): { entries: AnnalEntry[]; through: number } {
+export function storyAnnals(state: GameState, options: { oneTurn?: boolean } = {}): { entries: AnnalEntry[]; through: number } {
   const from = chaptersThrough(state)
   const through = annalsThrough(state)
   if (through <= from) return { entries: [], through }
-  return { entries: (state.game.annals ?? []).filter((a) => a.events[0] > from && a.events[0] <= through), through }
+  const entries = (state.game.annals ?? []).filter((a) => a.events[0] > from && a.events[0] <= through)
+  // `oneTurn` (the automatic chapter): the first untold turn only, one chapter per round, stopping at that turn's last event the annals told.
+  if (!options.oneTurn || !entries.length || entries.every((a) => a.turn === entries[0].turn)) return { entries, through }
+  const first = entries.filter((a) => a.turn === entries[0].turn)
+  const last = state.game.chronicle.filter((e) => e.turn === entries[0].turn && e.seq <= through).at(-1)?.seq ?? Math.max(...first.flatMap((a) => a.events))
+  return { entries: first, through: last }
 }
 
 /** The annal entries a chapter was told from: those within its events. */
@@ -371,6 +380,34 @@ export function storyInstructions(through: number): string[] {
 }
 
 // ---------------------------------------------------------------- the reply
+
+/** Event kinds where numbers of men belong (a battle, a fight against disorder). */
+const SIZED_KINDS = new Set(['battle', 'conflicts', 'disorder', 'disorderRemoved'])
+/** A count of men, ships or horses: "4,000 spearmen", "about 600 men", "forty ships". */
+const COUNT = /\b(\d{1,3}(?:,\d{3})+|\d{2,6}|(?:a |one |two |three |four |five |six |seven |eight |nine |ten |twenty |forty |fifty |a hundred |hundreds of |thousands of )?(?:hundred|thousand))\s+(?:men|soldiers|warriors|spearmen|swordsmen|archers|bowmen|riders|horsemen|horses|cavalry|chariots|ships|galleys|sailors|foot|infantry)\b/gi
+
+/**
+ * Numbers where size isn't the story (Lior, 8 Dec 2026): counts of men in an
+ * entry that tells no battle or disorder, and the same round figure (a
+ * multiple of 500) told in three or more places. Problems, not errors: the
+ * reply can still be stored.
+ */
+function numberProblems(entries: AnnalEntry[], state: GameState): string[] {
+  const kinds = new Map(state.game.chronicle.map((e) => [e.seq, e.kind]))
+  const out: string[] = []
+  const round = new Map<number, number>()
+  for (const a of entries) {
+    const counts = [...a.text.matchAll(COUNT)].map((m) => m[0])
+    if (counts.length && !a.events.some((e) => SIZED_KINDS.has(kinds.get(e) ?? ''))) out.push(`${a.id} gives numbers outside a battle (${counts.join('; ')}). Say what the force was and did instead.`)
+    for (const m of a.text.matchAll(/\b\d{1,3}(?:,\d{3})+\b/g)) {
+      const n = Number(m[0].replace(/,/g, ''))
+      if (n >= 1000 && n % 500 === 0) round.set(n, (round.get(n) ?? 0) + 1)
+    }
+  }
+  const repeated = [...round].filter(([, c]) => c >= 3).map(([n]) => n.toLocaleString('en'))
+  if (repeated.length) out.push(`The same round figures repeat (${repeated.join(', ')}). Give each force the number a chronicle would, judged from the people and the place.`)
+  return out
+}
 
 /** Words that give the game away, outside link targets. Matched case-insensitively unless noted. */
 const GAME_WORDS: [RegExp, string][] = [
@@ -479,6 +516,7 @@ export function parseAnnalsReply(reply: string, state: GameState, through: numbe
   }
   const missing = tell.filter((e) => !told.has(e.seq))
   if (missing.length) errors.push(`These events are told in no entry: ${missing.map((e) => `#${e.seq}`).join(', ')}.`)
+  problems.push(...numberProblems(entries, state))
   if (ledger && gameWords(ledger).some((w) => w !== 'card')) problems.push('The ledger uses game words (fine for its Translations, but keep the rest as history).')
   return { entries: entries.sort((a, b) => a.events[0] - b.events[0]), ledger, errors, problems }
 }

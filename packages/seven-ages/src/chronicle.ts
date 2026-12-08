@@ -95,7 +95,7 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'CHRONICLE_ANNALS':
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
-      return `${who} cleared the chronicle, then took it back`
+      return (entry.action as { only?: string }).only === 'chapters' ? `${who} cleared the chapters, then took it back` : `${who} cleared the chronicle, then took it back`
     case 'CHRONICLE_SETTINGS':
       return `${who} changed the chronicle’s settings, then took it back`
     default:
@@ -384,8 +384,8 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
  * reply shape and the ids in play. `full` (a new Claude chat) adds the
  * chronicler's guide and the story so far. Null when no annals are waiting.
  */
-export function storyExport(state: GameState, options: { full?: boolean } = {}): string | null {
-  const { entries, through } = storyAnnals(state)
+export function storyExport(state: GameState, options: { full?: boolean; oneTurn?: boolean } = {}): string | null {
+  const { entries, through } = storyAnnals(state, { oneTurn: options.oneTurn })
   if (!entries.length) return null
   const g = state.game
   const chapters = g.chronicleEntries

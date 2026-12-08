@@ -94,9 +94,10 @@ export interface PlatformSlots {
    */
   askClaude?: ((request: ChronicleAIRequest) => Promise<ChronicleAIResponse>) | null
   /**
-   * The room's private connector link for the player's own Claude (the
-   * `chronicle-mcp` Edge Function, read-only tools from
-   * `chronicleAI.tools`). Null under the same conditions as `askClaude`.
+   * The player's private connector link for their own Claude (the
+   * `chronicle-mcp` Edge Function): read-only tools from `chronicleAI.tools`
+   * over every game they play or host. Null under the same conditions as
+   * `askClaude`.
    */
   connectorLink?: (() => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null
   /**

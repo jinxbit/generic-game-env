@@ -121,6 +121,9 @@ _How each empire keeps (or loses) its records, and how that has changed._
 ### World-wide threads
 _Philosophies, legends, sayings and wanderers that cross between empires._
 
+### Named events
+_Battles, sieges, treaties, councils and disasters the story names, each with its event: id, turn, place and who took part._
+
 ### Groups
 _Groups found among events, empires, people and places (anything they have in common), each with its thread: id and members._
 

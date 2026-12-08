@@ -23,9 +23,9 @@ import { cardById, cardsInSets, hasCard } from './data/cards/index.ts'
 import type { GameState } from './rules.ts'
 import type { ChronicleEvent } from './types.ts'
 
-export type EntityKind = 'empire' | 'leader' | 'area' | 'artefact' | 'card' | 'player' | 'char' | 'thread'
+export type EntityKind = 'empire' | 'leader' | 'area' | 'artefact' | 'card' | 'player' | 'char' | 'thread' | 'event'
 
-export const ENTITY_KINDS: EntityKind[] = ['empire', 'leader', 'area', 'artefact', 'card', 'player', 'char', 'thread']
+export const ENTITY_KINDS: EntityKind[] = ['empire', 'leader', 'area', 'artefact', 'card', 'player', 'char', 'thread', 'event']
 
 export interface ChronicleEntity {
   id: string
@@ -44,6 +44,8 @@ export const entityId = {
   player: (id: string) => `player:${id}`,
   char: (slug: string) => `char:${slug}`,
   thread: (slug: string) => `thread:${slug}`,
+  /** A named event the chronicler registers: a battle, siege, treaty, plague (`event:battle-of-tel-ashur`). */
+  event: (slug: string) => `event:${slug}`,
 }
 
 /** `kind` and local id of an entity id, or null when it isn't one. */
@@ -64,7 +66,7 @@ export function notebookCharIds(notebook: string | null | undefined): string[] {
 }
 
 /** The `char:` or `thread:` ids a notebook registers (any mention in its text), in order of first mention. */
-export function notebookIds(notebook: string | null | undefined, kind: 'char' | 'thread'): string[] {
+export function notebookIds(notebook: string | null | undefined, kind: 'char' | 'thread' | 'event'): string[] {
   const out: string[] = []
   for (const m of String(notebook ?? '').matchAll(new RegExp(`(?<![a-z0-9-])${kind}:([a-z0-9]+(?:-[a-z0-9]+)*)`, 'g'))) {
     const id = `${kind}:${m[1]}`
@@ -101,7 +103,7 @@ export function listEntities(state: GameState, pastLeaders: PastLeaders = {}): C
   for (const a of g.map.areas) out.push({ id: entityId.area(a.id), kind: 'area', name: a.name })
   for (const a of ARTEFACTS) out.push({ id: entityId.artefact(a.id), kind: 'artefact', name: a.name })
   for (const id of gameCardIds(state)) out.push({ id: entityId.card(id), kind: 'card', name: cardById(id).empire.name })
-  for (const k of ['char', 'thread'] as const) for (const e of inventedEntities(g.chronicleNotebook, g.chronicleEntries)) if (e.kind === k) out.push({ id: e.id, kind: e.kind, name: e.name })
+  for (const k of ['char', 'thread', 'event'] as const) for (const e of inventedEntities(g.chronicleNotebook, g.chronicleEntries)) if (e.kind === k) out.push({ id: e.id, kind: e.kind, name: e.name })
   return out
 }
 
@@ -125,7 +127,7 @@ export function entityExists(state: GameState, id: string, known: Set<string>, e
     const m = /^l(\d+)$/.exec(p.local)
     return !!m && Number(m[1]) <= state.game.nextId
   }
-  if (p.kind === 'char' || p.kind === 'thread') return isCharSlug(p.local) && inventedEntities(extraNotebook, []).some((e) => e.id === id)
+  if (p.kind === 'char' || p.kind === 'thread' || p.kind === 'event') return isCharSlug(p.local) && inventedEntities(extraNotebook, []).some((e) => e.id === id)
   return false
 }
 

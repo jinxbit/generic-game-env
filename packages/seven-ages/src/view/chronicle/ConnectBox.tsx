@@ -1,7 +1,7 @@
-// "Connect your own Claude": the room's private connector link
+// "Connect your own Claude": the player's private connector link
 // (supabase/functions/chronicle-mcp), for claude.ai's Settings > Connectors >
-// Add custom connector. Read-only tools over this game's chronicle, so a
-// player can ask their own Claude about the story (Lior, 8 Dec 2026).
+// Add custom connector. Read-only tools over the chronicles of every game they
+// play or host, so one connector serves them all (Lior, 8 Dec 2026).
 
 import { useState } from 'react'
 
@@ -28,9 +28,9 @@ export function ConnectBox({ connectorLink }: { connectorLink: () => Promise<{ o
       <h3 className="mb-1 font-semibold">Connect your own Claude</h3>
       {!url ? (
         <>
-          <p className="mb-1 text-xs text-neutral-500">Ask your own Claude about this game’s story. It can read the chronicle but can’t change anything.</p>
+          <p className="mb-1 text-xs text-neutral-500">Ask your own Claude about your games’ stories. One link covers all your games; Claude can read their chronicles but can’t change anything.</p>
           <button type="button" className={button} disabled={busy} onClick={get}>
-            {busy ? 'Getting the link…' : 'Get this room’s connector link'}
+            {busy ? 'Getting the link…' : 'Get your connector link'}
           </button>
         </>
       ) : (
@@ -39,8 +39,8 @@ export function ConnectBox({ connectorLink }: { connectorLink: () => Promise<{ o
           <button type="button" className={button} onClick={copy}>
             {copied ? 'Copied' : 'Copy link'}
           </button>
-          <p>In claude.ai, open Settings, then Connectors, choose “Add custom connector”, give it a name (say, the room’s name) and paste this link. Then turn it on in a chat and ask away.</p>
-          <p className="text-neutral-500">Keep the link to yourself: anyone who has it can read this room’s chronicle, including private notes.</p>
+          <p>In claude.ai, open Settings, then Connectors, choose “Add custom connector”, give it a name (say, “My game chronicles”) and paste this link. You only do this once: it reaches every game you play. Then turn it on in a chat and ask, naming the game if you have several.</p>
+          <p className="text-neutral-500">Keep the link to yourself: anyone who has it can read your games’ chronicles, including private notes.</p>
         </div>
       )}
       {error && <p className="mt-1 text-xs text-red-400">{error}</p>}

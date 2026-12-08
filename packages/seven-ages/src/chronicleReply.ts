@@ -280,7 +280,7 @@ export function parseChronicleReply(reply: string, state: GameState, pastLeaders
       const nb = notebook ?? state.game.chronicleNotebook ?? ''
       const earlier = inventedEntities(state.game.chronicleNotebook, state.game.chronicleEntries).map((e) => e.id)
       const chapterLinks = new Set((segments ?? []).flatMap((s) => entityLinks(s.text).map((l) => l.id)))
-      const isInvented = (id: string) => /^(char|thread):/.test(id)
+      const isInvented = (id: string) => /^(char|thread|event):/.test(id)
       const noLine: string[] = []
       const unintroduced: string[] = []
       const lastEvent = state.game.chronicle[state.game.chronicle.length - 1]?.seq ?? 0

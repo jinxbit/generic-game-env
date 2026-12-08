@@ -20,7 +20,7 @@
 
 import type { ChronicleSegment } from './types.ts'
 
-export type InventedKind = 'char' | 'thread'
+export type InventedKind = 'char' | 'thread' | 'event'
 
 export interface InventedEntity {
   id: string
@@ -112,9 +112,9 @@ export function inventedEntities(notebook: string | null | undefined, chapters: 
   const ids: string[] = []
   const add = (raw: string) => {
     const id = canonicalId(raw)
-    if (new RegExp(`^(char|thread):${SLUG}$`).test(id) && !ids.includes(id)) ids.push(id)
+    if (new RegExp(`^(char|thread|event):${SLUG}$`).test(id) && !ids.includes(id)) ids.push(id)
   }
-  for (const m of nb.matchAll(new RegExp(`(?<![a-z0-9-])(?:char|thread|motif):${SLUG}`, 'g'))) add(m[0])
+  for (const m of nb.matchAll(new RegExp(`(?<![a-z0-9-])(?:char|thread|event|motif):${SLUG}`, 'g'))) add(m[0])
   const linkName = new Map<string, string>()
   const links = (text: string) => {
     for (const l of entityLinks(text)) {

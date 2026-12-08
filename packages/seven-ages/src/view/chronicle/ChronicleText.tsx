@@ -9,13 +9,14 @@ import { entityLinks } from '../../chronicleRegistry.ts'
 const link = 'text-amber-200 underline decoration-amber-700 underline-offset-2 hover:text-amber-100'
 
 /** `text` with its `[Name](id)` links as buttons calling `onOpen(id)`. */
-export function ChronicleText({ text, onOpen, className = '' }: { text: string; onOpen: (id: string) => void; className?: string }) {
+/** `linkClass`: a link's classes by entity id, for a look of its own (the encyclopedia's blue and red links). */
+export function ChronicleText({ text, onOpen, className = '', linkClass }: { text: string; onOpen: (id: string) => void; className?: string; linkClass?: (id: string) => string }) {
   const parts: ReactNode[] = []
   let at = 0
   for (const l of entityLinks(text)) {
     if (l.start > at) parts.push(text.slice(at, l.start))
     parts.push(
-      <button key={`${l.start}`} type="button" className={link} title={l.id} onClick={() => onOpen(l.id)}>
+      <button key={`${l.start}`} type="button" className={linkClass ? linkClass(l.id) : link} title={l.id} onClick={() => onOpen(l.id)}>
         {l.name}
       </button>,
     )

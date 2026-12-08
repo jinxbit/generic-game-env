@@ -131,7 +131,8 @@ Every export refers to the things of the game by **entity ids**:
 - \`card:<id>\` a card of the deck (its full text is in this pack);
 - \`player:<id>\` a player at the table;
 - \`char:<slug>\` a character, place or object the chronicler invents (\`char:aelia-the-scribe\`): mint it the first time, link it in the text as \`[Name](char:slug)\`, give it a notebook line with its id, and reuse it;
-- \`thread:<slug>\` a story thread, motif or world-wide theme running across scenes (\`thread:the-succession\`), minted and registered the same way.
+- \`thread:<slug>\` a story thread, motif or world-wide theme running across scenes (\`thread:the-succession\`), minted and registered the same way;
+- \`event:<slug>\` a named event: a battle, siege, treaty, plague, council (\`event:battle-of-tel-ashur\`). Give every event that the story names (and that later tellings might refer back to) its own id, minted and registered the same way, under the notebook's "Named events" with its turn, place and who fought or signed; the encyclopedia has an article for each.
 
 The **feed** has one JSON object per logged action, in the order played:
 \`i\` (its position in the log), \`turn\`, \`phase\`, \`actor\` (player id),

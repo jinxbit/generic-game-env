@@ -139,12 +139,12 @@ export function notebookLines(state: GameState, id: string): string[] {
   return String(g.chronicleNotebook ?? '').split('\n').filter((l) => mentionsId(l, id)).map((l) => l.trim())
 }
 
-export type IndexGroup = 'people' | 'empires' | 'places' | 'items' | 'threads' | 'players'
+export type IndexGroup = 'people' | 'empires' | 'places' | 'items' | 'events' | 'threads' | 'players'
 
 /** How the index groups the kinds of entity. Invented characters, places and objects go with the people. */
 export function indexGroup(id: string): IndexGroup {
   const kind = id.slice(0, id.indexOf(':'))
-  return kind === 'leader' || kind === 'char' ? 'people' : kind === 'empire' ? 'empires' : kind === 'area' ? 'places' : kind === 'artefact' || kind === 'card' ? 'items' : kind === 'thread' ? 'threads' : 'players'
+  return kind === 'leader' || kind === 'char' ? 'people' : kind === 'empire' ? 'empires' : kind === 'area' ? 'places' : kind === 'artefact' || kind === 'card' ? 'items' : kind === 'thread' ? 'threads' : kind === 'event' ? 'events' : 'players'
 }
 
 export interface IndexEntry {
@@ -156,7 +156,7 @@ export interface IndexEntry {
 /** The entities the chronicle's scenes are about, by index group, most scenes first (then by name): the index view. */
 export function indexEntries(state: GameState, feed?: NarrativeFeed): Record<IndexGroup, IndexEntry[]> {
   const names = entityDirectory(state, feed)
-  const out: Record<IndexGroup, IndexEntry[]> = { people: [], empires: [], places: [], items: [], threads: [], players: [] }
+  const out: Record<IndexGroup, IndexEntry[]> = { people: [], empires: [], places: [], items: [], events: [], threads: [], players: [] }
   for (const [id, refs] of segmentsByEntity(state.game.chronicleEntries)) out[indexGroup(id)].push({ id, name: names.get(id)?.name ?? id, scenes: refs.length })
   for (const list of Object.values(out)) list.sort((a, b) => b.scenes - a.scenes || a.name.localeCompare(b.name))
   return out

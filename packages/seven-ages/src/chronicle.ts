@@ -94,6 +94,8 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
       return `${who} cleared the chronicle, then took it back`
+    case 'CHRONICLE_SETTINGS':
+      return `${who} changed the chronicle’s settings, then took it back`
     default:
       return `${who}: ${a.type.toLowerCase().replace(/_/g, ' ')} (taken back, turn ${entry.turn})`
   }

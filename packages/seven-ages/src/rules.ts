@@ -388,6 +388,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook, a)
     case 'CHRONICLE_CLEAR':
       return clearChronicle(ctx, p)
+    case 'CHRONICLE_SETTINGS':
+      return chronicleSettings(ctx, a.identities)
     case 'CHRONICLE_ARTICLE':
       return writeArticle(ctx, p, a)
     case 'CHRONICLE_IMAGE':
@@ -686,6 +688,15 @@ function writeArticle(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type:
   for (const [i, m] of media.entries()) if (before?.media[i]?.image) (m as { image?: string }).image = before.media[i].image
   g.chronicleArticles = [...articles.filter((x) => x.entityId !== id), ...earlier, article]
   g.lastEvents.push(`The encyclopedia has an article on “${article.title}”.`)
+}
+
+/** The table's chronicle settings: empire identities on or off (chronicleIdentities.ts). Narrative only. */
+function chronicleSettings(ctx: Ctx, identities: boolean): void {
+  const g = ctx.g
+  if (identities === !g.chronicleIdentitiesOff) fail(identities ? 'Empire identities are already on.' : 'Empire identities are already off.')
+  if (identities) delete g.chronicleIdentitiesOff
+  else g.chronicleIdentitiesOff = true
+  g.lastEvents.push(identities ? 'Empire identities are on in the chronicle.' : 'Empire identities are off in the chronicle.')
 }
 
 /**

@@ -143,9 +143,14 @@ area and type; \`money\`, \`levels\`, \`elites\` per empire and \`glory\`,
 \`hands\` per player as [before, after]; \`control\`, \`cities\`,
 \`capitals\`, \`forts\`, \`areaDisorder\` (unrest in a map area, with the
 engine's reason in \`why\`; not a battle's conflict disorder), \`temples\`, \`artefacts\`,
-\`mapArtefacts\`, \`leaders\`, \`empires\`), \`battles\` (forces, leaders
-present, each round's card value, units, modifiers and total, losses, the
-result), \`entities\` (the ids it touches) and \`takenBack: true\` for a move
+\`mapArtefacts\`, \`leaders\`, \`empires\`), \`battles\` (forces and the
+\`army\` unit by unit, the leaders present with their kinds, each round's
+card value and \`cardBetterThan\` (% of the deck below it), the \`line\`
+of front and support units with what each counted for, modifiers, \`notes\`,
+\`reserve\`, \`earlier\`, units \`lost\`, the total, the \`margin\` and
+what it was \`decidedBy\`; the \`deck\`'s card values, losses, the result
+and its \`aftermath\`; the brief's "Battles, round by round" tells the same
+in words), \`entities\` (the ids it touches) and \`takenBack: true\` for a move
 that was made and then undone. Levels run 1–49; an age is 7 levels
 (level 1–7 is age 1).`
 

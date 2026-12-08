@@ -36,7 +36,7 @@
 
 import { resolveHistory, type ChronicleChatLine, type LoggedAction } from '@game-platform/sdk'
 import { listEntities } from './chronicleEntities.ts'
-import { narrativeFeed, recordsForViewer, recordsSince, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
+import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderBattle, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
 import { NOTEBOOK_HEADING } from './chronicleReply.ts'
@@ -319,6 +319,14 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
     out.push('_Nothing has been played since._')
   }
   out.push('')
+  const battles = since.filter((r) => !r.takenBack).flatMap((r) => r.battles ?? [])
+  if (battles.length) {
+    const names = feedNames(state, feed)
+    out.push('## Battles, round by round')
+    out.push('_Every battle since the last chapter, in full: the two armies unit by unit (front/support strength), each round’s cards and how lucky they were, the front line and support with what each counted for, every bonus (terrain, fort, city, river, invasion, age, elites, conflict disorder), who was held back, the margin, what the round turned on, what was lost, and what came of it. Material for the page from history (see the guide’s “Telling a battle”)._')
+    for (const b of battles) out.push(...renderBattle(b, names))
+    out.push('')
+  }
   out.push(...turnByTurn(state, feed, since))
   const notes = d.notes
   if (notes.length) {

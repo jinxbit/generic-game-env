@@ -17,7 +17,7 @@ export const CHRONICLE_GUIDE = `## What to produce
 
 After each phase or turn, and whenever asked:
 
-1. **A page from history:** an abstract overview of the period.
+1. **A page from history:** an abstract overview of the period. This is the dry telling, and battles in it are told in full (see “Telling a battle”).
 2. **A political layer:** how and why the events on the board came about (motives, money, alliances, internal pressures).
 3. **A story for every empire, every turn.** Each player controls several empires and cares most about their own, so no empire is left out. Each gets its own story, about an ordinary or notable person, family or ruler. How long and how eventful it is follows what happened in the game, but a quiet turn doesn't have to make a dull story: a harvest, a rumour from over the border, a marriage, a place's weather. Several empires' perspectives may tell the SAME event (a battle, trade or treaty seen from each side).
 4. **Depth across chapters.** Some empires' stories will be short in a given chapter. Over the game, every empire gets its turn at the centre: the brief's "Standings now" section says how many chapters ago each empire last had the main story of a scene; when one has gone several chapters without, give it the depth.
@@ -26,7 +26,7 @@ Other forms the player has enjoyed: songs and poems in each culture's style, let
 
 ## Style rules (the player's stated preferences)
 
-- **Abstract, not literal.** Don't recite unit counts or call units "companies". Tell it like history. For example, not "Rome moved three companies of swordsmen into Gaul and lost two", but "Rome pushed north into Gaul, and paid for every valley of it".
+- **Abstract, not literal.** Don't recite unit counts or call units "companies". Tell it like history. For example, not "Rome moved three companies of swordsmen into Gaul and lost two", but "Rome pushed north into Gaul, and paid for every valley of it". Battles in the page from history are told in full, in this same register (see "Telling a battle").
 - **Units are force composition, not troop types.** A counter represents a force appropriate to the empire's age, culture and organisation. A "spearman" isn't necessarily spearmen; an age 1 spearman isn't an age 3 one.
 - **Actions are not literal either.** An action stands for what an empire concentrates on during that period. Production can mean consolidation, administration, taxation, recovery or banking. Manoeuvre can mean migration, settlement, diplomacy-backed expansion or war. Civilise can mean reform, culture, faith or building. Trade can mean exchange, embassies or learning. Destiny can mean fortune, prophecy or a change of course. Narrate every empire's chosen action, including quiet ones.
 - **Start empire is not literal.** A starting empire, and the conquests in its set-up, may describe a people that already existed in some form and only now becomes significant to world history: a dynasty that seizes power, a subject people that breaks free, a power that unites existing lands, not necessarily a sudden invasion or a birth from nothing.
@@ -108,6 +108,18 @@ Each chapter, look in the brief for these and use the ones that carry story (nev
 - **The record is authoritative.** The rules engine has already applied every rule; don't second-guess its results, and never report suspected rules or engine errors in the chapter or the notebook. If something looks odd, tell it as the record has it.
 - **Conflict disorder is not disorder.** *Conflict disorder* markers belong to one side of a battle in progress: a side that has committed every unit it has takes a marker and starts committing again (rule 06.044), and its OPPONENT adds a bonus to its total for each marker. They vanish when the battle ends. *Disorder* (area disorder) is unrest in an area on the map, from fighting, revolt, religion and so on, and lasts until it is calmed. A battle can end with an area falling into disorder; that is a separate event.
 - **Battle rounds.** "Attacker" is the side that moved in; each modifier counts for the side whose total it appears in. The record names whose conflict disorder markers a bonus is for.
+
+## Telling a battle
+
+The brief's "Battles, round by round" gives every battle in full. In the page from history, tell each battle with its detail, in a historian's terms rather than the game's numbers:
+- **The armies.** What each side brought: the kinds of force (foot, horse, archers, ships, engines), their quality (a counter's front/support strength and shade), how it was arrayed (the front line and the support), what was held back, and who led it (a tactician leads the charge, and can fall with it).
+- **The rounds are the phases of the battle.** Each round is a clash: an opening charge, a counter-attack, a second day, a last stand. Tell how it went: who broke whom, what was thrown in next, what was lost.
+- **The cards are fortune, and can be read many ways.** A high or low pick (the brief says how it ranks in this deck) can be weather, an omen, a general's inspiration or blunder, a misread order, a traitor at the gate, morale, a lucky ford. Choose what fits the people and the place; different sources may explain the same luck differently.
+- **How close it was.** A round won by a point or two is a near thing (a battle both sides claim, a pyrrhic victory, a moment that could have gone either way); a decisive margin is a rout or a massacre. When a round "turned on" something, that is the story's hinge: luck, the terrain, the walls, the river, an age's advantage, veteran elites.
+- **The ground and the bonuses matter.** Terrain, a fort, a city's walls, a river crossing, an invasion from the sea, being an age ahead, elite markers: say what each did for the side that had it. A note like "city ignored (siege unit)" or "front halved" is a story too (engines breaching the walls; foot soldiers caught in the open by horsemen).
+- **What came of it.** Retreats, pursuit, an elite corps lost, a capital falling, a leader killed, the land falling into disorder.
+
+Stories and scenes stay abstract (no unit counts or game numbers); the page from history gives the battle's shape in this detail.
 
 ## Keeping the chronicle
 

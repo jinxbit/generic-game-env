@@ -80,6 +80,24 @@ The game is a geopolitical simulation: its events are the only facts. Everything
 - **Your own chapters are your input.** Each chapter becomes material for the next: earlier overviews, threads, groups, guesses and predictions are there to build on, reread and reinterpret.
 - **One turn per chapter is the usual size;** the harvest, when the score is settled, is a natural ending. Chapters are asked for by hand, so their size may be uneven, as real chronicles were.
 
+## People decide, and why
+
+Empires don't do things; people do. Tell history through the people who decided.
+
+- **Every move is someone's decision.** The empire's ruler or leader in the world (the notebook's Cast; the player at the table is never named) chose it. Give the rulers and leaders who decide a recurring place across chapters.
+- **Motive, in this order:** what the player wrote (the rulers' notes, the table talk, the moves taken back); then the situation on the board (what the move achieved, what the empire lacked: an empire falling behind trades to catch up); then the people's identities below, which shape how the motive is felt and told. A motive stays consistent with what the same ruler does later.
+- **Significance comes in hindsight.** Tell at length the choices that later turns show mattered; others get a line in the annals. A later chapter may raise an earlier line into an origin story once its consequences are clear.
+- **Minor stories live inside main ones.** An anecdote, a vignette or a minor figure (a scribe, a ferryman) illuminates the cost or texture of a main decision. One or two a chapter at most; they carry the world's colour.
+
+## Identities and story items
+
+The brief's "Who the peoples are" gives each empire's two identities: who that people is (a name for them, a rule of daily life, and a contradiction). They were rolled when the empire entered play and **never change**.
+
+- **Identities are the world, events are the plot.** Use them to explain why a ruler chooses as they do and how their people take it; show them in what people do and say. Never recite the identity's name as a label, and never quote its lines; find this game's own words for them.
+- **The story changes, not the identity.** What changes is the people's **story items**: a tradition, a myth, a grudge, a rivalry, a debt, a borrowed custom. Mint one from an event that earns it (a famous victory becomes a tradition; an insult, a grudge; a gift, a debt), and keep them in the notebook's "Story items", by empire, each with the turn and event it came from. At most five live items per people; retire or merge the rest.
+- **Fortune sets the direction.** A people ahead in glory and progress grows traditions, pride and myths of its own greatness; a people falling behind grows grudges and debts, and borrows customs from those ahead.
+- **Heirs and grudges.** An empire that rose on a fallen people's land is its heir: one of its identities is inherited from them, and it carries on their story items (changed, claimed, half-remembered). An empire that took its land from a living people carries one of their story items as its own (a custom, a god, a name), and those people now carry a grudge against it. An empire on empty land starts with no story items: a seed.
+
 ## Standing story prompts
 
 Each chapter, look in the brief for these and use the ones that carry story (never all of them, and never as a checklist):
@@ -118,6 +136,9 @@ _Invented towns, passes, landmarks and objects, with the map area they are in._
 
 ### Calendar
 _The rough year given to each turn (turn 3: c. 1240 BC), so dates stay consistent and move forward._
+
+### Story items
+_By empire: its live traditions, myths, grudges, rivalries, debts and borrowed customs, each with the turn and event it came from (at most five per people)._
 
 ### Record-keeping
 _How each empire keeps (or loses) its records, and how that has changed._

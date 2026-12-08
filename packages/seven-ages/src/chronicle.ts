@@ -45,6 +45,7 @@ import { standingsNow, turnByTurn } from './chronicleTurns.ts'
 import { worldPack, worldPackEntries } from './chronicleWorldPack.ts'
 import { cardById } from './data/cards/index.ts'
 import { ageOf } from './data/progress.ts'
+import { identitySection } from './chronicleIdentities.ts'
 import type { GameState } from './rules.ts'
 import type { ChronicleEvent, GameAction, GameData, JournalNote } from './types.ts'
 
@@ -268,6 +269,7 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
   out.push('## The notebook')
   out.push(d.notebook)
   out.push('')
+  out.push(...identitySection(state, feed))
   const chapters = d.previousChapters
   const full = chapters.slice(Math.max(0, chapters.length - FULL_CHAPTERS))
   const older = chapters.slice(0, chapters.length - full.length)

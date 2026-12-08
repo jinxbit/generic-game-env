@@ -4,8 +4,8 @@ import { chronicleExport } from '../chronicle.ts'
 import { articleRequest } from '../chronicleAI.ts'
 import type { FeedRecord, NarrativeFeed } from '../chronicleFeed.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CHRONICLE_GUIDE, NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
-import { IDENTITIES_ROLLED, originsOf, peopleIdentities, rolledIdentities } from '../chronicleIdentities.ts'
+import { CHRONICLE_GUIDE } from '../chronicleGuide.ts'
+import { IDENTITIES_ROLLED, IDENTITY_GUIDE, originsOf, peopleIdentities, rolledIdentities } from '../chronicleIdentities.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { identitiesOf } from '../data/identities/index.ts'
 import type { GameState } from '../rules.ts'
@@ -90,9 +90,21 @@ describe('identities in a CE game', () => {
     expect(articleRequest(s, `empire:${first.empireId}`, { feed }).prompt).toContain(`## Who the ${first.name} are`)
   })
 
-  it('tells the chronicler how to use them, and gives story items a place in the notebook', () => {
-    expect(CHRONICLE_GUIDE).toContain('## Identities and story items')
+  it('tells the chronicler how to use them in the brief, not in the shared guide', () => {
+    expect(chronicleExport(s, { feed })).toContain(IDENTITY_GUIDE)
+    expect(IDENTITY_GUIDE).toContain('### Story items')
+    expect(CHRONICLE_GUIDE).not.toContain('story items')
     expect(CHRONICLE_GUIDE).toContain('## People decide, and why')
-    expect(NOTEBOOK_TEMPLATE).toContain('### Story items')
+  })
+
+  it('turns off and on again in-game, completely', () => {
+    const off = play(s, { type: 'CHRONICLE_SETTINGS', playerId: 'p2', identities: false })
+    expect(() => play(off, { type: 'CHRONICLE_SETTINGS', playerId: 'p1', identities: false })).toThrow(/already off/)
+    expect(peopleIdentities(play(off, { type: 'CHRONICLE_SETTINGS', playerId: 'p1', identities: true }), feed)).toEqual(peoples)
+    expect(peopleIdentities(off, feed)).toEqual([])
+    const brief = chronicleExport(off, { feed })
+    expect(brief).not.toContain('Who the peoples are')
+    expect(brief).not.toContain(IDENTITY_GUIDE)
+    expect(articleRequest(off, `empire:${peoples[0].empireId}`, { feed }).prompt).not.toContain(`## Who the ${peoples[0].name} are`)
   })
 })

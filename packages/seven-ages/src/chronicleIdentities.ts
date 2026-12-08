@@ -23,12 +23,37 @@
 // Without a feed (a redacted viewer, or a caller that has none) empires keep
 // their own roll and no origin.
 //
+// The whole system lives here and in data/identities, behind one switch the
+// table flips in-game (the Chronicle tab's "Empire identities"; the action
+// CHRONICLE_SETTINGS, `identitiesOn`), so stories can be compared. Off, the
+// brief has no "Who the peoples are", articles and the connector show no
+// identities, and nothing else changes. The chronicler's rules for using them
+// (`IDENTITY_GUIDE`) travel inside that brief section, not in the shared guide.
+// To change the system, edit this file or the menus. To remove it: delete
+// this file, data/identities and their tests, the three call sites
+// (chronicle.ts chronicleExport; chronicleAI.ts articleRequest and the `about`
+// tool) and the switch (CHRONICLE_SETTINGS in types.ts and rules.ts, the
+// toggle in ChroniclePanel.tsx).
+//
 // Pure — no React, no I/O; part of the rules graph through chronicle.ts.
 
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { identitiesOf, type EmpireIdentity } from './data/identities/index.ts'
 import type { GameState } from './rules.ts'
 import type { Empire } from './types.ts'
+
+/** Whether this game's chronicle uses identities: on unless the table switched them off in-game (CHRONICLE_SETTINGS). */
+export function identitiesOn(state: GameState): boolean {
+  return !state.game.chronicleIdentitiesOff
+}
+
+/** How the chronicler uses identities and story items; sent with the brief's "Who the peoples are". */
+export const IDENTITY_GUIDE = `Above is each empire's two identities: who that people is (a name for them, a rule of daily life, and a contradiction). They were rolled when the empire entered play and **never change**.
+
+- **Identities are the world, events are the plot.** Use them to explain why a ruler chooses as they do and how their people take it; show them in what people do and say. Never recite the identity's name as a label, and never quote its lines; find this game's own words for them.
+- **The story changes, not the identity.** What changes is the people's **story items**: a tradition, a myth, a grudge, a rivalry, a debt, a borrowed custom. Mint one from an event that earns it (a famous victory becomes a tradition; an insult, a grudge; a gift, a debt), and keep them in the notebook under a heading "### Story items" (add it if it isn't there), by empire, each with the turn and event it came from. At most five live items per people; retire or merge the rest.
+- **Fortune sets the direction.** A people ahead in glory and progress grows traditions, pride and myths of its own greatness; a people falling behind grows grudges and debts, and borrows customs from those ahead.
+- **Heirs and grudges.** An empire that rose on a fallen people's land is its heir: one of its identities is inherited from them, and it carries on their story items (changed, claimed, half-remembered). An empire that took its land from a living people carries one of their story items as its own (a custom, a god, a name), and those people now carry a grudge against it. An empire on empty land starts with no story items: a seed.`
 
 /** How many identities each empire rolls (agreed: two). */
 export const IDENTITIES_ROLLED = 2
@@ -123,6 +148,7 @@ export function originsOf(feed: NarrativeFeed): Map<string, Origin> {
 
 /** Who every empire's people are: living ones first in play order, then the fallen. Empires without a menu (the sample deck) are left out. */
 export function peopleIdentities(state: GameState, feed?: NarrativeFeed | null): PeopleIdentity[] {
+  if (!identitiesOn(state)) return []
   const all = everyEmpire(state)
   const origins = feed && !(feed.problem && !feed.records.length) ? originsOf(feed) : new Map<string, Origin>()
   const done = new Map<string, PeopleIdentity>()
@@ -165,7 +191,7 @@ export function identitySection(state: GameState, feed?: NarrativeFeed | null): 
   if (!peoples.length) return []
   const all = everyEmpire(state)
   const nameOf = (id: string) => all.get(id)?.name ?? feed?.empireNames[id] ?? id
-  const out = ['## Who the peoples are', '', '_Each people’s two identities, rolled when it entered play; they never change. Its story items (traditions, myths, grudges, rivalries, debts, borrowed customs) are in the notebook and change with the game. See “Identities and story items” in the guide._', '']
+  const out = ['## Who the peoples are', '', '_Each people’s two identities, rolled when it entered play; they never change. Its story items (traditions, myths, grudges, rivalries, debts, borrowed customs) are in the notebook and change with the game. How to use them follows the list._', '']
   for (const p of peoples) {
     const fallen = !state.game.empires[p.empireId]
     out.push(`### ${p.name} (\`empire:${p.empireId}\`)${fallen ? ', fallen' : ''}`)
@@ -174,5 +200,6 @@ export function identitySection(state: GameState, feed?: NarrativeFeed | null): 
     if (o) out.push(`- ${o}`)
     out.push('')
   }
+  out.push('### Identities and story items', '', IDENTITY_GUIDE, '')
   return out
 }

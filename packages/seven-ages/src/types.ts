@@ -882,6 +882,8 @@ export interface GameData {
   chronicleRetellings?: ChronicleRetelling[]
   /** Encyclopedia articles (ChronicleArticle), one per entity. Optional: absent before the wiki. */
   chronicleArticles?: ChronicleArticle[]
+  /** Empire identities in the chronicle switched off by the table (CHRONICLE_SETTINGS). Absent = on. */
+  chronicleIdentitiesOff?: true
   journal: JournalNote[]
   /** One-shot narration of what the last action did, for describeAction. */
   lastEvents: string[]
@@ -1007,6 +1009,8 @@ export type GameAction =
   | (Base & { type: 'CHRONICLE_ARTICLE'; entityId: string; title: string; lead: string; infobox: [string, string][]; sections: { heading: string; text: string }[]; seeAlso: string[]; media: { caption: string; prompt: string }[]; references?: string[]; request?: string })
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR' })
+  /** Chronicle settings, changeable mid-game and shared by the table: `identities` turns empire identities in the chronicle on or off (chronicleIdentities.ts). */
+  | (Base & { type: 'CHRONICLE_SETTINGS'; identities: boolean })
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_IMAGE'; entityId: string; media: number; url: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })

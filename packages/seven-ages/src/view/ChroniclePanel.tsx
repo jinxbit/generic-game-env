@@ -33,6 +33,7 @@ import { ChronicleIndexView } from './chronicle/ChronicleIndexView.tsx'
 import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
 import { FollowPage } from './chronicle/FollowPage.tsx'
 import { askRequest, autoChronicleOn } from '../chronicleAI.ts'
+import { identitiesOn } from '../chronicleIdentities.ts'
 import { requestChapter, type AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
@@ -224,6 +225,17 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 Clear all
               </button>
             ))}
+          {state.status === 'active' && (
+            <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Each empire’s two identities (who that people is) and their story items, in the chapters and the wiki. Switch off to compare stories without them; anyone at the table can switch it, and Undo takes it back.">
+              <input
+                type="checkbox"
+                checked={identitiesOn(state)}
+                disabled={submitting}
+                onChange={(e) => onAction({ type: 'CHRONICLE_SETTINGS', playerId: me, identities: e.target.checked })}
+              />
+              Empire identities
+            </label>
+          )}
         </section>
       )}
       {askClaude && me && <AskBox key={state.gameId} ask={async (question, history) => askClaude(askRequest(state, question, history, { chat: loadChat ? await loadChat().catch(() => []) : [], feed: cachedFeed(state) }))} onOpen={open} />}

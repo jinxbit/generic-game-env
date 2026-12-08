@@ -5,7 +5,8 @@
 // same way ./areaHover.ts does for areas.
 //
 // The card: who owns the empire, level, age and treasury, its areas, cities
-// and leaders, religion and government, its action token, and its trade value
+// and leaders, religion and government, its ambitions (what it scores glory
+// for at Harvest, ../Ambitions.tsx), its action token, and its trade value
 // with where it comes from (engine/trade.ts tradeValue — the very sum a
 // Trade's reveal adds the played cards to, so the two can't disagree). With
 // `vs` (a trade partner button) it also compares the two sides' values before
@@ -22,6 +23,8 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
 import { tradeValue } from '../../engine/trade.ts'
+import { gloryCategoriesOf } from '../../engine/harvest.ts'
+import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
 import type { ActionMarker, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
@@ -89,6 +92,12 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       {e.cardId && hasCard(e.cardId) && (
         <div className="text-neutral-400">
           Card: {cardById(e.cardId).empire.name} #{e.cardId} · value {cardById(e.cardId).value} · artefact {ARTEFACT_BY_ID[cardById(e.cardId).artefact]?.name ?? cardById(e.cardId).artefact} · event {cardById(e.cardId).event.name}
+        </div>
+      )}
+      {e.cardId && hasCard(e.cardId) && (
+        <div className="border-t border-neutral-800 pt-1">
+          <div className="mb-0.5 font-semibold text-amber-200">Ambitions · glory at Harvest</div>
+          <Ambitions cats={gloryCategoriesOf(ctx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={g.map} ownReligion={religionsOf(e)[0]} rows />
         </div>
       )}
       <div className="text-neutral-300">{tokenText(g.markers.find((m) => m.empireId === e.id), t.me)}</div>

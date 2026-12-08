@@ -14,9 +14,10 @@ import { cardById } from '../data/cards/index.ts'
 import { startAge } from '../engine/start.ts'
 import { gameAge } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
-import type { Card, EmpireSide, GloryCategory, MapData } from '../types.ts'
+import type { Card, EmpireSide, MapData } from '../types.ts'
 import { agesText } from './agesText.ts'
 import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
+import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
 
 /** One colour per age, early (earthy) to late (cool), so ages read at a glance. */
 const AGE_COLOURS: Record<number, string> = {
@@ -39,28 +40,6 @@ export function AgeBadge({ ages, large }: { ages: number[]; large?: boolean }) {
       <span className={`font-bold leading-tight ${large ? 'text-lg' : 'text-base'}`}>{text === 'any' ? '1–7' : text}</span>
     </span>
   )
-}
-
-const cap = (r: string) => r[0].toUpperCase() + r.slice(1)
-
-function gloryText(x: GloryCategory): string {
-  const n = x.n ? ` ×${x.n}` : ''
-  switch (x.kind) {
-    case 'homeland':
-      return 'Homeland'
-    case 'resource':
-      return cap(x.resource ?? 'resource')
-    case 'religion':
-      return `${x.religion ? cap(x.religion) : 'Religion'}${n}`
-    case 'areas':
-      return `${x.region ? cap(x.region) : 'All'}: ${x.areaKind === 'sea' ? 'sea' : x.areaKind === 'all' ? 'all' : 'land'} areas${n}`
-    case 'nonEuropean':
-      return `Non-European ${x.areaKind === 'sea' ? 'sea' : x.areaKind === 'all' ? '' : 'land '}areas${n}`.replace('  ', ' ')
-    case 'landUnits':
-      return `Land units${n}`
-    default:
-      return `${x.kind[0].toUpperCase()}${x.kind.slice(1)}${n}`
-  }
 }
 
 /** A card with no fixed start area (e.g. Pirate State) keeps its printed start rule in its special text. */
@@ -110,8 +89,9 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
         {e.leaders}
         {e.namedLeaders?.length ? ` · ${e.namedLeaders.map((l) => `${l.name} (age ${l.age}, ${l.types.join('/')})`).join(', ')}` : ''}
       </Row>
-      <Row label="Glory">{e.glory.length ? e.glory.map(gloryText).join(' · ') : '—'}</Row>
-      {e.immediateGlory?.length ? <Row label="Immediate">{e.immediateGlory.map((x) => `${x.glory} per ${x.on}`).join(', ')}</Row> : null}
+      <Row label="Ambitions">
+        <Ambitions cats={e.glory} immediate={immediateAmbitions(card)} map={map} />
+      </Row>
       {Boolean(e.barbarianAges?.length || e.barbarianThroughout || e.noCavalry || e.noShips || e.elites || e.freeForts || e.convert || e.specialManoeuvres) && (
         <Row label="Notes">
           {[

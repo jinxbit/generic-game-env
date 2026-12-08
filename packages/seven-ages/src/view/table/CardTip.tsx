@@ -7,8 +7,8 @@
 // the redacted hand, and has nothing to hover.
 //
 // The card: its empire face (ages, value, the age and level it would start
-// at now or why it can't, money, trade number, leaders, start areas, the
-// special with what the engine runs), its artefact and its event (when it
+// at now or why it can't, money, trade number, leaders, start areas, its
+// ambitions (glory categories, ../Ambitions.tsx), the special with what the engine runs), its artefact and its event (when it
 // may be played, its text, and whether this version runs it).
 
 import type { MouseEvent } from 'react'
@@ -17,6 +17,7 @@ import { cardById, hasCard } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
 import { SpecialText } from '../SpecialText.tsx'
+import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 
 export interface CardPeek {
@@ -70,6 +71,10 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
       </div>
       {starts && <div className="text-neutral-400">Starts in {starts}</div>}
       {e.namedLeaders?.length ? <div className="text-neutral-400">Named leaders: {e.namedLeaders.map((l) => `${l.name} (age ${l.age})`).join(', ')}</div> : null}
+      <div className="border-t border-neutral-800 pt-1">
+        <div className="mb-0.5 text-amber-200">Ambitions · glory at Harvest</div>
+        <Ambitions cats={e.glory} immediate={immediateAmbitions(c)} map={t.g.map} rows />
+      </div>
       {e.specialText && (
         <div className="border-t border-neutral-800 pt-1">
           <span className="text-amber-200">Special: </span>

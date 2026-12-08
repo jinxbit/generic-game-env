@@ -264,11 +264,12 @@ export interface HarvestCompetitor {
 /** Collects the contests of one Harvest as scoreEmpire meets them. */
 type ContestSink = (what: string, cat: GloryCategory, values: Map<EmpireId, number>) => void
 
-/** Score one empire's categories (11.002-11.016, 11.020); returns the lines. */
-export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): HarvestLine[] {
-  const g = ctx.g
-  const m = ix(ctx)
-  const lines: HarvestLine[] = []
+/**
+ * The glory categories an empire scores at Harvest — its ambitions: the icons
+ * on its card, plus Heimat's homeland (c157) and the +1 categories of the
+ * wonders it holds (11.020). The view shows these (view/ambitions.tsx).
+ */
+export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
   const cats = [...cardOf(e).empire.glory]
   // Heimat (c157): its new homeland scores even if homeland isn't a category.
   if (e.heimat && !cats.some((c) => c.kind === 'homeland')) cats.push({ kind: 'homeland' })
@@ -281,7 +282,15 @@ export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): Harvest
       else cats.push({ kind: kind as GloryKind, n: 1 })
     }
   }
-  for (const cat of cats) {
+  return cats
+}
+
+/** Score one empire's categories (11.002-11.016, 11.020); returns the lines. */
+export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): HarvestLine[] {
+  const g = ctx.g
+  const m = ix(ctx)
+  const lines: HarvestLine[] = []
+  for (const cat of gloryCategoriesOf(ctx, e)) {
     if (cat.kind === 'homeland') {
       const held = e.homeland !== null && areasOf(ctx, e.id).includes(e.homeland)
       lines.push({ empireId: e.id, what: 'homeland', glory: held ? 1 : -1, value: held ? 1 : 0 })

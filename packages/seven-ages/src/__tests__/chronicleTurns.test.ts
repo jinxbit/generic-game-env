@@ -91,6 +91,23 @@ describe('turn by turn', () => {
     expect(brief.indexOf('## Standings now')).toBeLessThan(brief.indexOf('## The world now'))
     expect(brief).toContain('Put the empire whose perspective the scene takes **first**')
   })
+
+  it('tells every battle since the last chapter round by round, between the record and the turn digest, and the guide says how to read it', () => {
+    const brief = chronicleExport(s, { feed })
+    const at = brief.indexOf('## Battles, round by round')
+    expect(at).toBeGreaterThan(brief.indexOf('## The full record since the last chapter'))
+    expect(at).toBeLessThan(brief.indexOf('## Turn by turn'))
+    const section = brief.slice(at, brief.indexOf('## Turn by turn'))
+    const battles = feed.records.filter((r) => !r.takenBack).flatMap((r) => r.battles ?? [])
+    expect(section.match(/^- Battle in /gm)).toHaveLength(battles.length)
+    expect(section).toMatch(/ {4}- Result: the .+ lose, by \d+ \((close|clear|decisive)\)/)
+    expect(CHRONICLE_GUIDE).toContain('## Telling a battle')
+    expect(CHRONICLE_GUIDE).toContain('The cards are luck and skill, and can be read many ways.')
+    expect(CHRONICLE_GUIDE).toContain('each side sees its card before it commits units')
+    expect(CHRONICLE_GUIDE).toContain('**How close it was.**')
+    expect(CHRONICLE_GUIDE).toContain('**The ground and the bonuses matter.**')
+    for (const part of ['**What the forces stand for.**', '**Where it happened.**', '**What led to it.**', '**What it led to.**', '**What area disorder means.**', '**Numbers from proportions.**', '**A card is an event, never a number.**', '## From the game record to the annals', 'the annals can be read by someone who has no knowledge of how the game works', "**The game's own words never appear:**"]) expect(CHRONICLE_GUIDE).toContain(part)
+  })
 })
 
 describe('the chronicler’s instructions', () => {

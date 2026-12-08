@@ -40,7 +40,8 @@ import { applyLoggedAction, createNewGame, resolveHistory, type LoggedAction } f
 import { entityId, type PastLeaders } from './chronicleEntities.ts'
 import { ageOf } from './data/progress.ts'
 import { UNIT_TYPES } from './data/units.ts'
-import { areasOf as empireAreas, inRangeOfEmpire, ix } from './engine/query.ts'
+import { cardById, cardsInSets, hasCard } from './data/cards/index.ts'
+import { areasOf as empireAreas, inRangeOfEmpire, ix, statsOf } from './engine/query.ts'
 import { contextFor, type GameState } from './rules.ts'
 import type { ConflictRound, GameAction, GameData } from './types.ts'
 
@@ -103,7 +104,15 @@ export interface BattleSide {
   empire: string
   /** Units in the area when the battle began, by type. */
   forces: Record<string, number>
+  /**
+   * The same army unit by unit, with its counter set and its front/support
+   * strength as printed (before this battle's modifiers), strongest first:
+   * what the army was made of, not only how many.
+   */
+  army?: { type: string; set: string; front: number; support: number }[]
   leaders: string[]
+  /** The leaders present, named, with their kinds (a tactician can lead the charge). */
+  leaderDetail?: { id: string; name: string; types: string[] }[]
   lost: number
 }
 
@@ -112,6 +121,15 @@ export interface BattleRound {
   active: BattleRoundSide
   defender: BattleRoundSide
   loser: ConflictRound['loser']
+  /** How far apart the totals were (0 = a tie: both lose, unless led by a tactician). */
+  margin: number
+  /**
+   * What decided the round: each named part of the winner's total without
+   * which the round would have been tied or lost — `cards` (both cards taken
+   * away), `terrain`, `fort`, `city`, `river or crossing`, `invasion`, `age`,
+   * `elites`, `conflict disorder`. Empty when the armies alone decided it.
+   */
+  decidedBy?: string[]
 }
 
 export interface BattleRoundSide {
@@ -119,14 +137,51 @@ export interface BattleRoundSide {
   total: number
   units: string[]
   tactician: boolean
+  /** Share of the game's deck (in %) with a lower value than this side's card: how lucky the pick was. */
+  cardBetterThan?: number
+  /** The committed units as they fought this round: front line, then support, with the value each counted for. */
+  line?: { type: string; role: 'front' | 'support'; value: number }[]
+  /** The units' part of the total (rounded). */
+  unitTotal?: number
   /** Modifiers in this side's total. The engine's "opponent’s conflict disorder" is relabelled with whose markers they are. */
   modifiers?: [string, number][]
+  /** The engine's notes on rules that changed the count without a bonus (a front halved against horsemen, a city ignored by siege engines). */
+  notes?: string[]
+  /** Its units in the area held back this round. */
+  reserve?: string[]
+  /** Its units that fought in earlier rounds and are set aside until everything has fought (06.042). */
+  earlier?: string[]
+  /** Units it lost this round (every committed unit of a round's loser). */
+  lost?: string[]
+  /** Its tactician led this round's charge and fell with it. */
+  tacticianFell?: true
   /**
    * Conflict disorder markers the OTHER side carries this round (06.044: a
    * side that committed every unit in earlier rounds takes one and starts
    * over); this side's bonus for them is in `modifiers`. Not area disorder.
    */
   opponentConflictDisorder?: { empire: string; bonus: number }
+}
+
+export interface BattleContext {
+  /** Areas the attacker's units moved in from this turn (most first), and how they came. */
+  approach?: { from: string[]; bySea?: true; acrossRiver?: true }
+  /** Who held the area before the battle ('kingdom' for a neutral kingdom, null for nobody). */
+  heldBy: string | null
+  /** The empire whose capital, or homeland, the area was. */
+  capitalOf?: string
+  homelandOf?: string
+  /** Units in the area against all the empire's units on the map, per side ([here, total]). */
+  share: { active: [number, number]; defender: [number, number] }
+  /** Earlier battles (event numbers) between the same two empires, and in this area. */
+  betweenThem: number[]
+  here: number[]
+  /**
+   * What the same action changed for this area and these two empires: the
+   * area changing hands, falling into disorder, the empires' levels and
+   * glory, an empire falling. (Shared by the battles of one action.)
+   */
+  ledTo?: { control?: [string | null, string | null]; disorder?: string; levels?: Record<string, Change<number>>; glory?: Record<string, Change<number>>; fell?: string[] }
 }
 
 export interface BattleRecord {
@@ -141,6 +196,18 @@ export interface BattleRecord {
   rounds: BattleRound[]
   /** 'active', 'defender', or null when both sides were destroyed. */
   winner: 'active' | 'defender' | null
+  /** The card values in this game's deck, for reading a pick (low, middling, high). */
+  deck?: { min: number; median: number; max: number }
+  /**
+   * The setting, for reading what the forces stood for and what led to the
+   * fight: where the attackers came from (and whether by sea or across a
+   * river), who held the area and whether it was someone's capital or
+   * homeland, how much of each empire's army was here, and the history
+   * between the two (earlier battles between them, earlier battles here).
+   */
+  context?: BattleContext
+  /** What came of it, from the same action's chronicle events in this area (retreats, pursuit, an elite marker lost, a capital falling, a leader lost, disorder). */
+  aftermath?: { event: number; kind: string; text: string }[]
   text: string
 }
 
@@ -389,24 +456,44 @@ function battlesOf(before: GameState, after: GameState, events: number[]): Battl
   const out: BattleRecord[] = []
   const step = before.game.step
   const conflict = step.kind === 'conflicts' ? step.conflict : null
+  let deck: DeckValues | null = null
   for (const seq of events) {
     const ev = g.chronicle.find((e) => e.seq === seq)
     if (!ev || ev.kind !== 'battle') continue
+    deck ??= deckValues(after)
     const area = ev.areas?.[0] ?? conflict?.area ?? ''
     const data = (ev.data ?? {}) as { rounds?: ConflictRound[]; losses?: { active: number; defender: number }; winner?: 'active' | 'defender' | null }
     const activeId = conflict && conflict.area === area ? conflict.active.empireId : (ev.empires?.[0] ?? 'kingdom')
     const defenderId = conflict && conflict.area === area ? conflict.defender.empireId : (ev.empires?.[1] ?? 'kingdom')
     const side = (empire: string, lost: number, first?: ConflictRound['active']['detail']): BattleSide => {
       const forces: Record<string, number> = {}
+      let army: NonNullable<BattleSide['army']>
       // The forces at the start of the battle: round 1's committed units plus its reserve. The state before this
       // action may already be after earlier rounds' losses (a battle can span several actions).
-      if (first?.reserve) for (const t of [...first.units.map((u) => u.type), ...first.reserve.map((u) => u.type)]) forces[t] = (forces[t] ?? 0) + 1
-      else for (const u of Object.values(before.game.units)) if (u.area === area && u.empireId === empire) forces[u.type] = (forces[u.type] ?? 0) + 1
-      const leaders = Object.values(before.game.leaders).filter((l) => l.area === area && l.empireId === empire).map((l) => l.id).sort(cmp)
-      return { empire, forces: Object.fromEntries(Object.entries(forces).sort(([x], [y]) => cmp(x, y))), leaders, lost }
+      if (first?.reserve) {
+        army = [...first.units.map((u) => ({ type: u.type, set: u.set ?? '', front: u.front ?? 0, support: u.support ?? 0 })), ...first.reserve.map((u) => ({ type: u.type, set: u.set, front: u.front, support: u.support }))]
+      } else {
+        army = Object.values(before.game.units)
+          .filter((u) => u.area === area && u.empireId === empire)
+          .map((u) => ({ type: u.type, set: u.set, front: statsOf(u).front, support: statsOf(u).support }))
+      }
+      army.sort((x, y) => y.front + y.support - (x.front + x.support) || cmp(x.type, y.type) || cmp(x.set, y.set))
+      for (const u of army) forces[u.type] = (forces[u.type] ?? 0) + 1
+      const present = Object.values(before.game.leaders).filter((l) => l.area === area && l.empireId === empire).sort((x, y) => cmp(x.id, y.id))
+      return {
+        empire,
+        forces: Object.fromEntries(Object.entries(forces).sort(([x], [y]) => cmp(x, y))),
+        ...(army.length ? { army } : {}),
+        leaders: present.map((l) => l.id),
+        ...(present.length ? { leaderDetail: present.map((l) => ({ id: l.id, name: l.name, types: [...l.types] })) } : {}),
+        lost,
+      }
     }
     const mapArea = g.map.areas.find((x) => x.id === area)
     const st = before.game.areas[area]
+    const aftermath = g.chronicle
+      .filter((e) => events.includes(e.seq) && e.seq !== seq && e.kind !== 'battle' && e.kind !== 'action' && (e.areas ?? []).includes(area))
+      .map((e) => ({ event: e.seq, kind: e.kind, text: e.text }))
     out.push({
       event: seq,
       area,
@@ -415,16 +502,136 @@ function battlesOf(before: GameState, after: GameState, events: number[]): Battl
       fort: st?.fort ?? false,
       active: side(activeId, data.losses?.active ?? 0, data.rounds?.[0]?.active.detail),
       defender: side(defenderId, data.losses?.defender ?? 0, data.rounds?.[0]?.defender.detail),
-      rounds: (data.rounds ?? []).map((r) => ({
-        round: r.round,
-        active: roundSide(r.active, defenderId),
-        defender: roundSide(r.defender, activeId),
-        loser: r.loser,
-      })),
+      rounds: (data.rounds ?? []).map((r) => {
+        const loses = (which: 'active' | 'defender') => r.loser === which || (r.loser === 'both' && !r[which].tactician)
+        const decidedBy = deciders(r)
+        return {
+          round: r.round,
+          active: roundSide(r.active, defenderId, deck!, loses('active')),
+          defender: roundSide(r.defender, activeId, deck!, loses('defender')),
+          loser: r.loser,
+          margin: Math.abs(r.active.total - r.defender.total),
+          ...(decidedBy.length ? { decidedBy } : {}),
+        }
+      }),
       winner: data.winner ?? null,
+      deck: { min: deck.min, median: deck.median, max: deck.max },
+      ...(aftermath.length ? { aftermath } : {}),
       text: ev.text,
     })
   }
+  return out
+}
+
+interface DeckValues {
+  sorted: number[]
+  min: number
+  median: number
+  max: number
+}
+
+/** The card values of this game's deck (its card sets plus any cards it added), sorted. */
+function deckValues(state: GameState): DeckValues {
+  const ids = new Set<number>([...cardsInSets(state.options.cardSets ?? []), ...(state.game.cardIds ?? [])])
+  const sorted = [...ids].filter(hasCard).map((id) => cardById(id).value).sort((x, y) => x - y)
+  if (!sorted.length) return { sorted, min: 0, median: 0, max: 0 }
+  return { sorted, min: sorted[0], median: sorted[Math.floor(sorted.length / 2)], max: sorted[sorted.length - 1] }
+}
+
+/** Share of the deck (in %) with a value below `value`. */
+function betterThan(deck: DeckValues, value: number): number {
+  if (!deck.sorted.length) return 0
+  return Math.round((100 * deck.sorted.filter((v) => v < value).length) / deck.sorted.length)
+}
+
+/** A battle's setting (BattleContext), from the state before it and the records so far. */
+function battleContext(b: BattleRecord, before: GameState, records: FeedRecord[], turn: number, diff: FeedDiff): BattleContext {
+  const g = before.game
+  const step = g.step
+  const conflict = step.kind === 'conflicts' && step.conflict?.area === b.area ? step.conflict : null
+  const from = new Map<string, number>()
+  for (const r of [...records.filter((x) => x.turn === turn && !x.takenBack), { diff } as FeedRecord]) {
+    for (const m of r.diff.moved ?? []) if (m.to === b.area && m.empire === b.active.empire && m.from !== b.area) from.set(m.from, (from.get(m.from) ?? 0) + m.n)
+  }
+  const mem = g.moveMemory
+  const bySea = !!mem?.invaded.includes(b.area)
+  const acrossRiver = !!mem?.crossed.includes(b.area)
+  const approach = from.size || bySea || acrossRiver ? { from: [...from].sort((x, y) => y[1] - x[1] || cmp(x[0], y[0])).map(([a]) => a), ...(bySea ? { bySea: true as const } : {}), ...(acrossRiver ? { acrossRiver: true as const } : {}) } : undefined
+  // The army as the battle began (a battle can span several actions, so the state before this one may be after
+  // earlier rounds' losses), against everything else the empire has on the map.
+  const count = (side: BattleSide): [number, number] => {
+    const here = side.army?.length ?? Object.values(side.forces).reduce((x, y) => x + y, 0)
+    // Neutral kingdoms are not one army: count only the units here.
+    if (side.empire === 'kingdom') return [here, here]
+    return [here, here + Object.values(g.units).filter((u) => u.empireId === side.empire && u.area !== b.area).length]
+  }
+  const capitalOf = Object.values(g.empires).find((e) => e.capital === b.area)?.id
+  const homelandOf = Object.values(g.empires).find((e) => e.homeland === b.area)?.id
+  const earlier = records.filter((r) => !r.takenBack).flatMap((r) => r.battles ?? [])
+  const pair = new Set([b.active.empire, b.defender.empire])
+  return {
+    ...(approach ? { approach } : {}),
+    heldBy: conflict ? conflict.controllerBefore : (g.areas[b.area]?.heldBy ?? null),
+    ...(capitalOf ? { capitalOf } : {}),
+    ...(homelandOf ? { homelandOf } : {}),
+    share: { active: count(b.active), defender: count(b.defender) },
+    betweenThem: earlier.filter((x) => pair.has(x.active.empire) && pair.has(x.defender.empire) && x.active.empire !== x.defender.empire).map((x) => x.event),
+    here: earlier.filter((x) => x.area === b.area).map((x) => x.event),
+    ...ledTo(b, diff),
+  }
+}
+
+function ledTo(b: BattleRecord, diff: FeedDiff): Pick<BattleContext, 'ledTo'> {
+  const them = [b.active.empire, b.defender.empire]
+  const pick = (r?: Record<string, Change<number>>) => {
+    const out = Object.fromEntries(Object.entries(r ?? {}).filter(([e]) => them.includes(e)))
+    return Object.keys(out).length ? out : undefined
+  }
+  const control = diff.control?.find((c) => c.area === b.area)
+  const disorder = diff.areaDisorder?.find((d) => d.area === b.area && d.now)
+  const levels = pick(diff.levels)
+  const glory = pick(diff.glory)
+  const fell = (diff.empires?.fell ?? []).filter((e) => them.includes(e))
+  const out = {
+    ...(control ? { control: [control.from, control.to] as [string | null, string | null] } : {}),
+    ...(disorder ? { disorder: disorder.why ?? 'unrest' } : {}),
+    ...(levels ? { levels } : {}),
+    ...(glory ? { glory } : {}),
+    ...(fell.length ? { fell } : {}),
+  }
+  return Object.keys(out).length ? { ledTo: out } : {}
+}
+
+/** Modifier groups for `decidedBy`: which part of a total a modifier label belongs to. */
+function modifierGroup(label: string): string | null {
+  if (label.startsWith('terrain')) return 'terrain'
+  if (label === 'fort') return 'fort'
+  if (label === 'city') return 'city'
+  if (label === 'river or crossing') return 'river or crossing'
+  if (label === 'invasion') return 'invasion'
+  if (/ages? ahead$/.test(label)) return 'age'
+  if (label === 'elite markers') return 'elites'
+  if (label === OPPONENT_CONFLICT_DISORDER) return 'conflict disorder'
+  return null
+}
+
+/**
+ * The parts of the winner's total without which a round would have been tied
+ * or lost: both cards (luck), or one of the winner's modifier groups. A tie
+ * has no winner and so nothing decided it.
+ */
+function deciders(r: ConflictRound): string[] {
+  if (r.loser !== 'active' && r.loser !== 'defender') return []
+  const win = r.loser === 'active' ? r.defender : r.active
+  const lose = r.loser === 'active' ? r.active : r.defender
+  const out: string[] = []
+  if (win.total - win.card <= lose.total - lose.card) out.push('cards')
+  const groups = new Map<string, number>()
+  for (const m of win.detail?.modifiers ?? []) {
+    const k = modifierGroup(m.label)
+    if (k && m.value) groups.set(k, (groups.get(k) ?? 0) + m.value)
+  }
+  for (const [k, v] of groups) if (win.total - v <= lose.total) out.push(k)
   return out
 }
 
@@ -437,16 +644,35 @@ const OPPONENT_CONFLICT_DISORDER = 'opponent’s conflict disorder'
  * Claude) easily pins on the wrong side or confuses with area disorder, so
  * the record names whose markers they are.
  */
-function roundSide(s: ConflictRound['active'], opponent: string): BattleRoundSide {
+function roundSide(s: ConflictRound['active'], opponent: string, deck: DeckValues, lost: boolean): BattleRoundSide {
   let disorder: BattleRoundSide['opponentConflictDisorder']
-  const mods = s.detail?.modifiers
+  const d = s.detail
+  const mods = d?.modifiers
     .filter((m) => m.value !== 0)
     .map((m): [string, number] => {
       if (m.label !== OPPONENT_CONFLICT_DISORDER) return [m.label, m.value]
       disorder = { empire: opponent, bonus: m.value }
       return [`conflict disorder markers on ${opponent} (06.044)`, m.value]
     })
-  return { card: s.detail?.cardValue ?? s.card, total: s.total, units: s.detail ? s.detail.units.map((u) => u.type) : s.units, tactician: s.tactician, ...(mods?.length ? { modifiers: mods } : {}), ...(disorder ? { opponentConflictDisorder: disorder } : {}) }
+  // A modifier of 0 is the engine's note of a rule that changed the count (a front halved, a city ignored by siege engines).
+  const notes = d?.modifiers.filter((m) => m.value === 0).map((m) => m.label) ?? []
+  const card = d?.cardValue ?? s.card
+  const units = d ? d.units.map((u) => u.type) : s.units
+  return {
+    card,
+    ...(deck.sorted.length ? { cardBetterThan: betterThan(deck, card) } : {}),
+    total: s.total,
+    units,
+    tactician: s.tactician,
+    ...(d ? { line: d.units.map((u) => ({ type: u.type, role: u.role, value: u.value })), unitTotal: d.unitTotal } : {}),
+    ...(mods?.length ? { modifiers: mods } : {}),
+    ...(notes.length ? { notes } : {}),
+    ...(d?.reserve?.length ? { reserve: d.reserve.map((u) => u.type) } : {}),
+    ...(d?.earlier?.length ? { earlier: d.earlier.map((u) => u.type) } : {}),
+    ...(lost && units.length ? { lost: units } : {}),
+    ...(lost && s.tactician ? { tacticianFell: true as const } : {}),
+    ...(disorder ? { opponentConflictDisorder: disorder } : {}),
+  }
 }
 
 function entitiesOf(actor: string, action: GameAction, d: FeedDiff, battles: BattleRecord[], after: GameState, events: number[]): string[] {
@@ -694,6 +920,7 @@ function startWalk(state: GameState, given: GameState | undefined) {
         const prevTurn = records[records.length - 1]?.turn
         const reach = prevTurn !== entry.turn ? reachOf(before.state) : null
         const battles = battlesOf(before.state, after.state, events)
+        for (const b of battles) b.context = battleContext(b, before.state, records, entry.turn, diff)
         const actor = String((action as { playerId?: string }).playerId ?? '')
         const privateText = action.type === 'NOTE' && action.private ? action.text : undefined
         records.push({
@@ -839,23 +1066,137 @@ export function renderRecordMarkdown(r: FeedRecord, names: FeedNames): string[] 
     ...(d.leaders?.lost ?? []).map((l) => `${l.name} [${l.id}] is gone`),
   ])
   line('Empires', [...(d.empires?.rose ?? []).map((e) => `${names.empire(e)} rise`), ...(d.empires?.fell ?? []).map((e) => `${names.empire(e)} fall`)])
-  for (const b of r.battles ?? []) {
-    const forces = (s: BattleSide) => Object.entries(s.forces).map(([t, n]) => units(n, t, names)).join(', ') || 'no units'
-    out.push(`  - Battle in ${names.area(b.area)}${b.terrain ? ` (${b.terrain}${b.city ? `, city ${b.city}` : ''}${b.fort ? ', fort' : ''})` : ''}: ${names.empire(b.active.empire)} [${forces(b.active)}${b.active.leaders.length ? `; leaders ${b.active.leaders.join(', ')}` : ''}] against ${names.empire(b.defender.empire)} [${forces(b.defender)}${b.defender.leaders.length ? `; leaders ${b.defender.leaders.join(', ')}` : ''}]`)
-    const attacker = names.empire(b.active.empire)
-    const defender = names.empire(b.defender.empire)
-    const label = (l: string, s: BattleRoundSide) => (s.opponentConflictDisorder && l.startsWith('conflict disorder markers on ') ? `bonus for the ${names.empire(s.opponentConflictDisorder.empire)}' conflict disorder` : l)
-    const side = (who: string, s: BattleRoundSide) => `${who}: card ${s.card}, ${s.units.map((u) => names.unit(u)).join('+') || 'nothing'}${s.tactician ? ', tactician' : ''}${s.modifiers?.length ? `, ${s.modifiers.map(([l, v]) => `${label(l, s)} ${v > 0 ? '+' : ''}${v}`).join(', ')}` : ''} = ${s.total}`
-    let had = { active: false, defender: false }
-    for (const rd of b.rounds) {
-      // 06.044: a side that has committed every unit takes a conflict disorder marker before the next round; say so where it first counts.
-      const now = { active: !!rd.defender.opponentConflictDisorder, defender: !!rd.active.opponentConflictDisorder }
-      if (now.active && !had.active) out.push(`    - Before round ${rd.round}: the ${attacker} (attacker) had committed every unit, take a conflict disorder marker and start over; the ${defender} gain a bonus for it`)
-      if (now.defender && !had.defender) out.push(`    - Before round ${rd.round}: the ${defender} (defender) had committed every unit, take a conflict disorder marker and start over; the ${attacker} gain a bonus for it`)
-      had = now
-      out.push(`    - Round ${rd.round}: ${side(`${attacker} (attacker)`, rd.active)} vs ${side(`${defender} (defender)`, rd.defender)}; ${rd.loser === 'none' ? 'nobody loses' : rd.loser === 'both' ? 'both lose' : `the ${rd.loser === 'active' ? attacker : defender} lose`}`)
+  for (const b of r.battles ?? []) out.push(...renderBattle(b, names).map((l) => `  ${l}`))
+  return out
+}
+
+/**
+ * A pick, in words. The lowest value in the deck (0) is an exceptionally bad
+ * result and the highest (7) an exceptionally good one; between them, by the
+ * share of the deck below it.
+ */
+function pickWord(card: number, betterThan: number, deck?: BattleRecord['deck']): string {
+  if (deck && deck.max > deck.min && card <= deck.min) return 'exceptionally bad'
+  if (deck && deck.max > deck.min && card >= deck.max) return 'exceptionally good'
+  return betterThan < 25 ? 'a poor pick' : betterThan < 75 ? 'a middling pick' : 'a strong pick'
+}
+
+/** How much of an empire's army a battle drew, in words. */
+function shareWord(f: number): string {
+  return f >= 0.75 ? 'nearly all their strength' : f >= 0.4 ? 'a large part of their army' : f >= 0.15 ? 'a detachment' : 'a small part of their forces'
+}
+
+/** A round's margin, in words. */
+export function marginWord(margin: number): string {
+  return margin === 0 ? 'a tie' : margin <= 2 ? 'close' : margin <= 6 ? 'clear' : 'decisive'
+}
+
+/**
+ * One battle as Markdown list lines (no indent): the place, the two armies
+ * unit by unit with their leaders, each round (cards and how lucky they were,
+ * front line and support with what each counted for, every bonus, who was
+ * held back, the margin and what decided it, what was lost), the result and
+ * what came of it. The chapter brief's "Battles, round by round" and the
+ * players' Markdown record both use it.
+ */
+export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
+  const out: string[] = []
+  const attacker = names.empire(b.active.empire)
+  const defender = names.empire(b.defender.empire)
+  const shade = (set: string) => (set === 'kingdom' ? 'kingdom' : (set.split('-').pop() ?? set))
+  const army = (s: BattleSide) => {
+    if (s.army?.length) {
+      const groups = new Map<string, number>()
+      for (const u of s.army) {
+        const k = `${names.unit(u.type)} (${shade(u.set)}, ${u.front}/${u.support})`
+        groups.set(k, (groups.get(k) ?? 0) + 1)
+      }
+      return [...groups].map(([k, n]) => `${n} ${k}`).join(', ')
     }
-    out.push(`    - Losses ${b.active.lost} and ${b.defender.lost}; ${b.winner === null ? 'both armies destroyed' : `${names.empire(b.winner === 'active' ? b.active.empire : b.defender.empire)} hold the field`}`)
+    return Object.entries(s.forces).map(([t, n]) => units(n, t, names)).join(', ') || 'no units'
+  }
+  const leaders = (s: BattleSide) =>
+    s.leaderDetail?.length ? `; leaders ${s.leaderDetail.map((l) => `${l.name} [${l.id}]${l.types.length ? ` (${l.types.join(', ')})` : ''}`).join(', ')}` : s.leaders.length ? `; leaders ${s.leaders.join(', ')}` : ''
+  const where = [b.terrain, b.city ? `city ${b.city}` : '', b.fort ? 'fort' : ''].filter(Boolean).join(', ')
+  out.push(`- Battle in ${names.area(b.area)}${where ? ` (${where})` : ''} (event #${b.event})`)
+  out.push(`  - ${attacker} (attacker): ${army(b.active)}${leaders(b.active)}`)
+  out.push(`  - ${defender} (defender): ${army(b.defender)}${leaders(b.defender)}`)
+  const cx = b.context
+  if (cx) {
+    const held = cx.heldBy === null ? 'held by nobody' : cx.heldBy === 'kingdom' ? 'held by a neutral kingdom' : `held by the ${names.empire(cx.heldBy)}`
+    const seat =
+      cx.capitalOf && cx.capitalOf === cx.homelandOf
+        ? `the ${names.empire(cx.capitalOf)}' capital and homeland`
+        : [cx.capitalOf ? `the ${names.empire(cx.capitalOf)}' capital` : '', cx.homelandOf ? `the ${names.empire(cx.homelandOf)}' homeland` : ''].filter(Boolean).join(' and ')
+    const came = cx.approach
+      ? `; the ${attacker} came ${[cx.approach.from.length ? `from ${cx.approach.from.map((a) => names.area(a)).join(', ')}` : '', cx.approach.bySea ? 'by sea' : '', cx.approach.acrossRiver ? 'across a river' : ''].filter(Boolean).join(', ')}`
+      : ''
+    out.push(`  - Where: ${names.area(b.area)}, ${held}${seat ? `, ${seat}` : ''}${came}`)
+    const share = (who: string, [here, all]: [number, number]) => `the ${who} ${here} of ${all} units${all ? ` (${here === all ? 'everything they had' : shareWord(here / all)})` : ''}`
+    out.push(`  - Scale: ${b.active.army?.length ?? 0} against ${b.defender.army?.length ?? 0}; ${share(attacker, cx.share.active)}, ${share(defender, cx.share.defender)}`)
+    // Printed strength (front + support of every counter): for sizing armies in proportion, not just counting counters.
+    const strength = (sd: BattleSide) => (sd.army ?? []).reduce((t, u) => t + u.front + u.support, 0)
+    if (b.active.army?.length && b.defender.army?.length) {
+      const [x, y] = [strength(b.active), strength(b.defender)]
+      out.push(`  - Strength: ${x} against ${y} (front + support of every counter; ${x === y ? 'evenly matched' : `${x > y ? attacker : defender} ${(Math.max(x, y) / Math.max(1, Math.min(x, y))).toFixed(1).replace(/\.0$/, '')} times as strong`}); losses ${b.active.lost} of ${b.active.army.length} and ${b.defender.lost} of ${b.defender.army.length} counters`)
+    }
+    const past = [cx.betweenThem.length ? `${cx.betweenThem.length} earlier battle(s) between them (${cx.betweenThem.map((e) => `#${e}`).join(', ')})` : `their first battle against each other`, cx.here.length ? `${cx.here.length} earlier battle(s) here (${cx.here.map((e) => `#${e}`).join(', ')})` : 'the first battle here'].join('; ')
+    out.push(`  - Before it: ${past}`)
+  }
+  if (b.deck) out.push(`  - Card values in this deck run ${b.deck.min}–${b.deck.max}, median ${b.deck.median} (${b.deck.min} is exceptionally bad, ${b.deck.max} exceptionally good; each side sees its card before committing units; in the chapter a card is an event in the world, never a number); front/support strengths as printed for the counter`)
+  const label = (l: string, s: BattleRoundSide) => (s.opponentConflictDisorder && l.startsWith('conflict disorder markers on ') ? `bonus for the ${names.empire(s.opponentConflictDisorder.empire)}' conflict disorder` : l)
+  const side = (who: string, s: BattleRoundSide) => {
+    const card = `card ${s.card}${s.cardBetterThan !== undefined ? ` (${pickWord(s.card, s.cardBetterThan, b.deck)}: above ${s.cardBetterThan}% of the deck)` : ''}`
+    // The side saw its card before committing (06.033-06.034): how much it threw in is its answer to the card.
+    const could = s.units.length + (s.reserve?.length ?? 0)
+    const committed = s.line && could ? `committed ${s.units.length} of ${could} knowing its card; ` : ''
+    const fought = s.line?.length
+      ? (['front', 'support'] as const)
+          .map((role) => {
+            const us = s.line!.filter((u) => u.role === role)
+            return us.length ? `${role} ${us.map((u) => `${names.unit(u.type)} ${u.value}`).join(' + ')}` : ''
+          })
+          .filter(Boolean)
+          .join(', ') + ` = units ${s.unitTotal}`
+      : s.units.map((u) => names.unit(u)).join('+') || 'nothing'
+    const mods = s.modifiers?.length ? `, ${s.modifiers.map(([l, v]) => `${label(l, s)} ${v > 0 ? '+' : ''}${v}`).join(', ')}` : ''
+    const notes = s.notes?.length ? ` (${s.notes.join('; ')})` : ''
+    const held = [s.reserve?.length ? `held back ${s.reserve.map((u) => names.unit(u)).join(', ')}` : '', s.earlier?.length ? `already fought and set aside ${s.earlier.map((u) => names.unit(u)).join(', ')}` : ''].filter(Boolean).join('; ')
+    return `${who}: ${card}; ${committed}${fought}${s.tactician ? ', led by a tactician' : ''}${mods}${notes} = ${s.total}${held ? ` [${held}]` : ''}`
+  }
+  let had = { active: false, defender: false }
+  for (const rd of b.rounds) {
+    // 06.044: a side that has committed every unit takes a conflict disorder marker before the next round; say so where it first counts.
+    const now = { active: !!rd.defender.opponentConflictDisorder, defender: !!rd.active.opponentConflictDisorder }
+    if (now.active && !had.active) out.push(`  - Before round ${rd.round}: the ${attacker} (attacker) had committed every unit, take a conflict disorder marker and start over; the ${defender} gain a bonus for it`)
+    if (now.defender && !had.defender) out.push(`  - Before round ${rd.round}: the ${defender} (defender) had committed every unit, take a conflict disorder marker and start over; the ${attacker} gain a bonus for it`)
+    had = now
+    out.push(`  - Round ${rd.round}:`)
+    out.push(`    - ${side(`${attacker} (attacker)`, rd.active)}`)
+    out.push(`    - ${side(`${defender} (defender)`, rd.defender)}`)
+    const result =
+      rd.loser === 'none' ? 'nobody loses' : rd.loser === 'both' ? 'a tie' : `the ${rd.loser === 'active' ? attacker : defender} lose, by ${rd.margin} (${marginWord(rd.margin)})`
+    // decidedBy: each part of the winner's total it could not have done without.
+    const decided = rd.decidedBy?.length ? `; it turned on ${rd.decidedBy.map((x) => (x === 'cards' ? 'the cards' : `the winner's ${x}`)).join(' and on ')}` : rd.loser === 'active' || rd.loser === 'defender' ? '; the armies alone decided it' : ''
+    const lost = [rd.active, rd.defender]
+      .map((s, i) => (s.lost?.length ? `the ${i === 0 ? attacker : defender} lose ${s.lost.map((u) => names.unit(u)).join(', ')}${s.tacticianFell ? ' and the tactician who led them' : ''}` : ''))
+      .filter(Boolean)
+      .join('; ')
+    out.push(`    - Result: ${result}${decided}${lost ? `. ${lost[0].toUpperCase()}${lost.slice(1)}` : ''}`)
+  }
+  out.push(`  - Losses ${b.active.lost} (${attacker}) and ${b.defender.lost} (${defender}); ${b.winner === null ? 'both armies destroyed' : `the ${names.empire(b.winner === 'active' ? b.active.empire : b.defender.empire)} hold the field`}`)
+  for (const a of b.aftermath ?? []) out.push(`  - Then (#${a.event}): ${a.text}`)
+  const led = b.context?.ledTo
+  if (led) {
+    const who = (x: string | null) => (x === null ? 'nobody' : x === 'kingdom' ? 'a neutral kingdom' : `the ${names.empire(x)}`)
+    const parts = [
+      led.control ? `${names.area(b.area)} passed from ${who(led.control[0])} to ${who(led.control[1])}` : '',
+      led.disorder ? `${names.area(b.area)} fell into disorder (${led.disorder})` : '',
+      ...Object.entries(led.levels ?? {}).map(([e, [x, y]]) => `the ${names.empire(e)} went from level ${x} to ${y}`),
+      ...Object.entries(led.glory ?? {}).map(([e, [x, y]]) => `the ${names.empire(e)}' glory went from ${x} to ${y}`),
+      ...(led.fell ?? []).map((e) => `the ${names.empire(e)} fell`),
+    ].filter(Boolean)
+    if (parts.length) out.push(`  - It led to: ${parts.join('; ')}`)
   }
   return out
 }

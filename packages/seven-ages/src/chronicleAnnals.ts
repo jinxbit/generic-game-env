@@ -4,8 +4,8 @@
 // out. One small request after each round turns the round's record into plain
 // dated entries, dry and factual, that someone who has never seen the game
 // can read as history: counters become numbers of men, a battle card becomes
-// what happened on the day (fever in the camp, a wrong ford), a round becomes
-// a day of fighting, area disorder becomes a revolt or plundered villages,
+// a circumstance the engine picks (chronicleBattleSheet.ts), a round becomes
+// a bout of fighting of the annals' chosen length, area disorder becomes a revolt or plundered villages,
 // card names become what fits the people and the place. Nothing in them
 // explains why (that is the historian's pass, which reads the annals with the
 // empires' identities and the players' notes); a player's own note may state
@@ -28,7 +28,8 @@
 // Pure — no React, no I/O; part of the rules graph through chronicleAI.ts.
 
 import { listEntities, entityExists } from './chronicleEntities.ts'
-import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderBattle, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
+import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
+import { renderBattleSheet } from './chronicleBattleSheet.ts'
 import { RECORD_TO_ANNALS } from './chronicleGuide.ts'
 import { relevantEntries } from './chronicleRelevance.ts'
 import { FEED_GUIDE, worldPackEntries } from './chronicleWorldPack.ts'
@@ -140,7 +141,7 @@ ${RECORD_TO_ANNALS}
 
 - **A chronicler's list.** Who, where, when, how many, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no praise or blame, no metaphors.
 - **No why.** Don't explain motives or causes beyond what the record shows (a march led to a battle; a battle left the province in revolt). Leave the why to the historian. The one exception: a ruler's own note (the brief's "Rulers' notes") may give an intention or a reason; state it as theirs, with its source ("by the king's own account, he meant to found a city there").
-- **Concrete where the record is exact.** In a battle: how many men each side brought and lost, the day of each phase, who held the field. Elsewhere: what was done, by whom, where. Never vaguer than the record.
+- **Concrete where the record is exact.** In a battle: how many men each side brought and lost (in proportion, judged from the people), how the fighting went, who held the field. Elsewhere: what was done, by whom, where. Never vaguer than the record.
 - **Name what has no name.** Give every battle a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename.
 - **Players are never named, and the game's words never appear** (see the list above). Rulers and commanders are named people: the game's leaders by their names, others by a name you give them in the ledger.
 - **Translate cards and artefacts.** A card's or artefact's name stays in the game; the annals say what it became among that people in that place (an artefact "Great Pyramid" among the Babylonians becomes a great temple-tower of Babylon). Register each translation in the ledger.
@@ -154,14 +155,11 @@ ${RECORD_TO_ANNALS}
 
 **No identical round figures.** Give the numbers a chronicle would give ("some 600 men", "forty ships", "near nine thousand"), never the same round figure for every force of a people or every people of an age. Repeated round thousands are the game showing through.
 
-**A battle.** Each round is a day or a phase (the first assault, a second day, a last stand). Say what each side brought, what it put into the line and what it held back, how each day went (with the margin in words: undecided for a tie, narrowly for close, clearly, or a rout for decisive), what each side lost, who held the field, and what came of it. The brief's "what decided it" becomes the hinge of the day (the walls, the river, the ground, the enemy spent), stated plainly.
-
-**Battle cards** run 0 (an exceptionally bad day) to 7 (an exceptionally good one): luck and generalship together. Each side sees its card before committing, so what it committed is its commander's decision, and the annals state it.
-- 0 or 1: name what went badly wrong, choosing what fits the people, the place and the season: fever or plague in the camp; guides who led the army to the wrong ground or the wrong ford; a river in flood; a supply train lost; a mutiny over pay; desertion; the commander's blunder; the commander ill or dead on the eve.
-- 2: a small setback (rain, a late arrival, poor scouting). 5: a small advantage (good scouting, a timely arrival, a favouring wind).
-- 3 or 4: an ordinary day; give no cause.
-- 6 or 7: name what went remarkably right: fog hiding a flanking column; a defector; the enemy caught unready; the high ground taken first; a storm on the enemy; a stroke of generalship.
-- Each cause is told once and is binding: later tellings keep it.
+**A battle** is told from its sheet under "Battles, as the annals tell them", never from the game record's numbers. Say who came against whom, with what kind of forces and in what proportion, who led them, how the fighting went (the sheet's bouts: a first clash, a renewed assault, a last stand), what each side threw in and what it held back, the circumstances the sheet names, who prevailed and how narrowly, what decided it, what each side lost, who held the field, and what came of it.
+- **A bout is not a day.** Judge how long the fighting took from the place and the forces: an afternoon's clash, days of fighting, a siege of weeks, a season's campaign. Never "each day" by default.
+- **Circumstances are given, not invented.** Where the sheet names one (fever in the camp, a river in flood, fog hiding a flanking column), it is what happened, outside the commander's control: tell it once, fitted to the people, the place and the season, and keep it in every later telling. Where the sheet names none, say nothing about fortune: never "luck", "fortune favoured", or "neither side had any notable luck".
+- **What a side threw in is its commander's decision,** taken knowing the circumstances: state it ("the Kushites threw in their whole army").
+- **Losses are never none.** The sheet's words are the minimum: a side with "light losses" still buried its dead. Give numbers of the dead only in proportion to the forces you gave.
 
 **Bonuses** are the ground and the works: the defender's terrain (hills, marsh, forest, desert), a fort (walls, a stronghold), a city (its walls and people), a river (crossing under the enemy's arrows), an invasion (landing from the sea), being an age ahead (better weapons and organisation), elites (a veteran guard). An army that has committed everything and begins again (conflict disorder) is spent and regrouping.
 
@@ -281,7 +279,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   }
   out.push('## Events to tell')
   if (!tell.length) out.push('_None: only context below. Reply with an empty `entries` list and the ledger (with this turn’s year)._')
-  for (const e of tell) out.push(`- #${e.seq} (turn ${e.turn}, ${e.when}, ${e.kind}) ${e.text}`)
+  for (const e of tell) out.push(`- #${e.seq} (turn ${e.turn}, ${e.when}, ${e.kind}) ${e.kind === 'battle' ? e.text.replace(/\s*\(losses \d+ and \d+\)/, ' (see its sheet below)') : e.text}`)
   out.push('')
   if (context.length) {
     out.push('## Context only (no entry needed)')
@@ -290,8 +288,9 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   }
   const battles = records.filter((r) => !r.takenBack).flatMap((r) => r.battles ?? [])
   if (battles.length) {
-    out.push('## Battles, round by round')
-    for (const b of battles) out.push(...renderBattle(b, names))
+    out.push('## Battles, as the annals tell them')
+    out.push('_Each battle as the engine gives it to the annals: forces in proportion, the bouts, what each side threw in, the circumstances outside the commanders’ control (only where there were any), the result and the losses. Tell battles from these, never from numbers in the record below._')
+    for (const b of battles) out.push(...renderBattleSheet(b, names, state.gameId))
     out.push('')
   }
   const reach = reachLines(records, empireName)
@@ -311,7 +310,8 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   if (feed.problem) out.push(`_The record is incomplete here: ${feed.problem}_`)
   if (records.length) {
     out.push('```jsonl')
-    out.push(renderFeedJsonl(records))
+    // Battles go in as sheets above: the record's own battle detail (cards, strengths, counters lost) stays out of the annals.
+    out.push(renderFeedJsonl(records.map(({ battles: _b, ...r }) => (void _b, r))))
     out.push('```')
   }
   out.push('')
@@ -404,6 +404,7 @@ function numberProblems(entries: AnnalEntry[], state: GameState): string[] {
       if (n >= 1000 && n % 500 === 0) round.set(n, (round.get(n) ?? 0) + 1)
     }
   }
+  for (const a of entries) if (/\b(luck|lucky|unlucky|fortune)\b/i.test(a.text)) out.push(`${a.id} speaks of luck or fortune. Name the circumstance the battle sheet gives, or say nothing about it.`)
   const repeated = [...round].filter(([, c]) => c >= 3).map(([n]) => n.toLocaleString('en'))
   if (repeated.length) out.push(`The same round figures repeat (${repeated.join(', ')}). Give each force the number a chronicle would, judged from the people and the place.`)
   return out

@@ -102,7 +102,7 @@ describe('turn by turn', () => {
     expect(section.match(/^- Battle in /gm)).toHaveLength(battles.length)
     expect(section).toMatch(/ {4}- Result: the .+ lose, by \d+ \((close|clear|decisive)\)/)
     expect(CHRONICLE_GUIDE).toContain('## Telling a battle')
-    expect(CHRONICLE_GUIDE).toContain('The cards are luck and skill, and can be read many ways.')
+    expect(CHRONICLE_GUIDE).toContain('The cards are circumstances and skill, never luck.')
     expect(CHRONICLE_GUIDE).toContain('each side sees its card before it commits units')
     expect(CHRONICLE_GUIDE).toContain('**How close it was.**')
     expect(CHRONICLE_GUIDE).toContain('**The ground and the bonuses matter.**')

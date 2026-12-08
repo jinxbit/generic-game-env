@@ -3,7 +3,8 @@ import { simplestMove } from '../bots.ts'
 import { annalsRequest, chronicleAI, storyRequest } from '../chronicleAI.ts'
 import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsEndAll, annalsMarkdown, annalsReplyThrough, annalsThrough, chapterAnnals, eventsToTell, gameWords, parseAnnalsReply, storyAnnals, unwrittenTurns } from '../chronicleAnnals.ts'
 import { storyExport } from '../chronicle.ts'
-import { narrativeFeed } from '../chronicleFeed.ts'
+import { narrativeFeed, type BattleRecord, type FeedNames } from '../chronicleFeed.ts'
+import { CIRCUMSTANCES, circumstance, lossWord, renderBattleSheet } from '../chronicleBattleSheet.ts'
 import { CHRONICLE_GUIDE, RECORD_TO_ANNALS } from '../chronicleGuide.ts'
 import type { GameState } from '../rules.ts'
 import { newGame, play, rejection } from '../testing.ts'
@@ -220,5 +221,46 @@ describe('the chapter after the annals, and clearing the chapters only', () => {
     expect(annalsThrough(cleared)).toBe(annalsThrough(after))
     expect(storyRequest(cleared)).not.toBeNull()
     expect(play(told, { type: 'CHRONICLE_CLEAR', playerId: 'p1' } as never).game.annals).toBeUndefined()
+  })
+})
+
+describe('the battle sheet', () => {
+  // A battle much like the Keftiu Wall: four Kushite forces against three Minoan ones behind walls, one bout.
+  const b = {
+    event: 59, area: 'egypt', terrain: null, city: 1, fort: true, winner: 'defender', text: '',
+    active: { empire: 'e27', forces: {}, army: [1, 2, 3, 4].map(() => ({ type: 'spear', set: 'red-1', front: 1, support: 1 })), leaders: [], lost: 4 },
+    defender: { empire: 'e69', forces: {}, army: [1, 2, 3].map(() => ({ type: 'spear', set: 'blue-3', front: 3, support: 1 })), leaders: [], lost: 0 },
+    deck: { min: 0, median: 3, max: 7 },
+    rounds: [{ round: 1, loser: 'active', margin: 5, decidedBy: ['fort'], active: { card: 0, cardBetterThan: 0, total: 4, units: ['spear', 'spear', 'spear', 'spear'], tactician: false }, defender: { card: 4, cardBetterThan: 55, total: 9, units: ['spear', 'spear', 'spear'], tactician: false } }],
+  } as unknown as BattleRecord
+  const names = { player: (x: string) => x, empire: (x: string) => (x === 'e27' ? 'Kushites' : 'Minoans'), area: () => 'Egypt', unit: (x: string) => x, artefact: (x: string) => x, card: (x: string) => x } as unknown as FeedNames
+  const sheet = renderBattleSheet(b, names, 'game-1').join('\n')
+
+  it('gives proportions, bouts and losses in words, never the game’s numbers', () => {
+    expect(sheet).toContain('about four for every three')
+    expect(sheet).toContain('more lightly armed')
+    expect(sheet).toContain('one clash')
+    expect(sheet).toContain('a bout is not a day')
+    expect(sheet).toContain('the fortifications')
+    expect(sheet).toMatch(/Minoans, light losses/)
+    expect(sheet).not.toMatch(/card|counter|round \d|\bluck/i)
+  })
+
+  it('names a circumstance only for a card well off the middle, picked the same way every time but varying between battles', () => {
+    const kush = circumstance('game-1', b, 1, 'active')!
+    expect(CIRCUMSTANCES.disaster).toContain(kush)
+    expect(sheet).toContain(kush)
+    expect(circumstance('game-1', b, 1, 'defender')).toBeNull()
+    expect(circumstance('game-1', b, 1, 'active')).toBe(kush)
+    const picks = new Set(Array.from({ length: 30 }, (_, i) => circumstance(`game-${i}`, b, 1, 'active')))
+    expect(picks.size).toBeGreaterThan(3)
+    expect(lossWord(b.defender, true)).not.toMatch(/no one|none/)
+  })
+
+  it('flags luck in an annals reply', () => {
+    const s = playTo(3)
+    const through = annalsEnd(s)!
+    const lucky = parseAnnalsReply(replyFor(s, through, (es) => (es[0].text = 'Neither side had any notable luck.')), s, through)
+    expect(lucky.problems.join(' ')).toMatch(/luck or fortune/)
   })
 })

@@ -17,7 +17,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { articleRequest, articleStatus } from '../../chronicleAI.ts'
-import { entityDirectory, indexEntries, type IndexGroup } from '../../chronicleIndex.ts'
+import { entityDirectory, indexEntries, indexGroup, type IndexEntry, type IndexGroup } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
@@ -29,6 +29,7 @@ const GROUPS: { id: IndexGroup; label: string; category: string }[] = [
   { id: 'people', label: 'People', category: 'People' },
   { id: 'places', label: 'Places', category: 'Places' },
   { id: 'items', label: 'Items', category: 'Objects and artefacts' },
+  { id: 'events', label: 'Events', category: 'Battles and events' },
   { id: 'threads', label: 'Threads', category: 'Stories and threads' },
 ]
 
@@ -47,7 +48,16 @@ const writing = new Map<string, Promise<string | null>>()
 export function WikiWindow({ state, me, askClaude, onClose, start = null }: { state: GameState; me: PlayerId | null; askClaude: AskClaude | null; onClose: () => void; start?: string | null }) {
   const feed = lastFeed(state.gameId) ?? undefined
   const names = useMemo(() => entityDirectory(state, feed), [state, feed])
-  const entries = useMemo(() => indexEntries(state, feed), [state, feed])
+  const articles = state.game.chronicleArticles ?? []
+  // The index (entities in the chapters' scenes), plus pages asked for by name that have an article now.
+  const entries = useMemo(() => {
+    const out = indexEntries(state, feed)
+    const listed = new Set(Object.values(out).flatMap((l) => l.map((e) => e.id)))
+    for (const a of state.game.chronicleArticles ?? []) if (!listed.has(a.entityId)) out[indexGroup(a.entityId)].push({ id: a.entityId, name: a.title, scenes: 0 } satisfies IndexEntry)
+    return out
+  }, [state, feed])
+  // Titles of pages asked for by name that have no entity behind them yet ("Battle of Tel Ashur").
+  const [asked, setAsked] = useState<Record<string, string>>({})
   const [query, setQuery] = useState('')
   const [history, setHistory] = useState<string[]>(() => {
     const first = start ?? GROUPS.map((g) => entries[g.id][0]?.id).find(Boolean)
@@ -58,12 +68,20 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
     setQuery('')
     setHistory((h) => (h[h.length - 1] === id ? h : [...h, id]))
   }
-  const name = (id: string) => names.get(id)?.name ?? id
+  const name = (id: string) => names.get(id)?.name ?? articles.find((a) => a.entityId === id)?.title ?? asked[id] ?? id
+  const create = (title: string) => {
+    const id = `event:${pageSlug(title)}`
+    setAsked((m) => ({ ...m, [id]: title.trim() }))
+    open(id)
+  }
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return null
-    return [...names.values()].filter((e) => e.name.toLowerCase().includes(q) || e.id.toLowerCase().includes(q)).slice(0, 80)
-  }, [query, names])
+    const hits = new Map<string, { id: string; name: string }>()
+    for (const e of names.values()) if (e.name.toLowerCase().includes(q) || e.id.toLowerCase().includes(q)) hits.set(e.id, { id: e.id, name: e.name })
+    for (const a of state.game.chronicleArticles ?? []) if (a.title.toLowerCase().includes(q)) hits.set(a.entityId, { id: a.entityId, name: a.title })
+    return [...hits.values()].slice(0, 80)
+  }, [query, names, state])
   const withArticle = new Set((state.game.chronicleArticles ?? []).map((a) => a.entityId))
   const linkClass = (id: string) => (withArticle.has(id) ? BLUE : RED)
   const groupOf = (id: string) => GROUPS.find((g) => entries[g.id].some((e) => e.id === id)) ?? null
@@ -136,9 +154,9 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
           </nav>
           <main className="min-w-0 flex-1 overflow-auto px-4 py-3 sm:px-8">
             {results ? (
-              <SearchResults query={query} results={results} linkClass={linkClass} onOpen={open} />
+              <SearchResults query={query} results={results} linkClass={linkClass} onOpen={open} onCreate={create} canCreate={!!askClaude && !!me && state.status === 'active'} />
             ) : current ? (
-              <Article key={current} state={state} id={current} name={name} me={me} askClaude={askClaude} onOpen={open} linkClass={linkClass} category={groupOf(current)?.category ?? null} />
+              <Article key={current} state={state} id={current} title={asked[current] ?? null} name={name} me={me} askClaude={askClaude} onOpen={open} linkClass={linkClass} category={groupOf(current)?.category ?? null} />
             ) : (
               <p className={`text-sm ${MUTED}`}>Nothing to read yet.</p>
             )}
@@ -149,12 +167,38 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null }: { st
   )
 }
 
-function SearchResults({ query, results, linkClass, onOpen }: { query: string; results: { id: string; name: string }[]; linkClass: (id: string) => string; onOpen: (id: string) => void }) {
+/** A page id from a title: `Battle of Tel Ashur` -> `battle-of-tel-ashur`. */
+function pageSlug(title: string): string {
+  return (
+    title
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80) || 'page'
+  )
+}
+
+function SearchResults({ query, results, linkClass, onOpen, onCreate, canCreate }: { query: string; results: { id: string; name: string }[]; linkClass: (id: string) => string; onOpen: (id: string) => void; onCreate: (title: string) => void; canCreate: boolean }) {
+  const exact = results.some((r) => r.name.trim().toLowerCase() === query.trim().toLowerCase())
   return (
     <div>
       <h1 className={`mb-3 border-b ${RULE} pb-1 text-[1.8em]`} style={{ fontFamily: SERIF }}>
         Search results
       </h1>
+      {canCreate && !exact && query.trim().length >= 3 && (
+        <p className="mb-3 text-sm">
+          <b>
+            Create the page “
+            <button type="button" className={RED} onClick={() => onCreate(query)}>
+              {query.trim()}
+            </button>
+            ” on The Chronicle.
+          </b>{' '}
+          <span className={MUTED}>Claude writes it from what the chapters say about it: a battle, a siege, a treaty, anything the story names.</span>
+        </p>
+      )}
       {results.length ? (
         <ul className="space-y-2 text-sm">
           {results.map((r) => (
@@ -191,7 +235,7 @@ function Paragraphs({ text, onOpen, linkClass }: { text: string; onOpen: (id: st
 
 const slug = (heading: string, i: number) => `s${i}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 
-function Article({ state, id, name, me, askClaude, onOpen, linkClass, category }: { state: GameState; id: string; name: (id: string) => string; me: PlayerId | null; askClaude: AskClaude | null; onOpen: (id: string) => void; linkClass: (id: string) => string; category: string | null }) {
+function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, category }: { state: GameState; id: string; title: string | null; name: (id: string) => string; me: PlayerId | null; askClaude: AskClaude | null; onOpen: (id: string) => void; linkClass: (id: string) => string; category: string | null }) {
   const { article, outOfDate } = articleStatus(state, id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -202,7 +246,7 @@ function Article({ state, id, name, me, askClaude, onOpen, linkClass, category }
     const key = `${state.gameId}|${id}`
     let job = writing.get(key)
     if (!job) {
-      job = askClaude(articleRequest(state, id, { feed: cachedFeed(state) }))
+      job = askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id) }))
         .then((r) => (r.ok ? (r.stored ? null : r.note ?? 'it was written but not kept') : r.error))
         .catch((e: unknown) => String((e as Error)?.message ?? e))
         .finally(() => writing.delete(key))

@@ -20,7 +20,7 @@ import type { ChronicleAI, ChronicleTool } from '@game-platform/sdk'
 import { chronicleExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
-import { appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
+import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
 import { parseChronicleReply } from './chronicleReply.ts'
 import { packEntryOf, parseRetellingReply, retellingBrief, retellingStatus } from './chronicleRetelling.ts'
 import { worldPackEntries } from './chronicleWorldPack.ts'
@@ -139,10 +139,17 @@ function articleIds(state: GameState): string[] {
  * the notebook, every scene about it, its events, its retelling, the reference
  * entries — with the story so far as chapter summaries for context.
  */
-export function articleRequest(state: GameState, id: string, options: { feed?: NarrativeFeed } = {}): AIRequest {
+/** What to look for in the scenes for a page asked for by name: the whole name, and the name without “battle of”, “the” and the like. */
+export function mentionTerms(name: string): string[] {
+  const whole = name.trim().toLowerCase()
+  const core = whole.replace(/^(the\s+)?((first|second|third|great|last)\s+)?(battle|siege|sack|fall|treaty|peace|council|massacre|war|revolt|plague|famine|day|night)\s+(of|at|for)\s+(the\s+)?/, '')
+  return [...new Set([whole, core])].filter((t) => t.length >= 3)
+}
+
+export function articleRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; title?: string } = {}): AIRequest {
   const g = state.game
   const names = entityDirectory(state, options.feed)
-  const name = (x: string) => names.get(x)?.name ?? x
+  const name = (x: string) => (x === id && options.title ? options.title : names.get(x)?.name ?? x)
   const out: string[] = []
   out.push(`# Write the encyclopedia article on ${name(id)} (\`${id}\`)`)
   out.push('')
@@ -168,7 +175,13 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
     out.push('')
   }
   out.push('## The scenes about it, in game order')
-  const scenes = segmentsByEntity(g.chronicleEntries).get(id) ?? []
+  let scenes = segmentsByEntity(g.chronicleEntries).get(id) ?? []
+  // A page asked for by name (an event the chronicler never gave an id, say): the scenes that mention it.
+  if (!scenes.length) {
+    const terms = mentionTerms(name(id))
+    scenes = allSegments(g.chronicleEntries).filter((ref) => terms.some((t) => ref.segment.text.toLowerCase().includes(t)))
+    if (scenes.length) out.push(`_No scene is tagged with it; these mention “${name(id)}”. Write about what they tell of it, and give it the id \`${id}\`._`)
+  }
   if (!scenes.length) out.push('_No scene is about it yet._')
   for (const ref of scenes) {
     const s = ref.segment
@@ -177,7 +190,12 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
     out.push('')
   }
   out.push('## Its events in the game record')
-  const events = eventsOfEntity(state, id, options.feed)
+  let events = eventsOfEntity(state, id, options.feed)
+  // An event's own record: what its scenes narrate.
+  if (!events.length) {
+    const told = new Set(scenes.flatMap((ref) => ref.segment.anchor.events))
+    events = g.chronicle.filter((e) => told.has(e.seq))
+  }
   if (!events.length) out.push('_None recorded._')
   for (const e of events.slice(-200)) out.push(`- #${e.seq} (turn ${e.turn}, ${e.when}) ${e.text}`)
   out.push('')

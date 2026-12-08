@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { articleRequest, articleStatus, askRequest, chapterRequest, chronicleAI, retellRequest } from '../chronicleAI.ts'
+import { articleRequest, articleStatus, askRequest, chapterRequest, chronicleAI, mentionTerms, retellRequest } from '../chronicleAI.ts'
+import { listEntities } from '../chronicleEntities.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
 import { referenceDelta } from '../chronicleRelevance.ts'
@@ -143,5 +144,23 @@ describe('clearing the chronicle', () => {
     const cleared = play(written, { type: 'CHRONICLE_CLEAR', playerId: 'p3' })
     const rewritten = play(cleared, { type: 'CHRONICLE', playerId: 'p1', title: 'Again', text: 'From the start.', coversThroughEvent: through })
     expect(referenceDelta(rewritten, narrativeFeed(rewritten)).given.length).toBeGreaterThan(0)
+  })
+})
+
+describe('named events', () => {
+  it('finds a page asked for by name in the scenes that mention it', () => {
+    expect(mentionTerms('The Battle of Tel Ashur')).toEqual(['the battle of tel ashur', 'tel ashur'])
+    const start = playOn(newGame({ players: 3, seed: 5 }), 40)
+    const s = play(start, { type: 'CHRONICLE', playerId: 'p1', title: 'One', text: '', coversThroughEvent: start.game.chronicle.at(-1)!.seq, summary: 'Sum.', segments: [{ id: 'c1-s1', anchor: { turn: 1, age: 1, events: [start.game.chronicle[0].seq] }, entities: [], text: 'The walls of Tel Ashur held for a day.' }] } as GameAction)
+    const req = articleRequest(s, 'event:battle-of-tel-ashur', { title: 'Battle of Tel Ashur' })
+    expect(req.prompt).toContain('# Write the encyclopedia article on Battle of Tel Ashur')
+    expect(req.prompt).toContain('The walls of Tel Ashur held for a day.')
+    expect(req.prompt).toContain(`#${start.game.chronicle[0].seq} `)
+  })
+
+  it('takes event: ids the notebook registers as entities', () => {
+    const s = newGame({ players: 3, seed: 5 })
+    s.game.chronicleNotebook = '### Named events\n- [Battle of Tel Ashur](event:battle-of-tel-ashur), turn 3'
+    expect(listEntities(s, {}).find((e) => e.id === 'event:battle-of-tel-ashur')).toMatchObject({ kind: 'event', name: 'Battle of Tel Ashur' })
   })
 })

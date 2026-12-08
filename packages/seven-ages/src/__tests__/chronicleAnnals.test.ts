@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { annalsRequest, chronicleAI } from '../chronicleAI.ts'
-import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsMarkdown, annalsThrough, chapterAnnals, eventsToTell, gameWords, parseAnnalsReply, storyAnnals } from '../chronicleAnnals.ts'
+import { ANNALS_LEDGER_TEMPLATE, annalsBacklog, annalsBrief, annalsEnd, annalsEndAll, annalsMarkdown, annalsReplyThrough, annalsThrough, chapterAnnals, eventsToTell, gameWords, parseAnnalsReply, storyAnnals, unwrittenTurns } from '../chronicleAnnals.ts'
 import { storyExport } from '../chronicle.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { CHRONICLE_GUIDE, RECORD_TO_ANNALS } from '../chronicleGuide.ts'
@@ -102,6 +102,28 @@ describe('the annals pass', () => {
     const cleared = play(play(s, kept.action), { type: 'CHRONICLE_CLEAR', playerId: 'p1' })
     expect(cleared.game.annals).toBeUndefined()
     expect(annalsThrough(cleared)).toBe(0)
+  })
+
+  it('tells every unwritten turn in one brief, and reads its reply against that stretch', () => {
+    const all = annalsEndAll(s)!
+    expect(all).toBe(s.game.chronicle.at(-1)!.seq)
+    expect(all).toBeGreaterThan(through)
+    expect(unwrittenTurns(s)).toBeGreaterThan(1)
+    const brief = annalsBrief(s, { feed, through: all })!
+    expect(brief.through).toBe(all)
+    expect(brief.prompt).toMatch(/Every unwritten turn at once, turns 1 to \d/)
+    for (const e of eventsToTell(s, all).tell) expect(brief.prompt).toContain(`#${e.seq} `)
+    // A reply to the full brief is read to its own end; one to the next round, to the round's.
+    const full = replyFor(s, all)
+    expect(annalsReplyThrough(s, full)).toBe(all)
+    expect(annalsReplyThrough(s, replyFor(s, through))).toBe(through)
+    expect(parseAnnalsReply(full, s, all).errors).toEqual([])
+    const after = play(s, { type: 'CHRONICLE_ANNALS', playerId: 'p1', entries: parseAnnalsReply(full, s, all).entries, coversThroughEvent: all })
+    expect(annalsThrough(after)).toBe(all)
+    expect(annalsEnd(after)).toBeNull()
+    expect(annalsEndAll(after)).toBeNull()
+    expect(unwrittenTurns(after)).toBe(0)
+    expect(annalsReplyThrough(after, full)).toBeNull()
   })
 
   it('caps what the rules store, and only events of the stretch', () => {

@@ -768,6 +768,19 @@ work anywhere once two chapters with tagged scenes are posted (N2).
   chapter was told from* opens them, and *Copy story brief* goes away. Undo
   removes the annals or the chapter.
 
+### N14 (R) The full annals brief, every unwritten turn at once
+- **Setup:** a real room with two or more rounds played and no annals yet
+  (or annals a few rounds behind).
+- **Steps:** Chronicle tab (or the Annals page) → *Copy full annals brief
+  (all N unwritten turns)*; give it to Claude; paste its JSON reply and *Add
+  annals*.
+- **Expected:** the button shows only when more than one turn is unwritten,
+  and counts them. The brief covers every event from the annals' end to now,
+  with a line asking for each turn in order with its own year. The pasted
+  reply is read against that whole stretch: *Add annals* says it goes to the
+  last event, and once added the annals buttons go away (nothing left). A
+  reply to the ordinary one-round brief still adds just that round.
+
 ---
 
 ## O. Card events (rules version 7, own moments only)

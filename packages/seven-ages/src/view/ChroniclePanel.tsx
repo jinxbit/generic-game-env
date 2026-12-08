@@ -24,7 +24,7 @@
 
 import { useMemo, useState } from 'react'
 import { chronicleExport, fixRequest, parseChronicleReply, storyExport } from '../chronicle.ts'
-import { annalsAction, annalsBrief, annalsEnd, annalsFixRequest, annalsMarkdown, chapterAnnals, parseAnnalsReply, storyAnnals } from '../chronicleAnnals.ts'
+import { annalsAction, annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsReplyThrough, annalsMarkdown, chapterAnnals, parseAnnalsReply, storyAnnals, unwrittenTurns } from '../chronicleAnnals.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
 import { estimateTokens, worldPack } from '../chronicleWorldPack.ts'
 import type { GameState } from '../rules.ts'
@@ -88,7 +88,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   const directory = useMemo(() => entityDirectory(state, lastFeed(state.gameId) ?? undefined), [state])
   const entityName = (id: string) => directory.get(id)?.name ?? id
   const [copied, setCopied] = useState<'no' | 'copying' | 'yes' | 'whole' | 'noChat'>('no')
-  const [passCopied, setPassCopied] = useState<'no' | 'annals' | 'story' | 'storyFull'>('no')
+  const [passCopied, setPassCopied] = useState<'no' | 'annals' | 'annalsAll' | 'story' | 'storyFull'>('no')
   const [packCopied, setPackCopied] = useState<'no' | 'full'>('no')
   /** Token estimates, known once something was copied (the reference and the brief need the feed). */
   const [sizes, setSizes] = useState<{ reference?: number; brief?: number }>({})
@@ -100,7 +100,12 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   const annalsNext = annalsEnd(state)
   const story = useMemo(() => storyAnnals(state), [state])
   /** A pasted annals reply (its JSON has `entries`, no `segments`): stored as annals, not as a chapter. */
-  const annalsReply = useMemo(() => (annalsNext !== null && /"entries"\s*:/.test(chapterText) && !/"segments"\s*:/.test(chapterText) ? parseAnnalsReply(chapterText, state, annalsNext, cachedFeed(state)) : null), [chapterText, state, annalsNext])
+  const annalsIsReply = annalsNext !== null && /"entries"\s*:/.test(chapterText) && !/"segments"\s*:/.test(chapterText)
+  /** Where a pasted annals reply stops: the next round, or further for a reply to the full annals brief (every unwritten turn). */
+  const annalsTo = annalsIsReply ? annalsReplyThrough(state, chapterText) : null
+  const annalsReply = useMemo(() => (annalsTo !== null ? parseAnnalsReply(chapterText, state, annalsTo, cachedFeed(state)) : null), [chapterText, state, annalsTo])
+  const annalsAll = annalsEndAll(state)
+  const turnsUnwritten = unwrittenTurns(state)
   const [fixCopied, setFixCopied] = useState(false)
   const last = g.chronicleEntries[g.chronicleEntries.length - 1]
   const since = g.chronicle.filter((e) => e.seq > (last?.coversThroughEvent ?? 0))
@@ -126,8 +131,11 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
     setTimeout(() => setCopied('no'), 2500)
   }
   /** Pass 1, the annals brief; pass 2, the story brief (`full` for a new Claude chat). */
-  const copyPass = async (which: 'annals' | 'story' | 'storyFull') => {
-    const text = which === 'annals' ? annalsBrief(state, { feed: cachedFeed(state) })?.prompt : storyExport(state, { full: which === 'storyFull' })
+  const copyPass = async (which: 'annals' | 'annalsAll' | 'story' | 'storyFull') => {
+    const text =
+      which === 'annals' || which === 'annalsAll'
+        ? annalsBrief(state, { feed: cachedFeed(state), ...(which === 'annalsAll' && annalsAll !== null ? { through: annalsAll } : {}) })?.prompt
+        : storyExport(state, { full: which === 'storyFull' })
     if (!text) return
     await navigator.clipboard.writeText(text)
     setPassCopied(which)
@@ -298,6 +306,11 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 {passCopied === 'annals' ? 'Copied' : 'Copy annals brief (1 of 2)'}
               </button>
             )}
+            {turnsUnwritten > 1 && (
+              <button className={button} onClick={() => void copyPass('annalsAll')} title={`One brief for events to #${annalsAll}: every turn the annals haven’t written yet.`}>
+                {passCopied === 'annalsAll' ? 'Copied' : `Copy full annals brief (all ${turnsUnwritten} unwritten turns)`}
+              </button>
+            )}
             {story.entries.length > 0 && (
               <button className={button} onClick={() => void copyPass('story')}>
                 {passCopied === 'story' ? 'Copied' : 'Copy story brief (2 of 2)'}
@@ -341,7 +354,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
           }} />
           {annalsReply && (
             <>
-              <span className="text-xs text-neutral-400">This is an annals reply: {annalsReply.entries.length} entries, to event #{annalsNext}.</span>
+              <span className="text-xs text-neutral-400">This is an annals reply: {annalsReply.entries.length} entries, to event #{annalsTo}.</span>
               {annalsReply.errors.map((p) => (
                 <span key={p} className="text-xs font-medium text-red-400">
                   Can’t add these annals yet: {p}
@@ -359,16 +372,16 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               )}
               <button
                 className={`${button} self-start`}
-                disabled={submitting || annalsReply.errors.length > 0 || annalsNext === null}
+                disabled={submitting || annalsReply.errors.length > 0 || annalsTo === null}
                 onClick={() => {
-                  if (annalsNext === null || !me) return
-                  const made = annalsAction(chapterText, state, annalsNext, me, cachedFeed(state))
+                  if (annalsTo === null || !me) return
+                  const made = annalsAction(chapterText, state, annalsTo, me, cachedFeed(state))
                   if (!made.ok) return
                   onAction(made.action)
                   setChapterText('')
                 }}
               >
-                Add annals (to event #{annalsNext})
+                Add annals (to event #{annalsTo})
               </button>
             </>
           )}

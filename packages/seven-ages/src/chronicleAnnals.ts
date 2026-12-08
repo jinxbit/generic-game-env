@@ -81,6 +81,42 @@ export function annalsEnd(state: GameState): number | null {
   return untold.filter((e) => e.turn === first.turn).at(-1)!.seq
 }
 
+/**
+ * Where annals of every unwritten turn would stop, or null when nothing is
+ * left to tell: the last event of the record, so one brief tells the whole
+ * backlog at once (Lior, 8 Dec 2026: "copying the prompt to create the full
+ * annals, for unwritten turns"). The same as `annalsEnd` when one turn is left.
+ */
+export function annalsEndAll(state: GameState): number | null {
+  if (annalsEnd(state) === null) return null
+  return state.game.chronicle.at(-1)!.seq
+}
+
+/** How many turns with something to tell the annals haven't written yet. */
+export function unwrittenTurns(state: GameState): number {
+  const covered = annalsThrough(state)
+  return new Set(state.game.chronicle.filter((e) => e.seq > covered && !UNTOLD_KINDS.has(e.kind)).map((e) => e.turn)).size
+}
+
+/**
+ * Where a pasted annals reply stops: the end of the turn of the latest event
+ * it tells, so a reply to the brief for every unwritten turn (or for a few)
+ * is read against its own stretch; the next round (`annalsEnd`) when it names
+ * nothing later. Null when the annals are up to date.
+ */
+export function annalsReplyThrough(state: GameState, reply: string): number | null {
+  const next = annalsEnd(state)
+  const all = annalsEndAll(state)
+  if (next === null || all === null) return null
+  const told = [...reply.matchAll(/"events"\s*:\s*\[([^\]]*)\]/g)].flatMap((m) => m[1].split(',').map((x) => Number(x.replace(/["#\s]/g, ''))))
+  const latest = Math.max(0, ...told.filter((n) => Number.isInteger(n) && n <= all))
+  if (latest <= next) return next
+  const lastToTell = state.game.chronicle.filter((e) => !UNTOLD_KINDS.has(e.kind)).at(-1)!.seq
+  if (latest >= lastToTell) return all
+  const turn = state.game.chronicle.find((e) => e.seq === latest)?.turn
+  return state.game.chronicle.filter((e) => e.turn === turn && e.seq <= all).at(-1)?.seq ?? next
+}
+
 /** Events to tell from finished rounds remain. */
 export function annalsBacklog(state: GameState): boolean {
   const covered = annalsThrough(state)
@@ -235,6 +271,10 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('')
   out.push(`# This stretch: events after #${annalsThrough(state)} through #${through}`)
   out.push('')
+  if (startTurn !== endTurn) {
+    out.push(`_Every unwritten turn at once, turns ${startTurn} to ${endTurn}: tell them in order, each turn in its own year (add each to the ledger’s calendar), and every event below in exactly one entry._`)
+    out.push('')
+  }
   out.push('## Events to tell')
   if (!tell.length) out.push('_None: only context below. Reply with an empty `entries` list and the ledger (with this turn’s year)._')
   for (const e of tell) out.push(`- #${e.seq} (turn ${e.turn}, ${e.when}, ${e.kind}) ${e.text}`)

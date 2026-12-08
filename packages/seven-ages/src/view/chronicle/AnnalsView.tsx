@@ -3,10 +3,12 @@
 // nothing of the game in it — grouped by year, with what each entry is about,
 // who knew of it and what it follows from; the ledger of fixed facts; and the
 // tools to continue them: ask the server's Claude for the next round now, or
-// copy the annals brief and paste Claude's reply back (CHRONICLE_ANNALS).
+// copy the annals brief (the next round, or every unwritten turn at once) and
+// paste Claude's reply back (CHRONICLE_ANNALS); a reply is read against the
+// stretch it tells (annalsReplyThrough).
 
 import { useMemo, useState } from 'react'
-import { annalsBrief, annalsEnd, annalsFixRequest, annalsLedger, annalsThrough, parseAnnalsReply } from '../../chronicleAnnals.ts'
+import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
@@ -26,22 +28,27 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
   const canAct = me !== null && state.status === 'active'
   const [asked, setAsked] = useState<{ at: number; error?: string } | null>(null)
   const waiting = asked && !asked.error && annalsThrough(state) <= asked.at
-  const [copied, setCopied] = useState(false)
+  const all = annalsEndAll(state)
+  const turnsLeft = unwrittenTurns(state)
+  const [copied, setCopied] = useState<'no' | 'next' | 'all'>('no')
   const [paste, setPaste] = useState('')
   const [fixCopied, setFixCopied] = useState(false)
-  const parsed = useMemo(() => (paste.trim() && next !== null ? parseAnnalsReply(paste, state, next, cachedFeed(state)) : null), [paste, state, next])
+  /** Where the pasted reply stops: the next round, or further for a reply to the brief for every unwritten turn. */
+  const pasteThrough = useMemo(() => (paste.trim() ? annalsReplyThrough(state, paste) : null), [paste, state])
+  const parsed = useMemo(() => (pasteThrough !== null ? parseAnnalsReply(paste, state, pasteThrough, cachedFeed(state)) : null), [paste, state, pasteThrough])
   const byTurn = useMemo(() => {
     const out = new Map<number, typeof annals>()
     for (const a of annals) out.set(a.turn, [...(out.get(a.turn) ?? []), a])
     return [...out]
   }, [annals])
 
-  const copy = async () => {
-    const brief = annalsBrief(state, { feed: cachedFeed(state) })
+  /** The annals brief for the next round, or (`whole`) for every unwritten turn at once. */
+  const copy = async (whole: boolean) => {
+    const brief = annalsBrief(state, { feed: cachedFeed(state), ...(whole && all !== null ? { through: all } : {}) })
     if (!brief) return
     await navigator.clipboard.writeText(brief.prompt)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2500)
+    setCopied(whole ? 'all' : 'next')
+    setTimeout(() => setCopied('no'), 2500)
   }
 
   return (
@@ -107,9 +114,14 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
               {waiting ? 'Claude is writing…' : 'Write the next annals now'}
             </button>
           )}
-          <button className={button} disabled={next === null} onClick={() => void copy()}>
-            {copied ? 'Copied' : 'Copy annals brief'}
+          <button className={button} disabled={next === null} onClick={() => void copy(false)}>
+            {copied === 'next' ? 'Copied' : 'Copy annals brief'}
           </button>
+          {turnsLeft > 1 && (
+            <button className={button} onClick={() => void copy(true)} title={`One brief for events #${annalsThrough(state) + 1} to #${all}: every turn the annals haven’t written yet.`}>
+              {copied === 'all' ? 'Copied' : `Copy the full annals brief (all ${turnsLeft} unwritten turns)`}
+            </button>
+          )}
           {asked?.error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {asked.error}</span>}
         </div>
         {canAct && next !== null && (
@@ -143,12 +155,12 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
               className={`${button} self-start`}
               disabled={submitting || !parsed || parsed.errors.length > 0}
               onClick={() => {
-                if (!parsed || me === null) return
-                onAction({ type: 'CHRONICLE_ANNALS', playerId: me, entries: parsed.entries, coversThroughEvent: next, ...(parsed.ledger ? { ledger: parsed.ledger } : {}) })
+                if (!parsed || me === null || pasteThrough === null) return
+                onAction({ type: 'CHRONICLE_ANNALS', playerId: me, entries: parsed.entries, coversThroughEvent: pasteThrough, ...(parsed.ledger ? { ledger: parsed.ledger } : {}) })
                 setPaste('')
               }}
             >
-              Add annals (through event #{next})
+              Add annals (through event #{pasteThrough ?? next})
             </button>
           </>
         )}

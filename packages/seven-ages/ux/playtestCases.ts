@@ -767,6 +767,11 @@ export const CASES: Case[] = [
     steps: ['Copy annals brief (1 of 2); give it to Claude; paste its JSON reply (entries, ledger) in the chapter box; Add annals.', 'Copy story brief (2 of 2); paste the chapter; Add chapter.', 'Once more with: Starting a new Claude chat? Copy the story brief with the guide and the story so far.'],
     expected: ['The annals brief carries one round’s record and asks only for annals, readable without knowing the game; game words or a missed event are refused with a fix request.', 'Added annals show on the Annals page; the annals button moves on to the next round.', 'The story brief has the annals, ledger, notebook, identities and rulers’ notes, and no game record, battles, table talk or world.', 'The chapter covers to the annals’ last event and opens them under its title; Copy story brief goes away; Undo removes annals or chapter.'],
   },
+  {
+    id: 'N14', section: 'Chronicle', title: 'The full annals brief, every unwritten turn at once', tag: 'R', room: true,
+    steps: ['With two or more rounds not in the annals: Copy full annals brief (all N unwritten turns), on the Chronicle tab or the Annals page.', 'Give it to Claude; paste its JSON reply; Add annals.'],
+    expected: ['The button shows only with more than one unwritten turn, and counts them.', 'The brief covers every event from the annals’ end to now and asks for each turn in order with its own year.', 'Add annals goes to the last event; afterwards the annals buttons go away. A one-round reply still adds just that round.'],
+  },
   // O. Card events (rules version 7: own moments only)
   {
     id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',

@@ -679,7 +679,7 @@ function writeArticle(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type:
   })
   const articles = (g.chronicleArticles ??= [])
   const seq = (articles.reduce((m, x) => Math.max(m, x.seq), 0)) + 1
-  const article = { seq, turn: g.turn, author: player, entityId: id, title: str(a.title, 200) || id, lead, infobox, sections, seeAlso, media, chapters: g.chronicleEntries.length }
+  const article = { seq, turn: g.turn, author: player, entityId: id, title: str(a.title, 200) || id, lead, infobox, sections, seeAlso, media, chapters: g.chronicleEntries.length, ...(str(a.request, 300) ? { request: str(a.request, 300) } : {}) }
   const earlier = articles.filter((x) => x.entityId === id).slice(-(ARTICLE_REVISIONS - 1))
   // Pictures players put in carry over to the new revision, frame by frame.
   const before = earlier[earlier.length - 1]

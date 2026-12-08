@@ -179,7 +179,7 @@ export function mentionTerms(name: string): string[] {
   return [...new Set([whole, core])].filter((t) => t.length >= 3)
 }
 
-export function articleRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; title?: string } = {}): AIRequest {
+export function articleRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; title?: string; request?: string } = {}): AIRequest {
   const g = state.game
   const names = entityDirectory(state, options.feed)
   const name = (x: string) => (x === id && options.title ? options.title : names.get(x)?.name ?? x)
@@ -194,6 +194,19 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   out.push('')
   out.push(ARTICLE_EXAMPLE)
   out.push('')
+  // Regenerating with a wish: the current revision and what the player wants changed.
+  const request = options.request?.trim().slice(0, REQUEST_MAX) || undefined
+  const current = articleHistory(state, id).at(-1)
+  if (request) {
+    out.push('## What the reader asked to change')
+    out.push(`A player asked for this article to be written again: “${request}”. Do what they ask within the rules above (the chronicle stays the source; where it is silent, say so). Otherwise keep what the current revision gets right.`)
+    out.push('')
+    if (current) {
+      out.push('## The current revision')
+      out.push(articleMarkdown(current))
+      out.push('')
+    }
+  }
   out.push('## The chronicler’s guide (for the world, its names and its dates only: the article does not take its storytelling voice)')
   out.push(CHRONICLE_GUIDE.trim())
   out.push('')
@@ -247,10 +260,22 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   for (const x of [id, ...company.map((c) => c.id)]) out.push(`- \`${x}\` ${name(x)}`)
   const others = articleIds(state).filter((x) => x !== id)
   if (others.length) out.push('', `Articles already written (good “See also” candidates): ${others.map((x) => `\`${x}\` ${name(x)}`).join(', ')}.`)
-  return { kind: 'article', system: SYSTEM.article, prompt: out.join('\n'), context: { entityId: id }, effort: 'low', maxTokens: 16000, background: true }
+  return { kind: 'article', system: SYSTEM.article, prompt: out.join('\n'), context: request ? { entityId: id, request } : { entityId: id }, effort: 'low', maxTokens: 16000, background: true }
 }
 
 // ---------------------------------------------------------------- articles
+
+/** The longest wish a player can give when regenerating an article. */
+export const REQUEST_MAX = 300
+
+/** An article revision as Markdown, for a prompt. */
+function articleMarkdown(a: ChronicleArticle): string {
+  const out = [`# ${a.title}`, '', a.lead]
+  if (a.infobox.length) out.push('', ...a.infobox.map(([k, v]) => `- ${k}: ${v}`))
+  for (const x of a.sections) out.push('', `## ${x.heading}`, x.text)
+  if (a.media.length) out.push('', '## Illustrations', ...a.media.map((m) => `- ${m.caption}`))
+  return out.join('\n')
+}
 
 /** The entity's article, and whether chapters about it have come since. */
 export function articleStatus(state: GameState, id: string): { article: ChronicleArticle | null; outOfDate: boolean } {
@@ -268,7 +293,7 @@ function jsonOf(reply: string): unknown {
 }
 
 /** An article reply as a CHRONICLE_ARTICLE action, or why it can't be one. */
-export function articleAction(reply: string, id: string, playerId: string): { ok: true; action: GameAction } | { ok: false; error: string } {
+export function articleAction(reply: string, id: string, playerId: string, request?: string): { ok: true; action: GameAction } | { ok: false; error: string } {
   let data: Record<string, unknown>
   try {
     const parsed = jsonOf(reply)
@@ -292,6 +317,7 @@ export function articleAction(reply: string, id: string, playerId: string): { ok
       sections,
       seeAlso: Array.isArray(data.seeAlso) ? data.seeAlso.filter((x): x is string => typeof x === 'string') : [],
       media: Array.isArray(data.media) ? data.media.map((m) => ({ caption: str((m as Record<string, unknown>)?.caption), prompt: str((m as Record<string, unknown>)?.prompt) })).filter((m) => m.prompt.trim()) : [],
+      ...(request?.trim() ? { request: request.trim().slice(0, REQUEST_MAX) } : {}),
     },
   }
 }
@@ -474,7 +500,7 @@ export const chronicleAI: ChronicleAI<GameState> = {
   },
 
   keep(kind, reply, state, context, playerId) {
-    const ctx = (context ?? {}) as { through?: number; entityId?: string; covers?: string[] }
+    const ctx = (context ?? {}) as { through?: number; entityId?: string; covers?: string[]; request?: unknown }
     if (kind === 'ask') return { ok: true, action: null, text: reply.trim() }
     if (kind === 'chapter') {
       const through = ctx.through
@@ -509,7 +535,7 @@ export const chronicleAI: ChronicleAI<GameState> = {
     }
     if (kind === 'article') {
       if (typeof ctx.entityId !== 'string') return { ok: false, error: 'The article’s context is missing.' }
-      const built = articleAction(reply, ctx.entityId, playerId)
+      const built = articleAction(reply, ctx.entityId, playerId, typeof ctx.request === 'string' ? ctx.request : undefined)
       if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape asked for') }
       return { ok: true, action: built.action, text: (built.action as { title: string }).title }
     }

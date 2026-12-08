@@ -1070,8 +1070,14 @@ export function renderRecordMarkdown(r: FeedRecord, names: FeedNames): string[] 
   return out
 }
 
-/** A deck pick, in words, from its share of the deck below it. */
-function pickWord(betterThan: number): string {
+/**
+ * A pick, in words. The lowest value in the deck (0) is an exceptionally bad
+ * result and the highest (7) an exceptionally good one; between them, by the
+ * share of the deck below it.
+ */
+function pickWord(card: number, betterThan: number, deck?: BattleRecord['deck']): string {
+  if (deck && deck.max > deck.min && card <= deck.min) return 'exceptionally bad'
+  if (deck && deck.max > deck.min && card >= deck.max) return 'exceptionally good'
   return betterThan < 25 ? 'a poor pick' : betterThan < 75 ? 'a middling pick' : 'a strong pick'
 }
 
@@ -1131,10 +1137,13 @@ export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
     const past = [cx.betweenThem.length ? `${cx.betweenThem.length} earlier battle(s) between them (${cx.betweenThem.map((e) => `#${e}`).join(', ')})` : `their first battle against each other`, cx.here.length ? `${cx.here.length} earlier battle(s) here (${cx.here.map((e) => `#${e}`).join(', ')})` : 'the first battle here'].join('; ')
     out.push(`  - Before it: ${past}`)
   }
-  if (b.deck) out.push(`  - Card values in this deck run ${b.deck.min}–${b.deck.max}, median ${b.deck.median}; front/support strengths as printed for the counter`)
+  if (b.deck) out.push(`  - Card values in this deck run ${b.deck.min}–${b.deck.max}, median ${b.deck.median} (${b.deck.min} is exceptionally bad, ${b.deck.max} exceptionally good; each side sees its card before committing units); front/support strengths as printed for the counter`)
   const label = (l: string, s: BattleRoundSide) => (s.opponentConflictDisorder && l.startsWith('conflict disorder markers on ') ? `bonus for the ${names.empire(s.opponentConflictDisorder.empire)}' conflict disorder` : l)
   const side = (who: string, s: BattleRoundSide) => {
-    const card = `card ${s.card}${s.cardBetterThan !== undefined ? ` (${pickWord(s.cardBetterThan)}: above ${s.cardBetterThan}% of the deck)` : ''}`
+    const card = `card ${s.card}${s.cardBetterThan !== undefined ? ` (${pickWord(s.card, s.cardBetterThan, b.deck)}: above ${s.cardBetterThan}% of the deck)` : ''}`
+    // The side saw its card before committing (06.033-06.034): how much it threw in is its answer to the card.
+    const could = s.units.length + (s.reserve?.length ?? 0)
+    const committed = s.line && could ? `committed ${s.units.length} of ${could} knowing its card; ` : ''
     const fought = s.line?.length
       ? (['front', 'support'] as const)
           .map((role) => {
@@ -1147,7 +1156,7 @@ export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
     const mods = s.modifiers?.length ? `, ${s.modifiers.map(([l, v]) => `${label(l, s)} ${v > 0 ? '+' : ''}${v}`).join(', ')}` : ''
     const notes = s.notes?.length ? ` (${s.notes.join('; ')})` : ''
     const held = [s.reserve?.length ? `held back ${s.reserve.map((u) => names.unit(u)).join(', ')}` : '', s.earlier?.length ? `already fought and set aside ${s.earlier.map((u) => names.unit(u)).join(', ')}` : ''].filter(Boolean).join('; ')
-    return `${who}: ${card}; ${fought}${s.tactician ? ', led by a tactician' : ''}${mods}${notes} = ${s.total}${held ? ` [${held}]` : ''}`
+    return `${who}: ${card}; ${committed}${fought}${s.tactician ? ', led by a tactician' : ''}${mods}${notes} = ${s.total}${held ? ` [${held}]` : ''}`
   }
   let had = { active: false, defender: false }
   for (const rd of b.rounds) {

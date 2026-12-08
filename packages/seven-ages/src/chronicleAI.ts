@@ -110,7 +110,7 @@ export function askRequest(state: GameState, question: string, history: { questi
 /** "Tell it as one story", written by Claude: the follow page's retelling brief. */
 export function retellRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; update?: boolean } = {}): AIRequest {
   const brief = retellingBrief(state, id, options)
-  return { kind: 'retell', system: SYSTEM.retell, prompt: brief.text, context: { entityId: id, covers: brief.covers }, effort: 'medium', maxTokens: 16000 }
+  return { kind: 'retell', system: SYSTEM.retell, prompt: brief.text, context: { entityId: id, covers: brief.covers }, effort: 'medium', maxTokens: 16000, background: true }
 }
 
 const ARTICLE_EXAMPLE = `\`\`\`json
@@ -227,7 +227,7 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   for (const x of [id, ...company.map((c) => c.id)]) out.push(`- \`${x}\` ${name(x)}`)
   const others = articleIds(state).filter((x) => x !== id)
   if (others.length) out.push('', `Articles already written (good “See also” candidates): ${others.map((x) => `\`${x}\` ${name(x)}`).join(', ')}.`)
-  return { kind: 'article', system: SYSTEM.article, prompt: out.join('\n'), context: { entityId: id }, effort: 'medium', maxTokens: 16000 }
+  return { kind: 'article', system: SYSTEM.article, prompt: out.join('\n'), context: { entityId: id }, effort: 'low', maxTokens: 16000, background: true }
 }
 
 // ---------------------------------------------------------------- articles

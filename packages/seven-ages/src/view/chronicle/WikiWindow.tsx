@@ -22,6 +22,7 @@ import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
+import { useBackgroundWrite } from './backgroundWrite.ts'
 import { ChronicleText } from './ChronicleText.tsx'
 
 const GROUPS: { id: IndexGroup; label: string; category: string }[] = [
@@ -41,9 +42,6 @@ const RED = 'text-[#d73333] hover:underline'
 const RULE = 'border-[#a2a9b1]'
 const BOX = 'border border-[#a2a9b1] bg-[#f8f9fa]'
 const MUTED = 'text-[#54595d]'
-
-/** Articles being written, per game and entity: shared by every open window, so browsing back and forth asks once. */
-const writing = new Map<string, Promise<string | null>>()
 
 export function WikiWindow({ state, me, askClaude, onClose, start = null }: { state: GameState; me: PlayerId | null; askClaude: AskClaude | null; onClose: () => void; start?: string | null }) {
   const feed = lastFeed(state.gameId) ?? undefined
@@ -243,32 +241,17 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
   const [revSeq, setRevSeq] = useState<number | null>(null)
   const article = revSeq !== null ? (history.find((a) => a.seq === revSeq) ?? latest) : latest
   const old = !!latest && !!article && article.seq !== latest.seq
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState<number | null>(null)
   const canWrite = !!askClaude && !!me && state.status === 'active'
+  // Claude writes in the background: busy until a newer revision arrives (backgroundWrite.ts).
+  const { busy, error, start } = useBackgroundWrite(`article|${state.gameId}|${id}`, latest?.seq ?? null)
   const write = () => {
-    if (!askClaude) return
-    const key = `${state.gameId}|${id}`
-    let job = writing.get(key)
-    if (!job) {
-      job = askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id) }))
-        .then((r) => (r.ok ? (r.stored ? null : r.note ?? 'it was written but not kept') : r.error))
-        .catch((e: unknown) => String((e as Error)?.message ?? e))
-        .finally(() => writing.delete(key))
-      writing.set(key, job)
-    }
-    setBusy(true)
-    setError(null)
-    void job.then((why) => {
-      setBusy(false)
-      setError(why)
-    })
+    if (!askClaude || busy) return
+    start(() => askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id) })))
   }
   // Opening an entry with no article has Claude write one.
   useEffect(() => {
-    if (!article && canWrite && !writing.has(`${state.gameId}|${id}`)) write()
-    else if (writing.has(`${state.gameId}|${id}`)) write()
+    if (!article && canWrite && !busy) write()
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   const copy = (i: number, prompt: string) => {
     void navigator.clipboard?.writeText(prompt).then(() => setCopied(i))
@@ -307,7 +290,7 @@ function Article({ state, id, title, name, me, askClaude, onOpen, linkClass, cat
         </h1>
         <div className={`${BOX} my-3 border-l-4 border-l-[#36c] px-3 py-2 text-sm`}>
           {busy ? (
-            <p>The Chronicle does not have an article with this exact name yet. Claude is writing it from the chronicle now; this usually takes under a minute.</p>
+            <p>The Chronicle does not have an article with this exact name yet. Claude is writing it from the chronicle now; it appears here when it is done, usually within a minute or two. You can keep browsing meanwhile.</p>
           ) : canWrite ? (
             <p>
               The Chronicle does not have an article with this exact name.{' '}

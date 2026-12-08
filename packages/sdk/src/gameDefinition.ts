@@ -274,7 +274,8 @@ export interface ChronicleAIRequest {
   background?: boolean
 }
 
-export type ChronicleAIResponse = { ok: true; text: string; stored: boolean; note?: string } | { ok: false; error: string }
+/** `pending`: a background request was accepted; what it writes arrives later as a move. */
+export type ChronicleAIResponse = { ok: true; text: string; stored: boolean; note?: string; pending?: boolean } | { ok: false; error: string }
 
 /** A definition of any game — what the registry holds. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

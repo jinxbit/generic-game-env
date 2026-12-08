@@ -16,6 +16,7 @@
 // it borrows the look and not the brand.
 
 import { useEffect, useMemo, useState } from 'react'
+import { WikiInline, WikiMarkdown } from './WikiMarkdown.tsx'
 import { REQUEST_MAX, articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
 import { entityDirectory, indexEntries, indexGroup, type IndexEntry, type IndexGroup } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
@@ -23,7 +24,6 @@ import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
-import { ChronicleText } from './ChronicleText.tsx'
 
 const GROUPS: { id: IndexGroup; label: string; category: string }[] = [
   { id: 'empires', label: 'Empires', category: 'Empires' },
@@ -217,18 +217,9 @@ function SearchResults({ query, results, linkClass, onOpen, onCreate, canCreate 
   )
 }
 
-/** A section's text as paragraphs (blank lines), links live. */
+/** A section's text (Markdown, WikiMarkdown.tsx), links live. */
 function Paragraphs({ text, onOpen, linkClass }: { text: string; onOpen: (id: string) => void; linkClass: (id: string) => string }) {
-  return (
-    <>
-      {text
-        .split(/\n\s*\n/)
-        .filter((p) => p.trim())
-        .map((p, i) => (
-          <ChronicleText key={i} text={p.trim()} onOpen={onOpen} linkClass={linkClass} className="mb-2 text-[14px] leading-[1.6]" />
-        ))}
-    </>
-  )
+  return <WikiMarkdown text={text} onOpen={onOpen} linkClass={linkClass} serif={SERIF} />
 }
 
 const slug = (heading: string, i: number) => `s${i}-${heading.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
@@ -245,7 +236,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
   const canWrite = !!askClaude && !!me && state.status === 'active'
   // Claude writes in the background: busy until a newer revision arrives (backgroundWrite.ts).
   const { busy, error, start } = useBackgroundWrite(`article|${state.gameId}|${id}`, latest?.seq ?? null)
-  // Regenerate: an optional wish for what should change, sent with the current revision.
+  // Rewrite: an optional wish for what should change, sent with the current revision.
   const [asking, setAsking] = useState(false)
   const [wish, setWish] = useState('')
   const write = (request?: string) => {
@@ -307,7 +298,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
         </button>
         {canWrite && (
           <button type="button" className={asking ? '-mb-px border-b-2 border-[#202122] pb-1' : `pb-1 ${BLUE} disabled:text-[#a2a9b1]`} disabled={busy} onClick={() => (latest ? (setAsking(!asking), setView('read'), setRevSeq(null)) : write())}>
-            {busy ? 'Writing…' : latest ? 'Regenerate' : 'Create'}
+            {busy ? 'Writing…' : latest ? 'Rewrite' : 'Create'}
           </button>
         )}
         {history.length > 0 && (
@@ -348,7 +339,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
     const player = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
     const summary = (a: (typeof history)[number], i: number) => {
       const prev = history[i - 1]
-      if (a.request) return `Regenerated: “${a.request}”`
+      if (a.request) return `Rewritten: “${a.request}”`
       if (!prev) return i === 0 && history.length > 1 ? 'Created (earlier revisions not kept)' : 'Created'
       return a.chapters > prev.chapters ? `Updated with chapter${a.chapters - prev.chapters > 1 ? `s ${prev.chapters + 1}–${a.chapters}` : ` ${a.chapters}`}` : 'Rewritten from the same chapters'
     }
@@ -435,7 +426,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
           }}
         >
           <label className="mb-1 block font-bold" htmlFor="wiki-regenerate">
-            Regenerate this article
+            Rewrite this article
           </label>
           <p className={`mb-1 ${MUTED}`}>Claude writes it again from the chronicle. Say what should change, or leave it empty for a fresh draft. The current version stays in the history.</p>
           <textarea
@@ -449,7 +440,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
           />
           <div className="mt-1 flex gap-3">
             <button type="submit" className="rounded-sm border border-[#36c] bg-[#36c] px-3 py-0.5 text-white">
-              Regenerate
+              Rewrite
             </button>
             <button type="button" className={BLUE} onClick={() => setAsking(false)}>
               Cancel
@@ -475,7 +466,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
               <tr key={i} className="align-top">
                 <th className="w-[40%] pr-2 text-left font-bold">{k}</th>
                 <td>
-                  <ChronicleText text={v} onOpen={onOpen} linkClass={linkClass} />
+                  <WikiInline text={v} onOpen={onOpen} linkClass={linkClass} />
                 </td>
               </tr>
             ))}

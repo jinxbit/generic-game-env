@@ -69,7 +69,9 @@ const SYSTEM = {
     'Follow the instructions in the message. Reply in Markdown: a title on the first line as “# Title”, then the account. Nothing else.',
   ].join('\n'),
   article: [
-    'You are writing an encyclopedia of the world of a game of 7 Ages, in the style of a historical Wikipedia article: dry, neutral, encyclopedic, past tense, summarising what the chronicle records.',
+    'You are writing an encyclopedia of the world of a game of 7 Ages, in the style of a historical Wikipedia article: dry, neutral, encyclopedic, summarising what the chronicle records.',
+    'Tense as Wikipedia uses it: places, lands, seas, rivers and peoples’ homelands still exist, so describe them in the present (“Crete is a mountainous island”); events, reigns, fallen empires and the dead are told in the past (“The Minoans ruled Crete until…”).',
+    'Text fields are Markdown: use **bold** for the subject’s name in the lead, *italics* for titles and foreign terms, `-` lists for rulers or successions, `###` sub-headings inside a long section, `>` for a quoted source. No tables or images in the text.',
     'The chronicle is the storyteller; the encyclopedia is the reference. Write plain declarative sentences of fact. No scene-setting, no dialogue, no metaphors or flourishes, no rhetorical questions, no suspense, no moral; adjectives only where they carry information. Quote a saying or epithet only as a quotation, attributed (“known in Assyrian annals as ‘the Lame’”). Dates as rough years (“c. 1240 BC”), never game turns or seasons.',
     'Follow the instructions in the message. Reply with one JSON object in a ```json block and nothing else.',
   ].join('\n'),

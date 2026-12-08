@@ -49,6 +49,7 @@ import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
 import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
+import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
@@ -396,6 +397,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return setArticleImage(ctx, a)
     case 'NOTEBOOK':
       return writeNotebook(ctx, p, a.text)
+    case 'CHRONICLE_ANNALS':
+      return writeAnnals(ctx, a)
     case 'CHRONICLE_RETELLING':
       return writeRetelling(ctx, p, a.entityId, a.coversSegments, a.title, a.text)
     case 'SUBDECK_PICK':
@@ -691,6 +694,38 @@ function writeArticle(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type:
   g.lastEvents.push(`The encyclopedia has an article on “${article.title}”.`)
 }
 
+/**
+ * Keep the annals of one stretch of play (chronicleAnnals.ts): narrative
+ * only, never read by the rules. Shaped and capped here; the stretch must
+ * start where the annals stopped and the entries must tell events in it.
+ */
+function writeAnnals(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_ANNALS' }>): void {
+  const g = ctx.g
+  const from = g.annalsThroughEvent ?? 0
+  const through = Number(a.coversThroughEvent)
+  const last = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
+  if (!Number.isInteger(through) || through <= from) fail(`The annals already reach event ${from}.`)
+  if (through > last) fail('The game record is shorter than these annals (a move was taken back).')
+  const str = (x: unknown, max: number) => String(x ?? '').trim().slice(0, max)
+  const idList = (x: unknown, re: RegExp) => [...new Set((Array.isArray(x) ? x : []).filter((v): v is string => typeof v === 'string' && re.test(v.trim())).map((v) => v.trim().slice(0, 120)))].slice(0, 40)
+  const have = new Set((g.annals ?? []).map((e) => e.id))
+  const entries = (Array.isArray(a.entries) ? a.entries : []).slice(0, MAX_ANNAL_ENTRIES).map((e) => {
+    const events = [...new Set((Array.isArray(e?.events) ? e.events : []).map(Number).filter((n) => Number.isInteger(n) && n > from && n <= through))].sort((x, y) => x - y)
+    const text = str(e?.text, MAX_ANNAL_TEXT)
+    if (!events.length || !text) fail('Every annal entry tells at least one event of this stretch, in words.')
+    const id = `annal:${events[0]}`
+    if (have.has(id)) fail(`${id} is already in the annals.`)
+    have.add(id)
+    const turn = g.chronicle.find((x) => x.seq === events[0])?.turn ?? g.turn
+    return { id, turn, events, year: str(e.year, 60), place: str(e.place, 300), text, entities: idList(e.entities, /^[a-z]+:\S+$/), knownTo: idList(e.knownTo, /^empire:\S+$/), followsFrom: idList(e.followsFrom, /^annal:\d+$/) }
+  })
+  g.annals = [...(g.annals ?? []), ...entries]
+  g.annalsThroughEvent = through
+  const ledger = str(a.ledger, MAX_LEDGER)
+  if (ledger) g.annalsLedger = ledger
+  g.lastEvents.push(`The annals reach event ${through} (${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}).`)
+}
+
 /** The table's chronicle settings: empire identities on or off (chronicleIdentities.ts). Narrative only. */
 function chronicleSettings(ctx: Ctx, identities: boolean): void {
   const g = ctx.g
@@ -707,10 +742,13 @@ function chronicleSettings(ctx: Ctx, identities: boolean): void {
  */
 function clearChronicle(ctx: Ctx, player: PlayerId): void {
   const g = ctx.g
-  if (!g.chronicleEntries.length && !g.chronicleRetellings?.length && !g.chronicleArticles?.length && (g.chronicleNotebook ?? NOTEBOOK_TEMPLATE) === NOTEBOOK_TEMPLATE) fail('The chronicle is already empty.')
+  if (!g.chronicleEntries.length && !g.chronicleRetellings?.length && !g.chronicleArticles?.length && !g.annals?.length && (g.chronicleNotebook ?? NOTEBOOK_TEMPLATE) === NOTEBOOK_TEMPLATE) fail('The chronicle is already empty.')
   g.chronicleEntries = []
   if (g.chronicleRetellings) g.chronicleRetellings = []
   if (g.chronicleArticles) g.chronicleArticles = []
+  delete g.annals
+  delete g.annalsThroughEvent
+  delete g.annalsLedger
   g.chronicleNotebook = NOTEBOOK_TEMPLATE
   g.lastEvents.push(`${ctx.names[player] ?? player} cleared the chronicle.`)
 }

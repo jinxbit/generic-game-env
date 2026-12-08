@@ -419,6 +419,7 @@ const SHORTEN: Record<string, (a: Record<string, unknown>) => Record<string, unk
   CHRONICLE_IMAGE: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, media: a.media }),
   CHRONICLE_RETELLING: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, title: a.title }),
   CHRONICLE_ARTICLE: (a) => ({ type: a.type, playerId: a.playerId, entityId: a.entityId, title: a.title }),
+  CHRONICLE_ANNALS: (a) => ({ type: a.type, playerId: a.playerId, coversThroughEvent: a.coversThroughEvent, entries: Array.isArray(a.entries) ? a.entries.length : 0 }),
 }
 
 /** The action for the feed: narrative ones shortened, a private note without its text (kept apart as `privateText`, see recordsForViewer). */

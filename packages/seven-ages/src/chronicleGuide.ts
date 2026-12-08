@@ -13,6 +13,18 @@
 //
 // Plain strings, no I/O: part of the rules graph through chronicle.ts.
 
+/** The heart of the work, shared by the chapter guide and the annals pass (chronicleAnnals.ts). */
+export const RECORD_TO_ANNALS = `## From the game record to the annals
+
+This is the heart of the work. The brief is a game log; the chronicle is annals. The narrator removes every "gamey" element and puts a historical fact in its place, keeping the record's proportions, causes and outcomes exactly. The test: **the annals can be read by someone who has no knowledge of how the game works**, and make full sense as history. Nothing in a chapter, a scene or the notebook's prose should read as a game, or need the rules to be understood:
+- **Counters** become men, ships, horses and engines, in numbers (see "Numbers from proportions"); their kind and strength become arms, training and quality.
+- **Cards** become events: plague, flood, a blunder, a mutiny, fog, a defector, a stroke of genius (see "A card is an event, never a number").
+- **Rounds** become the phases of a battle: the first charge, a second day, a last stand. **Committing units** is a commander's decision; **conflict disorder** is an army spent and rallying for another effort.
+- **Modifiers** become the ground and the works: a ridge, a river crossing, the walls of a city, a fort, the shock of landing from the sea, an older people's better weapons, veteran guards (elites).
+- **Area disorder** becomes revolt, famine, banditry, officials fled (see "What area disorder means").
+- **Actions** become what an empire concentrated on (see "Actions are not literal either"); **levels and ages** become institutions, technology and learning; **glory** becomes renown and the weight history gives an event; **money** becomes treasuries, tribute and debt; **leader numbers** become the depth of a ruling class.
+- **The game's own words never appear:** no counters, cards, rounds, modifiers, levels, glory points, action names (Manoeuvre, Civilise...), rule numbers or players. Where the record is exact, the annals are concrete; where it is silent, the annals invent texture that fits it and never contradicts it.`
+
 export const CHRONICLE_GUIDE = `## What to produce
 
 After each phase or turn, and whenever asked:
@@ -24,16 +36,7 @@ After each phase or turn, and whenever asked:
 
 Other forms the player has enjoyed: songs and poems in each culture's style, letters, conflicting reports of the same event (the winner's chronicle vs the loser's vs a dry agent's report), folk tales, museum artefacts with scholarly theories, a modern university lecture, modern-day (2026) geopolitical news stories rooted in the game's past, traditions surviving to today, proverbs. Offer these when it fits; don't push.
 
-## From the game record to the annals
-
-This is the heart of the work. The brief is a game log; the chronicle is annals. The narrator removes every "gamey" element and puts a historical fact in its place, keeping the record's proportions, causes and outcomes exactly. The test: **the annals can be read by someone who has no knowledge of how the game works**, and make full sense as history. Nothing in a chapter, a scene or the notebook's prose should read as a game, or need the rules to be understood:
-- **Counters** become men, ships, horses and engines, in numbers (see "Numbers from proportions"); their kind and strength become arms, training and quality.
-- **Cards** become events: plague, flood, a blunder, a mutiny, fog, a defector, a stroke of genius (see "A card is an event, never a number").
-- **Rounds** become the phases of a battle: the first charge, a second day, a last stand. **Committing units** is a commander's decision; **conflict disorder** is an army spent and rallying for another effort.
-- **Modifiers** become the ground and the works: a ridge, a river crossing, the walls of a city, a fort, the shock of landing from the sea, an older people's better weapons, veteran guards (elites).
-- **Area disorder** becomes revolt, famine, banditry, officials fled (see "What area disorder means").
-- **Actions** become what an empire concentrated on (see "Actions are not literal either"); **levels and ages** become institutions, technology and learning; **glory** becomes renown and the weight history gives an event; **money** becomes treasuries, tribute and debt; **leader numbers** become the depth of a ruling class.
-- **The game's own words never appear:** no counters, cards, rounds, modifiers, levels, glory points, action names (Manoeuvre, Civilise...), rule numbers or players. Where the record is exact, the annals are concrete; where it is silent, the annals invent texture that fits it and never contradicts it.
+${RECORD_TO_ANNALS}
 
 ## Style rules (the player's stated preferences)
 

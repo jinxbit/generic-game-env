@@ -15,6 +15,8 @@
 // chronicler questions, and the encyclopedia (chronicle/WikiWindow.tsx) has
 // Claude write an article on whatever is opened. "Clear all" starts the
 // chronicle over.
+// The Annals page (chronicle/AnnalsView.tsx) shows the chronicle's first
+// pass, the record told as dated history, and continues it.
 // Names in the chapters ([Name](id) links) and scene tags
 // open follow pages (view/chronicle/FollowPage.tsx); the index lists and
 // searches everyone and everything the chronicle is about; back and forward
@@ -38,6 +40,7 @@ import { requestChapter, type AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
+import { AnnalsView } from './chronicle/AnnalsView.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
@@ -124,13 +127,16 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <button type="button" className={view === 'chapters' ? navOn : navButton} onClick={() => open('chapters')}>
         Chapters
       </button>
+      <button type="button" className={view === 'annals' ? navOn : navButton} onClick={() => open('annals')}>
+        Annals
+      </button>
       <button type="button" className={view === 'index' ? navOn : navButton} onClick={() => open('index')}>
         Index
       </button>
       <button type="button" className={navButton} onClick={() => setWikiOpen(true)} title="The encyclopedia of this world">
         Wiki
       </button>
-      {view !== 'chapters' && view !== 'index' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
+      {view !== 'chapters' && view !== 'index' && view !== 'annals' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
       {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} uploadImage={uploadImage} onAction={submitting ? null : onAction} onClose={() => setWikiOpen(false)} />}
     </div>
   )
@@ -139,6 +145,14 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <div className="flex flex-col gap-3 text-sm text-neutral-200">
         {navBar}
         <ChronicleIndexView state={state} onOpen={open} />
+      </div>
+    )
+  }
+  if (view === 'annals') {
+    return (
+      <div className="flex flex-col gap-3 text-sm text-neutral-200">
+        {navBar}
+        <AnnalsView state={state} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} />
       </div>
     )
   }
@@ -182,7 +196,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
           </article>
         ))}
       </section>
-      {canAct && (askClaude || g.chronicleEntries.length > 0) && (
+      {canAct && (askClaude || g.chronicleEntries.length > 0 || (g.annals?.length ?? 0) > 0) && (
         <section className="flex flex-wrap items-center gap-2">
           {askClaude && (
             <button
@@ -202,10 +216,10 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
           )}
           {asked === 'yes' && <span className="text-xs text-neutral-400">It appears here when it’s done, usually within a few minutes.</span>}
           {typeof asked === 'object' && <span className="text-xs font-medium text-red-400">Couldn’t ask for a chapter: {asked.error}</span>}
-          {g.chronicleEntries.length + (g.chronicleRetellings?.length ?? 0) + (g.chronicleArticles?.length ?? 0) > 0 &&
+          {g.chronicleEntries.length + (g.chronicleRetellings?.length ?? 0) + (g.chronicleArticles?.length ?? 0) + (g.annals?.length ?? 0) > 0 &&
             (confirmClear ? (
               <span className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
-                Clear every chapter, retelling and article, and reset the notebook? Notes stay, and Undo brings it back.
+                Clear every chapter, retelling, article and annal, and reset the notebook? Notes stay, and Undo brings it back.
                 <button
                   className="rounded bg-red-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-600 disabled:opacity-40"
                   disabled={submitting}

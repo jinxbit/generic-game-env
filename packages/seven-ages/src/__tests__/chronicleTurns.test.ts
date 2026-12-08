@@ -110,6 +110,23 @@ describe('turn by turn', () => {
   })
 })
 
+describe('earlier battles, continued', () => {
+  // A chapter at log entry 200 covers the first battles; the game then runs on to entry 420.
+  let s = botGame(200)
+  s = play(s, { type: 'CHRONICLE', playerId: 'p1', title: 'One', text: 'One.', coversThroughEvent: s.game.chronicle[s.game.chronicle.length - 1].seq } as never, 9000)
+  for (let i = 201; i < 420 && s.status === 'active'; i++) s = play(s, simplestMove(s, 3), 3000 + i)
+  const feed = narrativeFeed(s)
+  const brief = chronicleExport(s, { feed })
+
+  it('carries battles told in earlier chapters on with what has happened to their place and people since', () => {
+    const at = brief.indexOf('## Earlier battles, continued')
+    expect(at).toBeGreaterThan(-1)
+    const section = brief.slice(at, brief.indexOf('\n## ', at + 5))
+    expect(section).toMatch(/- Battle in .+ \(#\d+, turn \d+: the .+ against .+, (the .+ held the field|both armies destroyed)\)\. Since: turn \d+: /)
+    expect(CHRONICLE_GUIDE).toContain('**After the battle: the record continues.**')
+  })
+})
+
 describe('the chronicler’s instructions', () => {
   it('give every empire a story every turn, and carry the new notes: invention, hindsight, predictions, groups, soft range, places, altitude, unfinished turns', () => {
     expect(CHRONICLE_GUIDE).toContain('**A story for every empire, every turn.**')

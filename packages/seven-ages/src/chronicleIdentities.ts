@@ -10,9 +10,8 @@
 // why it needs no rulesVersion bump, and why an empire that was undone and
 // started again rolls the same people.
 //
-// Every empire keeps its own roll: there is no inheritance between peoples
-// (an heir taking a fallen people's identity, grudges from taken land). That
-// was tried and dropped to keep the system simple (8 Dec 2026).
+// Every empire, the game's first and later ones alike, keeps its own two:
+// there is no inheritance between peoples (kept simple on purpose).
 //
 // The whole system lives here and in data/identities, behind one switch the
 // table flips in-game (the Chronicle tab's "Empire identities"; the action
@@ -40,7 +39,8 @@ export function identitiesOn(state: GameState): boolean {
 export const IDENTITY_GUIDE = `Above is each empire's two identities: who that people is (a name for them, a rule of daily life, and a contradiction). They were rolled when the empire entered play and **never change**.
 
 - **Identities are the world, events are the plot.** Use them to explain why a ruler chooses as they do and how their people take it; show them in what people do and say. Never recite the identity's name as a label, and never quote its lines; find this game's own words for them.
-- **The story changes, not the identity.** What changes is the people's **story items**: a tradition, a myth, a grudge, a rivalry, a debt, a borrowed custom. Mint one from an event that earns it (a famous victory becomes a tradition; an insult, a grudge; a gift, a debt), and keep them in the notebook under a heading "### Story items" (add it if it isn't there), by empire, each with the turn and event it came from. At most five live items per people; retire or merge the rest.
+- **Identities give a battle its why.** The record says what happened; the two peoples' identities say why, and how each side saw it. Use them for every part of "Telling a battle": why the attacker came at all (a people that lives by raiding, one that must answer every insult, one pushed by hunger or faith); how each commander met fortune (a bad day borne with fatalism, blamed on the gods, or punished in a general); how much each risked (a people that throws everything in, or one that never spends its last men); how each side remembers it, and what it costs or earns them afterwards. The same battle told by two peoples is two different stories; the narrator's annals hold both.
+- **The story changes, not the identity.** What changes is the people's **story items**: a tradition, a myth, a grudge, a rivalry, a debt, a borrowed custom. Mint one from an event that earns it (a famous victory becomes a tradition; a lost battle, a grudge or a vow; an insult, a grudge; a gift, a debt), and keep them in the notebook under a heading "### Story items" (add it if it isn't there), by empire, each with the turn and event it came from. At most five live items per people; retire or merge the rest.
 - **Fortune sets the direction.** A people ahead in glory and progress grows traditions, pride and myths of its own greatness; a people falling behind grows grudges and debts, and borrows customs from those ahead.`
 
 /** How many identities each empire rolls (agreed: two). */
@@ -49,7 +49,7 @@ export const IDENTITIES_ROLLED = 2
 export interface PeopleIdentity {
   empireId: string
   name: string
-  /** The two that drive its stories. */
+  /** Its own two, as rolled. */
   identities: EmpireIdentity[]
 }
 

@@ -38,15 +38,17 @@ describe('identities in a CE game', () => {
   const feed = narrativeFeed(s)
   const peoples = peopleIdentities(s)
 
-  it('gives every CE empire its own two identities, with no inheritance between peoples', () => {
+  it('gives every CE empire its own two identities, with no inheritance', () => {
     const ids = [...Object.keys(s.game.empires), ...s.game.fallen.map((e) => e.id)]
     expect(peoples.map((p) => p.empireId).sort()).toEqual([...new Set(ids)].sort())
+    const all = [...Object.values(s.game.empires), ...s.game.fallen]
     for (const p of peoples) {
-      const e = s.game.empires[p.empireId] ?? s.game.fallen.find((x) => x.id === p.empireId)!
+      const e = all.find((x) => x.id === p.empireId)!
       expect(p.identities).toEqual(rolledIdentities(s.gameId, e.cardId, e.id))
+      expect(p.identities).toHaveLength(2)
     }
-    expect(IDENTITY_GUIDE).not.toMatch(/\bheirs?\b|inherit/i)
-    expect(chronicleExport(s, { feed })).not.toMatch(/a seed, with no story items|their heir|carry a grudge against it/)
+    expect(IDENTITY_GUIDE).not.toMatch(/\b(heirs?|inherit\w*)\b/i)
+    expect(chronicleExport(s, { feed })).not.toMatch(/inherited from|Rose on the land|Took its land from/)
   })
 
   it('puts them in the chapter brief and an empire’s article request', () => {
@@ -60,6 +62,7 @@ describe('identities in a CE game', () => {
   it('tells the chronicler how to use them in the brief, not in the shared guide', () => {
     expect(chronicleExport(s, { feed })).toContain(IDENTITY_GUIDE)
     expect(IDENTITY_GUIDE).toContain('### Story items')
+    expect(IDENTITY_GUIDE).toContain('**Identities give a battle its why.**')
     expect(CHRONICLE_GUIDE).not.toContain('story items')
     expect(CHRONICLE_GUIDE).toContain('## People decide, and why')
   })

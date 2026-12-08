@@ -3,11 +3,11 @@
 // as an empire enters play; they then never change. What changes is the
 // story around them: traditions, myths, grudges and relics that the
 // chronicler records as the game goes on, told through the rulers and
-// leaders who made each decision. Later empires inherit an identity, or
-// pieces of story, depending on how they entered play.
+// leaders who made each decision. Every empire keeps its own: there is no
+// inheritance between peoples (chronicleIdentities.ts rolls and uses them).
 //
-// Nothing is wired up yet: no rolling, no prompt text. Nothing here touches
-// GameState, so writing or rewording identities needs no rulesVersion bump.
+// Nothing here touches GameState, so writing or rewording identities needs no
+// rulesVersion bump.
 //
 // How an identity is written (agreed with Lior in the chronicle design,
 // December 2026):

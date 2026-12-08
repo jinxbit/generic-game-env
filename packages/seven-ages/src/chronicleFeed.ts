@@ -1202,6 +1202,44 @@ export function renderBattle(b: BattleRecord, names: FeedNames): string[] {
   return out
 }
 
+/**
+ * The continuation of earlier battles: for each battle told in an earlier
+ * chapter (records before `since`), what has happened since to its place and
+ * the people in it — the area changing hands, falling into disorder or
+ * calming, its city growing or burning, a fort raised or razed, another battle
+ * there, a leader who fought there gone, one of the two empires falling. Most
+ * recent battles first, at most `limit`; battles with nothing new are left
+ * out. Lines for the chapter brief's "Earlier battles, continued".
+ */
+export function renderBattleSequels(records: FeedRecord[], since: FeedRecord[], names: FeedNames, limit = 12): string[] {
+  const sinceSet = new Set(since.map((r) => r.i))
+  const later = since.filter((r) => !r.takenBack)
+  const earlier = records.filter((r) => !r.takenBack && !sinceSet.has(r.i)).flatMap((r) => (r.battles ?? []).map((b) => ({ b, turn: r.turn })))
+  const who = (x: string | null) => (x === null ? 'nobody' : x === 'kingdom' ? 'a neutral kingdom' : `the ${names.empire(x)}`)
+  const out: string[] = []
+  for (const { b, turn } of [...earlier].reverse()) {
+    if (out.length >= limit) break
+    const leaders = new Set([...b.active.leaders, ...b.defender.leaders])
+    const them = [b.active.empire, b.defender.empire]
+    const what: string[] = []
+    for (const r of later) {
+      const d = r.diff
+      const at = `turn ${r.turn}`
+      for (const c of d.control ?? []) if (c.area === b.area) what.push(`${at}: passed from ${who(c.from)} to ${who(c.to)}`)
+      for (const x of d.areaDisorder ?? []) if (x.area === b.area) what.push(`${at}: ${x.now ? `fell into disorder${x.why ? ` (${x.why})` : ''}` : 'calmed'}`)
+      for (const c of d.cities ?? []) if (c.area === b.area) what.push(`${at}: its city ${c.from === 0 ? `founded (${c.to})` : c.to === 0 ? 'destroyed' : c.to > c.from ? `grew (${c.from} → ${c.to})` : `shrank (${c.from} → ${c.to})`}`)
+      for (const f of d.forts ?? []) if (f.area === b.area) what.push(`${at}: a fort ${f.now ? 'raised' : 'razed'}`)
+      for (const x of r.battles ?? []) if (x.area === b.area) what.push(`${at}: another battle here (#${x.event}), ${x.winner === null ? 'both armies destroyed' : `the ${names.empire(x.winner === 'active' ? x.active.empire : x.defender.empire)} held the field`}`)
+      for (const l of d.leaders?.lost ?? []) if (leaders.has(l.id)) what.push(`${at}: ${l.name} [${l.id}], who was at the battle, is gone`)
+      for (const e of d.empires?.fell ?? []) if (them.includes(e)) what.push(`${at}: the ${names.empire(e)} fell`)
+    }
+    if (!what.length) continue
+    const result = b.winner === null ? 'both armies destroyed' : `the ${names.empire(b.winner === 'active' ? b.active.empire : b.defender.empire)} held the field`
+    out.push(`- Battle in ${names.area(b.area)} (#${b.event}, turn ${turn}: the ${names.empire(b.active.empire)} against ${who(b.defender.empire)}, ${result}). Since: ${what.join('; ')}`)
+  }
+  return out
+}
+
 /** The readable Markdown form of a feed: a section per turn, chat lines interleaved by time when given. */
 export function renderFeedMarkdown(records: FeedRecord[], names: FeedNames, chat: { author: string; text: string; at: string }[] = []): string {
   const out: string[] = []

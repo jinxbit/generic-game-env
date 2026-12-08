@@ -205,3 +205,27 @@ export const GLORY_CORE: Record<string, string> = {
   resource: 'a good of the earth: {resource}',
   areas: 'holding {region}',
 }
+
+// ---------------------------------------------------------------- how a people fares (point 3, PROVISIONAL with the core)
+
+/** The four stories of fidelity (doing what its ambition wants) and fortune (actually gaining). */
+export const FORTUNES = {
+  goldenAge: 'a golden age: doing what it has always wanted, and thriving on it',
+  fallingBehind: 'a proud people falling behind: true to what it prizes, and losing ground anyway',
+  becoming: 'a people becoming something else: its renown now comes from outside what it has prized',
+  decline: 'decline: neither true to what it prized nor gaining',
+}
+
+/** Its standing among the peoples moving while it stayed the same. */
+export const RELATIVE = {
+  eclipsed: 'eclipsed through no fault of its own: it stayed the same while others rose past it',
+  raised: 'a quiet power made great by others’ fall: it stayed the same while those above it fell',
+}
+
+/** Story points and shifts in where its renown comes from. */
+export const GLORY_SHIFTS = {
+  storyPoint: 'more of what it prizes',
+  lessOf: 'less of what it prizes',
+  newSource: 'renown from a new source',
+  lostSource: 'no longer renowned for',
+}

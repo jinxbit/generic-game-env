@@ -38,6 +38,7 @@ import { resolveHistory, type ChronicleChatLine, type LoggedAction } from '@game
 import { listEntities } from './chronicleEntities.ts'
 import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderBattle, renderBattleSequels, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { annalsLedger, annalsMarkdown, storyAnnals, storyInstructions } from './chronicleAnnals.ts'
+import { fortuneLines } from './chronicleFortunes.ts'
 import { CHRONICLE_GUIDE, NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
 import { NOTEBOOK_HEADING } from './chronicleReply.ts'
@@ -411,6 +412,13 @@ export function storyExport(state: GameState, options: { full?: boolean; oneTurn
   out.push(g.chronicleNotebook ?? NOTEBOOK_TEMPLATE)
   out.push('')
   out.push(...identitySection(state))
+  const fortunes = fortuneLines(state, firstTurn, lastTurn, (id) => g.empires[id]?.name ?? g.fallen.find((e) => e.id === id)?.name ?? id)
+  if (fortunes.length) {
+    out.push('## How the peoples fared')
+    out.push('_The engine’s reading of each harvest (what each people prizes is its core, above): more or less of what it prizes (story points: read backwards from them, as historians do, so earlier building becomes the preparations), which of the four stories it is living, its standing moving while it stayed the same, and new or lost sources of renown (together, its arc). Renown sees peoples through much later eyes, as world history weighs them: where the annals show no direct link, tell it from that later vantage. Never in game words._')
+    out.push(...fortunes)
+    out.push('')
+  }
   if (options.full) {
     const full = chapters.slice(Math.max(0, chapters.length - FULL_CHAPTERS))
     out.push('## The story so far')

@@ -68,10 +68,31 @@ describe('the engine’s readings for the annals', () => {
 
   it('puts the cues in the annals brief, and no single examples in the guide', () => {
     const brief = annalsBrief(s, { feed })!.prompt
-    expect(brief).toContain('## The calendar (binding)')
-    expect(brief).toContain('c. 1800 BC')
+    expect(brief).toMatch(/## Turn \d+: c\. \d+ BC to c\. \d+ BC/)
     expect(brief).toContain('interpret the cues together into a local story')
     expect(brief).not.toMatch(/a round is a day|wrong ford|### Scale/i)
     expect(ANNALS_GUIDE).not.toMatch(/fever|fog|Tell Hadid/)
+  })
+})
+
+describe('the annals brief, happening by happening', () => {
+  it('keeps each event with what it changed and its contest sheet, with no raw record, players or unit names', async () => {
+    const { annalsBrief: brief, eventsToTell } = await import('../chronicleAnnals.ts')
+    const s = playTo(5)
+    const through = s.game.chronicle.filter((e) => e.turn === 4).at(-1)!.seq
+    const text = brief(s, { through })!.prompt
+    const stretch = text.slice(text.indexOf('# This stretch'))
+    for (const e of eventsToTell(s, through).tell) expect(stretch).toContain(`#${e.seq} `)
+    expect(stretch).not.toContain('```jsonl')
+    for (const p of s.players) expect(stretch).not.toContain(p.displayName)
+    expect(stretch).not.toMatch(/\bSpears?\b/)
+    const battle = eventsToTell(s, through).tell.find((e) => e.kind === 'battle')
+    if (battle) {
+      const at = stretch.indexOf(`#${battle.seq} `)
+      const sheet = stretch.indexOf(`(event #${battle.seq})`)
+      expect(sheet).toBeGreaterThan(at)
+      expect(stretch.slice(at, sheet)).not.toMatch(/\n- #/)
+    }
+    expect(stretch).toMatch(/raised forces at|sent forces from/)
   })
 })

@@ -229,3 +229,33 @@ export const GLORY_SHIFTS = {
   newSource: 'renown from a new source',
   lostSource: 'no longer renowned for',
 }
+
+// ---------------------------------------------------------------- what a happening did, in words (the annals brief)
+
+/** The details under each happening in the annals brief: what the record changed, never counts, prices or unit names. */
+export const DETAILS = {
+  raised: 'raised forces at',
+  manned: 'manned ships at',
+  lost: 'lost forces at',
+  moved: 'sent forces',
+  bySea: 'by sea',
+  modernised: 're-equipped its forces at',
+  converted: 'forces went over to them at',
+  tookControl: 'took hold of',
+  lostControl: 'lost hold of',
+  town: 'a town was founded at',
+  grew: 'the city grew at',
+  shrank: 'the city declined at',
+  capital: 'made its capital at',
+  fortRaised: 'a stronghold was raised at',
+  fortLost: 'the stronghold was lost at',
+  disorder: 'slipped out of anyone’s hand',
+  calmed: 'order returned to',
+  temple: 'a temple was raised at',
+  templeLost: 'a temple fell at',
+  advanced: { one: 'took a step forward in learning and institutions', many: 'took several steps forward in learning and institutions', back: 'fell back in learning and institutions' },
+  elites: { gained: 'gained a veteran guard', lost: 'lost a veteran guard' },
+  treasury: { all: 'spent nearly all its treasury', much: 'spent much of its treasury', little: 'spent a little of its treasury', grew: 'its treasury grew', filled: 'its treasury filled' },
+  gained: 'gained (translate it)',
+  gone: 'no longer had (translate it)',
+}

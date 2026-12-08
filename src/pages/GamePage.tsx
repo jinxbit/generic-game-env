@@ -1297,7 +1297,7 @@ export function GamePage() {
       chatUnread: chatUnreadCount,
       chatLines: chatEnabled ? loadChatLines : null,
       askClaude: game.settings.ruleEnforcementEnabled && ownSeat && gameDefinition?.chronicleAI ? (request) => askChronicleAI(game.id, request) : null,
-      connectorLink: game.settings.ruleEnforcementEnabled && ownSeat && gameDefinition?.chronicleAI?.tools?.length ? () => chronicleConnectorLink(game.id) : null,
+      connectorLink: game.settings.ruleEnforcementEnabled && ownSeat && gameDefinition?.chronicleAI?.tools?.length ? () => chronicleConnectorLink() : null,
       actionError: actionError?.message ?? null,
       log: logNode(true),
       undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),

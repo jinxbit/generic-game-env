@@ -185,12 +185,14 @@ background work is cut off at the wall-clock limit (150 s on the free plan),
 and the next round's chapter then covers both. Each request logs one
 `evt: "chronicle-ai"` line with its tokens and time.
 
-`chronicle-mcp` is a read-only MCP server per room for a player's own Claude:
-the game's "Connect your own Claude" button gets the room's link (an HMAC of
-the game id under the service-role key; anyone holding it can read that
-room's chronicle), which goes into claude.ai under Settings → Connectors →
-Add custom connector. It runs with `verify_jwt = false` and checks the JWT or
-the link key itself.
+`chronicle-mcp` is a read-only MCP server for a player's own Claude, over the
+chronicles of every game they play or host: the game's "Connect your own
+Claude" button gets the player's link (`/chronicle-mcp/u/<user id>/<key>`, the
+key an HMAC of the user id under the service-role key; anyone holding it can
+read those chronicles), which goes into claude.ai under Settings → Connectors →
+Add custom connector, once. Its `list_games` tool lists the games, and the
+others take a `game` (name or room code). Older one-room links keep working.
+It runs with `verify_jwt = false` and checks the JWT or the link key itself.
 
 ## Email/password sign-in
 

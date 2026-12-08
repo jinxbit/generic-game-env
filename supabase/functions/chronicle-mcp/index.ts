@@ -1,33 +1,42 @@
-// A room's MCP connector: lets a player connect their own Claude (claude.ai,
-// Settings > Connectors > Add custom connector) to one game and ask it about
-// the story. Read-only: the tools are the game's (GameDefinition.chronicleAI.tools)
-// and read the stored state, nothing else. Lior, 8 Dec 2026: "connect to a
-// specific room, and ask questions about the narrative".
+// The chronicle connector: lets a player connect their own Claude (claude.ai,
+// Settings > Connectors > Add custom connector) to their games and ask it about
+// the story. Read-only: the tools are the games' own
+// (GameDefinition.chronicleAI.tools) and read the stored state, nothing else.
+// Lior, 8 Dec 2026: first "connect to a specific room, and ask questions about
+// the narrative", then, the same night, one connector for all his games, so
+// that no game needs setting up on its own.
 //
-// Two ways in:
-// - POST `{ gameId }` with a player's JWT (the game's "Connect your Claude"
-//   button): answers `{ ok, url }`, the room's private connector link.
-// - The link itself, `/functions/v1/chronicle-mcp/<gameId>/<key>`: an MCP
-//   server over Streamable HTTP (JSON responses, no streaming), with no other
-//   sign-in, so anyone holding the link can read that room's chronicle. The
-//   key is an HMAC of the game id under the service-role key, so it can't be
-//   guessed and needs no table; it can't be revoked short of rotating that key.
+// Three ways in:
+// - POST `{}` with a player's JWT (the game's "Connect your own Claude"
+//   button): answers `{ ok, url }`, the player's own connector link,
+//   `/functions/v1/chronicle-mcp/u/<userId>/<key>`. Its tools take a `game`
+//   (room name, room code or id; `list_games` lists them) and reach every game
+//   the player sits in or owns, as long as they still do.
+// - The room link of the first version, `/functions/v1/chronicle-mcp/<gameId>/<key>`
+//   (POST `{ gameId }` still hands it out): one game, tools without `game`.
+// Both links are MCP servers over Streamable HTTP (JSON responses, no
+// streaming) with no other sign-in, so anyone holding one can read what it
+// reaches. Each key is an HMAC under the service-role key, so it can't be
+// guessed and needs no table; it can't be revoked short of rotating that key.
 //
 // `verify_jwt = false` in config.toml, because claude.ai sends no Supabase
 // token: this function checks the caller itself, by JWT or by key.
-import { findGameDefinition, type ChronicleTool, type GameState } from '@game-platform/sdk'
+import { findGameDefinition, listGames, type ChronicleTool, type GameState } from '@game-platform/sdk'
+import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { corsHeaders, getCallerUserId, jsonResponse, loadGameContext, serviceRoleClient } from '../_shared/gameEnforcement.ts'
 
-/** No signed-in user behind a link call (profiles.user_id is a uuid, so not ''). */
+/** No signed-in user behind a room-link call (profiles.user_id is a uuid, so not ''). */
 const NO_USER = '00000000-0000-0000-0000-000000000000'
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 
-async function roomKey(gameId: string): Promise<string> {
+async function linkKey(subject: string): Promise<string> {
   const secret = new TextEncoder().encode(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const key = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`chronicle-mcp:${gameId}`)))
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(subject)))
   return btoa(String.fromCharCode(...mac)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 32)
 }
+const roomKey = (gameId: string) => linkKey(`chronicle-mcp:${gameId}`)
+const userKey = (userId: string) => linkKey(`chronicle-mcp-user:${userId}`)
 
 function same(a: string, b: string): boolean {
   if (a.length !== b.length) return false
@@ -38,34 +47,94 @@ function same(a: string, b: string): boolean {
 
 const rpc = (id: unknown, result: unknown) => jsonResponse(200, { jsonrpc: '2.0', id, result })
 const rpcError = (id: unknown, code: number, message: string) => jsonResponse(200, { jsonrpc: '2.0', id: id ?? null, error: { code, message } })
+const toolText = (id: unknown, text: string, isError = false) => rpc(id, { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) })
+
+/** Game types whose definition offers chronicle tools. */
+const chronicleGameTypes = () => listGames().filter((d) => d.chronicleAI?.tools?.length).map((d) => d.id)
+
+interface RoomRow {
+  id: string
+  name: string
+  room_code: string
+  game_type: string
+  status: string
+  created_by: string
+}
+
+/** The rooms a user sits in or owns, of games with a chronicle, newest first. */
+async function roomsOf(supabase: SupabaseClient, userId: string): Promise<RoomRow[]> {
+  const types = chronicleGameTypes()
+  if (!types.length) return []
+  const { data: seats, error: seatError } = await supabase.from('players').select('game_id').eq('user_id', userId)
+  if (seatError) throw seatError
+  const ids = [...new Set((seats ?? []).map((s: { game_id: string }) => s.game_id))]
+  const columns = 'id, name, room_code, game_type, status, created_by, created_at'
+  const [seated, owned] = await Promise.all([
+    ids.length ? supabase.from('games').select(columns).in('id', ids).in('game_type', types) : Promise.resolve({ data: [], error: null }),
+    supabase.from('games').select(columns).eq('created_by', userId).in('game_type', types),
+  ])
+  if (seated.error) throw seated.error
+  if (owned.error) throw owned.error
+  const byId = new Map<string, RoomRow & { created_at: string }>()
+  for (const g of [...(seated.data ?? []), ...(owned.data ?? [])] as (RoomRow & { created_at: string })[]) byId.set(g.id, g)
+  return [...byId.values()].filter((g) => g.status !== 'lobby' && g.status !== 'canceled').sort((a, b) => b.created_at.localeCompare(a.created_at))
+}
+
+/** A room by id, room code or name (case-insensitive; a unique start of the name will do). */
+function pickRoom(rooms: RoomRow[], wanted: string): RoomRow | string {
+  const w = wanted.trim().toLowerCase()
+  if (!w) return 'Say which game: its name, room code or id (`list_games` lists them).'
+  const exact = rooms.filter((r) => r.id === w || r.room_code.toLowerCase() === w || r.name.toLowerCase() === w)
+  if (exact.length === 1) return exact[0]
+  const partial = exact.length ? exact : rooms.filter((r) => r.name.toLowerCase().includes(w))
+  if (partial.length === 1) return partial[0]
+  if (!partial.length) return `None of your games is called “${wanted}”. Your games: ${rooms.map((r) => `${r.name} (${r.room_code})`).join(', ') || 'none'}.`
+  return `Several of your games match “${wanted}”: ${partial.map((r) => `${r.name} (room code ${r.room_code})`).join(', ')}. Name one by its room code.`
+}
+
+const LIST_GAMES = {
+  name: 'list_games',
+  description: 'Start here: the games you play or host that have a chronicle, newest first, with their room codes. Pass a game’s name or room code as `game` to the other tools.',
+  inputSchema: { type: 'object', properties: {} },
+}
+
+const ALL_GAMES_INSTRUCTIONS = [
+  'This connects you to the board games this player plays on their game site, and to each game’s chronicle: a history of the game written chapter by chapter by Claude, with a notebook of its cast and an encyclopedia.',
+  'Call `list_games` first to see their games, then pass `game` (its name or room code) to the other tools. If the player doesn’t say which game, use the newest, and say which one you used.',
+].join('\n')
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: { ...corsHeaders, 'Access-Control-Allow-Headers': `${corsHeaders['Access-Control-Allow-Headers']}, mcp-protocol-version, mcp-session-id` } })
   const path = new URL(req.url).pathname.split('/').filter(Boolean)
   const at = path.indexOf('chronicle-mcp')
-  const [gameId, key] = at >= 0 ? path.slice(at + 1) : []
+  const rest = at >= 0 ? path.slice(at + 1) : []
 
-  // The button: a player of the game asks for its link.
-  if (!gameId) {
-    if (req.method !== 'POST') return jsonResponse(405, { ok: false, error: 'POST { gameId } to get a room’s connector link.' })
+  // The button: a player asks for their link (or, with a gameId, a room's).
+  if (!rest.length) {
+    if (req.method !== 'POST') return jsonResponse(405, { ok: false, error: 'POST to get your connector link.' })
     const caller = await getCallerUserId(req)
     if (!caller) return jsonResponse(401, { ok: false, error: 'Not authenticated.' })
     let body: { gameId?: unknown }
     try {
       body = await req.json()
     } catch {
-      return jsonResponse(400, { ok: false, error: 'Invalid JSON body.' })
+      body = {}
     }
-    if (typeof body.gameId !== 'string') return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
+    const base = `${Deno.env.get('SUPABASE_URL')}/functions/v1/chronicle-mcp`
+    if (typeof body.gameId !== 'string') return jsonResponse(200, { ok: true, url: `${base}/u/${caller}/${await userKey(caller)}` })
     const ctx = await loadGameContext(serviceRoleClient(), body.gameId, caller)
     if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found.' })
     if (!ctx.isOwnerOrAdmin && !ctx.players.some((p) => p.user_id === caller)) return jsonResponse(403, { ok: false, error: 'Only the players of this game get its connector.' })
     if (!findGameDefinition(ctx.gameState.state.gameType, ctx.gameState.state.rulesVersion)?.chronicleAI?.tools?.length) return jsonResponse(400, { ok: false, error: 'This game has no chronicle to connect to.' })
-    return jsonResponse(200, { ok: true, url: `${Deno.env.get('SUPABASE_URL')}/functions/v1/chronicle-mcp/${body.gameId}/${await roomKey(body.gameId)}` })
+    return jsonResponse(200, { ok: true, url: `${base}/${body.gameId}/${await roomKey(body.gameId)}` })
   }
 
-  // The connector itself.
-  if (!key || !same(key, await roomKey(gameId))) return jsonResponse(404, { error: 'Unknown connector link.' })
+  // The connector itself: a player's link (u/<userId>/<key>) or a room's (<gameId>/<key>).
+  const userId = rest[0] === 'u' ? rest[1] : null
+  const gameId = userId ? null : rest[0]
+  const key = userId ? rest[2] : rest[1]
+  const expected = userId ? await userKey(userId) : await roomKey(gameId!)
+  if (!key || !same(key, expected)) return jsonResponse(404, { error: 'Unknown connector link.' })
   if (req.method === 'GET') return new Response('This MCP server answers POST only (no event stream).', { status: 405, headers: { ...corsHeaders, Allow: 'POST' } })
   if (req.method === 'DELETE') return new Response(null, { status: 204, headers: corsHeaders })
   if (req.method !== 'POST') return jsonResponse(405, { error: 'POST only.' })
@@ -81,11 +150,23 @@ Deno.serve(async (req) => {
   // Notifications (no id) get no answer.
   if (id === undefined || id === null) return new Response(null, { status: 202, headers: corsHeaders })
 
-  const ctx = await loadGameContext(serviceRoleClient(), gameId, NO_USER)
-  if (!ctx) return rpcError(id, -32001, 'This game is gone.')
-  const state = ctx.gameState.state as GameState
-  const ai = findGameDefinition(state.gameType, state.rulesVersion)?.chronicleAI
-  const tools: ChronicleTool[] = ai?.tools ?? []
+  const supabase = serviceRoleClient()
+  // The tools on offer: a room's game's own; across games, every chronicle game's (by name), each taking a `game`.
+  let tools: ChronicleTool[] = []
+  let instructions = ALL_GAMES_INSTRUCTIONS
+  if (gameId) {
+    const ctx = await loadGameContext(supabase, gameId, NO_USER)
+    if (!ctx) return rpcError(id, -32001, 'This game is gone.')
+    const ai = findGameDefinition(ctx.gameState.state.gameType, ctx.gameState.state.rulesVersion)?.chronicleAI
+    tools = ai?.tools ?? []
+    instructions = ai?.connectorInstructions ?? 'Read-only tools over one game’s chronicle.'
+  } else {
+    const seen = new Set<string>()
+    for (const d of listGames()) {
+      for (const t of d.chronicleAI?.tools ?? []) if (!seen.has(t.name)) (seen.add(t.name), tools.push(t as ChronicleTool))
+      if (d.chronicleAI?.connectorInstructions) instructions += `\n\n${d.chronicleAI.connectorInstructions}`
+    }
+  }
 
   switch (method) {
     case 'initialize': {
@@ -93,22 +174,52 @@ Deno.serve(async (req) => {
       return rpc(id, {
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'game-chronicle', version: '1.0.0' },
-        instructions: ai?.connectorInstructions ?? 'Read-only tools over one game’s chronicle.',
+        serverInfo: { name: 'game-chronicle', version: '2.0.0' },
+        instructions,
       })
     }
     case 'ping':
       return rpc(id, {})
-    case 'tools/list':
-      return rpc(id, { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } })) })
+    case 'tools/list': {
+      const listed = tools.map((t) => {
+        const schema = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] }
+        const inputSchema = gameId ? t.inputSchema : { ...schema, type: 'object', properties: { game: { type: 'string', description: 'The game: its name or room code (see list_games).' }, ...(schema.properties ?? {}) }, required: ['game', ...(schema.required ?? [])] }
+        return { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: true } }
+      })
+      return rpc(id, { tools: gameId ? listed : [{ ...LIST_GAMES, annotations: { readOnlyHint: true } }, ...listed] })
+    }
     case 'tools/call': {
-      const tool = tools.find((t) => t.name === params.name)
-      if (!tool) return rpcError(id, -32602, `Unknown tool: ${String(params.name)}`)
+      const args = (params.arguments ?? {}) as Record<string, unknown>
       try {
-        const text = tool.run(state, (params.arguments ?? {}) as Record<string, unknown>)
-        return rpc(id, { content: [{ type: 'text', text }] })
+        let state: GameState
+        if (gameId) {
+          const ctx = await loadGameContext(supabase, gameId, NO_USER)
+          if (!ctx) return rpcError(id, -32001, 'This game is gone.')
+          state = ctx.gameState.state as GameState
+        } else {
+          const rooms = await roomsOf(supabase, userId!)
+          if (params.name === LIST_GAMES.name) {
+            if (!rooms.length) return toolText(id, 'You have no started games with a chronicle yet.')
+            const { data: meta } = await supabase.from('game_state_meta').select('game_id, turn, updated_at').in('game_id', rooms.map((r) => r.id))
+            const metaOf = new Map((meta ?? []).map((m: { game_id: string; turn: number; updated_at: string }) => [m.game_id, m]))
+            return toolText(id, rooms.map((r) => {
+              const m = metaOf.get(r.id)
+              return `- **${r.name}** (room code ${r.room_code}, ${r.game_type}, ${r.status === 'completed' ? 'finished' : 'in play'}${m ? `, turn ${m.turn}, last move ${m.updated_at.slice(0, 10)}` : ''}${r.created_by === userId ? ', you host it' : ''})`
+            }).join('\n'))
+          }
+          const room = pickRoom(rooms, String(args.game ?? rooms[0]?.id ?? ''))
+          if (typeof room === 'string') return toolText(id, room, true)
+          // Still seated or still the owner: roomsOf only returns such rooms.
+          const ctx = await loadGameContext(supabase, room.id, NO_USER)
+          if (!ctx) return toolText(id, 'That game has no state yet.', true)
+          state = ctx.gameState.state as GameState
+        }
+        const own = findGameDefinition(state.gameType, state.rulesVersion)?.chronicleAI?.tools ?? []
+        const tool = own.find((t) => t.name === params.name)
+        if (!tool) return rpcError(id, -32602, `Unknown tool for this game: ${String(params.name)}`)
+        return toolText(id, tool.run(state, args))
       } catch (error) {
-        return rpc(id, { content: [{ type: 'text', text: `That failed: ${String((error as Error)?.message ?? error)}` }], isError: true })
+        return toolText(id, `That failed: ${String((error as Error)?.message ?? error)}`, true)
       }
     }
     case 'resources/list':

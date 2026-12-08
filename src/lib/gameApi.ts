@@ -1298,9 +1298,9 @@ export async function askChronicleAI(gameId: string, request: ChronicleAIRequest
   return { ok: true, text: typeof body.text === 'string' ? body.text : '', stored: body.stored === true, ...(typeof body.note === 'string' ? { note: body.note } : {}) }
 }
 
-/** The room's connector link for a player's own Claude (supabase/functions/chronicle-mcp). */
-export async function chronicleConnectorLink(gameId: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  const { data, error } = await supabase.functions.invoke('chronicle-mcp', { body: { gameId } })
+/** The player's own connector link, to all their games' chronicles, for their own Claude (supabase/functions/chronicle-mcp). */
+export async function chronicleConnectorLink(): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const { data, error } = await supabase.functions.invoke('chronicle-mcp', { body: {} })
   if (error) return { ok: false, error: await functionErrorMessage(error) }
   const url = (data as { url?: unknown } | null)?.url
   return typeof url === 'string' ? { ok: true, url } : { ok: false, error: 'The server sent no link.' }

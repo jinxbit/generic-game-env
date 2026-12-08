@@ -781,6 +781,16 @@ work anywhere once two chapters with tagged scenes are posted (N2).
   last event, and once added the annals buttons go away (nothing left). A
   reply to the ordinary one-round brief still adds just that round.
 
+### N15 (R) Write all missing annals
+- **Setup:** a real room with Claude on (the server's key set), two or more
+  rounds played and the annals behind.
+- **Steps:** Chronicle tab (or the Annals page) → *Write all missing annals
+  (N turns)*; stay in the game.
+- **Expected:** the button turns into *Writing all missing annals… (N turns
+  left)*; the annals arrive one round at a time, the count going down, until
+  they are up to date and the button goes away. Leaving the game stops the
+  chain after the round in flight; pressing the button again carries on.
+
 ---
 
 ## O. Card events (rules version 7, own moments only)

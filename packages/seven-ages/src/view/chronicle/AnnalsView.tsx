@@ -13,7 +13,7 @@ import { entityDirectory } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
-import { requestAnnals, type AskClaude } from './autoChapter.ts'
+import { requestAllAnnals, requestAnnals, writingAllAnnals, type AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -111,7 +111,21 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
                 void requestAnnals(state, askClaude).then((r) => setAsked(r && !r.ok ? { at, error: r.error } : { at }))
               }}
             >
-              {waiting ? 'Claude is writing…' : 'Write the next annals now'}
+              {waiting && !writingAllAnnals(state) ? 'Claude is writing…' : 'Write the next annals now'}
+            </button>
+          )}
+          {askClaude && canAct && (turnsLeft > 1 || writingAllAnnals(state)) && (
+            <button
+              className={button}
+              disabled={!!waiting || writingAllAnnals(state)}
+              title="Claude writes every turn the annals are missing, one round after another, until they are up to date."
+              onClick={() => {
+                const at = annalsThrough(state)
+                setAsked({ at })
+                void requestAllAnnals(state, askClaude).then((r) => setAsked(r && !r.ok ? { at, error: r.error } : { at }))
+              }}
+            >
+              {writingAllAnnals(state) ? `Writing all missing annals… (${turnsLeft} turn${turnsLeft === 1 ? '' : 's'} left)` : `Write all missing annals (${turnsLeft} turns)`}
             </button>
           )}
           <button className={button} disabled={next === null} onClick={() => void copy(false)}>

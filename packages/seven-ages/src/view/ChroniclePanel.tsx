@@ -37,7 +37,7 @@ import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
 import { FollowPage } from './chronicle/FollowPage.tsx'
 import { askRequest, autoChronicleOn } from '../chronicleAI.ts'
 import { identitiesOn } from '../chronicleIdentities.ts'
-import { requestChapter, type AskClaude } from './chronicle/autoChapter.ts'
+import { requestAllAnnals, requestChapter, writingAllAnnals, type AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
@@ -88,6 +88,8 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   const directory = useMemo(() => entityDirectory(state, lastFeed(state.gameId) ?? undefined), [state])
   const entityName = (id: string) => directory.get(id)?.name ?? id
   const [copied, setCopied] = useState<'no' | 'copying' | 'yes' | 'whole' | 'noChat'>('no')
+  /** "Write all missing annals": why asking failed, if it did. */
+  const [allAnnalsError, setAllAnnalsError] = useState<string | null>(null)
   const [passCopied, setPassCopied] = useState<'no' | 'annals' | 'annalsAll' | 'story' | 'storyFull'>('no')
   const [packCopied, setPackCopied] = useState<'no' | 'full'>('no')
   /** Token estimates, known once something was copied (the reference and the brief need the feed). */
@@ -311,6 +313,20 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 {passCopied === 'annalsAll' ? 'Copied' : `Copy full annals brief (all ${turnsUnwritten} unwritten turns)`}
               </button>
             )}
+            {askClaude && canAct && (turnsUnwritten > 1 || writingAllAnnals(state)) && (
+              <button
+                className={button}
+                disabled={writingAllAnnals(state)}
+                title="Claude writes every turn the annals are missing, one round after another, until they are up to date."
+                onClick={() => {
+                  setAllAnnalsError(null)
+                  void requestAllAnnals(state, askClaude).then((r) => setAllAnnalsError(r && !r.ok ? r.error : null))
+                }}
+              >
+                {writingAllAnnals(state) ? `Writing all missing annals… (${turnsUnwritten} turn${turnsUnwritten === 1 ? '' : 's'} left)` : `Write all missing annals (${turnsUnwritten} turns)`}
+              </button>
+            )}
+            {allAnnalsError && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {allAnnalsError}</span>}
             {story.entries.length > 0 && (
               <button className={button} onClick={() => void copyPass('story')}>
                 {passCopied === 'story' ? 'Copied' : 'Copy story brief (2 of 2)'}

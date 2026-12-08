@@ -12,6 +12,10 @@
 // The annals (chronicleAnnals.ts), the chronicle's first pass, follow the
 // same rules on their own track: asked for with the chapter when a round
 // ends, one round per request, and chained by the view whose annals arrived.
+// "Write all missing annals" (requestAllAnnals) asks for the next round and
+// marks the game, so the chain also runs through the turn still in play, one
+// round per request until the annals are up to date: a single request for
+// every turn would outrun an Edge Function's time limit and the reply's size.
 
 import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from '@game-platform/sdk'
 import { useEffect, useRef } from 'react'
@@ -34,6 +38,22 @@ export async function requestChapter(state: GameState, askClaude: AskClaude, loa
 export async function requestAnnals(state: GameState, askClaude: AskClaude): Promise<ChronicleAIResponse | null> {
   const request = annalsRequest(state, { feed: cachedFeed(state) })
   return request ? askClaude(request) : null
+}
+
+/** Games whose view is writing every missing round of annals, one request at a time (requestAllAnnals). */
+const writingAll = new Set<string>()
+
+/** Is this game's view writing all its missing annals? */
+export function writingAllAnnals(state: GameState): boolean {
+  return writingAll.has(state.gameId) && annalsEnd(state) !== null
+}
+
+/** Write every missing round of annals: ask for the next now; useAutoChapter asks for each next one as the last arrives. */
+export async function requestAllAnnals(state: GameState, askClaude: AskClaude): Promise<ChronicleAIResponse | null> {
+  writingAll.add(state.gameId)
+  const r = await requestAnnals(state, askClaude).catch((error: unknown) => ({ ok: false as const, error: (error as Error).message }))
+  if (!r || !r.ok) writingAll.delete(state.gameId)
+  return r
 }
 
 /** Is the last entry in the log a `type` stored for `me` (one I asked Claude for)? */
@@ -62,7 +82,9 @@ export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude:
     if (!before || !ask || !me || before.gameId !== state.gameId) return
     // A round just ended with my move; or a chapter I asked for just arrived and finished rounds are still untold (one chapter per round).
     const roundEnded = !!chronicleAI.chapterDue?.(before, state) && lastMoveWasMine(state, me)
-    const annalsChained = lastWasMine(state, me, 'CHRONICLE_ANNALS') && (state.game.annalsThroughEvent ?? 0) > (before.game.annalsThroughEvent ?? 0) && annalsBacklog(state)
+    const allMode = writingAll.has(state.gameId)
+    if (allMode && annalsEnd(state) === null) writingAll.delete(state.gameId)
+    const annalsChained = lastWasMine(state, me, 'CHRONICLE_ANNALS') && (state.game.annalsThroughEvent ?? 0) > (before.game.annalsThroughEvent ?? 0) && (annalsBacklog(state) || (allMode && annalsEnd(state) !== null))
     if (roundEnded || annalsChained) {
       const upTo = annalsEnd(state) ?? 0
       if (upTo && upTo > askedAnnals.current) {

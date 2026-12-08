@@ -772,6 +772,11 @@ export const CASES: Case[] = [
     steps: ['With two or more rounds not in the annals: Copy full annals brief (all N unwritten turns), on the Chronicle tab or the Annals page.', 'Give it to Claude; paste its JSON reply; Add annals.'],
     expected: ['The button shows only with more than one unwritten turn, and counts them.', 'The brief covers every event from the annals’ end to now and asks for each turn in order with its own year.', 'Add annals goes to the last event; afterwards the annals buttons go away. A one-round reply still adds just that round.'],
   },
+  {
+    id: 'N15', section: 'Chronicle', title: 'Write all missing annals', tag: 'R', room: true,
+    steps: ['Claude on, two or more rounds behind in the annals: Write all missing annals (N turns), on the Chronicle tab or the Annals page; stay in the game.'],
+    expected: ['The button shows Writing all missing annals… (N turns left); annals arrive one round at a time, the count going down, until up to date and the button goes away.', 'Leaving the game stops the chain after the round in flight; pressing again carries on.'],
+  },
   // O. Card events (rules version 7: own moments only)
   {
     id: 'O1', section: 'Card events', title: 'Money events in Civilise', tag: 'R', rules: '08.002-08.006',

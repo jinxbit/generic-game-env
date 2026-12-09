@@ -10,6 +10,7 @@
 import { useMemo, useState } from 'react'
 import { worldGraph, type WorldNode } from '../../chronicleSources.ts'
 import type { GameState } from '../../rules.ts'
+import { useZoomPan, ZOOM_HINT } from './useZoomPan.ts'
 
 const SIZE = 920
 const MID = SIZE / 2
@@ -26,6 +27,7 @@ export function WorldGraph({ state, current, nameOf, onPick }: { state: GameStat
     return records ? g : { nodes: g.nodes.filter((n) => !isRecordNode(n.id)), edges: g.edges.filter((e) => !isRecordNode(e.a) && !isRecordNode(e.b)) }
   }, [state, records])
   const [hover, setHover] = useState<string | null>(null)
+  const zoom = useZoomPan(SIZE, SIZE)
   const focus = hover ?? current
 
   const pos = useMemo(() => {
@@ -73,12 +75,13 @@ export function WorldGraph({ state, current, nameOf, onPick }: { state: GameStat
         <span><span style={{ color: COLOUR.place }}>●</span> place</span>
         <span><span style={{ color: COLOUR.record }}>◆</span> record</span>
         <span>— grey: in the same entry · <span className="text-amber-400">amber</span>: a source of one tells of the other · <span className="text-purple-400">purple</span>: a record's keeper, people and path · white ring: has its own sources</span>
+        <span>{ZOOM_HINT}</span>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={records} onChange={(e) => setRecords(e.target.checked)} /> Records
         </label>
       </div>
       <div className="overflow-auto rounded border border-neutral-800 bg-neutral-950">
-        <svg className="h-auto w-full max-w-[920px]" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Every empire, person and place of the annals">
+        <svg ref={zoom.ref} className="h-auto w-full max-w-[920px] select-none" viewBox={zoom.viewBox} style={zoom.style} {...zoom.handlers} role="img" aria-label="Every empire, person and place of the annals">
           {graph.edges.map((e) => {
             const a = pos.get(e.a)
             const b = pos.get(e.b)

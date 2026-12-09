@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react'
 import { sourcesGraph, type SourcesGraphNode } from '../../chronicleSources.ts'
 import type { GameState } from '../../rules.ts'
+import { useZoomPan, ZOOM_HINT } from './useZoomPan.ts'
 
 const COL = 190
 const ENTRY_W = 170
@@ -74,6 +75,7 @@ export function SourcesGraph({ state, empire, nameOf, describe }: { state: GameS
     const height = lineY + ENTRY_H + 40 + Math.max(0, ...stack.values()) * (SRC_H + GAP)
     return { pos, width, height, lineY }
   }, [graph])
+  const zoom = useZoomPan(layout.width, layout.height)
 
   const node = (id: string) => graph.nodes.find((n) => n.id === id)
   const centre = (id: string, side: 'top' | 'bottom' | 'mid' = 'mid') => {
@@ -98,9 +100,10 @@ export function SourcesGraph({ state, empire, nameOf, describe }: { state: GameS
         <span className="text-sky-400">— rests on (deeper layer)</span>
         <span className="text-rose-400">··· disputes</span>
         <span>arcs: follows from</span>
+        <span>{ZOOM_HINT}</span>
       </div>
       <div className="overflow-auto rounded border border-neutral-800 bg-neutral-950">
-        <svg width={layout.width} height={layout.height} className="block" onClick={() => setPicked(null)}>
+        <svg ref={zoom.ref} width={layout.width} height={layout.height} viewBox={zoom.viewBox} style={zoom.style} {...zoom.handlers} className="block select-none" onClick={() => setPicked(null)}>
           {/* follows-from arcs above the line */}
           {graph.edges
             .filter((e) => e.type === 'follows' && layout.pos.has(e.from) && layout.pos.has(e.to))

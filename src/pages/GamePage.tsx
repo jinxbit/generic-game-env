@@ -379,12 +379,15 @@ export function GamePage() {
   /**
    * `me` is "which seated player does this browser act on behalf of" — every
    * submitted action's `playerId` derives from it. Hotseat makes it follow
-   * whoever must act next; admin mode does the same for the room owner or a
+   * whoever must act next (the first seat once nobody must); admin mode does the same for the room owner or a
    * site admin in live/async, falling back to their own seat once nobody is
    * pending.
    */
   const me = isHotseat
-    ? players.find((p) => p.id === (skipHotseatGate ? pendingActorId : hotseatActivePlayerId))
+    ? (players.find((p) => p.id === (skipHotseatGate ? pendingActorId : hotseatActivePlayerId)) ??
+      // Nobody to act (a finished game, or an imported one opened between turns): still a player at this
+      // table, so things any seat may do (a game's chronicle, its AI) stay open. Every seat is this account's.
+      (pendingActorId === null ? players.find((p) => p.user_id === session?.user.id) : undefined))
     : adminModeActive && canAdminOverride && pendingActorId
       ? (players.find((p) => p.id === pendingActorId) ?? players.find((p) => p.user_id === session?.user.id))
       : players.find((p) => p.user_id === session?.user.id)

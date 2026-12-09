@@ -38,6 +38,7 @@ import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 import { SourcesGraph } from './SourcesGraph.tsx'
 import { WorldGraph } from './WorldGraph.tsx'
 import { annalRecords, keeperBias, keeperRecords, sourceFateNote } from '../../chronicleRecords.ts'
+import { subjectGameRecord, type GameRecordTurn } from '../../chronicleGameRecord.ts'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
@@ -76,8 +77,11 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
   const [paste, setPaste] = useState('')
   const [regenerate, setRegenerate] = useState<string | null>(null)
   const [mode, setMode] = useState<'list' | 'graph' | 'world'>('list')
+  const [showRecord, setShowRecord] = useState(false)
 
   const entries = useMemo(() => (current ? subjectAnnals(state, current) : []), [state, current])
+  const record = useMemo(() => (current && showRecord ? subjectGameRecord(state, current) : []), [state, current, showRecord])
+  const turns = [...new Set([...entries.map((x) => x.entry.turn), ...record.map((r) => r.turn)])].sort((a, b) => a - b)
   const sources = useMemo(() => (current ? subjectSources(state, current) : []), [state, current])
   const points = useMemo(() => (state.game.annalCritiques ?? []).filter((p) => p.subject === current), [state, current])
   const pass = current ? nextPass(state, current) : null
@@ -157,6 +161,11 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
         <button className={mode === 'world' ? button : small} onClick={() => setMode('world')} title="Every empire, person and place, joined by the entries and sources they share">
           World
         </button>
+        {mode === 'list' && (
+          <label className="ml-2 flex items-center gap-1 text-xs text-neutral-400" title="The engine's events the annals were written from, turn by turn. Shown here only: no critique, source, chapter, article or podcast ever reads them.">
+            <input type="checkbox" checked={showRecord} onChange={(e) => setShowRecord(e.target.checked)} /> Game record
+          </label>
+        )}
       </div>
 
       {mode === 'graph' && <SourcesGraph state={state} empire={current} nameOf={nameOf} describe={describe} />}
@@ -165,8 +174,19 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
       {mode === 'list' && (current.startsWith('record:') || current.startsWith('keeper:')) && <RecordPaths state={state} subject={current} onPick={setSubject} />}
 
       <section className={mode !== 'list' ? 'hidden' : 'flex flex-col gap-2'}>
-        {entries.map(({ entry, about }) => (
-          <EntryCard key={entry.id} state={state} owner={current} entry={entry} about={about} sources={sources.filter((s) => s.attachesTo[0] === entry.id)} also={sources.filter((s) => s.attachesTo.slice(1).includes(entry.id))} nameOf={nameOf} onOpen={onOpen} canDelete={canAct} onDelete={(id) => me && onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject: current, ids: [id] })} />
+        {turns.map((turn) => (
+          <div key={turn} className="flex flex-col gap-2">
+            {entries
+              .filter((x) => x.entry.turn === turn)
+              .map(({ entry, about }) => (
+                <EntryCard key={entry.id} state={state} owner={current} entry={entry} about={about} sources={sources.filter((s) => s.attachesTo[0] === entry.id)} also={sources.filter((s) => s.attachesTo.slice(1).includes(entry.id))} nameOf={nameOf} onOpen={onOpen} canDelete={canAct} onDelete={(id) => me && onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject: current, ids: [id] })} />
+              ))}
+            {record
+              .filter((r) => r.turn === turn)
+              .map((r) => (
+                <GameRecordCard key={`record ${turn}`} record={r} />
+              ))}
+          </div>
         ))}
       </section>
 
@@ -382,6 +402,35 @@ function EntryCard({ state, owner, entry, about, sources, also, nameOf, onOpen, 
       ))}
       {also.length > 0 && <p className="mt-1 text-xs text-neutral-500">Also read with: {also.map((s) => `${sourceCitation(s)} (under ${s.attachesTo[0]})`).join('; ')}.</p>}
     </article>
+  )
+}
+
+/** One turn of the game record (chronicleGameRecord.ts): the engine's events, each with the entry that tells it. For reading only: never narration input. */
+function GameRecordCard({ record }: { record: GameRecordTurn }) {
+  const go = (id: string) => document.getElementById(`by-empire-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  return (
+    <details className="rounded border border-dashed border-neutral-700 bg-neutral-950 p-2 text-xs text-neutral-400">
+      <summary className="cursor-pointer">
+        <span className="font-mono uppercase tracking-wide text-neutral-500">Game record</span> · turn {record.turn} · {record.lines.length} {record.lines.length === 1 ? 'event' : 'events'}
+        {record.lines.some((l) => !l.toldBy) && <span className="ml-1 text-neutral-500">({record.lines.filter((l) => !l.toldBy).length} not in the annals)</span>}
+      </summary>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {record.lines.map(({ event: e, toldBy }) => (
+          <li key={e.seq} className="flex gap-2">
+            <span className="w-10 shrink-0 font-mono text-neutral-600">#{e.seq}</span>
+            <span className="w-24 shrink-0 text-neutral-500">{e.when} · {e.kind}</span>
+            <span className="text-neutral-300">{e.text}</span>
+            {toldBy ? (
+              <button className="ml-auto shrink-0 underline decoration-dotted" onClick={() => go(toldBy)}>
+                {toldBy}
+              </button>
+            ) : (
+              <span className="ml-auto shrink-0 text-neutral-600">not told</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 

@@ -17,11 +17,21 @@
 // wait. "Write all missing annals" (writeAllAnnals) chains the annals on
 // through the turn in play. The one-pass chapter (requestChapter) is still
 // there for a game whose annals can't be written.
+//
+// Sources by default (chronicleSources.ts; Lior, 9 Dec 2026: "Empire stories
+// are created by default. People and locations can be drilled into."): when
+// annals the view asked for arrive, it reinforces the empires whose
+// meta-annal has a window due (one turn late), one empire at a time: the
+// critique, then the sources in the background; when sources it asked for
+// arrive, the next due empire. People and places are reinforced only when
+// someone drills into them (EmpireAnnalsView.tsx). Off with the automatic
+// chronicle, or with the table's "Reinforce empires' annals" setting.
 
 import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from '@game-platform/sdk'
 import { useEffect, useRef } from 'react'
 import { annalsBacklog, annalsEnd, storyAnnals } from '../../chronicleAnnals.ts'
-import { annalsRequest, autoChronicleOn, chapterRequest, chronicleAI, storyRequest } from '../../chronicleAI.ts'
+import { annalsRequest, autoChronicleOn, autoSourcesOn, chapterRequest, chronicleAI, critiqueRequest, sourcesRequest, storyRequest } from '../../chronicleAI.ts'
+import { nextPass, sourcesDue } from '../../chronicleSources.ts'
 import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
 import { cachedFeed } from '../chronicleFeedCache.ts'
@@ -47,6 +57,37 @@ export async function requestStory(state: GameState, askClaude: AskClaude): Prom
   if (!request) return null
   storyAsked.set(state.gameId, Math.max(storyAsked.get(state.gameId) ?? 0, (request.context as { through: number }).through))
   return askClaude(request)
+}
+
+/** Per game, the passes already asked for (`<empire> <throughTurn> <layer>`), so the chain asks each once. */
+const sourcesAsked = new Map<string, Set<string>>()
+
+/**
+ * Reinforce one subject's annals now: the critique (answered at once), then
+ * the sources answering it (kept in the background as a move). Null when
+ * nothing is due or the critique can't be read.
+ */
+export async function reinforce(state: GameState, askClaude: AskClaude, subject: string): Promise<ChronicleAIResponse | null> {
+  const pass = nextPass(state, subject)
+  if (!pass) return null
+  const asked = sourcesAsked.get(state.gameId) ?? new Set<string>()
+  sourcesAsked.set(state.gameId, asked)
+  asked.add(`${subject} ${pass.throughTurn} ${pass.layer}`)
+  const req = critiqueRequest(state, subject)
+  if (!req) return null
+  const critique = await askClaude(req)
+  if (!critique.ok) return critique
+  const next = sourcesRequest(state, subject, critique.text)
+  return next ? askClaude(next) : null
+}
+
+/** The next empire whose annals are due a first pass and weren't asked for yet, or null. */
+function nextDueEmpire(state: GameState): string | null {
+  const asked = sourcesAsked.get(state.gameId)
+  return sourcesDue(state).find((e) => {
+    const pass = nextPass(state, e)
+    return pass && pass.layer === 1 && !asked?.has(`${e} ${pass.throughTurn} ${pass.layer}`)
+  }) ?? null
 }
 
 /** Per game, the last event a chapter from the annals was asked through, so a button and the automatic chain don't ask twice. */
@@ -96,7 +137,7 @@ export function isWritingAllAnnals(gameId: string): boolean {
 }
 
 /** Is the last entry in the log a `type` stored for `me` (one I asked Claude for)? */
-function lastWasMine(state: GameState, me: PlayerId, type: 'CHRONICLE' | 'CHRONICLE_ANNALS'): boolean {
+function lastWasMine(state: GameState, me: PlayerId, type: 'CHRONICLE' | 'CHRONICLE_ANNALS' | 'CHRONICLE_SOURCES'): boolean {
   const last = state.actionHistory[state.actionHistory.length - 1]?.action as { type?: string; playerId?: string } | undefined
   return !!last && last.type === type && last.playerId === me
 }
@@ -132,6 +173,12 @@ export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude:
         later(() => requestAnnals(state, ask), 'the annals')
       } else if (!upTo) writingAll.delete(state.gameId)
     } else if (annalsArrived && wantAll && annalsEnd(state) === null) writingAll.delete(state.gameId)
+    // Sources by default: when annals I asked for arrive, or sources I asked for arrive, the next empire due.
+    const sourcesArrived = lastWasMine(state, me, 'CHRONICLE_SOURCES') && state.actionHistory.length > before.actionHistory.length
+    if ((annalsArrived || sourcesArrived) && autoSourcesOn(state)) {
+      const empire = nextDueEmpire(state)
+      if (empire) later(() => reinforce(state, ask, empire), `sources for ${empire}`)
+    }
     // The chapter follows the annals: when annals arrive, or a story chapter I asked for arrives and told annals still wait.
     const chapterArrived = lastWasMine(state, me, 'CHRONICLE') && state.game.chronicleEntries.length > before.game.chronicleEntries.length
     const wantChapters = writingAllChapters.has(state.gameId)

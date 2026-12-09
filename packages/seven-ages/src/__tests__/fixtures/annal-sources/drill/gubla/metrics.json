@@ -1,0 +1,62 @@
+{
+  "calls": 2,
+  "promptTokens": 23614,
+  "replyTokens": 2609,
+  "points": 6,
+  "pointsByKind": {
+    "gap": 0,
+    "missing": 4,
+    "believability": 1,
+    "interest": 1
+  },
+  "severePoints": 0,
+  "pointsAnsweredPct": 100,
+  "severeUnanswered": 0,
+  "sourcesKept": 6,
+  "sourcesRejected": 0,
+  "rejectReasons": [],
+  "problems": [],
+  "byKind": {
+    "oral": 2,
+    "inscription": 2,
+    "historian": 2,
+    "rival": 0
+  },
+  "byConfidence": {
+    "attested": 0,
+    "probable": 6,
+    "disputed": 0
+  },
+  "devices": [
+    "boat crews drilled as war-bands under their steersmen",
+    "valley headmen's oath of free road and water",
+    "the Lady's yards buying cedar that had paid the thieves' toll",
+    "Kalhatu's strayed flocks teaching the hill herders to raid",
+    "the tally room kept in the god's forecourt as the cove's rent-house",
+    "widows of the clan lost at the wells as the first dyers"
+  ],
+  "sourceWords": 790,
+  "readBy": [
+    "empire empire:e14",
+    "empire empire:e21",
+    "empire empire:e27",
+    "empire empire:e80",
+    "person char:idomas",
+    "person char:rhadamys",
+    "person char:teuthis",
+    "person char:hannab",
+    "person char:nidintu",
+    "person char:gadmon",
+    "person char:pumay",
+    "place char:utana",
+    "place char:babil",
+    "place char:dimai",
+    "place area:assyria",
+    "place char:kalhatu",
+    "place char:salmenos",
+    "place area:cyprus",
+    "place area:syria",
+    "place char:zorai",
+    "place char:hazru"
+  ]
+}

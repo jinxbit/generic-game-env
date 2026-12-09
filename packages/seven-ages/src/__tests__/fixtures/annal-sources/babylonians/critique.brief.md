@@ -16,7 +16,7 @@ Rules:
 
 # The meta-annal of the Babylonians (`empire:e14`)
 
-Every entry of the annals about the Babylonians or known to them, in date order. **[WINDOW]** entries are the ones this pass looks at. **[EARLIER]** entries were looked at before (their sources are shown). **[AFTER]** entries are what came next: already known, so explain the window by them, but never expand them.
+Every entry of the annals about the Babylonians or known to them, in date order, with the sources found so far (some written for other subjects' annals: one graph joins them). **[WINDOW]** entries are the ones this pass looks at. **[EARLIER]** entries were looked at before (their sources are shown). **[AFTER]** entries are what came next: already known, so explain the window by them, but never expand them.
 
 ### `annal:9` c. 1792 BC, Babil, on the Euphrates, Mesopotamia [WINDOW]
 

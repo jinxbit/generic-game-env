@@ -1,6 +1,6 @@
 # Your task: the sources
 
-The annals are **fixed**: they never change. What can grow is what is known about them: more sources come to light. Write sources for this empire's [WINDOW] entries that answer the critique's points.
+The annals are **fixed**: they never change. What can grow is what is known about them: more sources come to light. Write sources for this meta-annal's [WINDOW] entries that answer the critique's points.
 
 **A source explains, never changes.**
 - Allowed: motives, people (named, with their place in the story), causes, texture (customs, materials, what it looked like).
@@ -22,7 +22,7 @@ The annals are **fixed**: they never change. What can grow is what is known abou
 
 # The meta-annal of the Kingdom of Kush (`empire:e69`)
 
-Every entry of the annals about the Kingdom of Kush or known to them, in date order. **[WINDOW]** entries are the ones this pass looks at. **[EARLIER]** entries were looked at before (their sources are shown). **[AFTER]** entries are what came next: already known, so explain the window by them, but never expand them.
+Every entry of the annals about the Kingdom of Kush or known to them, in date order, with the sources found so far (some written for other subjects' annals: one graph joins them). **[WINDOW]** entries are the ones this pass looks at. **[EARLIER]** entries were looked at before (their sources are shown). **[AFTER]** entries are what came next: already known, so explain the window by them, but never expand them.
 
 ### `annal:30` c. 1718 BC, Abrimu, above the rapids of the river, Nubia [WINDOW]
 

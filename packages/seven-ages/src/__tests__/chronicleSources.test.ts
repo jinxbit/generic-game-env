@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { articleRequest, chronicleAI, critiqueRequest, sourcesRequest } from '../chronicleAI.ts'
-import { annalEmpires, annalsAbout, empireSources, sourceVoice, nextPass, sourceLayer, sourcesGraph, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
+import { annalEmpires, annalSubjects, subjectKind, subjectName, subjectSources, worldGraph, annalsAbout, empireSources, sourceVoice, nextPass, sourceLayer, sourcesGraph, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection } from '../testing.ts'
 import type { AnnalSource } from '../types.ts'
@@ -66,7 +66,7 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
   it('checks every source against the annals before keeping it', () => {
     const ok = parseSourcesReply(sourceJson(), state, KUSH, meta(), new Map([['p1', 'crit:1']]))
     expect(ok.sources).toHaveLength(1)
-    expect(ok.sources[0]).toMatchObject({ id: 'source:1', empire: KUSH, addresses: ['crit:1'], meta: { pass: 'sources', mode: 'two-call', passFrom: 1 } })
+    expect(ok.sources[0]).toMatchObject({ id: 'source:1', subject: KUSH, addresses: ['crit:1'], meta: { pass: 'sources', mode: 'two-call', passFrom: 1 } })
     const reject = (over: Record<string, unknown>) => parseSourcesReply(sourceJson(over), state, KUSH, meta()).rejected[0]?.errors.join('; ') ?? ''
     expect(reject({ text: 'He came with 4711 cattle.' })).toMatch(/numbers the annals don't have/)
     expect(reject({ text: 'The player moved a unit there.' })).toMatch(/game words/)
@@ -82,15 +82,15 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
   it('keeps a pass, then deletes or reopens it to regenerate', () => {
     const s0 = parseSourcesReply(sourceJson(), state, KUSH, meta()).sources
     const points = parseCritiqueReply(JSON.stringify({ points: [{ id: 'p1', kind: 'gap', at: ['annal:30', 'annal:59'], severity: 2, problem: 'Silence.' }] }), state, KUSH, passMeta(state, KUSH, 'critique')).points
-    const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points, sources: s0 })
+    const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, subject: KUSH, throughTurn: 4, points, sources: s0 })
     expect(after.game.annalSources).toHaveLength(1)
     expect(after.game.annals).toEqual(state.game.annals)
     expect(sourceWindow(after, KUSH).throughTurn).toBeNull()
-    expect(rejection(after, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points: [], sources: [] })).toMatch(/already critiqued/)
-    const one = play(after, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: KUSH, ids: ['source:1'] })
+    expect(rejection(after, { type: 'CHRONICLE_SOURCES', playerId: me, subject: KUSH, throughTurn: 4, points: [], sources: [] })).toMatch(/already critiqued/)
+    const one = play(after, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject: KUSH, ids: ['source:1'] })
     expect(one.game.annalSources).toEqual([])
     expect(one.game.annalCritiques).toHaveLength(1)
-    const reopened = play(after, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: KUSH, reopenFrom: 1 })
+    const reopened = play(after, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject: KUSH, reopenFrom: 1 })
     expect(reopened.game.annalSources).toEqual([])
     expect(reopened.game.annalCritiques).toEqual([])
     expect(sourceWindow(reopened, KUSH).throughTurn).toBe(4)
@@ -103,7 +103,7 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
 
   it('digs a deeper layer: sources from sources, still checked', () => {
     const s1 = parseSourcesReply(sourceJson(), state, KUSH, meta()).sources
-    const one = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points: [], sources: s1 })
+    const one = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, subject: KUSH, throughTurn: 4, points: [], sources: s1 })
     expect(nextPass(one, KUSH)).toEqual({ layer: 2, throughTurn: 4 })
     expect(critiqueBrief(one, KUSH, { layer: 2 })!.prompt).toMatch(/deeper layer: the sources are read too/)
     const meta2 = passMeta(one, KUSH, 'sources', { mode: 'two-call', layer: 2 })
@@ -111,23 +111,23 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     expect(deeper.sources[0]).toMatchObject({ id: 'source:2', restsOn: ['source:1'], stance: 'disputes', meta: { layer: 2 } })
     expect(deeper.problems.join(' ')).toMatch(/links dropped/)
     expect(parseSourcesReply(sourceJson({ text: 'A scribe counts 4711 herds.', restsOn: ['source:1'] }), one, KUSH, meta2).rejected).toHaveLength(1)
-    expect(rejection(one, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, layer: 3, points: [], sources: deeper.sources })).toMatch(/next layer/)
-    const two = play(one, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, layer: 2, points: [], sources: deeper.sources })
+    expect(rejection(one, { type: 'CHRONICLE_SOURCES', playerId: me, subject: KUSH, throughTurn: 4, layer: 3, points: [], sources: deeper.sources })).toMatch(/next layer/)
+    const two = play(one, { type: 'CHRONICLE_SOURCES', playerId: me, subject: KUSH, throughTurn: 4, layer: 2, points: [], sources: deeper.sources })
     expect(sourceLayer(two, KUSH)).toBe(2)
     expect(sourcesGraph(two, KUSH).edges).toContainEqual({ from: 'source:2', to: 'source:1', type: 'disputes' })
-    const back = play(two, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: KUSH, layerFrom: 2 })
+    const back = play(two, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject: KUSH, layerFrom: 2 })
     expect(back.game.annalSources!.map((x) => x.id)).toEqual(['source:1'])
     expect(nextPass(back, KUSH)).toEqual({ layer: 2, throughTurn: 4 })
   })
 
   it('files another people’s voice in their annals too', () => {
     const minoan = parseSourcesReply(sourceJson({ kind: 'historian', voiceOf: 'empire:e27', text: 'A scribe of Utana writes of the herders.' }), state, KUSH, meta())
-    expect(minoan.sources[0]).toMatchObject({ empire: KUSH, voiceOf: 'empire:e27' })
+    expect(minoan.sources[0]).toMatchObject({ subject: KUSH, voiceOf: 'empire:e27' })
     expect(parseSourcesReply(sourceJson({ voiceOf: 'empire:e14' }), state, KUSH, meta()).rejected[0].errors.join(' ')).toMatch(/known to/)
-    const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points: [], sources: minoan.sources })
+    const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, subject: KUSH, throughTurn: 4, points: [], sources: minoan.sources })
     expect(empireSources(after, 'empire:e27').map((x) => x.id)).toEqual(['source:1'])
     expect(sourceVoice(after.game.annalSources![0])).toBe('empire:e27')
-    expect(critiqueBrief(after, 'empire:e27')!.prompt).toMatch(/voice of empire:e27, written for the empire:e69 annals/)
+    expect(critiqueBrief(after, 'empire:e27')!.prompt).toMatch(/voice of empire:e27; written for the empire:e69 annals/)
   })
 
   it('asks the server in two calls and keeps the second as a move', () => {
@@ -138,7 +138,7 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     const sources = sourcesRequest(state, KUSH, reply)!
     expect(sources.prompt).toMatch(/`crit:1` \(gap/)
     const kept = chronicleAI.keep('sources', sourceJson(), state, sources.context, me)
-    expect(kept).toMatchObject({ ok: true, action: { type: 'CHRONICLE_SOURCES', empire: KUSH, throughTurn: 4 } })
+    expect(kept).toMatchObject({ ok: true, action: { type: 'CHRONICLE_SOURCES', subject: KUSH, throughTurn: 4 } })
   })
 
   it('shows the engine’s account of an entry for reading', () => {
@@ -146,5 +146,35 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     const account = engineAccount(state, entry)!
     expect(account.record).toMatch(/^# This stretch: only events/)
     expect(account.prompt).toMatch(/annals brief/)
+  })
+
+  it('makes people and places subjects like empires, joined in one graph', () => {
+    expect(subjectKind(state, 'char:rhadamys')).toBe('person')
+    expect(subjectKind(state, 'char:gubla')).toBe('place')
+    expect(subjectKind(state, 'area:nubia')).toBe('place')
+    expect(subjectKind(state, 'char:year-of-dur-nabium')).toBeNull()
+    expect(subjectName(state, 'char:abrimu')).toBe('Abrimu')
+    const subjects = annalSubjects(state)
+    expect(subjects[0].kind).toBe('empire')
+    expect(subjects.map((x) => x.kind)).toEqual(expect.arrayContaining(['person', 'place']))
+    // A drill-in pass on a place: the same window, one turn late, and a source kept for it is read by the empire too.
+    expect(nextPass(state, 'char:abrimu')).toEqual({ layer: 1, throughTurn: 4 })
+    expect(critiqueBrief(state, 'char:abrimu')!.prompt).toMatch(/drills into a place: Abrimu/)
+    const place = parseSourcesReply(sourceJson({ entities: ['char:abrimu'] }), state, 'char:abrimu', passMeta(state, 'char:abrimu', 'sources', { mode: 'two-call' }))
+    expect(place.errors).toEqual([])
+    const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, subject: 'char:abrimu', throughTurn: 4, points: [], sources: place.sources })
+    expect(after.game.annalSources![0].subject).toBe('char:abrimu')
+    expect(subjectSources(after, KUSH).map((x) => x.id)).toEqual(['source:1'])
+    expect(critiqueBrief(after, KUSH)!.prompt).toMatch(/written for the char:abrimu annals/)
+    expect(nextPass(after, KUSH)).toEqual({ layer: 1, throughTurn: 4 })
+    const edge = worldGraph(after).edges.find((e) => [e.a, e.b].includes('char:abrimu') && [e.a, e.b].includes(KUSH))
+    expect(edge).toMatchObject({ sources: 1 })
+    expect(rejection(state, { type: 'CHRONICLE_SOURCES', playerId: me, subject: 'card:12', throughTurn: 4, points: [], sources: place.sources })).toMatch(/empire, a person or a place/)
+  })
+
+  it('switches the empires’ reinforcing after each round off and on', () => {
+    const off = play(state, { type: 'CHRONICLE_SETTINGS', playerId: me, autoSources: false })
+    expect(off.game.annalSourcesAutoOff).toBe(true)
+    expect(play(off, { type: 'CHRONICLE_SETTINGS', playerId: me, autoSources: true }).game.annalSourcesAutoOff).toBeUndefined()
   })
 })

@@ -35,7 +35,7 @@ import { cachedFeed, lastFeed } from './chronicleFeedCache.ts'
 import { ChronicleIndexView } from './chronicle/ChronicleIndexView.tsx'
 import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
 import { FollowPage } from './chronicle/FollowPage.tsx'
-import { askRequest, autoChronicleOn } from '../chronicleAI.ts'
+import { askRequest, autoChronicleOn, autoSourcesOn } from '../chronicleAI.ts'
 import { identitiesOn } from '../chronicleIdentities.ts'
 import { requestChapter, requestStory, type AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
@@ -162,8 +162,8 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <button type="button" className={view === 'annals' ? navOn : navButton} onClick={() => open('annals')}>
         Annals
       </button>
-      <button type="button" className={view === 'annalsByEmpire' ? navOn : navButton} onClick={() => open('annalsByEmpire')} title="Each empire's annals with the sources that came to light about them">
-        By empire
+      <button type="button" className={view === 'annalsByEmpire' ? navOn : navButton} onClick={() => open('annalsByEmpire')} title="The annals of each empire, person and place, with the sources that came to light about them, and the world graph joining them">
+        By subject
       </button>
       <button type="button" className={view === 'index' ? navOn : navButton} onClick={() => open('index')}>
         Index
@@ -171,7 +171,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <button type="button" className={navButton} onClick={() => setWikiOpen(true)} title="The encyclopedia of this world">
         Wiki
       </button>
-      {view !== 'chapters' && view !== 'index' && view !== 'annals' && view !== 'annalsByEmpire' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
+      {view !== 'chapters' && view !== 'index' && view !== 'annals' && view !== 'annalsByEmpire' && !view.startsWith('annalsOf:') && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
       {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} uploadImage={uploadImage} onAction={submitting ? null : onAction} onClose={() => setWikiOpen(false)} />}
     </div>
   )
@@ -191,11 +191,12 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       </div>
     )
   }
-  if (view === 'annalsByEmpire') {
+  if (view === 'annalsByEmpire' || view.startsWith('annalsOf:')) {
+    const initial = view.startsWith('annalsOf:') ? view.slice('annalsOf:'.length) : undefined
     return (
       <div className="flex flex-col gap-3 text-sm text-neutral-200">
         {navBar}
-        <EmpireAnnalsView state={state} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} />
+        <EmpireAnnalsView key={view} state={state} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} initial={initial} />
       </div>
     )
   }
@@ -316,6 +317,17 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 onChange={(e) => onAction({ type: 'CHRONICLE_SETTINGS', playerId: me, identities: e.target.checked })}
               />
               Empire identities
+            </label>
+          )}
+          {state.status === 'active' && autoChronicleOn(state) && (
+            <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="After each round, Claude critiques each empire's annals (one turn late) and writes the sources that answer the critique: two calls per empire due. People and places are reinforced only when someone drills into them. Anyone at the table can switch it; Undo takes it back.">
+              <input
+                type="checkbox"
+                checked={autoSourcesOn(state)}
+                disabled={submitting}
+                onChange={(e) => onAction({ type: 'CHRONICLE_SETTINGS', playerId: me, autoSources: e.target.checked })}
+              />
+              Reinforce empires’ annals after each round
             </label>
           )}
         </section>

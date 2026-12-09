@@ -48,6 +48,16 @@ export function autoChronicleOn(state: GameState): boolean {
   return state.options.autoChronicle !== false
 }
 
+/**
+ * Are empires' annals reinforced with sources after each round (Lior, 9 Dec
+ * 2026: "Empire stories are created by default. People and locations can be
+ * drilled into.")? On with the automatic chronicle, unless the table switched
+ * it off (CHRONICLE_SETTINGS autoSources).
+ */
+export function autoSourcesOn(state: GameState): boolean {
+  return autoChronicleOn(state) && !state.game.annalSourcesAutoOff
+}
+
 function lastEvent(state: GameState): number {
   return state.game.chronicle[state.game.chronicle.length - 1]?.seq ?? 0
 }
@@ -175,7 +185,7 @@ export function sourcesAction(reply: string, state: GameState, empire: string, p
   if (!pass) return { ok: false, error: 'This empire’s annals have nothing to reinforce now.' }
   const parsed = parseSourcesReply(reply, state, empire, passMeta(state, empire, 'sources', { mode: 'two-call', layer: pass.layer }), new Map(Object.entries(renamed)))
   if (parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), parsed }
-  return { ok: true, parsed, action: { type: 'CHRONICLE_SOURCES', playerId, empire, throughTurn: pass.throughTurn, ...(pass.layer > 1 ? { layer: pass.layer } : {}), points, sources: parsed.sources, ...(auto ? { auto: true } : {}) } }
+  return { ok: true, parsed, action: { type: 'CHRONICLE_SOURCES', playerId, subject: empire, throughTurn: pass.throughTurn, ...(pass.layer > 1 ? { layer: pass.layer } : {}), points, sources: parsed.sources, ...(auto ? { auto: true } : {}) } }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */

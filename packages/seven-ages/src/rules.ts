@@ -391,7 +391,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'CHRONICLE_CLEAR':
       return clearChronicle(ctx, p, a.only === 'chapters' || a.only === 'annals' ? a.only : undefined)
     case 'CHRONICLE_SETTINGS':
-      return chronicleSettings(ctx, a.identities)
+      return chronicleSettings(ctx, a)
     case 'CHRONICLE_ARTICLE':
       return writeArticle(ctx, p, a)
     case 'CHRONICLE_IMAGE':
@@ -740,12 +740,12 @@ function writeAnnals(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_ANNALS'
  */
 function writeSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCES' }>): void {
   const g = ctx.g
-  const empire = String(a.empire ?? '')
-  if (!/^empire:\S+$/.test(empire)) fail('Sources belong to an empire’s annals.')
+  const empire = String(a.subject ?? '')
+  if (!/^(empire|char|area|leader):\S+$/.test(empire)) fail('Sources belong to the annals of an empire, a person or a place.')
   const done = g.annalsSourcedThrough?.[empire] ?? 0
   const through = Number(a.throughTurn)
   const layer = a.layer === undefined ? 1 : Number(a.layer)
-  const deepest = Math.max(0, ...[...(g.annalSources ?? []), ...(g.annalCritiques ?? [])].filter((x) => x.empire === empire).map((x) => x.meta?.layer ?? 1))
+  const deepest = Math.max(0, ...[...(g.annalSources ?? []), ...(g.annalCritiques ?? [])].filter((x) => x.subject === empire).map((x) => x.meta?.layer ?? 1))
   if (layer > 1) {
     // A deeper layer: the turns already reinforced, again, one layer at a time.
     if (!Number.isInteger(layer) || layer !== Math.max(1, deepest) + 1 || deepest < 1) fail(`The next layer of the ${empire} sources is ${Math.max(1, deepest) + 1}.`)
@@ -757,8 +757,8 @@ function writeSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCE
   for (const s of sources) if (!s?.text || !Array.isArray(s.attachesTo) || !s.attachesTo.some((x) => annals.has(x))) fail('Every source reads with an entry of the annals.')
   const taken = new Set([...(g.annalSources ?? []).map((x) => x.id), ...(g.annalCritiques ?? []).map((x) => x.id)])
   for (const x of [...points, ...sources]) if (taken.has(x.id)) fail(`${x.id} is already kept.`)
-  g.annalCritiques = [...(g.annalCritiques ?? []), ...points.map((p) => ({ ...p, empire, problem: String(p.problem).slice(0, 600) }))]
-  g.annalSources = [...(g.annalSources ?? []), ...sources.map((s) => ({ ...s, empire, text: String(s.text).slice(0, MAX_SOURCE_TEXT) }))]
+  g.annalCritiques = [...(g.annalCritiques ?? []), ...points.map((p) => ({ ...p, subject: empire, problem: String(p.problem).slice(0, 600) }))]
+  g.annalSources = [...(g.annalSources ?? []), ...sources.map((s) => ({ ...s, subject: empire, text: String(s.text).slice(0, MAX_SOURCE_TEXT) }))]
   if (layer === 1) g.annalsSourcedThrough = { ...(g.annalsSourcedThrough ?? {}), [empire]: through }
   g.lastEvents.push(`New sources came to light about the annals (${sources.length} ${sources.length === 1 ? 'source' : 'sources'}).`)
 }
@@ -771,12 +771,12 @@ function writeSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCE
  */
 function deleteSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCES_DELETE' }>): void {
   const g = ctx.g
-  const empire = String(a.empire ?? '')
+  const empire = String(a.subject ?? '')
   const ids = new Set(Array.isArray(a.ids) ? a.ids : [])
   const from = a.reopenFrom === undefined ? null : Number(a.reopenFrom)
   if (from !== null && (!Number.isInteger(from) || from < 1)) fail('Reopen from a turn.')
   const layerFrom = a.layerFrom === undefined ? null : Number(a.layerFrom)
-  const goes = (x: { id: string; empire: string; meta?: AnnalMeta }) => ids.has(x.id) || (x.empire === empire && ((from !== null && (x.meta?.passFrom ?? 1) >= from) || (layerFrom !== null && (x.meta?.layer ?? 1) >= layerFrom)))
+  const goes = (x: { id: string; subject: string; meta?: AnnalMeta }) => ids.has(x.id) || (x.subject === empire && ((from !== null && (x.meta?.passFrom ?? 1) >= from) || (layerFrom !== null && (x.meta?.layer ?? 1) >= layerFrom)))
   const before = (g.annalSources?.length ?? 0) + (g.annalCritiques?.length ?? 0)
   g.annalSources = (g.annalSources ?? []).filter((x) => !goes(x))
   g.annalCritiques = (g.annalCritiques ?? []).filter((x) => !goes(x))
@@ -787,13 +787,26 @@ function deleteSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURC
   g.lastEvents.push(`${removed} ${removed === 1 ? 'source was' : 'sources and critique points were'} set aside.`)
 }
 
-/** The table's chronicle settings: empire identities on or off (chronicleIdentities.ts). Narrative only. */
-function chronicleSettings(ctx: Ctx, identities: boolean): void {
+/**
+ * The table's chronicle settings: empire identities on or off
+ * (chronicleIdentities.ts); empires' annals reinforced with sources after
+ * each round, or not (chronicleSources.ts). Narrative only.
+ */
+function chronicleSettings(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SETTINGS' }>): void {
   const g = ctx.g
-  if (identities === !g.chronicleIdentitiesOff) fail(identities ? 'Empire identities are already on.' : 'Empire identities are already off.')
-  if (identities) delete g.chronicleIdentitiesOff
-  else g.chronicleIdentitiesOff = true
-  g.lastEvents.push(identities ? 'Empire identities are on in the chronicle.' : 'Empire identities are off in the chronicle.')
+  if (typeof a.identities === 'boolean') {
+    const identities = a.identities
+    if (identities === !g.chronicleIdentitiesOff) fail(identities ? 'Empire identities are already on.' : 'Empire identities are already off.')
+    if (identities) delete g.chronicleIdentitiesOff
+    else g.chronicleIdentitiesOff = true
+    g.lastEvents.push(identities ? 'Empire identities are on in the chronicle.' : 'Empire identities are off in the chronicle.')
+  } else if (typeof a.autoSources === 'boolean') {
+    const on = a.autoSources
+    if (on === !g.annalSourcesAutoOff) fail(on ? 'Empires’ annals are already reinforced after each round.' : 'Empires’ annals are already left alone after each round.')
+    if (on) delete g.annalSourcesAutoOff
+    else g.annalSourcesAutoOff = true
+    g.lastEvents.push(on ? 'Empires’ annals are reinforced with sources after each round.' : 'Empires’ annals are no longer reinforced after each round.')
+  } else fail('Which setting?')
 }
 
 /**

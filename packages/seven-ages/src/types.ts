@@ -748,8 +748,8 @@ export interface AnnalMeta {
   throughEvent: number
   /** The guide's version (SOURCES_GUIDE_VERSION). */
   guide: string
-  /** The meta-annal it belongs to. */
-  empire?: string
+  /** The meta-annal it belongs to: its subject (`empire:`, `char:` or `area:` id). */
+  subject?: string
   /** Which layer of sources: 1 = from the annals; 2+ = from the annals and the sources before (Lior, 9 Dec 2026). */
   layer?: number
   /** The first turn of the window its pass looked at (a pass covers passFrom..through): regenerating a pass reopens from here. */
@@ -765,8 +765,8 @@ export interface AnnalMeta {
 export interface AnnalCritiquePoint {
   /** `crit:<n>`. */
   id: string
-  /** The meta-annal (`empire:` id). */
-  empire: string
+  /** The meta-annal: its subject (`empire:`, `char:` or `area:` id). */
+  subject: string
   kind: 'gap' | 'missing' | 'believability' | 'interest'
   /** The entries it is about (`annal:` ids; for a gap, the two it lies between); in a deeper layer also sources (`source:` ids). */
   at: string[]
@@ -786,8 +786,8 @@ export type AnnalSourceAdds = 'motive' | 'person' | 'cause' | 'texture'
 export interface AnnalSource {
   /** `source:<n>`. */
   id: string
-  /** The meta-annal it expands (`empire:` id). */
-  empire: string
+  /** The meta-annal it was written for: its subject (`empire:`, `char:` or `area:` id). */
+  subject: string
   kind: AnnalSourceKind
   /** Who keeps it ("the praise-singers of the herders' camps"). */
   voice: string
@@ -990,6 +990,8 @@ export interface GameData {
   chronicleArticles?: ChronicleArticle[]
   /** Empire identities in the chronicle switched off by the table (CHRONICLE_SETTINGS). Absent = on. */
   chronicleIdentitiesOff?: true
+  /** Empires' annals no longer reinforced after each round (CHRONICLE_SETTINGS; chronicleSources.ts). Absent = on. */
+  annalSourcesAutoOff?: true
   /** The annals (AnnalEntry, chronicleAnnals.ts), oldest first. Absent until the first, so older states are unchanged. */
   annals?: AnnalEntry[]
   /** The last chronicle event the annals have told. */
@@ -1000,7 +1002,7 @@ export interface GameData {
   annalCritiques?: AnnalCritiquePoint[]
   /** Sources that came to light about the annals (chronicleSources.ts), oldest first. The annals themselves never change. */
   annalSources?: AnnalSource[]
-  /** Per meta-annal (`empire:` id): the last turn its critique and sources have covered. */
+  /** Per meta-annal (its subject's id): the last turn its critique and sources have covered. */
   annalsSourcedThrough?: Record<string, number>
   journal: JournalNote[]
   /** One-shot narration of what the last action did, for describeAction. */
@@ -1128,14 +1130,14 @@ export type GameAction =
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR'; /** 'chapters': only the chapters, their retellings and the notebook; the annals and the wiki stay. 'annals': only the annals and their ledger; the chapters, the notebook and the wiki stay. Default: everything. */ only?: 'chapters' | 'annals' })
   /** Chronicle settings, changeable mid-game and shared by the table: `identities` turns empire identities in the chronicle on or off (chronicleIdentities.ts). */
-  | (Base & { type: 'CHRONICLE_SETTINGS'; identities: boolean })
+  | (Base & { type: 'CHRONICLE_SETTINGS'; identities?: boolean; autoSources?: boolean })
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_IMAGE'; entityId: string; media: number; url: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
   /** Keep the annals of one stretch of play (chronicleAnnals.ts): its entries, through event `coversThroughEvent`, and the updated ledger. */
   | (Base & { type: 'CHRONICLE_ANNALS'; entries: AnnalEntry[]; coversThroughEvent: number; ledger?: string; auto?: boolean })
-  | (Base & { type: 'CHRONICLE_SOURCES_DELETE'; /** The meta-annal (`empire:` id). */ empire: string; /** Sources and critique points to delete (`source:`/`crit:` ids). */ ids?: string[]; /** Delete everything the empire's passes made from this turn on and reopen its window there (to regenerate). */ reopenFrom?: number; /** Delete everything the empire's passes made in this layer and deeper (to regenerate a deeper layer). */ layerFrom?: number })
-  | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal (`empire:` id). */ empire: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; /** 1 (default): a new window; 2+: a deeper layer over the turns already reinforced. */ layer?: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean })
+  | (Base & { type: 'CHRONICLE_SOURCES_DELETE'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** Sources and critique points to delete (`source:`/`crit:` ids). */ ids?: string[]; /** Delete everything the subject's passes made from this turn on and reopen its window there (to regenerate). */ reopenFrom?: number; /** Delete everything the subject's passes made in this layer and deeper (to regenerate a deeper layer). */ layerFrom?: number })
+  | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; /** 1 (default): a new window; 2+: a deeper layer over the turns already reinforced. */ layer?: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
 export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const

@@ -24,6 +24,7 @@ import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
 import { podcastAction, podcastBrief, podcastPick, podcastText } from './chroniclePodcast.ts'
+import { narratorLabel, STORY_STYLES, STORY_VANTAGES, storyAction, storyBrief, storyEvents, storyPeople, storyPick, storyRoll, storyText, styleById, type StorySetup } from './chronicleStories.ts'
 import { annalSubjects, annalsAbout, annalsAboutSection, critiqueBrief, empireAnnalsMarkdown, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourceLayer, sourcesBrief, sourcesGraph, subjectKind, subjectName, subjectRef, worldGraph, type ParsedSources } from './chronicleSources.ts'
 import { annalRecords, recordLines, RECORDS_GUIDE } from './chronicleRecords.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
@@ -36,7 +37,7 @@ import type { AnnalCritiquePoint, ChronicleArticle, GameAction } from './types.t
 
 /** One request to Claude, as PlatformSlots.askClaude takes it. */
 export interface AIRequest {
-  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources' | 'question' | 'podcast'
+  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources' | 'question' | 'podcast' | 'shortStory'
   system: string
   prompt: string
   context?: unknown
@@ -82,6 +83,10 @@ const SYSTEM = {
   podcast: [
     'You write the scripts of a history podcast about the world of a game of 7 Ages, from its annals and the sources found about them, for listeners who know nothing of the game.',
     'Follow the brief. Use only the annals and sources it gives. Reply in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
+  shortStory: [
+    'You write short historical fiction about the world of a game of 7 Ages: one event of its annals, told by someone who was there, in the manner the brief describes, for readers who know nothing of the game.',
+    'Follow the brief. The annals are what happened: change nothing they say. Reply in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   sources: [
     'You write sources that came to light about the annals of a game of 7 Ages: oral traditions, inscriptions, later historians, rivals’ versions. They explain the annals; they never change them.',
@@ -224,6 +229,13 @@ export function podcastRequest(state: GameState, request: string, items: string[
   const brief = podcastBrief(state, request, items)
   if (!brief) return null
   return { kind: 'podcast', system: SYSTEM.podcast, prompt: brief.prompt, context: { request: request.trim().slice(0, 600), items: brief.items }, effort: 'medium', maxTokens: 16000, background: true }
+}
+
+/** A short story of one event (chronicleStories.ts), kept in the background. */
+export function shortStoryRequest(state: GameState, setup: StorySetup): AIRequest | null {
+  const brief = storyBrief(state, setup)
+  if (!brief) return null
+  return { kind: 'shortStory', system: SYSTEM.shortStory, prompt: brief.prompt, context: { ...setup, items: brief.items }, effort: 'medium', maxTokens: 16000, background: true }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
@@ -553,6 +565,30 @@ function findSubject(state: GameState, want: unknown): { id: string; name: strin
 }
 
 const refuse = (text: string): ChronicleToolResult => ({ text, isError: true })
+
+const storySetupArgs = {
+  event: { type: 'string', description: 'The annal entry (`annal:N`).' },
+  focus: { type: 'string', description: 'Optional: which part of the entry the story is of.' },
+  style: { type: 'string', description: 'A style id (default: the roll).' },
+  narrator: { type: 'string', description: '`invented`, or the id of a person the entry names (default: the roll).' },
+  vantage: { type: 'string', description: 'For an invented narrator: a vantage id (default: the roll).' },
+  roll: { type: 'integer', description: 'The roll the defaults come from (0 = the first).' },
+  items: { type: 'array', items: { type: 'string' }, description: 'The material (default: what `story_pick` picks).' },
+} as const
+
+/** A story's setup from a tool's arguments, the roll filling what they leave out. */
+function storySetupOf(state: GameState, args: Record<string, unknown>): StorySetup | null {
+  const event = String(args.event ?? '')
+  const roll = num(args.roll, 0)
+  const rolled = storyRoll(state, event, roll)
+  const style = args.style ? String(args.style) : rolled.style.id
+  if (!styleById(style)) return null
+  const who = args.narrator ? String(args.narrator) : null
+  const narrator = who && who !== 'invented' ? { kind: 'named' as const, id: who } : who === 'invented' || args.vantage ? { kind: 'invented' as const, vantage: args.vantage ? String(args.vantage) : rolled.narrator.vantage ?? STORY_VANTAGES[0].id } : rolled.narrator
+  const items = Array.isArray(args.items) && args.items.length ? args.items.map(String) : storyPick(state, event, { style })?.items.filter((i) => i.picked).map((i) => i.id)
+  if (!items) return null
+  return { event, ...(args.focus ? { focus: String(args.focus) } : {}), style, narrator, ...(roll ? { roll } : {}), items }
+}
 const NO_SEAT = 'This connector link can’t act for a player: only a player’s own link (the game’s “Connect your own Claude” button) can keep or delete anything.'
 
 function passLine(state: GameState, id: string): string {
@@ -797,6 +833,87 @@ export const SOURCE_TOOLS: ChronicleTool<GameState>[] = [
     },
   },
   {
+    name: 'story_pick',
+    description: 'A short story of one event, told by someone who was there, step 1 of 3. With `request` ("the fall of Kush", "the embassy at the gate of Dimai") and no `event`: the annal entries it could mean, to choose from. With `event` (an `annal:` id): the roll for it (a style modelled on a known author of historical fiction, and a narrator: an invented participant from a vantage, or a person the entry names), the other styles and narrators the player may choose instead, and the material it would be written from (the entry and its sources, what led to it, what came of it). `roll` (0, 1, 2…) rerolls. Show the player the roll and the list; then `story_brief`.',
+    inputSchema: { type: 'object', properties: { request: { type: 'string' }, event: { type: 'string', description: 'An annal entry id.' }, roll: { type: 'integer' } } },
+    run(state, args) {
+      if (!args.event) {
+        const found = storyEvents(state, String(args.request ?? ''))
+        if (!found.length) return refuse('No entry of the annals matches: name an empire, person, place or year, or give `event` (`read_annals` lists entries).')
+        return clip(['Entries this could mean (pass one as `event`):', '', ...found.map(({ entry: a }) => `- \`${a.id}\` ${a.year}, ${a.place}: ${a.text.slice(0, 220).replace(/\s+/g, ' ')}…`)].join('\n'))
+      }
+      const roll = num(args.roll, 0)
+      const rolled = storyRoll(state, String(args.event), roll)
+      const pick = storyPick(state, String(args.event), { style: rolled.style.id })
+      if (!pick) return refuse('There is no such entry of the annals.')
+      const people = storyPeople(state, pick.entry)
+      const line = (i: (typeof pick.items)[number]) => `- ${i.picked ? '[x]' : '[ ]'} \`${i.id}\` ${i.type} (${i.why}, turn ${i.turn}, ~${i.tokens} tokens): ${i.label}`
+      return clip([
+        `# A story of \`${pick.entry.id}\`: ${pick.entry.year}, ${pick.entry.place}`,
+        '',
+        `Roll ${roll}: in the manner of **${rolled.style.after}** (\`${rolled.style.id}\`, ${rolled.style.label}); narrator: ${narratorLabel(state, rolled.narrator)} (${rolled.narrator.kind === 'named' ? `\`${rolled.narrator.id}\`` : `vantage \`${rolled.narrator.vantage}\``}).`,
+        '',
+        `Other styles: ${STORY_STYLES.map((x) => `\`${x.id}\` (${x.after})`).join(', ')}.`,
+        `Invented narrators (vantage): ${STORY_VANTAGES.map((v) => `\`${v.id}\` (${v.label})`).join(', ')}.`,
+        `People of the entry who could tell it: ${people.map((x) => `${x.name} (\`${x.id}\`)`).join(', ') || 'none'}.`,
+        '',
+        `Material, picked within ~${pick.budget} tokens ([x]); left out ([ ]):`,
+        ...pick.items.map(line),
+        '',
+        'Then call `story_brief` with `event`, `style`, `narrator` (`invented` with `vantage`, or a person id), the `items` and, optionally, `focus` (which part of the entry) and `roll`.',
+      ].join('\n'))
+    },
+  },
+  {
+    name: 'story_brief',
+    description: 'A short story, step 2 of 3: the brief from the event, style, narrator and items (from `story_pick`). Write the story yourself, then `keep_story` with the same arguments.',
+    inputSchema: { type: 'object', properties: storySetupArgs, required: ['event'] },
+    run(state, args) {
+      const setup = storySetupOf(state, args)
+      const brief = setup && storyBrief(state, setup)
+      if (!setup || !brief) return refuse('Give an annal entry as `event` (`story_pick`), and a style id if you name one.')
+      return clip(`Write the story yourself, then call \`keep_story\` with ${JSON.stringify({ event: setup.event, focus: setup.focus, style: setup.style, narrator: setup.narrator.kind === 'named' ? setup.narrator.id : 'invented', vantage: setup.narrator.vantage, roll: setup.roll, items: brief.items })} and your JSON reply as \`story\`.\n\n---\n\n${brief.prompt}`)
+    },
+  },
+  {
+    name: 'keep_story',
+    description: 'A short story, step 3 of 3: keep your story (the reply to `story_brief`) in the game, for your own seat, after the same checks as sources (no game words, no numbers or years the annals don\'t have). Changes the game.',
+    inputSchema: { type: 'object', properties: { ...storySetupArgs, story: { type: 'string' } }, required: ['event', 'story'] },
+    write: true,
+    run(state, args, caller) {
+      if (!caller?.playerId) return refuse(NO_SEAT)
+      const setup = storySetupOf(state, args)
+      if (!setup) return refuse('Give the event and the style the story was written from.')
+      const built = storyAction(String(args.story ?? ''), state, setup, caller.playerId)
+      if (!built.ok) return refuse(`Not kept: ${built.error}`)
+      return { text: `Kept the story “${(built.action as { title: string }).title}”.${built.problems.length ? `\n${built.problems.join('\n')}` : ''}`, action: built.action }
+    },
+  },
+  {
+    name: 'read_stories',
+    description: 'The short stories told of single events: with no number, the list; with a number, that story, its narrator and style, what it invented, and what it was made from.',
+    inputSchema: { type: 'object', properties: { number: { type: 'integer' } } },
+    run(state, args) {
+      const all = state.game.chronicleStories ?? []
+      if (args.number === undefined) return all.length ? all.map((x) => `${x.seq}. **${x.title}** (of \`${x.event}\`; ${narratorLabel(state, x.narrator)}; in the manner of ${styleById(x.style)?.after ?? x.style})`).join('\n') : 'No stories yet.'
+      const x = all.find((y) => y.seq === num(args.number, 0))
+      return x ? clip(`${storyText(x)}\n\n_Liberties: ${x.liberties.join('; ') || 'none listed'}. Made from: ${x.items.join(', ')}._`) : refuse('There is no such story.')
+    },
+  },
+  {
+    name: 'delete_story',
+    description: 'DESTRUCTIVE: delete a short story by its number (Undo in the game takes it back). To regenerate, delete it, then make it again from `story_pick`.',
+    inputSchema: { type: 'object', properties: { number: { type: 'integer' } }, required: ['number'] },
+    write: true,
+    destructive: true,
+    run(state, args, caller) {
+      if (!caller?.playerId) return refuse(NO_SEAT)
+      const x = (state.game.chronicleStories ?? []).find((y) => y.seq === num(args.number, 0))
+      if (!x) return refuse('There is no such story.')
+      return { text: `Deleting the story “${x.title}”.`, action: { type: 'CHRONICLE_STORY_DELETE', playerId: caller.playerId, seq: x.seq } }
+    },
+  },
+  {
     name: 'article_brief',
     description: 'Write an encyclopedia (wiki) article on any entity (empire, person, place, thing, thread), from the chapters, the annals and all their sources: returns the brief. Answer it yourself, then call `keep_article` with your reply.',
     inputSchema: { type: 'object', properties: { entity: { type: 'string' }, request: { type: 'string', description: 'Optional: what the article should focus on.' } }, required: ['entity'] },
@@ -949,10 +1066,10 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
 ]
 
 const CONNECTOR_INSTRUCTIONS = [
-  'This connects you to one room of 7 Ages, a board game of empires rising and falling over seven ages, and to its chronicle: dated annals of everything that happened, the sources found about them (songs, inscriptions, rival versions, later historians), an encyclopedia and podcast episodes.',
+  'This connects you to one room of 7 Ages, a board game of empires rising and falling over seven ages, and to its chronicle: dated annals of everything that happened, the sources found about them (songs, inscriptions, rival versions, later historians), an encyclopedia, podcast episodes and short stories.',
   'Use it to answer the player’s questions about the story. Start with `overview`; read the annals by subject (`list_subjects`, `read_annals`); use `about` for a person, empire, place or thread, `read_chapter` for a chapter of an older game, `search` to find where something is mentioned, `read_record` for what happened on the board and `read_notes` for the rulers’ own thoughts.',
   'The annals and the record are the truth of this world: quote and build on them, keep their names and voices, and say when the chronicle is silent rather than invent events.',
-  'The annals are a graph: every empire, person, place and record is a subject with its own meta-annal (its entries and the sources found about them). `list_subjects`, `read_annals` and `explore_graph` read it; `list_records` shows the records themselves (each people’s annals, archive and songs, their keepers, and where they were carried, lost or found: a lost record’s sources are known only as once told). You can also add to it, for the player: reinforce a subject (`start_pass`, then `sources_brief`, then `keep_sources`: you write the critique and the sources yourself from the briefs), answer the player’s own question with sources (`ask_annals`, then `keep_answer`), delete (`delete_sources`, destructive: ask the player first) write encyclopedia articles (`article_brief`, then `keep_article`), and make podcast episodes (`podcast_pick`: show the player the list to edit, then `podcast_brief`, then `keep_podcast`; `read_podcasts`, `delete_podcast`). Everything kept is checked against the annals first: sources explain, never change, what happened. Only tools that keep or delete change the game, and only on the player’s own link.',
+  'The annals are a graph: every empire, person, place and record is a subject with its own meta-annal (its entries and the sources found about them). `list_subjects`, `read_annals` and `explore_graph` read it; `list_records` shows the records themselves (each people’s annals, archive and songs, their keepers, and where they were carried, lost or found: a lost record’s sources are known only as once told). You can also add to it, for the player: reinforce a subject (`start_pass`, then `sources_brief`, then `keep_sources`: you write the critique and the sources yourself from the briefs), answer the player’s own question with sources (`ask_annals`, then `keep_answer`), delete (`delete_sources`, destructive: ask the player first) write encyclopedia articles (`article_brief`, then `keep_article`), make podcast episodes (`podcast_pick`: show the player the list to edit, then `podcast_brief`, then `keep_podcast`; `read_podcasts`, `delete_podcast`), and write short stories of single events told by someone who was there, each in a rolled style modelled on a known author of historical fiction (`story_pick`: show the player the roll and the list, then `story_brief`, then `keep_story`; `read_stories`, `delete_story`). Everything kept is checked against the annals first: sources explain, never change, what happened. Only tools that keep or delete change the game, and only on the player’s own link.',
 ].join('\n')
 
 // ---------------------------------------------------------------- the server's half
@@ -1043,6 +1160,13 @@ export const chronicleAI: ChronicleAI<GameState> = {
       const c = ctx as { request?: string; items?: string[] }
       if (typeof c.request !== 'string' || !Array.isArray(c.items)) return { ok: false, error: 'The episode’s context is missing.' }
       const built = podcastAction(reply, c.request, c.items, playerId)
+      if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
+      return { ok: true, action: built.action, text: (built.action as { title: string }).title }
+    }
+    if (kind === 'shortStory') {
+      const c = ctx as Partial<StorySetup>
+      if (typeof c.event !== 'string' || typeof c.style !== 'string' || !c.narrator || !Array.isArray(c.items)) return { ok: false, error: 'The story’s context is missing.' }
+      const built = storyAction(reply, state, c as StorySetup, playerId)
       if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
       return { ok: true, action: built.action, text: (built.action as { title: string }).title }
     }

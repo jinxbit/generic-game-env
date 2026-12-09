@@ -48,6 +48,7 @@
 //
 // Pure — no React, no I/O.
 
+import { voicesSection } from './chronicleVoices.ts'
 import { annalsBrief, gameWords } from './chronicleAnnals.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { identityLine, peopleIdentities, gloryCore } from './chronicleIdentities.ts'
@@ -428,6 +429,7 @@ export function expansionContext(state: GameState, empireId: string, options: Pa
       out.push('')
     }
   }
+  out.push(...voicesSection(state, [...involved], subjectPeople(state, ref) ?? ref))
   out.push(...recordsSection(state, ref, [...involved]))
   const used = devicesUsed(state)
   out.push('# Devices this game’s sources already used', '', used.length ? used.map((d) => `- ${d}`).join('\n') : '_None yet._', '')

@@ -258,7 +258,7 @@ describe('the battle sheet', () => {
     expect(sheet).not.toMatch(/Bout \d|committed a part/)
     expect(sheet).toContain('the fortifications')
     expect(sheet).toMatch(/Minoans, light losses/)
-    expect(sheet).not.toMatch(/card|counter|round \d|\bluck|spear/i)
+    expect(sheet).not.toMatch(/card|counter|round \d|\bluck|\bspears?\b|spearm/i)
   })
 
   it('says only that something lay outside their control, for a card well off the middle, and leaves what it was to the narrator', () => {

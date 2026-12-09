@@ -101,7 +101,7 @@ function balanceOf(s: BattleSide): string {
  * names or numbers. `lens` is the kind of happening rolled for this pair this
  * turn (chronicleReadings.ts lensesOf); without one, it is war.
  */
-export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war'): string[] {
+export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war', aftermath = true): string[] {
   const out: string[] = []
   const attacker = names.empire(b.active.empire)
   const defender = names.empire(b.defender.empire)
@@ -109,7 +109,6 @@ export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war
   const leaders = (s: BattleSide) => (s.leaderDetail?.length ? `, led by ${s.leaderDetail.map((l) => `${l.name} [${l.id}]`).join(', ')}` : '')
   const where = [b.terrain, b.city ? 'a city' : '', b.fort ? 'a fortified place' : ''].filter(Boolean).join(', ')
   out.push(`- Contest at ${names.area(b.area)}${where ? ` (${where})` : ''} (event #${b.event}), lens: ${lens}`)
-  out.push(`  - What kind of happening: ${lens}. Front and support are what ${lens} makes of them (the side that pressed and the side that held, or paid, preached, argued, married, fled); tell it as ${lens}${lens === 'war' ? '' : ', with fighting only if the lens calls for it'}.`)
   const quality = (s: BattleSide) => (s.army?.length ? s.army.reduce((t, u) => t + u.front + u.support, 0) / s.army.length : 0)
   const [qa, qd] = [quality(b.active), quality(b.defender)]
   const arms = (mine: number, theirs: number) => (!mine || !theirs || Math.abs(mine - theirs) / Math.max(mine, theirs) < 0.15 ? ARMS.even : mine > theirs ? ARMS.better : ARMS.lighter)
@@ -154,6 +153,6 @@ export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war
   if (decided.length) out.push(`  - What decided it: ${decided.join(' and ')}.`)
   const won = (k: 'active' | 'defender') => b.winner === k
   out.push(`  - Losses: the ${attacker}, ${lossWord(b.active, won('active'))}; the ${defender}, ${lossWord(b.defender, won('defender'))}. ${b.winner === null ? 'Neither side came out of it whole.' : `The ${sideName(b.winner)} came out on top.`}`)
-  for (const a of b.aftermath ?? []) out.push(`  - Then (#${a.event}): ${a.text.replace(/\s*\(losses \d+ and \d+\)/, '')}`)
+  if (aftermath) for (const a of b.aftermath ?? []) out.push(`  - Then (#${a.event}): ${a.text.replace(/\s*\(losses \d+ and \d+\)/, '')}`)
   return out
 }

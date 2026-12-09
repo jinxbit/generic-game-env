@@ -58,9 +58,9 @@ export const PRESENCE = {
   },
   /** Front and support in what it sent. */
   balance: {
-    whole: 'front and support together: a whole community that can last',
-    front: 'all front and little support: adventurers or a war band',
-    support: 'all support and little front: traders or priests, with nobody settling',
+    whole: 'those who lead and those who sustain them together: a whole community that can last',
+    front: 'all spearhead and little behind it: adventurers or a war band',
+    support: 'much behind and little spearhead: traders or priests, with nobody settling',
   },
   /** What became of a foothold by now. */
   follows: { rooted: 'took root: it was built up', outpost: 'is still held, an outpost', faded: 'faded: it was lost or abandoned' },
@@ -93,11 +93,11 @@ export const LENS_RECENT = { lines: 8, factor: 0.25 }
 /** In a contest, how much better one side's forces were (effective strength per force). */
 export const ARMS = { even: 'about as well armed', better: 'better armed and trained', lighter: 'more lightly armed' }
 
-/** Front and support in a contest: roles, not weapons; the lens decides what they are. */
+/** The engine's front and support in a contest, as roles (a spearhead and what stands behind it), never weapons; the lens decides what they are. */
 export const CONTEST_BALANCE = {
-  whole: 'a strong front with support behind it',
-  front: 'all front and little support',
-  support: 'much support and a thin front',
+  whole: 'a strong spearhead with much behind it',
+  front: 'all spearhead and little behind it',
+  support: 'a thin spearhead with much behind it',
 }
 
 /**

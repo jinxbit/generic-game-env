@@ -43,7 +43,7 @@ function whose(from: string | null, empire: (id: string) => string): string {
 }
 
 /** What a happening's records changed, in words: one line each. */
-export function detailLines(records: FeedRecord[], names: FeedNames, artefact: (id: string) => string = (x) => x): string[] {
+export function detailLines(records: FeedRecord[], names: FeedNames, artefact: (id: string) => string = (x) => x, contestAreas: Set<string> = new Set()): string[] {
   const out: string[] = []
   const e = (id: string) => `the ${names.empire(id)}`
   const a = (id: string) => names.area(id)
@@ -61,7 +61,8 @@ export function detailLines(records: FeedRecord[], names: FeedNames, artefact: (
       }
     }
   }
-  const battleAreas = new Set(records.flatMap((r) => (r.battles ?? []).map((b) => b.area)))
+  // Losses in a contest's area are the contest sheet's to tell.
+  const battleAreas = new Set([...contestAreas, ...records.flatMap((r) => (r.battles ?? []).map((b) => b.area))])
   const byEmpire = <T extends { empire: string }>(xs: T[]) => [...new Set(xs.map((x) => x.empire))].map((id) => [id, xs.filter((x) => x.empire === id)] as const)
   for (const [id, xs] of byEmpire(d.built)) {
     const ships = xs.filter((x) => SHIP.has(x.type)).map((x) => a(x.area))
@@ -106,7 +107,12 @@ const UNIT_WORDS = new RegExp(`\\s*\\((?:[^()]*\\b(?:${UNIT_TYPES.map((u) => u.n
 /** An event line with the most obvious game words taken out: players' names, ages, unit counts (the reply's checks catch the rest). */
 export function eventText(ev: ChronicleEvent, state: GameState): string {
   let t = ev.kind === 'battle' ? ev.text.replace(/\s*\(losses \d+ and \d+\)/, '') : ev.text
-  for (const p of state.players) if (p.displayName) t = t.replace(new RegExp(`^${p.displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} raises the `), 'The ').replace(new RegExp(`\\b${p.displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), 'a ruler')
+  for (const p of state.players) {
+    if (!p.displayName) continue
+    const n = p.displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    t = t.replace(new RegExp(`^${n} raises the `), 'The ').replace(new RegExp(` of ${n}\\b`, 'g'), '').replace(new RegExp(`\\b${n}[’']s `, 'g'), '').replace(new RegExp(`\\b${n}\\b`, 'g'), 'a ruler')
+  }
+  if (ev.kind === 'empireFalls') t = t.replace(/\s*\([^()]*\)\.$/, '.')
   t = t.replace(/, in age \d+\./, '.').replace(/^The (.+?) in (.+)\.$/, ev.kind === 'empireRises' ? 'The $1 rise in $2.' : '$&')
   return untracked(t.replace(UNIT_WORDS, ''))
 }
@@ -170,17 +176,23 @@ export function happeningsSection(x: HappeningsInput): string[] {
     const presence = presenceOf(state, allRecords, turn, names.area)
     const lastWith = new Map<string, Happening>()
     for (const h of happenings) for (const id of empiresIn(h)) if (presence.some((p) => p.empire === id)) lastWith.set(id, h)
+    const turnBattleAreas = new Set(recs.flatMap((r) => (r.battles ?? []).map((b) => b.area)))
     for (const h of happenings) {
+      const details = detailLines(h.records, names, x.artefact, turnBattleAreas)
+      const battles = h.records.flatMap((r) => r.battles ?? [])
+      if (!h.events.length && !details.length && !battles.length) continue
       if (h.events.length) {
         for (const ev of h.events) {
           placed.add(ev.seq)
           const tag = storyTag(ev)
-          out.push(`- #${ev.seq} (${ev.when}) ${eventText(ev, state)}${tag ? ` [${tag}]` : ''}`)
+          out.push(`- #${ev.seq} ${eventText(ev, state)}${tag ? ` [${tag}]` : ''}`)
+          // A contest's sheet sits right under its own event.
+          for (const b of battles.filter((bb) => bb.event === ev.seq)) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false)) out.push(`  ${l}`)
         }
-      } else out.push('- (no event of its own: tell it with the happening it belongs to)')
-      for (const l of detailLines(h.records, names, x.artefact)) out.push(`  - ${l}`)
+      } else out.push('- Also, with no event of its own:')
+      for (const b of battles.filter((bb) => !h.events.some((ev) => ev.seq === bb.event))) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false)) out.push(`  ${l}`)
+      for (const l of details) out.push(`  - ${l}`)
       for (const r of h.records) for (const e of r.diff.empires?.rose ?? []) if (origins.has(e)) out.push(`  - how the ${x.empireName(e)} came about (the engine’s roll; tell it or choose another, then keep it): ${origins.get(e)}`)
-      for (const r of h.records) for (const b of r.battles ?? []) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war')) out.push(`  ${untracked(l)}`)
       for (const [id, last] of lastWith) {
         if (last !== h) continue
         for (const p of presence.filter((q) => q.empire === id)) out.push(`  - the ${x.empireName(id)} abroad this turn, as the engine reads it: ${p.lines.map(untracked).join('; ')}`)
@@ -189,7 +201,7 @@ export function happeningsSection(x: HappeningsInput): string[] {
     const unplaced = x.tell.filter((e) => e.turn === turn && !placed.has(e.seq))
     for (const ev of unplaced) {
       placed.add(ev.seq)
-      out.push(`- #${ev.seq} (${ev.when}) ${eventText(ev, state)}`)
+      out.push(`- #${ev.seq} ${eventText(ev, state)}`)
     }
     const learned = recs.flatMap((r) => {
       const changed = Object.entries(r.diff.levels ?? {}).filter(([, [from, to]]) => to > from).map(([id]) => id)
@@ -207,7 +219,7 @@ export function happeningsSection(x: HappeningsInput): string[] {
   const left = x.tell.filter((e) => !placed.has(e.seq))
   if (left.length) {
     out.push('## Also to tell')
-    for (const ev of left) out.push(`- #${ev.seq} (turn ${ev.turn}, ${ev.when}) ${eventText(ev, state)}`)
+    for (const ev of left) out.push(`- #${ev.seq} (turn ${ev.turn}) ${eventText(ev, state)}`)
     out.push('')
   }
   return out

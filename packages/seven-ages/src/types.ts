@@ -816,6 +816,43 @@ export interface AnnalSource {
   meta: AnnalMeta
 }
 
+/** Who tells a short story (chronicleStories.ts): an invented participant from a vantage, or a person the entry names. */
+export interface StoryNarrator {
+  kind: 'invented' | 'named'
+  /** For `named`: the person's id (`char:`/`leader:`). */
+  id?: string
+  /** For `invented`: a STORY_VANTAGES id (data/storyStyles.ts). */
+  vantage?: string
+}
+
+/** A short story of one event, told by someone who was there, written from the annals and their sources (chronicleStories.ts). */
+export interface ChronicleStory {
+  seq: number
+  turn: number
+  author: PlayerId
+  /** The annal entry it tells. */
+  event: string
+  /** Which part of the entry, when the player said. */
+  focus?: string
+  /** The STORY_STYLES id it was written in. */
+  style: string
+  narrator: StoryNarrator
+  /** The roll it came from (absent = the first). */
+  roll?: number
+  title: string
+  /** Who tells it, as the story has them. */
+  teller: { name: string | null; who: string }
+  text: string
+  /** What the story invented that a reader might take for history. */
+  liberties: string[]
+  /** The annal entries and sources it was written from. */
+  items: string[]
+  /** Those it says it drew on. */
+  references: string[]
+  /** The guide version it was written with. */
+  guide: string
+}
+
 /** A podcast episode written from the annals and their sources (chroniclePodcast.ts). */
 export interface ChroniclePodcast {
   seq: number
@@ -1012,6 +1049,8 @@ export interface GameData {
   chronicleArticles?: ChronicleArticle[]
   /** Podcast episodes from the annals (chroniclePodcast.ts). */
   chroniclePodcasts?: ChroniclePodcast[]
+  /** Short stories of single events (chronicleStories.ts). */
+  chronicleStories?: ChronicleStory[]
   /** Empire identities in the chronicle switched off by the table (CHRONICLE_SETTINGS). Absent = on. */
   chronicleIdentitiesOff?: true
   /** Empires' annals no longer reinforced after each round (CHRONICLE_SETTINGS; chronicleSources.ts). Absent = on. */
@@ -1154,6 +1193,8 @@ export type GameAction =
   /** Keep an encyclopedia article (ChronicleArticle); it replaces the entity's earlier one. */
   | (Base & { type: 'CHRONICLE_PODCAST'; request: string; title: string; description: string; lines: { speaker: string; text: string }[]; items: string[]; references: string[] })
   | (Base & { type: 'CHRONICLE_PODCAST_DELETE'; seq: number })
+  | (Base & { type: 'CHRONICLE_STORY'; event: string; focus?: string; style: string; narrator: StoryNarrator; roll?: number; title: string; teller: { name: string | null; who: string }; text: string; liberties: string[]; items: string[]; references: string[] })
+  | (Base & { type: 'CHRONICLE_STORY_DELETE'; seq: number })
   | (Base & { type: 'CHRONICLE_ARTICLE'; entityId: string; title: string; lead: string; infobox: [string, string][]; sections: { heading: string; text: string }[]; seeAlso: string[]; media: { caption: string; prompt: string }[]; references?: string[]; request?: string })
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR'; /** 'chapters': only the chapters, their retellings and the notebook; the annals and the wiki stay. 'annals': only the annals and their ledger; the chapters, the notebook and the wiki stay. Default: everything. */ only?: 'chapters' | 'annals' })

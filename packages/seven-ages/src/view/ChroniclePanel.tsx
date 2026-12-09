@@ -44,6 +44,7 @@ import { ConnectBox } from './chronicle/ConnectBox.tsx'
 import { AnnalsView, WriteAllAnnals, WriteAllChapters } from './chronicle/AnnalsView.tsx'
 import { EmpireAnnalsView } from './chronicle/EmpireAnnalsView.tsx'
 import { PodcastView } from './chronicle/PodcastView.tsx'
+import { StoriesView } from './chronicle/StoriesView.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
@@ -169,13 +170,16 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <button type="button" className={view === 'podcast' ? navOn : navButton} onClick={() => open('podcast')} title="Podcast episodes made from the annals, on a subject you choose">
         Podcast
       </button>
+      <button type="button" className={view === 'stories' ? navOn : navButton} onClick={() => open('stories')} title="Short stories of single events, told by someone who was there, each in the manner of a known author of historical fiction">
+        Stories
+      </button>
       <button type="button" className={view === 'index' ? navOn : navButton} onClick={() => open('index')}>
         Index
       </button>
       <button type="button" className={navButton} onClick={() => setWikiOpen(true)} title="The encyclopedia of this world">
         Wiki
       </button>
-      {view !== 'chapters' && view !== 'index' && view !== 'annals' && view !== 'annalsByEmpire' && view !== 'podcast' && !view.startsWith('annalsOf:') && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
+      {view !== 'chapters' && view !== 'index' && view !== 'annals' && view !== 'annalsByEmpire' && view !== 'podcast' && view !== 'stories' && !view.startsWith('annalsOf:') && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
       {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} uploadImage={uploadImage} onAction={submitting ? null : onAction} onClose={() => setWikiOpen(false)} />}
     </div>
   )
@@ -200,6 +204,14 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <div className="flex flex-col gap-3 text-sm text-neutral-200">
         {navBar}
         <PodcastView state={state} me={me} submitting={submitting} onAction={onAction} askClaude={askClaude} />
+      </div>
+    )
+  }
+  if (view === 'stories') {
+    return (
+      <div className="flex flex-col gap-3 text-sm text-neutral-200">
+        {navBar}
+        <StoriesView state={state} me={me} submitting={submitting} onAction={onAction} askClaude={askClaude} />
       </div>
     )
   }

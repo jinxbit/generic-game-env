@@ -95,11 +95,14 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     expect(reopened.game.annalSources).toEqual([])
     expect(reopened.game.annalCritiques).toEqual([])
     expect(sourceWindow(reopened, KUSH).throughTurn).toBe(4)
-    // Articles use and cite the sources.
-    const article = articleRequest(after, KUSH).prompt
+    // Articles use and cite the sources (records off: every source kept).
+    const kept = { ...after, game: { ...after.game, annalRecordsOff: true as const } }
+    const article = articleRequest(kept, KUSH).prompt
     expect(article).toMatch(/The annals and sources about it/)
     expect(article).toMatch(/`source:1` Oral tradition/)
-    expect(annalsAbout(after, KUSH).sources.map((x: AnnalSource) => x.id)).toEqual(['source:1'])
+    expect(annalsAbout(kept, KUSH).sources.map((x: AnnalSource) => x.id)).toEqual(['source:1'])
+    // With records on, the Kush songs died with the Kingdom of Kush: the article doesn't see them.
+    expect(articleRequest(after, KUSH).prompt).not.toMatch(/`source:1`/)
   })
 
   it('digs a deeper layer: sources from sources, still checked', () => {

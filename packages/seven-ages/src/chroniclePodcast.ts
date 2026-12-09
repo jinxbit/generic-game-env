@@ -28,6 +28,7 @@
 // Pure — no React, no I/O.
 
 import { gameWords } from './chronicleAnnals.ts'
+import { sourceLost } from './chronicleRecords.ts'
 import { annalSubjects, sourceCitation, subjectAnnals, subjectSources, worldGraph, type AnnalSubject } from './chronicleSources.ts'
 import type { GameState } from './rules.ts'
 import type { AnnalEntry, AnnalSource, GameAction } from './types.ts'
@@ -137,6 +138,8 @@ export function podcastPick(state: GameState, request: string, options: { subjec
     for (const src of (state.game.annalSources ?? []).filter((x) => x.attachesTo.includes(id))) {
       if (seen.has(src.id)) continue
       seen.add(src.id)
+      // Only what survives (chronicleRecords.ts): a lost record's sources are not for the podcast.
+      if (sourceLost(state, src)) continue
       const ownSubject = subjects.some((x) => subjectSources(state, x.id).includes(src))
       items.push({ id: src.id, type: 'source', why: s.why, score: s.score - (ownSubject ? 1 : 5), tokens: tokensOf(src.text) + 30, turn: a.turn, label: sourceCitation(src), picked: false })
     }

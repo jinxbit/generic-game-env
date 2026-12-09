@@ -37,13 +37,14 @@ import { reinforce as reinforceNow, type AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 import { SourcesGraph } from './SourcesGraph.tsx'
 import { WorldGraph } from './WorldGraph.tsx'
+import { annalRecords, keeperBias, keeperRecords, sourceFateNote } from '../../chronicleRecords.ts'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
 const small = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-amber-600 disabled:opacity-40'
 
 const KIND: Record<AnnalSource['kind'], string> = { oral: 'Oral tradition', inscription: 'Inscription', historian: 'Later historian', rival: 'Rival version' }
-const GROUP: Record<SubjectKind, string> = { empire: 'Empires', person: 'People', place: 'Places' }
+const GROUP: Record<SubjectKind, string> = { empire: 'Empires', person: 'People', place: 'Places', record: 'Records' }
 
 const CONFIDENCE: Record<AnnalSource['confidence'], string> = { attested: 'text-emerald-300 border-emerald-800', probable: 'text-sky-300 border-sky-800', disputed: 'text-rose-300 border-rose-800' }
 
@@ -130,7 +131,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
       <section className="flex flex-wrap items-center gap-2">
         <h3 className="text-base font-semibold">Annals by subject</h3>
         <select className={input} value={current} onChange={(e) => (setSubject(e.target.value), mode === 'world' && setMode('list'))}>
-          {(['empire', 'person', 'place'] as const).map((k) => (
+          {(['empire', 'person', 'place', 'record'] as const).map((k) => (
             <optgroup key={k} label={GROUP[k]}>
               {subjects.filter((x) => x.kind === k).map((x) => (
                 <option key={x.id} value={x.id}>
@@ -141,7 +142,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
           ))}
         </select>
         <span className="text-xs text-neutral-500">
-          The annals never change; sources that came to light explain them, and every subject an entry is about reads its sources. {kind === 'empire' ? 'Empires are reinforced after each round.' : 'People and places are reinforced when you drill into them.'}{' '}
+          The annals never change; sources that came to light explain them, and every subject an entry is about reads its sources. {kind === 'empire' ? 'Empires are reinforced after each round.' : 'People, places and records are reinforced when you drill into them.'}{' '}
           {pass ? (pass.layer === 1 ? `Ready to reinforce through turn ${pass.throughTurn} (one turn late).` : `Turns through ${pass.throughTurn} are reinforced (${deepest} ${deepest === 1 ? 'layer' : 'layers'}); the next pass reads their sources too and writes layer ${pass.layer}.`) : 'Nothing to reinforce until the annals reach the next turn.'}
         </span>
       </section>
@@ -160,6 +161,8 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
 
       {mode === 'graph' && <SourcesGraph state={state} empire={current} nameOf={nameOf} describe={describe} />}
       {mode === 'world' && <WorldGraph state={state} current={current} nameOf={nameOf} onPick={(id) => (setSubject(id), setMode('list'))} />}
+
+      {mode === 'list' && (current.startsWith('record:') || current.startsWith('keeper:')) && <RecordPaths state={state} subject={current} onPick={setSubject} />}
 
       <section className={mode !== 'list' ? 'hidden' : 'flex flex-col gap-2'}>
         {entries.map(({ entry, about }) => (
@@ -375,14 +378,50 @@ function EntryCard({ state, owner, entry, about, sources, also, nameOf, onOpen, 
       </div>
       {account !== 'no' && <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-neutral-950 p-2 text-xs text-neutral-400">{engine ? (account === 'prompt' ? engine.prompt : engine.record) : 'The engine has no account of these events.'}</pre>}
       {sources.map((s) => (
-        <SourceCard key={s.id} source={s} owner={owner} canDelete={canDelete} onDelete={() => onDelete(s.id)} onOpen={onOpen} nameOf={nameOf} />
+        <SourceCard key={s.id} source={s} fate={sourceFateNote(state, s)} owner={owner} canDelete={canDelete} onDelete={() => onDelete(s.id)} onOpen={onOpen} nameOf={nameOf} />
       ))}
       {also.length > 0 && <p className="mt-1 text-xs text-neutral-500">Also read with: {also.map((s) => `${sourceCitation(s)} (under ${s.attachesTo[0]})`).join('; ')}.</p>}
     </article>
   )
 }
 
-function SourceCard({ source: s, owner, canDelete, onDelete, onOpen, nameOf }: { source: AnnalSource; owner: string; canDelete: boolean; onDelete: () => void; onOpen: (id: string) => void; nameOf: (id: string) => string }) {
+/** A record's path, or the paths of the records a keeper keeps (chronicleRecords.ts). */
+function RecordPaths({ state, subject, onPick }: { state: GameState; subject: string; onPick: (id: string) => void }) {
+  const recs = subject.startsWith('record:') ? annalRecords(state).filter((r) => r.id === subject) : keeperRecords(state, subject)
+  return (
+    <section className="flex flex-col gap-2 rounded border border-purple-900 p-2">
+      {recs.map((r) => (
+        <div key={r.id}>
+          <h4 className="font-semibold">
+            {r.name} {r.lost && <span className="ml-1 rounded border border-rose-800 px-1 text-xs text-rose-300">lost</span>}
+          </h4>
+          <p className="text-xs text-neutral-400">
+            Kept by{' '}
+            <button className="underline decoration-dotted" onClick={() => onPick(r.keeper)}>
+              {r.keeperName}
+            </button>
+            : {keeperBias(r, state)}
+          </p>
+          {subject.startsWith('keeper:') && (
+            <button className="text-xs underline decoration-dotted" onClick={() => onPick(r.id)}>
+              Open the record
+            </button>
+          )}
+          <ol className="mt-1 flex flex-col gap-0.5 text-xs">
+            {r.steps.map((st) => (
+              <li key={`${st.kind} ${st.seq}`}>
+                <span className="text-neutral-500">{st.year}</span> <b className={st.kind === 'found' || st.kind === 'relearned' ? 'text-emerald-300' : ['destroyed', 'buried', 'died-out'].includes(st.kind) ? 'text-rose-300' : 'text-purple-300'}>{st.kind}</b>: {st.text}; <span className="text-neutral-400">{st.keeper}</span>.
+              </li>
+            ))}
+          </ol>
+          {r.kind !== 'annals' && <p className="mt-1 text-xs text-neutral-500">Holds {r.sources.length} {r.sources.length === 1 ? 'source' : 'sources'}: {r.sources.join(', ') || '—'}.</p>}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function SourceCard({ source: s, fate, owner, canDelete, onDelete, onOpen, nameOf }: { source: AnnalSource; fate: string | null; owner: string; canDelete: boolean; onDelete: () => void; onOpen: (id: string) => void; nameOf: (id: string) => string }) {
   const voice = sourceVoice(s)
   return (
     <details className="ml-3 mt-2 border-l-2 border-neutral-700 pl-2">
@@ -390,7 +429,9 @@ function SourceCard({ source: s, owner, canDelete, onDelete, onOpen, nameOf }: {
         <b>{KIND[s.kind]}</b> <span className={`rounded border px-1 ${CONFIDENCE[s.confidence]}`}>{s.confidence}</span> <span className="text-neutral-400">{s.voice}</span>
         {voice && voice !== owner && <span className="ml-1 rounded border border-neutral-700 px-1 text-neutral-400">{nameOf(voice)} voice</span>}
         {s.subject !== owner && <span className="ml-1 rounded border border-sky-900 px-1 text-sky-300">from the annals of {s.subject.startsWith('empire:') ? 'the ' : ''}{nameOf(s.subject)}</span>}
+        {fate && <span className={`ml-1 rounded border px-1 ${fate.startsWith('lost') ? 'border-rose-900 text-rose-300' : 'border-emerald-900 text-emerald-300'}`} title={fate}>{fate.startsWith('lost') ? 'lost: once told only' : fate.startsWith('learned') ? 'learned again' : 'came to light'}</span>}
       </summary>
+      {fate && <p className="mt-1 text-xs text-neutral-500">{fate.charAt(0).toUpperCase() + fate.slice(1)}.</p>}
       <ChronicleText text={s.text} onOpen={onOpen} className="mt-1 italic" />
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
         <span>Device: {s.device || '—'}</span>

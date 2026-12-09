@@ -1016,6 +1016,8 @@ export interface GameData {
   chronicleIdentitiesOff?: true
   /** Empires' annals no longer reinforced after each round (CHRONICLE_SETTINGS; chronicleSources.ts). Absent = on. */
   annalSourcesAutoOff?: true
+  /** Records and their keepers switched off by the table (CHRONICLE_SETTINGS; chronicleRecords.ts): every source counts as kept. Absent = on. */
+  annalRecordsOff?: true
   /** The annals (AnnalEntry, chronicleAnnals.ts), oldest first. Absent until the first, so older states are unchanged. */
   annals?: AnnalEntry[]
   /** The last chronicle event the annals have told. */
@@ -1156,7 +1158,7 @@ export type GameAction =
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR'; /** 'chapters': only the chapters, their retellings and the notebook; the annals and the wiki stay. 'annals': only the annals and their ledger; the chapters, the notebook and the wiki stay. Default: everything. */ only?: 'chapters' | 'annals' })
   /** Chronicle settings, changeable mid-game and shared by the table: `identities` turns empire identities in the chronicle on or off (chronicleIdentities.ts). */
-  | (Base & { type: 'CHRONICLE_SETTINGS'; identities?: boolean; autoSources?: boolean })
+  | (Base & { type: 'CHRONICLE_SETTINGS'; identities?: boolean; autoSources?: boolean; records?: boolean })
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_IMAGE'; entityId: string; media: number; url: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })

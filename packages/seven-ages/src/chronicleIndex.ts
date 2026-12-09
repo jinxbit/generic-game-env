@@ -13,6 +13,7 @@
 import { eventEntities, listEntities, type ChronicleEntity } from './chronicleEntities.ts'
 import { canonicalId, entityLinks, inventedEntities, mentionsId } from './chronicleRegistry.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
+import { annalSubjects } from './chronicleSources.ts'
 import type { GameState } from './rules.ts'
 import type { ChronicleEntry, ChronicleEvent, ChronicleSegment } from './types.ts'
 
@@ -144,7 +145,7 @@ export type IndexGroup = 'people' | 'empires' | 'places' | 'items' | 'events' | 
 /** How the index groups the kinds of entity. Invented characters, places and objects go with the people. */
 export function indexGroup(id: string): IndexGroup {
   const kind = id.slice(0, id.indexOf(':'))
-  return kind === 'leader' || kind === 'char' ? 'people' : kind === 'empire' ? 'empires' : kind === 'area' ? 'places' : kind === 'artefact' || kind === 'card' ? 'items' : kind === 'thread' ? 'threads' : kind === 'event' ? 'events' : 'players'
+  return kind === 'leader' || kind === 'char' || kind === 'keeper' ? 'people' : kind === 'record' ? 'items' : kind === 'empire' ? 'empires' : kind === 'area' ? 'places' : kind === 'artefact' || kind === 'card' ? 'items' : kind === 'thread' ? 'threads' : kind === 'event' ? 'events' : 'players'
 }
 
 export interface IndexEntry {
@@ -153,11 +154,19 @@ export interface IndexEntry {
   scenes: number
 }
 
-/** The entities the chronicle's scenes are about, by index group, most scenes first (then by name): the index view. */
+/**
+ * The entities the chronicle is about, by index group, most told of first
+ * (then by name): the index view. Every subject of the annals (Lior, 9 Dec
+ * 2026: "why are chapters needed for the wiki?"), counted by its entries,
+ * and every entity of the chapters' scenes, counted by its scenes.
+ */
 export function indexEntries(state: GameState, feed?: NarrativeFeed): Record<IndexGroup, IndexEntry[]> {
   const names = entityDirectory(state, feed)
   const out: Record<IndexGroup, IndexEntry[]> = { people: [], empires: [], places: [], items: [], events: [], threads: [], players: [] }
-  for (const [id, refs] of segmentsByEntity(state.game.chronicleEntries)) out[indexGroup(id)].push({ id, name: names.get(id)?.name ?? id, scenes: refs.length })
+  const scenes = segmentsByEntity(state.game.chronicleEntries)
+  const subjects = annalSubjects(state)
+  for (const s of subjects) out[indexGroup(s.id)].push({ id: s.id, name: names.get(s.id)?.name ?? s.name, scenes: s.entries + (scenes.get(s.id)?.length ?? 0) })
+  for (const [id, refs] of scenes) if (!subjects.some((s) => s.id === id)) out[indexGroup(id)].push({ id, name: names.get(id)?.name ?? id, scenes: refs.length })
   for (const list of Object.values(out)) list.sort((a, b) => b.scenes - a.scenes || a.name.localeCompare(b.name))
   return out
 }

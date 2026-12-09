@@ -24,7 +24,8 @@ import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
 import { podcastAction, podcastBrief, podcastPick, podcastText } from './chroniclePodcast.ts'
-import { annalSubjects, annalsAboutSection, critiqueBrief, empireAnnalsMarkdown, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourceLayer, sourcesBrief, sourcesGraph, subjectKind, subjectName, subjectRef, worldGraph, type ParsedSources } from './chronicleSources.ts'
+import { annalSubjects, annalsAbout, annalsAboutSection, critiqueBrief, empireAnnalsMarkdown, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourceLayer, sourcesBrief, sourcesGraph, subjectKind, subjectName, subjectRef, worldGraph, type ParsedSources } from './chronicleSources.ts'
+import { annalRecords, recordLines, RECORDS_GUIDE } from './chronicleRecords.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
 import { parseChronicleReply } from './chronicleReply.ts'
@@ -332,7 +333,10 @@ export function mentionTerms(name: string): string[] {
 export function articleRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; title?: string; request?: string } = {}): AIRequest {
   const g = state.game
   const names = entityDirectory(state, options.feed)
-  const name = (x: string) => (x === id && options.title ? options.title : names.get(x)?.name ?? x)
+  const name = (x: string) => (x === id && options.title ? options.title : (names.get(x)?.name ?? (subjectKind(state, x) ? subjectName(state, x) : x)))
+  // The annals and their surviving sources, when the annals tell of it (Lior, 9 Dec 2026: "why are chapters needed for the wiki?"): then they are the article's whole material, and the chapters and the game record stay out.
+  const annalsPart = annalsAboutSection(state, id)
+  const fromAnnals = annalsPart.length > 0
   const out: string[] = []
   out.push(`# Write the encyclopedia article on ${name(id)} (\`${id}\`)`)
   out.push('')
@@ -375,29 +379,31 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
     out.push('')
   }
   const status = retellingStatus(state, id)
-  if (status.latest) {
+  if (fromAnnals) {
+    out.push('## Where the article comes from', '_The annals below are the record of this world, and the sources what is known beyond them: write the article from them alone. The chronicle’s chapters are one later telling of the same annals; the article does not use them._', '')
+    out.push(...annalsPart, '')
+  }
+  if (!fromAnnals && status.latest) {
     out.push(`## The retelling: ${status.latest.title}`)
     out.push(status.latest.text)
     out.push('')
   }
-  out.push('## The scenes about it, in game order')
-  let scenes = segmentsByEntity(g.chronicleEntries).get(id) ?? []
+  let scenes = fromAnnals ? [] : (segmentsByEntity(g.chronicleEntries).get(id) ?? [])
+  if (!fromAnnals) out.push('## The scenes about it, in game order')
   // A page asked for by name (an event the chronicler never gave an id, say): the scenes that mention it.
-  if (!scenes.length) {
+  if (!fromAnnals && !scenes.length) {
     const terms = mentionTerms(name(id))
     scenes = allSegments(g.chronicleEntries).filter((ref) => terms.some((t) => ref.segment.text.toLowerCase().includes(t)))
     if (scenes.length) out.push(`_No scene is tagged with it; these mention “${name(id)}”. Write about what they tell of it, and give it the id \`${id}\`._`)
   }
-  if (!scenes.length) out.push('_No scene is about it yet._')
+  if (!fromAnnals && !scenes.length) out.push('_No scene is about it yet._')
   for (const ref of scenes) {
     const s = ref.segment
     out.push(`### ${s.id} — chapter ${ref.chapter}, turn ${s.anchor.turn}, age ${s.anchor.age}${s.dateline ? `, “${s.dateline}”` : ''}`)
     out.push(s.text)
     out.push('')
   }
-  // The annals and every source about it, to be used and cited (chronicleSources.ts).
-  const annalsPart = annalsAboutSection(state, id)
-  if (annalsPart.length) out.push(...annalsPart, '')
+  if (!fromAnnals) {
   out.push('## Its events in the game record')
   let events = eventsOfEntity(state, id, options.feed)
   // An event's own record: what its scenes narrate.
@@ -412,7 +418,9 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   if (!g.chronicleEntries.length) out.push('_No chapter yet._')
   for (const c of g.chronicleEntries) out.push(`- **${c.title}** (turn ${c.turn}): ${c.summary ?? c.text.slice(0, 600)}`)
   out.push('')
-  const company = appearsWith(g.chronicleEntries, id, 12)
+  }
+  // Who and what it is told with: in the annals about it, or in its scenes.
+  const company = fromAnnals ? annalsCompany(state, id, 12) : appearsWith(g.chronicleEntries, id, 12)
   const refIds = [...new Set([id, ...company.map((c) => c.id)].map((x) => packEntryOf(state, x)).filter((x): x is string => x !== null))]
   if (refIds.length) {
     out.push('## Reference')
@@ -427,6 +435,13 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
 }
 
 // ---------------------------------------------------------------- articles
+
+/** The ids most often in the annal entries about `id`, most first: the company an article from the annals links to. */
+function annalsCompany(state: GameState, id: string, limit: number): { id: string }[] {
+  const counts = new Map<string, number>()
+  for (const a of annalsAbout(state, id).entries) for (const x of a.entities) if (x !== id && subjectKind(state, x)) counts.set(x, (counts.get(x) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, limit).map(([x]) => ({ id: x }))
+}
 
 /** The longest wish a player can give when regenerating an article. */
 export const REQUEST_MAX = 300
@@ -558,8 +573,8 @@ const subjectArg = { subject: { type: 'string', description: 'An empire, person 
 export const SOURCE_TOOLS: ChronicleTool<GameState>[] = [
   {
     name: 'list_subjects',
-    description: 'The subjects of the annals: every empire, person and place they are about, each a meta-annal (its entries and the sources found about them), with how many entries and sources each has and whether a pass is due. Empires are reinforced after each round; people and places when someone drills into them.',
-    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['empire', 'person', 'place'] } } },
+    description: 'The subjects of the annals: every empire, person, place and record they are about, each a meta-annal (its entries and the sources found about them), with how many entries and sources each has and whether a pass is due. Empires are reinforced after each round; people, places and records when someone drills into them. Records are the annals, archives and songs themselves; their keepers are people.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['empire', 'person', 'place', 'record'] } } },
     run(state, args) {
       const subjects = annalSubjects(state).filter((x) => !args.kind || x.kind === args.kind)
       if (!subjects.length) return 'The annals have no subjects yet.'
@@ -592,7 +607,7 @@ export const SOURCE_TOOLS: ChronicleTool<GameState>[] = [
       }
       if (!args.subject) {
         const degree = new Map<string, number>()
-        for (const e of world.edges) for (const x of [e.a, e.b]) degree.set(x, (degree.get(x) ?? 0) + e.entries + e.sources)
+        for (const e of world.edges) for (const x of [e.a, e.b]) degree.set(x, (degree.get(x) ?? 0) + e.entries + e.sources + e.path)
         const top = [...degree.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)
         const links = [...world.edges].sort((a, b) => b.entries + b.sources - a.entries - a.sources).slice(0, 40)
         return clip([`# The world graph: ${world.nodes.length} subjects, ${world.edges.length} links`, '', '## Most connected', ...top.map(([id, d]) => `- ${label(id)}: ${d}`), '', '## Strongest links', ...links.map((e) => `- ${label(e.a)} — ${label(e.b)}: ${e.entries} shared entries, ${e.sources} sources`)].join('\n'))
@@ -603,6 +618,22 @@ export const SOURCE_TOOLS: ChronicleTool<GameState>[] = [
       const g = sourcesGraph(state, s.id)
       const nodeLine = (n: (typeof g.nodes)[number]) => (n.type === 'annal' ? `- \`${n.id}\` entry: ${n.label} (turn ${n.turn}${n.about ? '' : ', known to them'})` : n.type === 'point' ? `- \`${n.id}\` critique (${n.kind}, severity ${n.severity}): ${n.label}` : `- \`${n.id}\` source (${n.kind}, ${n.confidence}, layer ${n.layer}${n.shared ? ', from another subject’s pass' : ''}): ${n.label}; device: ${n.device}`)
       return clip([`# ${s.name} in the graph`, '', '## Neighbours', ...(near.length ? near.map((e) => `- ${label(e.a === s.id ? e.b : e.a)}: ${e.entries} shared entries, ${e.sources} sources`) : ['_None._']), '', '## Its entries, critique and sources', ...g.nodes.map(nodeLine), '', '## Links', ...g.edges.map((e) => `- ${e.from} ${e.type} ${e.to}`)].join('\n'))
+    },
+  },
+  {
+    name: 'list_records',
+    description: 'The records of this world: each people’s annals, archive (inscriptions, tallies, rival versions) and songs (oral traditions), with its keeper (scribes or singers, and how they colour it) and its path: where it was kept, carried off, hidden, burned, buried, or found again. Derived from the board; story only. A source in a lost record is known only as once told; the wiki and podcasts see only what survives.',
+    inputSchema: { type: 'object', properties: { subject: { type: 'string', description: 'Optional: a record (`record:archive:e69`), a keeper (`keeper:e14`) or a people (`empire:e14`, or its name): only its records.' } } },
+    run(state, args) {
+      let recs = annalRecords(state)
+      if (args.subject) {
+        const s = findSubject(state, args.subject)
+        if (typeof s === 'string') return refuse(s)
+        recs = recs.filter((r) => r.id === s.id || r.keeper === s.id || r.people === s.id || r.holder === s.id)
+      }
+      if (!recs.length) return 'No records yet.'
+      const lost = recs.filter((r) => r.lost).length
+      return clip([`# ${recs.length} records (${lost} lost)`, '', RECORDS_GUIDE, '', ...recs.flatMap((r) => [...recordLines(state, r), ''])].join('\n'))
     },
   },
   {
@@ -919,7 +950,7 @@ const CONNECTOR_INSTRUCTIONS = [
   'This connects you to one room of 7 Ages, a board game of empires rising and falling over seven ages, and to its chronicle: a history of the game written chapter by chapter by Claude, with a notebook of its cast and an encyclopedia.',
   'Use it to answer the player’s questions about the story. Start with `overview`; use `about` for a person, empire, place or thread, `read_chapter` for a chapter, `search` to find where something is mentioned, `read_record` for what happened on the board and `read_notes` for the rulers’ own thoughts.',
   'The chapters and the record are the truth of this world: quote and build on them, keep their names and voices, and say when the chronicle is silent rather than invent events.',
-  'The annals are a graph: every empire, person and place is a subject with its own meta-annal (its entries and the sources found about them). `list_subjects`, `read_annals` and `explore_graph` read it. You can also add to it, for the player: reinforce a subject (`start_pass`, then `sources_brief`, then `keep_sources`: you write the critique and the sources yourself from the briefs), answer the player’s own question with sources (`ask_annals`, then `keep_answer`), delete (`delete_sources`, destructive: ask the player first) write encyclopedia articles (`article_brief`, then `keep_article`), and make podcast episodes (`podcast_pick`: show the player the list to edit, then `podcast_brief`, then `keep_podcast`; `read_podcasts`, `delete_podcast`). Everything kept is checked against the annals first: sources explain, never change, what happened. Only tools that keep or delete change the game, and only on the player’s own link.',
+  'The annals are a graph: every empire, person, place and record is a subject with its own meta-annal (its entries and the sources found about them). `list_subjects`, `read_annals` and `explore_graph` read it; `list_records` shows the records themselves (each people’s annals, archive and songs, their keepers, and where they were carried, lost or found: a lost record’s sources are known only as once told). You can also add to it, for the player: reinforce a subject (`start_pass`, then `sources_brief`, then `keep_sources`: you write the critique and the sources yourself from the briefs), answer the player’s own question with sources (`ask_annals`, then `keep_answer`), delete (`delete_sources`, destructive: ask the player first) write encyclopedia articles (`article_brief`, then `keep_article`), and make podcast episodes (`podcast_pick`: show the player the list to edit, then `podcast_brief`, then `keep_podcast`; `read_podcasts`, `delete_podcast`). Everything kept is checked against the annals first: sources explain, never change, what happened. Only tools that keep or delete change the game, and only on the player’s own link.',
 ].join('\n')
 
 // ---------------------------------------------------------------- the server's half

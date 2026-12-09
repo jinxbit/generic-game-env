@@ -1,0 +1,40 @@
+#8	turn 1	empireRises	Carol raises the Early Finns in Finland, in age 1.
+#9	turn 1	empireRises	Dan raises the Babylonians in Mesopotamia, in age 1.
+#10	turn 1	leaderRises	Hammurabi leads the Babylonians.
+#11	turn 1	empireRises	Guest 4024 raises the Phoenicians in Syria, in age 1.
+#12	turn 1	empireRises	Bob raises the Minoans in Crete, in age 1.
+#15	turn 2	empireRises	Dan raises the Bantu in Benin, in age 1.
+#16	turn 2	empireRises	Alice raises the Hellenes in Greece, in age 1.
+#17	turn 2	empireRises	Bob raises the Oxus in Oxiana, in age 1.
+#19	turn 2	movement	The Babylonians march from Mesopotamia into Assyria (an Archer and a Spear) and march from Mesopotamia into Alamut (a Spear).
+#21	turn 2	movement	The Phoenicians march from Syria into Assyria (an Archer and 3 Spears), to face the Babylonians.
+#22	turn 2	disorder	Assyria of the Phoenicians falls into disorder: the fighting.
+#23	turn 2	battle	Battle of Assyria: Phoenicians against Babylonians — Phoenicians hold the field (losses 1 and 2).
+#25	turn 2	movement	The Minoans ship a Spear from Crete to Egypt, carried by a Galley.
+#27	turn 2	movement	The Early Finns march from Finland into Karelia (a Spear), march from Finland into Lapland (a Spear), march from Finland into Komi (a Spear) and march from Finland into Novgorod (a Spear).
+#30	turn 3	empireRises	Guest 4024 raises the Kingdom of Kush in Nubia, in age 1.
+#31	turn 3	empireRises	Bob raises the Australians in Blue Mountains, in age 1.
+#32	turn 3	empireRises	Carol raises the Pirate State in Cyprus, in age 1.
+#33	turn 3	empireRises	Dan raises the Sea People in Cappadocia, in age 1.
+#38	turn 3	movement	The Hellenes march from Greece into Achaea (a Spear) and march from Greece into Epirus (an Archer).
+#40	turn 3	movement	The Oxus march from Oxiana into Parthia (a Spear), march from Oxiana into Kashmir (a Spear), march from Oxiana into Trans-Oxiana (a Spear), march from Oxiana into Bihar (a Spear) and march from Oxiana into Turkestan (a Spear).
+#42	turn 3	movement	The Bantu march from Benin into Ghana (a Spear) and march from Benin into Cameroon (2 Spears).
+#52	turn 4	movement	The Australians march from Blue Mountains into Woomera (an Archer), march from Blue Mountains into Murray (a Spear) and march from Blue Mountains into Mapleton (a Spear).
+#55	turn 4	movement	The Sea People sail from Cappadocia to Ukraine (a fleet of a Galley), sail from Cappadocia to Thracia (a fleet of a Galley) and sail from Cappadocia to Asia Minor (a fleet of a Galley).
+#57	turn 4	orderRestored	The Phoenicians restore order in Assyria, losing an Archer to the policing (06.031).
+#59	turn 4	movement	The Kingdom of Kush march from Nubia into Egypt (3 Spears and an Archer), to face the Minoans.
+#60	turn 4	battle	Battle of Egypt: Kingdom of Kush against Minoans — Minoans hold the field (losses 4 and 0).
+#62	turn 4	artefact	Just rule arises among the Babylonians.
+#63	turn 4	artefact	Great Pyramid arises among the Babylonians in Mesopotamia.
+#64	turn 4	leaderRises	An Explorer-Scientist rises among the Babylonians in Mesopotamia.
+#65	turn 4	cityFounded	The Babylonians found a city in Alamut.
+#68	turn 5	empireRises	Alice raises the Shang (Yin) in Hopeh, in age 1.
+#73	turn 5	trade	Oxus trade with the Babylonians of Dan; the Oxus gain the most.
+#75	turn 5	movement	The Minoans march from Egypt into Nubia (a Spear and an Archer), to face the Kingdom of Kush.
+#76	turn 5	movement	The Minoans sail from Crete to Eastern Mediterranean (a fleet of a Galley).
+#77	turn 5	battle	Battle of Nubia: Minoans against Kingdom of Kush — both armies destroyed (losses 2 and 1).
+#78	turn 5	areaAbandoned	Nubia is left empty: no longer the capital of the Kingdom of Kush.
+#79	turn 5	empireFalls	The Kingdom of Kush of Guest 4024 pass from history (wiped out).
+#81	turn 5	movement	The Early Finns march from Finland into Sweden (a Spear) and march from Novgorod into Baltic (an Archer).
+#84	turn 5	movement	The Hellenes march from Epirus into Dacia (an Archer).
+#86	turn 5	empireFalls	The Pirate State of Carol pass from history (discarded by its player).

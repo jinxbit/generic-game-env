@@ -233,6 +233,12 @@ export interface AnnalsBriefExtras {
   feed?: NarrativeFeed
   /** Stop at this event (annalsEnd); the next untold turn by default. */
   through?: number
+  /**
+   * Only these events (a test brief, scripts/annals-brief.ts): the brief tells
+   * just the happenings that carry them, wherever the annals stand. Events the
+   * annals never tell (a turn beginning, the harvest) are dropped.
+   */
+  only?: number[]
 }
 
 /**
@@ -240,14 +246,16 @@ export interface AnnalsBriefExtras {
  * annals are up to date. Deterministic: the same state gives the same text.
  */
 export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): { prompt: string; through: number } | null {
-  const through = extras.through ?? annalsEnd(state)
-  if (through === null || through <= annalsThrough(state)) return null
+  const only = extras.only ? new Set(extras.only) : null
+  const through = only ? Math.max(0, ...extras.only!) : extras.through ?? annalsEnd(state)
+  if (through === null || (!only && through <= annalsThrough(state))) return null
   const g = state.game
   const feed = extras.feed ?? narrativeFeed(state)
-  const { tell, context } = eventsToTell(state, through)
+  const { tell, context } = only ? { tell: g.chronicle.filter((e) => only.has(e.seq) && !UNTOLD_KINDS.has(e.kind)), context: [] as ChronicleEvent[] } : eventsToTell(state, through)
+  if (only && !tell.length) return null
   const endTurn = g.chronicle.find((e) => e.seq === through)?.turn ?? g.turn
   const startTurn = tell[0]?.turn ?? context[0]?.turn ?? endTurn
-  const records = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, annalsThrough(state)), null, true).filter((r) => r.turn <= endTurn)
+  const records = feed.problem && !feed.records.length ? [] : recordsForViewer(only ? feed.records : recordsSince(feed, annalsThrough(state)), null, true).filter((r) => r.turn <= endTurn && (!only || r.turn >= startTurn))
   const names = feedNames(state, feed)
   const ledger = annalsLedger(state)
   const empireName = (id: string) => g.empires[id]?.name ?? g.fallen.find((e) => e.id === id)?.name ?? feed.empireNames[id] ?? id
@@ -289,7 +297,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('')
   // The record, turn by turn and happening by happening, with the engine's cues beside what they belong to (chronicleHappenings.ts).
   const allRecords = feed.problem && !feed.records.length ? [] : recordsForViewer(feed.records, null, true)
-  out.push(`# This stretch: events after #${annalsThrough(state)} through #${through}`)
+  out.push(only ? `# This stretch: only events ${tell.map((e) => `#${e.seq}`).join(', ')}` : `# This stretch: events after #${annalsThrough(state)} through #${through}`)
   out.push('')
   out.push('_Turn by turn, each headed by its years (binding: copy them into the ledger’s Calendar), and under each happening in play order everything the engine read from it: what it changed, its contest sheet, the origin of a people that rose, the forces it sent abroad. Every #N line is an event to tell. The game’s own record has already been read for you: tell from this._')
   if (feed.problem) out.push(`_The record is incomplete here: ${feed.problem}_`)
@@ -297,7 +305,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   if (!tell.length) out.push('_No events to tell: reply with an empty `entries` list and the ledger (with this turn’s years)._')
   out.push('')
   out.push(...happeningsSection({
-    state, allRecords, records: records.filter((r) => !r.takenBack), tell, names, empireName, ledger, startTurn, endTurn,
+    state, allRecords, records: records.filter((r) => !r.takenBack), tell, names, empireName, ledger, startTurn, endTurn, focus: !!only,
     reach: (turn) => reachLines(records.filter((r) => r.turn === turn), empireName).slice(1),
     notes: (turn) => g.journal.filter((n) => n.turn === turn).map((n) => `  - ${n.empireId ? `the ${empireName(n.empireId)}’s ruler` : 'a ruler'}${n.private ? ' [private]' : ''}: ${n.text}`),
   }))

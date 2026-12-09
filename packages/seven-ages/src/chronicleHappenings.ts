@@ -157,6 +157,8 @@ export interface HappeningsInput {
   endTurn: number
   reach: (turn: number) => string[]
   notes: (turn: number) => string[]
+  /** A focused brief: only happenings that carry an event to tell, and no turn-wide lines. */
+  focus?: boolean
 }
 
 /** The stretch as the annals brief tells it: turn by turn, happening by happening. */
@@ -167,6 +169,7 @@ export function happeningsSection(x: HappeningsInput): string[] {
   const spans = new Map(calendar(state.gameId, allRecords, x.endTurn).map((s) => [s.turn, s]))
   const placed = new Set<number>()
   for (let turn = x.startTurn; turn <= x.endTurn; turn++) {
+    if (x.focus && !x.tell.some((e) => e.turn === turn)) continue
     const span = spans.get(turn)
     out.push(`## Turn ${turn}${span ? `: c. ${yearText(span.from)} to c. ${yearText(span.to)}, about ${span.years} year${span.years === 1 ? '' : 's'}` : ''}`)
     const recs = x.records.filter((r) => r.turn === turn && !r.takenBack)
@@ -180,7 +183,7 @@ export function happeningsSection(x: HappeningsInput): string[] {
     for (const h of happenings) {
       const details = detailLines(h.records, names, x.artefact, turnBattleAreas)
       const battles = h.records.flatMap((r) => r.battles ?? [])
-      if (!h.events.length && !details.length && !battles.length) continue
+      if (!h.events.length && (x.focus || (!details.length && !battles.length))) continue
       if (h.events.length) {
         for (const ev of h.events) {
           placed.add(ev.seq)
@@ -207,8 +210,8 @@ export function happeningsSection(x: HappeningsInput): string[] {
       const changed = Object.entries(r.diff.levels ?? {}).filter(([, [from, to]]) => to > from).map(([id]) => id)
       return changed.length > 1 ? changed : []
     })
-    if (learned.length) out.push(`- As the turn ended, learning and institutions advanced among: ${[...new Set(learned)].map((id) => `the ${x.empireName(id)}`).join(', ')}`)
-    const footholds = turn === x.endTurn ? footholdsBy(state, allRecords, x.startTurn, turn, names.area) : []
+    if (learned.length && !x.focus) out.push(`- As the turn ended, learning and institutions advanced among: ${[...new Set(learned)].map((id) => `the ${x.empireName(id)}`).join(', ')}`)
+    const footholds = turn === x.endTurn && !x.focus ? footholdsBy(state, allRecords, x.startTurn, turn, names.area) : []
     if (footholds.length) out.push('- What became of earlier footholds:', ...footholds.map((l) => `  ${l}`))
     const reach = x.reach(turn)
     if (reach.length) out.push('- Who could reach whom as the turn began (for knownTo):', ...reach)

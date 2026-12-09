@@ -100,13 +100,17 @@ Reply with one JSON object in exactly this shape, in a ```json block, and nothin
       "followsFrom": ["annal:9:ambition:e14"]
     }
   ],
-  "ledger": "The whole updated ledger (Markdown), not only the changes."
+  "ledger": {
+    "Calendar": ["Turn 6: c. 1700 to 1680 BC, the years of ..."],
+    "Names": ["`char:tell-hadid` Tell Hadid, the ford town on the Tigris, Assyria"],
+    "Contests": ["`annal:21` c. 1790 BC, Phoenicians and Babylonians, lens: ...; shape: ...; why: ...; outside their control: ..."]
+  }
 }
 ```
 
 - Every event to tell (each #N line below) is in the `events` of exactly one entry. Closely linked events may share an entry (a march and the battle it led to; a battle and the revolt after it); an entry's id will be `annal:` and its first event's number. What the record shows without an event of its own (forces raised, marches, losses, money) goes into the entry it belongs with: a people's rise with the army it raised, a battle with the march that led to it.
 - `entities`: the game ids it is about (`empire:`, `leader:`, `area:`) and the names you minted (`char:<slug>` for a person, place, group or thing; `event:<slug>` for a named battle or event), each minted id registered in the ledger with its name and where it is. `knownTo`: `empire:` ids. `followsFrom`: `annal:` ids.
-- `ledger`: the **whole** ledger, updated (it replaces the old one): the calendar’s new turns, every new name and translation, origins told, each contest (lens, shape, why), threads and links.
+- `ledger`: **only what this reply adds or changes**, by section (Calendar, Names, Translations, Origins, Contests, Threads, Links, or a section of the ledger’s own), each a list of lines: the calendar’s new turns, every new name and translation, origins told, each contest (lens, shape, why), threads and links. A line that starts with an id already in that section (`char:…`, `annal:…`) replaces that line; every other line is added. Never repeat the lines that stay as they are.
 - The game checks the reply before keeping it (every event told, no game words, known ids) and asks once for a fix.
 
 # Places and things in this stretch

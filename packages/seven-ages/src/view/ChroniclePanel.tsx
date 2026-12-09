@@ -348,6 +348,12 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               Records and their keepers
             </label>
           )}
+          {state.status === 'active' && (
+            <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Each people's sources (songs, inscriptions, its version of a rival's deeds) are written in its own voice: a manner modelled on a real record-keeping tradition (clay chronicles, sagas, Sima Qian...), shown by a passage. The annals stay dry; only how sources tell things changes. Story only; Undo takes it back.">
+              <input type="checkbox" checked={!state.game.annalVoicesOff} disabled={submitting} onChange={(e) => onAction({ type: 'CHRONICLE_SETTINGS', playerId: me, voices: e.target.checked })} />
+              The peoples’ voices
+            </label>
+          )}
         </section>
       )}
       {askClaude && me && <AskBox key={state.gameId} ask={async (question, history) => askClaude(askRequest(state, question, history, { chat: loadChat ? await loadChat().catch(() => []) : [], feed: cachedFeed(state) }))} onOpen={open} />}

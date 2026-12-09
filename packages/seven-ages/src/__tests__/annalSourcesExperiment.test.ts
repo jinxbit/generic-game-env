@@ -48,7 +48,7 @@ export const EXPERIMENT: { slug: string; empire: string }[] = [
  */
 async function recordedBriefs(): Promise<GameState> {
   const s = await fullAnnalsState()
-  return { ...s, game: { ...s.game, annalRecordsOff: true } }
+  return { ...s, game: { ...s.game, annalRecordsOff: true, annalVoicesOff: true } }
 }
 
 const tokens = (t: string) => Math.round(t.length / 4)

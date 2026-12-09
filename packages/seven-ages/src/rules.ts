@@ -831,7 +831,8 @@ function deletePodcast(ctx: Ctx, seq: number): void {
  * The table's chronicle settings: empire identities on or off
  * (chronicleIdentities.ts); empires' annals reinforced with sources after
  * each round, or not (chronicleSources.ts); records and their keepers on or
- * off (chronicleRecords.ts). Narrative only.
+ * off (chronicleRecords.ts); the peoples' voices in the sources on or off
+ * (chronicleVoices.ts). Narrative only.
  */
 function chronicleSettings(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SETTINGS' }>): void {
   const g = ctx.g
@@ -853,6 +854,12 @@ function chronicleSettings(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_S
     if (on) delete g.annalRecordsOff
     else g.annalRecordsOff = true
     g.lastEvents.push(on ? 'Records and their keepers are on in the chronicle: lost records hide their sources.' : 'Records and their keepers are off in the chronicle: every source is kept.')
+  } else if (typeof a.voices === 'boolean') {
+    const on = a.voices
+    if (on === !g.annalVoicesOff) fail(on ? 'The peoples’ voices are already on.' : 'The peoples’ voices are already off.')
+    if (on) delete g.annalVoicesOff
+    else g.annalVoicesOff = true
+    g.lastEvents.push(on ? 'The peoples’ voices are on in the chronicle: each people’s sources are told in its own manner.' : 'The peoples’ voices are off in the chronicle.')
   } else fail('Which setting?')
 }
 

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { articleRequest, chronicleAI, critiqueRequest, sourcesRequest } from '../chronicleAI.ts'
-import { annalEmpires, annalsAbout, nextPass, sourceLayer, sourcesGraph, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
+import { annalEmpires, annalsAbout, empireSources, sourceVoice, nextPass, sourceLayer, sourcesGraph, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection } from '../testing.ts'
 import type { AnnalSource } from '../types.ts'
@@ -118,6 +118,16 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     const back = play(two, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: KUSH, layerFrom: 2 })
     expect(back.game.annalSources!.map((x) => x.id)).toEqual(['source:1'])
     expect(nextPass(back, KUSH)).toEqual({ layer: 2, throughTurn: 4 })
+  })
+
+  it('files another people’s voice in their annals too', () => {
+    const minoan = parseSourcesReply(sourceJson({ kind: 'historian', voiceOf: 'empire:e27', text: 'A scribe of Utana writes of the herders.' }), state, KUSH, meta())
+    expect(minoan.sources[0]).toMatchObject({ empire: KUSH, voiceOf: 'empire:e27' })
+    expect(parseSourcesReply(sourceJson({ voiceOf: 'empire:e14' }), state, KUSH, meta()).rejected[0].errors.join(' ')).toMatch(/known to/)
+    const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points: [], sources: minoan.sources })
+    expect(empireSources(after, 'empire:e27').map((x) => x.id)).toEqual(['source:1'])
+    expect(sourceVoice(after.game.annalSources![0])).toBe('empire:e27')
+    expect(critiqueBrief(after, 'empire:e27')!.prompt).toMatch(/voice of empire:e27, written for the empire:e69 annals/)
   })
 
   it('asks the server in two calls and keeps the second as a move', () => {

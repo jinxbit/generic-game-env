@@ -36,6 +36,8 @@ The annals are **fixed**: they never change. What can grow is what is known abou
 
 **Fixes come from this game's material.** Each source names its bridging `device` in a few words. Never reuse a device from the list of devices this game already used, and don't reach for a stock device: build from this people's identities, its ledger names and threads, and what the [AFTER] entries show.
 
+**Other peoples' voices.** A source may be another people's: a rival version, a foreign scribe, a neighbour's song. Give that people's `empire:` id as `voiceOf`; it must be a people the entry was known to (its "Known to"). Such a source is filed in that people's annals too, and read by their later passes.
+
 **Bookkeeping.** `attachesTo`: the entries it reads with (one, or two for a gap; at least one [WINDOW] entry). `addresses`: the critique points it answers. `adds`: which of motive, person, cause, texture it adds. `entities`: ids it is about, from the meta-annal and ledger, or new `char:<slug>` ids you declare in `newNames` (name and one line). At most 8 sources.
 
 # The meta-annal of the Minoans (`empire:e27`)
@@ -235,7 +237,8 @@ Reply with one JSON object only, with both `points` (step 1) and `sources` (step
       "entities": ["empire:<id>", "char:<slug>"],
       "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }],
       "restsOn": ["source:<n> (deeper layers only)"],
-      "stance": "builds-on | answers | disputes (deeper layers only)"
+      "stance": "builds-on | answers | disputes (deeper layers only)",
+      "voiceOf": "empire:<id> (only when it is another people's voice)"
     }
   ]
 }

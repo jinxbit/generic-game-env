@@ -801,6 +801,8 @@ export interface AnnalSource {
   device: string
   adds: AnnalSourceAdds[]
   entities: string[]
+  /** The people whose voice it is, when not the empire whose annals it was written for (`empire:` id, one the entries were known to): it is filed in their annals too. */
+  voiceOf?: string
   /** Earlier sources it rests on (a deeper layer). */
   restsOn?: string[]
   /** How it relates to them. */

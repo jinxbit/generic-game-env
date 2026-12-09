@@ -16,6 +16,8 @@ The annals are **fixed**: they never change. What can grow is what is known abou
 
 **Fixes come from this game's material.** Each source names its bridging `device` in a few words. Never reuse a device from the list of devices this game already used, and don't reach for a stock device: build from this people's identities, its ledger names and threads, and what the [AFTER] entries show.
 
+**Other peoples' voices.** A source may be another people's: a rival version, a foreign scribe, a neighbour's song. Give that people's `empire:` id as `voiceOf`; it must be a people the entry was known to (its "Known to"). Such a source is filed in that people's annals too, and read by their later passes.
+
 **Bookkeeping.** `attachesTo`: the entries it reads with (one, or two for a gap; at least one [WINDOW] entry). `addresses`: the critique points it answers. `adds`: which of motive, person, cause, texture it adds. `entities`: ids it is about, from the meta-annal and ledger, or new `char:<slug>` ids you declare in `newNames` (name and one line). At most 8 sources.
 
 ## This is a deeper layer: sources from the sources
@@ -48,9 +50,9 @@ a share to the keeper, and no more than a share.
 The keeper who takes a double share,
 the benches choose again.
 
-> Source `source:3` (rival, disputed; the sayings of the cedar boatmen of Gubla, gathered long after by a scribe of Gubla's harbour shrine): Our boatmen said: Salmenos has the sea's men and the hills' women. They put in there for water and saw it. The crews had brought no wives out of the river, so they took them from the copper villages: a daughter sent down with the copper as surety for her father's word, and married on the beach. Her brothers came down to trade olives and stayed to caulk hulls. Within a lifetime the town spoke the hill tongue in its houses and the sailors' tongue on the beach, and the keepers' children were cousins to the chiefs who paid them. Our boatmen thought it a strange peace: a tribute paid to one's own grandsons.
+> Source `source:3` (rival, disputed; the sayings of the cedar boatmen of Gubla, gathered long after by a scribe of Gubla's harbour shrine; voice of empire:e21, written for the empire:e80 annals): Our boatmen said: Salmenos has the sea's men and the hills' women. They put in there for water and saw it. The crews had brought no wives out of the river, so they took them from the copper villages: a daughter sent down with the copper as surety for her father's word, and married on the beach. Her brothers came down to trade olives and stayed to caulk hulls. Within a lifetime the town spoke the hill tongue in its houses and the sailors' tongue on the beach, and the keepers' children were cousins to the chiefs who paid them. Our boatmen thought it a strange peace: a tribute paid to one's own grandsons.
 
-> Source `source:4` (rival, disputed; the litany of the Lady's shrine at Utana, recited by its priestesses at the turning of the year and kept in the storekeepers' signs on clay): Teuthis, who took the Lady's ships, we give to the sea. No priestess of Utana shall bless a hull of his; no oil of ours shall touch his mast; no son of his shall sit at our feasts. Idomas asked for ships to bring the thieves back. The house of the Lady answered: ships given to the sea, the sea takes back; do not send good hulls after them. Let Dimai keep its walls; let the river keep our men busy. The thief of ships shall lose his ships in the Lady's time, not in ours.
+> Source `source:4` (rival, disputed; the litany of the Lady's shrine at Utana, recited by its priestesses at the turning of the year and kept in the storekeepers' signs on clay; voice of empire:e27, written for the empire:e80 annals): Teuthis, who took the Lady's ships, we give to the sea. No priestess of Utana shall bless a hull of his; no oil of ours shall touch his mast; no son of his shall sit at our feasts. Idomas asked for ships to bring the thieves back. The house of the Lady answered: ships given to the sea, the sea takes back; do not send good hulls after them. Let Dimai keep its walls; let the river keep our men busy. The thief of ships shall lose his ships in the Lady's time, not in ours.
 
 > Source `source:6` (inscription, attested; clay sealings stamped with a spur-and-hull mark, kept with the cedar boats' tallies in the storerooms of Gubla): Tally of the boat of the cedar-cutters, westward. Put in at the beach under Zorai. Water taken. Toll given: cedar planks, cloth of purple. Sealing received, the mark of the hold. Shown to a ship of Salmenos off the cape; passed.
 Tally of another boat, westward. Did not put in. Met by a ship of Salmenos at sea; brought to the beach. Toll given, and the purple cloth of the voyage taken besides. Sealing received.
@@ -198,7 +200,8 @@ Reply with one JSON object only, in this shape:
       "entities": ["empire:<id>", "char:<slug>"],
       "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }],
       "restsOn": ["source:<n> (deeper layers only)"],
-      "stance": "builds-on | answers | disputes (deeper layers only)"
+      "stance": "builds-on | answers | disputes (deeper layers only)",
+      "voiceOf": "empire:<id> (only when it is another people's voice)"
     }
   ]
 }

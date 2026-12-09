@@ -117,7 +117,19 @@ export function empireAnnals(state: GameState, empireId: string): { entry: Annal
 /** The sources found for one empire's meta-annal, oldest first. */
 export function empireSources(state: GameState, empireId: string): AnnalSource[] {
   const ref = empireRef(empireId)
-  return (state.game.annalSources ?? []).filter((s) => s.empire === ref)
+  return (state.game.annalSources ?? []).filter((s) => s.empire === ref || sourceVoice(s) === ref)
+}
+
+/**
+ * The people whose voice a source is, when not the empire whose annals it
+ * was written for (Lior, 9 Dec 2026: new sources related to other empires
+ * appear as their sources too): its `voiceOf`, or for a rival version from
+ * before that field, the other empire it names. Such a source is filed in
+ * both empires' annals; it belongs to the pass that wrote it (`empire`).
+ */
+export function sourceVoice(s: AnnalSource): string | null {
+  if (s.voiceOf) return s.voiceOf
+  return s.kind === 'rival' ? (s.entities.find((x) => x.startsWith('empire:') && x !== s.empire) ?? null) : null
 }
 
 /** The sources attached to one annal entry (any empire's). */
@@ -219,7 +231,7 @@ function entryBlock(a: AnnalEntry, tag: string, sources: AnnalSource[]): string[
   const out = [`### \`${a.id}\` ${a.year}, ${a.place} [${tag}]`, '', a.text, '']
   if (a.followsFrom.length) out.push(`_Follows from: ${a.followsFrom.join(', ')}. Known to: ${a.knownTo.join(', ')}._`, '')
   else out.push(`_Known to: ${a.knownTo.join(', ')}._`, '')
-  for (const s of sources) out.push(`> Source \`${s.id}\` (${s.kind}, ${s.confidence}; ${s.voice}${(s.meta.layer ?? 1) > 1 ? `; layer ${s.meta.layer}` : ''}${s.restsOn?.length ? `; ${s.stance ?? 'builds-on'} ${s.restsOn.join(', ')}` : ''}): ${s.text}`, '')
+  for (const s of sources) out.push(`> Source \`${s.id}\` (${s.kind}, ${s.confidence}; ${s.voice}${sourceVoice(s) ? `; voice of ${sourceVoice(s)}, written for the ${s.empire} annals` : ''}${(s.meta.layer ?? 1) > 1 ? `; layer ${s.meta.layer}` : ''}${s.restsOn?.length ? `; ${s.stance ?? 'builds-on'} ${s.restsOn.join(', ')}` : ''}): ${s.text}`, '')
   return out
 }
 
@@ -294,6 +306,8 @@ The annals are **fixed**: they never change. What can grow is what is known abou
 
 **Fixes come from this game's material.** Each source names its bridging \`device\` in a few words. Never reuse a device from the list of devices this game already used, and don't reach for a stock device: build from this people's identities, its ledger names and threads, and what the [AFTER] entries show.
 
+**Other peoples' voices.** A source may be another people's: a rival version, a foreign scribe, a neighbour's song. Give that people's \`empire:\` id as \`voiceOf\`; it must be a people the entry was known to (its "Known to"). Such a source is filed in that people's annals too, and read by their later passes.
+
 **Bookkeeping.** \`attachesTo\`: the entries it reads with (one, or two for a gap; at least one [WINDOW] entry). \`addresses\`: the critique points it answers. \`adds\`: which of motive, person, cause, texture it adds. \`entities\`: ids it is about, from the meta-annal and ledger, or new \`char:<slug>\` ids you declare in \`newNames\` (name and one line). At most ${MAX_SOURCES_PER_PASS} sources.`
 
 /** What a deeper layer adds to the critique: the sources are under review too. */
@@ -335,7 +349,8 @@ const SOURCES_SHAPE = `\`\`\`json
       "entities": ["empire:<id>", "char:<slug>"],
       "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }],
       "restsOn": ["source:<n> (deeper layers only)"],
-      "stance": "builds-on | answers | disputes (deeper layers only)"
+      "stance": "builds-on | answers | disputes (deeper layers only)",
+      "voiceOf": "empire:<id> (only when it is another people's voice)"
     }
   ]
 }
@@ -522,11 +537,12 @@ export function parseSourcesReply(reply: string, state: GameState, empireId: str
       if (y > earliest) errs.push(`${y} BC is before the annals' calendar begins`)
       else if (y < lastYear) errs.push(`${y} BC is later than the entries it may know (a source never moves past what the annals told)`)
     }
-    if (kind === 'rival') {
-      const knew = new Set(attachesTo.flatMap((x) => byId.get(x)!.knownTo))
-      const voiceEmpire = strings(raw?.entities).find((x) => x.startsWith('empire:') && x !== ref)
-      if (!voiceEmpire || !knew.has(voiceEmpire)) errs.push('a rival version comes from a people the entry was known to (name its empire: id among the entities)')
-    }
+    // Another people's voice (a rival version, a foreign scribe): only a people the entries were known to; filed in their annals too.
+    const knew = new Set(attachesTo.flatMap((x) => byId.get(x)!.knownTo))
+    const declaredVoice = str(raw?.voiceOf, 60)
+    const voiceOf = declaredVoice && declaredVoice !== ref ? declaredVoice : kind === 'rival' ? strings(raw?.entities).find((x) => x.startsWith('empire:') && x !== ref) : undefined
+    if (voiceOf && !knew.has(voiceOf)) errs.push(`another people's voice (${voiceOf}) must be a people the entry was known to`)
+    else if (kind === 'rival' && !voiceOf) errs.push('a rival version comes from a people the entry was known to (give its empire: id as voiceOf)')
     if (errs.length) {
       rejected.push({ text: text.slice(0, 160), errors: errs })
       continue
@@ -568,6 +584,7 @@ export function parseSourcesReply(reply: string, state: GameState, empireId: str
       entities: ents.filter((x) => !unknown.includes(x)),
       ...(newNames.length ? { newNames } : {}),
       ...(restsOn.length ? { restsOn, stance: stance ?? 'builds-on' } : {}),
+      ...(voiceOf ? { voiceOf } : {}),
       meta,
     })
   }
@@ -622,7 +639,7 @@ export function sourceCitation(s: AnnalSource): string {
 export function annalsAbout(state: GameState, id: string): { entries: AnnalEntry[]; sources: AnnalSource[] } {
   const entries = id.startsWith('empire:') ? empireAnnals(state, id).map((x) => x.entry) : (state.game.annals ?? []).filter((a) => a.entities.includes(id))
   const ids = new Set(entries.map((a) => a.id))
-  const sources = (state.game.annalSources ?? []).filter((s) => s.entities.includes(id) || s.empire === id || s.attachesTo.some((x) => ids.has(x)))
+  const sources = (state.game.annalSources ?? []).filter((s) => s.entities.includes(id) || s.empire === id || sourceVoice(s) === id || s.attachesTo.some((x) => ids.has(x)))
   return { entries, sources }
 }
 
@@ -667,7 +684,7 @@ export function engineAccount(state: GameState, entry: AnnalEntry, feed?: Narrat
 export type SourcesGraphNode =
   | { id: string; type: 'annal'; label: string; turn: number; about: boolean; window: 'earlier' | 'window' | 'after' }
   | { id: string; type: 'point'; label: string; kind: AnnalCritiquePoint['kind']; severity: number }
-  | { id: string; type: 'source'; label: string; kind: AnnalSourceKind; confidence: AnnalSourceConfidence; device: string; voiceEmpire: string | null; layer: number }
+  | { id: string; type: 'source'; label: string; kind: AnnalSourceKind; confidence: AnnalSourceConfidence; device: string; voiceEmpire: string | null; layer: number; /** Written for another empire's annals, in this people's voice. */ shared: boolean }
 
 export interface SourcesGraphEdge {
   from: string
@@ -699,7 +716,7 @@ export function sourcesGraph(state: GameState, empireId: string): { nodes: Sourc
   const points = new Set(nodes.filter((n) => n.type === 'point').map((n) => n.id))
   const sources = empireSources(state, ref)
   for (const s of sources) {
-    nodes.push({ id: s.id, type: 'source', label: s.voice, kind: s.kind, confidence: s.confidence, device: s.device, layer: s.meta.layer ?? 1, voiceEmpire: s.kind === 'rival' ? (s.entities.find((x) => x.startsWith('empire:') && x !== ref) ?? null) : null })
+    nodes.push({ id: s.id, type: 'source', label: s.voice, kind: s.kind, confidence: s.confidence, device: s.device, layer: s.meta.layer ?? 1, voiceEmpire: sourceVoice(s) === ref ? s.empire : sourceVoice(s), shared: s.empire !== ref })
     for (const a of s.attachesTo) if (ids.has(a)) edges.push({ from: s.id, to: a, type: 'reads' })
     for (const p of s.addresses) if (points.has(p)) edges.push({ from: s.id, to: p, type: 'answers' })
     for (const r of s.restsOn ?? []) edges.push({ from: s.id, to: r, type: s.stance === 'disputes' ? 'disputes' : 'rests' })

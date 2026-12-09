@@ -5,7 +5,8 @@
 // read with entries (grey), a source answering a critique point (amber,
 // dashed), an entry following from an earlier one (arcs above the line), two
 // sources sharing a device (red). Rival versions are coloured by the people
-// they come from. Click a node for its text.
+// they come from; a source in this people's voice written for another
+// empire's annals shows "from <that empire>". Click a node for its text.
 
 import { useMemo, useState } from 'react'
 import { sourcesGraph, type SourcesGraphNode } from '../../chronicleSources.ts'
@@ -167,14 +168,14 @@ function NodeBox({ n, w, h, nameOf, picked, peoples }: { n: SourcesGraphNode; w:
       </>
     )
   }
-  const colour = n.kind === 'rival' && n.voiceEmpire ? PEOPLE_COLOURS[peoples.indexOf(n.voiceEmpire) % PEOPLE_COLOURS.length] : KIND_COLOUR[n.kind]
+  const colour = n.voiceEmpire ? PEOPLE_COLOURS[peoples.indexOf(n.voiceEmpire) % PEOPLE_COLOURS.length] : KIND_COLOUR[n.kind]
   return (
     <>
       <rect width={w} height={h} rx={3} fill="#171717" stroke={ring ?? colour} strokeWidth={picked ? 2 : 1.5} strokeDasharray={picked ? undefined : CONF_DASH[n.confidence]} />
       <rect width={5} height={h} fill={colour} />
       <text x={11} y={14} fontSize={10} fill={colour}>
         {KIND_LABEL[n.kind]}
-        {n.voiceEmpire ? ` · ${clip(nameOf(n.voiceEmpire), 14)}` : ''} · {n.confidence}
+        {n.voiceEmpire ? ` · ${n.shared ? 'from ' : ''}${clip(nameOf(n.voiceEmpire), 14)}` : ''} · {n.confidence}
         {n.layer > 1 ? ` · L${n.layer}` : ''}
       </text>
       <text x={11} y={27} fontSize={9.5} fill="#a3a3a3">

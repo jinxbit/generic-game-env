@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { critiqueRequest, sourcesAction, sourcesRequest } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
-import { annalEmpires, critiqueBrief, empireAnnals, empireName, empireSources, engineAccount, parseCritiqueReply, passMeta, nextPass, sourceCitation, sourceLayer, sourcesBrief } from '../../chronicleSources.ts'
+import { annalEmpires, critiqueBrief, empireAnnals, empireName, empireSources, engineAccount, parseCritiqueReply, passMeta, nextPass, sourceCitation, sourceVoice, sourceLayer, sourcesBrief } from '../../chronicleSources.ts'
 import type { GameState } from '../../rules.ts'
 import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
@@ -55,7 +55,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
   const [empire, setEmpire] = useState<string>(() => empires[0] ?? '')
   const current = empires.includes(empire) ? empire : (empires[0] ?? '')
   const directory = useMemo(() => entityDirectory(state, lastFeed(state.gameId) ?? undefined), [state])
-  const nameOf = (id: string) => directory.get(id)?.name ?? id
+  const nameOf = (id: string) => (id.startsWith('empire:') ? empireName(state, id) : (directory.get(id)?.name ?? id))
   const canAct = me !== null && state.status === 'active' && !submitting
   const [status, setStatus] = useState<string | null>(null)
   const [copied, setCopied] = useState('')
@@ -288,18 +288,20 @@ function EntryCard({ state, entry, about, sources, also, nameOf, onOpen, canDele
       </div>
       {account !== 'no' && <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-neutral-950 p-2 text-xs text-neutral-400">{engine ? (account === 'prompt' ? engine.prompt : engine.record) : 'The engine has no account of these events.'}</pre>}
       {sources.map((s) => (
-        <SourceCard key={s.id} source={s} canDelete={canDelete} onDelete={() => onDelete(s.id)} onOpen={onOpen} />
+        <SourceCard key={s.id} source={s} canDelete={canDelete} onDelete={() => onDelete(s.id)} onOpen={onOpen} nameOf={nameOf} />
       ))}
       {also.length > 0 && <p className="mt-1 text-xs text-neutral-500">Also read with: {also.map((s) => `${sourceCitation(s)} (under ${s.attachesTo[0]})`).join('; ')}.</p>}
     </article>
   )
 }
 
-function SourceCard({ source: s, canDelete, onDelete, onOpen }: { source: AnnalSource; canDelete: boolean; onDelete: () => void; onOpen: (id: string) => void }) {
+function SourceCard({ source: s, canDelete, onDelete, onOpen, nameOf }: { source: AnnalSource; canDelete: boolean; onDelete: () => void; onOpen: (id: string) => void; nameOf: (id: string) => string }) {
+  const voice = sourceVoice(s)
   return (
     <details className="ml-3 mt-2 border-l-2 border-neutral-700 pl-2">
       <summary className="cursor-pointer text-xs">
         <b>{KIND[s.kind]}</b> <span className={`rounded border px-1 ${CONFIDENCE[s.confidence]}`}>{s.confidence}</span> <span className="text-neutral-400">{s.voice}</span>
+        {voice && <span className="ml-1 rounded border border-neutral-700 px-1 text-neutral-400">{nameOf(voice)} voice · written for the {nameOf(s.empire)} annals</span>}
       </summary>
       <ChronicleText text={s.text} onOpen={onOpen} className="mt-1 italic" />
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { annalsBrief, ANNALS_GUIDE } from '../chronicleAnnals.ts'
 import { feedNames, narrativeFeed, recordsForViewer } from '../chronicleFeed.ts'
-import { calendar, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from '../chronicleReadings.ts'
+import { annalWeight, calendar, closingsFor, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from '../chronicleReadings.ts'
 import { LENSES, START_YEAR, TURN_SPANS, UNTRACKED } from '../data/chronicleTerms.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import type { GameState } from '../rules.ts'
@@ -94,5 +94,29 @@ describe('the annals brief, happening by happening', () => {
       expect(stretch.slice(at, sheet)).not.toMatch(/\n- #/)
     }
     expect(stretch).toMatch(/raised forces at|sent forces from/)
+  })
+})
+
+describe('the story pass: weight and closings', () => {
+  it('weighs an empire’s end as great and a quiet happening as minor', () => {
+    const s = playTo(2)
+    const rise = s.game.chronicle.find((e) => e.kind === 'empireRises')!
+    const entry = (seq: number) => ({ id: `annal:${seq}`, events: [seq], turn: 1, year: '', place: '', text: '', entities: [], knownTo: [], followsFrom: [] })
+    expect(annalWeight(s, entry(rise.seq) as never)).toBe('notable')
+    const fall = { ...s, game: { ...s.game, chronicle: [...s.game.chronicle, { ...rise, seq: 9999, kind: 'empireFalls' }] } } as typeof s
+    expect(annalWeight(fall, entry(9999) as never)).toBe('great')
+    const quiet = s.game.chronicle.find((e) => e.kind === 'leaderRises')
+    if (quiet) expect(annalWeight(s, entry(quiet.seq) as never)).toBe('minor')
+  })
+
+  it('rolls closings that vary and move away from ones the notebook recorded', () => {
+    const peoples = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6']
+    const a = closingsFor('g', 3, peoples, '')
+    expect(closingsFor('g', 3, peoples, '')).toEqual(a)
+    expect(new Set(a.values()).size).toBeGreaterThan(2)
+    const used = [...a.values()][0]
+    const notebook = `### Closings\n${Array.from({ length: 6 }, (_, i) => `- chapter ${i}, x: ${used}`).join('\n')}`
+    const counts = (nb: string) => Array.from({ length: 40 }, (_, i) => closingsFor(`g${i}`, 1, ['e1'], nb).get('e1')).filter((c) => c === used).length
+    expect(counts(notebook)).toBeLessThan(counts(''))
   })
 })

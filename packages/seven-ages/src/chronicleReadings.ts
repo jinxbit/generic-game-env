@@ -27,11 +27,12 @@
 
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
-import { BETRAYAL_EVENTS, LENS_RECENT, LENSES, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED } from './data/chronicleTerms.ts'
+import { BETRAYAL_EVENTS, CLOSING_RECENT, CLOSINGS, LENS_RECENT, LENSES, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED } from './data/chronicleTerms.ts'
 import type { FeedRecord, TurnStart } from './chronicleFeed.ts'
 import { indexMap } from './engine/map.ts'
 import type { GameState } from './rules.ts'
-import type { ChronicleEvent } from './types.ts'
+import type { AnnalEntry, ChronicleEvent } from './types.ts'
+import { WEIGHT_KINDS } from './data/chronicleTerms.ts'
 
 /** FNV-1a: a string to 32 bits. */
 export function hash(text: string): number {
@@ -333,4 +334,39 @@ export function storyTag(e: ChronicleEvent): string | null {
 /** "Held by nobody" and "a neutral kingdom" in engine text, as lands outside any tracked state. */
 export function untracked(text: string): string {
   return text.replace(/\bheld by nobody\b/g, `among ${UNTRACKED.nobody}`).replace(/\ba neutral kingdom\b/g, UNTRACKED.kingdom).replace(/\bneutral kingdoms?\b/g, UNTRACKED.kingdom)
+}
+
+// ---------------------------------------------------------------- the story pass: weight and closings
+
+/** How much an annal entry weighs, from its events: an empire ending, a new age or a capital lost is great. */
+export function annalWeight(state: GameState, a: AnnalEntry): 'great' | 'notable' | 'minor' {
+  const evs = state.game.chronicle.filter((e) => a.events.includes(e.seq))
+  const capital = (e: ChronicleEvent) => /\bcapital\b[^.]*\b(falls|fell|lost|taken|captured|sacked|moves)\b|\b(loses|lost|takes|took) [^.]*\bcapital\b/i.test(e.text)
+  if (evs.some((e) => WEIGHT_KINDS.great.includes(e.kind) || capital(e))) return 'great'
+  if (evs.some((e) => WEIGHT_KINDS.notable.includes(e.kind))) return 'notable'
+  return 'minor'
+}
+
+/** Closings the notebook's "Closings" section recorded recently. */
+function recentClosings(notebook: string): string[] {
+  const section = /###\s*Closings\s*\n([\s\S]*?)(?=\n###|$)/i.exec(notebook)?.[1] ?? ''
+  return section.split('\n').filter((l) => l.trim().startsWith('-')).slice(-CLOSING_RECENT.lines).map((l) => l.toLowerCase())
+}
+
+/** The closing move of each people's story in chapter `chapter`, rolled away from recent ones. */
+export function closingsFor(gameId: string, chapter: number, empires: string[], notebook: string): Map<string, string> {
+  const recent = recentClosings(notebook)
+  const out = new Map<string, string>()
+  const used: string[] = []
+  for (const e of empires) {
+    const items = CLOSINGS.map((c) => {
+      const key = c.id.split(':')[0].toLowerCase()
+      const n = recent.filter((l) => l.includes(key)).length + used.filter((u) => u === c.id).length
+      return { item: c.id, weight: c.weight * (n ? CLOSING_RECENT.factor ** n : 1) }
+    })
+    const pick = weightedPick(items, `${gameId}:closing:${chapter}:${e}`) ?? CLOSINGS[0].id
+    used.push(pick)
+    out.set(e, pick)
+  }
+  return out
 }

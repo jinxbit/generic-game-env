@@ -254,8 +254,8 @@ describe('the battle sheet', () => {
     expect(sheet).toContain('lens: trade or debt')
     expect(sheet).toContain('about four for every three')
     expect(sheet).toContain('more lightly armed')
-    expect(sheet).toContain('one clash')
-    expect(sheet).toContain('no fixed length of time')
+    expect(sheet).toContain('How it went, as one arc: it was settled in one clash: the Kushites were thrown back, clearly')
+    expect(sheet).not.toMatch(/Bout \d|committed a part/)
     expect(sheet).toContain('the fortifications')
     expect(sheet).toMatch(/Minoans, light losses/)
     expect(sheet).not.toMatch(/card|counter|round \d|\bluck|spear/i)
@@ -263,9 +263,18 @@ describe('the battle sheet', () => {
 
   it('says only that something lay outside their control, for a card well off the middle, and leaves what it was to the narrator', () => {
     expect(outsideControl(b, 1, 'active')).toBe(OUTSIDE_CONTROL.disaster)
-    expect(sheet).toContain(`The Kushites committed everything they had there and ${OUTSIDE_CONTROL.disaster}`)
+    expect(sheet).toContain(`The Kushites put everything in from the start; ${OUTSIDE_CONTROL.disaster}`)
     expect(outsideControl(b, 1, 'defender')).toBeNull()
     expect(lossWord(b.defender, true)).not.toMatch(/no one|none/)
+  })
+
+  it('merges several bouts into one arc, with each side’s spending told once', () => {
+    const r1 = { ...b.rounds[0], loser: 'none', margin: 0, decidedBy: [], active: { ...b.rounds[0].active, units: ['spear'], reserve: ['spear', 'spear', 'spear'] } }
+    const r2 = { ...b.rounds[0], round: 2 }
+    const two = renderBattleSheet({ ...b, rounds: [r1, r2] } as unknown as BattleRecord, names).join('\n')
+    expect(two).toContain('first neither gave way, and at last the Kushites were thrown back, clearly')
+    expect(two).toContain('The Kushites held back at first, then put everything in')
+    expect(two.match(new RegExp(OUTSIDE_CONTROL.disaster, 'g'))?.length).toBe(1)
   })
 
   it('flags luck in an annals reply', () => {

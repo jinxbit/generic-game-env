@@ -39,6 +39,7 @@ import { listEntities } from './chronicleEntities.ts'
 import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderBattle, renderBattleSequels, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { annalsLedger, annalsMarkdown, storyAnnals, storyInstructions } from './chronicleAnnals.ts'
 import { fortuneLines } from './chronicleFortunes.ts'
+import { annalWeight, closingsFor } from './chronicleReadings.ts'
 import { CHRONICLE_GUIDE, NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
 import { NOTEBOOK_HEADING } from './chronicleReply.ts'
@@ -445,7 +446,15 @@ export function storyExport(state: GameState, options: { full?: boolean; oneTurn
   out.push(annalsLedger(state))
   out.push('')
   out.push('## The annals to tell')
-  out.push(annalsMarkdown(entries))
+  out.push(annalsMarkdown(entries, (a) => annalWeight(state, a)))
+  out.push('')
+  const peoples = [...new Set(entries.flatMap((a) => a.entities.filter((id) => id.startsWith('empire:')).map((id) => id.slice(7))))]
+  const closings = closingsFor(state.gameId, nextChapter, peoples, g.chronicleNotebook ?? '')
+  if (closings.size) {
+    out.push('## How each story ends')
+    out.push('_Rolled by the engine for this chapter, away from the closings the notebook recorded recently._')
+    for (const [e, c] of closings) out.push(`- the ${g.empires[e]?.name ?? g.fallen.find((f) => f.id === e)?.name ?? e} (\`empire:${e}\`): ${c}`)
+  }
   out.push('')
   const notes = g.journal.filter((n) => n.turn >= firstTurn && n.turn <= lastTurn)
   if (notes.length) {

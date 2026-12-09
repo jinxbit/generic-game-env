@@ -100,9 +100,6 @@ export const CONTEST_BALANCE = {
   support: 'much support and a thin front',
 }
 
-/** How far a commitment went, in a bout. */
-export const BOUT_COMMITMENT = { all: 'committed everything they had there', most: 'committed most of their strength', part: 'committed a part and kept the rest back', small: 'committed only a small part' }
-
 /**
  * Something outside a commander's control, by how far the side's card stood
  * from the middle. No menu of causes: the narrator chooses what it was,
@@ -258,4 +255,63 @@ export const DETAILS = {
   treasury: { all: 'spent nearly all its treasury', much: 'spent much of its treasury', little: 'spent a little of its treasury', grew: 'its treasury grew', filled: 'its treasury filled' },
   gained: 'gained (translate it)',
   gone: 'no longer had (translate it)',
+}
+
+// ---------------------------------------------------------------- a contest as one arc (Lior, 8 Dec 2026: no step-by-step commitments)
+
+/** How a contest went, merged by the engine into one arc: its phases joined in order. */
+export const ARC = {
+  first: 'first',
+  then: 'then',
+  last: 'and at last',
+  attackerThrownBack: 'the {a} were thrown back',
+  defenderGaveWay: 'the {d} gave way',
+  bothBroke: 'both sides broke',
+  neither: 'neither gave way',
+  oneClash: 'it was settled in one clash:',
+  /** How each side spent its strength over the whole contest. */
+  spent: {
+    allAlong: 'put everything in from the start',
+    late: 'held back at first, then put everything in',
+    never: 'never put in more than a part of its strength',
+    some: 'put in a part and kept the rest back',
+  },
+  /** How it ended, from the last phase's margin. */
+  ending: { tie: 'with nothing between them', narrow: 'narrowly', clear: 'clearly', rout: 'overwhelmingly' },
+}
+
+// ---------------------------------------------------------------- how a story ends (Lior, 8 Dec 2026: every section ended the same way)
+
+/**
+ * The closing move of each people's story in a chapter, rolled by the engine
+ * per people per chapter, away from the closings the notebook's "Closings"
+ * recorded recently. `none` is no closing line at all: stop when the telling
+ * stops.
+ */
+export const CLOSINGS: { id: string; weight: number }[] = [
+  { id: 'none: no closing line; stop when the telling stops', weight: 3 },
+  { id: 'a grudge born or fed', weight: 1 },
+  { id: 'a thread carried forward', weight: 1 },
+  { id: 'a lesson someone drew, rightly or wrongly', weight: 1 },
+  { id: 'silence: end on the bare fact, no comment', weight: 1.5 },
+  { id: 'a look ahead to what was coming', weight: 1 },
+  { id: 'an image: one concrete thing left behind', weight: 1 },
+  { id: 'a voice: someone’s words, unanswered', weight: 1 },
+  { id: 'a question nobody could answer then', weight: 0.7 },
+]
+/** A closing used in the notebook's last this-many Closings lines weighs this much less. */
+export const CLOSING_RECENT = { lines: 8, factor: 0.2 }
+
+// ---------------------------------------------------------------- how much a happening weighs (Lior, 8 Dec 2026: big events were rushed)
+
+/** Event kinds that make an annal entry great, or notable; the rest are minor. A capital lost or taken is great too. */
+export const WEIGHT_KINDS = {
+  great: ['empireFalls', 'newAge', 'gameOver', 'nuke', 'worldWarEnds', 'holyWar'],
+  notable: ['battle', 'empireRises', 'kingdomRises', 'disorder', 'religion', 'heresyResolved', 'templeDestroyed', 'leaderLost', 'artefactLost', 'event', 'power'],
+}
+/** What each weight asks of the story's length. */
+export const WEIGHTS = {
+  great: 'GREAT: give it real room, the most of anything in the chapter, told slowly with its people and its aftermath',
+  notable: 'notable: a full scene or paragraph',
+  minor: 'minor: a sentence or a clause, or folded into something larger',
 }

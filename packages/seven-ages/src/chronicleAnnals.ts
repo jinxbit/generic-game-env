@@ -36,6 +36,7 @@ import { RECORD_TO_ANNALS } from './chronicleGuide.ts'
 import { happeningsSection } from './chronicleHappenings.ts'
 import { relevantEntries } from './chronicleRelevance.ts'
 import { worldPackEntries } from './chronicleWorldPack.ts'
+import { WEIGHTS } from './data/chronicleTerms.ts'
 import type { GameState } from './rules.ts'
 import type { AnnalEntry, ChronicleEvent, GameAction } from './types.ts'
 
@@ -341,7 +342,7 @@ export function chapterAnnals(state: GameState, chapterSeq: number): AnnalEntry[
 }
 
 /** Annal entries as Markdown, by year: what the story brief carries. */
-export function annalsMarkdown(entries: AnnalEntry[]): string {
+export function annalsMarkdown(entries: AnnalEntry[], weight?: (a: AnnalEntry) => string): string {
   const out: string[] = []
   let year = ''
   for (const a of entries) {
@@ -350,7 +351,7 @@ export function annalsMarkdown(entries: AnnalEntry[]): string {
       out.push('', `### ${year || `Turn ${a.turn}`}`)
     }
     const links = [a.knownTo.length ? `known to ${a.knownTo.join(', ')}` : '', a.followsFrom.length ? `follows from ${a.followsFrom.join(', ')}` : ''].filter(Boolean).join('; ')
-    out.push(`- \`${a.id}\` (events ${a.events.map((e) => `#${e}`).join(', ')}) **${a.place}.** ${a.text}${links ? ` _(${links})_` : ''}`)
+    out.push(`- \`${a.id}\` (events ${a.events.map((e) => `#${e}`).join(', ')})${weight ? ` [weight: ${weight(a)}]` : ''} **${a.place}.** ${a.text}${links ? ` _(${links})_` : ''}`)
   }
   return out.join('\n').trim()
 }
@@ -361,6 +362,10 @@ export function storyInstructions(through: number): string[] {
     'You are the chronicler of this world. **This is the second of two passes: the story.** The annals below (“The annals to tell”), written in the first pass, are your **only source** of what happened. Tell them as the next chapter of the chronicle, as the guide asks: the page from history, the political layer, a story for every empire, the people who decided. Don’t add events, change outcomes, places, names or numbers, or contradict the annals and their ledger; invent only what the annals leave open: the why (from the peoples’ identities and the rulers’ own notes below), the people, their words and doubts, the texture of places. There is no game record in this pass, and the chapter must never read as a game.',
     '',
     'The annals are **local stories**: each one already makes sense of what happened in one place among the peoples there. Your telling is **the broader view over them**: what the local stories add up to across the world and across the years, the processes and connections no single entry shows, and the people who decided. Link entries by their `followsFrom`, the ledger’s Threads and Links, and what each people knew (`knownTo`).',
+    '',
+    `**Weight sets length.** Each annal entry carries the engine’s weight: ${Object.values(WEIGHTS).join('; ')}. The fall of a kingdom, a new age or a capital lost gets real room, told slowly; small happenings shrink to a sentence. Never rush a great entry to make room for minor ones.`,
+    '',
+    '**How each story ends is rolled.** “How each story ends” below gives the closing move the engine rolled for each people’s story in this chapter; follow it, and record each one in the notebook’s “Closings” section (add the section if it is missing) as `- chapter N, <people>: <closing>`, so later chapters vary. “None” means no closing line at all.',
     '',
     `Anchor each scene to the events of the annals it tells (#N, as the annals give them). The chapter covers the same events as the annals: up to #${through}.`,
   ]

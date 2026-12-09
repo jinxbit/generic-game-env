@@ -53,6 +53,7 @@ import { HarvestOverlay } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
+import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -107,9 +108,11 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   }, [stepKind])
   const me = myPlayerId
   const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))
+  // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx).
+  const turnNote = useTurnNote(state, me, onAction)
   const act = (a: ActionBody) => {
     if (!me) return
-    onAction({ ...a, playerId: me } as GameAction)
+    turnNote.send({ ...a, playerId: me } as GameAction)
   }
   const acting = g.step.kind !== 'gameOver' ? ('empireId' in g.step && typeof g.step.empireId === 'string' ? g.step.empireId : null) : null
   const mine = Object.values(g.empires).filter((e) => e.owner === me)
@@ -123,8 +126,9 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     me,
     myTurn,
     submitting,
-    onAction,
+    onAction: turnNote.send,
     act,
+    turnNote,
     players,
     selected,
     setSelected,
@@ -416,7 +420,15 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
-        return <Orders t={t} />
+        // The turn note sits under the Orders, by the button that sends the move.
+        return (
+          <div className="flex h-full min-h-0 flex-col gap-2">
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Orders t={t} />
+            </div>
+            {t.me && t.state.status === 'active' && <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} />}
+          </div>
+        )
       case 'empires':
         return <EmpiresPanel t={t} />
       case 'log':

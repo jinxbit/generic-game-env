@@ -13,6 +13,7 @@ import type { MovePlan } from '../useMovePlan.ts'
 import type { CivilisePlan } from './useCivilisePlan.ts'
 import type { BuildPlan } from './useBuildPlan.ts'
 import type { Placing } from './leaderPlacing.ts'
+import type { TurnNote } from './TurnNote.tsx'
 
 export type MapMode = 'terrain' | 'political' | 'range' | 'religion'
 
@@ -37,9 +38,12 @@ export interface Table {
   /** True when the viewer may act right now. */
   myTurn: boolean
   submitting: boolean
+  /** Submit an action (sends the turn note first when one is written, ./TurnNote.tsx). */
   onAction: (a: GameAction) => void
   /** Submit as the viewer (fills in playerId). */
   act: Act
+  /** The note box under the Orders (./TurnNote.tsx). */
+  turnNote: TurnNote
   players: SeatInfo[]
   selected: AreaId | null
   setSelected: (a: AreaId | null) => void

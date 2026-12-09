@@ -91,7 +91,45 @@ export const LENSES: { id: string; weight: number }[] = [
 export const LENS_RECENT = { lines: 8, factor: 0.25 }
 
 /** In a contest, how much better one side's forces were (effective strength per force). */
-export const ARMS = { even: 'about as well armed', better: 'better armed and trained', lighter: 'more lightly armed' }
+export const ARMS = { even: 'about as well armed', better: 'better armed and trained', far: 'far better armed and trained: things the other side had never seen', lighter: 'more lightly armed' }
+
+/**
+ * What a side's edge in arms consisted of, rolled per contest (round 3 of the
+ * annals loop: "better armed" alone was dropped by every writer). The lens
+ * still decides what the edge looks like: in a faith contest an edge in
+ * knowledge may be a written rite.
+ */
+export const EDGES: { id: string; weight: number }[] = [
+  { id: 'metal and what it makes', weight: 1 },
+  { id: 'training and order: how they moved and held together', weight: 1 },
+  { id: 'beasts, vehicles or boats', weight: 0.8 },
+  { id: 'protection: what they wore, carried or built around them', weight: 1 },
+  { id: 'knowledge: writing, reckoning, routes, signals', weight: 0.8 },
+  { id: 'supply: how they were fed, paid and kept together', weight: 1 },
+]
+
+/**
+ * What kind of venture a people's move into new land or sea was, rolled per
+ * people per turn (round 3: an unrolled sea venture read as generic). The
+ * qualities beside it (reach, share, balance) still bind.
+ */
+export const VENTURES: { id: string; weight: number }[] = [
+  { id: 'trade: a route, a market or a monopoly', weight: 2 },
+  { id: 'settlement: families looking for land or water', weight: 1.5 },
+  { id: 'conquest: tribute or obedience demanded', weight: 1.5 },
+  { id: 'a mission of faith', weight: 1 },
+  { id: 'flight or exile from trouble at home', weight: 0.8 },
+  { id: 'exploration: a ruler’s curiosity or a search for something named', weight: 0.8 },
+  { id: 'raiding: wealth carried home', weight: 1 },
+  { id: 'a claim by marriage, kinship or alliance', weight: 0.8 },
+]
+
+/**
+ * First sounds for the names minted for each people in a stretch, rolled per
+ * game (round 3: independent runs all minted the same names). Consonants
+ * and vowels, so every language can start a name with one.
+ */
+export const NAME_SOUNDS = 'B D G H K L M N P R S T Z A E I U'.split(' ')
 
 /** The engine's front and support in a contest, as roles (a spearhead and what stands behind it), never weapons; the lens decides what they are. */
 export const CONTEST_BALANCE = {
@@ -129,6 +167,24 @@ export const OUTSIDE_DOMAINS: { id: string; weight: number }[] = [
   { id: 'the people of the place, who were neither side', weight: 1 },
   { id: 'the sky and the season', weight: 0.6 },
   { id: 'the gods, as both sides read the signs', weight: 0.4 },
+]
+
+/**
+ * What form the outside circumstance took, rolled with its domain (round 3
+ * of the annals loop: "those who led them" became a fever death in every
+ * run, "what they carried" spoiled grain). Sickness and hunger stay possible
+ * but rare: they are the first that comes to mind.
+ */
+export const OUTSIDE_FORMS: { id: string; weight: number }[] = [
+  { id: 'a quarrel or a split', weight: 1 },
+  { id: 'a mistake of judgement', weight: 1 },
+  { id: 'a broken promise', weight: 1 },
+  { id: 'an absence or a delay', weight: 1 },
+  { id: 'a loss, a theft or a ruin', weight: 1 },
+  { id: 'an accident', weight: 0.8 },
+  { id: 'a discovery or a revelation', weight: 0.8 },
+  { id: 'a death', weight: 0.5 },
+  { id: 'sickness or hunger', weight: 0.2 },
 ]
 
 /** What the winner of a bout could not have done without, as qualities. */

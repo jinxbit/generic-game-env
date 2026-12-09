@@ -27,7 +27,7 @@
 // Narrative only: nothing here touches the rules.
 
 import type { BattleRecord, BattleRoundSide, BattleSide, FeedNames } from './chronicleFeed.ts'
-import { OUTSIDE_DOMAINS } from './data/chronicleTerms.ts'
+import { EDGES, OUTSIDE_DOMAINS, OUTSIDE_FORMS } from './data/chronicleTerms.ts'
 import { weightedPick } from './chronicleReadings.ts'
 import { ARC, ARMS, CONTEST_BALANCE, DECIDED_BY, LOSSES, MATCHUPS, OUTSIDE_CONTROL } from './data/chronicleTerms.ts'
 
@@ -113,10 +113,16 @@ export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war
   out.push(`- Contest at ${names.area(b.area)}${where ? ` (${where})` : ''} (event #${b.event}), lens: ${lens}`)
   const quality = (s: BattleSide) => (s.army?.length ? s.army.reduce((t, u) => t + u.front + u.support, 0) / s.army.length : 0)
   const [qa, qd] = [quality(b.active), quality(b.defender)]
-  const arms = (mine: number, theirs: number) => (!mine || !theirs || Math.abs(mine - theirs) / Math.max(mine, theirs) < 0.15 ? ARMS.even : mine > theirs ? ARMS.better : ARMS.lighter)
+  const arms = (mine: number, theirs: number, k: 'active' | 'defender') => {
+    if (!mine || !theirs || Math.abs(mine - theirs) / Math.max(mine, theirs) < 0.15) return ARMS.even
+    if (mine < theirs) return ARMS.lighter
+    // What the edge was, rolled: "better armed" alone never reached the annals.
+    const edge = seed ? weightedPick(EDGES.map((d) => ({ item: d.id, weight: d.weight })), `${seed}:edge:${b.event}:${k}`) : null
+    return `${mine > theirs * 1.5 ? ARMS.far : ARMS.better}${edge ? ` (the edge lay in ${edge})` : ''}`
+  }
   const bal = (s: BattleSide) => (balanceOf(s) ? `, ${balanceOf(s)}` : '')
-  out.push(`  - The ${attacker} pressed${leaders(b.active)}: ${proportion(countOf(b.active), countOf(b.defender))}, ${arms(qa, qd)}${bal(b.active)}.`)
-  out.push(`  - The ${defender} held${leaders(b.defender)}: ${arms(qd, qa)}${bal(b.defender)}.`)
+  out.push(`  - The ${attacker} pressed${leaders(b.active)}: ${proportion(countOf(b.active), countOf(b.defender))}, ${arms(qa, qd, 'active')}${bal(b.active)}.`)
+  out.push(`  - The ${defender} held${leaders(b.defender)}: ${arms(qd, qa, 'defender')}${bal(b.defender)}.`)
   const cx = b.context
   if (cx) {
     const shareWords = ([here, all]: [number, number]) => (!all ? '' : here >= all ? 'everything they had' : here / all >= 0.75 ? 'nearly all their strength' : here / all >= 0.4 ? 'a large part of their strength' : here / all >= 0.15 ? 'a detachment' : 'a small part of their strength')
@@ -153,7 +159,8 @@ export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war
       const domain = weightedPick(OUTSIDE_DOMAINS.filter((d) => d.id !== firstDomain).map((d) => ({ item: d.id, weight: d.weight })), `${seed}:outside:${b.event}:${k}`)
       if (domain) {
         firstDomain = domain
-        o = `${o}, and it lay in ${domain}`
+        const form = weightedPick(OUTSIDE_FORMS.map((f) => ({ item: f.id, weight: f.weight })), `${seed}:form:${b.event}:${k}`)
+        o = `${o}, and it lay in ${domain}${form ? `, as ${form}` : ''}`
       }
     }
     out.push(`  - The ${sideName(k)} ${spent(k)}${o ? `; ${o}` : ''}.`)

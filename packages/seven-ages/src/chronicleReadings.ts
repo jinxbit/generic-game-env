@@ -27,7 +27,7 @@
 
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
-import { BETRAYAL_EVENTS, CLOSING_RECENT, CLOSINGS, LENS_RECENT, LENSES, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED } from './data/chronicleTerms.ts'
+import { BETRAYAL_EVENTS, CLOSING_RECENT, CLOSINGS, LENS_RECENT, LENSES, NAME_SOUNDS, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED, VENTURES } from './data/chronicleTerms.ts'
 import type { FeedRecord, TurnStart } from './chronicleFeed.ts'
 import { indexMap } from './engine/map.ts'
 import type { GameState } from './rules.ts'
@@ -174,14 +174,16 @@ export function presenceOf(state: GameState, records: FeedRecord[], turn: number
   const out: Presence[] = []
   for (const [e, x] of [...by].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const landAreas = [...x.areas].filter((a) => m.area.get(a)?.kind === 'land')
-    if (!landAreas.length) continue
+    const seaAreas = [...x.areas].filter((a) => m.area.get(a)?.kind !== 'land')
+    if (!landAreas.length && !seaAreas.length) continue
     const own = start[e]
     const lines: string[] = []
     const held = heldAtStart(e)
-    const near = landAreas.every((a) => (m.neighbours.get(a) ?? []).some((n) => held.has(n)))
+    const near = landAreas.length > 0 && landAreas.every((a) => (m.neighbours.get(a) ?? []).some((n) => held.has(n)))
     const reach = x.ships ? PRESENCE.reach.sea : PRESENCE.reach.land
     lines.push(`reach: ${reach}; ${near ? PRESENCE.distance.near : x.ships ? PRESENCE.distance.sea : PRESENCE.distance.far}`)
-    lines.push(landAreas.length === 1 ? PRESENCE.spread.one : landAreas.length === 2 ? PRESENCE.spread.two : PRESENCE.spread.many)
+    const spread = landAreas.length + seaAreas.length
+    lines.push(spread === 1 ? PRESENCE.spread.one : spread === 2 ? PRESENCE.spread.two : PRESENCE.spread.many)
     if (x.n && own?.units) {
       const mine = (x.front + x.support) / x.n
       const all = (own.front + own.support) / own.units
@@ -204,7 +206,10 @@ export function presenceOf(state: GameState, records: FeedRecord[], turn: number
       const was = x.heldBefore.get(a) ?? null
       return `${areaName(a)} (${was === null ? UNTRACKED.nobody : was === 'kingdom' ? UNTRACKED.kingdom : 'another empire’s'})`
     })
-    out.push({ empire: e, turn, areas: landAreas, lines: [`into ${whose.join(', ')}`, ...lines] })
+    const seas = seaAreas.map((a) => `the sea lanes of ${areaName(a)} (${(x.heldBefore.get(a) ?? null) === null ? 'worked by peoples outside any tracked state' : 'another empire’s'})`)
+    // What kind of venture it was, rolled per people per turn: the qualities alone read as generic.
+    const venture = weightedPick(VENTURES.map((v) => ({ item: v.id, weight: v.weight })), `${state.gameId}:venture:${turn}:${e}`)
+    out.push({ empire: e, turn, areas: landAreas, lines: [`into ${[...whose, ...seas].join(', ')}`, ...(venture ? [`the kind of venture (rolled): ${venture}`] : []), ...lines] })
   }
   return out
 }
@@ -367,6 +372,21 @@ export function closingsFor(gameId: string, chapter: number, empires: string[], 
     const pick = weightedPick(items, `${gameId}:closing:${chapter}:${e}`) ?? CLOSINGS[0].id
     used.push(pick)
     out.set(e, pick)
+  }
+  return out
+}
+
+/**
+ * The first sounds of the names minted for one people in one stretch, rolled
+ * per game: without it independent runs mint the same names (round 3 of the
+ * annals loop). Three distinct sounds.
+ */
+export function nameSounds(gameId: string, empire: string, through: number): string[] {
+  const pool = [...NAME_SOUNDS]
+  const out: string[] = []
+  for (let i = 0; i < 3 && pool.length; i++) {
+    const k = Math.floor(unit(`${gameId}:names:${empire}:${through}:${i}`) * pool.length)
+    out.push(pool.splice(k, 1)[0])
   }
   return out
 }

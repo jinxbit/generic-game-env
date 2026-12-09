@@ -24,14 +24,14 @@ This is the heart of the work. The brief is a game log; the chronicle is annals.
 
 - **A chronicler's list.** Who, where, when, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no praise or blame, no metaphors.
 - **No why beyond the record.** Don't explain motives. The exceptions: a ruler's own note (the rulers' notes at the end of each turn) may give an intention, stated as theirs with its source; and a soft link (below), once written.
-- **Name what has no name.** Give every contest a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename.
+- **Name what has no name.** Give every contest a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename. A new name begins with one of the sounds the engine rolled for its people (Ids in play), so that no two games share their names; the first name that comes to mind is the one every chronicler would pick.
 - **Players are never named, and the game's words never appear** (see the list above). Rulers and commanders are named people: the game's leaders by their names, others by a name you give them in the ledger.
 - **Translate cards and artefacts.** A card's or artefact's name stays in the game; the annals say what it became among that people in that place. Register each translation in the ledger.
 - **Dates from the engine's calendar.** Each turn's heading in the brief gives its years; they are binding. Place each entry within its turn's span, in rough years. A long span is an era: generations pass, rulers die and heirs take over, and what happened is told as what came about over those years. A short span is a few seasons of single events. Never turns or seasons.
 
 ## Forces and presence
 
-**Units are never named.** The brief reads every force for you as qualities: how far it reaches and by what way, how advanced it is (against its own people's other forces, and from the third turn against its neighbours), what share of its people's strength went, the balance of front and support, one venture or many directions at once, how far from home, and what became of earlier footholds. Tell what those qualities add up to for that people in that age: who went, why it reads as it does, what it meant. Read the qualities together; none of them alone decides it.
+**Units are never named.** The brief reads every force for you as qualities: how far it reaches and by what way, how advanced it is (against its own people's other forces, and from the third turn against its neighbours), what share of its people's strength went, the balance of front and support, one venture or many directions at once, how far from home, and what became of earlier footholds. Tell what those qualities add up to for that people in that age: who went, why it reads as it does, what it meant. Read the qualities together; none of them alone decides it. The kind of venture is rolled and binding: tell that venture, with a named leader, a named harbour or road, and whom they found there.
 
 **Numbers only where size is the story:** in a contest, in a fight against revolt, or in a stark contrast. Elsewhere say what kind of force it was and what it did, in words that keep the proportions. When numbers are needed, judge them from the people, its age and its land, keep the engine's proportions, and never give the same round figure twice.
 
@@ -41,6 +41,7 @@ A contest is two peoples meeting in force. Each one comes as a sheet under its e
 - **The shape is yours, from the lens and this game's past.** Check the ledger's Contests: never give a contest the shape, the turning point or the outside circumstance of an earlier one, unless you echo it on purpose and say so in the ledger.
 - **What lay outside their control.** Where the sheet says something went for or against a side, decide what it was, fitted to the lens, the people, the place and the span of years; where it says nothing, say nothing of fortune. Never luck.
 - **A bout is no fixed time.** Judge it from the lens, the place and the calendar.
+- **Every quality on the sheet shows.** The numbers, an edge in arms and what it lay in, the spearhead and what stood behind it, what was at stake: each appears in the entry as something concrete a reader can see, in the lens's terms.
 - **Losses are never none.** The sheet's words are the minimum.
 - **Mechanics that are already a story** (a betrayal in the record) are tagged in the events: tell what is actually there.
 - Record each contest in the ledger's Contests: its lens, its shape, why, and what lay outside their control.
@@ -128,14 +129,15 @@ _Turn by turn, each headed by its years (binding: copy them into the ledger’s 
 - #76 The Minoans sail from Crete to Eastern Mediterranean.
   - the Minoans sent forces from Crete to Eastern Mediterranean by sea
   - the Minoans took hold of Eastern Mediterranean (from lands outside any tracked state)
+  - the Minoans abroad this turn, as the engine reads it: into the sea lanes of Eastern Mediterranean (worked by peoples outside any tracked state); the kind of venture (rolled): trade: a route, a market or a monopoly; reach: by sea: ships for crossing and carrying, not warships; across the sea from its own lands; a single move: a deliberate venture; sent its ordinary strength; a part of its strength; all spearhead and little behind it: adventurers or a war band; better equipped than its neighbours: something to be awed by, imitated or envied
 - #77 Battle of Nubia: Minoans against Kingdom of Kush — both armies destroyed.
   - Contest at Nubia (mountain, a city) (event #77), lens: faith or prophecy
-    - The Minoans pressed: about twice the other side, better armed and trained, a thin spearhead with much behind it.
+    - The Minoans pressed: about twice the other side, better armed and trained (the edge lay in knowledge: writing, reckoning, routes, signals), a thin spearhead with much behind it.
     - The Kingdom of Kush held: more lightly armed, a thin spearhead with much behind it.
     - What was at stake: the Minoans brought a large part of their strength; the Kingdom of Kush had everything they had here.
     - How it went, as one arc: first the Minoans were thrown back, and at last both sides broke, with nothing between them. How long it took is yours to judge from the lens, the place and the forces.
-    - The Minoans held back at first, then put everything in; something outside their control went badly wrong for them, and it lay in those who led them, or one person among them.
-    - The Kingdom of Kush put everything in from the start; something outside their control went against them, and it lay in what they carried, or failed to: goods, food, gifts, tools.
+    - The Minoans held back at first, then put everything in; something outside their control went badly wrong for them, and it lay in those who led them, or one person among them, as an absence or a delay.
+    - The Kingdom of Kush put everything in from the start; something outside their control went against them, and it lay in what they carried, or failed to: goods, food, gifts, tools, as a quarrel or a split.
     - The Kingdom of Kush spent themselves and rallied for another effort before the end.
     - Losses: the Minoans, everything they brought, destroyed or scattered; the Kingdom of Kush, everything they brought, destroyed or scattered. Neither side came out of it whole.
 - #78 Nubia is left empty: no longer the capital of the Kingdom of Kush.
@@ -146,5 +148,5 @@ _Turn by turn, each headed by its years (binding: copy them into the ledger’s 
   - the Kingdom of Kush (`empire:e69`) could reach: the Minoans (`empire:e27`)
 
 ## Ids in play
-- `empire:e27` Minoans
-- `empire:e69` Kingdom of Kush
+- `empire:e27` Minoans; new names for their people begin with: T, S, Z
+- `empire:e69` Kingdom of Kush; new names for their people begin with: R, P, S

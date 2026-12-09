@@ -114,6 +114,8 @@ export function eventText(ev: ChronicleEvent, state: GameState): string {
     t = t.replace(new RegExp(`^${n} raises the `), 'The ').replace(new RegExp(` of ${n}\\b`, 'g'), '').replace(new RegExp(`\\b${n}[’']s `, 'g'), '').replace(new RegExp(`\\b${n}\\b`, 'g'), 'a ruler')
   }
   if (ev.kind === 'empireFalls') t = t.replace(/\s*\([^()]*\)\.$/, '.')
+  // Rule references ("(06.031)") and a unit lost to a rule ("losing an Archer to the policing") are game words.
+  t = t.replace(/\s*\(\d{2}\.\d{3}\)/g, '').replace(/, losing an? [A-Z][\w-]* to [^.,]*/, ', at some cost')
   t = t.replace(/, in age \d+\./, '.').replace(/^The (.+?) in (.+)\.$/, ev.kind === 'empireRises' ? 'The $1 rise in $2.' : '$&')
   return untracked(t.replace(UNIT_WORDS, ''))
 }
@@ -182,7 +184,12 @@ export function happeningsSection(x: HappeningsInput): string[] {
     for (const h of happenings) for (const id of empiresIn(h)) if (presence.some((p) => p.empire === id)) lastWith.set(id, h)
     const turnBattleAreas = new Set(recs.flatMap((r) => (r.battles ?? []).map((b) => b.area)))
     for (const h of happenings) {
-      const details = detailLines(h.records, names, x.artefact, turnBattleAreas)
+      let details = detailLines(h.records, names, x.artefact, turnBattleAreas)
+      if (x.focus && h.events.length) {
+        // One player may move several empires in one action: a focused brief keeps only the told empires' lines.
+        const told = [...new Set(h.events.flatMap((ev) => ev.empires ?? []))].map((id) => `the ${x.empireName(id)} `)
+        if (told.length) details = details.filter((l) => !l.startsWith('the ') || told.some((t) => l.startsWith(t)))
+      }
       const battles = h.records.flatMap((r) => r.battles ?? [])
       if (!h.events.length && (x.focus || (!details.length && !battles.length))) continue
       if (h.events.length) {

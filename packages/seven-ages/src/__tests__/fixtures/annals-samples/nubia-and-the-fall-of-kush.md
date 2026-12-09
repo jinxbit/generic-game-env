@@ -154,5 +154,5 @@ _Turn by turn, each headed by its years (binding: copy them into the ledger’s 
   - the Kingdom of Kush (`empire:e69`) could reach: the Minoans (`empire:e27`)
 
 ## Ids in play
-- `empire:e27` Minoans; new names for their people begin with: T, S, Z
-- `empire:e69` Kingdom of Kush; new names for their people begin with: R, P, S
+- `empire:e27` Minoans; new names for their people begin with: B, D, G
+- `empire:e69` Kingdom of Kush; new names for their people begin with: H, K, L

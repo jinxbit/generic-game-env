@@ -381,12 +381,10 @@ export function closingsFor(gameId: string, chapter: number, empires: string[], 
  * per game: without it independent runs mint the same names (round 3 of the
  * annals loop). Three distinct sounds.
  */
-export function nameSounds(gameId: string, empire: string, through: number): string[] {
-  const pool = [...NAME_SOUNDS]
-  const out: string[] = []
-  for (let i = 0; i < 3 && pool.length; i++) {
-    const k = Math.floor(unit(`${gameId}:names:${empire}:${through}:${i}`) * pool.length)
-    out.push(pool.splice(k, 1)[0])
-  }
+export function nameSounds(gameId: string, empires: string[], through: number): Map<string, string[]> {
+  // One shuffle of the pool per stretch, dealt three sounds to each people in turn, so no two peoples share a sound.
+  const pool = [...NAME_SOUNDS].map((x, i) => ({ x, k: unit(`${gameId}:names:${through}:${i}`) })).sort((a, b) => a.k - b.k).map((y) => y.x)
+  const out = new Map<string, string[]>()
+  empires.forEach((e, n) => out.set(e, [0, 1, 2].map((i) => pool[(n * 3 + i) % pool.length])))
   return out
 }

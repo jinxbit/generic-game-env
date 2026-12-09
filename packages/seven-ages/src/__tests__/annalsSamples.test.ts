@@ -18,6 +18,7 @@ const GAME = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures/
 /** The events each sample focuses on (by #seq, as the in-game chronicle numbers them). */
 const SAMPLES: { name: string; events: number[]; fresh?: boolean }[] = [
   { name: 'nubia-and-the-fall-of-kush', events: [75, 76, 77, 78, 79], fresh: true },
+  { name: 'babylon-against-phoenicia-in-assyria', events: [19, 21, 22, 23, 57], fresh: true },
 ]
 
 /**

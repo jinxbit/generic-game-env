@@ -216,9 +216,9 @@ const REPLY_SHAPE = `\`\`\`json
 
 /** The ids an entry may use, for the brief. */
 function idsInPlay(state: GameState, feed: NarrativeFeed, touched?: Set<string>, through = 0): string[] {
-  return listEntities(state, feed.leaders)
-    .filter((x) => (x.kind === 'empire' || x.kind === 'leader') && x.id !== 'empire:kingdom' && (!touched || touched.has(x.id)))
-    .map((e) => `- \`${e.id}\` ${e.name}${e.kind === 'empire' ? `; new names for their people begin with: ${nameSounds(state.gameId, e.id, through).join(', ')}` : ''}`)
+  const ids = listEntities(state, feed.leaders).filter((x) => (x.kind === 'empire' || x.kind === 'leader') && x.id !== 'empire:kingdom' && (!touched || touched.has(x.id)))
+  const sounds = nameSounds(state.gameId, ids.filter((e) => e.kind === 'empire').map((e) => e.id), through)
+  return ids.map((e) => `- \`${e.id}\` ${e.name}${sounds.has(e.id) ? `; new names for their people begin with: ${sounds.get(e.id)!.join(', ')}` : ''}`)
 }
 
 /** Who could reach whom as each turn of `records` began, by empire name. */

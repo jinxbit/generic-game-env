@@ -8,12 +8,12 @@
 // stretch it tells (annalsReplyThrough).
 
 import { useMemo, useState } from 'react'
-import { annalsBrief, annalsEnd, storyAnnals, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
+import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
-import { isWritingAllAnnals, isWritingAllChapters, requestAnnals, writeAllAnnals, writeAllChapters, type AskClaude } from './autoChapter.ts'
+import { isWritingAllAnnals, requestAnnals, writeAllAnnals, type AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -205,41 +205,6 @@ export function WriteAllAnnals({ state, askClaude }: { state: GameState; askClau
         {running ? `Claude is writing the annals (${turns} turn${turns === 1 ? '' : 's'} to go)…` : `Write all missing annals (${turns} turn${turns === 1 ? '' : 's'})`}
       </button>
       {error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {error}</span>}
-    </>
-  )
-}
-
-/**
- * Write all missing chapters: a chapter from the annals for each turn they
- * tell that no chapter has, one per round; when the annals are behind, they
- * are written first and each round's chapter follows (autoChapter.ts
- * writeAllChapters). Hidden when the chapters have caught up with the game.
- */
-export function WriteAllChapters({ state, askClaude }: { state: GameState; askClaude: AskClaude }) {
-  const [error, setError] = useState<string | null>(null)
-  const [started, setStarted] = useState(false)
-  const told = state.game.chronicleEntries.at(-1)?.coversThroughEvent ?? 0
-  const turns = new Set(state.game.chronicle.filter((e) => e.seq > told).map((e) => e.turn)).size
-  const pending = storyAnnals(state).entries.length > 0 || annalsEnd(state) !== null
-  const running = started && pending && isWritingAllChapters(state.gameId)
-  if (!pending || !turns) return null
-  return (
-    <>
-      <button
-        className={button}
-        disabled={running}
-        title="Claude writes a chapter from the annals for every turn no chapter tells, one round at a time; missing annals are written first."
-        onClick={() => {
-          setError(null)
-          setStarted(true)
-          void writeAllChapters(state, askClaude).then((r) => {
-            if (r && !r.ok) setError(r.error)
-          })
-        }}
-      >
-        {running ? `Claude is writing the chapters (${turns} turn${turns === 1 ? '' : 's'} to go)…` : `Write all missing chapters (${turns} turn${turns === 1 ? '' : 's'})`}
-      </button>
-      {error && <span className="text-xs font-medium text-red-400">Couldn’t ask for a chapter: {error}</span>}
     </>
   )
 }

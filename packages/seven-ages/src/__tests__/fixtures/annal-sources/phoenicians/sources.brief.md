@@ -18,6 +18,8 @@ The annals are **fixed**: they never change. What can grow is what is known abou
 
 **Other peoples' voices.** A source may be another people's: a rival version, a foreign scribe, a neighbour's song. Give that people's `empire:` id as `voiceOf`; it must be a people the entry was known to (its "Known to"). Such a source is filed in that people's annals too, and read by their later passes.
 
+**Story items.** When what a source tells earns a people a lasting story item (a famous victory becomes a tradition; a defeat, an insult or a lost place a grudge; a long contest a rivalry; a gift a debt; a thing learned from neighbours a borrowed custom; a tale told of its origin a myth), name it in `items` (kind, a short name, whose it is). Keep the story items this game already has (listed below) alive: carry them on by their names rather than minting near-copies. At most one new item per source.
+
 **Bookkeeping.** `attachesTo`: the entries it reads with (one, or two for a gap; at least one [WINDOW] entry). `addresses`: the critique points it answers. `adds`: which of motive, person, cause, texture it adds. `entities`: ids it is about, from the meta-annal and ledger, or new `char:<slug>` ids you declare in `newNames` (name and one line). At most 8 sources.
 
 # The meta-annal of the Phoenicians (`empire:e21`)
@@ -228,6 +230,51 @@ _Rolled when each people entered play; they never change. The annals never use t
 - **The Licensed**: A letter from a king makes piracy legal. _Outlaws to one crown, heroes to another._
 - **The Brotherhood**: Crews sign articles, elect captains and share loot fairly. _More democratic than the navies that hunted them._
 
+# How the peoples fared
+
+_The engine’s reading of each harvest: whether each people got more of what it prizes, and who rose past whom. Sources may explain it; the annals stay as they are._
+
+- At the end of turn 1:
+  - the Babylonians (`empire:e14`): a golden age: doing what it has always wanted, and thriving on it
+  - the Phoenicians (`empire:e21`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Minoans (`empire:e27`): a golden age: doing what it has always wanted, and thriving on it
+  - the Early Finns (`empire:e7`): a golden age: doing what it has always wanted, and thriving on it
+- At the end of turn 2:
+  - the Babylonians (`empire:e14`): more of what it prizes: all areas in asia; a golden age: doing what it has always wanted, and thriving on it
+  - the Phoenicians (`empire:e21`): more of what it prizes: progress; a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Minoans (`empire:e27`): a golden age: doing what it has always wanted, and thriving on it
+  - the Hellenes (`empire:e46`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Oxus (`empire:e50`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Early Finns (`empire:e7`): more of what it prizes: all areas in europe, all areas in world; a proud people falling behind: true to what it prizes, and losing ground anyway
+- At the end of turn 3:
+  - the Babylonians (`empire:e14`): decline: neither true to what it prized nor gaining; eclipsed through no fault of its own: it stayed the same while others rose past it
+  - the Phoenicians (`empire:e21`): more of what it prizes: progress; a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Minoans (`empire:e27`): decline: neither true to what it prized nor gaining; eclipsed through no fault of its own: it stayed the same while others rose past it
+  - the Hellenes (`empire:e46`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Oxus (`empire:e50`): more of what it prizes: all areas in asia; a golden age: doing what it has always wanted, and thriving on it; renown from a new source: all areas in asia
+  - the Early Finns (`empire:e7`): decline: neither true to what it prized nor gaining; no longer renowned for: all areas in world
+  - the Pirate State (`empire:e80`): decline: neither true to what it prized nor gaining
+  - the Sea People (`empire:e87`): a golden age: doing what it has always wanted, and thriving on it
+- At the end of turn 4:
+  - the Babylonians (`empire:e14`): more of what it prizes: artefacts; a golden age: doing what it has always wanted, and thriving on it; renown from a new source: artefacts; no longer renowned for: all areas in asia
+  - the Phoenicians (`empire:e21`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Minoans (`empire:e27`): a golden age: doing what it has always wanted, and thriving on it
+  - the Hellenes (`empire:e46`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Oxus (`empire:e50`): a golden age: doing what it has always wanted, and thriving on it
+  - the Early Finns (`empire:e7`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Pirate State (`empire:e80`): decline: neither true to what it prized nor gaining
+  - the Sea People (`empire:e87`): a proud people falling behind: true to what it prizes, and losing ground anyway
+
+# The rulers’ notes
+
+_What the rulers wrote down in those years: the first source of their motives. The players behind them are never named._
+
+- turn 3, the ruler of the Phoenicians: I wanted to urbanize but didn't realize assyria is under a revolution which prevents me from doing so.
+
+# Story items so far
+
+_None yet._
+
 # Devices this game’s sources already used
 
 _None yet._
@@ -267,7 +314,8 @@ Reply with one JSON object only, in this shape:
       "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }],
       "restsOn": ["source:<n> (deeper layers only)"],
       "stance": "builds-on | answers | disputes (deeper layers only)",
-      "voiceOf": "empire:<id> (only when it is another people's voice)"
+      "voiceOf": "empire:<id> (only when it is another people's voice)",
+      "items": [{ "kind": "tradition | myth | grudge | rivalry | debt | custom", "name": "<short name>", "of": "empire:<id>" }]
     }
   ]
 }

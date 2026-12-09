@@ -23,8 +23,10 @@
 // turn's entries, the engine's cues (calendar, origins, forces abroad as
 // qualities, footholds, contest sheets with their lens, betrayal tags),
 // rulers' notes and reach, all grouped turn by turn and happening by
-// happening (chronicleHappenings.ts), with no raw JSON record; no identities
-// and no chapters. The reply (`parseAnnalsReply`) is JSON, checked before it
+// happening (chronicleHappenings.ts), with no raw JSON record, and the arc
+// entries the engine asks for (chronicleArcs.ts: each people's ambition and
+// customs when it rises, a result per people at each harvest; deeds name the
+// ambition they served). No chapters. The reply (`parseAnnalsReply`) is JSON, checked before it
 // is stored: every event that needs telling is told, no game words, valid
 // ids. The CHRONICLE_ANNALS action keeps it (rules.ts).
 //
@@ -34,6 +36,7 @@ import { listEntities, entityExists } from './chronicleEntities.ts'
 import { feedNames, narrativeFeed, recordsForViewer, recordsSince, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { RECORD_TO_ANNALS } from './chronicleGuide.ts'
 import { happeningsSection } from './chronicleHappenings.ts'
+import { ambitionsByPeople, arcCues, ARCS_GUIDE } from './chronicleArcs.ts'
 import { nameSounds } from './chronicleReadings.ts'
 import { worldPackEntries } from './chronicleWorldPack.ts'
 import { WEIGHTS } from './data/chronicleTerms.ts'
@@ -207,12 +210,35 @@ const REPLY_SHAPE = `\`\`\`json
       "text": "A Phoenician army of about 4,000 men came down from Syria to the ford of Tell Hadid, held by about 2,000 Babylonian archers and spearmen. ...",
       "entities": ["empire:e21", "empire:e14", "area:assyria", "char:tell-hadid", "event:the-ford-of-tell-hadid"],
       "knownTo": ["empire:e21", "empire:e14"],
-      "followsFrom": ["annal:19"]
+      "followsFrom": ["annal:19"],
+      "serves": ["annal:9:ambition:e14 (only when the deed served a people's ambition)"]
+    },
+    {
+      "arc": "annal:13:result:e14",
+      "year": "c. 1790 BC",
+      "place": "Babil",
+      "text": "...",
+      "entities": ["empire:e14"],
+      "knownTo": ["empire:e14"],
+      "followsFrom": ["annal:9:ambition:e14"]
     }
   ],
   "ledger": "The whole updated ledger (Markdown), not only the changes."
 }
 \`\`\``
+
+/** The arc entries due in a stretch, and each people's ambition so far (for `serves`). */
+function arcsSection(state: GameState, events: ChronicleEvent[]): string[] {
+  const cues = arcCues(state, events)
+  const ambitions = ambitionsByPeople(state.game.annals ?? [])
+  if (!cues.length && !ambitions.size) return []
+  const name = (ref: string) => state.game.empires[ref.slice(7)]?.name ?? state.game.fallen.find((e) => `empire:${e.id}` === ref)?.name ?? ref
+  const out = ['# Ambitions, customs and results', '', '_The engine’s reading: write one entry for each arc id below (with `arc`, no `events`), every clause from its cue. Entries whose deeds served an ambition name it in `serves`._', '']
+  if (ambitions.size) out.push('Ambitions already in the annals: ' + [...ambitions].map(([p, id]) => `the ${name(p)} \`${id}\``).join('; ') + '.', '')
+  for (const c of cues) out.push(`- \`${c.id}\` (${c.kind}, the ${c.name}, turn ${c.turn}): ${c.lines.join('; ') || 'nothing reached or lost'}`)
+  out.push('')
+  return out
+}
 
 /** The ids an entry may use, for the brief. */
 function idsInPlay(state: GameState, feed: NarrativeFeed, touched?: Set<string>, through = 0): string[] {
@@ -292,6 +318,8 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('')
   out.push(ANNALS_GUIDE.trimEnd())
   out.push('')
+  out.push(ARCS_GUIDE)
+  out.push('')
   out.push('## How to reply')
   out.push('')
   out.push('Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:')
@@ -344,6 +372,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
     reach: (turn) => reachLines(records.filter((r) => r.turn === turn), empireName).slice(1).filter((l) => [...touched].some((id) => id.startsWith('empire:') && l.includes(`(\`${id}\`) could reach`))),
     notes: (turn) => g.journal.filter((n) => n.turn === turn).map((n) => `  - ${n.empireId ? `the ${empireName(n.empireId)}’s ruler` : 'a ruler'}${n.private ? ' [private]' : ''}: ${n.text}`),
   }))
+  if (!only) out.push(...arcsSection(state, [...tell, ...context]))
   out.push('## Ids in play')
   out.push(...idsInPlay(state, feed, touched, through))
   return { prompt: out.join('\n'), through }
@@ -516,8 +545,33 @@ export function parseAnnalsReply(reply: string, state: GameState, through: numbe
   if (!raw) errors.push('The reply has no `entries` list.')
   const entries: AnnalEntry[] = []
   const told = new Map<number, string>()
+  const cues = arcCues(state, [...tell, ...context])
+  const cueById = new Map(cues.map((c) => [c.id, c]))
+  const arcsDone = new Set<string>()
   for (const [i, r] of (raw ?? []).entries()) {
     const o = (r ?? {}) as Record<string, unknown>
+    // An arc entry (ambition, custom, result: chronicleArcs.ts): anchored to its event, telling none.
+    if (typeof o.arc === 'string') {
+      const cue = cueById.get(o.arc)
+      const text = str(o.text, MAX_ANNAL_TEXT)
+      if (!cue) {
+        problems.push(`Entry ${i + 1} names an arc the engine didn't ask for (${o.arc}); dropped.`)
+        continue
+      }
+      if (arcsDone.has(cue.id)) {
+        errors.push(`${cue.id} is written twice.`)
+        continue
+      }
+      arcsDone.add(cue.id)
+      if (!text) errors.push(`${cue.id} has no text.`)
+      const words = gameWords([text, str(o.place, 300)].join('\n'))
+      if (words.length) errors.push(`${cue.id} reads as a game: ${words.join(', ')}. Say it as history.`)
+      const entities = [...new Set([cue.people, ...ids(o.entities)])]
+      const unknown = entities.filter((x) => !entityExists(state, x, known, ledger))
+      if (unknown.length) errors.push(`${cue.id} uses ids that are neither in play nor in the ledger: ${unknown.join(', ')}.`)
+      entries.push({ id: cue.id, turn: cue.turn, events: [cue.event], year: str(o.year, 60), place: str(o.place, 300), text, entities, knownTo: [...new Set([cue.people, ...ids(o.knownTo).filter((x) => x.startsWith('empire:'))])], followsFrom: ids(o.followsFrom).filter((x) => x.startsWith('annal:')) })
+      continue
+    }
     const events = [...new Set((Array.isArray(o.events) ? o.events : []).map((x) => (typeof x === 'string' && /^#?\d+$/.test(x) ? Number(x.replace('#', '')) : x)).filter((x): x is number => typeof x === 'number' && Number.isInteger(x)))].sort((a, b) => a - b)
     const text = str(o.text, MAX_ANNAL_TEXT)
     const label = `Entry ${i + 1}`
@@ -541,20 +595,29 @@ export function parseAnnalsReply(reply: string, state: GameState, through: numbe
     if (unknown.length) errors.push(`${label} (${id}) uses ids that are neither in play nor in the ledger: ${unknown.join(', ')}.`)
     const knownTo = ids(o.knownTo).filter((x) => x.startsWith('empire:'))
     const followsFrom = ids(o.followsFrom).filter((x) => x.startsWith('annal:'))
-    entries.push({ id, turn: turnOf(events[0]), events, year: str(o.year, 60), place: str(o.place, 300), text, entities, knownTo, followsFrom })
+    const serves = ids(o.serves).filter((x) => /^annal:\d+:ambition:/.test(x))
+    entries.push({ id, turn: turnOf(events[0]), events, year: str(o.year, 60), place: str(o.place, 300), text, entities, knownTo, followsFrom, ...(serves.length ? { serves } : {}) })
   }
+  const missingArcs = cues.filter((c) => !arcsDone.has(c.id))
+  if (missingArcs.length) errors.push(`These arc entries are missing: ${missingArcs.map((c) => c.id).join(', ')}.`)
   const ours = new Set(entries.map((e) => e.id))
   for (const e of entries) {
     const bad = e.followsFrom.filter((f) => !earlier.has(f) && !ours.has(f))
     if (bad.length) problems.push(`${e.id} follows from entries that don’t exist (${bad.join(', ')}); those links were dropped.`)
     e.followsFrom = e.followsFrom.filter((f) => earlier.has(f) || ours.has(f))
+    if (e.serves) {
+      const lost = e.serves.filter((f) => !earlier.has(f) && !ours.has(f))
+      if (lost.length) problems.push(`${e.id} serves ambitions that aren't in the annals (${lost.join(', ')}); dropped.`)
+      e.serves = e.serves.filter((f) => earlier.has(f) || ours.has(f))
+      if (!e.serves.length) delete e.serves
+    }
     if (!e.year) problems.push(`${e.id} has no year.`)
   }
   const missing = tell.filter((e) => !told.has(e.seq))
   if (missing.length) errors.push(`These events are told in no entry: ${missing.map((e) => `#${e.seq}`).join(', ')}.`)
   problems.push(...numberProblems(entries, state))
   if (ledger && gameWords(ledger).some((w) => w !== 'card')) problems.push('The ledger uses game words (fine for its Translations, but keep the rest as history).')
-  return { entries: entries.sort((a, b) => a.events[0] - b.events[0]), ledger, errors, problems }
+  return { entries: entries.sort((a, b) => a.events[0] - b.events[0] || Number(a.id.includes(':', 7)) - Number(b.id.includes(':', 7))), ledger, errors, problems }
 }
 
 /** An annals reply as a CHRONICLE_ANNALS action, or why it can't be one. */

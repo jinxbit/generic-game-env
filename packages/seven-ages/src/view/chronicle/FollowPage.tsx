@@ -20,6 +20,7 @@ import { subjectAnnals, subjectKind, subjectSources } from '../../chronicleSourc
 import { useBackgroundWrite } from './backgroundWrite.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
+import { copyText } from './copyText.ts'
 
 const KIND_LABEL: Record<string, string> = { empire: 'Empire', leader: 'Leader', area: 'Place', artefact: 'Artefact, religion or government', card: 'Card', player: 'Player', char: 'Character, place or thing', thread: 'Story thread' }
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
@@ -44,7 +45,7 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen, askCla
   const canAct = me !== null && state.status === 'active'
   const copy = async (update: boolean) => {
     const brief = retellingBrief(state, id, { feed, update })
-    await navigator.clipboard.writeText(brief.text)
+    await copyText(brief.text)
     setCopied({ tokens: estimateTokens(brief.text), covers: brief.covers })
   }
   /** Claude writing the retelling on the server, in the background: busy until a newer retelling arrives, or why it failed. */

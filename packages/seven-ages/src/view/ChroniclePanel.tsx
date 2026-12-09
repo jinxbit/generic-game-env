@@ -34,6 +34,7 @@ import { AnnalsView, WriteAllAnnals } from './chronicle/AnnalsView.tsx'
 import { EmpireAnnalsView } from './chronicle/EmpireAnnalsView.tsx'
 import { PodcastView } from './chronicle/PodcastView.tsx'
 import { StoriesView } from './chronicle/StoriesView.tsx'
+import { copyText } from './chronicle/copyText.ts'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
@@ -82,12 +83,12 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   const copyPass = async (which: 'annals' | 'annalsAll') => {
     const text = annalsBrief(state, { feed: cachedFeed(state), ...(which === 'annalsAll' && annalsAll !== null ? { through: annalsAll } : {}) })?.prompt
     if (!text) return
-    await navigator.clipboard.writeText(text)
+    await copyText(text)
     setPassCopied(which)
     setTimeout(() => setPassCopied('no'), 2500)
   }
   const copyPack = async () => {
-    await navigator.clipboard.writeText(pack.markdown)
+    await copyText(pack.markdown)
     setPackCopied('full')
     setTimeout(() => setPackCopied('no'), 2500)
   }
@@ -335,7 +336,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 </span>
               ))}
               {(annalsReply.errors.length > 0 || annalsReply.problems.length > 0) && (
-                <button className={`${button} self-start`} onClick={() => void navigator.clipboard?.writeText(annalsFixRequest(annalsReply)).then(() => setFixCopied(true))}>
+                <button className={`${button} self-start`} onClick={() => void copyText(annalsFixRequest(annalsReply)).then(() => setFixCopied(true))}>
                   {fixCopied ? 'Copied: paste it to Claude, then paste its new reply here' : 'Copy a fix request for Claude'}
                 </button>
               )}

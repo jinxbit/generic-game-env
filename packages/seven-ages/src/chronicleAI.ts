@@ -74,7 +74,7 @@ const SYSTEM = {
   annals: [
     'You write the annals of a game of 7 Ages: the dry, dated record of what happened, turned from the game’s record into history that someone who has never seen the game can read.',
     'The message is the annals brief: the instructions and glossary, the reply shape, the ledger, and the record of this stretch of play.',
-    'Follow the brief. Reply with the entries and the whole ledger exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+    'Follow the brief. Reply with the entries and the ledger’s changes exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   critique: [
     'You are the critic of the annals of a game of 7 Ages: you read one people’s annals, knowing what came after, and list what a careful reader would find weak.',

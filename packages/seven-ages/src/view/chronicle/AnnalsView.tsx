@@ -7,13 +7,13 @@
 // paste Claude's reply back (CHRONICLE_ANNALS); a reply is read against the
 // stretch it tells (annalsReplyThrough).
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
-import { isWritingAllAnnals, requestAnnals, writeAllAnnals, type AskClaude } from './autoChapter.ts'
+import { ANNALS_WAIT_MS, isWritingAllAnnals, requestAnnals, writeAllAnnals, type AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -28,6 +28,12 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
   const canAct = me !== null && state.status === 'active'
   const [asked, setAsked] = useState<{ at: number; error?: string } | null>(null)
   const waiting = asked && !asked.error && annalsThrough(state) <= asked.at
+  // A round that failed in the background sends nothing back: stop waiting after a while and say so.
+  useEffect(() => {
+    if (!waiting) return
+    const t = setTimeout(() => setAsked((a) => (a && !a.error ? { ...a, error: 'Claude hasn’t finished after 4 minutes, so it probably failed. Try again, or copy the brief.' } : a)), ANNALS_WAIT_MS)
+    return () => clearTimeout(t)
+  }, [waiting])
   const all = annalsEndAll(state)
   const turnsLeft = unwrittenTurns(state)
   const [copied, setCopied] = useState<'no' | 'next' | 'all'>('no')
@@ -186,6 +192,14 @@ export function WriteAllAnnals({ state, askClaude }: { state: GameState; askClau
   const [started, setStarted] = useState(false)
   const next = annalsEnd(state)
   const running = started && next !== null && isWritingAllAnnals(state.gameId)
+  const [, setTick] = useState(0)
+  // Look again once a round has had its time (isWritingAllAnnals gives up on it then).
+  useEffect(() => {
+    if (!running) return
+    const t = setTimeout(() => setTick((n) => n + 1), ANNALS_WAIT_MS + 1000)
+    return () => clearTimeout(t)
+  }, [running, state])
+  const stalled = started && next !== null && !running && !error
   if (next === null) return null
   const turns = new Set(state.game.chronicle.filter((e) => e.seq > annalsThrough(state)).map((e) => e.turn)).size
   return (
@@ -205,6 +219,7 @@ export function WriteAllAnnals({ state, askClaude }: { state: GameState; askClau
         {running ? `Claude is writing the annals (${turns} turn${turns === 1 ? '' : 's'} to go)…` : `Write all missing annals (${turns} turn${turns === 1 ? '' : 's'})`}
       </button>
       {error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {error}</span>}
+      {stalled && <span className="text-xs font-medium text-red-400">A round hasn’t arrived after 4 minutes, so it probably failed. Press again to go on.</span>}
     </>
   )
 }

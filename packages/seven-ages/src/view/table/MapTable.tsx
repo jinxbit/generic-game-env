@@ -48,6 +48,7 @@ import { makeQueries, type ActionBody, type MapMode, type Table } from './contex
 import { EmpireChips, EmpiresPanel } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
+import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandTray } from './HandTray.tsx'
 import { HarvestOverlay } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
@@ -84,6 +85,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [peek, setPeek] = useState<{ at: number; p: { area: AreaId; x: number; y: number } | null }>({ at, p: null })
   const [empirePeek, setEmpirePeek] = useState<{ at: number; p: EmpirePeek | null }>({ at, p: null })
   const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
+  const [ambitionPeek, setAmbitionPeek] = useState<{ at: number; p: AmbitionPeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
   const [harvestView, setHarvestView] = useState<number | null>(null)
   const q = useMemo(() => makeQueries(state, players), [state, players])
@@ -163,6 +165,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setEmpirePeek: (p) => setEmpirePeek({ at, p }),
     cardPeek: cardPeek.at === at ? cardPeek.p : null,
     setCardPeek: (p) => setCardPeek({ at, p }),
+    ambitionPeek: ambitionPeek.at === at ? ambitionPeek.p : null,
+    setAmbitionPeek: (p) => setAmbitionPeek({ at, p }),
     setPlacing: (p) => setPlacing({ at, p }),
     combatOpen,
     setCombatOpen,
@@ -530,6 +534,11 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
       {!hover && !t.peek && !t.empirePeek && t.cardPeek && (
         <Tooltip x={t.cardPeek.x} y={t.cardPeek.y}>
           <CardTipCard t={t} id={t.cardPeek.card} />
+        </Tooltip>
+      )}
+      {!hover && !t.peek && !t.empirePeek && !t.cardPeek && t.ambitionPeek && (
+        <Tooltip x={t.ambitionPeek.x} y={t.ambitionPeek.y}>
+          <AmbitionTipCard t={t} peek={t.ambitionPeek} />
         </Tooltip>
       )}
       <CombatBoard t={t} />

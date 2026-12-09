@@ -14,7 +14,11 @@
 // what the engine scores (`gloryCategoriesOf`): Heimat's homeland and a
 // wonder's +1 category (11.020) included, and an unnamed religion icon reads
 // as the empire's own religion.
+//
+// `hover` (the Empires dock) makes each chip a hover target: there it opens
+// the category's standings at the last Harvest (table/AmbitionTip.tsx).
 
+import type { HTMLAttributes } from 'react'
 import type { Card, GloryCategory, ImmediateGlory, MapData, Religion } from '../types.ts'
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
@@ -99,7 +103,7 @@ function Places({ n }: { n: number }) {
  * The ambitions as a list: label left, how it pays right (`rows`, for the
  * tooltips), or as one wrapped line of chips (the dock's narrow cards and the hand).
  */
-export function Ambitions({ cats, immediate, map, ownReligion, rows }: { cats: GloryCategory[]; immediate: string[]; map: MapData | null; ownReligion?: Religion; rows?: boolean }) {
+export function Ambitions({ cats, immediate, map, ownReligion, rows, hover }: { cats: GloryCategory[]; immediate: string[]; map: MapData | null; ownReligion?: Religion; rows?: boolean; hover?: (cat: GloryCategory) => HTMLAttributes<HTMLElement> }) {
   const list = cats.map((c) => ambitionOf(c, map, ownReligion))
   if (!list.length && !immediate.length) return <span className="text-neutral-500">No glory icons</span>
   if (rows) {
@@ -122,7 +126,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows }: { cats: G
   return (
     <span className="flex flex-wrap gap-1" aria-label="Ambitions">
       {list.map((a, i) => (
-        <span key={i} className="rounded bg-amber-950/60 px-1 text-amber-100 ring-1 ring-amber-800/50" title={`${a.label}: ${a.pays}`}>
+        <span key={i} className={`rounded bg-amber-950/60 px-1 text-amber-100 ring-1 ring-amber-800/50${hover ? ' cursor-help hover:bg-amber-900/70' : ''}`} title={hover ? undefined : `${a.label}: ${a.pays}`} {...hover?.(cats[i])}>
           {a.label}
           <Places n={a.places} />
         </span>

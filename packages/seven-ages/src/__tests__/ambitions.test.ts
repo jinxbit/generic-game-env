@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById, hasCard } from '../data/cards/index.ts'
 import { CE_MAP } from '../data/maps/ce.ts'
-import { gloryCategoriesOf, scoreEmpire } from '../engine/harvest.ts'
+import { gloryCategoriesOf, harvestWhat, scoreEmpire, type HarvestContest, type HarvestLine } from '../engine/harvest.ts'
+import { simplestMove } from '../bots.ts'
 import { contextFor } from '../rules.ts'
-import { scenarioGame } from '../testing.ts'
+import { play, scenarioGame } from '../testing.ts'
 import { ambitionOf, immediateAmbitions } from '../view/Ambitions.tsx'
 
 describe('empire ambitions', () => {
@@ -41,5 +42,27 @@ describe('empire ambitions', () => {
       expect(scored).toBeLessThanOrEqual(cats.length)
       for (const c of cats) expect(ambitionOf(c, s.game.map).label).toBeTruthy()
     }
+  })
+
+  it('finds each ambition’s standings at the last Harvest by the name the Harvest wrote', () => {
+    let s = scenarioGame('standard', { players: 3 })
+    for (let i = 0; i < 3000 && !s.game.chronicle.some((e) => e.kind === 'harvest'); i++) s = play(s, simplestMove(s, 1), i)
+    const ev = s.game.chronicle.filter((e) => e.kind === 'harvest').at(-1)!
+    expect(ev).toBeTruthy()
+    const data = ev.data as { lines: HarvestLine[]; contests: HarvestContest[] }
+    const scored = new Set(data.lines.map((l) => l.empireId))
+    const ctx = contextFor(s, null)
+    let found = 0
+    for (const e of Object.values(s.game.empires)) {
+      if (!scored.has(e.id)) continue
+      for (const c of gloryCategoriesOf(ctx, e)) {
+        const what = harvestWhat(e, c)
+        const line = data.lines.find((l) => l.empireId === e.id && l.what === what)
+        if (!line) continue // e.g. a religion icon while it has no religion
+        found++
+        if (line.contest) expect(data.contests.find((x) => x.what === what)?.competitors.some((x) => x.empireId === e.id)).toBe(true)
+      }
+    }
+    expect(found).toBeGreaterThan(0)
   })
 })

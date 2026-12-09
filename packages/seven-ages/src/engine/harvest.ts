@@ -343,6 +343,18 @@ export function ordinal(n: number): string {
   return `${n}${s}`
 }
 
+/**
+ * The `what` a Harvest writes for one of an empire's categories — on its
+ * HarvestLine and, for a ranked one, its HarvestContest — so the view can
+ * find how that category stood at the last Harvest (view/table/AmbitionTip.tsx).
+ */
+export function harvestWhat(e: Empire, cat: GloryCategory): string {
+  if (cat.kind === 'homeland') return 'homeland'
+  if (cat.kind === 'resource') return `${cat.resource}`
+  const r = cat.kind === 'religion' ? (cat.religion ?? religionsOf(e)[0]) : undefined
+  return label(r ? { ...cat, religion: r } : cat)
+}
+
 function label(cat: GloryCategory): string {
   if (cat.kind === 'areas') return `${cat.areaKind ?? 'all'} areas in ${cat.region ?? 'the world'}`
   if (cat.kind === 'religion') return `${cat.religion ?? 'religion'}`

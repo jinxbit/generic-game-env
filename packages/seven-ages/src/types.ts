@@ -729,6 +729,8 @@ export interface AnnalEntry {
   knownTo: string[]
   /** Earlier entries it follows from (`annal:` ids). */
   followsFrom: string[]
+  /** The ambitions it served (ambition entries' ids: chronicleArcs.ts). */
+  serves?: string[]
   /** Where in the process it was written (absent on entries from before 9 Dec 2026). */
   meta?: AnnalMeta
 }

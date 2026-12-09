@@ -35,13 +35,15 @@ import { cachedFeed, lastFeed } from './chronicleFeedCache.ts'
 import { ChronicleIndexView } from './chronicle/ChronicleIndexView.tsx'
 import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
 import { FollowPage } from './chronicle/FollowPage.tsx'
-import { askRequest, autoChronicleOn } from '../chronicleAI.ts'
+import { askRequest, autoChronicleOn, autoSourcesOn } from '../chronicleAI.ts'
 import { identitiesOn } from '../chronicleIdentities.ts'
 import { requestChapter, requestStory, type AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
 import { AnnalsView, WriteAllAnnals, WriteAllChapters } from './chronicle/AnnalsView.tsx'
+import { EmpireAnnalsView } from './chronicle/EmpireAnnalsView.tsx'
+import { PodcastView } from './chronicle/PodcastView.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
@@ -161,13 +163,19 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <button type="button" className={view === 'annals' ? navOn : navButton} onClick={() => open('annals')}>
         Annals
       </button>
+      <button type="button" className={view === 'annalsByEmpire' ? navOn : navButton} onClick={() => open('annalsByEmpire')} title="The annals of each empire, person and place, with the sources that came to light about them, and the world graph joining them">
+        By subject
+      </button>
+      <button type="button" className={view === 'podcast' ? navOn : navButton} onClick={() => open('podcast')} title="Podcast episodes made from the annals, on a subject you choose">
+        Podcast
+      </button>
       <button type="button" className={view === 'index' ? navOn : navButton} onClick={() => open('index')}>
         Index
       </button>
       <button type="button" className={navButton} onClick={() => setWikiOpen(true)} title="The encyclopedia of this world">
         Wiki
       </button>
-      {view !== 'chapters' && view !== 'index' && view !== 'annals' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
+      {view !== 'chapters' && view !== 'index' && view !== 'annals' && view !== 'annalsByEmpire' && view !== 'podcast' && !view.startsWith('annalsOf:') && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
       {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} uploadImage={uploadImage} onAction={submitting ? null : onAction} onClose={() => setWikiOpen(false)} />}
     </div>
   )
@@ -184,6 +192,23 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <div className="flex flex-col gap-3 text-sm text-neutral-200">
         {navBar}
         <AnnalsView state={state} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} />
+      </div>
+    )
+  }
+  if (view === 'podcast') {
+    return (
+      <div className="flex flex-col gap-3 text-sm text-neutral-200">
+        {navBar}
+        <PodcastView state={state} me={me} submitting={submitting} onAction={onAction} askClaude={askClaude} />
+      </div>
+    )
+  }
+  if (view === 'annalsByEmpire' || view.startsWith('annalsOf:')) {
+    const initial = view.startsWith('annalsOf:') ? view.slice('annalsOf:'.length) : undefined
+    return (
+      <div className="flex flex-col gap-3 text-sm text-neutral-200">
+        {navBar}
+        <EmpireAnnalsView key={view} state={state} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} initial={initial} />
       </div>
     )
   }
@@ -304,6 +329,17 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 onChange={(e) => onAction({ type: 'CHRONICLE_SETTINGS', playerId: me, identities: e.target.checked })}
               />
               Empire identities
+            </label>
+          )}
+          {state.status === 'active' && autoChronicleOn(state) && (
+            <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="After each round, Claude critiques each empire's annals (one turn late) and writes the sources that answer the critique: two calls per empire due. People and places are reinforced only when someone drills into them. Anyone at the table can switch it; Undo takes it back.">
+              <input
+                type="checkbox"
+                checked={autoSourcesOn(state)}
+                disabled={submitting}
+                onChange={(e) => onAction({ type: 'CHRONICLE_SETTINGS', playerId: me, autoSources: e.target.checked })}
+              />
+              Reinforce empires’ annals after each round
             </label>
           )}
         </section>

@@ -1,0 +1,59 @@
+{
+  "calls": 2,
+  "promptTokens": 13582,
+  "replyTokens": 2707,
+  "points": 6,
+  "pointsByKind": {
+    "gap": 2,
+    "missing": 3,
+    "believability": 1,
+    "interest": 0
+  },
+  "severePoints": 1,
+  "pointsAnsweredPct": 100,
+  "severeUnanswered": 0,
+  "sourcesKept": 7,
+  "sourcesRejected": 0,
+  "rejectReasons": [],
+  "problems": [
+    "source:46 names ids nobody declared (char:kalathe); dropped."
+  ],
+  "byKind": {
+    "oral": 2,
+    "inscription": 2,
+    "historian": 2,
+    "rival": 1
+  },
+  "byConfidence": {
+    "attested": 2,
+    "probable": 4,
+    "disputed": 1
+  },
+  "devices": [
+    "Rhadamys the Lady's barge-steersman who read the sea's withdrawal",
+    "captain's hall and shrine facing across one court, sea door and storeroom door",
+    "the whole fleet rowing together to whichever bay Ida's watchers named",
+    "the captain's hull-mark on goods going up to and down from the hill villages",
+    "Rhadamys handing his own steering-oar to Idomas, long hulls kept back",
+    "the crews' oath sworn to Rhadamys alone, void at his death",
+    "the founder's hull-mark seal broken and buried with him"
+  ],
+  "sourceWords": 859,
+  "readBy": [
+    "empire empire:e21",
+    "empire empire:e27",
+    "empire empire:e80",
+    "person char:idomas",
+    "person char:teuthis",
+    "place char:gubla",
+    "place char:utana",
+    "place char:dimai",
+    "place area:crete",
+    "place area:egypt",
+    "place char:salmenos",
+    "place area:cyprus",
+    "place area:easternMediterranean",
+    "place char:zorai",
+    "place char:mount-ida-beacon"
+  ]
+}

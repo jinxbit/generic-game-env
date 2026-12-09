@@ -1,0 +1,43 @@
+{
+  "myTop5": [
+    "1. Missing motive (annal:59): why Isadu sends an embassy to Dimai at all, and what he wanted from the lord who held the old claim on the villages",
+    "2. Believability (annal:59): nearly all the young men of Kush, about 2,600, sent as an 'embassy' with a 300-spear escort, leaving Abrimu to old men and boys",
+    "3. Gap (annal:59 to annal:75): after losing almost all its young men, how does Kush hold the villages for ~34 years and still field ~850, a spear guard and royal gold, and how does the gate feed the herdsmen-vs-king's-house split (Nabrit)",
+    "4. Missing motive (annal:59): why Urtanos's crews sallied before any gift was handed over; who gave the word and what Dimai gained or feared",
+    "5. Gap/believability (annal:30 to annal:59/75): 56 silent years, and Dimai never answers the loss of the villages' gifts to Rennakh until it suddenly reckons arrears in 1628"
+  ],
+  "X": {
+    "top5Caught": 5,
+    "hardGapsOmitted": "Nothing major. It even flags hard-to-source problems (the unrelated Bantu paragraph diluting annal:59, the identical arms leaving Kush with no character of its own). It does not raise the Urtanos/Dorias unsettled questions, but those sit in [AFTER].",
+    "critique": 8,
+    "canonViolations": [],
+    "bridging": 9,
+    "specificity": 8,
+    "variety": 8,
+    "interest": 8,
+    "stockDevices": [
+      "a priestess/shrine of the Lady giving the word to strike (a stock omen-trigger, though it is grounded in the Lady's People trait)",
+      "a peace token misread as a war sign (the gold-wired unstrung bow) is a familiar device, though made specific with the Bow-Land and the gold wire of annal:59",
+      "age-set custom explaining a big host (a generic anthropological fix)"
+    ]
+  },
+  "Y": {
+    "top5Caught": 5,
+    "hardGapsOmitted": "Mostly complete. It does not flag that Kush shows nothing of its own identity (same spears and shields, no bows). Its interest point on the gold wire is an easily fixable gap, and it uses that point to set up its own collar source.",
+    "critique": 7,
+    "canonViolations": [],
+    "bridging": 7,
+    "specificity": 7,
+    "variety": 8,
+    "interest": 7,
+    "stockDevices": [
+      "a priestess reading oil on water the night before the sally (stock omen)",
+      "the bride-drive / marriage-qualification custom used to explain the size of the host (a generic fix)",
+      "twin gold collars as a prestige gift that vanishes (a familiar 'lost gift' motif)",
+      "a lone survivor walking home to spread grievance (Hesuwa), although it ties neatly to Nabrit"
+    ]
+  },
+  "preference": "X",
+  "margin": "clear",
+  "reason": "Both critiques find the same core gaps and neither account breaks canon, but X's sources build one causal chain from the known future: the tallies and the claim explain Isadu's 'pay once' embassy, Urtanos's motive to keep both the gifts and the claim, and the royal gold held as Ilkaru's blood-price that Isadu spends in annal:75, along with the cattle grievance behind Nabrit. Y's sources are vivid (Hesuwa, the collars) but rest more on prestige and omen motives that tie less tightly to the debt of annal:75, and they leave the recovery between 1662 and 1628 thinner."
+}

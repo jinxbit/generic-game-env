@@ -27,11 +27,12 @@
 
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
-import { BETRAYAL_EVENTS, LENS_RECENT, LENSES, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED } from './data/chronicleTerms.ts'
+import { BETRAYAL_EVENTS, CLOSING_RECENT, CLOSINGS, LENS_RECENT, LENSES, NAME_SOUNDS, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED, VENTURES } from './data/chronicleTerms.ts'
 import type { FeedRecord, TurnStart } from './chronicleFeed.ts'
 import { indexMap } from './engine/map.ts'
 import type { GameState } from './rules.ts'
-import type { ChronicleEvent } from './types.ts'
+import type { AnnalEntry, ChronicleEvent } from './types.ts'
+import { WEIGHT_KINDS } from './data/chronicleTerms.ts'
 
 /** FNV-1a: a string to 32 bits. */
 export function hash(text: string): number {
@@ -173,14 +174,16 @@ export function presenceOf(state: GameState, records: FeedRecord[], turn: number
   const out: Presence[] = []
   for (const [e, x] of [...by].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const landAreas = [...x.areas].filter((a) => m.area.get(a)?.kind === 'land')
-    if (!landAreas.length) continue
+    const seaAreas = [...x.areas].filter((a) => m.area.get(a)?.kind !== 'land')
+    if (!landAreas.length && !seaAreas.length) continue
     const own = start[e]
     const lines: string[] = []
     const held = heldAtStart(e)
-    const near = landAreas.every((a) => (m.neighbours.get(a) ?? []).some((n) => held.has(n)))
+    const near = landAreas.length > 0 && landAreas.every((a) => (m.neighbours.get(a) ?? []).some((n) => held.has(n)))
     const reach = x.ships ? PRESENCE.reach.sea : PRESENCE.reach.land
     lines.push(`reach: ${reach}; ${near ? PRESENCE.distance.near : x.ships ? PRESENCE.distance.sea : PRESENCE.distance.far}`)
-    lines.push(landAreas.length === 1 ? PRESENCE.spread.one : landAreas.length === 2 ? PRESENCE.spread.two : PRESENCE.spread.many)
+    const spread = landAreas.length + seaAreas.length
+    lines.push(spread === 1 ? PRESENCE.spread.one : spread === 2 ? PRESENCE.spread.two : PRESENCE.spread.many)
     if (x.n && own?.units) {
       const mine = (x.front + x.support) / x.n
       const all = (own.front + own.support) / own.units
@@ -203,7 +206,10 @@ export function presenceOf(state: GameState, records: FeedRecord[], turn: number
       const was = x.heldBefore.get(a) ?? null
       return `${areaName(a)} (${was === null ? UNTRACKED.nobody : was === 'kingdom' ? UNTRACKED.kingdom : 'another empire’s'})`
     })
-    out.push({ empire: e, turn, areas: landAreas, lines: [`into ${whose.join(', ')}`, ...lines] })
+    const seas = seaAreas.map((a) => `the sea lanes of ${areaName(a)} (${(x.heldBefore.get(a) ?? null) === null ? 'worked by peoples outside any tracked state' : 'another empire’s'})`)
+    // What kind of venture it was, rolled per people per turn: the qualities alone read as generic.
+    const venture = weightedPick(VENTURES.map((v) => ({ item: v.id, weight: v.weight })), `${state.gameId}:venture:${turn}:${e}`)
+    out.push({ empire: e, turn, areas: landAreas, lines: [`into ${[...whose, ...seas].join(', ')}`, ...(venture ? [`the kind of venture (rolled): ${venture}`] : []), ...lines] })
   }
   return out
 }
@@ -333,4 +339,52 @@ export function storyTag(e: ChronicleEvent): string | null {
 /** "Held by nobody" and "a neutral kingdom" in engine text, as lands outside any tracked state. */
 export function untracked(text: string): string {
   return text.replace(/\bheld by nobody\b/g, `among ${UNTRACKED.nobody}`).replace(/\ba neutral kingdom\b/g, UNTRACKED.kingdom).replace(/\bneutral kingdoms?\b/g, UNTRACKED.kingdom)
+}
+
+// ---------------------------------------------------------------- the story pass: weight and closings
+
+/** How much an annal entry weighs, from its events: an empire ending, a new age or a capital lost is great. */
+export function annalWeight(state: GameState, a: AnnalEntry): 'great' | 'notable' | 'minor' {
+  const evs = state.game.chronicle.filter((e) => a.events.includes(e.seq))
+  const capital = (e: ChronicleEvent) => /\bcapital\b[^.]*\b(falls|fell|lost|taken|captured|sacked|moves)\b|\b(loses|lost|takes|took) [^.]*\bcapital\b|\bno longer the capital\b/i.test(e.text)
+  if (evs.some((e) => WEIGHT_KINDS.great.includes(e.kind) || capital(e))) return 'great'
+  if (evs.some((e) => WEIGHT_KINDS.notable.includes(e.kind))) return 'notable'
+  return 'minor'
+}
+
+/** Closings the notebook's "Closings" section recorded recently. */
+function recentClosings(notebook: string): string[] {
+  const section = /###\s*Closings\s*\n([\s\S]*?)(?=\n###|$)/i.exec(notebook)?.[1] ?? ''
+  return section.split('\n').filter((l) => l.trim().startsWith('-')).slice(-CLOSING_RECENT.lines).map((l) => l.toLowerCase())
+}
+
+/** The closing move of each people's story in chapter `chapter`, rolled away from recent ones. */
+export function closingsFor(gameId: string, chapter: number, empires: string[], notebook: string): Map<string, string> {
+  const recent = recentClosings(notebook)
+  const out = new Map<string, string>()
+  const used: string[] = []
+  for (const e of empires) {
+    const items = CLOSINGS.map((c) => {
+      const key = c.id.split(':')[0].toLowerCase()
+      const n = recent.filter((l) => l.includes(key)).length + used.filter((u) => u === c.id).length
+      return { item: c.id, weight: c.weight * (n ? CLOSING_RECENT.factor ** n : 1) }
+    })
+    const pick = weightedPick(items, `${gameId}:closing:${chapter}:${e}`) ?? CLOSINGS[0].id
+    used.push(pick)
+    out.set(e, pick)
+  }
+  return out
+}
+
+/**
+ * The first sounds of the names minted for one people in one stretch, rolled
+ * per game: without it independent runs mint the same names (round 3 of the
+ * annals loop). Three distinct sounds.
+ */
+export function nameSounds(gameId: string, empires: string[], through: number): Map<string, string[]> {
+  // One shuffle of the pool per stretch, dealt three sounds to each people in turn, so no two peoples share a sound.
+  const pool = [...NAME_SOUNDS].map((x, i) => ({ x, k: unit(`${gameId}:names:${through}:${i}`) })).sort((a, b) => a.k - b.k).map((y) => y.x)
+  const out = new Map<string, string[]>()
+  empires.forEach((e, n) => out.set(e, [0, 1, 2].map((i) => pool[(n * 3 + i) % pool.length])))
+  return out
 }

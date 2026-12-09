@@ -232,24 +232,40 @@ export interface ChronicleAI<S = GameState> {
    */
   keep(kind: string, reply: string, state: S, context: unknown, playerId: string): { ok: true; action: GameActionBase | null; text: string } | { ok: false; error: string; fix?: string }
   /**
-   * Read-only tools over the chronicle for the room's MCP connector
-   * (`chronicle-mcp`), so a player can ask their own Claude about the story.
-   * Each reads the stored state and returns text (Markdown). Cheap: no replay,
-   * since an Edge Function has 2 s of CPU.
+   * Tools over the chronicle for the room's MCP connector (`chronicle-mcp`),
+   * so a player can ask their own Claude about the story. Each reads the
+   * stored state and returns text (Markdown). Cheap: no replay, since an
+   * Edge Function has 2 s of CPU. A `write` tool may also return an action,
+   * which the connector submits for the caller's own seat through the same
+   * enforced path as any move (only on a player's personal link).
    */
   tools?: ChronicleTool<S>[]
   /** What the connector tells Claude about the game and its tools, once, when it connects. */
   connectorInstructions?: string
 }
 
-/** One read-only tool of a room's MCP connector (ChronicleAI.tools). */
+/** What a connector tool answers: text, and for a write tool an action to submit for the caller. */
+export interface ChronicleToolResult {
+  text: string
+  /** Submitted for `caller.playerId` (a write tool only). */
+  action?: GameActionBase
+  /** The text reports a refusal or a failed check. */
+  isError?: boolean
+}
+
+/** One tool of a room's MCP connector (ChronicleAI.tools). */
 export interface ChronicleTool<S = GameState> {
   /** Lower case, digits and underscores. */
   name: string
   description: string
   /** JSON Schema of its arguments (an object). */
   inputSchema: Record<string, unknown>
-  run(state: S, args: Record<string, unknown>): string
+  /** It changes the game (submits an action); off for links that can't act as a player. */
+  write?: boolean
+  /** It deletes something (marked so to the client). */
+  destructive?: boolean
+  /** `caller.playerId`: the caller's seat, or null when the link has none (write tools then refuse). */
+  run(state: S, args: Record<string, unknown>, caller?: { playerId: string | null }): string | ChronicleToolResult
 }
 
 /** One chat message, as handed to GameDefinition.chronicle. */

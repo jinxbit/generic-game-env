@@ -1,0 +1,42 @@
+{
+  "twoCall": {
+    "calls": 2,
+    "promptTokens": 9315,
+    "replyTokens": 2798,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 1,
+      "missing": 4,
+      "believability": 2,
+      "interest": 1
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 7,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [],
+    "byKind": {
+      "oral": 1,
+      "inscription": 1,
+      "historian": 3,
+      "rival": 2
+    },
+    "byConfidence": {
+      "attested": 1,
+      "probable": 4,
+      "disputed": 2
+    },
+    "devices": [
+      "hill copper sold only through Salmenos hulls",
+      "the year-name read as the crews' election of a keeper",
+      "surety-brides sent down with the copper",
+      "the Lady's ban given in place of a war fleet",
+      "the toll sworn at Gubla's altar as an offering-price",
+      "the clay pass-sealing of Zorai",
+      "Orinna's smiths learning the bar-mould"
+    ],
+    "sourceWords": 759
+  }
+}

@@ -58,9 +58,9 @@ export const PRESENCE = {
   },
   /** Front and support in what it sent. */
   balance: {
-    whole: 'front and support together: a whole community that can last',
-    front: 'all front and little support: adventurers or a war band',
-    support: 'all support and little front: traders or priests, with nobody settling',
+    whole: 'those who lead and those who sustain them together: a whole community that can last',
+    front: 'all spearhead and little behind it: adventurers or a war band',
+    support: 'much behind and little spearhead: traders or priests, with nobody settling',
   },
   /** What became of a foothold by now. */
   follows: { rooted: 'took root: it was built up', outpost: 'is still held, an outpost', faded: 'faded: it was lost or abandoned' },
@@ -91,17 +91,52 @@ export const LENSES: { id: string; weight: number }[] = [
 export const LENS_RECENT = { lines: 8, factor: 0.25 }
 
 /** In a contest, how much better one side's forces were (effective strength per force). */
-export const ARMS = { even: 'about as well armed', better: 'better armed and trained', lighter: 'more lightly armed' }
+export const ARMS = { even: 'about as well armed', better: 'better armed and trained', far: 'far better armed and trained: things the other side had never seen', lighter: 'more lightly armed' }
 
-/** Front and support in a contest: roles, not weapons; the lens decides what they are. */
+/**
+ * What a side's edge in arms consisted of, rolled per contest (round 3 of the
+ * annals loop: "better armed" alone was dropped by every writer). The lens
+ * still decides what the edge looks like: in a faith contest an edge in
+ * knowledge may be a written rite.
+ */
+export const EDGES: { id: string; weight: number }[] = [
+  { id: 'metal and what it makes', weight: 1 },
+  { id: 'training and order: how they moved and held together', weight: 1 },
+  { id: 'beasts, vehicles or boats', weight: 0.8 },
+  { id: 'protection: what they wore, carried or built around them', weight: 1 },
+  { id: 'knowledge: writing, reckoning, routes, signals', weight: 0.8 },
+  { id: 'supply: how they were fed, paid and kept together', weight: 1 },
+]
+
+/**
+ * What kind of venture a people's move into new land or sea was, rolled per
+ * people per turn (round 3: an unrolled sea venture read as generic). The
+ * qualities beside it (reach, share, balance) still bind.
+ */
+export const VENTURES: { id: string; weight: number }[] = [
+  { id: 'trade: a route, a market or a monopoly', weight: 2 },
+  { id: 'settlement: families looking for land or water', weight: 1.5 },
+  { id: 'conquest: tribute or obedience demanded', weight: 1.5 },
+  { id: 'a mission of faith', weight: 1 },
+  { id: 'flight or exile from trouble at home', weight: 0.8 },
+  { id: 'exploration: a ruler’s curiosity or a search for something named', weight: 0.8 },
+  { id: 'raiding: wealth carried home', weight: 1 },
+  { id: 'a claim by marriage, kinship or alliance', weight: 0.8 },
+]
+
+/**
+ * First sounds for the names minted for each people in a stretch, rolled per
+ * game (round 3: independent runs all minted the same names). Consonants
+ * and vowels, so every language can start a name with one.
+ */
+export const NAME_SOUNDS = 'B D G H K L M N P R S T Z A E I U'.split(' ')
+
+/** The engine's front and support in a contest, as roles (a spearhead and what stands behind it), never weapons; the lens decides what they are. */
 export const CONTEST_BALANCE = {
-  whole: 'a strong front with support behind it',
-  front: 'all front and little support',
-  support: 'much support and a thin front',
+  whole: 'a strong spearhead with much behind it',
+  front: 'all spearhead and little behind it',
+  support: 'a thin spearhead with much behind it',
 }
-
-/** How far a commitment went, in a bout. */
-export const BOUT_COMMITMENT = { all: 'committed everything they had there', most: 'committed most of their strength', part: 'committed a part and kept the rest back', small: 'committed only a small part' }
 
 /**
  * Something outside a commander's control, by how far the side's card stood
@@ -115,6 +150,42 @@ export const OUTSIDE_CONTROL = {
   advantage: 'something outside their control went their way',
   windfall: 'something outside their control went remarkably their way',
 }
+
+/**
+ * Where what lay outside a side's control came from: rolled by the engine per
+ * side per contest (never the same for both sides), so the narrator's cause
+ * isn't always the first that comes to mind. Only the domain is given; what
+ * it was is the narrator's, fitted to the lens, people, place and years.
+ */
+export const OUTSIDE_DOMAINS: { id: string; weight: number }[] = [
+  { id: 'their own ranks: who they were, how they held together', weight: 1 },
+  { id: 'the other side: something it did or had that no one foresaw', weight: 1 },
+  { id: 'news or people from elsewhere, far from this place', weight: 1 },
+  { id: 'the land and the way there', weight: 1 },
+  { id: 'what they carried, or failed to: goods, food, gifts, tools', weight: 1 },
+  { id: 'those who led them, or one person among them', weight: 1 },
+  { id: 'the people of the place, who were neither side', weight: 1 },
+  { id: 'the sky and the season', weight: 0.6 },
+  { id: 'the gods, as both sides read the signs', weight: 0.4 },
+]
+
+/**
+ * What form the outside circumstance took, rolled with its domain (round 3
+ * of the annals loop: "those who led them" became a fever death in every
+ * run, "what they carried" spoiled grain). Sickness and hunger stay possible
+ * but rare: they are the first that comes to mind.
+ */
+export const OUTSIDE_FORMS: { id: string; weight: number }[] = [
+  { id: 'a quarrel or a split', weight: 1 },
+  { id: 'a mistake of judgement', weight: 1 },
+  { id: 'a broken promise', weight: 1 },
+  { id: 'an absence or a delay', weight: 1 },
+  { id: 'a loss, a theft or a ruin', weight: 1 },
+  { id: 'an accident', weight: 0.8 },
+  { id: 'a discovery or a revelation', weight: 0.8 },
+  { id: 'a death', weight: 0.5 },
+  { id: 'sickness or hunger', weight: 0.2 },
+]
 
 /** What the winner of a bout could not have done without, as qualities. */
 export const DECIDED_BY: Record<string, string> = {
@@ -228,4 +299,93 @@ export const GLORY_SHIFTS = {
   lessOf: 'less of what it prizes',
   newSource: 'renown from a new source',
   lostSource: 'no longer renowned for',
+}
+
+// ---------------------------------------------------------------- what a happening did, in words (the annals brief)
+
+/** The details under each happening in the annals brief: what the record changed, never counts, prices or unit names. */
+export const DETAILS = {
+  raised: 'raised forces at',
+  manned: 'manned ships at',
+  lost: 'lost forces at',
+  moved: 'sent forces',
+  bySea: 'by sea',
+  modernised: 're-equipped its forces at',
+  converted: 'forces went over to them at',
+  tookControl: 'took hold of',
+  lostControl: 'lost hold of',
+  town: 'a town was founded at',
+  grew: 'the city grew at',
+  shrank: 'the city declined at',
+  capital: 'made its capital at',
+  fortRaised: 'a stronghold was raised at',
+  fortLost: 'the stronghold was lost at',
+  disorder: 'slipped out of anyone’s hand',
+  calmed: 'order returned to',
+  temple: 'a temple was raised at',
+  templeLost: 'a temple fell at',
+  advanced: { one: 'took a step forward in learning and institutions', many: 'took several steps forward in learning and institutions', back: 'fell back in learning and institutions' },
+  elites: { gained: 'gained a veteran guard', lost: 'lost a veteran guard' },
+  treasury: { all: 'spent nearly all its treasury', much: 'spent much of its treasury', little: 'spent a little of its treasury', grew: 'its treasury grew', filled: 'its treasury filled' },
+  gained: 'gained (translate it)',
+  gone: 'no longer had (translate it)',
+}
+
+// ---------------------------------------------------------------- a contest as one arc (Lior, 8 Dec 2026: no step-by-step commitments)
+
+/** How a contest went, merged by the engine into one arc: its phases joined in order. */
+export const ARC = {
+  first: 'first',
+  then: 'then',
+  last: 'and at last',
+  attackerThrownBack: 'the {a} were thrown back',
+  defenderGaveWay: 'the {d} gave way',
+  bothBroke: 'both sides broke',
+  neither: 'neither gave way',
+  oneClash: 'it was settled in one clash:',
+  /** How each side spent its strength over the whole contest. */
+  spent: {
+    allAlong: 'put everything in from the start',
+    late: 'held back at first, then put everything in',
+    never: 'never put in more than a part of its strength',
+    some: 'put in a part and kept the rest back',
+  },
+  /** How it ended, from the last phase's margin. */
+  ending: { tie: 'with nothing between them', narrow: 'narrowly', clear: 'clearly', rout: 'overwhelmingly' },
+}
+
+// ---------------------------------------------------------------- how a story ends (Lior, 8 Dec 2026: every section ended the same way)
+
+/**
+ * The closing move of each people's story in a chapter, rolled by the engine
+ * per people per chapter, away from the closings the notebook's "Closings"
+ * recorded recently. `none` is no closing line at all: stop when the telling
+ * stops.
+ */
+export const CLOSINGS: { id: string; weight: number }[] = [
+  { id: 'none: no closing line; stop when the telling stops', weight: 3 },
+  { id: 'a grudge born or fed', weight: 1 },
+  { id: 'a thread carried forward', weight: 1 },
+  { id: 'a lesson someone drew, rightly or wrongly', weight: 1 },
+  { id: 'silence: end on the bare fact, no comment', weight: 1.5 },
+  { id: 'a look ahead to what was coming', weight: 1 },
+  { id: 'an image: one concrete thing left behind', weight: 1 },
+  { id: 'a voice: someone’s words, unanswered', weight: 1 },
+  { id: 'a question nobody could answer then', weight: 0.7 },
+]
+/** A closing used in the notebook's last this-many Closings lines weighs this much less. */
+export const CLOSING_RECENT = { lines: 8, factor: 0.2 }
+
+// ---------------------------------------------------------------- how much a happening weighs (Lior, 8 Dec 2026: big events were rushed)
+
+/** Event kinds that make an annal entry great, or notable; the rest are minor. A capital lost or taken is great too. */
+export const WEIGHT_KINDS = {
+  great: ['empireFalls', 'newAge', 'gameOver', 'nuke', 'worldWarEnds', 'holyWar'],
+  notable: ['battle', 'empireRises', 'kingdomRises', 'disorder', 'religion', 'heresyResolved', 'templeDestroyed', 'leaderLost', 'artefactLost', 'event', 'power'],
+}
+/** What each weight asks of the story's length. */
+export const WEIGHTS = {
+  great: 'GREAT: give it real room, the most of anything in the chapter, told slowly with its people and its aftermath',
+  notable: 'notable: a full scene or paragraph',
+  minor: 'minor: a sentence or a clause, or folded into something larger',
 }

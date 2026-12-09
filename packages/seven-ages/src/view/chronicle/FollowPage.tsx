@@ -16,6 +16,7 @@ import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import { retellRequest } from '../../chronicleAI.ts'
+import { subjectAnnals, subjectKind, subjectSources } from '../../chronicleSources.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
@@ -55,6 +56,9 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen, askCla
     background.start(() => askClaude(retellRequest(state, id, { feed: cachedFeed(state), update })))
   }
   const known = names.has(id) || status.scenes.length > 0
+  // The annals and sources about it (chronicleSources.ts): an empire, person or place is a subject, drilled into on its annals page.
+  const annalCount = useMemo(() => (subjectKind(state, id) ? subjectAnnals(state, id).filter((x) => x.about).length : 0), [state, id])
+  const sourceCount = useMemo(() => (annalCount ? subjectSources(state, id).length : 0), [state, id, annalCount])
   return (
     <div className="flex flex-col gap-3">
       <header>
@@ -65,6 +69,11 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen, askCla
           {!known && ' · not known to this game'}
         </p>
         {aliases.length > 0 && <p className="text-xs text-neutral-400">Also called: {aliases.join(', ')}</p>}
+        {annalCount > 0 && (
+          <button className="mt-1 rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-amber-600" onClick={() => onOpen(`annalsOf:${id}`)} title="Its meta-annal: every entry about it, with the sources that came to light; drill in to find more">
+            Annals and sources ({annalCount} {annalCount === 1 ? 'entry' : 'entries'}, {sourceCount} sources)
+          </button>
+        )}
         {notes.length > 0 && (
           <div className="mt-1 rounded border border-neutral-800 p-2 text-xs text-neutral-300">
             {notes.map((l, i) => (

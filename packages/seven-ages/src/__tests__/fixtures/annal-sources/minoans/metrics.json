@@ -1,0 +1,84 @@
+{
+  "twoCall": {
+    "calls": 2,
+    "promptTokens": 16104,
+    "replyTokens": 3186,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 1,
+      "missing": 4,
+      "believability": 2,
+      "interest": 1
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 8,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [
+      "source:2 names ids nobody declared (char:pasithea); dropped."
+    ],
+    "byKind": {
+      "oral": 2,
+      "inscription": 1,
+      "historian": 3,
+      "rival": 2
+    },
+    "byConfidence": {
+      "attested": 1,
+      "probable": 5,
+      "disputed": 2
+    },
+    "devices": [
+      "the Lady's keeper trading youths for delta grain",
+      "authority passing into the storerooms, not to a son",
+      "the unpaid oars laid up, the raid sent for their bread",
+      "Ida's fire kept by the Lady's women against the wave",
+      "delta lords hiring Dimai's oars against each other",
+      "gold sent to buy the breaking of the villages' tally",
+      "a beast paid at every landing for embassy's passage",
+      "crews' oath of equal shares against the house's share"
+    ],
+    "sourceWords": 990
+  },
+  "oneCall": {
+    "calls": 1,
+    "promptTokens": 8441,
+    "replyTokens": 2261,
+    "points": 7,
+    "pointsByKind": {
+      "gap": 4,
+      "missing": 2,
+      "believability": 1,
+      "interest": 0
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 6,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [],
+    "byKind": {
+      "oral": 2,
+      "inscription": 2,
+      "historian": 1,
+      "rival": 1
+    },
+    "byConfidence": {
+      "attested": 1,
+      "probable": 3,
+      "disputed": 2
+    },
+    "devices": [
+      "salt flood on Utana's plains, the Lady's word from Ida",
+      "storeroom tallies issued in the priestess's name",
+      "hulls dedicated to the Lady, crews choosing captains by voice",
+      "Isadu's wish to bargain as a king, not be taxed as herdsmen",
+      "the Lady's threshold pouring before a gift is taken",
+      "the delta lords' gift rolls, taken with the town and recopied"
+    ],
+    "sourceWords": 655
+  }
+}

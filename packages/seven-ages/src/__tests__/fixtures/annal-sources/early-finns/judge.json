@@ -1,0 +1,46 @@
+{
+  "myTop5": [
+    "1. gap annal:8 -> annal:27 (sev 3): about sixty silent winters, then nearly the whole people leaves the lakes it had just won, unarmed, in every direction in the same year. Why, and what happened in between?",
+    "2. missing/believability annal:27 -> annal:38/55: of four seasonal camps, only Pajuniemi becomes a year-round village whose young men go armed and then a palisade. Why there, who decided, and against whom (the forest people they trade with, or others)?",
+    "3. missing annal:27 -> annal:55: leadership and the balance of power. Ristoi vanishes and no one is named first at Kalmavaara. Mielo's Pajuniemi is the richest and best-armed place, yet it fills the storehouses of a ridge left to the old and children. Why does it still answer to Kalmavaara?",
+    "4. believability/missing annal:8: households give away nearly all their stores during the hardest winter to arm men. Who were the raiding bands and what became of them? And how were the stores refilled, given that the travellers of annal:27 carry furs, fish and amber out of an emptied land?",
+    "5. interest annal:27/38/55: the Finnish lines are flat afterthoughts. Rantasalo, Rovakka and Mustajoki are repeated as 'kept by a few households', crafts come as a bare list, and nothing shows this people's own life (sauna, faith, the lakes). The window also gives no seed for the sages and spirit claims of annal:81."
+  ],
+  "X": {
+    "top5Caught": 4.5,
+    "hardGapsOmitted": "Mostly none. It never names the sixty-year silence as its own point, and it misses the contradiction between empty storehouses and the goods carried out in annal:27. It also skips the believability of giving up winter stores in the long ice and does not ask whether the forest people of Novgorod are partners or subjects. It does include the hard-to-source 'what became of the defeated raiders', so it shows no sign of choosing only gaps that are easy to fix.",
+    "critique": 8,
+    "canonViolations": [],
+    "bridging": 8,
+    "specificity": 8,
+    "variety": 7,
+    "interest": 8,
+    "stockDevices": [
+      "a hearth stone carried to every camp as a token of unity (a sacred-flame-style unity token), though here it is tied to the game's sauna and reused well for Mielo",
+      "'goods kept through a winter draw raiders' as the reason for arming",
+      "'the bog-men' as the faceless enemy",
+      "no rival or outside voice: every source is the Finns speaking about themselves"
+    ]
+  },
+  "Y": {
+    "top5Caught": 5,
+    "hardGapsOmitted": "Very little. It flags the sixty-year silence, the empty-storehouse-vs-goods contradiction, Pajuniemi's arming, the forest people's status, leadership after Ristoi, the origin of the sages, and the static camps. It does not ask what became of the defeated raiders (it asks only whether they came back) or about the believability of giving up winter stores. These are minor omissions, not a sign of choosing only easy gaps.",
+    "critique": 8,
+    "canonViolations": [
+      "Borderline, not clear: \"No single elder was named first after Ristoi's time; the grave-keepers spoke together.\" (later historian, annal:38). This invents how rule worked at Kalmavaara after Ristoi, a who-governs fact the annals leave open. It does not contradict annal:81's 'elders of Kalmavaara'."
+    ],
+    "bridging": 9,
+    "specificity": 8,
+    "variety": 7,
+    "interest": 8,
+    "stockDevices": [
+      "younger sons with no land (the tree blazes leave them waterless) as the motive for emigrating: a classic stock fix, though rooted in the annal's own tree marks",
+      "'goods that winter in one place draw those who would rather take than trade' as the reason for arming",
+      "intermarriage with the hosts ('our daughters went into their huts, their sons came into ours')",
+      "the bee-tree/honey-season explanation for Pajuniemi is almost word for word the same device X uses"
+    ]
+  },
+  "preference": "Y",
+  "margin": "slight",
+  "reason": "Both accounts find nearly the same gaps and both explain Pajuniemi with the same honey-season device. Y bridges more of the window. It answers where the traders' goods came from, how the wealth reached the ridge, how the outlying camps lived, and why the richest place pays the poorest: it reads Kalmavaara as the ridge of the dead, a strong game-specific cause that also seeds annal:81's sages. X's Lemmo counsel and hearth stone thread is elegant and has no canon issues at all, but it leaves the forest people and the empty-storehouse contradiction untouched. Y's one borderline line, about no elder being named after Ristoi, keeps the margin slight."
+}

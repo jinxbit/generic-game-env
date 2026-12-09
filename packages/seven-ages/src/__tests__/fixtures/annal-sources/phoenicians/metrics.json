@@ -1,0 +1,46 @@
+{
+  "twoCall": {
+    "calls": 2,
+    "promptTokens": 17699,
+    "replyTokens": 3073,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 2,
+      "missing": 4,
+      "believability": 2,
+      "interest": 0
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 8,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [
+      "source:4 names ids nobody declared (char:ittobaal); dropped.",
+      "source:7 names ids nobody declared (char:abdi-milk); dropped."
+    ],
+    "byKind": {
+      "oral": 2,
+      "inscription": 2,
+      "historian": 2,
+      "rival": 2
+    },
+    "byConfidence": {
+      "attested": 1,
+      "probable": 4,
+      "disputed": 3
+    },
+    "devices": [
+      "spear bronze beaten into cedar adzes",
+      "Hannab's bargain emptying the cove for its god",
+      "returning households paired by tally with stay-behinds",
+      "Gadmon as son of Hannab's late marriage to the cove folk",
+      "Babil's omen of the burning pitch pits",
+      "Salmenos crews' article fixing the cedar share",
+      "the dead of Hazru reckoned as a price already paid",
+      "purple cloth in cedar chests sold west for silver"
+    ],
+    "sourceWords": 877
+  }
+}

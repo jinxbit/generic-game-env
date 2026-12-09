@@ -22,7 +22,8 @@
 // The brief (`annalsBrief`) carries the instructions, the ledger, the last
 // turn's entries, the engine's cues (calendar, origins, forces abroad as
 // qualities, footholds, contest sheets with their lens, betrayal tags),
-// rulers' notes, reach and the round's record for exact facts; no identities
+// rulers' notes and reach, all grouped turn by turn and happening by
+// happening (chronicleHappenings.ts), with no raw JSON record; no identities
 // and no chapters. The reply (`parseAnnalsReply`) is JSON, checked before it
 // is stored: every event that needs telling is told, no game words, valid
 // ids. The CHRONICLE_ANNALS action keeps it (rules.ts).
@@ -30,12 +31,12 @@
 // Pure — no React, no I/O; part of the rules graph through chronicleAI.ts.
 
 import { listEntities, entityExists } from './chronicleEntities.ts'
-import { feedNames, narrativeFeed, recordsForViewer, recordsSince, renderFeedJsonl, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
-import { renderBattleSheet } from './chronicleBattleSheet.ts'
+import { feedNames, narrativeFeed, recordsForViewer, recordsSince, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { RECORD_TO_ANNALS } from './chronicleGuide.ts'
-import { calendar, calendarLines, footholdsBy, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked } from './chronicleReadings.ts'
-import { relevantEntries } from './chronicleRelevance.ts'
-import { FEED_GUIDE, worldPackEntries } from './chronicleWorldPack.ts'
+import { happeningsSection } from './chronicleHappenings.ts'
+import { nameSounds } from './chronicleReadings.ts'
+import { worldPackEntries } from './chronicleWorldPack.ts'
+import { WEIGHTS } from './data/chronicleTerms.ts'
 import type { GameState } from './rules.ts'
 import type { AnnalEntry, ChronicleEvent, GameAction } from './types.ts'
 
@@ -48,7 +49,7 @@ export const MAX_ANNAL_TEXT = 4000
 export const MAX_LEDGER = 60000
 
 export const ANNALS_LEDGER_TEMPLATE = `### Calendar
-_The engine's calendar (the brief's "The calendar"): each turn's years as given. Copy them here as each turn is told._
+_The engine's calendar (each turn's heading in the brief): each turn's years as given. Copy them here as each turn is told._
 
 ### Names
 _Every place, site, person, group and thing the annals named, with its id and where it is (\`char:<slug>\` name, what and where). Named happenings as \`event:<slug>\`. People with the year they came to prominence._
@@ -147,31 +148,38 @@ export const ANNALS_GUIDE = `## Your task
 
 You write the **annals** of this world: the dry, dated record of what happened, turned from the game's record into history. Another writer, later, reads only your annals to tell the history with its causes and its people; what you leave out is lost to them, and what you invent binds them. So be complete, concrete and exact.
 
-**The engine has already taken the game out.** It hands you cues, not a game log: some come from what the rulers did (where forces went, how much they risked, who met whom, what they wrote in their notes), some are rolled at random (the calendar's spans, the kind of each contest, origins, what lay outside anyone's control). Your work is to **interpret the cues together into a local story that makes sense**: what happened there, among those peoples, in those years, such that every cue fits. The engine gives consistency and randomness; you give richness. Variety comes from the cues and from this game's own past, never from habit: history rhymes, but it does not repeat itself. Where the game's record (lower in the brief) shows through, it is only a reference for exact facts: tell from the cues.
+**The engine has already taken the game out.** It hands you cues, not a game log: some come from what the rulers did (where forces went, how much they risked, who met whom, what they wrote in their notes), some are rolled at random (the calendar's spans, the kind of each contest, origins, what lay outside anyone's control). Your work is to **interpret the cues together into a local story that makes sense**: what happened there, among those peoples, in those years, such that every cue fits. The engine gives consistency and randomness; you give richness. Variety comes from the cues and from this game's own past, never from habit: history rhymes, but it does not repeat itself.
 
 ${RECORD_TO_ANNALS}
 
 ## The register
 
-- **A chronicler's list.** Who, where, when, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no praise or blame, no metaphors.
-- **No why beyond the record.** Don't explain motives. The exceptions: a ruler's own note (the brief's "Rulers' notes") may give an intention, stated as theirs with its source; and a soft link (below), once written.
-- **Name what has no name.** Give every contest a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename.
+- **A chronicler's record, in the manner of the great annalists.** Who, where, when, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no metaphors.
+- **Each year has a name from the world.** Open an entry with the year as its own people would have called it: by a ruler's year, an office-holder, an omen, a flood, a founding. Keep the BC date in \`year\`, and register each year name in the ledger's Calendar.
+- **Weight sets length.** Each event line carries the engine's weight: great gets real room and is told slowly; notable a full paragraph; minor a sentence, or folded into another entry.
+- **The details that make the cause work.** Give the material fact a cause runs on (what was stored where, what the ground or the season was, what a thing cost), so the reader sees why it went as it did without being told.
+- **Rumour is a fact of its own.** Where the record leaves a cause or a blame open, tell what was said and by whom, and leave it unsettled ("a story spread", "it was never settled whether"). A rumour never contradicts the record.
+- **The annalist may judge, once and briefly.** At most one short, barbed sentence per great entry, never explained, never praise: what sensible people thought, or what the event showed of its time.
+- **The last line opens what follows.** End an entry on the fact that the next entry, or the next turn, turns on.
+- **No why beyond the record.** Don't explain motives, except as rumour (above). The exceptions: a ruler's own note (the rulers' notes at the end of each turn) may give an intention, stated as theirs with its source; and a soft link (below), once written.
+- **Name what has no name.** Give every contest a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename. A new name begins with one of the sounds the engine rolled for its people (Ids in play), so that no two games share their names; the first name that comes to mind is the one every chronicler would pick.
 - **Players are never named, and the game's words never appear** (see the list above). Rulers and commanders are named people: the game's leaders by their names, others by a name you give them in the ledger.
 - **Translate cards and artefacts.** A card's or artefact's name stays in the game; the annals say what it became among that people in that place. Register each translation in the ledger.
-- **Dates from the engine's calendar.** The brief's "The calendar" gives each turn's years; they are binding. Place each entry within its turn's span, in rough years. A long span is an era: generations pass, rulers die and heirs take over, and what happened is told as what came about over those years. A short span is a few seasons of single events. Never turns or seasons.
+- **Dates from the engine's calendar.** Each turn's heading in the brief gives its years; they are binding. Place each entry within its turn's span, in rough years. A long span is an era: generations pass, rulers die and heirs take over, and what happened is told as what came about over those years. A short span is a few seasons of single events. Never turns or seasons.
 
 ## Forces and presence
 
-**Units are never named.** The brief reads every force for you as qualities: how far it reaches and by what way, how advanced it is (against its own people's other forces, and from the third turn against its neighbours), what share of its people's strength went, the balance of front and support, one venture or many directions at once, how far from home, and what became of earlier footholds. Tell what those qualities add up to for that people in that age: who went, why it reads as it does, what it meant. Read the qualities together; none of them alone decides it.
+**Units are never named.** The brief reads every force for you as qualities: how far it reaches and by what way, how advanced it is (against its own people's other forces, and from the third turn against its neighbours), what share of its people's strength went, the balance of front and support, one venture or many directions at once, how far from home, and what became of earlier footholds. Tell what those qualities add up to for that people in that age: who went, why it reads as it does, what it meant. Read the qualities together; none of them alone decides it. The kind of venture is rolled and binding: tell that venture, with a named leader, a named harbour or road, and whom they found there.
 
 **Numbers only where size is the story:** in a contest, in a fight against revolt, or in a stark contrast. Elsewhere say what kind of force it was and what it did, in words that keep the proportions. When numbers are needed, judge them from the people, its age and its land, keep the engine's proportions, and never give the same round figure twice.
 
 ## Contests
 
-A contest is two peoples meeting in force. The brief's "Contests, as the annals tell them" gives each one as a sheet, and the **lens** says what kind of happening it was: war, trade or debt, faith or prophecy, a marriage, succession, migration, revolt, diplomacy, betrayal, or a lens of this game's own (the ledger's Lenses). It is binding: every clash of the same two peoples in one turn is one struggle seen through it. Front and support are what the lens makes them; the result (who prevailed, how narrowly, what each lost, what changed hands) is the record's and stands whatever the lens.
+A contest is two peoples meeting in force. Each one comes as a sheet under its event, and the **lens** says what kind of happening it was: war, trade or debt, faith or prophecy, a marriage, succession, migration, revolt, diplomacy, betrayal, or a lens of this game's own (the ledger's Lenses). It is binding: every clash of the same two peoples in one turn is one struggle seen through it. The side that pressed and the side that held, a spearhead and what stood behind it, are what the lens makes them (the ones who paid, preached, argued, married or fled), and there is fighting only where the lens calls for it; the result (who prevailed, how narrowly, what each lost, what changed hands) is the record's and stands whatever the lens.
 - **The shape is yours, from the lens and this game's past.** Check the ledger's Contests: never give a contest the shape, the turning point or the outside circumstance of an earlier one, unless you echo it on purpose and say so in the ledger.
 - **What lay outside their control.** Where the sheet says something went for or against a side, decide what it was, fitted to the lens, the people, the place and the span of years; where it says nothing, say nothing of fortune. Never luck.
 - **A bout is no fixed time.** Judge it from the lens, the place and the calendar.
+- **Every quality on the sheet shows.** The numbers, an edge in arms and what it lay in, the spearhead and what stood behind it, what was at stake: each appears in the entry as something concrete a reader can see, in the lens's terms.
 - **Losses are never none.** The sheet's words are the minimum.
 - **Mechanics that are already a story** (a betrayal in the record) are tagged in the events: tell what is actually there.
 - Record each contest in the ledger's Contests: its lens, its shape, why, and what lay outside their control.
@@ -185,7 +193,7 @@ A contest is two peoples meeting in force. The brief's "Contests, as the annals 
 
 ## Known to, and follows from
 
-- **knownTo:** the empires that took part, plus the empires that could reach them as the turn began (the brief's "Reach"). Others would not know of it.
+- **knownTo:** the empires that took part, plus the empires that could reach them as the turn began ("Who could reach whom" at the end of each turn). Others would not know of it.
 - **followsFrom:** the earlier entries (\`annal:\` ids, earlier or in this reply) it follows from: what the record shows (the same area, the same empires, a direct consequence), plus soft links and threads the ledger already holds. Never a guessed motive.
 `
 
@@ -207,10 +215,10 @@ const REPLY_SHAPE = `\`\`\`json
 \`\`\``
 
 /** The ids an entry may use, for the brief. */
-function idsInPlay(state: GameState, feed: NarrativeFeed): string[] {
-  return listEntities(state, feed.leaders)
-    .filter((x) => x.kind === 'empire' || x.kind === 'leader')
-    .map((e) => `- \`${e.id}\` ${e.name}${e.note ? ` (${e.note})` : ''}`)
+function idsInPlay(state: GameState, feed: NarrativeFeed, touched?: Set<string>, through = 0): string[] {
+  const ids = listEntities(state, feed.leaders).filter((x) => (x.kind === 'empire' || x.kind === 'leader') && x.id !== 'empire:kingdom' && (!touched || touched.has(x.id)))
+  const sounds = nameSounds(state.gameId, ids.filter((e) => e.kind === 'empire').map((e) => e.id), through)
+  return ids.map((e) => `- \`${e.id}\` ${e.name}${sounds.has(e.id) ? `; new names for their people begin with: ${sounds.get(e.id)!.join(', ')}` : ''}`)
 }
 
 /** Who could reach whom as each turn of `records` began, by empire name. */
@@ -228,10 +236,37 @@ function reachLines(records: FeedRecord[], names: (id: string) => string): strin
   return out
 }
 
+/** The places, cards and artefacts the told events' happenings touch, compactly. */
+function annalsReference(state: GameState, records: FeedRecord[], tell: ChronicleEvent[]): string[] {
+  const told = new Set(tell.map((e) => e.seq))
+  const recs = records.filter((r) => r.events.some((e) => told.has(e)))
+  const areas = new Set<string>()
+  for (const e of tell) for (const a of e.areas ?? []) areas.add(a)
+  for (const r of recs) for (const id of r.entities) if (id.startsWith('area:')) areas.add(id.slice(5))
+  const m = state.game.map
+  const regions = new Map(m.regions.map((x) => [x.id, x.name]))
+  const out: string[] = []
+  for (const a of m.areas.filter((x) => areas.has(x.id))) {
+    const bits = [a.kind === 'land' ? a.terrain : a.kind, a.regions.map((r) => regions.get(r) ?? r).join(', '), a.resources?.length ? `known for ${a.resources.join(', ')}` : ''].filter(Boolean)
+    out.push(`- \`area:${a.id}\` ${a.name}: ${bits.join('; ')}`)
+  }
+  const things = new Set<string>()
+  for (const e of tell) if (e.kind === 'event' && e.data?.cardId) things.add(`card:${e.data.cardId}`)
+  for (const r of recs) for (const id of r.entities) if (id.startsWith('artefact:')) things.add(id)
+  if (things.size) out.push('', worldPackEntries(state, things))
+  return out
+}
+
 export interface AnnalsBriefExtras {
   feed?: NarrativeFeed
   /** Stop at this event (annalsEnd); the next untold turn by default. */
   through?: number
+  /**
+   * Only these events (a test brief, scripts/annals-brief.ts): the brief tells
+   * just the happenings that carry them, wherever the annals stand. Events the
+   * annals never tell (a turn beginning, the harvest) are dropped.
+   */
+  only?: number[]
 }
 
 /**
@@ -239,14 +274,16 @@ export interface AnnalsBriefExtras {
  * annals are up to date. Deterministic: the same state gives the same text.
  */
 export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): { prompt: string; through: number } | null {
-  const through = extras.through ?? annalsEnd(state)
-  if (through === null || through <= annalsThrough(state)) return null
+  const only = extras.only ? new Set(extras.only) : null
+  const through = only ? Math.max(0, ...extras.only!) : extras.through ?? annalsEnd(state)
+  if (through === null || (!only && through <= annalsThrough(state))) return null
   const g = state.game
   const feed = extras.feed ?? narrativeFeed(state)
-  const { tell, context } = eventsToTell(state, through)
+  const { tell, context } = only ? { tell: g.chronicle.filter((e) => only.has(e.seq) && !UNTOLD_KINDS.has(e.kind)), context: [] as ChronicleEvent[] } : eventsToTell(state, through)
+  if (only && !tell.length) return null
   const endTurn = g.chronicle.find((e) => e.seq === through)?.turn ?? g.turn
   const startTurn = tell[0]?.turn ?? context[0]?.turn ?? endTurn
-  const records = feed.problem && !feed.records.length ? [] : recordsForViewer(recordsSince(feed, annalsThrough(state)), null, true).filter((r) => r.turn <= endTurn)
+  const records = feed.problem && !feed.records.length ? [] : recordsForViewer(only ? feed.records : recordsSince(feed, annalsThrough(state)), null, true).filter((r) => r.turn <= endTurn && (!only || r.turn >= startTurn))
   const names = feedNames(state, feed)
   const ledger = annalsLedger(state)
   const empireName = (id: string) => g.empires[id]?.name ?? g.fallen.find((e) => e.id === id)?.name ?? feed.empireNames[id] ?? id
@@ -261,19 +298,21 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('')
   out.push(REPLY_SHAPE)
   out.push('')
-  out.push(`- Every event under "Events to tell" (#N) is in the \`events\` of exactly one entry. Closely linked events may share an entry (a march and the battle it led to; a battle and the revolt after it); an entry's id will be \`annal:\` and its first event's number. Events under "Context only" need no entry. What the record shows without an event of its own (forces raised, marches, losses, money) goes into the entry it belongs with: a people's rise with the army it raised, a battle with the march that led to it.`)
+  out.push(`- Every event to tell (each #N line below) is in the \`events\` of exactly one entry. Closely linked events may share an entry (a march and the battle it led to; a battle and the revolt after it); an entry's id will be \`annal:\` and its first event's number. What the record shows without an event of its own (forces raised, marches, losses, money) goes into the entry it belongs with: a people's rise with the army it raised, a battle with the march that led to it.`)
   out.push('- `entities`: the game ids it is about (`empire:`, `leader:`, `area:`) and the names you minted (`char:<slug>` for a person, place, group or thing; `event:<slug>` for a named battle or event), each minted id registered in the ledger with its name and where it is. `knownTo`: `empire:` ids. `followsFrom`: `annal:` ids.')
   out.push('- `ledger`: the **whole** ledger, updated (it replaces the old one): the calendar’s new turns, every new name and translation, origins told, each contest (lens, shape, why), threads and links.')
   out.push('- The game checks the reply before keeping it (every event told, no game words, known ids) and asks once for a fix.')
   out.push('')
-  out.push(FEED_GUIDE.trimEnd())
-  out.push('')
-  out.push('# Reference')
-  out.push('')
-  out.push('_The cards, areas, units and artefacts this stretch touches. Card and artefact names are the game’s: translate them._')
-  out.push('')
-  out.push(worldPackEntries(state, relevantEntries(state, feed, through).filter((id) => id !== 'guide')))
-  out.push('')
+  // Only what the told happenings touch (Lior, 9 Dec 2026: tokens and arrangement): the places, with their ground, and the cards and artefacts to translate; no empire cards, map borders or unit tables.
+  const ref = annalsReference(state, records, tell)
+  if (ref.length) {
+    out.push('# Places and things in this stretch')
+    out.push('')
+    out.push('_Card and artefact names are the game’s: translate them._')
+    out.push('')
+    out.push(...ref)
+    out.push('')
+  }
   out.push('# The annals so far')
   out.push('')
   out.push('## The ledger')
@@ -288,85 +327,25 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
     for (const a of recent) out.push(`- \`${a.id}\` ${a.year}, ${a.place}: ${a.text}`)
   }
   out.push('')
-  // The engine's cues (chronicleReadings.ts): read from the whole record, since earlier turns shape how this one reads.
+  // The record, turn by turn and happening by happening, with the engine's cues beside what they belong to (chronicleHappenings.ts).
   const allRecords = feed.problem && !feed.records.length ? [] : recordsForViewer(feed.records, null, true)
-  const areaName = (id: string) => names.area(id)
-  out.push('## The calendar (binding)')
-  out.push('_How long each turn lasted, rolled by the engine from the world’s age. Copy new turns into the ledger’s Calendar._')
-  out.push(...calendarLines(calendar(state.gameId, allRecords, endTurn), 1))
+  out.push(only ? `# This stretch: only events ${tell.map((e) => `#${e.seq}`).join(', ')}` : `# This stretch: events after #${annalsThrough(state)} through #${through}`)
   out.push('')
-  out.push(`# This stretch: events after #${annalsThrough(state)} through #${through}`)
-  out.push('')
-  if (startTurn !== endTurn) {
-    out.push(`_Every unwritten turn at once, turns ${startTurn} to ${endTurn}: tell them in order, each turn in its own year (add each to the ledger’s calendar), and every event below in exactly one entry._`)
-    out.push('')
-  }
-  out.push('## Events to tell')
-  if (!tell.length) out.push('_None: only context below. Reply with an empty `entries` list and the ledger (with this turn’s year)._')
-  for (const e of tell) {
-    const tag = storyTag(e)
-    out.push(`- #${e.seq} (turn ${e.turn}, ${e.when}) ${untracked(e.kind === 'battle' ? e.text.replace(/\s*\(losses \d+ and \d+\)/, ' (see its sheet below)') : e.text)}${tag ? ` [${tag}]` : ''}`)
-  }
-  out.push('')
-  if (context.length) {
-    out.push('## Context only (no entry needed)')
-    for (const e of context) out.push(`- #${e.seq} (turn ${e.turn}) ${untracked(e.text)}`)
-    out.push('')
-  }
-  const turns: number[] = []
-  for (let t = startTurn; t <= endTurn; t++) turns.push(t)
-  const origins = turns.flatMap((t) => [...originsOf(state, allRecords, t)].map(([e, o]) => `- the ${empireName(e)} (\`empire:${e}\`, turn ${t}): ${o}`))
-  if (origins.length) {
-    out.push('## Origins of the peoples that rose')
-    out.push('_Rolled by the engine from what it knows of each start. Tell it, or choose another that fits better; record it in the ledger’s Origins._')
-    out.push(...origins)
-    out.push('')
-  }
-  const presence = turns.flatMap((t) => presenceOf(state, allRecords, t, areaName).map((p) => [`- the ${empireName(p.empire)} (\`empire:${p.empire}\`, turn ${t}):`, ...p.lines.map((l) => `  - ${untracked(l)}`)]).flat())
-  if (presence.length) {
-    out.push('## Forces abroad, as qualities')
-    out.push('_Each people’s moves onto new ground outside contests, read by the engine. Tell what they add up to: who went, and what it meant._')
-    out.push(...presence)
-    out.push('')
-  }
-  const footholds = footholdsBy(state, allRecords, startTurn, endTurn, areaName)
-  if (footholds.length) {
-    out.push('## What became of earlier footholds')
-    out.push(...footholds)
-    out.push('')
-  }
-  const lenses = new Map(turns.map((t) => [t, lensesOf(state, allRecords, t, ledger)]))
-  const contests = records.filter((r) => !r.takenBack).flatMap((r) => (r.battles ?? []).map((b) => ({ b, turn: r.turn })))
-  if (contests.length) {
-    out.push('## Contests, as the annals tell them')
-    out.push('_Each contest as the engine gives it: its lens (one per pair of peoples per turn), forces as qualities, the bouts, what each side threw in, where something lay outside their control, the result and the losses. Tell contests from these, never from the record below._')
-    for (const { b, turn } of contests) out.push(...renderBattleSheet(b, names, lenses.get(turn)?.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war').map(untracked))
-    out.push('')
-  }
-  const reach = reachLines(records, empireName)
-  if (reach.length) {
-    out.push('## Reach (for knownTo)')
-    out.push(...reach)
-    out.push('')
-  }
-  const notes = g.journal.filter((n) => n.turn >= startTurn && n.turn <= endTurn)
-  if (notes.length) {
-    out.push('## Rulers’ notes (sources for stated intentions)')
-    const who = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
-    for (const n of notes) out.push(`- ${n.empireId ? `the ${empireName(n.empireId)}’s ruler` : `the ruler of ${who(n.author)}’s peoples`}${n.private ? ' [private]' : ''}, turn ${n.turn}: ${n.text}`)
-    out.push('')
-  }
-  out.push('## The full record of this stretch')
+  out.push('_Turn by turn, each headed by its years (binding: copy them into the ledger’s Calendar), and under each happening in play order everything the engine read from it: what it changed, its contest sheet, the origin of a people that rose, the forces it sent abroad. Every #N line is an event to tell. The game’s own record has already been read for you: tell from this._')
   if (feed.problem) out.push(`_The record is incomplete here: ${feed.problem}_`)
-  if (records.length) {
-    out.push('```jsonl')
-    // Battles go in as sheets above: the record's own battle detail (cards, strengths, counters lost) stays out of the annals.
-    out.push(renderFeedJsonl(records.map(({ battles: _b, ...r }) => (void _b, r))))
-    out.push('```')
-  }
+  if (startTurn !== endTurn) out.push(`_Every unwritten turn at once, turns ${startTurn} to ${endTurn}: tell them in order, and every event in exactly one entry._`)
+  if (!tell.length) out.push('_No events to tell: reply with an empty `entries` list and the ledger (with this turn’s years)._')
   out.push('')
+  // The empires and leaders the told happenings touch: the only ones the ids list and the reach lines need.
+  const toldSeqs = new Set(tell.map((e) => e.seq))
+  const touched = new Set<string>([...tell.flatMap((e) => (e.empires ?? []).map((x) => `empire:${x}`)), ...records.filter((r) => r.events.some((e) => toldSeqs.has(e))).flatMap((r) => r.entities)])
+  out.push(...happeningsSection({
+    state, allRecords, records: records.filter((r) => !r.takenBack), tell, names, empireName, ledger, startTurn, endTurn, focus: !!only,
+    reach: (turn) => reachLines(records.filter((r) => r.turn === turn), empireName).slice(1).filter((l) => [...touched].some((id) => id.startsWith('empire:') && l.includes(`(\`${id}\`) could reach`))),
+    notes: (turn) => g.journal.filter((n) => n.turn === turn).map((n) => `  - ${n.empireId ? `the ${empireName(n.empireId)}’s ruler` : 'a ruler'}${n.private ? ' [private]' : ''}: ${n.text}`),
+  }))
   out.push('## Ids in play')
-  out.push(...idsInPlay(state, feed))
+  out.push(...idsInPlay(state, feed, touched, through))
   return { prompt: out.join('\n'), through }
 }
 
@@ -406,7 +385,7 @@ export function chapterAnnals(state: GameState, chapterSeq: number): AnnalEntry[
 }
 
 /** Annal entries as Markdown, by year: what the story brief carries. */
-export function annalsMarkdown(entries: AnnalEntry[]): string {
+export function annalsMarkdown(entries: AnnalEntry[], weight?: (a: AnnalEntry) => string): string {
   const out: string[] = []
   let year = ''
   for (const a of entries) {
@@ -415,7 +394,7 @@ export function annalsMarkdown(entries: AnnalEntry[]): string {
       out.push('', `### ${year || `Turn ${a.turn}`}`)
     }
     const links = [a.knownTo.length ? `known to ${a.knownTo.join(', ')}` : '', a.followsFrom.length ? `follows from ${a.followsFrom.join(', ')}` : ''].filter(Boolean).join('; ')
-    out.push(`- \`${a.id}\` (events ${a.events.map((e) => `#${e}`).join(', ')}) **${a.place}.** ${a.text}${links ? ` _(${links})_` : ''}`)
+    out.push(`- \`${a.id}\` (events ${a.events.map((e) => `#${e}`).join(', ')})${weight ? ` [weight: ${weight(a)}]` : ''} **${a.place}.** ${a.text}${links ? ` _(${links})_` : ''}`)
   }
   return out.join('\n').trim()
 }
@@ -426,6 +405,10 @@ export function storyInstructions(through: number): string[] {
     'You are the chronicler of this world. **This is the second of two passes: the story.** The annals below (“The annals to tell”), written in the first pass, are your **only source** of what happened. Tell them as the next chapter of the chronicle, as the guide asks: the page from history, the political layer, a story for every empire, the people who decided. Don’t add events, change outcomes, places, names or numbers, or contradict the annals and their ledger; invent only what the annals leave open: the why (from the peoples’ identities and the rulers’ own notes below), the people, their words and doubts, the texture of places. There is no game record in this pass, and the chapter must never read as a game.',
     '',
     'The annals are **local stories**: each one already makes sense of what happened in one place among the peoples there. Your telling is **the broader view over them**: what the local stories add up to across the world and across the years, the processes and connections no single entry shows, and the people who decided. Link entries by their `followsFrom`, the ledger’s Threads and Links, and what each people knew (`knownTo`).',
+    '',
+    `**Weight sets length.** Each annal entry carries the engine’s weight: ${Object.values(WEIGHTS).join('; ')}. The fall of a kingdom, a new age or a capital lost gets real room, told slowly; small happenings shrink to a sentence. Never rush a great entry to make room for minor ones.`,
+    '',
+    '**How each story ends is rolled.** “How each story ends” below gives the closing move the engine rolled for each people’s story in this chapter; follow it, and record each one in the notebook’s “Closings” section (add the section if it is missing) as `- chapter N, <people>: <closing>`, so later chapters vary. “None” means no closing line at all.',
     '',
     `Anchor each scene to the events of the annals it tells (#N, as the annals give them). The chapter covers the same events as the annals: up to #${through}.`,
   ]

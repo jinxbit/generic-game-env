@@ -1,0 +1,87 @@
+{
+  "twoCall": {
+    "calls": 2,
+    "promptTokens": 12965,
+    "replyTokens": 2732,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 3,
+      "missing": 3,
+      "believability": 1,
+      "interest": 1
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 7,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [],
+    "byKind": {
+      "oral": 4,
+      "inscription": 1,
+      "historian": 2,
+      "rival": 0
+    },
+    "byConfidence": {
+      "attested": 0,
+      "probable": 5,
+      "disputed": 2
+    },
+    "devices": [
+      "tree blazes leaving younger sons waterless",
+      "weir-hook and spear marks on the reckoning post",
+      "bee-tree harvest forcing traders to winter over",
+      "grandchildren hauling for those left on the ridge",
+      "Kalmavaara as the grave-ridge of every household",
+      "grave-keepers' steam vigils becoming the songs of the waters",
+      "steam huts shared with the reindeer folk"
+    ],
+    "sourceWords": 838
+  },
+  "oneCall": {
+    "calls": 1,
+    "promptTokens": 6863,
+    "replyTokens": 2890,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 3,
+      "missing": 3,
+      "believability": 1,
+      "interest": 1
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 8,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [
+      "source:4 names ids nobody declared (char:kaukko, char:bog-men); dropped.",
+      "source:6 names ids nobody declared (char:kaukko); dropped.",
+      "source:7 names ids nobody declared (char:keepers-of-the-ridge); dropped."
+    ],
+    "byKind": {
+      "oral": 4,
+      "inscription": 2,
+      "historian": 2,
+      "rival": 0
+    },
+    "byConfidence": {
+      "attested": 2,
+      "probable": 5,
+      "disputed": 1
+    },
+    "devices": [
+      "Lemmo's counsel in the steam-house and the hearth stones carried out",
+      "the bog-men's mark cut out and their children re-marked",
+      "Ristoi chosen for knowing the portages, giving each road to a house",
+      "the honey harvest falling between the boat season and the ice road",
+      "the old women's tally sticks for the winter ice road",
+      "Mielo's steam-house bargains and the ridge stone in his hearth",
+      "the fed elders of the ridge singing the spirits of each marked water",
+      "household tree marks pressed into comb-marked pots and net knots"
+    ],
+    "sourceWords": 812
+  }
+}

@@ -50,8 +50,10 @@ import { chronicleAI } from './chronicleAI.ts'
 import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals.ts'
+import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SOURCE_TEXT } from './chronicleSources.ts'
+import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
-import type { AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
+import type { AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
 export type * from './types.ts'
@@ -390,7 +392,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'CHRONICLE_CLEAR':
       return clearChronicle(ctx, p, a.only === 'chapters' || a.only === 'annals' ? a.only : undefined)
     case 'CHRONICLE_SETTINGS':
-      return chronicleSettings(ctx, a.identities)
+      return chronicleSettings(ctx, a)
     case 'CHRONICLE_ARTICLE':
       return writeArticle(ctx, p, a)
     case 'CHRONICLE_IMAGE':
@@ -399,6 +401,14 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return writeNotebook(ctx, p, a.text)
     case 'CHRONICLE_ANNALS':
       return writeAnnals(ctx, a)
+    case 'CHRONICLE_SOURCES':
+      return writeSources(ctx, a)
+    case 'CHRONICLE_SOURCES_DELETE':
+      return deleteSources(ctx, a)
+    case 'CHRONICLE_PODCAST':
+      return writePodcast(ctx, p, a)
+    case 'CHRONICLE_PODCAST_DELETE':
+      return deletePodcast(ctx, a.seq)
     case 'CHRONICLE_RETELLING':
       return writeRetelling(ctx, p, a.entityId, a.coversSegments, a.title, a.text)
     case 'SUBDECK_PICK':
@@ -717,7 +727,8 @@ function writeAnnals(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_ANNALS'
     if (have.has(id)) fail(`${id} is already in the annals.`)
     have.add(id)
     const turn = g.chronicle.find((x) => x.seq === events[0])?.turn ?? g.turn
-    return { id, turn, events, year: str(e.year, 60), place: str(e.place, 300), text, entities: idList(e.entities, /^[a-z]+:\S+$/), knownTo: idList(e.knownTo, /^empire:\S+$/), followsFrom: idList(e.followsFrom, /^annal:\d+$/) }
+    const meta: AnnalMeta = { pass: 'annals', writtenAtTurn: g.turn, knewThroughTurn: g.chronicle.find((x) => x.seq === through)?.turn ?? g.turn, throughEvent: through, guide: ANNALS_GUIDE_VERSION, ...(a.auto ? { mode: 'one-call' } : {}) }
+    return { id, turn, events, year: str(e.year, 60), place: str(e.place, 300), text, entities: idList(e.entities, /^[a-z]+:\S+$/), knownTo: idList(e.knownTo, /^empire:\S+$/), followsFrom: idList(e.followsFrom, /^annal:\d+$/), meta }
   })
   g.annals = [...(g.annals ?? []), ...entries]
   g.annalsThroughEvent = through
@@ -726,13 +737,116 @@ function writeAnnals(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_ANNALS'
   g.lastEvents.push(`The annals reach event ${through} (${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}).`)
 }
 
-/** The table's chronicle settings: empire identities on or off (chronicleIdentities.ts). Narrative only. */
-function chronicleSettings(ctx: Ctx, identities: boolean): void {
+/**
+ * Keep one expansion pass of an empire's meta-annal (chronicleSources.ts):
+ * the critique's points and the sources that came to light. Narrative only;
+ * the annals themselves never change. Sources must attach to entries of the
+ * annals; the pass must move the empire's window forward.
+ */
+function writeSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCES' }>): void {
   const g = ctx.g
-  if (identities === !g.chronicleIdentitiesOff) fail(identities ? 'Empire identities are already on.' : 'Empire identities are already off.')
-  if (identities) delete g.chronicleIdentitiesOff
-  else g.chronicleIdentitiesOff = true
-  g.lastEvents.push(identities ? 'Empire identities are on in the chronicle.' : 'Empire identities are off in the chronicle.')
+  const empire = String(a.subject ?? '')
+  if (!/^(empire|char|area|leader):\S+$/.test(empire)) fail('Sources belong to the annals of an empire, a person or a place.')
+  const done = g.annalsSourcedThrough?.[empire] ?? 0
+  const through = Number(a.throughTurn)
+  const layer = a.layer === undefined ? 1 : Number(a.layer)
+  const asked = typeof a.asked === 'string' ? a.asked.trim().slice(0, 600) : ''
+  const deepest = Math.max(0, ...[...(g.annalSources ?? []), ...(g.annalCritiques ?? [])].filter((x) => x.subject === empire && x.meta?.mode !== 'player').map((x) => x.meta?.layer ?? 1))
+  if (a.asked !== undefined) {
+    // A player's question (Lior, 9 Dec 2026): answered beside the windows, moving none.
+    if (!asked) fail('A question needs its text.')
+    if (!Number.isInteger(layer) || layer < 1 || layer > Math.max(1, deepest)) fail('A question’s sources sit in a layer that exists.')
+  } else if (layer > 1) {
+    // A deeper layer: the turns already reinforced, again, one layer at a time.
+    if (!Number.isInteger(layer) || layer !== Math.max(1, deepest) + 1 || deepest < 1) fail(`The next layer of the ${empire} sources is ${Math.max(1, deepest) + 1}.`)
+    if (through !== done) fail(`A deeper layer covers the turns already reinforced (through turn ${done}).`)
+  } else if (!Number.isInteger(through) || through <= done) fail(`The ${empire} annals are already critiqued through turn ${done}.`)
+  const annals = new Set((g.annals ?? []).map((x) => x.id))
+  const points = (Array.isArray(a.points) ? a.points : []).slice(0, MAX_POINTS_PER_PASS)
+  const sources = (Array.isArray(a.sources) ? a.sources : []).slice(0, MAX_SOURCES_PER_PASS)
+  for (const s of sources) if (!s?.text || !Array.isArray(s.attachesTo) || !s.attachesTo.some((x) => annals.has(x))) fail('Every source reads with an entry of the annals.')
+  const taken = new Set([...(g.annalSources ?? []).map((x) => x.id), ...(g.annalCritiques ?? []).map((x) => x.id)])
+  for (const x of [...points, ...sources]) if (taken.has(x.id)) fail(`${x.id} is already kept.`)
+  g.annalCritiques = [...(g.annalCritiques ?? []), ...points.map((p) => ({ ...p, subject: empire, problem: String(p.problem).slice(0, 600) }))]
+  g.annalSources = [...(g.annalSources ?? []), ...sources.map((s) => ({ ...s, subject: empire, text: String(s.text).slice(0, MAX_SOURCE_TEXT) }))]
+  if (layer === 1 && !asked) g.annalsSourcedThrough = { ...(g.annalsSourcedThrough ?? {}), [empire]: through }
+  g.lastEvents.push(`New sources came to light about the annals (${sources.length} ${sources.length === 1 ? 'source' : 'sources'}).`)
+}
+
+/**
+ * Delete sources or critique points (Lior, 9 Dec 2026: wherever an LLM
+ * generates something, it can be deleted or regenerated). With `reopenFrom`,
+ * everything the empire's passes made from that turn on goes and its window
+ * reopens there, so the pass can be written again. The annals are untouched.
+ */
+function deleteSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCES_DELETE' }>): void {
+  const g = ctx.g
+  const empire = String(a.subject ?? '')
+  const ids = new Set(Array.isArray(a.ids) ? a.ids : [])
+  const from = a.reopenFrom === undefined ? null : Number(a.reopenFrom)
+  if (from !== null && (!Number.isInteger(from) || from < 1)) fail('Reopen from a turn.')
+  const layerFrom = a.layerFrom === undefined ? null : Number(a.layerFrom)
+  const goes = (x: { id: string; subject: string; meta?: AnnalMeta }) => ids.has(x.id) || (x.subject === empire && x.meta?.mode !== 'player' && ((from !== null && (x.meta?.passFrom ?? 1) >= from) || (layerFrom !== null && (x.meta?.layer ?? 1) >= layerFrom)))
+  const before = (g.annalSources?.length ?? 0) + (g.annalCritiques?.length ?? 0)
+  g.annalSources = (g.annalSources ?? []).filter((x) => !goes(x))
+  g.annalCritiques = (g.annalCritiques ?? []).filter((x) => !goes(x))
+  const removed = before - g.annalSources.length - g.annalCritiques.length
+  const done = g.annalsSourcedThrough?.[empire] ?? 0
+  if (from !== null && done >= from) g.annalsSourcedThrough = { ...(g.annalsSourcedThrough ?? {}), [empire]: from - 1 }
+  else if (!removed) fail('There is nothing to delete.')
+  g.lastEvents.push(`${removed} ${removed === 1 ? 'source was' : 'sources and critique points were'} set aside.`)
+}
+
+/**
+ * Keep a podcast episode written from the annals (chroniclePodcast.ts;
+ * Lior, 9 Dec 2026). Narrative only. It must be made from entries of the
+ * annals; its references are among the items it was given.
+ */
+function writePodcast(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type: 'CHRONICLE_PODCAST' }>): void {
+  const g = ctx.g
+  const str = (x: unknown, max: number) => String(x ?? '').trim().slice(0, max)
+  const annals = new Set((g.annals ?? []).map((x) => x.id))
+  const known = new Set([...annals, ...(g.annalSources ?? []).map((x) => x.id)])
+  const items = [...new Set((Array.isArray(a.items) ? a.items : []).map(String).filter((x) => known.has(x)))].slice(0, 400)
+  if (!items.some((x) => annals.has(x))) fail('An episode is made from entries of the annals.')
+  const lines = (Array.isArray(a.lines) ? a.lines : []).slice(0, MAX_PODCAST_LINES).map((l) => ({ speaker: str(l?.speaker, 40) || 'Host', text: str(l?.text, 3000) })).filter((l) => l.text)
+  if (!lines.length) fail('The episode has no lines.')
+  const request = str(a.request, 600)
+  if (!request) fail('What was the episode asked about?')
+  const podcasts = (g.chroniclePodcasts ??= [])
+  const seq = podcasts.reduce((m, x) => Math.max(m, x.seq), 0) + 1
+  const title = str(a.title, 200) || request.slice(0, 80)
+  podcasts.push({ seq, turn: g.turn, author: player, request, title, description: str(a.description, 600), lines, items, references: (Array.isArray(a.references) ? a.references : []).map(String).filter((x) => items.includes(x)), guide: PODCAST_GUIDE_VERSION })
+  g.lastEvents.push(`A podcast episode was made from the annals: “${title}”.`)
+}
+
+function deletePodcast(ctx: Ctx, seq: number): void {
+  const g = ctx.g
+  if (!(g.chroniclePodcasts ?? []).some((x) => x.seq === seq)) fail('There is no such episode.')
+  g.chroniclePodcasts = g.chroniclePodcasts!.filter((x) => x.seq !== seq)
+  g.lastEvents.push('A podcast episode was deleted.')
+}
+
+/**
+ * The table's chronicle settings: empire identities on or off
+ * (chronicleIdentities.ts); empires' annals reinforced with sources after
+ * each round, or not (chronicleSources.ts). Narrative only.
+ */
+function chronicleSettings(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SETTINGS' }>): void {
+  const g = ctx.g
+  if (typeof a.identities === 'boolean') {
+    const identities = a.identities
+    if (identities === !g.chronicleIdentitiesOff) fail(identities ? 'Empire identities are already on.' : 'Empire identities are already off.')
+    if (identities) delete g.chronicleIdentitiesOff
+    else g.chronicleIdentitiesOff = true
+    g.lastEvents.push(identities ? 'Empire identities are on in the chronicle.' : 'Empire identities are off in the chronicle.')
+  } else if (typeof a.autoSources === 'boolean') {
+    const on = a.autoSources
+    if (on === !g.annalSourcesAutoOff) fail(on ? 'Empires’ annals are already reinforced after each round.' : 'Empires’ annals are already left alone after each round.')
+    if (on) delete g.annalSourcesAutoOff
+    else g.annalSourcesAutoOff = true
+    g.lastEvents.push(on ? 'Empires’ annals are reinforced with sources after each round.' : 'Empires’ annals are no longer reinforced after each round.')
+  } else fail('Which setting?')
 }
 
 /**
@@ -748,6 +862,10 @@ function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters' | 'annals'
     delete g.annals
     delete g.annalsThroughEvent
     delete g.annalsLedger
+    delete g.annalCritiques
+    delete g.annalSources
+    delete g.chroniclePodcasts
+    delete g.annalsSourcedThrough
     g.lastEvents.push(`${ctx.names[player] ?? player} cleared the annals (the chapters stay).`)
     return
   }
@@ -767,6 +885,10 @@ function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters' | 'annals'
   delete g.annals
   delete g.annalsThroughEvent
   delete g.annalsLedger
+  delete g.annalCritiques
+  delete g.annalSources
+  delete g.chroniclePodcasts
+  delete g.annalsSourcedThrough
   g.chronicleNotebook = NOTEBOOK_TEMPLATE
   g.lastEvents.push(`${ctx.names[player] ?? player} cleared the chronicle.`)
 }

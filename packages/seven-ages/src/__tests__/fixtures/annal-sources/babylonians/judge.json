@@ -1,0 +1,47 @@
+{
+  "myTop5": [
+    "1. annal:19 -> annal:21 -> annal:33: Babil's own settlement at Kalhatu, armed in Babil's bronze, is besieged for a season and then destroyed, with its leader killed and its families scattered, and Babil neither relieves it, avenges it nor mourns it. The Babylonians then go silent for almost forty years.",
+    "2. annal:33 / annal:57: Babylon is passive about Assyria for the whole window, although it prizes holding Asia. Lishir calls up a levy and then lets it sit idle at Babil ('out of anyone's hand' reads as a reason to act, not to hold back), and when Gubla's men march back in and reopen the pitch pits a short way from Babil (annal:57), Babil is not even mentioned.",
+    "3. annal:9 -> annal:19: a newly arrived steppe clan masters the land between the rivers and drains its granaries, then 40+ silent years pass and the kingdom sends out two settler companies, one with 3,600 people, walls and bronze. Nothing covers the recovery, the scale or the motive for these two destinations.",
+    "4. annal:33 -> annal:62: the succession skips a generation (Lishir -> grandson Damqi, with no word of Lishir's son), and half a century goes by with no ruler. The seven-stage Tower is finished in bitumen while the pitch country lies burned and unheld, and nothing says where the resources came from.",
+    "5. annal:62 (-> annal:73): Kirru survives three generations unwalled among kingless hill people with no contact recorded, then suddenly becomes a walled town 'under' a star-gazing scribe. Its link to the Oxus men newly armed at Baghzan, and to the peaceful caravans that follow, is never made."
+  ],
+  "X": {
+    "top5Caught": 5,
+    "hardGapsOmitted": "Mostly complete. It does not directly ask why Lishir's levy was called up and then sat idle in annal:33 (this is folded into the 21->33 point), and it does not question how plausible the original conquest in annal:9 is. It does flag hard-to-fix items such as the scale of Kalhatu's 3,600 people and the missing recovery years, so it was not only picking fixable gaps.",
+    "critique": 8,
+    "canonViolations": [
+      "\"Thus the clans who burned Kalhatu caulked the house of the god, and the king paid them in barley.\" (Ilshu-ibni on Damqi's year-names) Borderline: annal:57 has the villages with their own headmen working the pits and Gadmon leaving no governor. Saying Babil paid the Gubla clans suggests Gubla controlled the pitch trade, and the source's own sentence before it says the villages sold the pitch."
+    ],
+    "bridging": 8,
+    "specificity": 8,
+    "variety": 8,
+    "interest": 8,
+    "stockDevices": [
+      "stamped bricks naming each king who raised a stage (a familiar archaeological device, though here it does double duty for the succession and the Tower)",
+      "a later historian 'weighing what the old men say' and settling it as 'both are true'",
+      "the victors' boast-song"
+    ]
+  },
+  "Y": {
+    "top5Caught": 4,
+    "hardGapsOmitted": "It skips the 40-year silence between annal:9 and annal:19 (how an emptied kingdom recovered) and the scale of Kalhatu (3,600 settlers with walls about three years after the founding). Both are hard to fix with a source. It also does not question the plausibility of annal:9. These leave out a structural problem in favour of gaps that a source can fill.",
+    "critique": 7,
+    "canonViolations": [
+      "\"We came down the river with the smoke behind us, / the pits burning a whole summer at our backs.\" (pitch-daubers' lament) Borderline on timing: annal:21 puts the pits burning 'in the years after' the fall, not during the flight.",
+      "\"Hammurabi lay sick in his last years ... Lishir would not send the levies north while the throne stood in doubt\" (temple-school scribe) Not an outright contradiction, but it has Lishir deciding about the levy while Hammurabi is still king, which strains annal:19's order: Hammurabi died, then Lishir sat in his place."
+    ],
+    "bridging": 8,
+    "specificity": 8,
+    "variety": 8,
+    "interest": 8,
+    "stockDevices": [
+      "a succession crisis at the dying king's bedside freezing the army",
+      "an heir who dies of fever before his father",
+      "a sheep's-liver omen deciding policy (partly redeemed because it ties to the game's own 'lists of omens' advance)"
+    ]
+  },
+  "preference": "X",
+  "margin": "slight",
+  "reason": "Both accounts land on the same central device: the Tower set in pitch bought from the reopened Assyrian pits. Both are vivid and well grounded in the game's material. Y's Nur-Ea itinerary handed to the Baghzan traders bridges to annal:73 especially well, and its omen tablet explains the idle levy. X's critique is sharper, though: it catches the recovery gap and the Kalhatu scale problem that Y leaves out. X's sources also answer more of the severe questions together (the stores refilled, Kalhatu swelled by captives and wage-followers, Kirru's oath with the hill people, Babil's non-response told in the mourning year). Its brick inscription settles both the missing heir and the Tower's builders, while Y's bedside explanation strains the order of succession."
+}

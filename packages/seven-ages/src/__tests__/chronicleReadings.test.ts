@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { annalsBrief, ANNALS_GUIDE } from '../chronicleAnnals.ts'
 import { feedNames, narrativeFeed, recordsForViewer } from '../chronicleFeed.ts'
-import { calendar, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from '../chronicleReadings.ts'
+import { annalWeight, calendar, closingsFor, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from '../chronicleReadings.ts'
 import { LENSES, START_YEAR, TURN_SPANS, UNTRACKED } from '../data/chronicleTerms.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import type { GameState } from '../rules.ts'
@@ -68,10 +68,55 @@ describe('the engine’s readings for the annals', () => {
 
   it('puts the cues in the annals brief, and no single examples in the guide', () => {
     const brief = annalsBrief(s, { feed })!.prompt
-    expect(brief).toContain('## The calendar (binding)')
-    expect(brief).toContain('c. 1800 BC')
+    expect(brief).toMatch(/## Turn \d+: c\. \d+ BC to c\. \d+ BC/)
     expect(brief).toContain('interpret the cues together into a local story')
     expect(brief).not.toMatch(/a round is a day|wrong ford|### Scale/i)
     expect(ANNALS_GUIDE).not.toMatch(/fever|fog|Tell Hadid/)
+  })
+})
+
+describe('the annals brief, happening by happening', () => {
+  it('keeps each event with what it changed and its contest sheet, with no raw record, players or unit names', async () => {
+    const { annalsBrief: brief, eventsToTell } = await import('../chronicleAnnals.ts')
+    const s = playTo(5)
+    const through = s.game.chronicle.filter((e) => e.turn === 4).at(-1)!.seq
+    const text = brief(s, { through })!.prompt
+    const stretch = text.slice(text.indexOf('# This stretch'))
+    for (const e of eventsToTell(s, through).tell) expect(stretch).toContain(`#${e.seq} `)
+    expect(stretch).not.toContain('```jsonl')
+    for (const p of s.players) expect(stretch).not.toContain(p.displayName)
+    expect(stretch).not.toMatch(/\bSpears?\b/)
+    const battle = eventsToTell(s, through).tell.find((e) => e.kind === 'battle')
+    if (battle) {
+      const at = stretch.indexOf(`#${battle.seq} `)
+      const sheet = stretch.indexOf(`(event #${battle.seq})`)
+      expect(sheet).toBeGreaterThan(at)
+      expect(stretch.slice(at, sheet)).not.toMatch(/\n- #/)
+    }
+    expect(stretch).toMatch(/raised forces at|sent forces from/)
+  })
+})
+
+describe('the story pass: weight and closings', () => {
+  it('weighs an empire’s end as great and a quiet happening as minor', () => {
+    const s = playTo(2)
+    const rise = s.game.chronicle.find((e) => e.kind === 'empireRises')!
+    const entry = (seq: number) => ({ id: `annal:${seq}`, events: [seq], turn: 1, year: '', place: '', text: '', entities: [], knownTo: [], followsFrom: [] })
+    expect(annalWeight(s, entry(rise.seq) as never)).toBe('notable')
+    const fall = { ...s, game: { ...s.game, chronicle: [...s.game.chronicle, { ...rise, seq: 9999, kind: 'empireFalls' }] } } as typeof s
+    expect(annalWeight(fall, entry(9999) as never)).toBe('great')
+    const quiet = s.game.chronicle.find((e) => e.kind === 'leaderRises')
+    if (quiet) expect(annalWeight(s, entry(quiet.seq) as never)).toBe('minor')
+  })
+
+  it('rolls closings that vary and move away from ones the notebook recorded', () => {
+    const peoples = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6']
+    const a = closingsFor('g', 3, peoples, '')
+    expect(closingsFor('g', 3, peoples, '')).toEqual(a)
+    expect(new Set(a.values()).size).toBeGreaterThan(2)
+    const used = [...a.values()][0]
+    const notebook = `### Closings\n${Array.from({ length: 6 }, (_, i) => `- chapter ${i}, x: ${used}`).join('\n')}`
+    const counts = (nb: string) => Array.from({ length: 40 }, (_, i) => closingsFor(`g${i}`, 1, ['e1'], nb).get('e1')).filter((c) => c === used).length
+    expect(counts(notebook)).toBeLessThan(counts(''))
   })
 })

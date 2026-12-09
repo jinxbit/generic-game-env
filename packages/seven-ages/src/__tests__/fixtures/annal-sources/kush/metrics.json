@@ -1,0 +1,81 @@
+{
+  "twoCall": {
+    "calls": 2,
+    "promptTokens": 12196,
+    "replyTokens": 2951,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 2,
+      "missing": 3,
+      "believability": 2,
+      "interest": 1
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 7,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [],
+    "byKind": {
+      "oral": 3,
+      "inscription": 1,
+      "historian": 2,
+      "rival": 1
+    },
+    "byConfidence": {
+      "attested": 1,
+      "probable": 4,
+      "disputed": 2
+    },
+    "devices": [
+      "boatmen of Egypt kept downriver by the raiders of Utana",
+      "gold dust washed from the herd roads and stored in bull horns",
+      "Dimai's running tally of the villages' unpaid gifts",
+      "a peace walked by a whole age-set behind the gifts",
+      "the gold-wired unstrung bow read as a war sign",
+      "new crews from Utana to be paid, and the claim kept whole",
+      "the royal gold held back as Ilkaru's blood-price"
+    ],
+    "sourceWords": 919
+  },
+  "oneCall": {
+    "calls": 1,
+    "promptTokens": 6461,
+    "replyTokens": 2246,
+    "points": 7,
+    "pointsByKind": {
+      "gap": 1,
+      "missing": 3,
+      "believability": 2,
+      "interest": 1
+    },
+    "severePoints": 2,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 6,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [],
+    "byKind": {
+      "oral": 3,
+      "inscription": 1,
+      "historian": 1,
+      "rival": 1
+    },
+    "byConfidence": {
+      "attested": 1,
+      "probable": 3,
+      "disputed": 2
+    },
+    "devices": [
+      "the unpaid-gift column carried forward on the quay tallies",
+      "Rennakh's bargain of bulls for walls, sung as a grievance",
+      "the twin collars of gold wire, one for each lord",
+      "the bride-drive opened to every unmarried man",
+      "Asamene's oil-reading the night before the sally",
+      "Hesuwa's walk home to the wells, not to the island"
+    ],
+    "sourceWords": 634
+  }
+}

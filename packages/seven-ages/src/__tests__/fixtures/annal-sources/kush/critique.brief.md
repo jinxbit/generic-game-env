@@ -1,0 +1,153 @@
+# Your task: the critique
+
+You are the critic of these annals. Read the **[WINDOW]** entries of this meta-annal, knowing what came **[AFTER]**, and list what a careful reader would find weak. **List problems only: never suggest a fix, a source or an explanation.**
+
+Kinds of problem:
+- **gap**: time passes, or one thing follows another, and nothing bridges them: the later entry doesn't follow from the earlier, or a long stretch is silent.
+- **missing**: something a history would know and the annals don't, because the game doesn't give it: who ruled, who led, why a people moved, what became of the defeated, where the gains went.
+- **believability**: something hard to believe on its own terms (see Realism): a scale, a motive, a cause too small for its effect, a distance crossed too fast.
+- **interest**: an entry a reader would forget: flat, generic, nothing particular to this people and place.
+
+Rules:
+- Point at entries by id (`at`: one or two `annal:` ids; for a gap, the two it lies between; the later one may be an [AFTER] entry). At least one must be a [WINDOW] entry.
+- Say what is wrong and what a reader would ask, in one or two sentences. Rank by how much it matters (severity 3 = the account doesn't hold without an answer, 1 = a nice-to-have).
+- At most 8 points; fewer is fine; none is fine when the window holds.
+- Don't flag what earlier sources already answer.
+
+# The meta-annal of the Kingdom of Kush (`empire:e69`)
+
+Every entry of the annals about the Kingdom of Kush or known to them, in date order, with the sources found so far (some written for other subjects' annals: one graph joins them). **[WINDOW]** entries are the ones this pass looks at. **[EARLIER]** entries were looked at before (their sources are shown). **[AFTER]** entries are what came next: already known, so explain the window by them, but never expand them.
+
+### `annal:30` c. 1718 BC, Abrimu, above the rapids of the river, Nubia [WINDOW]
+
+In the year the cattle came down to Abrimu, herding clans who had driven their cattle between the desert wells and the river for as long as anyone remembered came down to the river in Nubia, above the rapids, and stayed there. Their chief was Rennakh. The banks were farmed by villages of millet and date palms that answered to their own headmen and had paid gifts to the boatmen of Egypt when those came south for gold; Rennakh made them pay to him instead. On a granite island above the rapids, where the river could be waded at low water, he founded the town of Abrimu and made it his seat, and the clans that followed him took the name of the land, Kush. Nearly all the cattle and gold dust the clans had brought went to build the town's walls of mud and stone and to arm the young men who kept the crossing. In the years after, the people of Abrimu learned from the villages to lift river water onto their fields with poles and buckets, and their potters made red bowls blackened at the rim. Downriver lay Egypt, where the men of Utana held Dimai.
+
+_Known to: empire:e69, empire:e27._
+
+### `annal:59` c. 1662 BC, the gate of Dimai, Egypt; Abrimu, Nubia; Utana, Crete; Atumbe, Cameroon [WINDOW]
+
+Rennakh had died, and his son Isadu ruled at Abrimu. Idomas had died at Dimai, and Urtanos his son was lord there; in these years new ships came down to Dimai from Utana with young men of Crete, the fleet of Utana was manned again, and Dimai grew in houses, storerooms and walls. In the year of the embassy to Dimai, Isadu sent his brother Ilkaru down the river past the rapids into Egypt with nearly all the young men of Kush. They came as an embassy: some three hundred spearmen walked before the envoys, and behind them came herdsmen, bearers and attendants driving cattle and carrying gold dust, ivory and ebony as gifts, about 2,600 people in all. Urtanos had about 1,950 men at Dimai: some seven hundred crewmen of Utana under arms at the gate and on the quay, and behind them the townsmen of Dimai and men of the delta villages on the walls. Both sides bore spears of bronze and shields of hide, and neither was better armed. The Kushites camped on the fields before the gate. On the first morning, before any gift had been handed over, Ilkaru came up to the gate with the envoys and his spearmen; the crews of Utana came out of the gate all together and fell on them, and the men on the walls came out after. The spearmen were cut down before the gate in a single fight that did not last the morning, and Ilkaru was killed among them. The herdsmen and bearers behind them broke and fled into the marshes and the fields, the cattle ran loose, and the gifts were carried into Dimai. Of all who had come down the river, few came back to Abrimu, and none in any order. The men of Utana had some dead and many wounded, and Dimai was not shaken. At Abrimu it was said that Urtanos had received the embassy only to destroy it; at Dimai, that the Kushites had come as an army dressed as an embassy; it was never settled which. In these years the painters of Utana learned to cover plastered walls with sea creatures.
+
+Far to the west, in the same years, the Bantu who traded at Atumbe in the hills of Cameroon built houses there and stayed, and their young men went armed on the paths; the oil and pots carried to Atumbe and Zarabo brought goats, raffia, kola and gold dust back to Tafara, and Tanzeke's stores grew. Zarabo in Ghana was still visited only by those who walked the paths. The people of Tafara learned to hollow logs into drums that carried word from village to village.
+
+At Abrimu the goldsmiths learned in these years to draw gold into wire. The town was left with old men and boys to keep the crossing above the rapids.
+
+_Follows from: annal:30, annal:32, annal:42. Known to: empire:e69, empire:e27, empire:e40._
+
+### `annal:75` c. 1628 BC, the crossing and the island town of Abrimu, Nubia; Dimai, Egypt [AFTER]
+
+In the year the boats came up to Abrimu, Urtanos, lord of Dimai, laid claim to the river villages of Nubia. Before Rennakh's time those villages had given gifts each year to the boatmen of Egypt; since then they had paid to Abrimu. The scribes of Dimai, who kept their accounts in signs on clay, reckoned the years of gifts unpaid since Rennakh came down to the river and set the sum against the villages and against the king of Kush who had taken them, and Dimai sent a great company up the river to collect it and to take the trade of the rapids. They went in river boats and along the towpaths, about 1,700 people: a few score crewmen of Utana under arms in front, and behind them traders, scribes with their tallies, boatmen, porters and hired men of the delta, with bronze tools, oil, wine, painted jars and cloth. The scribes knew the distances and the landing places, kept count of every jar and every debt, and passed word from boat to boat by horn and flag. The company was to have been led by Urtanos himself, and he did not come. Dorias, captain of the boats, would not go up without him, and the company sat at the landing below the rapids through a season of low water with no word from Dimai. At Dimai it was said afterwards that Urtanos had been kept there by a sickness; at Abrimu, that he had never meant to come; it was never settled which.
+
+Isadu, old now, put everything Kush had into holding the villages: about 850 people in all, a guard of spearmen at the crossing and on the granite island of Abrimu, and behind them the herdsmen of the desert wells with the last herds of Kush, and the gold dust of the royal house, which Isadu gave out to the headmen of the villages so that they would pay nothing to Dimai and sell nothing to the boats. Their spears were fewer than the Cretans' and their shields lighter. In the first year the villages held to Abrimu: they turned the traders away from their landings, would not take the oil or the jars, and drove off the scribes who came to count their fields, and Dorias drew the company back below the rapids.
+
+Then the gifts ran out, and Kush split over them. The herdsmen of the wells, whose cattle had bought the villages, said the river people had eaten their herds and given nothing back; their chief, Nabrit, quarrelled with the king's house over what was left of the gold and took his clans back up to the wells for a season. Isadu gathered them again with the last cattle of the royal herd and brought them back to the crossing.
+
+At last Dorias put everything in. He brought the whole company up through the rapids, landed the goods below the walls of Abrimu, and offered the villages a year's grain on credit against the old debt. The villages took grain from the one and cattle from the other and paid neither. The Cretans seized cattle on the bank for what they were owed, the herdsmen fought them for it at the crossing, and in the fighting the boats were burned at the landing and the stores of Abrimu were plundered. The company of Dimai lost its boats, its goods and its tallies; most of its men were killed at the crossing or died on the long walk down the river, and the rest stayed among the villages and never went home. Dorias was not heard of again. The herdsmen lost their last herds, the spearmen at the crossing were killed or scattered, and Isadu died in those months, with no son of his house to take up the town.
+
+Abrimu was left empty. The clans went back to the desert wells from which Rennakh had brought them, the walls on the granite island fell in, and the river villages above the rapids paid no one. Kush was not spoken of again as a kingdom. The debt was never collected, and by the end no one could have said who owed it. Dimai itself stood, its houses and walls grown, but its best boatmen and scribes had gone up the river and did not come back.
+
+_Follows from: annal:59. Known to: empire:e27, empire:e69._
+
+### `annal:76` c. 1625 BC, Dekmeia, the eastern sea lanes; Utana, Crete; Salmenos, Zorai and Orinna, Cyprus [AFTER]
+
+In the year the ships went out to the islands, Haliar, a captain of Utana, took a squadron of the broad carrying ships of Crete into the sea lanes east of the island, where the boatmen of the islands and the coasting traders carried timber, wine and copper from shore to shore. His crews were young men under arms, with no merchants or settlers among them. He made his station at Dekmeia, a roadstead with water and a beach on a small island in the lanes, and from there the ships of Utana carried cargoes for the island traders and took a share of every cargo that passed. The ships were larger than any the islanders had seen, their hulls painted, their captains steering by courses and stars written down on clay; the island boatmen began to copy their hulls and to ask passage in them. The gem-cutters of Utana learned in these years to cut seal stones from hard stone with the bow drill.
+
+East of the lanes, the lordship of Salmenos came to its end. Teuthis had died, and his son Kerdon held the hold of Zorai and the ships beneath it; the copper of the hill towns came down to Salmenos as tribute, and the ships took toll of the cedar boats of Gubla. In the year Salmenos burned, the hill towns rose under Tamaru, lord of the copper town of Orinna: they stopped the copper, gathered the miners and herdsmen of the hills, and came down on the bay. Kerdon's crews came out against them and were beaten in the fields above Salmenos. The hill men took the hold of Zorai, burned the ships on the beach and the town with them, and Kerdon was killed. The crews who got away put to sea in what boats were left and were not heard of again as a people. Tamaru made Orinna the seat of the island, and from then on the copper of Cyprus went out in the hill lords' own boats. The survivors said that men of Utana from the ships at Dekmeia had given the hill lords bronze and promises; at Utana it was denied; it was never settled. At Utana the year was remembered as the one in which the thieves of ships lost their ships. The cedar boats of Gubla now passed Cyprus without paying toll.
+
+_Follows from: annal:57, annal:59. Known to: empire:e27, empire:e80, empire:e69._
+
+# The ledger (what the annals fixed: binding)
+
+### Calendar
+  - Nubia: the year the cattle came down to Abrimu (c. 1718 BC).
+  - Cyprus: the year Teuthis kept the ships (c. 1712 BC).
+  - Nubia: the year of the embassy to Dimai (c. 1662 BC).
+  - Nubia: the year the boats came up to Abrimu (c. 1628 BC).
+  - Cyprus: the year Salmenos burned (c. 1612 BC).
+### Names
+- `char:utana` Utana: harbour town on a sheltered bay of Crete's north coast; Minoan capital.
+- `char:tafara` Tafara: clearing where three paths meet by a stream, Benin; Bantu gathering place and seat.
+- `char:idomas` Idomas: son of Rhadamys, leader of the raiders of Utana in Egypt, lord of Dimai (prominent c. 1740 BC).
+- `char:dimai` Dimai: river town of the lower delta, Egypt; walled anchorage and town of the men of Utana from c. 1712 BC; strengthened with new ships and men from Utana c. 1665 BC.
+- `char:rennakh` Rennakh: chief of the herding clans who became Kush, founder of Abrimu (prominent c. 1718 BC).
+- `char:abrimu` Abrimu: walled town on a granite island above the rapids, at a crossing of the river, Nubia; Kushite capital; plundered and abandoned c. 1622 BC, its walls fallen in.
+- `char:year-the-cattle-came-to-abrimu` the year the cattle came down to Abrimu: year name, Nubia, c. 1718 BC.
+- `char:teuthis` Teuthis: captain of raiders of Utana who broke away and took Cyprus, founder of Salmenos (prominent c. 1712 BC).
+- `char:salmenos` Salmenos: town on a bay of Cyprus's south coast; capital of the Pirate State; burned by the hill men c. 1612 BC.
+- `char:zorai` Zorai: stone-walled hold on a spur above Salmenos, ships drawn up beneath, Cyprus; taken by the hill men of Tamaru c. 1612 BC.
+- `char:tanzeke` Tanzeke: sister's son of Usenga, chief at Tafara (prominent c. 1690 BC).
+- `char:zarabo` Zarabo: forest villages trading kola and gold dust, Ghana.
+- `char:atumbe` Atumbe: highland villages trading goats and raffia, Cameroon.
+- `char:isadu` Isadu: son of Rennakh, king at Abrimu (prominent c. 1665 BC).
+- `char:ilkaru` Ilkaru: brother of Isadu, led the embassy of Kush to Dimai; killed at its gate c. 1662 BC.
+- `char:urtanos` Urtanos: son of Idomas, lord of Dimai (prominent c. 1665 BC).
+- `event:the-gate-of-dimai` the Gate of Dimai: the destruction of the embassy of Kush before Dimai, Egypt, c. 1662 BC.
+- `char:year-of-the-embassy` the year of the embassy to Dimai: year name, Nubia, c. 1662 BC.
+- `char:dorias` Dorias: captain of the boats of Dimai, led the company of Dimai up the river to Abrimu; lost there c. 1622 BC.
+- `char:nabrit` Nabrit: chief of the herding clans of the desert wells of Kush, who quarrelled with the king's house (prominent c. 1626 BC).
+- `event:the-debt-of-abrimu` the Debt of Abrimu: the struggle of the company of Dimai and the house of Kush over the gifts of the river villages, Nubia, c. 1628 to c. 1622 BC; both ruined.
+- `char:year-boats-came-to-abrimu` the year the boats came up to Abrimu: year name, Nubia, c. 1628 BC.
+- `char:haliar` Haliar: captain of Utana who took the carrying ships into the eastern sea lanes (prominent c. 1625 BC).
+- `char:dekmeia` Dekmeia: roadstead with water and a beach on a small island in the sea lanes east of Crete; station of the ships of Utana from c. 1625 BC.
+- `char:year-ships-went-to-the-islands` the year the ships went out to the islands: year name, Crete, c. 1625 BC.
+- `char:kerdon` Kerdon: son of Teuthis, lord at Salmenos and Zorai; killed c. 1612 BC.
+- `char:tamaru` Tamaru: lord of the copper town of Orinna, who led the hill towns of Cyprus against Salmenos; master of the island after (prominent c. 1612 BC). Outside any tracked state.
+- `char:orinna` Orinna: copper town in the hills of Cyprus; seat of the island's hill lords from c. 1612 BC.
+- `event:the-fall-of-salmenos` the Fall of Salmenos: the rising of the hill towns of Cyprus, the taking of Zorai and the burning of Salmenos, c. 1612 BC.
+- `char:year-salmenos-burned` the year Salmenos burned: year name, Cyprus, c. 1612 BC.
+### Origins
+- Minoans (`empire:e27`): invaders, a seaborne people from the eastern islands and coast landing on Crete (engine's roll kept).
+- Bantu (`empire:e40`): settled nomads, cattle herders of the grassland edge who came into the forest of Benin and stopped wandering (engine's roll kept).
+- Kingdom of Kush (`empire:e69`): settled nomads, cattle clans of the desert wells who came down to the river above the rapids in Nubia and stayed (engine's roll kept).
+- Pirate State (`empire:e80`): breakaway, crews of the raiders of Utana in Egypt who broke from Idomas under Teuthis and took Cyprus (engine's roll kept; broke from the Minoans).
+### Contests
+- `event:the-gate-of-dimai` (c. 1662 BC, Egypt, before the walled town of Dimai), Kingdom of Kush against Minoans; lens: diplomacy. Shape: an embassy with a thin escort of spearmen and a great train of herdsmen, bearers and gifts (about 2,600, nearly all the young men of Kush) camped before a walled town held by about 1,950 (some seven hundred armed crewmen at the gate, townsmen and delta men behind); before any gift was given, the crews sallied all together and the escort was cut down at the gate in one fight of less than a morning; the train fled into the marshes and the gifts were taken; Ilkaru killed. Why: the lens makes the pressing side an embassy whose strength was its train, and the holding side a town with its fighting crews in front; arms equal (bronze spears, hide shields on both sides). Outside their control: nothing on the record; none told. Not an echo of Kalhatu: there the settlers struck first and lost; here the holders struck first and won.
+- `event:the-debt-of-abrimu` (c. 1628 to c. 1622 BC, Nubia, at the crossing and island town of Abrimu), Minoans against Kingdom of Kush; lens: trade or debt. Shape: a company of Dimai (about 1,700: a few score armed crewmen in front, traders, scribes, boatmen and porters behind) came up the river to collect the old gifts of the river villages as a debt and take the trade of the rapids; Kush (about 850: spearmen at the crossing, herdsmen with the last herds and the royal gold behind) bought the villages' loyalty with everything it had; the villages first turned the traders away and Dimai drew back; Kush spent its gifts, split, rallied with the royal herd; then Dimai put everything in, grain on credit below the walls; the villages took from both and paid neither, the Cretans seized cattle, the herdsmen fought them at the crossing, boats burned and Abrimu plundered; both sides ruined. Why: the lens makes the pressing side a company of creditors whose strength was its goods and tallies (edge in knowledge: writing, reckoning, known landings, horn and flag signals), the holding side a royal house paying for loyalty. Outside their control: against the Minoans, Urtanos, who was to lead them, never came, and the company waited a season below the rapids (at Dimai said a sickness, at Abrimu that he never meant to come); against Kush, the herdsmen of the wells quarrelled with the king's house over the cattle and gold given away, and Nabrit took his clans off for a season. Not an echo of Kalhatu or Dimai: no side struck first; a slow ruin of credit and gifts ending in a brawl.
+### Links
+- Minoans (`empire:e27`) and Pirate State (`empire:e80`): kin and feud; the Pirate State's crews are men of Utana who broke away from Idomas at Dimai; Utana holds Teuthis a thief of ships.
+- Phoenicians (`empire:e21`) and Pirate State (`empire:e80`): the cedar boats of Gubla paid toll to the ships of Salmenos on the way west, until Salmenos burned (c. 1612 BC).
+- Kingdom of Kush (`empire:e69`) and Minoans (`empire:e27`): blood feud since the gate of Dimai (c. 1662 BC), ended in the ruin of both at Abrimu (c. 1622 BC); the clans of the desert wells remember it.
+
+# Who the peoples are
+
+_Rolled when each people entered play; they never change. The annals never use them; sources may, for motives and texture._
+
+## Minoans (`empire:e27`)
+- What it prizes: holding land and sea everywhere (sea); its ships: the sea as its road and its pride; its homeland: the land it came from, held at any cost
+- **The Lady’s People**: Priestesses and goddesses stand at the centre. _Power in ritual, not in kings._
+- **The Drowned**: A volcano and waves strike their coasts. _A disaster later remembered as Atlantis._
+
+## Bantu (`empire:e40`)
+- What it prizes: holding africa; its homeland: the land it came from, held at any cost
+- **The Great Migration**: Over centuries they spread across half of Africa. _The largest movement of peoples in Africa, made by farmers, not conquerors._
+- **The Ancestor-Listeners**: The dead guide the living through dreams and diviners. _Ancestors give wisdom, and sometimes demand sacrifice._
+
+## Kingdom of Kush (`empire:e69`)
+- What it prizes: its homeland: the land it came from, held at any cost; holding africa; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
+- **The Black Pharaohs**: They conquer Egypt and rule it as its pharaohs. _They revived Egypt’s old ways better than Egypt did._
+- **The Archers of the Bow-Land**: Their bowmen are famous; their land is called the Land of the Bow. _Feared archers who also built pyramids._
+
+## Pirate State (`empire:e80`)
+- What it prizes: holding land and sea everywhere (sea)
+- **The Licensed**: A letter from a king makes piracy legal. _Outlaws to one crown, heroes to another._
+- **The Brotherhood**: Crews sign articles, elect captains and share loot fairly. _More democratic than the navies that hunted them._
+
+# Devices this game’s sources already used
+
+_None yet._
+
+# Realism
+
+Judge **internal logic** only: scale, motives, cause and effect, time and distance, what follows from what in these annals. This is an alternate history: never flag a thing for not matching real history (an anachronism, a people in the wrong place, a craft too early).
+
+# Reply
+
+Reply with one JSON object only, in this shape:
+
+```json
+{
+  "points": [
+    { "id": "p1", "kind": "gap | missing | believability | interest", "at": ["annal:<id>", "annal:<id>"], "severity": 3, "problem": "<what is wrong, and what a reader would ask>" }
+  ]
+}
+```

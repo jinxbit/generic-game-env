@@ -1332,7 +1332,8 @@ export function GamePage() {
       chat: chatEnabled ? (open) => renderChat(open, true) : null,
       chatUnread: chatUnreadCount,
       chatLines: chatEnabled ? loadChatLines : null,
-      askClaude: game.settings.ruleEnforcementEnabled && ownSeat && gameDefinition?.chronicleAI ? (request) => askChronicleAI(game.id, request) : null,
+      // Every game with a chronicle, enforced or not: an imported (client-trusted) hotseat game needs Claude for its chapters and wiki too. The chronicle-ai function stores what Claude writes as a move through the server's own compare-and-swap write, which both write paths read.
+      askClaude: ownSeat && gameDefinition?.chronicleAI ? (request) => askChronicleAI(game.id, request) : null,
       uploadImage: ownSeat ? (image) => uploadChronicleImage(game.id, image) : null,
       connectorLink: game.settings.ruleEnforcementEnabled && ownSeat && gameDefinition?.chronicleAI?.tools?.length ? () => chronicleConnectorLink() : null,
       actionError: actionError?.message ?? null,

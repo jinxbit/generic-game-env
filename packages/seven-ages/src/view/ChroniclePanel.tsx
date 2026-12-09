@@ -342,6 +342,12 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               Reinforce empires’ annals after each round
             </label>
           )}
+          {state.status === 'active' && (
+            <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Each people's annals, archive and songs are things in the world with a keeper: carried off, burned, hidden, lost and found again as the board goes. A lost record's sources are known only as once told, and the wiki and podcasts don't see them. Off: every source counts as kept. Story only; Undo takes it back.">
+              <input type="checkbox" checked={!state.game.annalRecordsOff} disabled={submitting} onChange={(e) => onAction({ type: 'CHRONICLE_SETTINGS', playerId: me, records: e.target.checked })} />
+              Records and their keepers
+            </label>
+          )}
         </section>
       )}
       {askClaude && me && <AskBox key={state.gameId} ask={async (question, history) => askClaude(askRequest(state, question, history, { chat: loadChat ? await loadChat().catch(() => []) : [], feed: cachedFeed(state) }))} onOpen={open} />}

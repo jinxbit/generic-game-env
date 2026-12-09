@@ -41,6 +41,16 @@ export const EXPERIMENT: { slug: string; empire: string }[] = [
   { slug: 'pirate-state', empire: 'empire:e80' },
 ]
 
+/**
+ * The recorded game as the experiments ran it: before records and their
+ * keepers (chronicleRecords.ts), switched off so the briefs stay the ones the
+ * replies were written from.
+ */
+async function recordedBriefs(): Promise<GameState> {
+  const s = await fullAnnalsState()
+  return { ...s, game: { ...s.game, annalRecordsOff: true } }
+}
+
 const tokens = (t: string) => Math.round(t.length / 4)
 const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : null)
 
@@ -78,7 +88,7 @@ function armReport(state: GameState, empire: string, title: string, points: Anna
 }
 
 describe.skipIf(!existsSync(GAME))('annal sources: one call vs two', async () => {
-  const state = existsSync(GAME) ? await fullAnnalsState() : (null as unknown as GameState)
+  const state = existsSync(GAME) ? await recordedBriefs() : (null as unknown as GameState)
 
   for (const { slug, empire } of EXPERIMENT) {
     it(`${slug}: briefs, replies, checks and metrics`, async () => {
@@ -129,7 +139,7 @@ describe.skipIf(!existsSync(GAME))('annal sources: one call vs two', async () =>
 const LAYERED: { slug: string; empire: string }[] = [{ slug: 'pirate-state', empire: 'empire:e80' }]
 
 describe.skipIf(!existsSync(GAME))('annal sources: a second layer', async () => {
-  const base = existsSync(GAME) ? await fullAnnalsState() : (null as unknown as GameState)
+  const base = existsSync(GAME) ? await recordedBriefs() : (null as unknown as GameState)
   for (const { slug, empire } of LAYERED) {
     it(`${slug}: layer 2 over the kept layer 1`, async () => {
       const dir = `${OUT}/${slug}`
@@ -193,7 +203,7 @@ function withEmpireSources(base: GameState): GameState {
 }
 
 describe.skipIf(!existsSync(GAME))('annal sources: drilling into a person and a place', async () => {
-  const base = existsSync(GAME) ? withEmpireSources(await fullAnnalsState()) : (null as unknown as GameState)
+  const base = existsSync(GAME) ? withEmpireSources(await recordedBriefs()) : (null as unknown as GameState)
   for (const { slug, subject } of DRILL) {
     it(`${slug}: drill in, and the empires read it`, async () => {
       const dir = `${OUT}/drill/${slug}`
@@ -231,7 +241,7 @@ describe.skipIf(!existsSync(GAME))('annal sources: drilling into a person and a 
 const PODCASTS: { slug: string; request: string }[] = [{ slug: 'utana-and-egypt', request: 'Rhadamys, Idomas and the raids from Utana on Egypt' }]
 
 describe.skipIf(!existsSync(GAME))('annal sources: a podcast episode', async () => {
-  const base = existsSync(GAME) ? withEmpireSources(await fullAnnalsState()) : (null as unknown as GameState)
+  const base = existsSync(GAME) ? withEmpireSources(await recordedBriefs()) : (null as unknown as GameState)
   for (const { slug, request } of PODCASTS) {
     it(`${slug}: pick, brief and script`, async () => {
       const dir = `${OUT}/podcast/${slug}`

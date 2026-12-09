@@ -94,8 +94,8 @@ export interface PlatformSlots {
    * `system` and `prompt`; the server answers with Claude's text and keeps
    * what the game says to keep. `background`: answer at once and do the work
    * afterwards (a chapter, which then arrives as a move does). Null when the
-   * game isn't rule-enforced or the viewer isn't seated; absent from older
-   * platforms.
+   * viewer isn't seated (an imported, client-trusted game has it too); absent
+   * from older platforms.
    */
   askClaude?: ((request: ChronicleAIRequest) => Promise<ChronicleAIResponse>) | null
   /**

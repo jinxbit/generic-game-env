@@ -52,8 +52,9 @@ import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals.ts'
 import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SOURCE_TEXT } from './chronicleSources.ts'
 import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
+import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
-import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
+import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
 export type * from './types.ts'
@@ -411,6 +412,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return writePodcast(ctx, p, a)
     case 'CHRONICLE_PODCAST_DELETE':
       return deletePodcast(ctx, a.seq)
+    case 'CHRONICLE_STORY':
+      return writeStory(ctx, p, a)
+    case 'CHRONICLE_STORY_DELETE':
+      return deleteStory(ctx, a.seq)
     case 'CHRONICLE_RETELLING':
       return writeRetelling(ctx, p, a.entityId, a.coversSegments, a.title, a.text)
     case 'SUBDECK_PICK':
@@ -839,6 +844,52 @@ function deleteSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURC
 }
 
 /**
+ * Keep a short story of one event (chronicleStories.ts; Lior, 9 Dec 2026).
+ * Narrative only: it tells an entry of the annals, and is made from entries
+ * and sources the game has.
+ */
+function writeStory(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type: 'CHRONICLE_STORY' }>): void {
+  const g = ctx.g
+  const str = (x: unknown, max: number) => String(x ?? '').trim().slice(0, max)
+  const annals = new Set((g.annals ?? []).map((x) => x.id))
+  if (!annals.has(a.event)) fail('A story tells an entry of the annals.')
+  const known = new Set([...annals, ...(g.annalSources ?? []).map((x) => x.id)])
+  const items = [...new Set([a.event, ...(Array.isArray(a.items) ? a.items : []).map(String).filter((x) => known.has(x))])].slice(0, 200)
+  const text = str(a.text, MAX_STORY_TEXT)
+  if (!text) fail('The story is empty.')
+  const n = a.narrator ?? { kind: 'invented' }
+  const narrator: StoryNarrator = n.kind === 'named' && n.id ? { kind: 'named', id: str(n.id, 80) } : { kind: 'invented', ...(n.vantage ? { vantage: str(n.vantage, 40) } : {}) }
+  const stories = (g.chronicleStories ??= [])
+  const seq = stories.reduce((m, x) => Math.max(m, x.seq), 0) + 1
+  const title = str(a.title, 200) || 'Untitled'
+  stories.push({
+    seq,
+    turn: g.turn,
+    author: player,
+    event: a.event,
+    ...(a.focus ? { focus: str(a.focus, 400) } : {}),
+    style: str(a.style, 40),
+    narrator,
+    ...(typeof a.roll === 'number' && a.roll > 0 ? { roll: Math.floor(a.roll) } : {}),
+    title,
+    teller: { name: a.teller?.name ? str(a.teller.name, 80) : null, who: str(a.teller?.who, 300) },
+    text,
+    liberties: (Array.isArray(a.liberties) ? a.liberties : []).map((x) => str(x, 300)).filter(Boolean).slice(0, 30),
+    items,
+    references: (Array.isArray(a.references) ? a.references : []).map(String).filter((x) => items.includes(x)),
+    guide: STORY_GUIDE_VERSION,
+  })
+  g.lastEvents.push(`A story was told of the annals: “${title}”.`)
+}
+
+function deleteStory(ctx: Ctx, seq: number): void {
+  const g = ctx.g
+  if (!(g.chronicleStories ?? []).some((x) => x.seq === seq)) fail('There is no such story.')
+  g.chronicleStories = g.chronicleStories!.filter((x) => x.seq !== seq)
+  g.lastEvents.push('A story was deleted.')
+}
+
+/**
  * Keep a podcast episode written from the annals (chroniclePodcast.ts;
  * Lior, 9 Dec 2026). Narrative only. It must be made from entries of the
  * annals; its references are among the items it was given.
@@ -913,6 +964,7 @@ function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters' | 'annals'
     delete g.annalCritiques
     delete g.annalSources
     delete g.chroniclePodcasts
+    delete g.chronicleStories
     delete g.annalsSourcedThrough
     g.lastEvents.push(`${ctx.names[player] ?? player} cleared the annals (the chapters stay).`)
     return
@@ -936,6 +988,7 @@ function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters' | 'annals'
   delete g.annalCritiques
   delete g.annalSources
   delete g.chroniclePodcasts
+  delete g.chronicleStories
   delete g.annalsSourcedThrough
   g.chronicleNotebook = NOTEBOOK_TEMPLATE
   g.lastEvents.push(`${ctx.names[player] ?? player} cleared the chronicle.`)

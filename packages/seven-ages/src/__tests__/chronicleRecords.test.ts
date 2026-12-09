@@ -4,7 +4,8 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ChronicleToolResult } from '@game-platform/sdk'
-import { SOURCE_TOOLS } from '../chronicleAI.ts'
+import { articleRequest, SOURCE_TOOLS } from '../chronicleAI.ts'
+import { indexEntries } from '../chronicleIndex.ts'
 import { podcastPick } from '../chroniclePodcast.ts'
 import { annalRecords, recordPeople, recordsFound, sourceFate, sourceFateNote, sourceLost } from '../chronicleRecords.ts'
 import { annalSubjects, annalsAbout, critiqueBrief, sourcesDue, subjectAnnals, subjectKind, subjectName, subjectPeople, worldGraph } from '../chronicleSources.ts'
@@ -170,5 +171,18 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('records and their keepers', asyn
     expect(sourceLost(off, kushStone)).toBe(false)
     expect(rejection(off, { type: 'CHRONICLE_SETTINGS', playerId: me, records: false })).toMatch(/already off/)
     expect(play(off, { type: 'CHRONICLE_SETTINGS', playerId: me, records: true }).game.annalRecordsOff).toBeUndefined()
+  })
+
+  it('builds the wiki from the annals: their subjects are its entries, and an article reads only the annals and surviving sources', () => {
+    const index = indexEntries(state)
+    expect(state.game.chronicleEntries).toHaveLength(0)
+    expect(index.empires.map((e) => e.id)).toContain(KUSH)
+    expect(index.items.map((e) => e.id)).toContain('record:archive:e69')
+    expect(index.people.some((e) => e.id === 'keeper:e14')).toBe(true)
+    const prompt = articleRequest(state, BABYLON).prompt
+    expect(prompt).toContain('Where the article comes from')
+    expect(prompt).toContain('source:3')
+    expect(prompt).not.toContain('## Its events in the game record')
+    expect(prompt).not.toContain('## The scenes about it')
   })
 })

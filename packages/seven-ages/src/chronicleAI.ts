@@ -24,7 +24,7 @@ import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
 import { podcastAction, podcastBrief, podcastPick, podcastText } from './chroniclePodcast.ts'
-import { annalSubjects, annalsAboutSection, critiqueBrief, empireAnnalsMarkdown, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourceLayer, sourcesBrief, sourcesGraph, subjectKind, subjectName, subjectRef, worldGraph, type ParsedSources } from './chronicleSources.ts'
+import { annalSubjects, annalsAbout, annalsAboutSection, critiqueBrief, empireAnnalsMarkdown, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourceLayer, sourcesBrief, sourcesGraph, subjectKind, subjectName, subjectRef, worldGraph, type ParsedSources } from './chronicleSources.ts'
 import { annalRecords, recordLines, RECORDS_GUIDE } from './chronicleRecords.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
@@ -333,7 +333,10 @@ export function mentionTerms(name: string): string[] {
 export function articleRequest(state: GameState, id: string, options: { feed?: NarrativeFeed; title?: string; request?: string } = {}): AIRequest {
   const g = state.game
   const names = entityDirectory(state, options.feed)
-  const name = (x: string) => (x === id && options.title ? options.title : names.get(x)?.name ?? x)
+  const name = (x: string) => (x === id && options.title ? options.title : (names.get(x)?.name ?? (subjectKind(state, x) ? subjectName(state, x) : x)))
+  // The annals and their surviving sources, when the annals tell of it (Lior, 9 Dec 2026: "why are chapters needed for the wiki?"): then they are the article's whole material, and the chapters and the game record stay out.
+  const annalsPart = annalsAboutSection(state, id)
+  const fromAnnals = annalsPart.length > 0
   const out: string[] = []
   out.push(`# Write the encyclopedia article on ${name(id)} (\`${id}\`)`)
   out.push('')
@@ -376,29 +379,31 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
     out.push('')
   }
   const status = retellingStatus(state, id)
-  if (status.latest) {
+  if (fromAnnals) {
+    out.push('## Where the article comes from', '_The annals below are the record of this world, and the sources what is known beyond them: write the article from them alone. The chronicle’s chapters are one later telling of the same annals; the article does not use them._', '')
+    out.push(...annalsPart, '')
+  }
+  if (!fromAnnals && status.latest) {
     out.push(`## The retelling: ${status.latest.title}`)
     out.push(status.latest.text)
     out.push('')
   }
-  out.push('## The scenes about it, in game order')
-  let scenes = segmentsByEntity(g.chronicleEntries).get(id) ?? []
+  let scenes = fromAnnals ? [] : (segmentsByEntity(g.chronicleEntries).get(id) ?? [])
+  if (!fromAnnals) out.push('## The scenes about it, in game order')
   // A page asked for by name (an event the chronicler never gave an id, say): the scenes that mention it.
-  if (!scenes.length) {
+  if (!fromAnnals && !scenes.length) {
     const terms = mentionTerms(name(id))
     scenes = allSegments(g.chronicleEntries).filter((ref) => terms.some((t) => ref.segment.text.toLowerCase().includes(t)))
     if (scenes.length) out.push(`_No scene is tagged with it; these mention “${name(id)}”. Write about what they tell of it, and give it the id \`${id}\`._`)
   }
-  if (!scenes.length) out.push('_No scene is about it yet._')
+  if (!fromAnnals && !scenes.length) out.push('_No scene is about it yet._')
   for (const ref of scenes) {
     const s = ref.segment
     out.push(`### ${s.id} — chapter ${ref.chapter}, turn ${s.anchor.turn}, age ${s.anchor.age}${s.dateline ? `, “${s.dateline}”` : ''}`)
     out.push(s.text)
     out.push('')
   }
-  // The annals and every source about it, to be used and cited (chronicleSources.ts).
-  const annalsPart = annalsAboutSection(state, id)
-  if (annalsPart.length) out.push(...annalsPart, '')
+  if (!fromAnnals) {
   out.push('## Its events in the game record')
   let events = eventsOfEntity(state, id, options.feed)
   // An event's own record: what its scenes narrate.
@@ -413,7 +418,9 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
   if (!g.chronicleEntries.length) out.push('_No chapter yet._')
   for (const c of g.chronicleEntries) out.push(`- **${c.title}** (turn ${c.turn}): ${c.summary ?? c.text.slice(0, 600)}`)
   out.push('')
-  const company = appearsWith(g.chronicleEntries, id, 12)
+  }
+  // Who and what it is told with: in the annals about it, or in its scenes.
+  const company = fromAnnals ? annalsCompany(state, id, 12) : appearsWith(g.chronicleEntries, id, 12)
   const refIds = [...new Set([id, ...company.map((c) => c.id)].map((x) => packEntryOf(state, x)).filter((x): x is string => x !== null))]
   if (refIds.length) {
     out.push('## Reference')
@@ -428,6 +435,13 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
 }
 
 // ---------------------------------------------------------------- articles
+
+/** The ids most often in the annal entries about `id`, most first: the company an article from the annals links to. */
+function annalsCompany(state: GameState, id: string, limit: number): { id: string }[] {
+  const counts = new Map<string, number>()
+  for (const a of annalsAbout(state, id).entries) for (const x of a.entities) if (x !== id && subjectKind(state, x)) counts.set(x, (counts.get(x) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, limit).map(([x]) => ({ id: x }))
+}
 
 /** The longest wish a player can give when regenerating an article. */
 export const REQUEST_MAX = 300

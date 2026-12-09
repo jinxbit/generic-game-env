@@ -65,7 +65,7 @@ export interface PeopleIdentity {
 }
 
 /** FNV-1a: a string to 32 bits. */
-function hash(text: string): number {
+export function hash(text: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i)
@@ -75,7 +75,7 @@ function hash(text: string): number {
 }
 
 /** mulberry32: a small seeded generator, numbers in [0, 1). */
-function generator(seed: number): () => number {
+export function generator(seed: number): () => number {
   let a = seed
   return () => {
     a = (a + 0x6d2b79f5) | 0

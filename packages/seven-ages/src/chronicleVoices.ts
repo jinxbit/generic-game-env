@@ -2,7 +2,8 @@
 // need an in-style voice per empire - each also having an example passage").
 //
 // The annals stay dry and voiceless: they are the fixed record. A people's
-// sources get its voice (data/voices.ts): a manner modelled on a real
+// sources get a voice (data/voices.ts), rolled when it enters play (seeded by
+// game, card and empire, like its identities): a manner modelled on a real
 // record-keeping tradition, with a passage that shows the manner only. Its
 // official record (inscriptions, tallies, its scribes' version of a rival's
 // deed) is in that voice; its songs share the people's way of seeing in their
@@ -14,7 +15,8 @@
 // them all sound alike (voices lost 3 of 4, voice score 7.0 vs 7.75); as a
 // register with varied forms (VOICES_GUIDE) it won 2 of 4, all slight, voice
 // score 8.5 vs 7.5, canon 7.75 vs 8.25 (two small date slips). Runs in
-// /mnt/project-files/seven-ages-annals/voices/.
+// /mnt/project-files/seven-ages-annals/voices/. (Those runs gave each people
+// a fixed fitting voice; the roll replaced that the same day.)
 //
 // Story only: switchable in-game (CHRONICLE_SETTINGS voices, g.annalVoicesOff)
 // to compare. To remove: drop voicesSection from expansionContext
@@ -22,7 +24,14 @@
 // this file with data/voices.ts.
 
 import type { GameState } from './rules.ts'
-import { voiceOfCard, type Voice } from './data/voices.ts'
+import { generator, hash } from './chronicleIdentities.ts'
+import { VOICES, type Voice } from './data/voices.ts'
+
+/** The voice a people rolled when it entered play: the same for the same game, card and empire, different between games. */
+export function rolledVoice(gameId: string, cardId: number, empireId: string): Voice {
+  const all = Object.values(VOICES)
+  return all[Math.floor(generator(hash(`${gameId}|${cardId}|${empireId}|voice`))() * all.length)]
+}
 
 export function voicesOn(state: GameState): boolean {
   return !state.game.annalVoicesOff
@@ -44,8 +53,7 @@ export function voicesSection(state: GameState, peoples: string[], home: string 
   const rows: { ref: string; name: string; voice: Voice }[] = []
   for (const p of [...Object.values(state.game.empires), ...state.game.fallen]) {
     const ref = `empire:${p.id}`
-    const voice = voiceOfCard(p.cardId)
-    if (wanted.has(ref) && voice) rows.push({ ref, name: p.name, voice })
+    if (wanted.has(ref)) rows.push({ ref, name: p.name, voice: rolledVoice(state.gameId, p.cardId, p.id) })
   }
   if (!rows.length) return []
   rows.sort((a, b) => Number(b.ref === home) - Number(a.ref === home))

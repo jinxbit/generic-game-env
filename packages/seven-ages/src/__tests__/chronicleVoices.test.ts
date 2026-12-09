@@ -3,27 +3,24 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { critiqueBrief } from '../chronicleSources.ts'
-import { voicesSection } from '../chronicleVoices.ts'
-import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
-import { CE_VOICES, VOICES, voiceOfCard } from '../data/voices.ts'
+import { rolledVoice, voicesSection } from '../chronicleVoices.ts'
+import { VOICES } from '../data/voices.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection } from '../testing.ts'
 import { FULL_ANNALS_GAME, fullAnnalsState } from './annalsFixture.ts'
 
 describe('the voices', () => {
-  it('gives every CE empire card a voice, each with a manner and a passage', () => {
-    for (const c of PRINTED_CARDS) expect(CE_VOICES[c.no], `card ${c.no} ${c.name}`).toBeDefined()
+  it('gives every voice a manner and a passage', () => {
     for (const v of Object.values(VOICES)) {
       expect(v.manner.length).toBeGreaterThanOrEqual(3)
       expect(v.example.split(/\s+/).length).toBeGreaterThan(40)
     }
-    expect(voiceOfCard(1107)?.id).toBe('clay')
-    expect(voiceOfCard(7)).toBeNull()
   })
 
-  it('uses every voice', () => {
-    const used = new Set(Object.values(CE_VOICES))
-    for (const id of Object.keys(VOICES)) expect(used.has(id), id).toBe(true)
+  it('rolls a people’s voice: the same within a game, different between games', () => {
+    expect(rolledVoice('game-a', 1107, 'e14')).toBe(rolledVoice('game-a', 1107, 'e14'))
+    const seen = new Set(Array.from({ length: 60 }, (_, i) => rolledVoice(`game-${i}`, 1107, 'e14').id))
+    expect(seen.size).toBeGreaterThan(8)
   })
 })
 
@@ -34,7 +31,7 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('voices in the sources briefs', a
   it('puts the subject’s own voice first, and the voices of the peoples involved', () => {
     const lines = voicesSection(state, [BABYLON], BABYLON)
     expect(lines[0]).toBe('# The voices of the peoples')
-    expect(lines.join('\n')).toContain('The clay chronicle')
+    expect(lines[4]).toContain(`: ${rolledVoice(state.gameId, state.game.empires.e14?.cardId ?? [...state.game.fallen].find((e) => e.id === 'e14')!.cardId, 'e14').name}`)
     const brief = critiqueBrief(state, BABYLON)?.prompt ?? ''
     expect(brief).toContain('# The voices of the peoples')
   })

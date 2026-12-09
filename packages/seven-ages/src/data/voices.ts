@@ -10,8 +10,10 @@
 // and their names, events and images are never to be reused (an example in
 // an instruction becomes a pattern in every game).
 //
-// Every CE empire card has a voice (`CE_VOICES`, by printed card number),
-// chosen by its people, region and age; any can be changed here without a
+// No people owns a voice: each rolls one when it enters play
+// (chronicleVoices.ts), so the same empire sounds different from game to game
+// (Lior, 9 Dec 2026: "I don't like that each empire has an assigned voice.
+// Perhaps this can be random."). Voices can be added or changed here without a
 // rulesVersion bump, since nothing here touches GameState.
 
 export interface Voice {
@@ -162,48 +164,3 @@ export const VOICES: Record<string, Voice> = {
 }
 
 /** The voice of every CE empire card, by printed card number. */
-export const CE_VOICES: Record<number, keyof typeof VOICES> = {
-  // Mesopotamia and Iran, first ages
-  2: 'clay', 3: 'clay', 107: 'clay', 120: 'clay', 163: 'clay',
-  6: 'boast', 8: 'boast', 13: 'boast', 16: 'boast', 90: 'boast', 106: 'boast', 121: 'boast',
-  // Nile and Red Sea
-  1: 'stela', 95: 'stela', 161: 'stela',
-  // Levant, Ethiopia, Armenia
-  9: 'kings', 45: 'kings', 66: 'kings', 92: 'kings', 145: 'kings',
-  // The Greek world
-  5: 'inquiry', 15: 'inquiry', 56: 'inquiry', 62: 'inquiry', 97: 'inquiry', 112: 'inquiry', 116: 'inquiry', 158: 'inquiry',
-  // Rome, Italy, Byzantium
-  12: 'consular', 43: 'consular', 44: 'consular', 52: 'consular', 54: 'consular', 89: 'consular', 155: 'consular', 162: 'consular',
-  // China, Korea, Japan, Vietnam
-  4: 'grand', 22: 'grand', 38: 'grand', 55: 'grand', 71: 'grand', 84: 'grand', 100: 'grand', 101: 'grand', 102: 'grand', 103: 'grand', 104: 'grand', 108: 'grand', 111: 'grand', 150: 'grand',
-  // India, Sri Lanka, South-East Asia, Tibet
-  7: 'dharma', 17: 'dharma', 18: 'dharma', 25: 'dharma', 27: 'dharma', 63: 'dharma', 64: 'dharma', 65: 'dharma', 77: 'dharma', 85: 'dharma', 148: 'dharma',
-  // The steppe
-  19: 'steppe', 41: 'steppe', 59: 'steppe', 68: 'steppe', 72: 'steppe', 93: 'steppe', 113: 'steppe', 115: 'steppe', 117: 'steppe', 127: 'steppe', 130: 'steppe', 132: 'steppe', 147: 'steppe',
-  // The North and the migrations
-  20: 'saga', 23: 'saga', 28: 'saga', 30: 'saga', 36: 'saga', 53: 'saga', 70: 'saga', 94: 'saga', 124: 'saga', 125: 'saga', 144: 'saga',
-  // The Celtic world
-  14: 'bardic', 74: 'bardic', 87: 'bardic', 119: 'bardic',
-  // The Islamic world and the Sahel
-  24: 'isnad', 31: 'griot', 47: 'isnad', 48: 'isnad', 69: 'isnad', 80: 'isnad', 82: 'isnad', 83: 'isnad', 86: 'isnad', 105: 'isnad', 109: 'isnad', 126: 'isnad', 128: 'isnad', 131: 'isnad',
-  // Africa south of the Sahara
-  42: 'griot', 51: 'griot', 67: 'griot', 81: 'griot', 114: 'griot', 118: 'griot',
-  // Christian Europe
-  21: 'monastic', 26: 'monastic', 32: 'monastic', 33: 'monastic', 34: 'monastic', 35: 'monastic', 37: 'monastic', 39: 'monastic', 40: 'monastic', 46: 'monastic', 49: 'monastic', 91: 'monastic', 146: 'monastic', 156: 'monastic', 157: 'monastic', 159: 'monastic', 165: 'monastic',
-  // The Americas, first peoples
-  10: 'stone', 11: 'stone', 57: 'stone', 58: 'stone', 60: 'stone', 61: 'stone', 110: 'stone',
-  // Peoples of the islands, the plains and the far north
-  73: 'ancestor', 75: 'ancestor', 76: 'ancestor', 78: 'ancestor', 79: 'ancestor', 88: 'ancestor', 122: 'ancestor', 123: 'ancestor', 129: 'ancestor', 160: 'ancestor',
-  // Sea-rovers
-  98: 'ledger',
-  // New nations
-  50: 'enlightenment', 99: 'enlightenment', 135: 'enlightenment', 136: 'enlightenment', 137: 'enlightenment', 138: 'enlightenment', 140: 'enlightenment', 142: 'enlightenment', 143: 'enlightenment',
-  // The twentieth century
-  29: 'dispatch', 96: 'dispatch', 133: 'dispatch', 134: 'dispatch', 139: 'dispatch', 141: 'dispatch', 149: 'dispatch', 151: 'dispatch', 152: 'dispatch', 153: 'dispatch', 154: 'dispatch', 164: 'dispatch',
-}
-
-/** The voice of an empire card (CE cards only: id 1000 + printed number), or null. */
-export function voiceOfCard(cardId: number): Voice | null {
-  const id = cardId >= 1000 ? CE_VOICES[cardId - 1000] : undefined
-  return id ? VOICES[id] ?? null : null
-}

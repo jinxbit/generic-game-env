@@ -1,0 +1,43 @@
+{
+  "calls": 2,
+  "promptTokens": 12759,
+  "replyTokens": 2661,
+  "points": 8,
+  "pointsByKind": {
+    "gap": 3,
+    "missing": 1,
+    "believability": 3,
+    "interest": 1
+  },
+  "severePoints": 2,
+  "pointsAnsweredPct": 88,
+  "severeUnanswered": 1,
+  "sourcesKept": 5,
+  "sourcesRejected": 1,
+  "rejectReasons": [
+    "it must attach to at least one [WINDOW] entry"
+  ],
+  "problems": [],
+  "byKind": {
+    "oral": 0,
+    "inscription": 2,
+    "historian": 3,
+    "rival": 0
+  },
+  "byConfidence": {
+    "attested": 2,
+    "probable": 2,
+    "disputed": 1
+  },
+  "devices": [
+    "the steering-oar and the gate of Zorai kept apart, then joined",
+    "Orinna's furnace-stone of copper sent down",
+    "copper passed through the island boatmen into Utana's storerooms",
+    "the curse's last line missing from the oldest clay",
+    "a Gubla tally of a stranger boat driven off by a toll-ship"
+  ],
+  "sourceWords": 565,
+  "restingOnEarlier": 5,
+  "disputing": 1,
+  "pointsOnSources": 6
+}

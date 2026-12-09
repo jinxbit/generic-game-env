@@ -38,7 +38,8 @@ export function SourcesGraph({ state, empire, nameOf, describe }: { state: GameS
     const points = graph.nodes.filter((n) => n.type === 'point')
     const sources = graph.nodes.filter((n) => n.type === 'source')
     const col = new Map(entries.map((n, i) => [n.id, i]))
-    const reads = (id: string) => graph.edges.filter((e) => e.from === id && (e.type === 'reads' || e.type === 'about')).map((e) => col.get(e.to)).filter((c): c is number => c !== undefined)
+    const colOf = (id: string): number | undefined => col.get(id) ?? graph.edges.filter((e) => e.from === id && e.type === 'reads').map((e) => col.get(e.to)).find((c) => c !== undefined)
+    const reads = (id: string) => graph.edges.filter((e) => e.from === id && (e.type === 'reads' || e.type === 'about')).map((e) => colOf(e.to)).filter((c): c is number => c !== undefined)
     // Points: in rows above the line, at the mean column of their entries, pushed apart.
     const ptRows: number[][] = []
     const pointAt = points.map((p) => {
@@ -61,11 +62,12 @@ export function SourcesGraph({ state, empire, nameOf, describe }: { state: GameS
     entries.forEach((n, i) => pos.set(n.id, { x: i * COL, y: lineY, w: ENTRY_W, h: ENTRY_H }))
     // Sources: stacked under the first entry they read with.
     const stack = new Map<number, number>()
-    for (const s of sources) {
+    for (const s of [...sources].sort((a, b) => (a.type === 'source' && b.type === 'source' ? a.layer - b.layer : 0))) {
       const c = reads(s.id)[0] ?? 0
       const k = stack.get(c) ?? 0
       stack.set(c, k + 1)
-      pos.set(s.id, { x: c * COL, y: lineY + ENTRY_H + 30 + k * (SRC_H + GAP), w: SRC_W, h: SRC_H })
+      const layer = s.type === 'source' ? s.layer : 1
+      pos.set(s.id, { x: c * COL + (layer - 1) * 12, y: lineY + ENTRY_H + 30 + k * (SRC_H + GAP), w: SRC_W - (layer - 1) * 12, h: SRC_H })
     }
     const width = Math.max(1, entries.length) * COL + 20
     const height = lineY + ENTRY_H + 40 + Math.max(0, ...stack.values()) * (SRC_H + GAP)
@@ -92,6 +94,8 @@ export function SourcesGraph({ state, empire, nameOf, describe }: { state: GameS
         <span>border: solid attested · dashed probable · dotted disputed</span>
         <span className="text-amber-400">- - answers a critique point</span>
         <span className="text-red-400">— shares a device</span>
+        <span className="text-sky-400">— rests on (deeper layer)</span>
+        <span className="text-rose-400">··· disputes</span>
         <span>arcs: follows from</span>
       </div>
       <div className="overflow-auto rounded border border-neutral-800 bg-neutral-950">
@@ -112,9 +116,9 @@ export function SourcesGraph({ state, empire, nameOf, describe }: { state: GameS
               const to = node(e.to)!
               const a = centre(e.from, from.type === 'point' ? 'bottom' : from.type === 'source' ? 'top' : 'mid')
               const b = centre(e.to, to.type === 'point' ? 'bottom' : to.type === 'annal' ? (from.type === 'point' ? 'top' : 'bottom') : 'mid')
-              const stroke = e.type === 'answers' ? '#f59e0b' : e.type === 'device' ? '#ef4444' : e.type === 'about' ? '#737373' : '#a3a3a3'
+              const stroke = e.type === 'answers' ? '#f59e0b' : e.type === 'device' ? '#ef4444' : e.type === 'rests' ? '#38bdf8' : e.type === 'disputes' ? '#f43f5e' : e.type === 'about' ? '#737373' : '#a3a3a3'
               const on = picked === null || e.from === picked || e.to === picked
-              return <line key={`e${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={e.type === 'answers' ? 1.4 : 1} strokeDasharray={e.type === 'answers' ? '5 3' : undefined} opacity={on ? (e.type === 'answers' ? 0.8 : 0.55) : 0.06} />
+              return <line key={`e${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={e.type === 'answers' || e.type === 'rests' || e.type === 'disputes' ? 1.6 : 1} strokeDasharray={e.type === 'answers' ? '5 3' : e.type === 'disputes' ? '2 2' : undefined} opacity={on ? (e.type === 'answers' ? 0.8 : 0.55) : 0.06} />
             })}
           {graph.nodes.map((n) => {
             const p = layout.pos.get(n.id)
@@ -171,6 +175,7 @@ function NodeBox({ n, w, h, nameOf, picked, peoples }: { n: SourcesGraphNode; w:
       <text x={11} y={14} fontSize={10} fill={colour}>
         {KIND_LABEL[n.kind]}
         {n.voiceEmpire ? ` · ${clip(nameOf(n.voiceEmpire), 14)}` : ''} · {n.confidence}
+        {n.layer > 1 ? ` · L${n.layer}` : ''}
       </text>
       <text x={11} y={27} fontSize={9.5} fill="#a3a3a3">
         {clip(n.device || n.label, 32)}

@@ -23,7 +23,7 @@ import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
-import { annalsAboutSection, critiqueBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesBrief, type ParsedSources } from './chronicleSources.ts'
+import { annalsAboutSection, critiqueBrief, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, sourcesBrief, type ParsedSources } from './chronicleSources.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
 import { parseChronicleReply } from './chronicleReply.ts'
@@ -151,27 +151,31 @@ export function storyRequest(state: GameState): AIRequest | null {
  * background as a CHRONICLE_SOURCES move.
  */
 export function critiqueRequest(state: GameState, empire: string): AIRequest | null {
-  const brief = critiqueBrief(state, empire)
+  const pass = nextPass(state, empire)
+  if (!pass) return null
+  const brief = critiqueBrief(state, empire, { layer: pass.layer })
   if (!brief) return null
-  return { kind: 'critique', system: SYSTEM.critique, prompt: brief.prompt, context: { empire: brief.empire, throughTurn: brief.throughTurn }, effort: 'medium', maxTokens: 8000 }
+  return { kind: 'critique', system: SYSTEM.critique, prompt: brief.prompt, context: { empire: brief.empire, throughTurn: brief.throughTurn, layer: pass.layer }, effort: 'medium', maxTokens: 8000 }
 }
 
 /** Call 2: the sources answering a critique reply (call 1's text). Null when the window has moved or the critique doesn't parse. */
 export function sourcesRequest(state: GameState, empire: string, critiqueReply: string): AIRequest | null {
-  const parsed = parseCritiqueReply(critiqueReply, state, empire, passMeta(state, empire, 'critique', { mode: 'two-call' }))
+  const pass = nextPass(state, empire)
+  if (!pass) return null
+  const parsed = parseCritiqueReply(critiqueReply, state, empire, passMeta(state, empire, 'critique', { mode: 'two-call', layer: pass.layer }))
   if (parsed.errors.length && !parsed.points.length) return null
-  const brief = sourcesBrief(state, empire, parsed.points)
+  const brief = sourcesBrief(state, empire, parsed.points, { layer: pass.layer })
   if (!brief) return null
-  return { kind: 'sources', system: SYSTEM.sources, prompt: brief.prompt, context: { empire: brief.empire, throughTurn: brief.throughTurn, points: parsed.points, renamed: Object.fromEntries(parsed.renamed) }, effort: 'medium', maxTokens: 16000, background: true }
+  return { kind: 'sources', system: SYSTEM.sources, prompt: brief.prompt, context: { empire: brief.empire, throughTurn: brief.throughTurn, layer: pass.layer, points: parsed.points, renamed: Object.fromEntries(parsed.renamed) }, effort: 'medium', maxTokens: 16000, background: true }
 }
 
 /** A sources reply (call 2) as a CHRONICLE_SOURCES move, with the critique points it answers. */
 export function sourcesAction(reply: string, state: GameState, empire: string, points: AnnalCritiquePoint[], renamed: Record<string, string>, playerId: string, auto = false): { ok: true; action: GameAction; parsed: ParsedSources } | { ok: false; error: string; parsed?: ParsedSources } {
-  const window = sourceWindow(state, empire)
-  if (window.throughTurn === null) return { ok: false, error: 'This empire’s annals have no window to reinforce now.' }
-  const parsed = parseSourcesReply(reply, state, empire, passMeta(state, empire, 'sources', { mode: 'two-call' }), new Map(Object.entries(renamed)))
+  const pass = nextPass(state, empire)
+  if (!pass) return { ok: false, error: 'This empire’s annals have nothing to reinforce now.' }
+  const parsed = parseSourcesReply(reply, state, empire, passMeta(state, empire, 'sources', { mode: 'two-call', layer: pass.layer }), new Map(Object.entries(renamed)))
   if (parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), parsed }
-  return { ok: true, parsed, action: { type: 'CHRONICLE_SOURCES', playerId, empire, throughTurn: window.throughTurn, points, sources: parsed.sources, ...(auto ? { auto: true } : {}) } }
+  return { ok: true, parsed, action: { type: 'CHRONICLE_SOURCES', playerId, empire, throughTurn: pass.throughTurn, ...(pass.layer > 1 ? { layer: pass.layer } : {}), points, sources: parsed.sources, ...(auto ? { auto: true } : {}) } }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
@@ -654,14 +658,15 @@ export const chronicleAI: ChronicleAI<GameState> = {
     if (kind === 'critique') {
       const c = ctx as { empire?: string }
       if (typeof c.empire !== 'string') return { ok: false, error: 'The critique’s context is missing.' }
-      const parsed = parseCritiqueReply(reply, state, c.empire, passMeta(state, c.empire, 'critique', { mode: 'two-call' }))
+      const parsed = parseCritiqueReply(reply, state, c.empire, passMeta(state, c.empire, 'critique', { mode: 'two-call', layer: nextPass(state, c.empire)?.layer ?? 1 }))
       if (!parsed.points.length && parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), fix: fixOf(parsed.errors.join(' '), 'as one valid JSON object in the shape the brief asks for') }
       return { ok: true, action: null, text: reply.trim() }
     }
     if (kind === 'sources') {
-      const c = ctx as { empire?: string; throughTurn?: number; points?: AnnalCritiquePoint[]; renamed?: Record<string, string> }
+      const c = ctx as { empire?: string; throughTurn?: number; layer?: number; points?: AnnalCritiquePoint[]; renamed?: Record<string, string> }
       if (typeof c.empire !== 'string' || typeof c.throughTurn !== 'number') return { ok: false, error: 'The sources’ context is missing.' }
-      if (sourceWindow(state, c.empire).throughTurn !== c.throughTurn) return { ok: false, error: 'This empire’s annals were reinforced meanwhile.' }
+      const pass = nextPass(state, c.empire)
+      if (!pass || pass.throughTurn !== c.throughTurn || pass.layer !== (c.layer ?? 1)) return { ok: false, error: 'This empire’s annals were reinforced meanwhile.' }
       const built = sourcesAction(reply, state, c.empire, Array.isArray(c.points) ? c.points : [], c.renamed ?? {}, playerId, true)
       if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
       return { ok: true, action: built.action, text: `${built.parsed.sources.length} sources` }

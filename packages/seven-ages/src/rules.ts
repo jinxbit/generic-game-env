@@ -744,7 +744,13 @@ function writeSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCE
   if (!/^empire:\S+$/.test(empire)) fail('Sources belong to an empire’s annals.')
   const done = g.annalsSourcedThrough?.[empire] ?? 0
   const through = Number(a.throughTurn)
-  if (!Number.isInteger(through) || through <= done) fail(`The ${empire} annals are already critiqued through turn ${done}.`)
+  const layer = a.layer === undefined ? 1 : Number(a.layer)
+  const deepest = Math.max(0, ...[...(g.annalSources ?? []), ...(g.annalCritiques ?? [])].filter((x) => x.empire === empire).map((x) => x.meta?.layer ?? 1))
+  if (layer > 1) {
+    // A deeper layer: the turns already reinforced, again, one layer at a time.
+    if (!Number.isInteger(layer) || layer !== Math.max(1, deepest) + 1 || deepest < 1) fail(`The next layer of the ${empire} sources is ${Math.max(1, deepest) + 1}.`)
+    if (through !== done) fail(`A deeper layer covers the turns already reinforced (through turn ${done}).`)
+  } else if (!Number.isInteger(through) || through <= done) fail(`The ${empire} annals are already critiqued through turn ${done}.`)
   const annals = new Set((g.annals ?? []).map((x) => x.id))
   const points = (Array.isArray(a.points) ? a.points : []).slice(0, MAX_POINTS_PER_PASS)
   const sources = (Array.isArray(a.sources) ? a.sources : []).slice(0, MAX_SOURCES_PER_PASS)
@@ -753,7 +759,7 @@ function writeSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURCE
   for (const x of [...points, ...sources]) if (taken.has(x.id)) fail(`${x.id} is already kept.`)
   g.annalCritiques = [...(g.annalCritiques ?? []), ...points.map((p) => ({ ...p, empire, problem: String(p.problem).slice(0, 600) }))]
   g.annalSources = [...(g.annalSources ?? []), ...sources.map((s) => ({ ...s, empire, text: String(s.text).slice(0, MAX_SOURCE_TEXT) }))]
-  g.annalsSourcedThrough = { ...(g.annalsSourcedThrough ?? {}), [empire]: through }
+  if (layer === 1) g.annalsSourcedThrough = { ...(g.annalsSourcedThrough ?? {}), [empire]: through }
   g.lastEvents.push(`New sources came to light about the annals (${sources.length} ${sources.length === 1 ? 'source' : 'sources'}).`)
 }
 
@@ -769,7 +775,8 @@ function deleteSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURC
   const ids = new Set(Array.isArray(a.ids) ? a.ids : [])
   const from = a.reopenFrom === undefined ? null : Number(a.reopenFrom)
   if (from !== null && (!Number.isInteger(from) || from < 1)) fail('Reopen from a turn.')
-  const goes = (x: { id: string; empire: string; meta?: AnnalMeta }) => ids.has(x.id) || (from !== null && x.empire === empire && (x.meta?.passFrom ?? 1) >= from)
+  const layerFrom = a.layerFrom === undefined ? null : Number(a.layerFrom)
+  const goes = (x: { id: string; empire: string; meta?: AnnalMeta }) => ids.has(x.id) || (x.empire === empire && ((from !== null && (x.meta?.passFrom ?? 1) >= from) || (layerFrom !== null && (x.meta?.layer ?? 1) >= layerFrom)))
   const before = (g.annalSources?.length ?? 0) + (g.annalCritiques?.length ?? 0)
   g.annalSources = (g.annalSources ?? []).filter((x) => !goes(x))
   g.annalCritiques = (g.annalCritiques ?? []).filter((x) => !goes(x))

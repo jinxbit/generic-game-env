@@ -74,3 +74,23 @@ Next improvements, in order:
    priestess's word, winter stores drawing raiders), kept in the guide and
    grown from what judges flag.
 3. Cache the shared material between the two calls.
+
+## Layer 2: sources from sources (Pirate State)
+
+Lior (9 Dec 2026): new sources created from the sources, by the same
+process. After layer 1 was kept, the same two calls ran again on the same
+turns, reading the annals and the layer 1 sources (`pirate-state/layer-2/`).
+
+- The critique turned on the sources: 6 of its 8 points were about sources.
+  Two sources disagreed on who led the ships (the benches' choice, Meneskos,
+  or Kerdon), a person was named and dropped, a single source carried a
+  whole explanation, and the Lady's curse in a rival version was flagged as
+  a stock prophecy that comes true.
+- 5 sources kept, 1 rejected (it attached only to the known future). All 5
+  rest on earlier sources: a later scribe at Orinna reconciles the two
+  leaders ("two keepings": the benches steered, the house of Zorai held the
+  gate), a furnace-stone of Orinna dates the copper sent down, Utana's
+  storeroom clay shows the copper reached Crete through island traders, a
+  Gubla tally shows a toll-ship driving off a raider, and one source
+  **disputes** the curse (its last line appears only on clay pressed after
+  Salmenos burned).

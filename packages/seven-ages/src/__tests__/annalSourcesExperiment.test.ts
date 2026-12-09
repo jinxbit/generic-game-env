@@ -22,6 +22,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { critiqueBrief, empireAnnalsMarkdown, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourcesBrief } from '../chronicleSources.ts'
+import { play } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import { FULL_ANNALS_GAME as GAME, fullAnnalsState } from './annalsFixture.ts'
 import type { AnnalCritiquePoint, AnnalSource } from '../types.ts'
@@ -114,6 +115,49 @@ describe.skipIf(!existsSync(GAME))('annal sources: one call vs two', async () =>
         await expect(armReport(state, empire, `${slug}: one call`, c.points, s.sources, s.rejected, s.problems)).toMatchFileSnapshot(`${dir}/one-call.md`)
       }
       await expect(JSON.stringify(metrics, null, 2) + '\n').toMatchFileSnapshot(`${dir}/metrics.json`)
+    })
+  }
+})
+
+/**
+ * Sources from sources (Lior, 9 Dec 2026): after layer 1 is kept, the same
+ * two calls run again on the same turns, reading the annals and the layer 1
+ * sources; new sources may build on, answer or dispute earlier ones. Files
+ * under fixtures/annal-sources/<slug>/layer-2/.
+ */
+const LAYERED: { slug: string; empire: string }[] = [{ slug: 'pirate-state', empire: 'empire:e80' }]
+
+describe.skipIf(!existsSync(GAME))('annal sources: a second layer', async () => {
+  const base = existsSync(GAME) ? await fullAnnalsState() : (null as unknown as GameState)
+  for (const { slug, empire } of LAYERED) {
+    it(`${slug}: layer 2 over the kept layer 1`, async () => {
+      const dir = `${OUT}/${slug}`
+      const critReply = read(`${dir}/critique.reply.md`)
+      const srcReply = read(`${dir}/sources.reply.md`)
+      if (!critReply || !srcReply) return
+      const c1 = parseCritiqueReply(critReply, base, empire, passMeta(base, empire, 'critique', { mode: 'two-call' }))
+      const s1 = parseSourcesReply(srcReply, base, empire, passMeta(base, empire, 'sources', { mode: 'two-call' }), c1.renamed)
+      const state = play(base, { type: 'CHRONICLE_SOURCES', playerId: base.players[0].id, empire, throughTurn: 4, points: c1.points, sources: s1.sources })
+      const meta = (pass: 'critique' | 'sources') => passMeta(state, empire, pass, { mode: 'two-call', layer: 2 })
+      const crit = critiqueBrief(state, empire, { layer: 2 })!
+      await expect(crit.prompt + '\n').toMatchFileSnapshot(`${dir}/layer-2/critique.brief.md`)
+      const cr = read(`${dir}/layer-2/critique.reply.md`)
+      if (!cr) return
+      const c2 = parseCritiqueReply(cr, state, empire, meta('critique'))
+      expect(c2.errors).toEqual([])
+      const sb = sourcesBrief(state, empire, c2.points, { layer: 2 })!
+      await expect(sb.prompt + '\n').toMatchFileSnapshot(`${dir}/layer-2/sources.brief.md`)
+      const sr = read(`${dir}/layer-2/sources.reply.md`)
+      if (!sr) return
+      const s2 = parseSourcesReply(sr, state, empire, meta('sources'), c2.renamed)
+      expect(s2.errors).toEqual([])
+      const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: base.players[0].id, empire, throughTurn: 4, layer: 2, points: c2.points, sources: s2.sources })
+      const metrics = { ...armMetrics([crit.prompt, sb.prompt], [cr, sr], c2.points, s2.sources, s2.rejected, s2.problems), restingOnEarlier: s2.sources.filter((x) => x.restsOn?.length).length, disputing: s2.sources.filter((x) => x.stance === 'disputes').length, pointsOnSources: c2.points.filter((p) => p.at.some((a) => a.startsWith('source:'))).length }
+      await expect(JSON.stringify(metrics, null, 2) + '\n').toMatchFileSnapshot(`${dir}/layer-2/metrics.json`)
+      const report = [`# ${slug}: layer 2 (sources from sources)`, '', '## Critique of the annals and their sources', '', ...c2.points.map((p) => `- \`${p.id}\` **${p.kind}**, severity ${p.severity}, at ${p.at.join(' to ')}: ${p.problem}`), '', '## Checks', '', ...(s2.rejected.length ? s2.rejected.map((r) => `- Rejected: “${r.text}…” — ${r.errors.join('; ')}`) : ['- No source rejected.']), ...s2.problems.map((p) => `- Problem: ${p}`), '', '## New sources', '']
+      for (const x of s2.sources) report.push(`### \`${x.id}\` ${x.kind}, ${x.confidence}: ${x.voice}`, `_Reads with ${x.attachesTo.join(', ')}${x.restsOn?.length ? `; ${x.stance} ${x.restsOn.join(', ')}` : ''}; answers ${x.addresses.join(', ') || '—'}; device: ${x.device}_`, '', x.text, '')
+      report.push(empireAnnalsMarkdown(after, empire).replace(/^# /, '## All layers: '))
+      await expect(report.join('\n') + '\n').toMatchFileSnapshot(`${dir}/layer-2/layer-2.md`)
     })
   }
 })

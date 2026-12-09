@@ -279,7 +279,9 @@ Reply with one JSON object only, with both `points` (step 1) and `sources` (step
       "device": "<the bridging device, in a few words>",
       "adds": ["motive | person | cause | texture"],
       "entities": ["empire:<id>", "char:<slug>"],
-      "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }]
+      "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }],
+      "restsOn": ["source:<n> (deeper layers only)"],
+      "stance": "builds-on | answers | disputes (deeper layers only)"
     }
   ]
 }

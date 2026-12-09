@@ -1,7 +1,7 @@
 {
   "twoCall": {
     "calls": 2,
-    "promptTokens": 12022,
+    "promptTokens": 12053,
     "replyTokens": 2951,
     "points": 8,
     "pointsByKind": {
@@ -41,7 +41,7 @@
   },
   "oneCall": {
     "calls": 1,
-    "promptTokens": 6310,
+    "promptTokens": 6341,
     "replyTokens": 2246,
     "points": 7,
     "pointsByKind": {

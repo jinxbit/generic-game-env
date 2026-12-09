@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { articleRequest, chronicleAI, critiqueRequest, sourcesRequest } from '../chronicleAI.ts'
-import { annalEmpires, annalsAbout, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
+import { annalEmpires, annalsAbout, nextPass, sourceLayer, sourcesGraph, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection } from '../testing.ts'
 import type { AnnalSource } from '../types.ts'
@@ -99,6 +99,25 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     expect(article).toMatch(/The annals and sources about it/)
     expect(article).toMatch(/`source:1` Oral tradition/)
     expect(annalsAbout(after, KUSH).sources.map((x: AnnalSource) => x.id)).toEqual(['source:1'])
+  })
+
+  it('digs a deeper layer: sources from sources, still checked', () => {
+    const s1 = parseSourcesReply(sourceJson(), state, KUSH, meta()).sources
+    const one = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points: [], sources: s1 })
+    expect(nextPass(one, KUSH)).toEqual({ layer: 2, throughTurn: 4 })
+    expect(critiqueBrief(one, KUSH, { layer: 2 })!.prompt).toMatch(/deeper layer: the sources are read too/)
+    const meta2 = passMeta(one, KUSH, 'sources', { mode: 'two-call', layer: 2 })
+    const deeper = parseSourcesReply(sourceJson({ text: 'A later scribe doubts the singers.', kind: 'historian', confidence: 'disputed', restsOn: ['source:1', 'source:99'], stance: 'disputes' }), one, KUSH, meta2)
+    expect(deeper.sources[0]).toMatchObject({ id: 'source:2', restsOn: ['source:1'], stance: 'disputes', meta: { layer: 2 } })
+    expect(deeper.problems.join(' ')).toMatch(/links dropped/)
+    expect(parseSourcesReply(sourceJson({ text: 'A scribe counts 4711 herds.', restsOn: ['source:1'] }), one, KUSH, meta2).rejected).toHaveLength(1)
+    expect(rejection(one, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, layer: 3, points: [], sources: deeper.sources })).toMatch(/next layer/)
+    const two = play(one, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, layer: 2, points: [], sources: deeper.sources })
+    expect(sourceLayer(two, KUSH)).toBe(2)
+    expect(sourcesGraph(two, KUSH).edges).toContainEqual({ from: 'source:2', to: 'source:1', type: 'disputes' })
+    const back = play(two, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: KUSH, layerFrom: 2 })
+    expect(back.game.annalSources!.map((x) => x.id)).toEqual(['source:1'])
+    expect(nextPass(back, KUSH)).toEqual({ layer: 2, throughTurn: 4 })
   })
 
   it('asks the server in two calls and keeps the second as a move', () => {

@@ -9,6 +9,9 @@
 // Reinforcing: "Reinforce" asks the server's Claude in two calls (the
 // critique, then the sources; chronicleAI.ts critiqueRequest/sourcesRequest),
 // one turn late (the window ends before the latest turn the annals wrote).
+// Once a window is reinforced, "Dig deeper" runs the same two calls on it
+// again, reading the sources too: new sources may build on, answer or
+// dispute earlier ones (layers; Lior, 9 Dec 2026).
 // Wherever Claude wrote something there is Copy prompt, Regenerate and
 // Delete (Lior, 9 Dec 2026): the prompts can be copied to a Claude chat and
 // the replies pasted back (critique first, then sources). "Graph" shows the
@@ -18,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { critiqueRequest, sourcesAction, sourcesRequest } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
-import { annalEmpires, critiqueBrief, empireAnnals, empireName, empireSources, engineAccount, parseCritiqueReply, passMeta, sourceCitation, sourceWindow, sourcesBrief } from '../../chronicleSources.ts'
+import { annalEmpires, critiqueBrief, empireAnnals, empireName, empireSources, engineAccount, parseCritiqueReply, passMeta, nextPass, sourceCitation, sourceLayer, sourcesBrief } from '../../chronicleSources.ts'
 import type { GameState } from '../../rules.ts'
 import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
@@ -63,9 +66,13 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
   const entries = useMemo(() => (current ? empireAnnals(state, current) : []), [state, current])
   const sources = useMemo(() => (current ? empireSources(state, current) : []), [state, current])
   const points = useMemo(() => (state.game.annalCritiques ?? []).filter((p) => p.empire === current), [state, current])
-  const window = current ? sourceWindow(state, current) : null
+  const pass = current ? nextPass(state, current) : null
+  const deepest = current ? sourceLayer(state, current) : 0
   const passes = [...new Set([...sources, ...points].map((x) => x.meta.passFrom ?? 1))].sort((a, b) => a - b)
   const lastPass = passes.at(-1)
+  /** Deleting the last pass: a deeper layer by its layer, else the latest window (reopened). */
+  const deleteLast = (): GameAction | null => (!me || lastPass === undefined ? null : deepest > 1 ? { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, layerFrom: deepest } : { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, reopenFrom: lastPass })
+  const layerOpt = { layer: pass?.layer ?? 1 }
 
   /** A node's text for the graph: an entry, a critique point or a source. */
   const describe = (id: string): string => {
@@ -100,16 +107,16 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
 
   // Regenerate: the pass was deleted (its window reopened); once the state shows it, reinforce again.
   useEffect(() => {
-    if (regenerate && regenerate === current && window?.throughTurn !== null && !submitting) {
+    if (regenerate && regenerate === current && pass !== null && !submitting) {
       setRegenerate(null)
       void reinforce()
     }
-  }, [regenerate, window?.throughTurn, submitting])
+  }, [regenerate, pass?.layer, pass?.throughTurn, submitting])
 
   if (!empires.length) return <p className="text-neutral-400">No annals have been written yet.</p>
 
   // A pasted reply: a critique (it has "points" and no "sources") or the sources answering the last critique pasted.
-  const pastedCritique = /"points"\s*:/.test(paste) && !/"sources"\s*:/.test(paste) ? parseCritiqueReply(paste, state, current, passMeta(state, current, 'critique', { mode: 'two-call' })) : null
+  const pastedCritique = /"points"\s*:/.test(paste) && !/"sources"\s*:/.test(paste) ? parseCritiqueReply(paste, state, current, passMeta(state, current, 'critique', { mode: 'two-call', ...layerOpt })) : null
 
   return (
     <div className="flex flex-col gap-4 text-sm text-neutral-200">
@@ -123,7 +130,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
           ))}
         </select>
         <span className="text-xs text-neutral-500">
-          The annals never change; sources that came to light explain them. {window?.throughTurn ? `Ready to reinforce through turn ${window.throughTurn} (one turn late).` : 'Nothing to reinforce until the annals reach the next turn.'}
+          The annals never change; sources that came to light explain them. {pass ? (pass.layer === 1 ? `Ready to reinforce through turn ${pass.throughTurn} (one turn late).` : `Turns through ${pass.throughTurn} are reinforced (${deepest} ${deepest === 1 ? 'layer' : 'layers'}); the next pass reads their sources too and writes layer ${pass.layer}.`) : 'Nothing to reinforce until the annals reach the next turn.'}
         </span>
       </section>
 
@@ -160,32 +167,32 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
           <h4 className="font-semibold">Reinforce the {empireName(state, current)} annals</h4>
           <div className="flex flex-wrap gap-2">
             {askClaude && (
-              <button className={button} disabled={!canAct || !window?.throughTurn} onClick={() => void reinforce()}>
-                Reinforce now
+              <button className={button} disabled={!canAct || !pass} onClick={() => void reinforce()}>
+                {pass && pass.layer > 1 ? `Dig deeper (layer ${pass.layer})` : 'Reinforce now'}
               </button>
             )}
-            <button className={small} disabled={!window?.throughTurn} onClick={() => void copy(critiqueBrief(state, current)?.prompt ?? '', () => flash('critique'))} title="Call 1 of 2: the critique (problems only). Paste its reply below, then copy call 2.">
+            <button className={small} disabled={!pass} onClick={() => void copy(critiqueBrief(state, current, layerOpt)?.prompt ?? '', () => flash('critique'))} title="Call 1 of 2: the critique (problems only). Paste its reply below, then copy call 2.">
               {copied === 'critique' ? 'Copied' : 'Copy prompt (1 of 2: critique)'}
             </button>
             {lastPass !== undefined && (
               <>
-                <button className={small} disabled={!canAct} onClick={() => me && (onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, reopenFrom: lastPass }), askClaude && setRegenerate(current))} title="Delete the last pass's critique and sources and write them again">
+                <button className={small} disabled={!canAct} onClick={() => { const a = deleteLast(); if (a) { onAction(a); if (askClaude) setRegenerate(current) } }} title="Delete the last pass's critique and sources and write them again">
                   Regenerate the last pass
                 </button>
-                <button className={small} disabled={!canAct} onClick={() => me && onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, reopenFrom: lastPass })} title="Delete the last pass's critique and sources; its turns can be reinforced again">
+                <button className={small} disabled={!canAct} onClick={() => { const a = deleteLast(); if (a) onAction(a) }} title="Delete the last pass's critique and sources; its turns can be reinforced again">
                   Delete the last pass
                 </button>
               </>
             )}
           </div>
           {status && <p className="text-xs text-neutral-400">{status}</p>}
-          {window?.throughTurn && (
+          {pass && (
             <>
               <textarea className={`${input} h-24 font-mono text-xs`} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Paste Claude’s reply: first the critique (then copy prompt 2 of 2), then the sources" />
               {pastedCritique && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span>{pastedCritique.points.length} critique points read.</span>
-                  <button className={small} onClick={() => void copy(sourcesBrief(state, current, pastedCritique.points)?.prompt ?? '', () => { flash('sources'); pending.set(state.gameId + current, pastedCritique.points) })}>
+                  <button className={small} onClick={() => void copy(sourcesBrief(state, current, pastedCritique.points, layerOpt)?.prompt ?? '', () => { flash('sources'); pending.set(state.gameId + current, pastedCritique.points) })}>
                     {copied === 'sources' ? 'Copied' : 'Copy prompt (2 of 2: sources)'}
                   </button>
                 </div>

@@ -1338,7 +1338,8 @@ export function GamePage() {
       // Every game with a chronicle, enforced or not: an imported (client-trusted) hotseat game needs Claude for its chapters and wiki too. The chronicle-ai function stores what Claude writes as a move through the server's own compare-and-swap write, which both write paths read.
       askClaude: ownSeat && gameDefinition?.chronicleAI ? (request) => askChronicleAI(game.id, request) : null,
       uploadImage: ownSeat ? (image) => uploadChronicleImage(game.id, image) : null,
-      connectorLink: game.settings.ruleEnforcementEnabled && ownSeat && gameDefinition?.chronicleAI?.tools?.length ? () => chronicleConnectorLink() : null,
+      // Like askClaude: imported (client-trusted) games too; the link is the player's own, for all their games.
+      connectorLink: ownSeat && gameDefinition?.chronicleAI?.tools?.length ? () => chronicleConnectorLink() : null,
       actionError: actionError?.message ?? null,
       log: logNode(true),
       undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),

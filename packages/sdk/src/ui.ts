@@ -28,7 +28,12 @@ export interface GameViewProps<TData = unknown, TOptions = unknown, TAction exte
   myPlayerId: string | null
   /** True while a submitted action is in flight — disable inputs. */
   submitting: boolean
-  /** Submit one game action. The platform routes it to the right write path and shows any rejection. */
+  /**
+   * Submit one game action. The platform routes it to the right write path and shows any rejection.
+   * The platform's own host (GamePage) returns a promise that settles once the write is done
+   * (accepted or not), so a view can send one action after another; typed `void` so any host and
+   * test double fits, and a view must cope when nothing comes back.
+   */
   onAction: (action: TAction) => void
   /**
    * Set while the viewer is reviewing history: `state` is then the state at

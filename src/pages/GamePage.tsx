@@ -1261,7 +1261,7 @@ export function GamePage() {
             players={players}
             myPlayerId={isReviewingHistory || game.status === 'canceled' ? null : (me?.id ?? null)}
             submitting={submitting}
-            onAction={(action) => void submitAction(action)}
+            onAction={(action) => submitAction(action)}
             platform={platform}
             review={
               isReviewingHistory && reviewBefore && reviewStepEntries.length > 0

@@ -396,6 +396,30 @@ describe('production Supabase stack', () => {
       expect(byAdmin.data).toEqual([{ id: GAME_ID }])
     })
 
+    it('lets the owner toggle only the hotseat pass gate after start, without bumping config_version (0006)', async () => {
+      stack.addUser(ALICE)
+      stack.addUser(BOB)
+      const { data: room } = await stack
+        .clientFor(ALICE)
+        .from('games')
+        .insert({ game_type: TEST_GAME_TYPE, room_code: 'TRIG03', name: 'Pass gate room', play_mode: 'hotseat', created_by: ALICE, settings: testGameSettings({ ruleEnforcementEnabled: false }) })
+        .select()
+        .single()
+      const started = await stack.clientFor(ALICE).from('games').update({ status: 'active' }).eq('id', room.id).select().single()
+      expect(started.error).toBeNull()
+
+      const toggled = await stack.clientFor(ALICE).from('games').update({ settings: testGameSettings({ ruleEnforcementEnabled: false, skipHotseatPassGate: true }) }).eq('id', room.id).select().single()
+      expect(toggled.error).toBeNull()
+      expect(toggled.data.settings.skipHotseatPassGate).toBe(true)
+      expect(toggled.data.config_version).toBe(room.config_version)
+
+      const other = await stack.clientFor(ALICE).from('games').update({ settings: testGameSettings({ ruleEnforcementEnabled: false, skipHotseatPassGate: true, rulesVersion: 99 }) }).eq('id', room.id)
+      expect(other.error?.message).toMatch(/Configuration can only change/)
+
+      const notOwner = await stack.clientFor(BOB).from('games').update({ settings: testGameSettings({ ruleEnforcementEnabled: false }) }).eq('id', room.id).select()
+      expect(notOwner.data ?? []).toEqual([])
+    })
+
     it('stamps a new seat ready for the current config, and only accepts readiness for the current one (players triggers, section 4)', async () => {
       stack.addUser(ALICE)
       stack.addUser(BOB)
@@ -405,7 +429,7 @@ describe('production Supabase stack', () => {
         .insert({ game_type: TEST_GAME_TYPE, room_code: 'TRIG02', name: 'Readiness room', play_mode: 'live', created_by: ALICE, settings: testGameSettings() })
         .select()
         .single()
-      await stack.clientFor(ALICE).from('games').update({ settings: testGameSettings({ skipHotseatPassGate: true }) }).eq('id', room.id)
+      await stack.clientFor(ALICE).from('games').update({ settings: testGameSettings({ hiddenInformationEnabled: true }) }).eq('id', room.id)
 
       const { data: seat } = await stack
         .clientFor(BOB)

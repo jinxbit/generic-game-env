@@ -20,7 +20,7 @@ import type { RoomAssets } from './roomAssets.ts'
  * the value an absent key means.
  */
 export interface GameSettings {
-  /** Hotseat only: skip GamePage.tsx's "pass the device" confirmation gate between local players' turns. Irrelevant for live/async. Absent = false. */
+  /** Hotseat only: skip GamePage.tsx's "pass the device" confirmation gate between local players' turns. Irrelevant for live/async. Absent = false. The only setting the owner may change after start (room menu; 0006_hotseat_pass_gate_toggle.sql). */
   skipHotseatPassGate: boolean
   /**
    * Server-side rule enforcement: when true, `game_state` writes are

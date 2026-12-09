@@ -672,7 +672,7 @@ export async function duplicateGameAsHotseat(params: {
  * but there's no source GameRow/PlayerRow/GameSettings to read here — an
  * export only ever contains a bare GameState (see GameStateExportEnvelope).
  * The new room's settings are seeded with defaults — enforcement and hidden
- * information both off, which hotseat requires anyway and which this plain
+ * information both off, and the hotseat "pass the device" prompt off too, which hotseat requires anyway and which this plain
  * client insert needs to be allowed by RLS at all — except the game type,
  * rules version, options and assets, recovered from the export's own `GameState`,
  * which buildGenesisState (gameGenesis.ts) needs to rebuild the exact genesis the
@@ -687,7 +687,8 @@ export async function importGameExportAsHotseat(params: { exportText: string; ho
   }
 
   const settings: GameSettings = {
-    skipHotseatPassGate: false,
+    // An imported game is an admin inspecting it alone, so no "pass the device" prompt; the room menu can turn it back on.
+    skipHotseatPassGate: true,
     ruleEnforcementEnabled: false,
     hiddenInformationEnabled: false,
     rulesVersion: sourceState.rulesVersion,
@@ -765,6 +766,21 @@ export async function setGameVisibility(gameId: string, visibility: GameRow['vis
  * is configuration too; see roomReadiness.ts. `assets` (GameRow.assets), when
  * given, changes in the same write.
  */
+/**
+ * Owner-only: turns a hotseat room's "pass the device" prompt on or off
+ * (`settings.skipHotseatPassGate`, read only by GamePage.tsx). Unlike every
+ * other setting it may change after the game has started and does not bump
+ * `config_version` — the games_bump_config_version trigger lets a write that
+ * changes only this key through (0006_hotseat_pass_gate_toggle.sql). Never on
+ * GameState, so no rule or replay sees it.
+ */
+export async function setHotseatPassGate(game: GameRow, skipHotseatPassGate: boolean): Promise<GameRow> {
+  const settings: GameSettings = { ...game.settings, skipHotseatPassGate }
+  const { data, error } = await supabase.from('games').update({ settings }).eq('id', game.id).select().single()
+  if (error) throw error
+  return data as GameRow
+}
+
 export async function updateGameSettings(
   gameId: string,
   params: { settings: GameSettings; minPlayers: number; maxPlayers: number; assets?: RoomAssets },

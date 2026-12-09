@@ -330,7 +330,9 @@ export class Database {
    *
    * - `games_bump_config_version`: a change to settings, assets
    *   (0003_game_assets.sql) or the player-count bounds is only allowed
-   *   while the room is in the lobby, and bumps config_version.
+   *   while the room is in the lobby, and bumps config_version — except a
+   *   write that only changes `settings.skipHotseatPassGate`, which is
+   *   allowed in any status and bumps nothing (0006_hotseat_pass_gate_toggle.sql).
    * - `games_enforce_name_immutable`: neither the name nor `game_type`
    *   ever changes — `enforce_game_name_immutable()` checks `game_type`
    *   first, so a write changing both raises the game-type message.
@@ -343,12 +345,18 @@ export class Database {
    *   'active' has to keep working.
    */
   private beforeUpdateGames(actor: Actor, old: GameRow, next: Row): void {
-    if (
-      jsonbDistinct(old.settings, next.settings) ||
+    const withoutPassGate = (settings: unknown): unknown => {
+      if (settings === null || typeof settings !== 'object') return settings
+      const { skipHotseatPassGate: _ignored, ...rest } = settings as Row
+      void _ignored
+      return rest
+    }
+    const otherConfigChanged =
+      jsonbDistinct(withoutPassGate(old.settings), withoutPassGate(next.settings)) ||
       jsonbDistinct(old.assets ?? {}, next.assets ?? {}) ||
       old.min_players !== next.min_players ||
       old.max_players !== next.max_players
-    ) {
+    if (otherConfigChanged) {
       if (old.status !== 'lobby') throw raiseException('Configuration can only change while the room is Active - Not Started')
       next.config_version = old.config_version + 1
     }

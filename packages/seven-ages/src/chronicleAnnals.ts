@@ -49,7 +49,7 @@ export const UNTOLD_KINDS = new Set(['firstPlayer', 'colour', 'turn', 'action', 
 /** At most this many entries per stored pass, and this long each. */
 export const MAX_ANNAL_ENTRIES = 400
 export const MAX_ANNAL_TEXT = 4000
-export const MAX_LEDGER = 60000
+export const MAX_LEDGER = 200000
 
 export const ANNALS_LEDGER_TEMPLATE = `### Calendar
 _The engine's calendar (each turn's heading in the brief): each turn's years as given. Copy them here as each turn is told._
@@ -223,7 +223,11 @@ const REPLY_SHAPE = `\`\`\`json
       "followsFrom": ["annal:9:ambition:e14"]
     }
   ],
-  "ledger": "The whole updated ledger (Markdown), not only the changes."
+  "ledger": {
+    "Calendar": ["Turn 6: c. 1700 to 1680 BC, the years of ..."],
+    "Names": ["\`char:tell-hadid\` Tell Hadid, the ford town on the Tigris, Assyria"],
+    "Contests": ["\`annal:21\` c. 1790 BC, Phoenicians and Babylonians, lens: ...; shape: ...; why: ...; outside their control: ..."]
+  }
 }
 \`\`\``
 
@@ -328,7 +332,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('')
   out.push(`- Every event to tell (each #N line below) is in the \`events\` of exactly one entry. Closely linked events may share an entry (a march and the battle it led to; a battle and the revolt after it); an entry's id will be \`annal:\` and its first event's number. What the record shows without an event of its own (forces raised, marches, losses, money) goes into the entry it belongs with: a people's rise with the army it raised, a battle with the march that led to it.`)
   out.push('- `entities`: the game ids it is about (`empire:`, `leader:`, `area:`) and the names you minted (`char:<slug>` for a person, place, group or thing; `event:<slug>` for a named battle or event), each minted id registered in the ledger with its name and where it is. `knownTo`: `empire:` ids. `followsFrom`: `annal:` ids.')
-  out.push('- `ledger`: the **whole** ledger, updated (it replaces the old one): the calendar’s new turns, every new name and translation, origins told, each contest (lens, shape, why), threads and links.')
+  out.push('- `ledger`: **only what this reply adds or changes**, by section (Calendar, Names, Translations, Origins, Contests, Threads, Links, or a section of the ledger’s own), each a list of lines: the calendar’s new turns, every new name and translation, origins told, each contest (lens, shape, why), threads and links. A line that starts with an id already in that section (`char:…`, `annal:…`) replaces that line; every other line is added. Never repeat the lines that stay as they are.')
   out.push('- The game checks the reply before keeping it (every event told, no game words, known ids) and asks once for a fix.')
   out.push('')
   // Only what the told happenings touch (Lior, 9 Dec 2026: tokens and arrangement): the places, with their ground, and the cards and artefacts to translate; no empire cards, map borders or unit tables.
@@ -362,7 +366,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('_Turn by turn, each headed by its years (binding: copy them into the ledger’s Calendar), and under each happening in play order everything the engine read from it: what it changed, its contest sheet, the origin of a people that rose, the forces it sent abroad. Every #N line is an event to tell. The game’s own record has already been read for you: tell from this._')
   if (feed.problem) out.push(`_The record is incomplete here: ${feed.problem}_`)
   if (startTurn !== endTurn) out.push(`_Every unwritten turn at once, turns ${startTurn} to ${endTurn}: tell them in order, and every event in exactly one entry._`)
-  if (!tell.length) out.push('_No events to tell: reply with an empty `entries` list and the ledger (with this turn’s years)._')
+  if (!tell.length) out.push('_No events to tell: reply with an empty `entries` list and the ledger’s new Calendar lines (this turn’s years)._')
   out.push('')
   // The empires and leaders the told happenings touch: the only ones the ids list and the reach lines need.
   const toldSeqs = new Set(tell.map((e) => e.seq))
@@ -517,6 +521,47 @@ function jsonOf(reply: string): unknown {
 const str = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slice(0, max) : '')
 const ids = (x: unknown) => [...new Set((Array.isArray(x) ? x : []).filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter((v) => /^[a-z]+:\S+$/.test(v)))]
 
+/** A ledger line's key: its first `id` (a name, a contest), else the line itself. */
+function ledgerKey(line: string): string {
+  const id = /^-?\s*`([a-z]+:[^`\s]+)`/.exec(line.trim())
+  return id ? id[1] : line.trim().replace(/^-\s*/, '')
+}
+
+/**
+ * The ledger with a reply's changes: under each section's `### ` heading, a
+ * line whose leading id is already there replaces it, any other new line is
+ * added at the section's end, and an unknown section is added at the end.
+ * Annal replies send only their changes, because rewriting the whole ledger
+ * every round made a long game's replies too slow to finish.
+ */
+export function mergeLedger(ledger: string, changes: Record<string, unknown>): string {
+  const lines = ledger.trimEnd().split('\n')
+  for (const [section, raw] of Object.entries(changes)) {
+    const add = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split('\n') : []).filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => (x.trim().startsWith('- ') ? x.trim() : `- ${x.trim()}`))
+    if (!add.length) continue
+    const name = section.replace(/^#+\s*/, '').trim().toLowerCase()
+    let start = lines.findIndex((l) => /^#{2,3}\s/.test(l) && l.replace(/^#+\s*/, '').trim().toLowerCase() === name)
+    if (start < 0) {
+      lines.push('', `### ${section.replace(/^#+\s*/, '').trim()}`)
+      start = lines.length - 1
+    }
+    let end = lines.findIndex((l, i) => i > start && /^#{2,3}\s/.test(l))
+    if (end < 0) end = lines.length
+    for (const line of add) {
+      const key = ledgerKey(line)
+      const at = lines.findIndex((l, i) => i > start && i < end && l.trim().startsWith('-') && ledgerKey(l) === key)
+      if (at >= 0) lines[at] = line
+      else {
+        let last = end
+        while (last - 1 > start && lines[last - 1].trim() === '') last--
+        lines.splice(last, 0, line)
+        end++
+      }
+    }
+  }
+  return lines.join('\n') + '\n'
+}
+
 /**
  * Read an annals reply for the stretch through `through`: its entries (each
  * with its id from its first event) and ledger, and what's wrong with it.
@@ -534,7 +579,8 @@ export function parseAnnalsReply(reply: string, state: GameState, through: numbe
   }
   const errors: string[] = []
   const problems: string[] = []
-  const ledger = str(data.ledger, MAX_LEDGER) || null
+  // The ledger comes as its changes by section (merged here, so the action still carries the whole ledger), or whole (older briefs and pastes).
+  const ledger = (data.ledger && typeof data.ledger === 'object' && !Array.isArray(data.ledger) ? mergeLedger(annalsLedger(state), data.ledger as Record<string, unknown>) : str(data.ledger, MAX_LEDGER)).slice(0, MAX_LEDGER) || null
   if (!ledger) errors.push('The reply has no `ledger`.')
   const { tell, context } = eventsToTell(state, through)
   const inStretch = new Map([...tell, ...context].map((e) => [e.seq, e]))

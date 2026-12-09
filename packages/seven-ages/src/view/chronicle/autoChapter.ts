@@ -65,12 +65,20 @@ function nextDueEmpire(state: GameState): string | null {
   }) ?? null
 }
 
-/** Games whose view was asked to write every missing annal: each arriving round asks for the next, the turn in play too. */
-const writingAll = new Set<string>()
+/** Games whose view was asked to write every missing annal (with when the last round was asked): each arriving round asks for the next, the turn in play too. */
+const writingAll = new Map<string, number>()
+
+/**
+ * How long a round of annals may take before the page stops waiting for it.
+ * A request that fails in the background (Claude's reply can't be kept, or
+ * the server stops it) sends nothing back, so without this the page would
+ * wait forever.
+ */
+export const ANNALS_WAIT_MS = 8 * 60_000
 
 /** Write all missing annals: ask for the next round now, and keep asking as each arrives until the annals are up to date. */
 export async function writeAllAnnals(state: GameState, askClaude: AskClaude): Promise<ChronicleAIResponse | null> {
-  writingAll.add(state.gameId)
+  writingAll.set(state.gameId, Date.now())
   const r = await requestAnnals(state, askClaude)
   if (!r || !r.ok) writingAll.delete(state.gameId)
   return r
@@ -78,7 +86,11 @@ export async function writeAllAnnals(state: GameState, askClaude: AskClaude): Pr
 
 /** Is this view writing all missing annals for the game? */
 export function isWritingAllAnnals(gameId: string): boolean {
-  return writingAll.has(gameId)
+  const at = writingAll.get(gameId)
+  if (at === undefined) return false
+  if (Date.now() - at < ANNALS_WAIT_MS) return true
+  writingAll.delete(gameId)
+  return false
 }
 
 /** Is the last entry in the log a `type` stored for `me` (one I asked Claude for)? */
@@ -108,11 +120,12 @@ export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude:
     // A round just ended with my move (the chronicle writes itself), or annals I asked for just arrived.
     const roundEnded = !!chronicleAI.chapterDue?.(before, state) && lastMoveWasMine(state, me)
     const annalsArrived = lastWasMine(state, me, 'CHRONICLE_ANNALS') && (state.game.annalsThroughEvent ?? 0) > (before.game.annalsThroughEvent ?? 0)
-    const wantAll = writingAll.has(state.gameId)
+    const wantAll = isWritingAllAnnals(state.gameId)
     if (roundEnded || (annalsArrived && (annalsBacklog(state) || wantAll))) {
       const upTo = annalsEnd(state) ?? 0
       if (upTo && upTo > askedAnnals.current) {
         askedAnnals.current = upTo
+        if (wantAll) writingAll.set(state.gameId, Date.now())
         later(() => requestAnnals(state, ask), 'the annals')
       } else if (!upTo) writingAll.delete(state.gameId)
     } else if (annalsArrived && wantAll && annalsEnd(state) === null) writingAll.delete(state.gameId)

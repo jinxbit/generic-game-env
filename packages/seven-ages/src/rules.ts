@@ -51,6 +51,7 @@ import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleRepl
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals.ts'
 import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SOURCE_TEXT } from './chronicleSources.ts'
+import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
@@ -404,6 +405,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return writeSources(ctx, a)
     case 'CHRONICLE_SOURCES_DELETE':
       return deleteSources(ctx, a)
+    case 'CHRONICLE_PODCAST':
+      return writePodcast(ctx, p, a)
+    case 'CHRONICLE_PODCAST_DELETE':
+      return deletePodcast(ctx, a.seq)
     case 'CHRONICLE_RETELLING':
       return writeRetelling(ctx, p, a.entityId, a.coversSegments, a.title, a.text)
     case 'SUBDECK_PICK':
@@ -793,6 +798,36 @@ function deleteSources(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SOURC
 }
 
 /**
+ * Keep a podcast episode written from the annals (chroniclePodcast.ts;
+ * Lior, 9 Dec 2026). Narrative only. It must be made from entries of the
+ * annals; its references are among the items it was given.
+ */
+function writePodcast(ctx: Ctx, player: PlayerId, a: Extract<GameAction, { type: 'CHRONICLE_PODCAST' }>): void {
+  const g = ctx.g
+  const str = (x: unknown, max: number) => String(x ?? '').trim().slice(0, max)
+  const annals = new Set((g.annals ?? []).map((x) => x.id))
+  const known = new Set([...annals, ...(g.annalSources ?? []).map((x) => x.id)])
+  const items = [...new Set((Array.isArray(a.items) ? a.items : []).map(String).filter((x) => known.has(x)))].slice(0, 400)
+  if (!items.some((x) => annals.has(x))) fail('An episode is made from entries of the annals.')
+  const lines = (Array.isArray(a.lines) ? a.lines : []).slice(0, MAX_PODCAST_LINES).map((l) => ({ speaker: str(l?.speaker, 40) || 'Host', text: str(l?.text, 3000) })).filter((l) => l.text)
+  if (!lines.length) fail('The episode has no lines.')
+  const request = str(a.request, 600)
+  if (!request) fail('What was the episode asked about?')
+  const podcasts = (g.chroniclePodcasts ??= [])
+  const seq = podcasts.reduce((m, x) => Math.max(m, x.seq), 0) + 1
+  const title = str(a.title, 200) || request.slice(0, 80)
+  podcasts.push({ seq, turn: g.turn, author: player, request, title, description: str(a.description, 600), lines, items, references: (Array.isArray(a.references) ? a.references : []).map(String).filter((x) => items.includes(x)), guide: PODCAST_GUIDE_VERSION })
+  g.lastEvents.push(`A podcast episode was made from the annals: “${title}”.`)
+}
+
+function deletePodcast(ctx: Ctx, seq: number): void {
+  const g = ctx.g
+  if (!(g.chroniclePodcasts ?? []).some((x) => x.seq === seq)) fail('There is no such episode.')
+  g.chroniclePodcasts = g.chroniclePodcasts!.filter((x) => x.seq !== seq)
+  g.lastEvents.push('A podcast episode was deleted.')
+}
+
+/**
  * The table's chronicle settings: empire identities on or off
  * (chronicleIdentities.ts); empires' annals reinforced with sources after
  * each round, or not (chronicleSources.ts). Narrative only.
@@ -829,6 +864,7 @@ function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters' | 'annals'
     delete g.annalsLedger
     delete g.annalCritiques
     delete g.annalSources
+    delete g.chroniclePodcasts
     delete g.annalsSourcedThrough
     g.lastEvents.push(`${ctx.names[player] ?? player} cleared the annals (the chapters stay).`)
     return
@@ -851,6 +887,7 @@ function clearChronicle(ctx: Ctx, player: PlayerId, only?: 'chapters' | 'annals'
   delete g.annalsLedger
   delete g.annalCritiques
   delete g.annalSources
+  delete g.chroniclePodcasts
   delete g.annalsSourcedThrough
   g.chronicleNotebook = NOTEBOOK_TEMPLATE
   g.lastEvents.push(`${ctx.names[player] ?? player} cleared the chronicle.`)

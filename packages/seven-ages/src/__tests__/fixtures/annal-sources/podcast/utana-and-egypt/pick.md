@@ -1,0 +1,51 @@
+# Pick for “Rhadamys, Idomas and the raids from Utana on Egypt”
+
+Subjects: Rhadamys (char:rhadamys), Idomas (char:idomas), Utana (char:utana), Egypt (area:egypt); turns: all; budget 24000 tokens.
+
+- [x] annal:12 entry core score 120 turn 1 ~263t: c. 1780 BC, Utana, on the north coast of Crete
+- [x] annal:11 entry linked score 45 turn 1 ~227t: c. 1785 BC, Gubla, on the coast of Syria
+- [x] source:17 source core score 119 turn 1 ~186t: Oral tradition: the work-songs of the shipwrights' families at Utana, sung in the oar-sheds while hulls are greased, written down by the Lady's scribes long after (probable)
+- [x] source:18 source core score 119 turn 1 ~162t: Oral tradition: the chant of the women who keep the fire on the shoulder of Mount Ida, taught from mother to daughter and sung at each new lighting (probable)
+- [x] annal:25 entry core score 140 turn 2 ~215t: c. 1740 BC, Dimai, at the mouths of the river, Egypt
+- [x] annal:21 entry linked score 45 turn 2 ~581t: c. 1745 BC, the wells of Kalhatu, Assyria
+- [x] source:19 source core score 139 turn 2 ~221t: Later historian: a temple scribe of the marshes of the lower delta, compiling long after from his temple's list of the lords of the river mouths (probable)
+- [x] source:10 source linked score 40 turn 2 ~165t: Rival version: A boast-song of the clans of Gubla on the Wells of Kalhatu, sung at Gubla by the sons of the men who came down with Hannab (disputed)
+- [x] source:11 source linked score 40 turn 2 ~183t: Oral tradition: The lament for Nidintu, sung in the boatmen's quarter of Babil by families who trace themselves to those who fled Kalhatu, on the day the river runs lowest (probable)
+- [x] source:30 source linked score 40 turn 2 ~167t: Oral tradition: the adze-songs of the cedar cutters of Gubla, sung on the hill slopes while felling, written down by the temple scribes of the cove long after (probable)
+- [x] source:31 source linked score 40 turn 2 ~204t: Later historian: Abdi-Milk, a scribe of the temple at Gubla in a later age, weighing the tales told of the going-out (disputed)
+- [x] source:33 source linked score 40 turn 2 ~176t: Oral tradition: the genealogy of the chiefs of Gubla, chanted by the cove singers at the feast of the new boats (probable)
+- [x] source:34 source linked score 40 turn 2 ~168t: Rival version: an omen tablet of the scribes of Babil, copied in the reign of Lishir and kept among the lists of omens (disputed)
+- [x] annal:32 entry core score 130 turn 3 ~458t: c. 1712 BC, Salmenos and the hold of Zorai, Cyprus; Dimai, Egypt; Utana, Crete; Gubla, Syria
+- [x] annal:30 entry linked score 45 turn 3 ~283t: c. 1718 BC, Abrimu, above the rapids of the river, Nubia
+- [x] source:15 source core score 129 turn 3 ~181t: Inscription: clay tallies in the signs of Utana, from a burnt storeroom beneath the shrine of the Lady at Utana, the oldest marked in the hand of the keeper of the keys (attested)
+- [x] source:16 source core score 129 turn 3 ~214t: Later historian: a scribe of the Lady's house at Utana, writing long after on clay copied from the old tallies, weighing what the singers and the men of Dimai each claimed (probable)
+- [x] source:22 source core score 129 turn 3 ~165t: Rival version: the articles of the crews of Salmenos, recited at each choosing of a captain under the hold of Zorai and remembered by the survivors' boatmen (disputed)
+- [x] source:32 source core score 129 turn 3 ~153t: Inscription: a clay tally from the storeroom by the cove of Gubla, kept by the tally-keeper Ittobaal (attested)
+- [x] source:35 source core score 129 turn 3 ~151t: Rival version: the articles of the crews of Salmenos, as recited at the election of captains beneath Zorai and remembered by the men of Teuthis's people (probable)
+- [x] source:38 source core score 129 turn 3 ~205t: Later historian: a commentator among the later scribes of Utana, weighing what the cedar boatmen of Gubla and the copper traders of Cyprus had told (probable)
+- [x] source:39 source core score 129 turn 3 ~149t: Oral tradition: the beaching chant of the crews of Salmenos, sung as the ships were hauled up under Zorai, and still sung by their sons' crews long after the founding (probable)
+- [x] source:40 source core score 129 turn 3 ~183t: Rival version: the sayings of the cedar boatmen of Gubla, gathered long after by a scribe of Gubla's harbour shrine (disputed)
+- [x] source:41 source core score 129 turn 3 ~149t: Rival version: the litany of the Lady's shrine at Utana, recited by its priestesses at the turning of the year and kept in the storekeepers' signs on clay (disputed)
+- [x] source:43 source core score 129 turn 3 ~134t: Inscription: clay sealings stamped with a spur-and-hull mark, kept with the cedar boats' tallies in the storerooms of Gubla (attested)
+- [x] source:1 source linked score 44 turn 3 ~214t: Later historian: a scribe of the delta, writing long after Abrimu stood empty, who set the songs of the desert wells beside the old storeroom tallies of Dimai and weighed them (probable)
+- [x] source:2 source linked score 40 turn 3 ~193t: Oral tradition: the herding song of the clans of the desert wells, sung at the watering by the men of Nabrit's line and written down long after (probable)
+- [x] annal:59 entry core score 130 turn 4 ~654t: c. 1662 BC, the gate of Dimai, Egypt; Abrimu, Nubia; Utana, Crete; Atumbe, Cameroon
+- [x] annal:57 entry linked score 45 turn 4 ~352t: c. 1665 BC, the gorge of Hazru and the valley villages, Assyria; Gubla, Syria; Salmenos, Cyprus
+- [x] source:3 source core score 129 turn 4 ~161t: Inscription: clay tallies from the storerooms of Dimai, in the signs the scribes of Dimai kept their accounts in, found together on a single shelf (attested)
+- [x] source:4 source core score 129 turn 4 ~199t: Oral tradition: the lament for Ilkaru's age-set, kept by the women of the herding clans and sung at the wells in the season the young men are cut (probable)
+- [x] source:5 source core score 129 turn 4 ~200t: Rival version: the version told among the crews of Utana at Dimai, as a later scribe of Dimai wrote it down from the shrine of the Lady by the gate (disputed)
+- [x] source:6 source core score 129 turn 4 ~204t: Later historian: a later commentator of the delta who weighed the songs of Kush against the accounts of Dimai, writing when both towns were long past their strength (disputed)
+- [x] source:7 source core score 129 turn 4 ~195t: Oral tradition: the feud saying of the clans of the desert wells, repeated by Nabrit's people at the watering whenever the river is named (probable)
+- [x] source:20 source core score 129 turn 4 ~187t: Rival version: the songs of the clans of the desert wells of Kush, which remember the gate of Dimai, sung at the wells by the herdsmen's elders (disputed)
+- [x] source:21 source core score 129 turn 4 ~184t: Later historian: a scribe of a river temple below the rapids, writing generations later from the temple's own roll of those who passed its landing (probable)
+- [x] source:13 source linked score 40 turn 4 ~217t: Later historian: Ilshu-ibni, a scribe of the tablet-house at Babil, in his commentary on the year-names of Damqi, written in a later reign (probable)
+- [x] source:36 source linked score 40 turn 4 ~210t: Later historian: Abdi-Milk, scribe of the temple at Gubla in a later age, on the march to Hazru and what came of it (disputed)
+- [x] source:37 source linked score 40 turn 4 ~125t: Inscription: a tally of the sea, from the storeroom by the cove of Gubla, of the years of Gadmon (probable)
+- [x] source:42 source linked score 40 turn 4 ~177t: Later historian: a scribe of Gubla who, long after Gadmon's time, set down the reckonings of the cedar trade from the temple accounts (probable)
+- [x] annal:76 entry core score 110 turn 5 ~540t: c. 1625 BC, Dekmeia, the eastern sea lanes; Utana, Crete; Salmenos, Zorai and Orinna, Cyprus
+- [x] annal:75 entry core score 110 turn 5 ~983t: c. 1628 BC, the crossing and the island town of Abrimu, Nubia; Dimai, Egypt
+- [x] annal:73 entry linked score 45 turn 5 ~408t: c. 1632 BC, Babil, Mesopotamia; Kirru, Alamut; Baghzan, Parthia; Gubla, Syria, and the valley villages, Assyria
+- [x] source:44 source core score 109 turn 5 ~212t: Later historian: a later scribe at Gubla weighing what the cedar boatmen and the hill traders of Cyprus told of Salmenos's second generation (probable)
+- [ ] annal:42 entry linked score 20 turn 3 ~195t: c. 1690 BC, Zarabo, Ghana, and Atumbe, Cameroon, from Tafara, Benin
+- [ ] annal:81 entry linked score 20 turn 5 ~501t: c. 1620 BC, Ilvesniemi, Sweden; Ulpula, Baltic; Pajuniemi, Novgorod; Hullara, Blue Mountains; Tafara, Benin
+- [ ] source:28 source linked score 15 turn 5 ~181t: Oral tradition: Sayings of the sages of Kalmavaara, remembered by the singers who went out with Unto and Iitu (disputed)

@@ -23,6 +23,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { annalSubjects, critiqueBrief, empireAnnalsMarkdown, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourcesBrief, subjectName, subjectSources } from '../chronicleSources.ts'
 import { play } from '../testing.ts'
+import { podcastAction, podcastBrief, podcastPick, podcastText } from '../chroniclePodcast.ts'
 import type { GameState } from '../rules.ts'
 import { FULL_ANNALS_GAME as GAME, fullAnnalsState } from './annalsFixture.ts'
 import type { AnnalCritiquePoint, AnnalSource } from '../types.ts'
@@ -217,6 +218,37 @@ describe.skipIf(!existsSync(GAME))('annal sources: drilling into a person and a 
       await expect(JSON.stringify(metrics, null, 2) + '\n').toMatchFileSnapshot(`${dir}/metrics.json`)
       const report = [`# Drilling into ${subjectName(after, subject)} (\`${subject}\`)`, '', '## Critique', '', ...c.points.map((p) => `- \`${p.id}\` **${p.kind}**, severity ${p.severity}, at ${p.at.join(' to ')}: ${p.problem}`), '', '## Checks', '', ...(s.rejected.length ? s.rejected.map((r) => `- Rejected: “${r.text}…” — ${r.errors.join('; ')}`) : ['- No source rejected.']), ...s.problems.map((p) => `- Problem: ${p}`), '', '## Read by', '', ...readers.map((x) => `- ${x.kind} ${x.name} (\`${x.id}\`)`), '', empireAnnalsMarkdown(after, subject).replace(/^# /, '## ')]
       await expect(report.join('\n') + '\n').toMatchFileSnapshot(`${dir}/drill.md`)
+    })
+  }
+})
+
+/**
+ * A podcast episode (chroniclePodcast.ts; Lior, 9 Dec 2026), over the
+ * empires' kept sources: the pick (which annals and sources, within the
+ * budget), the brief, and the script once a reply is there. Files under
+ * fixtures/annal-sources/podcast/<slug>/.
+ */
+const PODCASTS: { slug: string; request: string }[] = [{ slug: 'utana-and-egypt', request: 'Rhadamys, Idomas and the raids from Utana on Egypt' }]
+
+describe.skipIf(!existsSync(GAME))('annal sources: a podcast episode', async () => {
+  const base = existsSync(GAME) ? withEmpireSources(await fullAnnalsState()) : (null as unknown as GameState)
+  for (const { slug, request } of PODCASTS) {
+    it(`${slug}: pick, brief and script`, async () => {
+      const dir = `${OUT}/podcast/${slug}`
+      const pick = podcastPick(base, request)
+      expect(pick.subjects.length).toBeGreaterThan(0)
+      const picked = pick.items.filter((i) => i.picked).map((i) => i.id)
+      const list = [`# Pick for “${request}”`, '', `Subjects: ${pick.subjects.map((x) => `${x.name} (${x.id})`).join(', ')}; turns: ${pick.turns ? pick.turns.join('-') : 'all'}; budget ${pick.budget} tokens.`, '', ...pick.items.map((i) => `- ${i.picked ? '[x]' : '[ ]'} ${i.id} ${i.type} ${i.why} score ${i.score} turn ${i.turn} ~${i.tokens}t: ${i.label}`)]
+      await expect(list.join('\n') + '\n').toMatchFileSnapshot(`${dir}/pick.md`)
+      const brief = podcastBrief(base, request, picked)!
+      await expect(brief.prompt + '\n').toMatchFileSnapshot(`${dir}/brief.md`)
+      const reply = read(`${dir}/reply.md`)
+      if (!reply) return
+      const built = podcastAction(reply, request, brief.items, base.players[0].id)
+      if (!built.ok) throw new Error(built.error)
+      const after = play(base, built.action)
+      const episode = after.game.chroniclePodcasts![0]
+      await expect(podcastText(episode) + `\n\n---\n\nMade from ${episode.items.length} items; draws on ${episode.references.length}: ${episode.references.join(', ')}.${built.problems.length ? `\n\n${built.problems.join('\n')}` : ''}\n`).toMatchFileSnapshot(`${dir}/episode.md`)
     })
   }
 })

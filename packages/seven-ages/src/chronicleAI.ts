@@ -23,6 +23,7 @@ import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
+import { podcastAction, podcastBrief, podcastPick, podcastText } from './chroniclePodcast.ts'
 import { annalSubjects, annalsAboutSection, critiqueBrief, empireAnnalsMarkdown, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourceLayer, sourcesBrief, sourcesGraph, subjectKind, subjectName, subjectRef, worldGraph, type ParsedSources } from './chronicleSources.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
@@ -34,7 +35,7 @@ import type { AnnalCritiquePoint, ChronicleArticle, GameAction } from './types.t
 
 /** One request to Claude, as PlatformSlots.askClaude takes it. */
 export interface AIRequest {
-  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources' | 'question'
+  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources' | 'question' | 'podcast'
   system: string
   prompt: string
   context?: unknown
@@ -76,6 +77,10 @@ const SYSTEM = {
   critique: [
     'You are the critic of the annals of a game of 7 Ages: you read one people’s annals, knowing what came after, and list what a careful reader would find weak.',
     'Follow the brief. List problems only, never fixes. Reply in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
+  podcast: [
+    'You write the scripts of a history podcast about the world of a game of 7 Ages, from its annals and the sources found about them, for listeners who know nothing of the game.',
+    'Follow the brief. Use only the annals and sources it gives. Reply in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   sources: [
     'You write sources that came to light about the annals of a game of 7 Ages: oral traditions, inscriptions, later historians, rivals’ versions. They explain the annals; they never change them.',
@@ -211,6 +216,13 @@ export function questionAction(reply: string, state: GameState, subject: string,
   const point = questionPoint(state, subject, q, { ...meta, pass: 'critique' }, [...new Set(parsed.sources.flatMap((s) => s.attachesTo))])
   const sources = parsed.sources.map((s) => ({ ...s, addresses: [point.id] }))
   return { ok: true, parsed: { ...parsed, sources }, action: { type: 'CHRONICLE_SOURCES', playerId, subject: brief.empire, throughTurn: brief.throughTurn, layer: brief.layer, points: [point], sources, asked: q, ...(auto ? { auto: true } : {}) } }
+}
+
+/** A podcast episode from the picked annals and sources (chroniclePodcast.ts), kept in the background. */
+export function podcastRequest(state: GameState, request: string, items: string[]): AIRequest | null {
+  const brief = podcastBrief(state, request, items)
+  if (!brief) return null
+  return { kind: 'podcast', system: SYSTEM.podcast, prompt: brief.prompt, context: { request: request.trim().slice(0, 600), items: brief.items }, effort: 'medium', maxTokens: 16000, background: true }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
@@ -693,6 +705,67 @@ export const SOURCE_TOOLS: ChronicleTool<GameState>[] = [
     },
   },
   {
+    name: 'podcast_pick',
+    description: 'A podcast episode, step 1 of 3: which annals and sources it would be made from, for a subject the player asks for (“the Minoan raids on Egypt”, “Rhadamys and the founding of Utana”). The subjects named in the request (empires, people, places, years) give the core entries with all their sources; one step out adds linked entries; a budget cuts the rest. Show the list to the player: they may remove items or add ones left out, by id. Then `podcast_brief`.',
+    inputSchema: { type: 'object', properties: { request: { type: 'string' }, subjects: { type: 'array', items: { type: 'string' }, description: 'Optional: more subjects to include, by id.' } }, required: ['request'] },
+    run(state, args) {
+      const pick = podcastPick(state, String(args.request ?? ''), { subjects: Array.isArray(args.subjects) ? args.subjects.map(String) : [] })
+      if (!pick.subjects.length) return refuse('The request names no subject of the annals: name an empire, person or place (`list_subjects`), or pass `subjects`.')
+      const line = (i: (typeof pick.items)[number]) => `- ${i.picked ? '[x]' : '[ ]'} \`${i.id}\` ${i.type === 'entry' ? 'entry' : 'source'} (${i.why}, turn ${i.turn}, ~${i.tokens} tokens): ${i.label}`
+      return clip([`Subjects: ${pick.subjects.map((x) => `${x.name} (\`${x.id}\`)`).join(', ')}${pick.turns ? `; turns ${pick.turns[0]}-${pick.turns[1]}` : ''}.`, `Picked within ~${pick.budget} tokens ([x]); left out ([ ]).`, '', ...pick.items.map(line), '', 'Then call `podcast_brief` with the request and the ids to use as `items` (the [x] ones, as the player edited them).'].join('\n'))
+    },
+  },
+  {
+    name: 'podcast_brief',
+    description: 'A podcast episode, step 2 of 3: the script brief from the request and the items (ids from `podcast_pick`). Write the script yourself, then `keep_podcast`.',
+    inputSchema: { type: 'object', properties: { request: { type: 'string' }, items: { type: 'array', items: { type: 'string' } } }, required: ['request'] },
+    run(state, args) {
+      const request = String(args.request ?? '')
+      const items = Array.isArray(args.items) && args.items.length ? args.items.map(String) : podcastPick(state, request).items.filter((i) => i.picked).map((i) => i.id)
+      const brief = podcastBrief(state, request, items)
+      if (!brief) return refuse('Give a request and at least one annal entry (`podcast_pick`).')
+      return clip(`Write the script yourself, then call \`keep_podcast\` with the same request, \`items\`: ${JSON.stringify(brief.items)}, and your JSON reply as \`script\`.\n\n---\n\n${brief.prompt}`)
+    },
+  },
+  {
+    name: 'keep_podcast',
+    description: 'A podcast episode, step 3 of 3: keep your script (the reply to `podcast_brief`) in the game, for your own seat. Changes the game.',
+    inputSchema: { type: 'object', properties: { request: { type: 'string' }, items: { type: 'array', items: { type: 'string' } }, script: { type: 'string' } }, required: ['request', 'items', 'script'] },
+    write: true,
+    run(state, args, caller) {
+      if (!caller?.playerId) return refuse(NO_SEAT)
+      const brief = podcastBrief(state, String(args.request ?? ''), Array.isArray(args.items) ? args.items.map(String) : [])
+      if (!brief) return refuse('Give the request and the items the script was written from.')
+      const built = podcastAction(String(args.script ?? ''), String(args.request), brief.items, caller.playerId)
+      if (!built.ok) return refuse(`Not kept: ${built.error}`)
+      return { text: `Kept the episode “${(built.action as { title: string }).title}”.${built.problems.length ? `\n${built.problems.join('\n')}` : ''}`, action: built.action }
+    },
+  },
+  {
+    name: 'read_podcasts',
+    description: 'The podcast episodes made from the annals: with no number, the list; with a number, that episode’s script and what it was made from.',
+    inputSchema: { type: 'object', properties: { number: { type: 'integer' } } },
+    run(state, args) {
+      const all = state.game.chroniclePodcasts ?? []
+      if (args.number === undefined) return all.length ? all.map((p) => `${p.seq}. **${p.title}** (asked: “${p.request}”, turn ${p.turn}): ${p.description}`).join('\n') : 'No episodes yet.'
+      const p = all.find((x) => x.seq === num(args.number, 0))
+      return p ? clip(`${podcastText(p)}\n\n_Made from: ${p.items.join(', ')}._`) : refuse('There is no such episode.')
+    },
+  },
+  {
+    name: 'delete_podcast',
+    description: 'DESTRUCTIVE: delete a podcast episode by its number (Undo in the game takes it back). To regenerate, delete it, then make it again from `podcast_pick`.',
+    inputSchema: { type: 'object', properties: { number: { type: 'integer' } }, required: ['number'] },
+    write: true,
+    destructive: true,
+    run(state, args, caller) {
+      if (!caller?.playerId) return refuse(NO_SEAT)
+      const p = (state.game.chroniclePodcasts ?? []).find((x) => x.seq === num(args.number, 0))
+      if (!p) return refuse('There is no such episode.')
+      return { text: `Deleting the episode “${p.title}”.`, action: { type: 'CHRONICLE_PODCAST_DELETE', playerId: caller.playerId, seq: p.seq } }
+    },
+  },
+  {
     name: 'article_brief',
     description: 'Write an encyclopedia (wiki) article on any entity (empire, person, place, thing, thread), from the chapters, the annals and all their sources: returns the brief. Answer it yourself, then call `keep_article` with your reply.',
     inputSchema: { type: 'object', properties: { entity: { type: 'string' }, request: { type: 'string', description: 'Optional: what the article should focus on.' } }, required: ['entity'] },
@@ -846,7 +919,7 @@ const CONNECTOR_INSTRUCTIONS = [
   'This connects you to one room of 7 Ages, a board game of empires rising and falling over seven ages, and to its chronicle: a history of the game written chapter by chapter by Claude, with a notebook of its cast and an encyclopedia.',
   'Use it to answer the player’s questions about the story. Start with `overview`; use `about` for a person, empire, place or thread, `read_chapter` for a chapter, `search` to find where something is mentioned, `read_record` for what happened on the board and `read_notes` for the rulers’ own thoughts.',
   'The chapters and the record are the truth of this world: quote and build on them, keep their names and voices, and say when the chronicle is silent rather than invent events.',
-  'The annals are a graph: every empire, person and place is a subject with its own meta-annal (its entries and the sources found about them). `list_subjects`, `read_annals` and `explore_graph` read it. You can also add to it, for the player: reinforce a subject (`start_pass`, then `sources_brief`, then `keep_sources`: you write the critique and the sources yourself from the briefs), answer the player’s own question with sources (`ask_annals`, then `keep_answer`), delete (`delete_sources`, destructive: ask the player first) and write encyclopedia articles (`article_brief`, then `keep_article`). Everything kept is checked against the annals first: sources explain, never change, what happened. Only tools that keep or delete change the game, and only on the player’s own link.',
+  'The annals are a graph: every empire, person and place is a subject with its own meta-annal (its entries and the sources found about them). `list_subjects`, `read_annals` and `explore_graph` read it. You can also add to it, for the player: reinforce a subject (`start_pass`, then `sources_brief`, then `keep_sources`: you write the critique and the sources yourself from the briefs), answer the player’s own question with sources (`ask_annals`, then `keep_answer`), delete (`delete_sources`, destructive: ask the player first) write encyclopedia articles (`article_brief`, then `keep_article`), and make podcast episodes (`podcast_pick`: show the player the list to edit, then `podcast_brief`, then `keep_podcast`; `read_podcasts`, `delete_podcast`). Everything kept is checked against the annals first: sources explain, never change, what happened. Only tools that keep or delete change the game, and only on the player’s own link.',
 ].join('\n')
 
 // ---------------------------------------------------------------- the server's half
@@ -932,6 +1005,13 @@ export const chronicleAI: ChronicleAI<GameState> = {
       const built = questionAction(reply, state, c.empire, c.question, c.askedBy ?? playerId, true)
       if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
       return { ok: true, action: built.action, text: `${built.parsed.sources.length} sources` }
+    }
+    if (kind === 'podcast') {
+      const c = ctx as { request?: string; items?: string[] }
+      if (typeof c.request !== 'string' || !Array.isArray(c.items)) return { ok: false, error: 'The episode’s context is missing.' }
+      const built = podcastAction(reply, c.request, c.items, playerId)
+      if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
+      return { ok: true, action: built.action, text: (built.action as { title: string }).title }
     }
     if (kind === 'retell') {
       if (typeof ctx.entityId !== 'string') return { ok: false, error: 'The retelling’s context is missing.' }

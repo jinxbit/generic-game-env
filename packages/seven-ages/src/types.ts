@@ -816,6 +816,24 @@ export interface AnnalSource {
   meta: AnnalMeta
 }
 
+/** A podcast episode written from the annals and their sources (chroniclePodcast.ts). */
+export interface ChroniclePodcast {
+  seq: number
+  turn: number
+  author: PlayerId
+  /** What the player asked for. */
+  request: string
+  title: string
+  description: string
+  lines: { speaker: string; text: string }[]
+  /** The annal entries and sources it was written from (`annal:`, `source:` ids), as the player left the list. */
+  items: string[]
+  /** Those it says it drew on. */
+  references: string[]
+  /** The guide version it was written with. */
+  guide: string
+}
+
 export interface ChronicleArticle {
   seq: number
   turn: number
@@ -992,6 +1010,8 @@ export interface GameData {
   chronicleRetellings?: ChronicleRetelling[]
   /** Encyclopedia articles (ChronicleArticle), one per entity. Optional: absent before the wiki. */
   chronicleArticles?: ChronicleArticle[]
+  /** Podcast episodes from the annals (chroniclePodcast.ts). */
+  chroniclePodcasts?: ChroniclePodcast[]
   /** Empire identities in the chronicle switched off by the table (CHRONICLE_SETTINGS). Absent = on. */
   chronicleIdentitiesOff?: true
   /** Empires' annals no longer reinforced after each round (CHRONICLE_SETTINGS; chronicleSources.ts). Absent = on. */
@@ -1130,6 +1150,8 @@ export type GameAction =
   /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */
   | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string; summary?: string; segments?: ChronicleSegment[]; imagePrompts?: string[]; auto?: boolean })
   /** Keep an encyclopedia article (ChronicleArticle); it replaces the entity's earlier one. */
+  | (Base & { type: 'CHRONICLE_PODCAST'; request: string; title: string; description: string; lines: { speaker: string; text: string }[]; items: string[]; references: string[] })
+  | (Base & { type: 'CHRONICLE_PODCAST_DELETE'; seq: number })
   | (Base & { type: 'CHRONICLE_ARTICLE'; entityId: string; title: string; lead: string; infobox: [string, string][]; sections: { heading: string; text: string }[]; seeAlso: string[]; media: { caption: string; prompt: string }[]; references?: string[]; request?: string })
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR'; /** 'chapters': only the chapters, their retellings and the notebook; the annals and the wiki stay. 'annals': only the annals and their ledger; the chapters, the notebook and the wiki stay. Default: everything. */ only?: 'chapters' | 'annals' })

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { articleRequest, chronicleAI, critiqueRequest, questionAction, questionRequest, sourcesRequest } from '../chronicleAI.ts'
+import { articleRequest, chronicleAI, critiqueRequest, questionAction, questionRequest, SOURCE_TOOLS, sourcesRequest } from '../chronicleAI.ts'
+import type { ChronicleToolResult } from '@game-platform/sdk'
 import { annalEmpires, annalSubjects, subjectKind, subjectName, subjectSources, worldGraph, annalsAbout, empireSources, sourceVoice, nextPass, sourceLayer, sourcesGraph, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection } from '../testing.ts'
@@ -194,5 +195,29 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     expect(questionAction(sourceJson({ text: 'They came with 4000 goats.' }), state, KUSH, q, me).ok).toBe(false)
     const kept = chronicleAI.keep!('question', '```json\n' + sourceJson() + '\n```', state, req.context, me)
     expect(kept.ok).toBe(true)
+  })
+  it('lets the connector explore the graph and act for the caller’s seat, with the same checks', () => {
+    const tool = (name: string) => SOURCE_TOOLS.find((t) => t.name === name)!
+    const run = (name: string, args: Record<string, unknown>, st: GameState = state, playerId: string | null = me): ChronicleToolResult => {
+      const r = tool(name).run(st, args, { playerId })
+      return typeof r === 'string' ? { text: r } : r
+    }
+    expect(run('list_subjects', { kind: 'person' }).text).toContain('**Rhadamys** (`char:rhadamys`)')
+    expect(run('read_annals', { subject: 'Kush' }).text).toMatch(/annal:30/)
+    expect(run('explore_graph', {}).text).toMatch(/The world graph/)
+    expect(run('explore_graph', { subject: 'Gubla' }).text).toMatch(/## Neighbours/)
+    expect(run('start_pass', { subject: 'char:abrimu' }).text).toMatch(/drills into a place: Abrimu/)
+    expect(run('ask_annals', { subject: KUSH, question: 'Why?' }).text).toMatch(/answer a player's question/)
+    // Writes: refused without a seat; with one, an action that the rules accept.
+    expect(run('keep_answer', { subject: KUSH, question: 'Why?', sources: sourceJson() }, state, null)).toMatchObject({ isError: true })
+    const kept = run('keep_answer', { subject: KUSH, question: 'Why?', sources: sourceJson() })
+    expect(kept.action).toBeDefined()
+    const after = play(state, kept.action as never)
+    expect(after.game.annalSources).toHaveLength(1)
+    expect(run('keep_answer', { subject: KUSH, question: 'Why?', sources: sourceJson({ text: 'They came with 4000 goats.' }) })).toMatchObject({ isError: true })
+    const del = run('delete_sources', { subject: KUSH, ids: [after.game.annalCritiques![0].id] }, after)
+    expect(tool('delete_sources').destructive).toBe(true)
+    expect(play(after, del.action as never).game.annalSources).toHaveLength(0)
+    expect(run('article_brief', { entity: KUSH }).text).toMatch(/encyclopedia article/)
   })
 })

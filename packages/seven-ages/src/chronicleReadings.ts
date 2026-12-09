@@ -346,7 +346,7 @@ export function untracked(text: string): string {
 /** How much an annal entry weighs, from its events: an empire ending, a new age or a capital lost is great. */
 export function annalWeight(state: GameState, a: AnnalEntry): 'great' | 'notable' | 'minor' {
   const evs = state.game.chronicle.filter((e) => a.events.includes(e.seq))
-  const capital = (e: ChronicleEvent) => /\bcapital\b[^.]*\b(falls|fell|lost|taken|captured|sacked|moves)\b|\b(loses|lost|takes|took) [^.]*\bcapital\b/i.test(e.text)
+  const capital = (e: ChronicleEvent) => /\bcapital\b[^.]*\b(falls|fell|lost|taken|captured|sacked|moves)\b|\b(loses|lost|takes|took) [^.]*\bcapital\b|\bno longer the capital\b/i.test(e.text)
   if (evs.some((e) => WEIGHT_KINDS.great.includes(e.kind) || capital(e))) return 'great'
   if (evs.some((e) => WEIGHT_KINDS.notable.includes(e.kind))) return 'notable'
   return 'minor'

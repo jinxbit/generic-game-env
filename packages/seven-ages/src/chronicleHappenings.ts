@@ -24,7 +24,8 @@
 
 import { renderBattleSheet } from './chronicleBattleSheet.ts'
 import type { FeedDiff, FeedNames, FeedRecord } from './chronicleFeed.ts'
-import { calendar, footholdsBy, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from './chronicleReadings.ts'
+import type { AnnalEntry } from './types.ts'
+import { annalWeight, calendar, footholdsBy, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from './chronicleReadings.ts'
 import { DETAILS, UNTRACKED } from './data/chronicleTerms.ts'
 import { UNIT_TYPES } from './data/units.ts'
 import type { GameState } from './rules.ts'
@@ -188,7 +189,7 @@ export function happeningsSection(x: HappeningsInput): string[] {
         for (const ev of h.events) {
           placed.add(ev.seq)
           const tag = storyTag(ev)
-          out.push(`- #${ev.seq} ${eventText(ev, state)}${tag ? ` [${tag}]` : ''}`)
+          out.push(`- #${ev.seq} ${eventText(ev, state)}${tag ? ` [${tag}]` : ''} [weight: ${annalWeight(state, { events: [ev.seq] } as AnnalEntry)}]`)
           // A contest's sheet sits right under its own event.
           for (const b of battles.filter((bb) => bb.event === ev.seq)) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false, state.gameId)) out.push(`  ${l}`)
         }

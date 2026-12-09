@@ -154,8 +154,14 @@ ${RECORD_TO_ANNALS}
 
 ## The register
 
-- **A chronicler's list.** Who, where, when, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no praise or blame, no metaphors.
-- **No why beyond the record.** Don't explain motives. The exceptions: a ruler's own note (the rulers' notes at the end of each turn) may give an intention, stated as theirs with its source; and a soft link (below), once written.
+- **A chronicler's record, in the manner of the great annalists.** Who, where, when, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no metaphors.
+- **Each year has a name from the world.** Open an entry with the year as its own people would have called it: by a ruler's year, an office-holder, an omen, a flood, a founding. Keep the BC date in \`year\`, and register each year name in the ledger's Calendar.
+- **Weight sets length.** Each event line carries the engine's weight: great gets real room and is told slowly; notable a full paragraph; minor a sentence, or folded into another entry.
+- **The details that make the cause work.** Give the material fact a cause runs on (what was stored where, what the ground or the season was, what a thing cost), so the reader sees why it went as it did without being told.
+- **Rumour is a fact of its own.** Where the record leaves a cause or a blame open, tell what was said and by whom, and leave it unsettled ("a story spread", "it was never settled whether"). A rumour never contradicts the record.
+- **The annalist may judge, once and briefly.** At most one short, barbed sentence per great entry, never explained, never praise: what sensible people thought, or what the event showed of its time.
+- **The last line opens what follows.** End an entry on the fact that the next entry, or the next turn, turns on.
+- **No why beyond the record.** Don't explain motives, except as rumour (above). The exceptions: a ruler's own note (the rulers' notes at the end of each turn) may give an intention, stated as theirs with its source; and a soft link (below), once written.
 - **Name what has no name.** Give every contest a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename. A new name begins with one of the sounds the engine rolled for its people (Ids in play), so that no two games share their names; the first name that comes to mind is the one every chronicler would pick.
 - **Players are never named, and the game's words never appear** (see the list above). Rulers and commanders are named people: the game's leaders by their names, others by a name you give them in the ledger.
 - **Translate cards and artefacts.** A card's or artefact's name stays in the game; the annals say what it became among that people in that place. Register each translation in the ledger.

@@ -22,8 +22,14 @@ This is the heart of the work. The brief is a game log; the chronicle is annals.
 
 ## The register
 
-- **A chronicler's list.** Who, where, when, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no praise or blame, no metaphors.
-- **No why beyond the record.** Don't explain motives. The exceptions: a ruler's own note (the rulers' notes at the end of each turn) may give an intention, stated as theirs with its source; and a soft link (below), once written.
+- **A chronicler's record, in the manner of the great annalists.** Who, where, when, what happened, what followed. Past tense, plain sentences, one entry per happening. No speeches, no scenes, no metaphors.
+- **Each year has a name from the world.** Open an entry with the year as its own people would have called it: by a ruler's year, an office-holder, an omen, a flood, a founding. Keep the BC date in `year`, and register each year name in the ledger's Calendar.
+- **Weight sets length.** Each event line carries the engine's weight: great gets real room and is told slowly; notable a full paragraph; minor a sentence, or folded into another entry.
+- **The details that make the cause work.** Give the material fact a cause runs on (what was stored where, what the ground or the season was, what a thing cost), so the reader sees why it went as it did without being told.
+- **Rumour is a fact of its own.** Where the record leaves a cause or a blame open, tell what was said and by whom, and leave it unsettled ("a story spread", "it was never settled whether"). A rumour never contradicts the record.
+- **The annalist may judge, once and briefly.** At most one short, barbed sentence per great entry, never explained, never praise: what sensible people thought, or what the event showed of its time.
+- **The last line opens what follows.** End an entry on the fact that the next entry, or the next turn, turns on.
+- **No why beyond the record.** Don't explain motives, except as rumour (above). The exceptions: a ruler's own note (the rulers' notes at the end of each turn) may give an intention, stated as theirs with its source; and a soft link (below), once written.
 - **Name what has no name.** Give every contest a name (from its site), every site, town and commander a name that fits the people and the place, and register each in the ledger with its id. Reuse names from the ledger; never rename. A new name begins with one of the sounds the engine rolled for its people (Ids in play), so that no two games share their names; the first name that comes to mind is the one every chronicler would pick.
 - **Players are never named, and the game's words never appear** (see the list above). Rulers and commanders are named people: the game's leaders by their names, others by a name you give them in the ledger.
 - **Translate cards and artefacts.** A card's or artefact's name stays in the game; the annals say what it became among that people in that place. Register each translation in the ledger.
@@ -124,13 +130,13 @@ _No annals yet: these are the first._
 _Turn by turn, each headed by its years (binding: copy them into the ledger’s Calendar), and under each happening in play order everything the engine read from it: what it changed, its contest sheet, the origin of a people that rose, the forces it sent abroad. Every #N line is an event to tell. The game’s own record has already been read for you: tell from this._
 
 ## Turn 5: c. 1640 BC to c. 1600 BC, about 40 years
-- #75 The Minoans march from Egypt into Nubia, to face the Kingdom of Kush.
+- #75 The Minoans march from Egypt into Nubia, to face the Kingdom of Kush. [weight: minor]
   - the Minoans sent forces from Egypt to Nubia
-- #76 The Minoans sail from Crete to Eastern Mediterranean.
+- #76 The Minoans sail from Crete to Eastern Mediterranean. [weight: minor]
   - the Minoans sent forces from Crete to Eastern Mediterranean by sea
   - the Minoans took hold of Eastern Mediterranean (from lands outside any tracked state)
   - the Minoans abroad this turn, as the engine reads it: into the sea lanes of Eastern Mediterranean (worked by peoples outside any tracked state); the kind of venture (rolled): trade: a route, a market or a monopoly; reach: by sea: ships for crossing and carrying, not warships; across the sea from its own lands; a single move: a deliberate venture; sent its ordinary strength; a part of its strength; all spearhead and little behind it: adventurers or a war band; better equipped than its neighbours: something to be awed by, imitated or envied
-- #77 Battle of Nubia: Minoans against Kingdom of Kush — both armies destroyed.
+- #77 Battle of Nubia: Minoans against Kingdom of Kush — both armies destroyed. [weight: notable]
   - Contest at Nubia (mountain, a city) (event #77), lens: faith or prophecy
     - The Minoans pressed: about twice the other side, better armed and trained (the edge lay in knowledge: writing, reckoning, routes, signals), a thin spearhead with much behind it.
     - The Kingdom of Kush held: more lightly armed, a thin spearhead with much behind it.
@@ -140,8 +146,8 @@ _Turn by turn, each headed by its years (binding: copy them into the ledger’s 
     - The Kingdom of Kush put everything in from the start; something outside their control went against them, and it lay in what they carried, or failed to: goods, food, gifts, tools, as a quarrel or a split.
     - The Kingdom of Kush spent themselves and rallied for another effort before the end.
     - Losses: the Minoans, everything they brought, destroyed or scattered; the Kingdom of Kush, everything they brought, destroyed or scattered. Neither side came out of it whole.
-- #78 Nubia is left empty: no longer the capital of the Kingdom of Kush.
-- #79 The Kingdom of Kush pass from history.
+- #78 Nubia is left empty: no longer the capital of the Kingdom of Kush. [weight: great]
+- #79 The Kingdom of Kush pass from history. [weight: great]
   - the Kingdom of Kush lost hold of Nubia
 - Who could reach whom as the turn began (for knownTo):
   - the Minoans (`empire:e27`) could reach: the Kingdom of Kush (`empire:e69`)

@@ -27,9 +27,9 @@
 // entries are about, so a person's story enriches the empire's.
 
 import { useEffect, useMemo, useState } from 'react'
-import { sourcesAction } from '../../chronicleAI.ts'
+import { questionAction, questionRequest, sourcesAction } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
-import { annalSubjects, critiqueBrief, empireName, engineAccount, parseCritiqueReply, passMeta, nextPass, sourceCitation, sourceVoice, sourceLayer, sourcesBrief, subjectAnnals, subjectName, subjectSources, type SubjectKind } from '../../chronicleSources.ts'
+import { annalSubjects, critiqueBrief, empireName, engineAccount, parseCritiqueReply, passMeta, nextPass, sourceCitation, sourceVoice, sourceLayer, sourcesBrief, questionBrief, subjectAnnals, subjectName, subjectSources, type SubjectKind } from '../../chronicleSources.ts'
 import type { GameState } from '../../rules.ts'
 import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
@@ -50,7 +50,7 @@ const CONFIDENCE: Record<AnnalSource['confidence'], string> = { attested: 'text-
 function metaLine(m: AnnalMeta | undefined): string {
   if (!m) return 'written before metadata was kept'
   const bits = [`${m.pass} pass`, `written in turn ${m.writtenAtTurn}`, `knowing the annals through turn ${m.knewThroughTurn}`, m.guide]
-  if (m.mode) bits.push(m.mode)
+  if (m.mode) bits.push(m.mode === 'player' ? `asked by a player: “${m.asked ?? ''}”` : m.mode)
   if (m.realism) bits.push(`${m.realism} realism`)
   if (m.model) bits.push(m.model)
   return bits.join(' · ')
@@ -81,7 +81,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
   const points = useMemo(() => (state.game.annalCritiques ?? []).filter((p) => p.subject === current), [state, current])
   const pass = current ? nextPass(state, current) : null
   const deepest = current ? sourceLayer(state, current) : 0
-  const passes = [...new Set([...sources, ...points].map((x) => x.meta.passFrom ?? 1))].sort((a, b) => a - b)
+  const passes = [...new Set([...sources, ...points].filter((x) => x.subject === current && x.meta.mode !== 'player').map((x) => x.meta.passFrom ?? 1))].sort((a, b) => a - b)
   const lastPass = passes.at(-1)
   /** Deleting the last pass: a deeper layer by its layer, else the latest window (reopened). */
   const deleteLast = (): GameAction | null => (!me || lastPass === undefined ? null : deepest > 1 ? { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject: current, layerFrom: deepest } : { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject: current, reopenFrom: lastPass })
@@ -218,7 +218,78 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
           )}
         </section>
       )}
+
+      {me !== null && <AskAbout state={state} subject={current} name={currentName} me={me} canAct={canAct} askClaude={askClaude} onAction={onAction} points={points.filter((p) => p.kind === 'question')} sources={sources} />}
     </div>
+  )
+}
+
+/**
+ * A player's own question or instruction about this meta-annal (Lior,
+ * 9 Dec 2026), answered with sources through the same checks; kept tagged
+ * with the question. Each question asked shows with Regenerate and Delete.
+ */
+function AskAbout({ state, subject, name, me, canAct, askClaude, onAction, points, sources }: { state: GameState; subject: string; name: string; me: PlayerId; canAct: boolean; askClaude: AskClaude | null; onAction: (a: GameAction) => void; points: AnnalCritiquePoint[]; sources: AnnalSource[] }) {
+  const [question, setQuestion] = useState('')
+  const [reply, setReply] = useState('')
+  const [status, setStatus] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const brief = useMemo(() => (question.trim() ? questionBrief(state, subject, question) : null), [state, subject, question])
+  const ask = async (q: string) => {
+    if (!askClaude) return
+    const req = questionRequest(state, subject, q, me)
+    if (!req) return setStatus('These annals have nothing before their latest turn to answer from yet.')
+    setStatus('Claude is looking for sources that answer it…')
+    const r = await askClaude(req)
+    setStatus(r.ok ? 'The sources are being written; they appear above when kept.' : `Claude could not answer: ${r.error}`)
+  }
+  const forget = (p: AnnalCritiquePoint): GameAction => ({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject, ids: [p.id, ...sources.filter((s) => s.addresses.includes(p.id)).map((s) => s.id)] })
+  const pasted = reply.trim() && question.trim() ? questionAction(reply, state, subject, question, me) : null
+  return (
+    <section className="flex flex-col gap-2 rounded border border-neutral-800 p-2">
+      <h4 className="font-semibold">Ask about the annals of {name}</h4>
+      <p className="text-xs text-neutral-500">A question (“why did they leave?”) or an instruction (“find the rival’s version of the raid”). The answer comes as sources, checked like any other: they explain the annals, never change them.</p>
+      <textarea className={`${input} h-16`} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Your question or instruction" maxLength={600} />
+      <div className="flex flex-wrap gap-2">
+        {askClaude && (
+          <button className={button} disabled={!canAct || !brief} onClick={() => void ask(question).then(() => setQuestion(''))}>
+            Ask Claude
+          </button>
+        )}
+        <button className={small} disabled={!brief} onClick={() => void copy(brief?.prompt ?? '', () => (setCopied(true), setTimeout(() => setCopied(false), 2500)))}>
+          {copied ? 'Copied' : 'Copy prompt'}
+        </button>
+      </div>
+      {brief && <textarea className={`${input} h-16 font-mono text-xs`} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Or paste Claude’s reply to the copied prompt" />}
+      {pasted && (pasted.ok ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span>{pasted.parsed.sources.length} sources pass the checks{pasted.parsed.rejected.length ? `, ${pasted.parsed.rejected.length} rejected` : ''}.</span>
+          <button className={small} disabled={!canAct} onClick={() => (onAction(pasted.action), setReply(''), setQuestion(''))}>
+            Keep these sources
+          </button>
+        </div>
+      ) : <p className="text-xs text-red-400">{pasted.error}</p>)}
+      {status && <p className="text-xs text-neutral-400">{status}</p>}
+      {points.length > 0 && (
+        <ul className="flex flex-col gap-1 text-xs">
+          {points.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2">
+              <span className="flex-1">
+                “{p.problem}” <span className="text-neutral-500">· {sources.filter((s) => s.addresses.includes(p.id)).length} sources · {p.id}</span>
+              </span>
+              {askClaude && (
+                <button className={small} disabled={!canAct} onClick={() => { onAction(forget(p)); void ask(p.problem) }} title="Delete this question's sources and ask it again">
+                  Regenerate
+                </button>
+              )}
+              <button className={small} disabled={!canAct} onClick={() => onAction(forget(p))} title="Delete this question and its sources">
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { articleRequest, chronicleAI, critiqueRequest, sourcesRequest } from '../chronicleAI.ts'
+import { articleRequest, chronicleAI, critiqueRequest, questionAction, questionRequest, sourcesRequest } from '../chronicleAI.ts'
 import { annalEmpires, annalSubjects, subjectKind, subjectName, subjectSources, worldGraph, annalsAbout, empireSources, sourceVoice, nextPass, sourceLayer, sourcesGraph, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection } from '../testing.ts'
@@ -176,5 +176,23 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     const off = play(state, { type: 'CHRONICLE_SETTINGS', playerId: me, autoSources: false })
     expect(off.game.annalSourcesAutoOff).toBe(true)
     expect(play(off, { type: 'CHRONICLE_SETTINGS', playerId: me, autoSources: true }).game.annalSourcesAutoOff).toBeUndefined()
+  })
+  it('answers a player’s question about a meta-annal with checked sources, beside the windows', () => {
+    const q = 'Why did the herders come down to the river?'
+    const req = questionRequest(state, KUSH, q, me)!
+    expect(req.prompt).toMatch(/answer a player's question/)
+    expect(req.prompt).toContain(q)
+    const built = questionAction(sourceJson({ addresses: ['q1'] }), state, KUSH, q, me)
+    if (!built.ok) throw new Error(built.error)
+    const after = play(state, built.action)
+    const [point] = after.game.annalCritiques!
+    expect(point).toMatchObject({ kind: 'question', problem: q, subject: KUSH })
+    expect(after.game.annalSources![0]).toMatchObject({ addresses: [point.id], meta: { mode: 'player', asked: q } })
+    // It moves no window: the first pass is still due.
+    expect(nextPass(after, KUSH)).toEqual({ layer: 1, throughTurn: 4 })
+    // Canon still holds: a new number is rejected.
+    expect(questionAction(sourceJson({ text: 'They came with 4000 goats.' }), state, KUSH, q, me).ok).toBe(false)
+    const kept = chronicleAI.keep!('question', '```json\n' + sourceJson() + '\n```', state, req.context, me)
+    expect(kept.ok).toBe(true)
   })
 })

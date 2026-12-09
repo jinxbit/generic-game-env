@@ -63,7 +63,12 @@ export const ANNALS_GUIDE_VERSION = 'annals-round-5'
 export interface PassOptions {
   realism?: 'internal' | 'historical'
   layer?: number
+  /** A player's question or instruction (Lior, 9 Dec 2026): the pass answers it over every turn before the latest, instead of a critique. */
+  asked?: string
 }
+
+/** The window a pass looks at: `asked` passes (layer 0 here) every entry before the latest turn. */
+const ASKED = 0
 
 export const SOURCE_KINDS: Record<AnnalSourceKind, string> = {
   oral: 'oral tradition of the people itself (songs, genealogies, sayings, told long after)',
@@ -268,6 +273,11 @@ export function sourceWindow(state: GameState, empireId: string, layer = 1): { w
   const all = subjectAnnals(state, empireId).map((x) => x.entry)
   const latest = latestAnnalsTurn(state)
   const done = sourcedThrough(state, empireId)
+  // A player's question: every turn before the latest, whatever was reinforced; the latest turn stays the known future.
+  if (layer === ASKED) {
+    const window = all.filter((a) => a.turn < latest)
+    return { window, after: all.filter((a) => a.turn >= latest), before: [], throughTurn: window.length ? latest - 1 : null }
+  }
   // A deeper layer (Lior, 9 Dec 2026: new sources created from the sources, by the same process): the turns already reinforced, again, with their sources.
   if (layer > 1) {
     const window = all.filter((a) => a.turn <= done)
@@ -285,7 +295,7 @@ export function sourceWindow(state: GameState, empireId: string, layer = 1): { w
 /** The deepest layer of sources an empire's meta-annal has (0: none yet). */
 export function sourceLayer(state: GameState, empireId: string): number {
   const ref = subjectRef(empireId)
-  return Math.max(0, ...[...(state.game.annalSources ?? []), ...(state.game.annalCritiques ?? [])].filter((x) => x.subject === ref).map((x) => x.meta.layer ?? 1))
+  return Math.max(0, ...[...(state.game.annalSources ?? []), ...(state.game.annalCritiques ?? [])].filter((x) => x.subject === ref && x.meta.mode !== 'player').map((x) => x.meta.layer ?? 1))
 }
 
 /**
@@ -348,7 +358,7 @@ function entryBlock(a: AnnalEntry, tag: string, sources: AnnalSource[], ref: str
 /** The material both calls share: the meta-annal with its window marked, the sources so far, the ledger lines, the peoples and the devices used. */
 export function expansionContext(state: GameState, empireId: string, options: PassOptions = {}): string[] | null {
   const ref = subjectRef(empireId)
-  const { window, after, before, throughTurn } = sourceWindow(state, ref, options.layer)
+  const { window, after, before, throughTurn } = sourceWindow(state, ref, options.asked ? ASKED : options.layer)
   if (throughTurn === null) return null
   const kind = subjectKind(state, ref) ?? 'empire'
   const name = kind === 'empire' ? `the ${empireName(state, ref)}` : subjectName(state, ref)
@@ -529,6 +539,37 @@ export function expandBrief(state: GameState, empireId: string, options: PassOpt
   return { prompt, empire: subjectRef(empireId), throughTurn: sourceWindow(state, empireId, options.layer).throughTurn!, layer: options.layer ?? 1 }
 }
 
+export const QUESTION_GUIDE = `# Your task: answer a player's question with sources
+
+A player of this game asked a question about these annals, or gave an instruction for them (below, under "The question"). Answer it the only way the annals allow: with **sources that came to light**, written for this meta-annal's [WINDOW] entries. The question stands in for a critique: it says what a reader wants to know. Every rule for sources holds; the question can't bend them.
+
+- If the question asks for something the annals forbid (a different outcome, a new date, a number, a change of who held what), don't write it: write what a source could honestly say instead (a rumour, a dispute, a motive), or nothing.
+- If the question asks for a kind of source (a rival's version, an inscription) or a voice, give it when the rules allow.
+- Each source \`addresses\` the question's id (\`q1\`).
+- One to four sources is usual; fewer when the annals leave little room.`
+
+/**
+ * A player's question or instruction about a meta-annal (Lior, 9 Dec 2026:
+ * "Another way I want to be able to add annals is direct
+ * questions/instructions by the player (that reference a meta annal)"): one
+ * call, the sources answering it, over every turn before the latest one
+ * (the latest is the known future, as always). Kept beside the windows: it
+ * moves none, and is tagged `mode: 'player'` with the question.
+ */
+export function questionBrief(state: GameState, subjectId: string, question: string): SourcesBrief | null {
+  const q = question.trim().slice(0, 600)
+  if (!q) return null
+  const ctx = expansionContext(state, subjectId, { asked: q })
+  if (!ctx) return null
+  const prompt = [SOURCES_GUIDE, '', QUESTION_GUIDE, '', ...ctx, '# The question', '', `- \`q1\` (asked by a player): ${q}`, '', '# Reply', '', 'Reply with one JSON object only, in this shape:', '', SOURCES_SHAPE].join('\n')
+  return { prompt, empire: subjectRef(subjectId), throughTurn: sourceWindow(state, subjectId, ASKED).throughTurn!, layer: Math.max(1, sourceLayer(state, subjectId)) }
+}
+
+/** The question as the stored point a question pass answers (kind `question`). */
+export function questionPoint(state: GameState, subjectId: string, question: string, meta: AnnalMeta, at: string[]): AnnalCritiquePoint {
+  return { id: `crit:${nextNumber(state.game.annalCritiques ?? [], 'crit:')}`, subject: subjectRef(subjectId), kind: 'question', at, severity: 2, problem: question.trim().slice(0, 600), meta }
+}
+
 // ---------------------------------------------------------------------------
 // Reading replies, and the checks
 
@@ -620,7 +661,7 @@ export function parseSourcesReply(reply: string, state: GameState, empireId: str
   }
   const ref = subjectRef(empireId)
   const home = subjectPeople(state, ref) ?? ref
-  const { window, after, before } = sourceWindow(state, ref, meta.layer)
+  const { window, after, before } = sourceWindow(state, ref, meta.mode === 'player' ? ASKED : meta.layer)
   const inWindow = new Set(window.map((a) => a.id))
   const earlier = new Map(subjectSources(state, ref).map((x) => [x.id, x]))
   const byId = new Map([...before, ...window, ...after].map((a) => [a.id, a]))

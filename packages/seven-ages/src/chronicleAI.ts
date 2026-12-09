@@ -23,7 +23,7 @@ import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
-import { annalsAboutSection, critiqueBrief, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, sourcesBrief, type ParsedSources } from './chronicleSources.ts'
+import { annalsAboutSection, critiqueBrief, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourcesBrief, type ParsedSources } from './chronicleSources.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
 import { parseChronicleReply } from './chronicleReply.ts'
@@ -34,7 +34,7 @@ import type { AnnalCritiquePoint, ChronicleArticle, GameAction } from './types.t
 
 /** One request to Claude, as PlatformSlots.askClaude takes it. */
 export interface AIRequest {
-  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources'
+  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources' | 'question'
   system: string
   prompt: string
   context?: unknown
@@ -186,6 +186,31 @@ export function sourcesAction(reply: string, state: GameState, empire: string, p
   const parsed = parseSourcesReply(reply, state, empire, passMeta(state, empire, 'sources', { mode: 'two-call', layer: pass.layer }), new Map(Object.entries(renamed)))
   if (parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), parsed }
   return { ok: true, parsed, action: { type: 'CHRONICLE_SOURCES', playerId, subject: empire, throughTurn: pass.throughTurn, ...(pass.layer > 1 ? { layer: pass.layer } : {}), points, sources: parsed.sources, ...(auto ? { auto: true } : {}) } }
+}
+
+/**
+ * A player's question or instruction about a meta-annal, answered with
+ * sources (chronicleSources.ts questionBrief): one call, kept in the
+ * background as a CHRONICLE_SOURCES move tagged with the question.
+ */
+export function questionRequest(state: GameState, subject: string, question: string, playerId: string): AIRequest | null {
+  const brief = questionBrief(state, subject, question)
+  if (!brief) return null
+  return { kind: 'question', system: SYSTEM.sources, prompt: brief.prompt, context: { empire: brief.empire, question: question.trim().slice(0, 600), askedBy: playerId }, effort: 'medium', maxTokens: 12000, background: true }
+}
+
+/** A reply to a player's question as a CHRONICLE_SOURCES move: the question kept as a point, the sources answering it. */
+export function questionAction(reply: string, state: GameState, subject: string, question: string, playerId: string, auto = false): { ok: true; action: GameAction; parsed: ParsedSources } | { ok: false; error: string; parsed?: ParsedSources } {
+  const brief = questionBrief(state, subject, question)
+  if (!brief) return { ok: false, error: 'These annals have nothing before their latest turn to answer from.' }
+  const q = question.trim().slice(0, 600)
+  const meta = passMeta(state, subject, 'sources', { mode: 'player', layer: brief.layer, asked: q, askedBy: playerId })
+  const parsed = parseSourcesReply(reply, state, subject, meta, new Map())
+  if (parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), parsed }
+  if (!parsed.sources.length) return { ok: false, error: parsed.rejected.length ? `No source passed the checks: ${parsed.rejected.map((r) => r.errors.join('; ')).join(' / ')}` : 'The reply has no sources.', parsed }
+  const point = questionPoint(state, subject, q, { ...meta, pass: 'critique' }, [...new Set(parsed.sources.flatMap((s) => s.attachesTo))])
+  const sources = parsed.sources.map((s) => ({ ...s, addresses: [point.id] }))
+  return { ok: true, parsed: { ...parsed, sources }, action: { type: 'CHRONICLE_SOURCES', playerId, subject: brief.empire, throughTurn: brief.throughTurn, layer: brief.layer, points: [point], sources, asked: q, ...(auto ? { auto: true } : {}) } }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
@@ -678,6 +703,13 @@ export const chronicleAI: ChronicleAI<GameState> = {
       const pass = nextPass(state, c.empire)
       if (!pass || pass.throughTurn !== c.throughTurn || pass.layer !== (c.layer ?? 1)) return { ok: false, error: 'This empire’s annals were reinforced meanwhile.' }
       const built = sourcesAction(reply, state, c.empire, Array.isArray(c.points) ? c.points : [], c.renamed ?? {}, playerId, true)
+      if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
+      return { ok: true, action: built.action, text: `${built.parsed.sources.length} sources` }
+    }
+    if (kind === 'question') {
+      const c = ctx as { empire?: string; question?: string; askedBy?: string }
+      if (typeof c.empire !== 'string' || typeof c.question !== 'string') return { ok: false, error: 'The question’s context is missing.' }
+      const built = questionAction(reply, state, c.empire, c.question, c.askedBy ?? playerId, true)
       if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
       return { ok: true, action: built.action, text: `${built.parsed.sources.length} sources` }
     }

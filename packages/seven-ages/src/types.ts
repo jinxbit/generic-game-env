@@ -755,7 +755,10 @@ export interface AnnalMeta {
   /** The first turn of the window its pass looked at (a pass covers passFrom..through): regenerating a pass reopens from here. */
   passFrom?: number
   /** One call (critique and sources together) or two (critique, then sources). */
-  mode?: 'one-call' | 'two-call'
+  mode?: 'one-call' | 'two-call' | 'player'
+  /** A player's question or instruction this pass answered (mode 'player'; Lior, 9 Dec 2026), and who asked it. */
+  asked?: string
+  askedBy?: string
   /** Which realism the critic judged. */
   realism?: 'internal' | 'historical'
   model?: string
@@ -767,7 +770,8 @@ export interface AnnalCritiquePoint {
   id: string
   /** The meta-annal: its subject (`empire:`, `char:` or `area:` id). */
   subject: string
-  kind: 'gap' | 'missing' | 'believability' | 'interest'
+  /** `question`: a player's own question or instruction, standing in for the critique. */
+  kind: 'gap' | 'missing' | 'believability' | 'interest' | 'question'
   /** The entries it is about (`annal:` ids; for a gap, the two it lies between); in a deeper layer also sources (`source:` ids). */
   at: string[]
   severity: number
@@ -1137,7 +1141,7 @@ export type GameAction =
   /** Keep the annals of one stretch of play (chronicleAnnals.ts): its entries, through event `coversThroughEvent`, and the updated ledger. */
   | (Base & { type: 'CHRONICLE_ANNALS'; entries: AnnalEntry[]; coversThroughEvent: number; ledger?: string; auto?: boolean })
   | (Base & { type: 'CHRONICLE_SOURCES_DELETE'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** Sources and critique points to delete (`source:`/`crit:` ids). */ ids?: string[]; /** Delete everything the subject's passes made from this turn on and reopen its window there (to regenerate). */ reopenFrom?: number; /** Delete everything the subject's passes made in this layer and deeper (to regenerate a deeper layer). */ layerFrom?: number })
-  | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; /** 1 (default): a new window; 2+: a deeper layer over the turns already reinforced. */ layer?: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean })
+  | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; /** 1 (default): a new window; 2+: a deeper layer over the turns already reinforced. */ layer?: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean; /** A player's question or instruction this pass answers: kept beside the windows, moving none. */ asked?: string })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
 export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const

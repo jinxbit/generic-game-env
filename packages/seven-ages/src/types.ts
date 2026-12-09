@@ -729,6 +729,79 @@ export interface AnnalEntry {
   knownTo: string[]
   /** Earlier entries it follows from (`annal:` ids). */
   followsFrom: string[]
+  /** Where in the process it was written (absent on entries from before 9 Dec 2026). */
+  meta?: AnnalMeta
+}
+
+/**
+ * Where in the process an annal entry, a critique point or a source was made,
+ * and with which features (chronicleSources.ts): so the annals and what grew
+ * around them can be browsed and compared. Narrative only.
+ */
+export interface AnnalMeta {
+  pass: 'annals' | 'critique' | 'sources'
+  /** The game's turn when it was written. */
+  writtenAtTurn: number
+  /** The latest turn the annals had written when it was made (one turn late: its window ends before this). */
+  knewThroughTurn: number
+  /** The last chronicle event the annals had told. */
+  throughEvent: number
+  /** The guide's version (SOURCES_GUIDE_VERSION). */
+  guide: string
+  /** The meta-annal it belongs to. */
+  empire?: string
+  /** The first turn of the window its pass looked at (a pass covers passFrom..through): regenerating a pass reopens from here. */
+  passFrom?: number
+  /** One call (critique and sources together) or two (critique, then sources). */
+  mode?: 'one-call' | 'two-call'
+  /** Which realism the critic judged. */
+  realism?: 'internal' | 'historical'
+  model?: string
+}
+
+/** A weakness the critic found in an empire's annals (chronicleSources.ts): problems only, never fixes. */
+export interface AnnalCritiquePoint {
+  /** `crit:<n>`. */
+  id: string
+  /** The meta-annal (`empire:` id). */
+  empire: string
+  kind: 'gap' | 'missing' | 'believability' | 'interest'
+  /** The entries it is about (`annal:` ids; for a gap, the two it lies between). */
+  at: string[]
+  severity: number
+  problem: string
+  meta: AnnalMeta
+}
+
+export type AnnalSourceKind = 'oral' | 'inscription' | 'historian' | 'rival'
+export type AnnalSourceConfidence = 'attested' | 'probable' | 'disputed'
+export type AnnalSourceAdds = 'motive' | 'person' | 'cause' | 'texture'
+
+/**
+ * A source that came to light about the annals (chronicleSources.ts): it
+ * explains (motives, people, causes, texture), never changes the annals.
+ */
+export interface AnnalSource {
+  /** `source:<n>`. */
+  id: string
+  /** The meta-annal it expands (`empire:` id). */
+  empire: string
+  kind: AnnalSourceKind
+  /** Who keeps it ("the praise-singers of the herders' camps"). */
+  voice: string
+  confidence: AnnalSourceConfidence
+  text: string
+  /** The entries it reads with (`annal:` ids; the first is where it is shown). */
+  attachesTo: string[]
+  /** The critique points it answers (`crit:` ids). */
+  addresses: string[]
+  /** The bridging device it used, so no fix repeats. */
+  device: string
+  adds: AnnalSourceAdds[]
+  entities: string[]
+  /** Names it introduced. */
+  newNames?: { id: string; name: string; about: string }[]
+  meta: AnnalMeta
 }
 
 export interface ChronicleArticle {
@@ -915,6 +988,12 @@ export interface GameData {
   annalsThroughEvent?: number
   /** The annals' ledger (Markdown): the facts they fixed (calendar, each empire's scale, names, translations), carried to the next pass. */
   annalsLedger?: string
+  /** What critics found weak in each empire's annals (chronicleSources.ts), oldest first. */
+  annalCritiques?: AnnalCritiquePoint[]
+  /** Sources that came to light about the annals (chronicleSources.ts), oldest first. The annals themselves never change. */
+  annalSources?: AnnalSource[]
+  /** Per meta-annal (`empire:` id): the last turn its critique and sources have covered. */
+  annalsSourcedThrough?: Record<string, number>
   journal: JournalNote[]
   /** One-shot narration of what the last action did, for describeAction. */
   lastEvents: string[]
@@ -1047,6 +1126,8 @@ export type GameAction =
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
   /** Keep the annals of one stretch of play (chronicleAnnals.ts): its entries, through event `coversThroughEvent`, and the updated ledger. */
   | (Base & { type: 'CHRONICLE_ANNALS'; entries: AnnalEntry[]; coversThroughEvent: number; ledger?: string; auto?: boolean })
+  | (Base & { type: 'CHRONICLE_SOURCES_DELETE'; /** The meta-annal (`empire:` id). */ empire: string; /** Sources and critique points to delete (`source:`/`crit:` ids). */ ids?: string[]; /** Delete everything the empire's passes made from this turn on and reopen its window there (to regenerate). */ reopenFrom?: number })
+  | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal (`empire:` id). */ empire: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
 export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const

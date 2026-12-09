@@ -1,0 +1,119 @@
+// The one-call vs two-call experiment for annal sources (Lior, 9 Dec 2026:
+// "It should be experimented if two calls are required (a critique, and then
+// a request to expand if required), or one having both requests is
+// enough"). Built on the complete annals of the recorded Ancient Citadel game
+// (fixtures/annals-full: turns 1-5, round 5 voice), so the windows are turns
+// 1-4 and turn 5 is the known future.
+//
+// For each empire below it writes, under fixtures/annal-sources/<slug>/:
+// - critique.brief.md (two calls, call 1) and, once critique.reply.md is
+//   there, sources.brief.md (call 2, carrying that critique);
+// - expand.brief.md (one call);
+// - for every reply present: the parsed points and sources, checked
+//   (two-call.md, one-call.md: the meta-annal with its sources under each
+//   entry, the critique, and what the checks rejected);
+// - metrics.json: sizes, counts, check results, devices, how much of the
+//   critique the sources answered.
+// Replies are written by Claude outside the test (the briefs are the
+// prompts, sent as they are); a missing reply just leaves its outputs out.
+// Run `npx vitest run packages/seven-ages/src/__tests__/annalSourcesExperiment.test.ts -u`
+// to rewrite the files. The results are in fixtures/annal-sources/README.md.
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { critiqueBrief, empireAnnalsMarkdown, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourcesBrief } from '../chronicleSources.ts'
+import type { GameState } from '../rules.ts'
+import { FULL_ANNALS_GAME as GAME, fullAnnalsState } from './annalsFixture.ts'
+import type { AnnalCritiquePoint, AnnalSource } from '../types.ts'
+
+const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
+const OUT = `${FIX}/annal-sources`
+
+export const EXPERIMENT: { slug: string; empire: string }[] = [
+  { slug: 'kush', empire: 'empire:e69' },
+  { slug: 'babylonians', empire: 'empire:e14' },
+  { slug: 'minoans', empire: 'empire:e27' },
+  { slug: 'early-finns', empire: 'empire:e7' },
+  // Reinforced once with two calls for Lior (9 Dec 2026), not part of the comparison.
+  { slug: 'phoenicians', empire: 'empire:e21' },
+  { slug: 'pirate-state', empire: 'empire:e80' },
+]
+
+const tokens = (t: string) => Math.round(t.length / 4)
+const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : null)
+
+function armMetrics(prompts: string[], replies: string[], points: AnnalCritiquePoint[], sources: AnnalSource[], rejected: { errors: string[] }[], problems: string[]) {
+  const answered = points.filter((p) => sources.some((s) => s.addresses.includes(p.id)))
+  const severe = points.filter((p) => p.severity >= 3)
+  return {
+    calls: prompts.length,
+    promptTokens: prompts.reduce((t, p) => t + tokens(p), 0),
+    replyTokens: replies.reduce((t, p) => t + tokens(p), 0),
+    points: points.length,
+    pointsByKind: Object.fromEntries(['gap', 'missing', 'believability', 'interest'].map((k) => [k, points.filter((p) => p.kind === k).length])),
+    severePoints: severe.length,
+    pointsAnsweredPct: points.length ? Math.round((100 * answered.length) / points.length) : 0,
+    severeUnanswered: severe.filter((p) => !answered.includes(p)).length,
+    sourcesKept: sources.length,
+    sourcesRejected: rejected.length,
+    rejectReasons: rejected.flatMap((r) => r.errors),
+    problems,
+    byKind: Object.fromEntries(['oral', 'inscription', 'historian', 'rival'].map((k) => [k, sources.filter((s) => s.kind === k).length])),
+    byConfidence: Object.fromEntries(['attested', 'probable', 'disputed'].map((k) => [k, sources.filter((s) => s.confidence === k).length])),
+    devices: sources.map((s) => s.device),
+    sourceWords: sources.reduce((t, s) => t + s.text.split(/\s+/).length, 0),
+  }
+}
+
+function armReport(state: GameState, empire: string, title: string, points: AnnalCritiquePoint[], sources: AnnalSource[], rejected: { text: string; errors: string[] }[], problems: string[]): string {
+  const out = [`# ${title}`, '', '## Critique', '']
+  for (const p of points) out.push(`- \`${p.id}\` **${p.kind}**, severity ${p.severity}, at ${p.at.join(' to ')}: ${p.problem}${sources.some((s) => s.addresses.includes(p.id)) ? '' : ' _(no source answers it)_'}`)
+  if (!points.length) out.push('_None._')
+  out.push('', '## Checks', '', ...(rejected.length ? rejected.map((r) => `- Rejected: “${r.text}…” — ${r.errors.join('; ')}`) : ['- No source rejected.']), ...problems.map((p) => `- Problem: ${p}`), '')
+  const shown = { ...state, game: { ...state.game, annalSources: [] } }
+  out.push(empireAnnalsMarkdown(shown, empire, sources).replace(/^# /, '## '))
+  return out.join('\n') + '\n'
+}
+
+describe.skipIf(!existsSync(GAME))('annal sources: one call vs two', async () => {
+  const state = existsSync(GAME) ? await fullAnnalsState() : (null as unknown as GameState)
+
+  for (const { slug, empire } of EXPERIMENT) {
+    it(`${slug}: briefs, replies, checks and metrics`, async () => {
+      const dir = `${OUT}/${slug}`
+      const metrics: Record<string, unknown> = {}
+
+      // Two calls: critique, then sources.
+      const crit = critiqueBrief(state, empire)!
+      expect(crit).not.toBeNull()
+      await expect(crit.prompt + '\n').toMatchFileSnapshot(`${dir}/critique.brief.md`)
+      const critReply = read(`${dir}/critique.reply.md`)
+      if (critReply) {
+        const c = parseCritiqueReply(critReply, state, empire, passMeta(state, empire, 'critique', { mode: 'two-call' }))
+        expect(c.errors).toEqual([])
+        const sb = sourcesBrief(state, empire, c.points)!
+        await expect(sb.prompt + '\n').toMatchFileSnapshot(`${dir}/sources.brief.md`)
+        const srcReply = read(`${dir}/sources.reply.md`)
+        if (srcReply) {
+          const s = parseSourcesReply(srcReply, state, empire, passMeta(state, empire, 'sources', { mode: 'two-call' }), c.renamed)
+          expect(s.errors).toEqual([])
+          metrics.twoCall = armMetrics([crit.prompt, sb.prompt], [critReply, srcReply], c.points, s.sources, s.rejected, s.problems)
+          await expect(armReport(state, empire, `${slug}: two calls`, c.points, s.sources, s.rejected, s.problems)).toMatchFileSnapshot(`${dir}/two-call.md`)
+        }
+      }
+
+      // One call: both.
+      const exp = expandBrief(state, empire)!
+      await expect(exp.prompt + '\n').toMatchFileSnapshot(`${dir}/expand.brief.md`)
+      const expReply = read(`${dir}/expand.reply.md`)
+      if (expReply) {
+        const c = parseCritiqueReply(expReply, state, empire, passMeta(state, empire, 'critique', { mode: 'one-call' }))
+        const s = parseSourcesReply(expReply, state, empire, passMeta(state, empire, 'sources', { mode: 'one-call' }), c.renamed)
+        expect([...c.errors, ...s.errors]).toEqual([])
+        metrics.oneCall = armMetrics([exp.prompt], [expReply], c.points, s.sources, s.rejected, s.problems)
+        await expect(armReport(state, empire, `${slug}: one call`, c.points, s.sources, s.rejected, s.problems)).toMatchFileSnapshot(`${dir}/one-call.md`)
+      }
+      await expect(JSON.stringify(metrics, null, 2) + '\n').toMatchFileSnapshot(`${dir}/metrics.json`)
+    })
+  }
+})

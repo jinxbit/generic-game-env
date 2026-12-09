@@ -1,0 +1,121 @@
+import { existsSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { articleRequest, chronicleAI, critiqueRequest, sourcesRequest } from '../chronicleAI.ts'
+import { annalEmpires, annalsAbout, critiqueBrief, empireAnnals, engineAccount, expandBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesDue } from '../chronicleSources.ts'
+import type { GameState } from '../rules.ts'
+import { play, rejection } from '../testing.ts'
+import type { AnnalSource } from '../types.ts'
+import { FULL_ANNALS_GAME, fullAnnalsState } from './annalsFixture.ts'
+
+const KUSH = 'empire:e69'
+
+function sourceJson(over: Partial<Record<string, unknown>> = {}): string {
+  return JSON.stringify({
+    sources: [
+      {
+        kind: 'oral',
+        voice: 'the herders’ songs of the wells',
+        confidence: 'probable',
+        text: 'The singers say Rennakh came down because the boatmen no longer came up the river.',
+        attachesTo: ['annal:30'],
+        addresses: ['p1'],
+        device: 'boatmen kept downriver',
+        adds: ['cause'],
+        entities: [KUSH],
+        ...over,
+      },
+    ],
+  })
+}
+
+describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded game', async () => {
+  const state = existsSync(FULL_ANNALS_GAME) ? await fullAnnalsState() : (null as unknown as GameState)
+  const me = state?.players[0].id
+  const meta = () => passMeta(state, KUSH, 'sources', { mode: 'two-call' })
+
+  it('builds a meta-annal per empire, one turn late', () => {
+    expect(annalEmpires(state)).toContain(KUSH)
+    expect(empireAnnals(state, KUSH).map((x) => x.entry.id)).toEqual(['annal:30', 'annal:59', 'annal:75', 'annal:76'])
+    const w = sourceWindow(state, KUSH)
+    expect(w.window.map((a) => a.id)).toEqual(['annal:30', 'annal:59'])
+    expect(w.after.map((a) => a.id)).toEqual(['annal:75', 'annal:76'])
+    expect(w.throughTurn).toBe(4)
+    expect(sourcesDue(state)).toContain(KUSH)
+    // The Shang appear only in the latest turn: nothing to reinforce yet.
+    expect(sourceWindow(state, 'empire:e137').throughTurn).toBeNull()
+  })
+
+  it('briefs carry the window, the known future and the realism, never the engine’s account', () => {
+    const b = critiqueBrief(state, KUSH)!.prompt
+    expect(b).toMatch(/`annal:59` .*\[WINDOW\]/)
+    expect(b).toMatch(/`annal:75` .*\[AFTER\]/)
+    expect(b).toMatch(/internal logic/)
+    expect(critiqueBrief(state, KUSH, { realism: 'historical' })!.prompt).toMatch(/real history/)
+    expect(b).not.toMatch(/# This stretch/)
+    expect(expandBrief(state, KUSH)!.prompt).toMatch(/Step 1: the critique[\s\S]*Step 2: the sources/)
+  })
+
+  it('reads a critique and keeps only points on the window', () => {
+    const reply = JSON.stringify({ points: [{ id: 'p1', kind: 'gap', at: ['annal:59', 'annal:75'], severity: 3, problem: 'Thirty years pass in silence.' }, { id: 'p2', kind: 'gap', at: ['annal:75'], severity: 2, problem: 'After only.' }] })
+    const c = parseCritiqueReply(reply, state, KUSH, passMeta(state, KUSH, 'critique'))
+    expect(c.points.map((p) => p.id)).toEqual(['crit:1'])
+    expect(c.renamed.get('p1')).toBe('crit:1')
+    expect(c.errors).toHaveLength(1)
+  })
+
+  it('checks every source against the annals before keeping it', () => {
+    const ok = parseSourcesReply(sourceJson(), state, KUSH, meta(), new Map([['p1', 'crit:1']]))
+    expect(ok.sources).toHaveLength(1)
+    expect(ok.sources[0]).toMatchObject({ id: 'source:1', empire: KUSH, addresses: ['crit:1'], meta: { pass: 'sources', mode: 'two-call', passFrom: 1 } })
+    const reject = (over: Record<string, unknown>) => parseSourcesReply(sourceJson(over), state, KUSH, meta()).rejected[0]?.errors.join('; ') ?? ''
+    expect(reject({ text: 'He came with 4711 cattle.' })).toMatch(/numbers the annals don't have/)
+    expect(reject({ text: 'The player moved a unit there.' })).toMatch(/game words/)
+    expect(reject({ text: 'In 1500 BC the singers said so.' })).toMatch(/later than the entries/)
+    expect(reject({ attachesTo: ['annal:75'] })).toMatch(/\[WINDOW\]/)
+    expect(reject({ kind: 'rival', entities: ['empire:e14'] })).toMatch(/known to/)
+    expect(reject({ kind: 'rival', entities: ['empire:e27'] })).toBe('')
+    expect(reject({ confidence: 'certain' })).toMatch(/confidence/)
+    const flagged = parseSourcesReply(sourceJson({ text: 'Rennakh took Assyria from its lords.' }), state, KUSH, meta())
+    expect(flagged.problems.join(' ')).toMatch(/may change who controls/)
+  })
+
+  it('keeps a pass, then deletes or reopens it to regenerate', () => {
+    const s0 = parseSourcesReply(sourceJson(), state, KUSH, meta()).sources
+    const points = parseCritiqueReply(JSON.stringify({ points: [{ id: 'p1', kind: 'gap', at: ['annal:30', 'annal:59'], severity: 2, problem: 'Silence.' }] }), state, KUSH, passMeta(state, KUSH, 'critique')).points
+    const after = play(state, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points, sources: s0 })
+    expect(after.game.annalSources).toHaveLength(1)
+    expect(after.game.annals).toEqual(state.game.annals)
+    expect(sourceWindow(after, KUSH).throughTurn).toBeNull()
+    expect(rejection(after, { type: 'CHRONICLE_SOURCES', playerId: me, empire: KUSH, throughTurn: 4, points: [], sources: [] })).toMatch(/already critiqued/)
+    const one = play(after, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: KUSH, ids: ['source:1'] })
+    expect(one.game.annalSources).toEqual([])
+    expect(one.game.annalCritiques).toHaveLength(1)
+    const reopened = play(after, { type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: KUSH, reopenFrom: 1 })
+    expect(reopened.game.annalSources).toEqual([])
+    expect(reopened.game.annalCritiques).toEqual([])
+    expect(sourceWindow(reopened, KUSH).throughTurn).toBe(4)
+    // Articles use and cite the sources.
+    const article = articleRequest(after, KUSH).prompt
+    expect(article).toMatch(/The annals and sources about it/)
+    expect(article).toMatch(/`source:1` Oral tradition/)
+    expect(annalsAbout(after, KUSH).sources.map((x: AnnalSource) => x.id)).toEqual(['source:1'])
+  })
+
+  it('asks the server in two calls and keeps the second as a move', () => {
+    const critique = critiqueRequest(state, KUSH)!
+    expect(critique.kind).toBe('critique')
+    const reply = JSON.stringify({ points: [{ id: 'p1', kind: 'gap', at: ['annal:30', 'annal:59'], severity: 2, problem: 'Silence.' }] })
+    expect(chronicleAI.keep('critique', reply, state, critique.context, me)).toMatchObject({ ok: true, action: null })
+    const sources = sourcesRequest(state, KUSH, reply)!
+    expect(sources.prompt).toMatch(/`crit:1` \(gap/)
+    const kept = chronicleAI.keep('sources', sourceJson(), state, sources.context, me)
+    expect(kept).toMatchObject({ ok: true, action: { type: 'CHRONICLE_SOURCES', empire: KUSH, throughTurn: 4 } })
+  })
+
+  it('shows the engine’s account of an entry for reading', () => {
+    const entry = state.game.annals!.find((a) => a.id === 'annal:59')!
+    const account = engineAccount(state, entry)!
+    expect(account.record).toMatch(/^# This stretch: only events/)
+    expect(account.prompt).toMatch(/annals brief/)
+  })
+})

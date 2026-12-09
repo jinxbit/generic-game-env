@@ -1,0 +1,86 @@
+{
+  "twoCall": {
+    "calls": 2,
+    "promptTokens": 14102,
+    "replyTokens": 3186,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 2,
+      "missing": 4,
+      "believability": 2,
+      "interest": 0
+    },
+    "severePoints": 1,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 7,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [
+      "source:2 names ids nobody declared (char:kings-plenty); dropped.",
+      "source:6 names ids nobody declared (char:ilshu-ibni); dropped."
+    ],
+    "byKind": {
+      "oral": 2,
+      "inscription": 2,
+      "historian": 2,
+      "rival": 1
+    },
+    "byConfidence": {
+      "attested": 2,
+      "probable": 4,
+      "disputed": 1
+    },
+    "devices": [
+      "canal harvests refilling the emptied stores",
+      "steppe sons unfit for the furrow, sent to springs and pitch",
+      "captive diggers and wage-followers swelling Kalhatu",
+      "news of Kalhatu in the king's mourning year",
+      "stamped bricks naming each stage's king",
+      "Gubla's reopened pits selling pitch downriver",
+      "oath of the shared springs; Nur-Ea's wall-line against Baghzan"
+    ],
+    "sourceWords": 905
+  },
+  "oneCall": {
+    "calls": 1,
+    "promptTokens": 7301,
+    "replyTokens": 2749,
+    "points": 8,
+    "pointsByKind": {
+      "gap": 3,
+      "missing": 3,
+      "believability": 1,
+      "interest": 1
+    },
+    "severePoints": 1,
+    "pointsAnsweredPct": 100,
+    "severeUnanswered": 0,
+    "sourcesKept": 8,
+    "sourcesRejected": 0,
+    "rejectReasons": [],
+    "problems": [],
+    "byKind": {
+      "oral": 2,
+      "inscription": 3,
+      "historian": 2,
+      "rival": 1
+    },
+    "byConfidence": {
+      "attested": 1,
+      "probable": 6,
+      "disputed": 1
+    },
+    "devices": [
+      "dying king's bedside holds the levy behind Dur-Nabium",
+      "refugees' quarter of pitch-daubers at the river gate",
+      "liver omen read against the Assyrian founding",
+      "heir dies abroad; grandson raised at the judgment gate",
+      "temple buys pitch from the headmen of the reopened pits",
+      "dying king seeks springs and pitch the river lacks",
+      "Gubla's jibe that Babil buys what Gubla bled for",
+      "Nur-Ea's list of waters handed to the Baghzan traders"
+    ],
+    "sourceWords": 818
+  }
+}

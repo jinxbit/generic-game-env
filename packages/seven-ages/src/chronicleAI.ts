@@ -23,17 +23,18 @@ import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
+import { annalsAboutSection, critiqueBrief, parseCritiqueReply, parseSourcesReply, passMeta, sourceWindow, sourcesBrief, type ParsedSources } from './chronicleSources.ts'
 import { identityLine, peopleIdentities } from './chronicleIdentities.ts'
 import { allSegments, appearsWith, entityDirectory, eventsOfEntity, notebookLines, segmentsByEntity } from './chronicleIndex.ts'
 import { parseChronicleReply } from './chronicleReply.ts'
 import { packEntryOf, parseRetellingReply, retellingBrief, retellingStatus } from './chronicleRetelling.ts'
 import { worldPackEntries } from './chronicleWorldPack.ts'
 import type { GameState } from './rules.ts'
-import type { ChronicleArticle, GameAction } from './types.ts'
+import type { AnnalCritiquePoint, ChronicleArticle, GameAction } from './types.ts'
 
 /** One request to Claude, as PlatformSlots.askClaude takes it. */
 export interface AIRequest {
-  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals'
+  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources'
   system: string
   prompt: string
   context?: unknown
@@ -61,6 +62,14 @@ const SYSTEM = {
     'You write the annals of a game of 7 Ages: the dry, dated record of what happened, turned from the game’s record into history that someone who has never seen the game can read.',
     'The message is the annals brief: the instructions and glossary, the reply shape, the ledger, and the record of this stretch of play.',
     'Follow the brief. Reply with the entries and the whole ledger exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
+  critique: [
+    'You are the critic of the annals of a game of 7 Ages: you read one people’s annals, knowing what came after, and list what a careful reader would find weak.',
+    'Follow the brief. List problems only, never fixes. Reply in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
+  sources: [
+    'You write sources that came to light about the annals of a game of 7 Ages: oral traditions, inscriptions, later historians, rivals’ versions. They explain the annals; they never change them.',
+    'Follow the brief. Reply in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   chapter: [
     'You are the chronicler of a game of 7 Ages, writing the next chapter of its chronicle.',
@@ -133,6 +142,36 @@ export function storyRequest(state: GameState): AIRequest | null {
   const prompt = storyExport(state, { full: true, oneTurn: true })
   if (!prompt) return null
   return { kind: 'chapter', system: SYSTEM.story, prompt, context: { through }, effort: 'medium', maxTokens: 64000, background: true }
+}
+
+/**
+ * Reinforcing an empire's annals with sources (chronicleSources.ts), in two
+ * calls (the experiment of 9 Dec 2026 found two better than one): the
+ * critique, answered at once, then the sources answering it, kept in the
+ * background as a CHRONICLE_SOURCES move.
+ */
+export function critiqueRequest(state: GameState, empire: string): AIRequest | null {
+  const brief = critiqueBrief(state, empire)
+  if (!brief) return null
+  return { kind: 'critique', system: SYSTEM.critique, prompt: brief.prompt, context: { empire: brief.empire, throughTurn: brief.throughTurn }, effort: 'medium', maxTokens: 8000 }
+}
+
+/** Call 2: the sources answering a critique reply (call 1's text). Null when the window has moved or the critique doesn't parse. */
+export function sourcesRequest(state: GameState, empire: string, critiqueReply: string): AIRequest | null {
+  const parsed = parseCritiqueReply(critiqueReply, state, empire, passMeta(state, empire, 'critique', { mode: 'two-call' }))
+  if (parsed.errors.length && !parsed.points.length) return null
+  const brief = sourcesBrief(state, empire, parsed.points)
+  if (!brief) return null
+  return { kind: 'sources', system: SYSTEM.sources, prompt: brief.prompt, context: { empire: brief.empire, throughTurn: brief.throughTurn, points: parsed.points, renamed: Object.fromEntries(parsed.renamed) }, effort: 'medium', maxTokens: 16000, background: true }
+}
+
+/** A sources reply (call 2) as a CHRONICLE_SOURCES move, with the critique points it answers. */
+export function sourcesAction(reply: string, state: GameState, empire: string, points: AnnalCritiquePoint[], renamed: Record<string, string>, playerId: string, auto = false): { ok: true; action: GameAction; parsed: ParsedSources } | { ok: false; error: string; parsed?: ParsedSources } {
+  const window = sourceWindow(state, empire)
+  if (window.throughTurn === null) return { ok: false, error: 'This empire’s annals have no window to reinforce now.' }
+  const parsed = parseSourcesReply(reply, state, empire, passMeta(state, empire, 'sources', { mode: 'two-call' }), new Map(Object.entries(renamed)))
+  if (parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), parsed }
+  return { ok: true, parsed, action: { type: 'CHRONICLE_SOURCES', playerId, empire, throughTurn: window.throughTurn, points, sources: parsed.sources, ...(auto ? { auto: true } : {}) } }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
@@ -305,6 +344,9 @@ export function articleRequest(state: GameState, id: string, options: { feed?: N
     out.push(s.text)
     out.push('')
   }
+  // The annals and every source about it, to be used and cited (chronicleSources.ts).
+  const annalsPart = annalsAboutSection(state, id)
+  if (annalsPart.length) out.push(...annalsPart, '')
   out.push('## Its events in the game record')
   let events = eventsOfEntity(state, id, options.feed)
   // An event's own record: what its scenes narrate.
@@ -608,6 +650,21 @@ export const chronicleAI: ChronicleAI<GameState> = {
       const built = annalsAction(reply, state, through, playerId, undefined, true)
       if (!built.ok) return { ok: false, error: built.error, fix: annalsFixRequest(built.parsed) }
       return { ok: true, action: built.action, text: `${built.parsed.entries.length} annal entries` }
+    }
+    if (kind === 'critique') {
+      const c = ctx as { empire?: string }
+      if (typeof c.empire !== 'string') return { ok: false, error: 'The critique’s context is missing.' }
+      const parsed = parseCritiqueReply(reply, state, c.empire, passMeta(state, c.empire, 'critique', { mode: 'two-call' }))
+      if (!parsed.points.length && parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), fix: fixOf(parsed.errors.join(' '), 'as one valid JSON object in the shape the brief asks for') }
+      return { ok: true, action: null, text: reply.trim() }
+    }
+    if (kind === 'sources') {
+      const c = ctx as { empire?: string; throughTurn?: number; points?: AnnalCritiquePoint[]; renamed?: Record<string, string> }
+      if (typeof c.empire !== 'string' || typeof c.throughTurn !== 'number') return { ok: false, error: 'The sources’ context is missing.' }
+      if (sourceWindow(state, c.empire).throughTurn !== c.throughTurn) return { ok: false, error: 'This empire’s annals were reinforced meanwhile.' }
+      const built = sourcesAction(reply, state, c.empire, Array.isArray(c.points) ? c.points : [], c.renamed ?? {}, playerId, true)
+      if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one valid JSON object in the shape the brief asks for') }
+      return { ok: true, action: built.action, text: `${built.parsed.sources.length} sources` }
     }
     if (kind === 'retell') {
       if (typeof ctx.entityId !== 'string') return { ok: false, error: 'The retelling’s context is missing.' }

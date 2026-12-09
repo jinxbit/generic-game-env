@@ -95,6 +95,8 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'CHRONICLE_ARTICLE':
     case 'CHRONICLE_IMAGE':
     case 'CHRONICLE_ANNALS':
+    case 'CHRONICLE_SOURCES':
+    case 'CHRONICLE_SOURCES_DELETE':
       return `${who} withdrew something they had written`
     case 'CHRONICLE_CLEAR':
       const only = (entry.action as { only?: string }).only

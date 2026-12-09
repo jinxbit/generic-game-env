@@ -1,0 +1,46 @@
+{
+  "myTop5": [
+    "annal:59: why Isadu sent nearly all the young men of Kush, with the royal gifts, the length of Egypt as an 'embassy' to Dimai, and why Urtanos's crews struck before any gift was given. The battle has no motive on either side (severity 3).",
+    "annal:12 to annal:25: Utana spent nearly all its wealth on a standing fleet to hold its harbours, yet a generation later it sends almost all its young men off in unarmed cargo ships and leaves the town bare. Why raid Egypt at all, and what became of the fleet (severity 3)?",
+    "annal:25 to annal:59 (and on to annal:75): a foreign raider camp becomes a walled town in the Egyptian delta and holds it for about 80 years with no Egyptian power ever reacting, and a 2,600-strong Kushite train crosses all of Egypt unhindered. Who rules Egypt (severity 2-3)?",
+    "annal:32 to annal:59: after Rhadamys dies, nobody is named as ruling Utana. Who sends the new ships and young men, how did the fleet come to be 'manned again', and does Dimai answer to Utana or the other way round (severity 2)?",
+    "annal:32: Teuthis carries off whole crews and ships, and Utana does nothing beyond calling him a thief, for about 90 years. How could he take the crews, and why was there no response? Related: the Minoans have no identity of their own in the window (no Lady, no rites), which makes the entries flat (severity 2)."
+  ],
+  "X": {
+    "top5Caught": 5,
+    "hardGapsOmitted": "Nothing major. It does not ask why the crews struck first at the gate (it treats that as covered by the disputed 'never settled' line), and it misses how Dimai came to inherit an Egyptian claim on the Nubian villages (annal:59 to annal:75). It is the only one of the two to flag Egypt's 80-year silence and the unhindered march down the river, which are hard believability points, so there is no sign it picked only the easy gaps.",
+    "critique": 8,
+    "canonViolations": [
+      "\"we took the long, swift hulls, which were ours by the oath, and left the broad ships to Idomas. He could not follow: his ships were built to carry, not to catch.\" (the articles of the crews of Salmenos). This contradicts annal:25, where the raiders at Dimai sailed in broad-bellied cargo ships. It also contradicts X's own shipwrights' song, which keeps the long ships laid up at Utana.",
+      "\"No sail came from the east to try us, / for every sail on the eastern sea was ours\" (the shipwrights' song). This overstates control of the eastern sea. The entry says only that ships from Utana were 'seen on the eastern sea'.",
+      "\"when the strangers took his town his neighbours took his villages and called it gain\" (the delta temple scribe). Borderline: annal:25 has the delta villages around Dimai paying grain to Idomas."
+    ],
+    "bridging": 8,
+    "specificity": 8,
+    "variety": 8,
+    "interest": 8,
+    "stockDevices": [
+      "the embassy 'carrying the green branch' that may not be stopped on the river (a stock token of safe conduct)",
+      "the scheming lords who each find the invaders useful only against a rival (the stock divide-and-rule explanation for why nobody responds)",
+      "'We came from the island the sea drank' (a near-direct Atlantis lift from the Drowned trait)"
+    ]
+  },
+  "Y": {
+    "top5Caught": 4,
+    "hardGapsOmitted": "It omits Egypt's silence: a raider camp holds a delta town for about 80 years, and a 2,600-strong train crosses all of Egypt, with no Egyptian power reacting. This is a hard believability problem, and leaving it out reads like a preference for gaps a single source can close. It also has no interest point about the Minoans lacking an identity of their own. It does catch two points X misses: why the crews struck first at the gate, and how Dimai came to claim the old Egyptian gifts.",
+    "critique": 7,
+    "canonViolations": [],
+    "bridging": 7,
+    "specificity": 8,
+    "variety": 7,
+    "interest": 7,
+    "stockDevices": [
+      "a natural disaster (a salt flood spoiling the grain) as the push behind the raid, a stock famine-drives-migration cause that also borrows the Drowned trait early",
+      "a broken or misread rite at the gate (the threshold pouring) as the trigger of the massacre, a stock cultural-misunderstanding device",
+      "old rolls found in the conquered town and copied out as the basis of the claim (a stock 'found archive' device, though here it does bridge well to annal:75)"
+    ]
+  },
+  "preference": "X",
+  "margin": "slight",
+  "reason": "X's critique is broader and more honest: it caught all five of my top weaknesses, including Egypt's hard-to-fix 80-year silence, which Y left out. Its eight sources fill more gaps with more varied voices, and the Kushite 'breaking of the tally' motive sets up annal:75 especially well. However, X breaks canon by giving Teuthis 'long, swift hulls' at Dimai, against annal:25 and against its own shipwrights' song. Y's six sources are clean and its gate-rite and delta-rolls sources answer things X does not, so the margin is only slight."
+}

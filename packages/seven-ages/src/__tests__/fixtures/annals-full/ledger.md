@@ -1,0 +1,303 @@
+### Calendar
+_The engine's calendar (each turn's heading in the brief): each turn's years as given. Copy them here as each turn is told._
+- Turn 1: c. 1800 BC to c. 1760 BC, about 40 years.
+  - Finland: the winter of the long ice on Mäntyjärvi (c. 1795 BC).
+  - Mesopotamia: the year Hammurabi ascended the throne of his father (c. 1792 BC); the year after Dur-Nabium was finished was named the year of Dur-Nabium (c. 1785 BC).
+  - Syria: the year Gubla's walls were set (c. 1785 BC).
+  - Crete: the year the beacon on Mount Ida was first lit (c. 1780 BC).
+- Turn 2: c. 1760 BC to c. 1720 BC, about 40 years.
+  - Benin: the year the herds were first penned at Tafara (c. 1758 BC).
+  - Greece: the year of the white frost on the passes (c. 1755 BC).
+  - Oxiana: the year the river left its old bed (c. 1752 BC).
+  - Mesopotamia: the fortieth year of Hammurabi (c. 1748 BC).
+  - Syria: the year the clans left Gubla (c. 1745 BC).
+  - Crete: the year the young men sailed from Utana (c. 1740 BC).
+  - Finland: the year the four roads were opened (c. 1735 BC).
+- Turn 3: c. 1720 BC to c. 1680 BC, about 40 years.
+  - Nubia: the year the cattle came down to Abrimu (c. 1718 BC).
+  - Blue Mountains: the year Kirrawin went up the ridges (c. 1715 BC).
+  - Cyprus: the year Teuthis kept the ships (c. 1712 BC).
+  - Cappadocia: the year of the black ships at Mennu (c. 1708 BC).
+  - Greece: the year the western passes were opened (c. 1700 BC).
+  - Oxiana: the year of the many caravans (c. 1695 BC).
+  - Benin: the year the oil jars went out (c. 1690 BC).
+- Turn 4: c. 1680 BC to c. 1640 BC, about 40 years.
+  - Blue Mountains: the year of the three smokes from Hullara (c. 1675 BC).
+  - Cappadocia: the year the ships left Mennu for three shores (c. 1670 BC).
+  - Syria: the year Gadmon went into Assyria (c. 1665 BC).
+  - Nubia: the year of the embassy to Dimai (c. 1662 BC).
+  - Mesopotamia: the year the Tower of Heaven was finished (c. 1655 BC).
+- Turn 5: c. 1640 BC to c. 1600 BC, about 40 years.
+  - Blue Mountains: the year Kirrawin was laid in the rock shelter (c. 1636 BC).
+  - Hopeh: the year the river people came to Bozhai (c. 1638 BC).
+  - Mesopotamia: the year the horses of the east came to Babil (c. 1632 BC).
+  - Syria: the year the men of Gubla stayed in Assyria (c. 1630 BC).
+  - Nubia: the year the boats came up to Abrimu (c. 1628 BC).
+  - Crete: the year the ships went out to the islands (c. 1625 BC).
+  - Finland: the year the tribute was first sung (c. 1620 BC).
+  - Greece: the year of the black springs (c. 1615 BC).
+  - Cyprus: the year Salmenos burned (c. 1612 BC).
+
+### Names
+_Every place, site, person, group and thing the annals named, with its id and where it is. Named happenings as `event:<slug>`. People with the year they came to prominence._
+- `char:kalmavaara` Kalmavaara: pine ridge above the narrows of Mäntyjärvi, Finland; gathering place and storehouse of the Early Finns.
+- `char:mantyjarvi` Mäntyjärvi: the great lake of the Early Finns' country, Finland.
+- `char:lemmo` Lemmo: elder of the narrows, first among the Early Finns (prominent c. 1795 BC); died c. 1740 BC.
+- `char:winter-of-the-long-ice` the winter of the long ice on Mäntyjärvi: year name, Finland, c. 1795 BC.
+- `event:the-gathering-at-kalmavaara` the Gathering at Kalmavaara: the binding of the lake households, c. 1795 BC.
+- `char:babil` Babil: town on a rise above the Euphrates, Mesopotamia; Hammurabi's seat, Babylonian capital.
+- `char:dur-nabium` Dur-Nabium: walled fort north of Babil where the steppe road meets the canals, Mesopotamia.
+- `char:year-hammurabi-ascended` the year Hammurabi ascended the throne of his father: year name, Mesopotamia, c. 1792 BC.
+- `char:year-of-dur-nabium` the year of Dur-Nabium: year name, Mesopotamia, c. 1785 BC.
+- `leader:l15` Hammurabi: king of the Babylonians at Babil (prominent c. 1792 BC); died c. 1745 BC.
+- `char:gubla` Gubla: headland town with a sheltered cove on the coast of Syria; Phoenician capital.
+- `char:pumay` Pumay: chief of the southern clans, founder of Gubla (prominent c. 1785 BC); died within the generation, before c. 1760 BC.
+- `char:year-gublas-walls-were-set` the year Gubla's walls were set: year name, Syria, c. 1785 BC.
+- `char:utana` Utana: harbour town on a sheltered bay of Crete's north coast; Minoan capital.
+- `char:rhadamys` Rhadamys: captain of the eastern fleet, founder of Utana (prominent c. 1780 BC); died at Utana before c. 1712 BC.
+- `char:mount-ida-beacon` the beacon on Mount Ida: warning fire on the mountain's shoulder, Crete.
+- `char:year-of-the-ida-beacon` the year the beacon on Mount Ida was first lit: year name, Crete, c. 1780 BC.
+- `char:usenga` Usenga: chief of the Bantu who settled the forest of Benin (prominent c. 1758 BC); died before c. 1690 BC.
+- `char:tafara` Tafara: clearing where three paths meet by a stream, Benin; Bantu gathering place and seat.
+- `char:year-the-herds-were-penned` the year the herds were first penned at Tafara: year name, Benin, c. 1758 BC.
+- `char:alkanor` Alkanor: chief of the Hellene herdsmen, founder of Pyrgessa (prominent c. 1755 BC); died before c. 1700 BC.
+- `char:pyrgessa` Pyrgessa: town where a valley opens on a plain, Greece; Hellene capital.
+- `char:zarax` Zarax: walled hold on a crag above Pyrgessa, Greece; has a hearth with keepers.
+- `char:year-of-the-white-frost` the year of the white frost on the passes: year name, Greece, c. 1755 BC.
+- `char:rausha` Rausha: leader of the horse clans who founded Nishava (prominent c. 1752 BC); died before c. 1695 BC.
+- `char:nishava` Nishava: mud-brick town on the new channel of the river, Oxiana; Oxus capital.
+- `char:year-the-river-left-its-bed` the year the river left its old bed: year name, Oxiana, c. 1752 BC.
+- `char:fortieth-year-of-hammurabi` the fortieth year of Hammurabi: year name, Mesopotamia, c. 1748 BC.
+- `char:kidin-sin` Kidin-Sin: leader of the Babylonian settlers in Alamut (prominent c. 1748 BC).
+- `char:kirru` Kirru: valley of springs and terraces in the mountains of Alamut; Babylonian settlement, a walled town with granary and shrine from c. 1658 BC.
+- `char:nidintu` Nidintu: head of the Babylonian settlers at Kalhatu (prominent c. 1748 BC); killed at the wells of Kalhatu c. 1745 BC.
+- `char:kalhatu` Kalhatu: settlement by the pitch pits and wells, Assyria; destroyed c. 1745 BC.
+- `char:lishir` Lishir: son of Hammurabi, king at Babil after him (prominent c. 1745 BC); old by c. 1708 BC.
+- `char:hannab` Hannab: son of Pumay, chief at Gubla, led the clans into Assyria (prominent c. 1745 BC).
+- `char:year-the-clans-left-gubla` the year the clans left Gubla: year name, Syria, c. 1745 BC.
+- `event:the-wells-of-kalhatu` the Wells of Kalhatu: the coming of the clans of Gubla against the settlers of Kalhatu, Assyria, c. 1745 BC.
+- `char:idomas` Idomas: son of Rhadamys, leader of the raiders of Utana in Egypt, lord of Dimai (prominent c. 1740 BC).
+- `char:dimai` Dimai: river town of the lower delta, Egypt; walled anchorage and town of the men of Utana from c. 1712 BC; strengthened with new ships and men from Utana c. 1665 BC.
+- `char:year-the-young-men-sailed` the year the young men sailed from Utana: year name, Crete, c. 1740 BC.
+- `char:ristoi` Ristoi: man of the northern rapids, first among the households at Kalmavaara after Lemmo (prominent c. 1740 BC).
+- `char:rantasalo` Rantasalo: Finnish fishing camp in the forests of Karelia.
+- `char:rovakka` Rovakka: trading place with the reindeer folk on the fells of Lapland.
+- `char:mustajoki` Mustajoki: hunting camp on the tundra of Komi.
+- `char:pajuniemi` Pajuniemi: trading place with the forest people by the rivers of Novgorod; a year-round Finnish village with armed young men from c. 1700 BC, the richest place of the Finns.
+- `char:year-the-four-roads-were-opened` the year the four roads were opened: year name, Finland, c. 1735 BC.
+- `char:rennakh` Rennakh: chief of the herding clans who became Kush, founder of Abrimu (prominent c. 1718 BC).
+- `char:abrimu` Abrimu: walled town on a granite island above the rapids, at a crossing of the river, Nubia; Kushite capital; plundered and abandoned c. 1622 BC, its walls fallen in.
+- `char:year-the-cattle-came-to-abrimu` the year the cattle came down to Abrimu: year name, Nubia, c. 1718 BC.
+- `char:kirrawin` Kirrawin: younger son of the ruling house of the coast people, lord of the mountain clans at Hullara (prominent c. 1715 BC).
+- `char:gurrabin` Gurrabin: elder brother of Kirrawin, head of the ruling house of the coast people below the Blue Mountains, outside any tracked state (prominent c. 1715 BC).
+- `char:hullara` Hullara: valley with a waterfall and a great rock shelter, Blue Mountains; Kirrawin's seat (no town).
+- `char:year-kirrawin-went-up` the year Kirrawin went up the ridges: year name, Blue Mountains, c. 1715 BC.
+- `char:teuthis` Teuthis: captain of raiders of Utana who broke away and took Cyprus, founder of Salmenos (prominent c. 1712 BC).
+- `char:salmenos` Salmenos: town on a bay of Cyprus's south coast; capital of the Pirate State; burned by the hill men c. 1612 BC.
+- `char:zorai` Zorai: stone-walled hold on a spur above Salmenos, ships drawn up beneath, Cyprus; taken by the hill men of Tamaru c. 1612 BC.
+- `char:year-teuthis-kept-the-ships` the year Teuthis kept the ships: year name, Cyprus, c. 1712 BC.
+- `char:nalmis` Nalmis: leader of the people from over the sea who took the uplands of Cappadocia, founder of Lagara (prominent c. 1708 BC).
+- `char:lagara` Lagara: town among cones of soft rock on the upland river, Cappadocia; Sea People capital.
+- `char:mennu` Mennu: beach and anchorage below the mountains of Cappadocia where the Sea People's ships are kept.
+- `char:year-of-the-black-ships-at-mennu` the year of the black ships at Mennu: year name, Cappadocia, c. 1708 BC.
+- `char:sarpheus` Sarpheus: grandson of Alkanor, chief at Pyrgessa (prominent c. 1700 BC).
+- `char:ulmeas` Ulmeas: leader of the Hellene traders into Achaea (prominent c. 1700 BC).
+- `char:selinoa` Selinoa: market on the strand of the gulf, Achaea; Hellene traders come seasonally.
+- `char:ianthos` Ianthos: keeper of the hearth at Zarax, led the Hellene company to Ianna (prominent c. 1700 BC).
+- `char:ianna` Ianna: oak grove of the hill people of Epirus, where their god is heard in the leaves; place of pilgrimage and trade.
+- `char:year-the-western-passes-were-opened` the year the western passes were opened: year name, Greece, c. 1700 BC.
+- `char:bahrak` Bahrak: son of Rausha, leader of the clans at Nishava (prominent c. 1695 BC).
+- `char:darzak` Darzak: river crossing and horse market of the herders, Trans-Oxiana.
+- `char:ekhsar` Ekhsar: mountain place where hill men dig tin and blue stone, Turkestan.
+- `char:baghzan` Baghzan: turquoise market at the foot of the hills, Parthia.
+- `char:eshmal` Eshmal: wool-trading place by the lake, Kashmir.
+- `char:dolma` Dolma: copper villages, Bihar.
+- `char:year-of-the-many-caravans` the year of the many caravans: year name, Oxiana, c. 1695 BC.
+- `char:tanzeke` Tanzeke: sister's son of Usenga, chief at Tafara (prominent c. 1690 BC).
+- `char:zarabo` Zarabo: forest villages trading kola and gold dust, Ghana.
+- `char:atumbe` Atumbe: highland villages trading goats and raffia, Cameroon.
+- `char:year-the-oil-jars-went-out` the year the oil jars went out: year name, Benin, c. 1690 BC.
+- `char:bilyara` Bilyara: the inland water of the coast people's stories, where the westward rivers were said to end; sought by Kirrawin c. 1675 BC; never found for certain.
+- `char:garrang` Garrang: son of Kirrawin, led the company of Hullara to Dyarra on the Murray (prominent c. 1675 BC).
+- `char:dulmai` Dulmai: man of Hullara who led the company into Woomera to Bularri (prominent c. 1675 BC).
+- `char:baringa` Baringa: man of Hullara who led the company into Mapleton to Dumbalo (prominent c. 1675 BC).
+- `char:dyarra` Dyarra: bend of the great brown river, with the river people's stone and reed fish traps and bark winter huts, Murray.
+- `char:bularri` Bularri: soaks beside a white salt lake that holds water only after rain, Woomera; desert families trade ochre and grindstones there.
+- `char:dumbalo` Dumbalo: summer camping ground of the forest clans among tall trees, Mapleton.
+- `char:year-of-the-three-smokes` the year of the three smokes from Hullara: year name, Blue Mountains, c. 1675 BC.
+- `char:pirhuwa` Pirhuwa: son of Nalmis, chief at Lagara after him (prominent c. 1670 BC).
+- `char:hamru` Hamru: leader of the Sea People fleet that took the bay of Rakessa, Asia Minor (prominent c. 1670 BC).
+- `char:rakessa` Rakessa: bay and fields below the hill towns of the western farmers, Asia Minor; settled by force by the Sea People c. 1670 BC.
+- `char:parzu` Parzu: leader of the Sea People fleet that beached at Hessos, Thracia (prominent c. 1670 BC).
+- `char:hessos` Hessos: shore of the Thracian horse-breeding hill tribes; settled by force by the Sea People c. 1670 BC.
+- `char:rawas` Rawas: leader of the Sea People fleet that crossed the Black Sea to Pelatha, Ukraine (prominent c. 1670 BC).
+- `char:pelatha` Pelatha: stockade at the mouth of a great river, Ukraine, among the black-earth farmers, who pay it grain.
+- `char:year-the-ships-left-mennu` the year the ships left Mennu for three shores: year name, Cappadocia, c. 1670 BC.
+- `char:tessandros` Tessandros: keeper of the hearth after Ianthos, settled the Hellene village by the grove of Ianna, Epirus (prominent c. 1668 BC).
+- `char:mielo` Mielo: first among the households at Pajuniemi, Novgorod (prominent c. 1668 BC).
+- `char:gadmon` Gadmon: son of Hannab, chief at Gubla, led the men of Gubla into Assyria (prominent c. 1665 BC).
+- `char:hazru` the gorge of Hazru: rocky gorge leading up from the valley pastures into the hills, Assyria; where the hill bands turned on the men of Gubla c. 1665 BC.
+- `char:year-gadmon-went-into-assyria` the year Gadmon went into Assyria: year name, Syria, c. 1665 BC.
+- `char:isadu` Isadu: son of Rennakh, king at Abrimu (prominent c. 1665 BC).
+- `char:ilkaru` Ilkaru: brother of Isadu, led the embassy of Kush to Dimai; killed at its gate c. 1662 BC.
+- `char:urtanos` Urtanos: son of Idomas, lord of Dimai (prominent c. 1665 BC).
+- `event:the-gate-of-dimai` the Gate of Dimai: the destruction of the embassy of Kush before Dimai, Egypt, c. 1662 BC.
+- `char:year-of-the-embassy` the year of the embassy to Dimai: year name, Nubia, c. 1662 BC.
+- `char:damqi` Damqi: grandson of Lishir, king at Babil, called the shepherd who keeps the straight path (prominent c. 1660 BC).
+- `leader:l120` Nur-Ea: scribe of Babil, keeper of the sky omens, measurer of stars and roads, under whom Kirru was walled (prominent c. 1658 BC).
+- `char:dimtu-shame` Dimtu-shamê, the Tower of Heaven: stepped tower of seven stages of baked brick over the god's house at Babil, Mesopotamia; finished c. 1655 BC.
+- `char:year-the-tower-was-finished` the year the Tower of Heaven was finished: year name, Mesopotamia, c. 1655 BC.
+- `char:mazdar` Mazdar: son of Bahrak, leader of the clans at Nishava (prominent c. 1655 BC).
+- `char:bao-yi` Bao Yi: keeper of the ancestral vessels of a lesser branch of the fallen river house, leader of the refugees who founded Bozhai, Hopeh (prominent c. 1638 BC).
+- `char:bozhai` Bozhai: town of rammed-earth walls on a low rise above the flood line, Hopeh; Shang capital, with a hall for the ancestors.
+- `char:year-river-people-came-to-bozhai` the year the river people came to Bozhai: year name, Hopeh, c. 1638 BC.
+- `char:izavan` Izavan: horse-trader of Mazdar's clans, led the caravans from Baghzan to Babil (prominent c. 1632 BC).
+- `char:apil-ili` Apil-ili: merchant of Babil who lent against the caravans of the Oxus and kept the tablets (prominent c. 1632 BC).
+- `char:year-horses-came-to-babil` the year the horses of the east came to Babil: year name, Mesopotamia, c. 1632 BC.
+- `char:pidru` Pidru: son of Gadmon, chief at Gubla, who kept the men of Gubla in Assyria (prominent c. 1630 BC).
+- `char:year-men-of-gubla-stayed` the year the men of Gubla stayed in Assyria: year name, Syria, c. 1630 BC.
+- `char:dorias` Dorias: captain of the boats of Dimai, led the company of Dimai up the river to Abrimu; lost there c. 1622 BC.
+- `char:nabrit` Nabrit: chief of the herding clans of the desert wells of Kush, who quarrelled with the king's house (prominent c. 1626 BC).
+- `event:the-debt-of-abrimu` the Debt of Abrimu: the struggle of the company of Dimai and the house of Kush over the gifts of the river villages, Nubia, c. 1628 to c. 1622 BC; both ruined.
+- `char:year-boats-came-to-abrimu` the year the boats came up to Abrimu: year name, Nubia, c. 1628 BC.
+- `char:haliar` Haliar: captain of Utana who took the carrying ships into the eastern sea lanes (prominent c. 1625 BC).
+- `char:dekmeia` Dekmeia: roadstead with water and a beach on a small island in the sea lanes east of Crete; station of the ships of Utana from c. 1625 BC.
+- `char:year-ships-went-to-the-islands` the year the ships went out to the islands: year name, Crete, c. 1625 BC.
+- `char:kerdon` Kerdon: son of Teuthis, lord at Salmenos and Zorai; killed c. 1612 BC.
+- `char:tamaru` Tamaru: lord of the copper town of Orinna, who led the hill towns of Cyprus against Salmenos; master of the island after (prominent c. 1612 BC). Outside any tracked state.
+- `char:orinna` Orinna: copper town in the hills of Cyprus; seat of the island's hill lords from c. 1612 BC.
+- `event:the-fall-of-salmenos` the Fall of Salmenos: the rising of the hill towns of Cyprus, the taking of Zorai and the burning of Salmenos, c. 1612 BC.
+- `char:year-salmenos-burned` the year Salmenos burned: year name, Cyprus, c. 1612 BC.
+- `char:unto` Unto: leader of the Finnish company of traders and sages into Sweden (prominent c. 1620 BC).
+- `char:ilvesniemi` Ilvesniemi: point on the Swedish coast where seal hunters and elk hunters meet; pays sealskins to the Finns from c. 1620 BC.
+- `char:iitu` Iitu: leader of the Finnish company from Pajuniemi to the amber shore (prominent c. 1620 BC).
+- `char:ulpula` Ulpula: villages on the amber shore, Baltic; pay amber to the Finns from c. 1620 BC.
+- `char:year-tribute-was-sung` the year the tribute was first sung: year name, Finland, c. 1620 BC.
+- `char:year-kirrawin-laid-in-shelter` the year Kirrawin was laid in the rock shelter: year name, Blue Mountains, c. 1636 BC.
+- `char:kallion` Kallion: trader of the Hellene village by the grove of Ianna, led the company to Lusna in Dacia (prominent c. 1615 BC).
+- `char:lusna` Lusna: black oil springs in the forested hills of Dacia, where the forest people skim rock oil; Hellene market and oak post of the god of Ianna from c. 1615 BC.
+- `char:year-of-the-black-springs` the year of the black springs: year name, Greece, c. 1615 BC.
+- `char:ruwasi` Ruwasi: son of Pirhuwa, chief at Lagara (prominent c. 1615 BC).
+
+### Translations
+_What each card, artefact, leader kind and empire's arrival became in the world._
+- Early Finns' arrival: the households of the lake country binding themselves at Kalmavaara under an elder; their wealth is furs, dried fish and amber.
+- Babylonians' arrival: herding clans from the western steppe settling the grain country and taking its towns; their wealth is the granaries of the river towns.
+- Hammurabi (leader): head of the clan house that won mastery among the newcomers; king at Babil.
+- Babylonian stronghold: the walled fort of Dur-Nabium on the steppe road.
+- Phoenicians' arrival: southern clans coming up the shore road with flocks and armed men; their wealth is silver and cattle, later cedar.
+- Minoans' arrival: a fleet from the eastern islands and coast landing on Crete's north shore; their ships kept manned as a standing fleet.
+- Advance in learning (all four peoples, turn 1): Finns, tallies of winters and marks of waters; Babylonians, scribes ordering grain reckoning, field measures and judgments; Phoenicians, cedar boats and written sea tallies; Minoans, storerooms, accounts, olives and vines, larger hulls.
+- Bantu arrival: cattle-herding wanderers of the grassland edge settling the forest of Benin under Usenga; their wealth was cattle, given away, then palm oil.
+- Hellenes' arrival: mountain herdsmen settling the valleys of Greece under Alkanor; their wealth bronze, hides and sheep. Hellene stronghold: the walled hold of Zarax above Pyrgessa.
+- Oxus arrival: steppe horse clans settling by the new river channel at Nishava under Rausha; their wealth horses and silver.
+- Babylonian settlement of Alamut and Assyria (turn 2): families with oxen and seed at Kirru and at Kalhatu.
+- Phoenician march into Assyria (turn 2): the clans of Gubla going east with families and flocks, few armed.
+- Minoan venture to Egypt (turn 2): the young men of Utana in cargo ships raiding the delta and holding the anchorage at Dimai.
+- Early Finns' spread (turn 2): households going out in four directions as traders and seasonal hunters and fishers, with camps but no villages.
+- Assyria out of anyone's hand (turn 2): broken canals, burned fields and pitch pits, villages shut against all comers, hill bands taking flocks.
+- Advance in learning (turn 2): Bantu, yam clearing, palm oil, kiln-fired pots; Hellenes, bronze casting, boundary stones, the potter's wheel; Oxus, irrigation channels, mud brick, grain stores; Babylonians, the king's judgments written on stone; Phoenicians, (folded into the march; no new craft told); Minoans, signs on clay for tallies; Early Finns, skis and birch-bark boats.
+- Kush arrival (turn 3): desert-edge cattle clans under Rennakh settling the river above the rapids and taking the villages' tribute; town and walls at Abrimu; their wealth cattle and gold dust, nearly all spent.
+- Australians' arrival (turn 3): a younger son of the coast people's ruling house going up into the Blue Mountains with his household and taking the hunting clans under him; no town; wealth shell, ochre and stone axes, nearly all given away.
+- Pirate State arrival (turn 3): crews of the raiders of Utana breaking away under Teuthis and seizing Cyprus; town at Salmenos, stronghold the hold of Zorai; wealth Egyptian plunder, nearly all spent; then copper tribute and sea tolls.
+- Sea People arrival (turn 3): a people from the western coasts and islands landing a fleet of oared ships at Mennu and fighting up into the uplands; town at Lagara; ships kept manned at Mennu; wealth bronze and plunder, nearly all spent.
+- Minoan stronghold in Egypt and Dimai taking root (turn 3): Idomas walling the anchorage at Dimai, the raiders settling with delta wives.
+- Early Finns at Novgorod (turn 3): Pajuniemi becoming a year-round village with armed young men; wealth from wax, honey and furs filling the storehouses again.
+- Babylonian levy (turn 3): men of the river towns called up to Babil and kept there; a town in Assyria meant but not founded.
+- Hellene venture (turn 3): traders to the market of Selinoa in Achaea and a company led by a hearth-keeper to the grove of Ianna in Epirus; no one settling, Pyrgessa half empty in summer.
+- Oxus venture (turn 3): clans scattering as caravans on five roads, to Darzak, Ekhsar, Baghzan, Eshmal and Dolma; no one settling, Nishava neglected.
+- Bantu venture (turn 3): palm oil and pots carried west to Zarabo and east to Atumbe; no one settling, Tafara left to the old.
+- Advance in learning (turn 3): Kush, lifting water with poles and buckets, black-rimmed red pottery; Australians, ground greenstone axes, stream fish traps, a calendar by flowering trees; Pirate State, copper cast in flat bars for shipping, larger sails; Sea People, houses and storerooms cut in soft rock, salt trade; Minoans, the signs on clay set in order and taught; Phoenicians, purple dye from shellfish; Babylonians, lists of omens; Hellenes, stone weights and balances; Oxus, carts on spoked wheels; Bantu, raffia weaving; Early Finns, comb-marked clay pots.
+- Australian venture (turn 4): a search, at Kirrawin's wish, for the inland water Bilyara; nearly all of Hullara going out overland in three companies of traders and song-keepers with axes, ochre and shell, to the Murray, Woomera and Mapleton; the clans there bound to Hullara by exchange and marriage; no one settling.
+- Sea People venture (turn 4): fighting men with their families, cattle and seed sailing from Mennu in carrying ships, three fleets at once, to take land at Rakessa (Asia Minor), Hessos (Thracia) and Pelatha (Ukraine); Lagara and Mennu left nearly empty, no one behind them.
+- Phoenician pacifying of Assyria (turn 4): the armed men of Gubla under Gadmon driving out the hill bands at heavy cost; villages opened, canals cleared, pitch worked again; no fort, no governor.
+- Minoans strengthening Dimai (turn 4): new ships and young men from Utana; Utana's fleet manned again.
+- The great monument of the Babylonians (turn 4): Dimtu-shamê, the Tower of Heaven, stepped tower of baked brick at Babil.
+- Just rule among the Babylonians (turn 4): Damqi judging in person at the gate of Babil by the words on Hammurabi's stone; called the shepherd who keeps the straight path.
+- The Babylonians' man of travel and learning (`leader:l120`, turn 4): Nur-Ea, scribe of the sky omens who measured stars and roads.
+- Babylonian town in Alamut (turn 4): Kirru walled, with granary and shrine.
+- Hellenes in Epirus (turn 4): a village with armed young men built by the grove of Ianna under Tessandros; Selinoa still a seasonal market.
+- Early Finns at Novgorod (turn 4): Pajuniemi palisaded and garrisoned under Mielo; the storehouses of Kalmavaara full.
+- Oxus settling (turn 4): houses and armed men at Baghzan (Parthia) and Eshmal (Kashmir); the stores of Nishava growing on turquoise and wool; the other roads still caravan roads.
+- Bantu at Atumbe (turn 4): houses and armed young men at Atumbe in Cameroon; Tafara's stores growing; Zarabo still visited only by traders.
+- Advance in learning (turn 4): Australians, possum-skin cloaks and seed ground on flat stones; Sea People, hulls caulked with pitch and oak keels; Hellenes, fired roof tiles; Early Finns, bast nets with stone sinkers; Pirate State, sailing by night by the stars; Kush, gold drawn into wire; Minoans, plaster walls painted with sea creatures; Bantu, log drums carrying word between villages; Babylonians, tables of the rising of the stars.
+- Shang arrival (turn 5): refugees of the fallen river house coming down onto the plain of Hopeh under Bao Yi, buying land from the millet villages with bronze and jade and building Bozhai of rammed earth; nearly all their wealth spent.
+- Oxus trade with Babil (turn 5): caravans of horses, turquoise, lapis and tin from Baghzan by the road past Kirru; the Oxus taking home writing on clay, rope measures, the weights of Babil and the twelve-month year; the stores of Babil and its temple growing.
+- Phoenician garrison (turn 5): the men of Gubla staying in the valley villages and at the pitch pits of Assyria and kept under arms at Gubla, paid with nearly all the silver of Gubla.
+- Minoan march to Nubia and the end of Kush (turn 5): the company of Dimai (traders, scribes, boatmen, a few score crewmen) going up the river to collect the old gifts of the river villages as a debt; both it and the house of Kush ruined; Abrimu abandoned, the clans back at the desert wells.
+- Minoan venture into the Eastern Mediterranean (turn 5): carrying ships of Utana, manned by armed young men and no merchants, taking a share of the island cargoes from the roadstead of Dekmeia; their ships envied and copied.
+- End of the lordship of Salmenos (turn 5): the hill towns of Cyprus rising under Tamaru of Orinna, taking Zorai, burning Salmenos and the ships; the crews scattered on the sea.
+- Early Finns into Sweden and the Baltic (turn 5): traders and sages demanding a yearly gift of sealskins at Ilvesniemi and amber at Ulpula; no one staying.
+- Australians settling (turn 5): camps with young spearmen of Hullara at Bularri (Woomera) and Dumbalo (Mapleton).
+- Hellenes into Dacia (turn 5): traders and priests of Ianna making Lusna their market for rock oil, with an oak post of the god; no one staying.
+- Sea People (turn 5): Rakessa, Hessos and Pelatha grown into towns with armed men; Lagara and Mennu manned again.
+- Advance in learning (turn 5): Shang, bronze cast in moulds of many pieces and questions to the ancestors by cracked ox bones; Babylonians, contracts sealed in clay envelopes; Oxus, (several, from Babil, as above); Phoenicians, hulls built on keel and ribs; Minoans, seal stones of hard stone cut with the bow drill; Early Finns, clay tempered with crushed stone fibre; Australians, channels and weirs holding eels in ponds; Bantu, dugout canoes for the forest creeks; Hellenes, walls of great unworked stones fitted without mortar; Sea People, wool woven on looms with hanging weights.
+
+### Origins
+_How each people came about, once told: binding._
+- Early Finns (`empire:e7`): native, the hunting and fishing households of the Finnish lakes (engine's roll kept).
+- Babylonians (`empire:e14`): invaders, herding clans out of the western steppe settling the Euphrates grain country (engine's roll kept).
+- Phoenicians (`empire:e21`): invaders, clans from the south coming up the shore road into Syria (engine's roll kept).
+- Minoans (`empire:e27`): invaders, a seaborne people from the eastern islands and coast landing on Crete (engine's roll kept).
+- Bantu (`empire:e40`): settled nomads, cattle herders of the grassland edge who came into the forest of Benin and stopped wandering (engine's roll kept).
+- Hellenes (`empire:e46`): settled nomads, herdsmen of the northern mountains who came down into the valleys of Greece (engine's roll kept).
+- Oxus (`empire:e50`): settled nomads, horse clans of the steppe who settled by the new channel of the river in Oxiana (engine's roll kept).
+- Kingdom of Kush (`empire:e69`): settled nomads, cattle clans of the desert wells who came down to the river above the rapids in Nubia and stayed (engine's roll kept).
+- Australians (`empire:e75`): a junior branch of a neighbouring dynasty, Kirrawin, younger son of the ruling house of the coast people below the Blue Mountains (a people outside any tracked state), who took the mountain clans (engine's roll kept).
+- Pirate State (`empire:e80`): breakaway, crews of the raiders of Utana in Egypt who broke from Idomas under Teuthis and took Cyprus (engine's roll kept; broke from the Minoans).
+- Sea People (`empire:e87`): invaders, a people of the western coasts and islands who landed by ship at Mennu and fought up into Cappadocia (engine's roll kept).
+- Shang (Yin) (`empire:e137`): refugees, the servants, bronze-casters and diviners of a ruling house of the river kingdom to the south-west (outside any tracked state), whose towns burned in a war among its lords; they came down onto the plain of Hopeh under Bao Yi (engine's roll kept).
+
+### Contests
+_One line per contest._
+- `event:the-wells-of-kalhatu` (c. 1745 BC, Assyria), Phoenicians against Babylonians; lens: migration. Shape: a people on the move (families and flocks, few armed, twice as many) against a settlement (bronze-armed men before settler families and walls); the settlers struck first with everything, the migrants waited then came down all together, the settlement was destroyed. Why: the lens makes both sides communities rather than armies; Babylonian edge in bronze from Babil. Outside their control: against the Phoenicians, from their own ranks, Hannab's choice to let each clan camp and water apart, so one clan was caught alone. Then the land left out of anyone's hand.
+- `event:the-gate-of-dimai` (c. 1662 BC, Egypt, before the walled town of Dimai), Kingdom of Kush against Minoans; lens: diplomacy. Shape: an embassy with a thin escort of spearmen and a great train of herdsmen, bearers and gifts (about 2,600, nearly all the young men of Kush) camped before a walled town held by about 1,950 (some seven hundred armed crewmen at the gate, townsmen and delta men behind); before any gift was given, the crews sallied all together and the escort was cut down at the gate in one fight of less than a morning; the train fled into the marshes and the gifts were taken; Ilkaru killed. Why: the lens makes the pressing side an embassy whose strength was its train, and the holding side a town with its fighting crews in front; arms equal (bronze spears, hide shields on both sides). Outside their control: nothing on the record; none told. Not an echo of Kalhatu: there the settlers struck first and lost; here the holders struck first and won.
+- `event:the-debt-of-abrimu` (c. 1628 to c. 1622 BC, Nubia, at the crossing and island town of Abrimu), Minoans against Kingdom of Kush; lens: trade or debt. Shape: a company of Dimai (about 1,700: a few score armed crewmen in front, traders, scribes, boatmen and porters behind) came up the river to collect the old gifts of the river villages as a debt and take the trade of the rapids; Kush (about 850: spearmen at the crossing, herdsmen with the last herds and the royal gold behind) bought the villages' loyalty with everything it had; the villages first turned the traders away and Dimai drew back; Kush spent its gifts, split, rallied with the royal herd; then Dimai put everything in, grain on credit below the walls; the villages took from both and paid neither, the Cretans seized cattle, the herdsmen fought them at the crossing, boats burned and Abrimu plundered; both sides ruined. Why: the lens makes the pressing side a company of creditors whose strength was its goods and tallies (edge in knowledge: writing, reckoning, known landings, horn and flag signals), the holding side a royal house paying for loyalty. Outside their control: against the Minoans, Urtanos, who was to lead them, never came, and the company waited a season below the rapids (at Dimai said a sickness, at Abrimu that he never meant to come); against Kush, the herdsmen of the wells quarrelled with the king's house over the cattle and gold given away, and Nabrit took his clans off for a season. Not an echo of Kalhatu or Dimai: no side struck first; a slow ruin of credit and gifts ending in a brawl.
+
+### Lenses
+- None of this game's own yet.
+
+### Threads
+_Wounds, places that matter, people still alive._
+- The Early Finns' storehouses at Kalmavaara stood almost empty after the gathering (c. 1795 BC); by c. 1735 BC Kalmavaara itself was left to the old and the children, the people spread to camps in Karelia, Lapland, Komi and Novgorod. By c. 1700 BC Pajuniemi in Novgorod is a year-round village and the storehouses are filling again; the other camps are kept by a few households.
+- Babylonian granaries emptied for the walls of Dur-Nabium and the levies; the old cities' scribes serve Babil, rumoured to do so only for their bread.
+- Dur-Nabium guards the steppe road against other clans coming down as Hammurabi's did.
+- Babylonian levy called to Babil c. 1708 BC and kept there; the king's own note says he meant a town in Assyria and was stopped by its unrest.
+- Phoenician silver and cattle spent on Gubla's walls and spearmen; cedar trade by sea begun from the cove of Gubla; purple dye made at Gubla from c. 1700 BC.
+- Cretan hill villagers displaced to the uplands or taken into the newcomers' service.
+- Utana's fleet kept manned; by c. 1740 BC most young men of Utana were at Dimai in Egypt; Utana left to the old, the women and the shipwrights. Dimai walled and settled as a town of the men of Utana c. 1712 BC.
+- Wound: the Babylonian settlers of Kalhatu destroyed and scattered by the clans of Gubla, Nidintu killed (c. 1745 BC): the first meeting in arms of the grain country and the coast. Rumour at Gubla that the cedar slopes could not feed the clans.
+- Wound: the Gubla clan caught alone at the western camp lost its flocks and many men.
+- Wound: Teuthis took ships and crews of Utana and made himself master of Cyprus (c. 1712 BC); at Utana called a thief of ships; at Dimai said to have quarrelled with Idomas over shares of grain; never settled.
+- Gubla's cedar boats paid toll to the ships of Salmenos when they sailed west (c. 1712 to c. 1612 BC); since Salmenos burned they pass Cyprus without toll.
+- Place: Assyria, the bitumen country, held by no one since c. 1730 BC; its villages shut against all comers until c. 1665 BC, when Gadmon's men of Gubla drove out the hill bands at heavy cost in the gorge of Hazru; since then the villages open, canals cleared, pitch worked, but no one's men in it; lies between Gubla, Lagara and Babil. Rumour at Gubla: the men went to open the road to the pitch for caulking, or to clear the way for a settlement that never came; never settled.
+- Place: Kirru in Alamut, Babylonian settlement among the hill people, walled as a town c. 1658 BC under Nur-Ea.
+- Place: the rapids below Abrimu, between Kush and Egypt; above them since c. 1622 BC an empty town on the island and river villages paying no one; the clans of Kush back at the desert wells under Nabrit and others. The old debt of the river villages to the boatmen of Egypt never collected.
+- Place: the hold of Zorai over the sea lane between Syria and the west; Tamaru's since c. 1612 BC.
+- Place: Mennu, the Sea People's beach below Cappadocia; nearly emptied c. 1670 BC when three fleets carried most of the people to Rakessa, Hessos and Pelatha; Lagara too nearly empty.
+- The delta villages around Dimai pay grain to the raiders of Utana.
+- The river villages of Nubia, who once gave gifts to the boatmen of Egypt, paid to Rennakh and his son; from c. 1622 BC they pay no one.
+- Bantu herds given away to the forest villages of Benin; Tafara their seat, left to the old c. 1690 BC while the traders walk to Zarabo and Atumbe; Atumbe a Bantu village with armed young men from c. 1665 BC, Tafara's stores growing.
+- The plain villages of Greece pay grain for the shelter of Zarax. Pyrgessa half empty in summer; the Hellenes trade at Selinoa and bring offerings to Ianna, where a Hellene village with armed young men stands from c. 1668 BC.
+- The Oxus clans scattered on five roads; the channels of Nishava silting; Baghzan and Eshmal Oxus settlements with armed men from c. 1655 BC, the stores of Nishava growing.
+- Kirrawin at Hullara holds the mountain clans; his brother Gurrabin's house holds the coast; axes go down in trade. From c. 1675 BC the clans of the Murray, Woomera and Mapleton bound to Hullara by exchange and marriage; Hullara nearly empty; whether Bilyara was the river at Dyarra or the salt lake of Bularri argued and never settled.
+- Wound: the embassy of Kush destroyed at the gate of Dimai c. 1662 BC, Ilkaru killed, the gifts taken into Dimai; at Abrimu said Urtanos received the embassy only to destroy it, at Dimai said the Kushites came as an army dressed as an embassy; never settled. Abrimu left with old men and boys to keep the crossing.
+- Wound: many men of Gubla killed in the gorge of Hazru, Assyria, c. 1665 BC.
+- Wound: the company of Dimai lost at Abrimu c. 1622 BC, its boats burned, its scribes and boatmen dead or scattered among the river villages, Dorias never heard of again; Urtanos's absence blamed at Abrimu and excused at Dimai; never settled.
+- Wound: the lordship of Salmenos destroyed by the hill towns of Cyprus c. 1612 BC, Kerdon killed, the crews scattered on the sea. Survivors said men of Utana from Dekmeia had given the hill lords bronze and promises; denied at Utana; never settled. Cyprus held by Tamaru of Orinna, outside any tracked state.
+- Place: Dekmeia, the station of the ships of Utana in the eastern sea lanes from c. 1625 BC; the island boatmen copy their hulls.
+- Place: Assyria, held by the men of Gubla under Pidru from c. 1630 BC, in the valley villages and at the pitch pits; Gubla's silver nearly all spent on them.
+- The caravan road from Baghzan past Kirru to Babil, open from c. 1632 BC; Apil-ili's tablets hold debts against the next caravans; Nishava has scribes of its own.
+- Hopeh: Bozhai of the Shang stands with its walls built and its storehouses empty (c. 1638 BC).
+- The forest folk of Sweden at Ilvesniemi and the amber villages of Ulpula pay a yearly gift to the Finns from c. 1620 BC; no Finns live there.
+- Lusna in Dacia, the Hellenes' rock oil market from c. 1615 BC, sells to no one else by the chiefs' word; Hessos of the Sea People lies a few days away.
+- Bularri and Dumbalo camps of Hullara with spearmen from c. 1636 BC; Dyarra still only visited.
+- People alive: Gurrabin (c. 1715 BC), very old or dead, unrecorded; Kidin-Sin (c. 1748 BC), dead, unrecorded; Sarpheus, Ulmeas (c. 1700 BC), dead or very old; Mazdar (c. 1655 BC); Garrang (c. 1675 BC), old, at Hullara; Dulmai, Baringa (c. 1675 BC), old; Hamru, Parzu, Rawas (c. 1670 BC), old or dead; Mielo (c. 1668 BC), old; Urtanos (c. 1665 BC), old, at Dimai; Damqi (c. 1660 BC), old; Nur-Ea (c. 1658 BC), old; Nabrit (c. 1626 BC); Bao Yi (c. 1638 BC); Izavan, Apil-ili (c. 1632 BC); Pidru (c. 1630 BC); Haliar (c. 1625 BC); Unto, Iitu (c. 1620 BC); Kallion, Ruwasi (c. 1615 BC); Tamaru (c. 1612 BC). Dead: Pumay (before c. 1760 BC), Lemmo (c. 1740 BC), Nidintu (c. 1745 BC), Hammurabi (c. 1745 BC), Rhadamys (before c. 1712 BC), Alkanor (before c. 1700 BC), Rausha (before c. 1695 BC), Usenga (before c. 1690 BC), Nalmis (before c. 1670 BC), Ianthos, Ristoi, Hannab, Rennakh, Idomas, Lishir (all before c. 1665 BC), Ilkaru (c. 1662 BC), Kirrawin (c. 1636 BC), Teuthis, Bahrak, Tanzeke, Isadu, Gadmon, Tessandros, Pirhuwa (all before c. 1612 BC), Dorias (c. 1622 BC), Kerdon (c. 1612 BC).
+
+### Links
+_Soft links between neighbours: binding once written._
+- Minoans (`empire:e27`) and Pirate State (`empire:e80`): kin and feud; the Pirate State's crews are men of Utana who broke away from Idomas at Dimai; Utana holds Teuthis a thief of ships.
+- Phoenicians (`empire:e21`) and Pirate State (`empire:e80`): the cedar boats of Gubla paid toll to the ships of Salmenos on the way west, until Salmenos burned (c. 1612 BC).
+- Oxus (`empire:e50`) and Babylonians (`empire:e14`): the caravan road from Baghzan past Kirru to Babil (from c. 1632 BC); debts on tablets at Babil.
+- Hellenes (`empire:e46`) and Sea People (`empire:e87`): neighbours across the Thracian hills; Hessos lies a few days from Lusna.
+- Kingdom of Kush (`empire:e69`) and Minoans (`empire:e27`): blood feud since the gate of Dimai (c. 1662 BC), ended in the ruin of both at Abrimu (c. 1622 BC); the clans of the desert wells remember it.

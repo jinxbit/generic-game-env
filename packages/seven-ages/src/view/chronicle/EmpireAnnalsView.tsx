@@ -1,0 +1,288 @@
+// The annals explorer by empire (Lior, 9 Dec 2026): each empire's meta-annal
+// (chronicleSources.ts) — every entry about it or known to it, in date order —
+// with the sources that came to light about each entry under it, expandable,
+// and the critique that asked for them. Every entry and source shows where in
+// the process it was made (its metadata). Each entry also opens the engine's
+// account of its events: the record the annals were written from, shown for
+// reading only (it is never given to the sources' writers).
+//
+// Reinforcing: "Reinforce" asks the server's Claude in two calls (the
+// critique, then the sources; chronicleAI.ts critiqueRequest/sourcesRequest),
+// one turn late (the window ends before the latest turn the annals wrote).
+// Wherever Claude wrote something there is Copy prompt, Regenerate and
+// Delete (Lior, 9 Dec 2026): the prompts can be copied to a Claude chat and
+// the replies pasted back (critique first, then sources).
+
+import { useEffect, useMemo, useState } from 'react'
+import { critiqueRequest, sourcesAction, sourcesRequest } from '../../chronicleAI.ts'
+import { entityDirectory } from '../../chronicleIndex.ts'
+import { annalEmpires, critiqueBrief, empireAnnals, empireName, empireSources, engineAccount, parseCritiqueReply, passMeta, sourceCitation, sourceWindow, sourcesBrief } from '../../chronicleSources.ts'
+import type { GameState } from '../../rules.ts'
+import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, GameAction, PlayerId } from '../../types.ts'
+import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
+import type { AskClaude } from './autoChapter.ts'
+import { ChronicleText, EntityChip } from './ChronicleText.tsx'
+
+const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
+const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
+const small = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-amber-600 disabled:opacity-40'
+
+const KIND: Record<AnnalSource['kind'], string> = { oral: 'Oral tradition', inscription: 'Inscription', historian: 'Later historian', rival: 'Rival version' }
+const CONFIDENCE: Record<AnnalSource['confidence'], string> = { attested: 'text-emerald-300 border-emerald-800', probable: 'text-sky-300 border-sky-800', disputed: 'text-rose-300 border-rose-800' }
+
+function metaLine(m: AnnalMeta | undefined): string {
+  if (!m) return 'written before metadata was kept'
+  const bits = [`${m.pass} pass`, `written in turn ${m.writtenAtTurn}`, `knowing the annals through turn ${m.knewThroughTurn}`, m.guide]
+  if (m.mode) bits.push(m.mode)
+  if (m.realism) bits.push(`${m.realism} realism`)
+  if (m.model) bits.push(m.model)
+  return bits.join(' · ')
+}
+
+async function copy(text: string, done: () => void) {
+  await navigator.clipboard?.writeText(text)
+  done()
+}
+
+export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askClaude }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; onOpen: (id: string) => void; askClaude: AskClaude | null }) {
+  const empires = useMemo(() => annalEmpires(state), [state])
+  const [empire, setEmpire] = useState<string>(() => empires[0] ?? '')
+  const current = empires.includes(empire) ? empire : (empires[0] ?? '')
+  const directory = useMemo(() => entityDirectory(state, lastFeed(state.gameId) ?? undefined), [state])
+  const nameOf = (id: string) => directory.get(id)?.name ?? id
+  const canAct = me !== null && state.status === 'active' && !submitting
+  const [status, setStatus] = useState<string | null>(null)
+  const [copied, setCopied] = useState('')
+  const [paste, setPaste] = useState('')
+  const [regenerate, setRegenerate] = useState<string | null>(null)
+
+  const entries = useMemo(() => (current ? empireAnnals(state, current) : []), [state, current])
+  const sources = useMemo(() => (current ? empireSources(state, current) : []), [state, current])
+  const points = useMemo(() => (state.game.annalCritiques ?? []).filter((p) => p.empire === current), [state, current])
+  const window = current ? sourceWindow(state, current) : null
+  const passes = [...new Set([...sources, ...points].map((x) => x.meta.passFrom ?? 1))].sort((a, b) => a - b)
+  const lastPass = passes.at(-1)
+
+  const flash = (what: string) => {
+    setCopied(what)
+    setTimeout(() => setCopied(''), 2500)
+  }
+
+  /** Two calls: the critique now, then the sources in the background (they arrive as a move). */
+  const reinforce = async () => {
+    if (!askClaude || !current || !me) return
+    const req = critiqueRequest(state, current)
+    if (!req) return setStatus('Nothing to reinforce until the annals reach the next turn.')
+    setStatus('Claude is reading the annals for weak points…')
+    const critique = await askClaude(req)
+    if (!critique.ok) return setStatus(`The critique failed: ${critique.error}`)
+    const next = sourcesRequest(state, current, critique.text)
+    if (!next) return setStatus('The critique could not be read.')
+    setStatus('Claude is writing the sources…')
+    const r = await askClaude(next)
+    setStatus(r.ok ? 'The sources are being written; they appear here when kept.' : `The sources failed: ${r.error}`)
+  }
+
+  // Regenerate: the pass was deleted (its window reopened); once the state shows it, reinforce again.
+  useEffect(() => {
+    if (regenerate && regenerate === current && window?.throughTurn !== null && !submitting) {
+      setRegenerate(null)
+      void reinforce()
+    }
+  }, [regenerate, window?.throughTurn, submitting])
+
+  if (!empires.length) return <p className="text-neutral-400">No annals have been written yet.</p>
+
+  // A pasted reply: a critique (it has "points" and no "sources") or the sources answering the last critique pasted.
+  const pastedCritique = /"points"\s*:/.test(paste) && !/"sources"\s*:/.test(paste) ? parseCritiqueReply(paste, state, current, passMeta(state, current, 'critique', { mode: 'two-call' })) : null
+
+  return (
+    <div className="flex flex-col gap-4 text-sm text-neutral-200">
+      <section className="flex flex-wrap items-center gap-2">
+        <h3 className="text-base font-semibold">Annals by empire</h3>
+        <select className={input} value={current} onChange={(e) => setEmpire(e.target.value)}>
+          {empires.map((e) => (
+            <option key={e} value={e}>
+              {empireName(state, e)} ({empireSources(state, e).length} sources)
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-neutral-500">
+          The annals never change; sources that came to light explain them. {window?.throughTurn ? `Ready to reinforce through turn ${window.throughTurn} (one turn late).` : 'Nothing to reinforce until the annals reach the next turn.'}
+        </span>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        {entries.map(({ entry, about }) => (
+          <EntryCard key={entry.id} state={state} entry={entry} about={about} sources={sources.filter((s) => s.attachesTo[0] === entry.id)} also={sources.filter((s) => s.attachesTo.slice(1).includes(entry.id))} nameOf={nameOf} onOpen={onOpen} canDelete={canAct} onDelete={(id) => me && onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, ids: [id] })} />
+        ))}
+      </section>
+
+      {points.length > 0 && (
+        <details className="rounded border border-neutral-800 p-2">
+          <summary className="cursor-pointer font-semibold">The critique ({points.length} points)</summary>
+          <ul className="mt-1 flex flex-col gap-1 text-xs">
+            {points.map((p) => (
+              <PointLine key={p.id} point={p} answered={sources.some((s) => s.addresses.includes(p.id))} canDelete={canAct} onDelete={() => me && onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, ids: [p.id] })} />
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {me !== null && (
+        <section className="flex flex-col gap-2 rounded border border-neutral-800 p-2">
+          <h4 className="font-semibold">Reinforce the {empireName(state, current)} annals</h4>
+          <div className="flex flex-wrap gap-2">
+            {askClaude && (
+              <button className={button} disabled={!canAct || !window?.throughTurn} onClick={() => void reinforce()}>
+                Reinforce now
+              </button>
+            )}
+            <button className={small} disabled={!window?.throughTurn} onClick={() => void copy(critiqueBrief(state, current)?.prompt ?? '', () => flash('critique'))} title="Call 1 of 2: the critique (problems only). Paste its reply below, then copy call 2.">
+              {copied === 'critique' ? 'Copied' : 'Copy prompt (1 of 2: critique)'}
+            </button>
+            {lastPass !== undefined && (
+              <>
+                <button className={small} disabled={!canAct} onClick={() => me && (onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, reopenFrom: lastPass }), askClaude && setRegenerate(current))} title="Delete the last pass's critique and sources and write them again">
+                  Regenerate the last pass
+                </button>
+                <button className={small} disabled={!canAct} onClick={() => me && onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, reopenFrom: lastPass })} title="Delete the last pass's critique and sources; its turns can be reinforced again">
+                  Delete the last pass
+                </button>
+              </>
+            )}
+          </div>
+          {status && <p className="text-xs text-neutral-400">{status}</p>}
+          {window?.throughTurn && (
+            <>
+              <textarea className={`${input} h-24 font-mono text-xs`} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Paste Claude’s reply: first the critique (then copy prompt 2 of 2), then the sources" />
+              {pastedCritique && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span>{pastedCritique.points.length} critique points read.</span>
+                  <button className={small} onClick={() => void copy(sourcesBrief(state, current, pastedCritique.points)?.prompt ?? '', () => { flash('sources'); pending.set(state.gameId + current, pastedCritique.points) })}>
+                    {copied === 'sources' ? 'Copied' : 'Copy prompt (2 of 2: sources)'}
+                  </button>
+                </div>
+              )}
+              {/"sources"\s*:/.test(paste) && <PasteSources state={state} empire={current} reply={paste} me={me} canAct={canAct} onAction={(a) => (onAction(a), setPaste(''))} />}
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
+/** Per game and empire: the critique points whose sources prompt was copied, so the pasted sources keep them. */
+const pending = new Map<string, AnnalCritiquePoint[]>()
+
+function PasteSources({ state, empire, reply, me, canAct, onAction }: { state: GameState; empire: string; reply: string; me: PlayerId; canAct: boolean; onAction: (a: GameAction) => void }) {
+  const points = pending.get(state.gameId + empire) ?? []
+  const built = sourcesAction(reply, state, empire, points, {}, me)
+  if (!built.ok) return <p className="text-xs text-red-400">{built.error}</p>
+  const { parsed } = built
+  return (
+    <div className="flex flex-col gap-1 text-xs">
+      <span>
+        {parsed.sources.length} sources pass the checks{parsed.rejected.length ? `, ${parsed.rejected.length} rejected` : ''}.
+      </span>
+      {parsed.rejected.map((r, i) => (
+        <span key={i} className="text-red-400">
+          Rejected “{r.text}…”: {r.errors.join('; ')}
+        </span>
+      ))}
+      {parsed.problems.map((p, i) => (
+        <span key={i} className="text-amber-400">
+          {p}
+        </span>
+      ))}
+      <button className={`${button} self-start`} disabled={!canAct || !parsed.sources.length} onClick={() => onAction(built.action)}>
+        Keep these sources
+      </button>
+    </div>
+  )
+}
+
+function PointLine({ point, answered, canDelete, onDelete }: { point: AnnalCritiquePoint; answered: boolean; canDelete: boolean; onDelete: () => void }) {
+  return (
+    <li className="flex items-start gap-2">
+      <span className="flex-1">
+        <b>{point.kind}</b> (severity {point.severity}) at {point.at.join(' to ')}: {point.problem} {!answered && <i className="text-neutral-500">(no source answers it)</i>}
+        <span className="block text-neutral-500">{metaLine(point.meta)}</span>
+      </span>
+      {canDelete && (
+        <button className={small} onClick={onDelete}>
+          Delete
+        </button>
+      )}
+    </li>
+  )
+}
+
+function EntryCard({ state, entry, about, sources, also, nameOf, onOpen, canDelete, onDelete }: { state: GameState; entry: AnnalEntry; about: boolean; sources: AnnalSource[]; also: AnnalSource[]; nameOf: (id: string) => string; onOpen: (id: string) => void; canDelete: boolean; onDelete: (id: string) => void }) {
+  const [account, setAccount] = useState<'no' | 'record' | 'prompt'>('no')
+  const [copied, setCopied] = useState(false)
+  const engine = useMemo(() => (account === 'no' ? null : engineAccount(state, entry, cachedFeed(state))), [account, state, entry])
+  return (
+    <article id={`by-empire-${entry.id}`} className="rounded border border-neutral-800 p-2">
+      <h4 className="font-semibold text-amber-200">
+        {entry.year} <span className="font-normal italic text-neutral-400">{entry.place}</span>
+        {!about && <span className="ml-1 text-xs font-normal text-neutral-500">(known to them)</span>}
+      </h4>
+      <ChronicleText text={entry.text} onOpen={onOpen} />
+      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-neutral-500">
+        {entry.entities.slice(0, 8).map((id) => (
+          <EntityChip key={id} id={id} name={nameOf(id)} onOpen={onOpen} />
+        ))}
+        <span className="ml-auto">
+          {entry.id} · turn {entry.turn} · {metaLine(entry.meta)}
+        </span>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        <button className={small} onClick={() => setAccount(account === 'record' ? 'no' : 'record')} title="What the engine gave the annals' writer for these events. For reading only: sources are never written from it.">
+          {account === 'record' ? 'Hide the engine’s account' : 'The engine’s account'}
+        </button>
+        {account !== 'no' && engine && (
+          <>
+            <button className={small} onClick={() => setAccount(account === 'prompt' ? 'record' : 'prompt')}>
+              {account === 'prompt' ? 'Only the record' : 'The whole prompt'}
+            </button>
+            <button className={small} onClick={() => void copy(engine.prompt, () => setCopied(true))}>
+              {copied ? 'Copied' : 'Copy prompt'}
+            </button>
+          </>
+        )}
+      </div>
+      {account !== 'no' && <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-neutral-950 p-2 text-xs text-neutral-400">{engine ? (account === 'prompt' ? engine.prompt : engine.record) : 'The engine has no account of these events.'}</pre>}
+      {sources.map((s) => (
+        <SourceCard key={s.id} source={s} canDelete={canDelete} onDelete={() => onDelete(s.id)} onOpen={onOpen} />
+      ))}
+      {also.length > 0 && <p className="mt-1 text-xs text-neutral-500">Also read with: {also.map((s) => `${sourceCitation(s)} (under ${s.attachesTo[0]})`).join('; ')}.</p>}
+    </article>
+  )
+}
+
+function SourceCard({ source: s, canDelete, onDelete, onOpen }: { source: AnnalSource; canDelete: boolean; onDelete: () => void; onOpen: (id: string) => void }) {
+  return (
+    <details className="ml-3 mt-2 border-l-2 border-neutral-700 pl-2">
+      <summary className="cursor-pointer text-xs">
+        <b>{KIND[s.kind]}</b> <span className={`rounded border px-1 ${CONFIDENCE[s.confidence]}`}>{s.confidence}</span> <span className="text-neutral-400">{s.voice}</span>
+      </summary>
+      <ChronicleText text={s.text} onOpen={onOpen} className="mt-1 italic" />
+      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+        <span>Device: {s.device || '—'}</span>
+        <span>Adds: {s.adds.join(', ') || '—'}</span>
+        {s.attachesTo.length > 1 && <span>Reads with {s.attachesTo.slice(1).join(', ')}</span>}
+        {s.addresses.length > 0 && <span>Answers {s.addresses.join(', ')}</span>}
+        <span>
+          {s.id} · {metaLine(s.meta)}
+        </span>
+        {canDelete && (
+          <button className={small} onClick={onDelete}>
+            Delete
+          </button>
+        )}
+      </div>
+    </details>
+  )
+}

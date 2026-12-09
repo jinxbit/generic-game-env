@@ -42,6 +42,7 @@ import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
 import { AnnalsView, WriteAllAnnals, WriteAllChapters } from './chronicle/AnnalsView.tsx'
+import { EmpireAnnalsView } from './chronicle/EmpireAnnalsView.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const navButton = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30'
@@ -161,13 +162,16 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <button type="button" className={view === 'annals' ? navOn : navButton} onClick={() => open('annals')}>
         Annals
       </button>
+      <button type="button" className={view === 'annalsByEmpire' ? navOn : navButton} onClick={() => open('annalsByEmpire')} title="Each empire's annals with the sources that came to light about them">
+        By empire
+      </button>
       <button type="button" className={view === 'index' ? navOn : navButton} onClick={() => open('index')}>
         Index
       </button>
       <button type="button" className={navButton} onClick={() => setWikiOpen(true)} title="The encyclopedia of this world">
         Wiki
       </button>
-      {view !== 'chapters' && view !== 'index' && view !== 'annals' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
+      {view !== 'chapters' && view !== 'index' && view !== 'annals' && view !== 'annalsByEmpire' && <span className="ml-1 text-xs text-neutral-500">{entityName(view)}</span>}
       {wikiOpen && <WikiWindow state={state} me={me} askClaude={askClaude} uploadImage={uploadImage} onAction={submitting ? null : onAction} onClose={() => setWikiOpen(false)} />}
     </div>
   )
@@ -184,6 +188,14 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       <div className="flex flex-col gap-3 text-sm text-neutral-200">
         {navBar}
         <AnnalsView state={state} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} />
+      </div>
+    )
+  }
+  if (view === 'annalsByEmpire') {
+    return (
+      <div className="flex flex-col gap-3 text-sm text-neutral-200">
+        {navBar}
+        <EmpireAnnalsView state={state} me={me} submitting={submitting} onAction={onAction} onOpen={open} askClaude={askClaude} />
       </div>
     )
   }

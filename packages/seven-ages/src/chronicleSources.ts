@@ -1,0 +1,600 @@
+// Expandable annals: critique and sources (Lior, 9 Dec 2026).
+//
+// The annals stay fixed. What grows is what is known about them: more
+// sources come to light. Lior: "The additional sources can reinforce the
+// annals where they are missing information (because the game doesn't
+// provide it), low believable events and low interest. The key is that the
+// annals don't change - more information becomes available, sometimes by
+// other sources."
+//
+// The pipeline (Lior's "critique and sources" notes):
+//
+//   engine facts -> annals (fixed) -> critique of the previous gap (lists
+//   problems only) -> typed sources (checked against the annals and their
+//   ledger) -> encyclopedia revision
+//
+// - **Per empire.** Each empire has a meta-annal (`empireAnnals`): every
+//   entry about it or known to it, in date order, with the sources already
+//   found for them. Expansion happens there.
+// - **One turn late.** A critique of a turn as it arrives produces guesses;
+//   the Kush interwar sources only worked because the ending was known. So
+//   the window (`sourceWindow`) is the empire's entries of every turn before
+//   the latest one the annals have written, not yet critiqued; the latest
+//   turn's entries come along as what came after (known, never expanded).
+// - **Sources explain, never change.** Allowed: motives, people, causes,
+//   texture. Forbidden: outcomes, dates, numbers, who controls what. Each
+//   source is checked (`parseSourcesReply`) before it is kept.
+// - **Typed, with a voice and a confidence.** An empire's oral tradition, an
+//   inscription or tally, a later historian's commentary, or a rival's
+//   version (only from a people the entry was known to; sources from other
+//   empires at large are a later feature), each attested / probable /
+//   disputed.
+// - **Repeated fixes are watched.** Each source names the bridging device it
+//   used (gifts recorded as debt, captives turned guides, a lost
+//   generation...); the brief lists the devices this game already used and
+//   gives the empire's own identities, so fixes come from this game's
+//   material.
+// - **Realism is said.** The critic judges internal logic (scale, motives,
+//   cause and effect) by default; real history (anachronisms) only when asked
+//   (`realism: 'historical'`), since this is an alternate history.
+// - **Metadata.** Every critique point and source records where in the
+//   process it was made and with which features (`AnnalMeta`), so the store
+//   is browsable and experiments comparable.
+// - **One call or two.** Lior: experiment whether a critique call followed by
+//   a writing call is needed, or one call doing both is enough. Both are
+//   here: `critiqueBrief` + `sourcesBrief` (two calls), `expandBrief` (one).
+//   The comparison is in __tests__/annalSourcesExperiment.test.ts and
+//   ANNAL_SOURCES_EXPERIMENT.md.
+//
+// Pure — no React, no I/O.
+
+import { annalsBrief, gameWords } from './chronicleAnnals.ts'
+import type { NarrativeFeed } from './chronicleFeed.ts'
+import { identityLine, peopleIdentities, gloryCore } from './chronicleIdentities.ts'
+import type { GameState } from './rules.ts'
+import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, AnnalSourceKind, AnnalSourceConfidence, AnnalSourceAdds } from './types.ts'
+
+/** Which pipeline wrote a critique or source, and how: bumped when the guides change in a way that matters for comparing. */
+export const SOURCES_GUIDE_VERSION = 'sources-1'
+/** The annals guide an entry was written with, stored on its metadata: the round of packages/seven-ages/src/STORYTELLING_CHANGES.md it follows. */
+export const ANNALS_GUIDE_VERSION = 'annals-round-5'
+
+export const SOURCE_KINDS: Record<AnnalSourceKind, string> = {
+  oral: 'oral tradition of the people itself (songs, genealogies, sayings, told long after)',
+  inscription: 'an inscription, a clay tally, a seal or a boundary stone of the time',
+  historian: 'a later historian’s commentary, weighing what others said',
+  rival: 'a rival people’s version (only a people the entry was known to)',
+}
+export const SOURCE_CONFIDENCE: AnnalSourceConfidence[] = ['attested', 'probable', 'disputed']
+export const SOURCE_ADDS: AnnalSourceAdds[] = ['motive', 'person', 'cause', 'texture']
+export const CRITIQUE_KINDS = ['gap', 'missing', 'believability', 'interest'] as const
+
+export const MAX_SOURCES_PER_PASS = 8
+export const MAX_SOURCE_TEXT = 2000
+export const MAX_POINTS_PER_PASS = 8
+
+/** An empire's id with or without its `empire:` prefix, as the annals write it. */
+function empireRef(empireId: string): string {
+  return empireId.startsWith('empire:') ? empireId : `empire:${empireId}`
+}
+
+function bare(empireId: string): string {
+  return empireId.replace(/^empire:/, '')
+}
+
+/** The empire's name as the annals world knows it. */
+export function empireName(state: GameState, empireId: string): string {
+  const id = bare(empireId)
+  return peopleIdentities(state).find((p) => p.empireId === id)?.name ?? state.game.empires[id]?.name ?? id
+}
+
+/** Every empire any annal entry is about or known to, in order of first appearance. */
+export function annalEmpires(state: GameState): string[] {
+  const out: string[] = []
+  for (const a of state.game.annals ?? []) for (const id of [...a.entities, ...a.knownTo]) if (id.startsWith('empire:') && !out.includes(id)) out.push(id)
+  return out
+}
+
+/**
+ * The meta-annal of one empire: every entry about it (its id among the
+ * entry's entities) or known to it, in date order (by turn, then by event).
+ * `about` marks entries about the empire; the rest it only knew of.
+ */
+export function empireAnnals(state: GameState, empireId: string): { entry: AnnalEntry; about: boolean }[] {
+  const ref = empireRef(empireId)
+  return (state.game.annals ?? [])
+    .filter((a) => a.entities.includes(ref) || a.knownTo.includes(ref))
+    .map((entry) => ({ entry, about: entry.entities.includes(ref) }))
+    .sort((x, y) => x.entry.turn - y.entry.turn || x.entry.events[0] - y.entry.events[0])
+}
+
+/** The sources found for one empire's meta-annal, oldest first. */
+export function empireSources(state: GameState, empireId: string): AnnalSource[] {
+  const ref = empireRef(empireId)
+  return (state.game.annalSources ?? []).filter((s) => s.empire === ref)
+}
+
+/** The sources attached to one annal entry (any empire's). */
+export function sourcesOf(state: GameState, annalId: string): AnnalSource[] {
+  return (state.game.annalSources ?? []).filter((s) => s.attachesTo.includes(annalId))
+}
+
+/** The latest turn the annals have written. */
+export function latestAnnalsTurn(state: GameState): number {
+  return Math.max(0, ...(state.game.annals ?? []).map((a) => a.turn))
+}
+
+/** Through which turn an empire's meta-annal has been critiqued. */
+export function sourcedThrough(state: GameState, empireId: string): number {
+  return state.game.annalsSourcedThrough?.[empireRef(empireId)] ?? 0
+}
+
+/**
+ * What one expansion pass of an empire looks at, one turn late: `window` =
+ * its entries of turns after the last critiqued one and before the latest
+ * written turn; `after` = its entries of the latest written turn (what came
+ * after: known, never expanded); `before` = its earlier, already critiqued
+ * entries. `throughTurn` is where the window ends; null when nothing is due.
+ */
+export function sourceWindow(state: GameState, empireId: string): { window: AnnalEntry[]; after: AnnalEntry[]; before: AnnalEntry[]; throughTurn: number | null } {
+  const all = empireAnnals(state, empireId).map((x) => x.entry)
+  const latest = latestAnnalsTurn(state)
+  const done = sourcedThrough(state, empireId)
+  const window = all.filter((a) => a.turn > done && a.turn < latest)
+  return {
+    window,
+    after: all.filter((a) => a.turn >= latest),
+    before: all.filter((a) => a.turn <= done),
+    throughTurn: window.length ? latest - 1 : null,
+  }
+}
+
+/** The empires whose meta-annal has a window due, in order of first appearance. */
+export function sourcesDue(state: GameState): string[] {
+  return annalEmpires(state).filter((e) => sourceWindow(state, e).throughTurn !== null)
+}
+
+// ---------------------------------------------------------------------------
+// The brief
+
+/** Ledger lines that bear on these entries: their calendar areas, and every line naming one of their ids or the empire. */
+function ledgerFor(state: GameState, entries: AnnalEntry[], empireId: string): string[] {
+  const ledger = state.game.annalsLedger ?? ''
+  if (!ledger.trim()) return []
+  const ids = new Set(entries.flatMap((a) => a.entities))
+  const name = empireName(state, empireId)
+  const places = new Set(entries.map((a) => a.place.split(',').at(-1)!.trim()).filter(Boolean))
+  const out: string[] = []
+  let section = ''
+  for (const line of ledger.split('\n')) {
+    if (line.startsWith('### ')) {
+      section = line
+      continue
+    }
+    if (!line.trim() || line.startsWith('_')) continue
+    const hit = [...ids].some((id) => line.includes(`\`${id}\``) || line.includes(id)) || line.includes(name) || [...places].some((p) => p.length > 3 && line.includes(`${p}:`))
+    if (!hit) continue
+    if (!out.includes(section)) out.push(section)
+    out.push(line)
+  }
+  return out
+}
+
+/** The devices this game's sources already used, so no fix repeats. */
+export function devicesUsed(state: GameState): string[] {
+  return [...new Set((state.game.annalSources ?? []).map((s) => s.device).filter(Boolean))]
+}
+
+function entryBlock(a: AnnalEntry, tag: string, sources: AnnalSource[]): string[] {
+  const out = [`### \`${a.id}\` ${a.year}, ${a.place} [${tag}]`, '', a.text, '']
+  if (a.followsFrom.length) out.push(`_Follows from: ${a.followsFrom.join(', ')}. Known to: ${a.knownTo.join(', ')}._`, '')
+  else out.push(`_Known to: ${a.knownTo.join(', ')}._`, '')
+  for (const s of sources) out.push(`> Source \`${s.id}\` (${s.kind}, ${s.confidence}; ${s.voice}): ${s.text}`, '')
+  return out
+}
+
+/** The material both calls share: the meta-annal with its window marked, the sources so far, the ledger lines, the peoples and the devices used. */
+export function expansionContext(state: GameState, empireId: string, options: { realism?: 'internal' | 'historical' } = {}): string[] | null {
+  const ref = empireRef(empireId)
+  const { window, after, before, throughTurn } = sourceWindow(state, ref)
+  if (throughTurn === null) return null
+  const name = empireName(state, ref)
+  const srcs = empireSources(state, ref)
+  const of = (a: AnnalEntry) => srcs.filter((s) => s.attachesTo.includes(a.id))
+  const out = [`# The meta-annal of the ${name} (\`${ref}\`)`, '', `Every entry of the annals about the ${name} or known to them, in date order. **[WINDOW]** entries are the ones this pass looks at. **[EARLIER]** entries were looked at before (their sources are shown). **[AFTER]** entries are what came next: already known, so explain the window by them, but never expand them.`, '']
+  for (const a of before) out.push(...entryBlock(a, 'EARLIER', of(a)))
+  for (const a of window) out.push(...entryBlock(a, 'WINDOW', of(a)))
+  for (const a of after) out.push(...entryBlock(a, 'AFTER', of(a)))
+  const ledger = ledgerFor(state, [...before, ...window, ...after], ref)
+  if (ledger.length) out.push('# The ledger (what the annals fixed: binding)', '', ...ledger, '')
+  const involved = new Set([ref, ...[...window, ...after].flatMap((a) => [...a.entities, ...a.knownTo]).filter((x) => x.startsWith('empire:'))])
+  const peoples = peopleIdentities(state).filter((p) => involved.has(`empire:${p.empireId}`))
+  if (peoples.length) {
+    out.push('# Who the peoples are', '', '_Rolled when each people entered play; they never change. The annals never use them; sources may, for motives and texture._', '')
+    for (const p of peoples) {
+      out.push(`## ${p.name} (\`empire:${p.empireId}\`)`)
+      const core = gloryCore(p.cardId)
+      if (core.length) out.push(`- What it prizes: ${core.join('; ')}`)
+      for (const x of p.identities) out.push(`- ${identityLine(x)}`)
+      out.push('')
+    }
+  }
+  const used = devicesUsed(state)
+  out.push('# Devices this game’s sources already used', '', used.length ? used.map((d) => `- ${d}`).join('\n') : '_None yet._', '')
+  out.push('# Realism', '', options.realism === 'historical' ? REALISM.historical : REALISM.internal, '')
+  return out
+}
+
+const REALISM = {
+  internal: 'Judge **internal logic** only: scale, motives, cause and effect, time and distance, what follows from what in these annals. This is an alternate history: never flag a thing for not matching real history (an anachronism, a people in the wrong place, a craft too early).',
+  historical: 'Judge **internal logic** (scale, motives, cause and effect, time and distance) **and real history**: flag what the Bronze Age world could not have had or done (an anachronistic craft, a material from the wrong continent), as a separate kind of problem.',
+}
+
+export const CRITIQUE_GUIDE = `# Your task: the critique
+
+You are the critic of these annals. Read the **[WINDOW]** entries of this meta-annal, knowing what came **[AFTER]**, and list what a careful reader would find weak. **List problems only: never suggest a fix, a source or an explanation.**
+
+Kinds of problem:
+- **gap**: time passes, or one thing follows another, and nothing bridges them: the later entry doesn't follow from the earlier, or a long stretch is silent.
+- **missing**: something a history would know and the annals don't, because the game doesn't give it: who ruled, who led, why a people moved, what became of the defeated, where the gains went.
+- **believability**: something hard to believe on its own terms (see Realism): a scale, a motive, a cause too small for its effect, a distance crossed too fast.
+- **interest**: an entry a reader would forget: flat, generic, nothing particular to this people and place.
+
+Rules:
+- Point at entries by id (\`at\`: one or two \`annal:\` ids; for a gap, the two it lies between; the later one may be an [AFTER] entry). At least one must be a [WINDOW] entry.
+- Say what is wrong and what a reader would ask, in one or two sentences. Rank by how much it matters (severity 3 = the account doesn't hold without an answer, 1 = a nice-to-have).
+- At most ${MAX_POINTS_PER_PASS} points; fewer is fine; none is fine when the window holds.
+- Don't flag what earlier sources already answer.`
+
+export const SOURCES_GUIDE = `# Your task: the sources
+
+The annals are **fixed**: they never change. What can grow is what is known about them: more sources come to light. Write sources for this empire's [WINDOW] entries that answer the critique's points.
+
+**A source explains, never changes.**
+- Allowed: motives, people (named, with their place in the story), causes, texture (customs, materials, what it looked like).
+- Forbidden: changing an outcome, a date, a number, or who controls what. Never contradict an entry or the ledger. Never move the story past the [AFTER] entries. Use no numerals the annals don't already have.
+- Use the [AFTER] entries: a gap is bridged so that the later entry follows from the earlier one.
+- If the only answer would change the annals, leave the point unanswered.
+
+**Each source has a type, a voice and a confidence.**
+- \`kind\`: ${Object.entries(SOURCE_KINDS).map(([k, v]) => `\`${k}\` = ${v}`).join('; ')}.
+- \`voice\`: who keeps it, concretely: which singers, which stone or tablet and where, which later scribe and when.
+- \`confidence\`: \`attested\` (an inscription or tally that fits the annals exactly), \`probable\` (fits and is likely), \`disputed\` (a rival version, a rumour, a later guess; it may disagree with other sources, never with the annals).
+- The text is in that voice: a song's line, a tally's dry list, a historian's weighing. 40 to 180 words.
+
+**Fixes come from this game's material.** Each source names its bridging \`device\` in a few words. Never reuse a device from the list of devices this game already used, and don't reach for a stock device: build from this people's identities, its ledger names and threads, and what the [AFTER] entries show.
+
+**Bookkeeping.** \`attachesTo\`: the entries it reads with (one, or two for a gap; at least one [WINDOW] entry). \`addresses\`: the critique points it answers. \`adds\`: which of motive, person, cause, texture it adds. \`entities\`: ids it is about, from the meta-annal and ledger, or new \`char:<slug>\` ids you declare in \`newNames\` (name and one line). At most ${MAX_SOURCES_PER_PASS} sources.`
+
+const CRITIQUE_SHAPE = `\`\`\`json
+{
+  "points": [
+    { "id": "p1", "kind": "gap | missing | believability | interest", "at": ["annal:<id>", "annal:<id>"], "severity": 3, "problem": "<what is wrong, and what a reader would ask>" }
+  ]
+}
+\`\`\``
+
+const SOURCES_SHAPE = `\`\`\`json
+{
+  "sources": [
+    {
+      "kind": "oral | inscription | historian | rival",
+      "voice": "<who keeps it>",
+      "confidence": "attested | probable | disputed",
+      "text": "<the source, in its voice>",
+      "attachesTo": ["annal:<id>"],
+      "addresses": ["p1"],
+      "device": "<the bridging device, in a few words>",
+      "adds": ["motive | person | cause | texture"],
+      "entities": ["empire:<id>", "char:<slug>"],
+      "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }]
+    }
+  ]
+}
+\`\`\``
+
+function pointsBlock(points: AnnalCritiquePoint[]): string[] {
+  if (!points.length) return ['# The critique', '', '_The critic found nothing that needs a source._', '']
+  return ['# The critique', '', ...points.map((p) => `- \`${p.id}\` (${p.kind}, severity ${p.severity}) at ${p.at.join(' to ')}: ${p.problem}`), '']
+}
+
+export interface SourcesBrief {
+  prompt: string
+  empire: string
+  throughTurn: number
+}
+
+/** Call 1 of 2: the critique only. */
+export function critiqueBrief(state: GameState, empireId: string, options: { realism?: 'internal' | 'historical' } = {}): SourcesBrief | null {
+  const ctx = expansionContext(state, empireId, options)
+  if (!ctx) return null
+  const prompt = [CRITIQUE_GUIDE, '', ...ctx, '# Reply', '', 'Reply with one JSON object only, in this shape:', '', CRITIQUE_SHAPE].join('\n')
+  return { prompt, empire: empireRef(empireId), throughTurn: sourceWindow(state, empireId).throughTurn! }
+}
+
+/** Call 2 of 2: the sources, answering a critique made separately. */
+export function sourcesBrief(state: GameState, empireId: string, points: AnnalCritiquePoint[], options: { realism?: 'internal' | 'historical' } = {}): SourcesBrief | null {
+  const ctx = expansionContext(state, empireId, options)
+  if (!ctx) return null
+  const prompt = [SOURCES_GUIDE, '', ...ctx, ...pointsBlock(points), '# Reply', '', 'Reply with one JSON object only, in this shape:', '', SOURCES_SHAPE].join('\n')
+  return { prompt, empire: empireRef(empireId), throughTurn: sourceWindow(state, empireId).throughTurn! }
+}
+
+/** One call: critique first, then the sources answering it, in one reply. */
+export function expandBrief(state: GameState, empireId: string, options: { realism?: 'internal' | 'historical' } = {}): SourcesBrief | null {
+  const ctx = expansionContext(state, empireId, options)
+  if (!ctx) return null
+  const prompt = [
+    '# Your task: critique, then sources',
+    '',
+    'Do two things in order. **First** the critique, as if you would not write anything afterwards: list what is weak, without regard to whether you can fix it. **Then** the sources that answer it.',
+    '',
+    CRITIQUE_GUIDE.replace('# Your task: the critique', '## Step 1: the critique'),
+    '',
+    SOURCES_GUIDE.replace('# Your task: the sources', '## Step 2: the sources'),
+    '',
+    ...ctx,
+    '# Reply',
+    '',
+    'Reply with one JSON object only, with both `points` (step 1) and `sources` (step 2), each in the shapes below:',
+    '',
+    CRITIQUE_SHAPE,
+    '',
+    SOURCES_SHAPE,
+  ].join('\n')
+  return { prompt, empire: empireRef(empireId), throughTurn: sourceWindow(state, empireId).throughTurn! }
+}
+
+// ---------------------------------------------------------------------------
+// Reading replies, and the checks
+
+function jsonOf(reply: string): Record<string, unknown> {
+  const blocks = [...reply.matchAll(/```(?:json)?[^\n]*\n([\s\S]*?)\n?```/g)].map((m) => m[1])
+  const bodies = blocks.length ? blocks : [reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)]
+  const out: Record<string, unknown> = {}
+  for (const b of bodies) Object.assign(out, JSON.parse(b) as Record<string, unknown>)
+  return out
+}
+
+const str = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slice(0, max) : '')
+const strings = (x: unknown) => [...new Set((Array.isArray(x) ? x : []).filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean))]
+
+function nextNumber(items: { id: string }[], prefix: string): number {
+  return Math.max(0, ...items.map((x) => Number(x.id.slice(prefix.length))).filter(Number.isFinite)) + 1
+}
+
+/** Read the critique part of a reply (either call shape). Point ids are renumbered `crit:<n>` for the store; `renamed` maps the reply's own ids. */
+export function parseCritiqueReply(reply: string, state: GameState, empireId: string, meta: AnnalMeta): { points: AnnalCritiquePoint[]; renamed: Map<string, string>; errors: string[] } {
+  let data: Record<string, unknown>
+  try {
+    data = jsonOf(reply)
+  } catch {
+    return { points: [], renamed: new Map(), errors: ['The reply is not valid JSON.'] }
+  }
+  const { window, after } = sourceWindow(state, empireId)
+  const inWindow = new Set(window.map((a) => a.id))
+  const known = new Set([...inWindow, ...after.map((a) => a.id)])
+  const errors: string[] = []
+  const renamed = new Map<string, string>()
+  let n = nextNumber(state.game.annalCritiques ?? [], 'crit:')
+  const points: AnnalCritiquePoint[] = []
+  for (const raw of (Array.isArray(data.points) ? data.points : []).slice(0, MAX_POINTS_PER_PASS) as Record<string, unknown>[]) {
+    const kind = str(raw?.kind, 20) as AnnalCritiquePoint['kind']
+    const at = strings(raw?.at).filter((x) => known.has(x))
+    const problem = str(raw?.problem, 600)
+    const own = str(raw?.id, 40)
+    if (!(CRITIQUE_KINDS as readonly string[]).includes(kind) || !problem || !at.some((x) => inWindow.has(x))) {
+      errors.push(`Point ${own || '?'} needs a kind (${CRITIQUE_KINDS.join(', ')}), a problem, and at least one [WINDOW] entry.`)
+      continue
+    }
+    const id = `crit:${n++}`
+    if (own) renamed.set(own, id)
+    points.push({ id, empire: empireRef(empireId), kind, at, severity: Math.min(3, Math.max(1, Math.round(Number(raw.severity) || 1))), problem, meta })
+  }
+  return { points, renamed, errors }
+}
+
+export interface ParsedSources {
+  sources: AnnalSource[]
+  /** Sources that fail a check: not kept. */
+  rejected: { text: string; errors: string[] }[]
+  /** Kept, but worth a look. */
+  problems: string[]
+  errors: string[]
+}
+
+const YEAR = /\b(\d{3,4})\s*BC\b/g
+const NUMERAL = /\b\d[\d,.]*\b/g
+const CONTROL = /\b(conquer(?:ed|s)?|seiz(?:ed|es)|annex(?:ed|es)|took|taken|captur(?:ed|es)|ruled|rules|held|holds|lost|won|fell|fallen|subdued|overran)\b/i
+
+/** The years a calendar line or entry gives (BC, so larger = earlier). */
+function yearsIn(text: string): number[] {
+  return [...text.matchAll(YEAR)].map((m) => Number(m[1]))
+}
+
+/**
+ * Read the sources part of a reply and check each source against the annals
+ * and the ledger (Lior: "check each generated source against the ledger
+ * before accepting it, or the canon will drift within a few turns"). A source
+ * that fails is rejected on its own; the others are kept.
+ *
+ * Errors (rejected): no type, voice, confidence or text; attached to no
+ * [WINDOW] entry; a game word; a numeral the annals don't have; a year
+ * outside the calendar the annals reached, or later than the [AFTER]
+ * entries; a rival's version from a people the entry was not known to.
+ * Problems (kept): a device this game already used; a sentence that sounds
+ * like a change of control over a place its entries don't name; ids neither
+ * known nor declared (dropped).
+ */
+export function parseSourcesReply(reply: string, state: GameState, empireId: string, meta: AnnalMeta, renamed: Map<string, string> = new Map()): ParsedSources {
+  let data: Record<string, unknown>
+  try {
+    data = jsonOf(reply)
+  } catch {
+    return { sources: [], rejected: [], problems: [], errors: ['The reply is not valid JSON.'] }
+  }
+  const ref = empireRef(empireId)
+  const { window, after, before } = sourceWindow(state, ref)
+  const inWindow = new Set(window.map((a) => a.id))
+  const byId = new Map([...before, ...window, ...after].map((a) => [a.id, a]))
+  const annalText = (state.game.annals ?? []).map((a) => `${a.year} ${a.text}`).join('\n') + '\n' + (state.game.annalsLedger ?? '')
+  const knownNumerals = new Set([...annalText.matchAll(NUMERAL)].map((m) => m[0].replace(/[.,]$/, '')))
+  const allYears = yearsIn(annalText)
+  const earliest = Math.max(...allYears, 0)
+  const lastYear = Math.min(...[...window, ...after].flatMap((a) => yearsIn(a.year)))
+  const knownIds = new Set([...(state.game.annals ?? []).flatMap((a) => [...a.entities, ...a.knownTo]), ...[...(state.game.annalsLedger ?? '').matchAll(/`([a-z]+:[^`\s]+)`/g)].map((m) => m[1]), ...(state.game.annalSources ?? []).flatMap((s) => s.entities)])
+  const areaNames = state.game.map.areas.map((a) => a.name).filter((n) => n.length > 3)
+  const used = new Set(devicesUsed(state).map((d) => d.toLowerCase()))
+  let n = nextNumber(state.game.annalSources ?? [], 'source:')
+  const sources: AnnalSource[] = []
+  const rejected: ParsedSources['rejected'] = []
+  const problems: string[] = []
+  for (const raw of (Array.isArray(data.sources) ? data.sources : []).slice(0, MAX_SOURCES_PER_PASS) as Record<string, unknown>[]) {
+    const errs: string[] = []
+    const kind = str(raw?.kind, 20) as AnnalSourceKind
+    const voice = str(raw?.voice, 200)
+    const confidence = str(raw?.confidence, 20) as AnnalSourceConfidence
+    const text = str(raw?.text, MAX_SOURCE_TEXT)
+    const attachesTo = strings(raw?.attachesTo).filter((x) => byId.has(x)).slice(0, 3)
+    if (!(kind in SOURCE_KINDS)) errs.push(`kind must be one of ${Object.keys(SOURCE_KINDS).join(', ')}`)
+    if (!SOURCE_CONFIDENCE.includes(confidence)) errs.push(`confidence must be one of ${SOURCE_CONFIDENCE.join(', ')}`)
+    if (!voice || !text) errs.push('a source needs a voice and a text')
+    if (!attachesTo.some((x) => inWindow.has(x))) errs.push('it must attach to at least one [WINDOW] entry')
+    const words = gameWords(text)
+    if (words.length) errs.push(`it uses game words (${words.join(', ')})`)
+    const textNoYears = text.replace(YEAR, '')
+    const fresh = [...textNoYears.matchAll(NUMERAL)].map((m) => m[0].replace(/[.,]$/, '')).filter((x) => !knownNumerals.has(x))
+    if (fresh.length) errs.push(`it gives numbers the annals don't have (${[...new Set(fresh)].join(', ')}); numbers stay the annals' own`)
+    for (const y of yearsIn(text)) {
+      if (y > earliest) errs.push(`${y} BC is before the annals' calendar begins`)
+      else if (y < lastYear) errs.push(`${y} BC is later than the entries it may know (a source never moves past what the annals told)`)
+    }
+    if (kind === 'rival') {
+      const knew = new Set(attachesTo.flatMap((x) => byId.get(x)!.knownTo))
+      const voiceEmpire = strings(raw?.entities).find((x) => x.startsWith('empire:') && x !== ref)
+      if (!voiceEmpire || !knew.has(voiceEmpire)) errs.push('a rival version comes from a people the entry was known to (name its empire: id among the entities)')
+    }
+    if (errs.length) {
+      rejected.push({ text: text.slice(0, 160), errors: errs })
+      continue
+    }
+    const id = `source:${n++}`
+    const device = str(raw.device, 120)
+    if (!device) problems.push(`${id} names no device.`)
+    else if (used.has(device.toLowerCase())) problems.push(`${id} reuses the device “${device}”.`)
+    used.add(device.toLowerCase())
+    const attachedPlaces = attachesTo.map((x) => `${byId.get(x)!.place} ${byId.get(x)!.text}`).join(' ')
+    for (const sentence of text.split(/(?<=[.;!?])\s+/)) {
+      if (!CONTROL.test(sentence)) continue
+      const other = areaNames.filter((a) => sentence.includes(a) && !attachedPlaces.includes(a))
+      if (other.length) problems.push(`${id} may change who controls ${other.join(', ')}: “${sentence.slice(0, 120)}”.`)
+    }
+    const newNames = (Array.isArray(raw.newNames) ? raw.newNames : []).map((x: Record<string, unknown>) => ({ id: str(x?.id, 80), name: str(x?.name, 80), about: str(x?.about, 200) })).filter((x) => /^char:\S+$/.test(x.id) && x.name)
+    const declared = new Set(newNames.map((x) => x.id))
+    const ents = strings(raw.entities).filter((x) => /^[a-z]+:\S+$/.test(x))
+    const unknown = ents.filter((x) => !knownIds.has(x) && !declared.has(x))
+    if (unknown.length) problems.push(`${id} names ids nobody declared (${unknown.join(', ')}); dropped.`)
+    const adds = strings(raw.adds).filter((x): x is AnnalSourceAdds => (SOURCE_ADDS as string[]).includes(x))
+    sources.push({
+      id,
+      empire: ref,
+      kind,
+      voice,
+      confidence,
+      text,
+      attachesTo,
+      addresses: strings(raw.addresses).map((x) => renamed.get(x) ?? x).filter((x) => /^crit:\d+$/.test(x)),
+      device,
+      adds,
+      entities: ents.filter((x) => !unknown.includes(x)),
+      ...(newNames.length ? { newNames } : {}),
+      meta,
+    })
+  }
+  return { sources, rejected, problems, errors: [] }
+}
+
+/** The metadata of one pass, as stored on everything it made. */
+export function passMeta(state: GameState, empireId: string, pass: AnnalMeta['pass'], extras: Partial<AnnalMeta> = {}): AnnalMeta {
+  return {
+    pass,
+    writtenAtTurn: state.game.turn,
+    knewThroughTurn: latestAnnalsTurn(state),
+    throughEvent: state.game.annalsThroughEvent ?? 0,
+    guide: SOURCES_GUIDE_VERSION,
+    realism: 'internal',
+    ...(pass === 'annals' ? {} : { empire: empireRef(empireId), passFrom: sourcedThrough(state, empireId) + 1 }),
+    ...extras,
+  }
+}
+
+/** The meta-annal as Markdown (for reading, export and the experiment's files): entries with their sources under them. */
+export function empireAnnalsMarkdown(state: GameState, empireId: string, extra: AnnalSource[] = []): string {
+  const ref = empireRef(empireId)
+  const all = [...empireSources(state, ref), ...extra]
+  const out = [`# The ${empireName(state, ref)}: annals and sources`, '']
+  for (const { entry, about } of empireAnnals(state, ref)) {
+    out.push(`## ${entry.year}, ${entry.place}${about ? '' : ' (known to them)'}`, `_${entry.id}, turn ${entry.turn}_`, '', entry.text, '')
+    for (const s of all.filter((x) => x.attachesTo[0] === entry.id)) {
+      out.push(`> **${s.kind === 'oral' ? 'Oral tradition' : s.kind === 'inscription' ? 'Inscription' : s.kind === 'historian' ? 'Later historian' : 'Rival version'}** (${s.confidence}) — ${s.voice}${s.attachesTo.length > 1 ? `; reads with ${s.attachesTo.slice(1).join(', ')}` : ''}`, '>', ...s.text.split('\n').map((l) => `> ${l}`), `> _Device: ${s.device || 'none named'}. Adds: ${s.adds.join(', ') || '—'}._`, '')
+    }
+  }
+  return out.join('\n')
+}
+
+const KIND_LABEL: Record<AnnalSourceKind, string> = { oral: 'Oral tradition', inscription: 'Inscription', historian: 'Later historian', rival: 'Rival version' }
+
+/** A source's label for a citation: its kind, voice and confidence. */
+export function sourceCitation(s: AnnalSource): string {
+  return `${KIND_LABEL[s.kind]}: ${s.voice} (${s.confidence})`
+}
+
+/**
+ * Everything the annals and their sources say about one entity, for an
+ * encyclopedia article (Lior, 9 Dec 2026: "Wikipedia style articles
+ * generation should use all relevant sources to the article (and the result
+ * should refer to them)"): the entries about it (for an empire, its whole
+ * meta-annal), and every source about it or attached to one of those entries.
+ * The engine's account of the game is not among them: it is how the annals
+ * were made, never a source.
+ */
+export function annalsAbout(state: GameState, id: string): { entries: AnnalEntry[]; sources: AnnalSource[] } {
+  const entries = id.startsWith('empire:') ? empireAnnals(state, id).map((x) => x.entry) : (state.game.annals ?? []).filter((a) => a.entities.includes(id))
+  const ids = new Set(entries.map((a) => a.id))
+  const sources = (state.game.annalSources ?? []).filter((s) => s.entities.includes(id) || s.empire === id || s.attachesTo.some((x) => ids.has(x)))
+  return { entries, sources }
+}
+
+/** The article brief's section on the annals and sources about an entity, or nothing when there are none. */
+export function annalsAboutSection(state: GameState, id: string): string[] {
+  const { entries, sources } = annalsAbout(state, id)
+  if (!entries.length && !sources.length) return []
+  const out = [
+    '## The annals and sources about it',
+    '',
+    '_Use all of them. The annals are the record; the sources explain it, each with its confidence: state attested and probable claims as the sources’ (“according to …”), and mark disputed ones as disputed. Cite every annal entry and every source you use in `references`, by its id (“Annals, c. 1662 BC (annal:59)”, “Oral tradition: the herders’ songs of the wells (source:3)”), and put the footnote number where you use it._',
+    '',
+  ]
+  for (const a of entries) {
+    out.push(`### \`${a.id}\` ${a.year}, ${a.place}`, a.text, '')
+    for (const s of sources.filter((x) => x.attachesTo[0] === a.id)) out.push(`> \`${s.id}\` ${sourceCitation(s)}: ${s.text}`, '')
+  }
+  const loose = sources.filter((s) => !entries.some((a) => a.id === s.attachesTo[0]))
+  for (const s of loose) out.push(`> \`${s.id}\` ${sourceCitation(s)} (on ${s.attachesTo.join(', ')}): ${s.text}`, '')
+  return out
+}
+
+/**
+ * The engine's account of an entry's events (Lior, 9 Dec 2026): what the
+ * annals' writer was given for them, rebuilt from the game record (the brief
+ * focused on those events). `record` is the record part alone; `prompt` the
+ * whole brief. For reading in the explorer only: it is never a source, and
+ * the critique and sources briefs never carry it.
+ */
+export function engineAccount(state: GameState, entry: AnnalEntry, feed?: NarrativeFeed): { record: string; prompt: string } | null {
+  const brief = annalsBrief(state, { only: entry.events, feed })
+  if (!brief) return null
+  const at = brief.prompt.indexOf('# This stretch')
+  const end = brief.prompt.indexOf('## Ids in play')
+  return { prompt: brief.prompt, record: at >= 0 ? brief.prompt.slice(at, end > at ? end : undefined).trim() : brief.prompt }
+}

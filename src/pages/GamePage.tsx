@@ -32,6 +32,7 @@ import {
   listPlayers,
   redoActionEnforced,
   setGameVisibility,
+  setHotseatPassGate,
   subscribeToGame,
   askChronicleAI,
   chronicleConnectorLink,
@@ -752,6 +753,24 @@ export function GamePage() {
     }
   }
 
+  /** Turns the hotseat "pass the device" prompt on or off for this room (owner only, any time). */
+  async function handleToggleHotseatPassGate() {
+    if (!game) return
+    const turningOn = game.settings.skipHotseatPassGate ?? false
+    setLifecycleBusy(true)
+    setLifecycleError(null)
+    try {
+      const updated = await setHotseatPassGate(game, !turningOn)
+      // Whoever is acting right now keeps going; the prompt starts at the next hand-off.
+      if (turningOn) setHotseatActivePlayerId(pendingActorId)
+      setGame((prev) => (prev ? { ...prev, ...updated } : updated))
+    } catch (err) {
+      setLifecycleError(toAppError(err, 'Failed to change the pass-the-device setting'))
+    } finally {
+      setLifecycleBusy(false)
+    }
+  }
+
   async function handleDeleteRoom() {
     if (!game) return
     setLifecycleBusy(true)
@@ -952,6 +971,22 @@ export function GamePage() {
               className={menuItemClass}
             >
               Make {game.visibility === 'public' ? 'private' : 'public'}
+            </button>
+          )}
+          {isHotseat && isCreator && game.status !== 'canceled' && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-pressed={!skipHotseatGate}
+              disabled={lifecycleBusy}
+              onClick={() => {
+                setMenuOpen(false)
+                void handleToggleHotseatPassGate()
+              }}
+              title="Whether to show a &quot;pass the device&quot; screen before each player's turn."
+              className={menuItemClass}
+            >
+              {skipHotseatGate ? 'Show' : 'Stop showing'} &quot;pass the device&quot;
             </button>
           )}
           {canAdminOverride && (

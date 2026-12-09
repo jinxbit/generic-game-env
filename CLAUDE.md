@@ -272,7 +272,8 @@ than that user may see.
 - Migrations are numbered `NNNN_name.sql` and applied in lexicographic order.
   The history was squashed into `0001_baseline.sql` when this platform was
   extracted from its first game; later ones follow it (`0002_game_secrets.sql`,
-  `0003_game_assets.sql`, `0004_view_push.sql`).
+  `0003_game_assets.sql`, `0004_view_push.sql`, `0005_chronicle_images.sql`,
+  `0006_hotseat_pass_gate_toggle.sql`).
   Add new migrations after them, and never edit one
   once a project has applied it. `audit-and-fix-migrations.yml` verifies each
   migration's actual effect against a real schema dump — read its header

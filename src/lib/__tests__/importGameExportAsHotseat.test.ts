@@ -19,7 +19,7 @@ vi.mock('../supabase', () => ({
   },
 }))
 
-const { createGame, joinGame, markReady, startGameFromLobby, getGameState, importGameExportAsHotseat } = await import('../gameApi.ts')
+const { createGame, joinGame, markReady, startGameFromLobby, getGameState, importGameExportAsHotseat, setHotseatPassGate } = await import('../gameApi.ts')
 const { encodeGameStateExport } = await import('../gameStateExport.ts')
 const { createProductionStack } = await import('../../test/supabaseStack/index.ts')
 type ProductionStack = Awaited<ReturnType<typeof createProductionStack>>
@@ -74,6 +74,12 @@ describe('importGameExportAsHotseat', () => {
     expect(importedGame.created_by).toBe(ADMIN)
     expect(importedGame.settings.ruleEnforcementEnabled).toBe(false)
     expect(importedGame.settings.hiddenInformationEnabled).toBe(false)
+    // No "pass the device" prompt by default; the owner can turn it on mid-game.
+    expect(importedGame.settings.skipHotseatPassGate).toBe(true)
+    const promptOn = await setHotseatPassGate(importedGame, false)
+    expect(promptOn.settings.skipHotseatPassGate).toBe(false)
+    expect(promptOn.config_version).toBe(importedGame.config_version)
+    expect(promptOn.settings.rulesVersion).toBe(importedGame.settings.rulesVersion)
     // Same game, same pinned rules version, same options as the source room.
     expect(importedGame.game_type).toBe(sourceGame.game_type)
     expect(importedGame.settings.rulesVersion).toBe(sourceSnapshot.state.rulesVersion)

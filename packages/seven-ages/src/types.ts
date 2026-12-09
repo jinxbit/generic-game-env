@@ -729,6 +729,8 @@ export interface AnnalEntry {
   knownTo: string[]
   /** Earlier entries it follows from (`annal:` ids). */
   followsFrom: string[]
+  /** The ambitions it served (ambition entries' ids: chronicleArcs.ts). */
+  serves?: string[]
   /** Where in the process it was written (absent on entries from before 9 Dec 2026). */
   meta?: AnnalMeta
 }
@@ -813,6 +815,8 @@ export interface AnnalSource {
   stance?: 'builds-on' | 'answers' | 'disputes'
   /** Names it introduced. */
   newNames?: { id: string; name: string; about: string }[]
+  /** Story items it founded or carried on (a tradition, a grudge...), of a people: what the chapters' notebook used to keep. */
+  items?: StoryItem[]
   meta: AnnalMeta
 }
 
@@ -851,6 +855,15 @@ export interface ChronicleStory {
   references: string[]
   /** The guide version it was written with. */
   guide: string
+}
+
+/** A people's story item, founded by a source (chronicleSources.ts): it outlives the event and later sources build on it. */
+export interface StoryItem {
+  kind: 'tradition' | 'myth' | 'grudge' | 'rivalry' | 'debt' | 'custom'
+  /** A short name ("the grudge of the burned wells"). */
+  name: string
+  /** Whose it is (`empire:` id). */
+  of: string
 }
 
 /** A podcast episode written from the annals and their sources (chroniclePodcast.ts). */

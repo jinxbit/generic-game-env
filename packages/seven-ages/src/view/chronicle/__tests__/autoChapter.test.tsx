@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../../../bots.ts'
 import { annalsEnd, annalsThrough, eventsToTell, unwrittenTurns } from '../../../chronicleAnnals.ts'
 import { chronicleAI } from '../../../chronicleAI.ts'
+import { arcCues } from '../../../chronicleArcs.ts'
 import type { GameState } from '../../../rules.ts'
 import { newGame, play } from '../../../testing.ts'
 import { isWritingAllAnnals, useAutoChapter, writeAllAnnals } from '../autoChapter.ts'
@@ -16,7 +17,9 @@ function playTo(turn: number): GameState {
 
 /** A good annals reply for the stretch a request asked for. */
 function reply(s: GameState, through: number): string {
-  const entries = eventsToTell(s, through).tell.map((e) => ({ events: [e.seq], year: 'c. 1790 BC', place: 'Somewhere', text: 'It happened.', entities: [], knownTo: [], followsFrom: [] }))
+  const { tell, context } = eventsToTell(s, through)
+  const entries: Record<string, unknown>[] = tell.map((e) => ({ events: [e.seq], year: 'c. 1790 BC', place: 'Somewhere', text: 'It happened.', entities: [], knownTo: [], followsFrom: [] }))
+  for (const c of arcCues(s, [...tell, ...context])) entries.push({ arc: c.id, year: 'c. 1790 BC', place: 'Somewhere', text: 'So it was.', entities: [], knownTo: [], followsFrom: [] })
   return JSON.stringify({ entries, ledger: '### Calendar\n- c. 1790 BC' })
 }
 
@@ -51,11 +54,7 @@ describe('write all missing annals', () => {
     // One request per round, none twice.
     const throughs = asked.filter((r) => r.kind === 'annals').map((r) => (r.context as { through: number }).through)
     expect(new Set(throughs).size).toBe(throughs.length)
-    // The chapter follows the annals: told from them, one turn per request, none twice.
-    const chapters = asked.filter((r) => r.kind === 'chapter')
-    expect(chapters.length).toBeGreaterThan(0)
-    for (const c of chapters) expect(c.prompt).toContain('## The annals to tell')
-    const told = chapters.map((r) => (r.context as { through: number }).through)
-    expect(new Set(told).size).toBe(told.length)
+    // Chapters are no longer asked for: the annals are the chronicle.
+    expect(asked.filter((r) => r.kind === 'chapter')).toEqual([])
   }, 30000)
 })

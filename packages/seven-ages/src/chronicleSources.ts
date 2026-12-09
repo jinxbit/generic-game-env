@@ -53,7 +53,8 @@ import type { NarrativeFeed } from './chronicleFeed.ts'
 import { identityLine, peopleIdentities, gloryCore } from './chronicleIdentities.ts'
 import { annalRecord, annalRecords, keeperRecords, recordLines, recordPeople, recordsFound, recordsSection, sourceFateNote, sourceLost } from './chronicleRecords.ts'
 import type { GameState } from './rules.ts'
-import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, AnnalSourceKind, AnnalSourceConfidence, AnnalSourceAdds } from './types.ts'
+import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, AnnalSourceKind, AnnalSourceConfidence, AnnalSourceAdds, StoryItem } from './types.ts'
+import { fortuneLines } from './chronicleFortunes.ts'
 
 /** Which pipeline wrote a critique or source, and how: bumped when the guides change in a way that matters for comparing. */
 export const SOURCES_GUIDE_VERSION = 'sources-1'
@@ -428,10 +429,65 @@ export function expansionContext(state: GameState, empireId: string, options: Pa
       out.push('')
     }
   }
+  out.push(...tableSections(state, [...involved].filter((x) => x.startsWith('empire:')), Math.min(...window.map((a) => a.turn), throughTurn), throughTurn))
   out.push(...recordsSection(state, ref, [...involved]))
   const used = devicesUsed(state)
   out.push('# Devices this game’s sources already used', '', used.length ? used.map((d) => `- ${d}`).join('\n') : '_None yet._', '')
   out.push('# Realism', '', options.realism === 'historical' ? REALISM.historical : REALISM.internal, '')
+  return out
+}
+
+const ITEM_KINDS: StoryItem['kind'][] = ['tradition', 'myth', 'grudge', 'rivalry', 'debt', 'custom']
+
+/** A reply's story items: known kinds, a short name, a people (`empire:`; the subject's people when it names none). */
+function storyItemsOf(raw: unknown, home: string): StoryItem[] {
+  if (!Array.isArray(raw)) return []
+  const out: StoryItem[] = []
+  for (const x of raw as Record<string, unknown>[]) {
+    const kind = ITEM_KINDS.find((k) => k === x?.kind)
+    const name = typeof x?.name === 'string' ? x.name.trim().slice(0, 80) : ''
+    const of = typeof x?.of === 'string' && x.of.startsWith('empire:') ? x.of : home.startsWith('empire:') ? home : null
+    if (kind && name && of) out.push({ kind, name, of })
+  }
+  return out.slice(0, 2)
+}
+
+/** The story items the sources founded so far, of these peoples, each once (the first source that named it), oldest first. */
+export function storyItems(state: GameState, peoples: string[] | null = null): (StoryItem & { source: string; turn: number })[] {
+  const seen = new Set<string>()
+  const out: (StoryItem & { source: string; turn: number })[] = []
+  for (const s of state.game.annalSources ?? []) {
+    for (const it of s.items ?? []) {
+      const key = `${it.of}|${it.name.toLowerCase()}`
+      if (seen.has(key) || (peoples && !peoples.includes(it.of))) continue
+      seen.add(key)
+      out.push({ ...it, source: s.id, turn: s.meta.writtenAtTurn })
+    }
+  }
+  return out
+}
+
+/** The brief's sections from the table's side (they went to the chapters before): how the peoples fared at each harvest, the rulers' own notes, and the story items so far. */
+function tableSections(state: GameState, involved: string[], fromTurn: number, toTurn: number): string[] {
+  const g = state.game
+  const out: string[] = []
+  const nameOf = (id: string) => g.empires[id]?.name ?? g.fallen.find((e) => e.id === id)?.name ?? id
+  const fared = fortuneLines(state, fromTurn, toTurn, nameOf)
+  const kept = fared.filter((l, i) => (l.startsWith('  ') ? involved.some((x) => l.includes(`\`${x}\``)) : fared.slice(i + 1).findIndex((n) => !n.startsWith('  ')) !== 0))
+  const lines = kept.filter((l, i) => l.startsWith('  ') || kept[i + 1]?.startsWith('  '))
+  if (lines.length) out.push('# How the peoples fared', '', '_The engine’s reading of each harvest: whether each people got more of what it prizes, and who rose past whom. Sources may explain it; the annals stay as they are._', '', ...lines, '')
+  const owned = (author: string) => [...Object.values(g.empires), ...g.fallen].filter((e) => e.owner === author).map((e) => `empire:${e.id}`)
+  const notes = g.journal.filter((n) => n.turn >= fromTurn && n.turn <= toTurn && (n.empireId ? involved.includes(`empire:${n.empireId}`) : owned(n.author).some((x) => involved.includes(x))))
+  if (notes.length) {
+    out.push('# The rulers’ notes', '', '_What the rulers wrote down in those years: the first source of their motives. The players behind them are never named._', '')
+    for (const n of notes) {
+      const as = n.empireId ? [`empire:${n.empireId}`] : owned(n.author).filter((x) => involved.includes(x))
+      out.push(`- turn ${n.turn}, the ruler of ${as.map((x) => `the ${nameOf(x.slice(7))}`).join(' and ')}${n.private ? ' (private)' : ''}: ${n.text}`)
+    }
+    out.push('')
+  }
+  const items = storyItems(state, involved)
+  out.push('# Story items so far', '', items.length ? items.map((it) => `- ${it.kind} of the ${nameOf(it.of.slice(7))} (\`${it.of}\`): ${it.name} (from \`${it.source}\`, turn ${it.turn})`).join('\n') : '_None yet._', '')
   return out
 }
 
@@ -483,6 +539,8 @@ The annals are **fixed**: they never change. What can grow is what is known abou
 
 **Other peoples' voices.** A source may be another people's: a rival version, a foreign scribe, a neighbour's song. Give that people's \`empire:\` id as \`voiceOf\`; it must be a people the entry was known to (its "Known to"). Such a source is filed in that people's annals too, and read by their later passes.
 
+**Story items.** When what a source tells earns a people a lasting story item (a famous victory becomes a tradition; a defeat, an insult or a lost place a grudge; a long contest a rivalry; a gift a debt; a thing learned from neighbours a borrowed custom; a tale told of its origin a myth), name it in \`items\` (kind, a short name, whose it is). Keep the story items this game already has (listed below) alive: carry them on by their names rather than minting near-copies. At most one new item per source.
+
 **Bookkeeping.** \`attachesTo\`: the entries it reads with (one, or two for a gap; at least one [WINDOW] entry). \`addresses\`: the critique points it answers. \`adds\`: which of motive, person, cause, texture it adds. \`entities\`: ids it is about, from the meta-annal and ledger, or new \`char:<slug>\` ids you declare in \`newNames\` (name and one line). At most ${MAX_SOURCES_PER_PASS} sources.`
 
 /** What a deeper layer adds to the critique: the sources are under review too. */
@@ -525,7 +583,8 @@ const SOURCES_SHAPE = `\`\`\`json
       "newNames": [{ "id": "char:<slug>", "name": "<name>", "about": "<one line>" }],
       "restsOn": ["source:<n> (deeper layers only)"],
       "stance": "builds-on | answers | disputes (deeper layers only)",
-      "voiceOf": "empire:<id> (only when it is another people's voice)"
+      "voiceOf": "empire:<id> (only when it is another people's voice)",
+      "items": [{ "kind": "tradition | myth | grudge | rivalry | debt | custom", "name": "<short name>", "of": "empire:<id>" }]
     }
   ]
 }
@@ -777,6 +836,7 @@ export function parseSourcesReply(reply: string, state: GameState, empireId: str
     if (strings(raw.restsOn).length > restsOn.length) problems.push(`${id} rests on sources this meta-annal doesn't read; those links dropped.`)
     if (stance === 'disputes' && confidence !== 'disputed' && kind !== 'inscription') problems.push(`${id} disputes an earlier source but isn't marked disputed.`)
     const adds = strings(raw.adds).filter((x): x is AnnalSourceAdds => (SOURCE_ADDS as string[]).includes(x))
+    const items = storyItemsOf(raw.items, home)
     sources.push({
       id,
       subject: ref,
@@ -792,6 +852,7 @@ export function parseSourcesReply(reply: string, state: GameState, empireId: str
       ...(newNames.length ? { newNames } : {}),
       ...(restsOn.length ? { restsOn, stance: stance ?? 'builds-on' } : {}),
       ...(voiceOf ? { voiceOf } : {}),
+      ...(items.length ? { items } : {}),
       meta,
     })
   }

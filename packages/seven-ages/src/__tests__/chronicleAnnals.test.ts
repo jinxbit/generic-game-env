@@ -1,3 +1,4 @@
+import { arcCues } from '../chronicleArcs.ts'
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { annalsRequest, chronicleAI, storyRequest } from '../chronicleAI.ts'
@@ -20,7 +21,8 @@ function playTo(turn: number): GameState {
 
 /** A reply that tells each event to tell in its own entry, naming its empires. */
 function replyFor(s: GameState, through: number, edit: (e: Record<string, unknown>[]) => void = () => {}, ledger = `${ANNALS_LEDGER_TEMPLATE}\n- \`char:the-old-ford\` The old ford (Assyria)`): string {
-  const entries: Record<string, unknown>[] = eventsToTell(s, through).tell.map((e) => ({
+  const { tell, context } = eventsToTell(s, through)
+  const entries: Record<string, unknown>[] = tell.map((e) => ({
     events: [e.seq],
     year: 'c. 1790 BC',
     place: 'Somewhere',
@@ -29,6 +31,7 @@ function replyFor(s: GameState, through: number, edit: (e: Record<string, unknow
     knownTo: (e.empires ?? []).map((x) => `empire:${x}`),
     followsFrom: [],
   }))
+  for (const c of arcCues(s, [...tell, ...context])) entries.push({ arc: c.id, year: 'c. 1790 BC', place: 'Somewhere', text: 'So it was, as the record says.', entities: [], knownTo: [], followsFrom: [] })
   edit(entries)
   return '```json\n' + JSON.stringify({ entries, ledger }) + '\n```'
 }
@@ -66,7 +69,12 @@ describe('the annals pass', () => {
     expect(kept.ok).toBe(true)
     const after = play(s, (kept as unknown as { action: never }).action)
     expect(annalsThrough(after)).toBe(through)
-    expect(after.game.annals?.length).toBe(eventsToTell(s, through).tell.length)
+    const stretch = eventsToTell(s, through)
+    const arcs = arcCues(s, [...stretch.tell, ...stretch.context])
+    expect(arcs.some((c) => c.kind === 'ambition') && arcs.some((c) => c.kind === 'result')).toBe(true)
+    // Every event told once, and an arc entry for each people's ambition, customs and harvest, under its own id.
+    expect(after.game.annals?.length).toBe(stretch.tell.length + arcs.length)
+    expect(after.game.annals?.filter((a) => /:(ambition|custom|result):/.test(a.id)).map((a) => a.id).sort()).toEqual(arcs.map((c) => c.id).sort())
     expect(after.game.annals?.[0].id).toBe(`annal:${after.game.annals?.[0].events[0]}`)
     expect(after.game.annalsLedger).toContain('char:the-old-ford')
     // The next pass starts where this one stopped, and links back are kept.
@@ -82,8 +90,10 @@ describe('the annals pass', () => {
   })
 
   it('refuses a reply that misses an event, tells one twice, reads as a game or uses unknown ids, and asks for a fix', () => {
-    const missing = parseAnnalsReply(replyFor(s, through, (es) => es.pop()), s, through)
+    const missing = parseAnnalsReply(replyFor(s, through, (es) => es.splice(es.findIndex((e) => !e.arc), 1)), s, through)
     expect(missing.errors.join(' ')).toMatch(/told in no entry/)
+    const noArc = parseAnnalsReply(replyFor(s, through, (es) => es.splice(es.findIndex((e) => e.arc), 1)), s, through)
+    expect(noArc.errors.join(' ')).toMatch(/arc entries are missing: annal:\d+:(ambition|custom|result):/)
     const twice = parseAnnalsReply(replyFor(s, through, (es) => es.push({ ...es[0] })), s, through)
     expect(twice.errors.join(' ')).toMatch(/in two entries/)
     const gamey = parseAnnalsReply(replyFor(s, through, (es) => (es[0].text = 'They drew a 1 and lost two counters in the second round.')), s, through)

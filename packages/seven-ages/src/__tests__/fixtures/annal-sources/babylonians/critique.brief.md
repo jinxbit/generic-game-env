@@ -174,6 +174,40 @@ _Rolled when each people entered play; they never change. The annals never use t
 - **The Licensed**: A letter from a king makes piracy legal. _Outlaws to one crown, heroes to another._
 - **The Brotherhood**: Crews sign articles, elect captains and share loot fairly. _More democratic than the navies that hunted them._
 
+# How the peoples fared
+
+_The engine’s reading of each harvest: whether each people got more of what it prizes, and who rose past whom. Sources may explain it; the annals stay as they are._
+
+- At the end of turn 1:
+  - the Babylonians (`empire:e14`): a golden age: doing what it has always wanted, and thriving on it
+  - the Phoenicians (`empire:e21`): a proud people falling behind: true to what it prizes, and losing ground anyway
+- At the end of turn 2:
+  - the Babylonians (`empire:e14`): more of what it prizes: all areas in asia; a golden age: doing what it has always wanted, and thriving on it
+  - the Phoenicians (`empire:e21`): more of what it prizes: progress; a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Oxus (`empire:e50`): a proud people falling behind: true to what it prizes, and losing ground anyway
+- At the end of turn 3:
+  - the Babylonians (`empire:e14`): decline: neither true to what it prized nor gaining; eclipsed through no fault of its own: it stayed the same while others rose past it
+  - the Phoenicians (`empire:e21`): more of what it prizes: progress; a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Oxus (`empire:e50`): more of what it prizes: all areas in asia; a golden age: doing what it has always wanted, and thriving on it; renown from a new source: all areas in asia
+  - the Pirate State (`empire:e80`): decline: neither true to what it prized nor gaining
+  - the Sea People (`empire:e87`): a golden age: doing what it has always wanted, and thriving on it
+- At the end of turn 4:
+  - the Babylonians (`empire:e14`): more of what it prizes: artefacts; a golden age: doing what it has always wanted, and thriving on it; renown from a new source: artefacts; no longer renowned for: all areas in asia
+  - the Phoenicians (`empire:e21`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Oxus (`empire:e50`): a golden age: doing what it has always wanted, and thriving on it
+  - the Pirate State (`empire:e80`): decline: neither true to what it prized nor gaining
+  - the Sea People (`empire:e87`): a proud people falling behind: true to what it prizes, and losing ground anyway
+
+# The rulers’ notes
+
+_What the rulers wrote down in those years: the first source of their motives. The players behind them are never named._
+
+- turn 3, the ruler of the Phoenicians: I wanted to urbanize but didn't realize assyria is under a revolution which prevents me from doing so.
+
+# Story items so far
+
+_None yet._
+
 # Devices this game’s sources already used
 
 _None yet._

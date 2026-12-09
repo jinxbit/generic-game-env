@@ -949,7 +949,7 @@ export const SOURCE_TOOLS: ChronicleTool<GameState>[] = [
 export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
   {
     name: 'overview',
-    description: 'Start here: the game (turn, players and their empires), the chronicle’s chapters with their summaries, and the encyclopedia articles written so far.',
+    description: 'Start here: the game (turn, players and their empires), how far the annals and their sources go, and the encyclopedia articles written so far.',
     inputSchema: { type: 'object', properties: {} },
     run(state) {
       const g = state.game
@@ -959,9 +959,11 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
         out.push(`- ${p.displayName}: ${empires.length ? empires.map((e) => `${e.name} (\`empire:${e.id}\`)`).join(', ') : 'no empire in play'}`)
       }
       if (g.fallen.length) out.push('', `Fallen empires: ${g.fallen.map((f) => f.name).join(', ')}.`)
-      out.push('', '## Chapters')
-      if (!g.chronicleEntries.length) out.push('_No chapter yet._')
-      for (const c of g.chronicleEntries) out.push(`${c.seq}. **${c.title}** (turn ${c.turn}): ${c.summary ?? `${c.text.slice(0, 300)}…`}`)
+      out.push('', '## The annals', (g.annals?.length ?? 0) ? `${g.annals!.length} entries, through turn ${g.annals!.at(-1)!.turn}; ${(g.annalSources ?? []).length} sources found about them. Read them with \`list_subjects\`, \`read_annals\` and \`explore_graph\`.` : '_Not written yet._')
+      if (g.chronicleEntries.length) {
+        out.push('', '## Chapters (written before the chronicle moved to the annals)')
+        for (const c of g.chronicleEntries) out.push(`${c.seq}. **${c.title}** (turn ${c.turn}): ${c.summary ?? `${c.text.slice(0, 300)}…`}`)
+      }
       const articles = latestArticles(state)
       out.push('', '## Encyclopedia articles')
       out.push(articles.length ? articles.map((a) => `${a.title} (\`${a.entityId}\`)`).join(', ') : '_None yet._')
@@ -970,7 +972,7 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
   },
   {
     name: 'read_chapter',
-    description: 'One chapter of the chronicle, whole, by its number (1 is the first).',
+    description: 'Older games only: one chapter of the chronicle, whole, by its number (1 is the first). The chronicle is now the annals and their sources; chapters are no longer written.',
     inputSchema: { type: 'object', properties: { number: { type: 'integer', minimum: 1 } }, required: ['number'] },
     run(state, args) {
       const n = num(args.number, 0)
@@ -1064,9 +1066,9 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
 ]
 
 const CONNECTOR_INSTRUCTIONS = [
-  'This connects you to one room of 7 Ages, a board game of empires rising and falling over seven ages, and to its chronicle: a history of the game written chapter by chapter by Claude, with a notebook of its cast and an encyclopedia.',
-  'Use it to answer the player’s questions about the story. Start with `overview`; use `about` for a person, empire, place or thread, `read_chapter` for a chapter, `search` to find where something is mentioned, `read_record` for what happened on the board and `read_notes` for the rulers’ own thoughts.',
-  'The chapters and the record are the truth of this world: quote and build on them, keep their names and voices, and say when the chronicle is silent rather than invent events.',
+  'This connects you to one room of 7 Ages, a board game of empires rising and falling over seven ages, and to its chronicle: dated annals of everything that happened, the sources found about them (songs, inscriptions, rival versions, later historians), an encyclopedia, podcast episodes and short stories.',
+  'Use it to answer the player’s questions about the story. Start with `overview`; read the annals by subject (`list_subjects`, `read_annals`); use `about` for a person, empire, place or thread, `read_chapter` for a chapter of an older game, `search` to find where something is mentioned, `read_record` for what happened on the board and `read_notes` for the rulers’ own thoughts.',
+  'The annals and the record are the truth of this world: quote and build on them, keep their names and voices, and say when the chronicle is silent rather than invent events.',
   'The annals are a graph: every empire, person, place and record is a subject with its own meta-annal (its entries and the sources found about them). `list_subjects`, `read_annals` and `explore_graph` read it; `list_records` shows the records themselves (each people’s annals, archive and songs, their keepers, and where they were carried, lost or found: a lost record’s sources are known only as once told). You can also add to it, for the player: reinforce a subject (`start_pass`, then `sources_brief`, then `keep_sources`: you write the critique and the sources yourself from the briefs), answer the player’s own question with sources (`ask_annals`, then `keep_answer`), delete (`delete_sources`, destructive: ask the player first) write encyclopedia articles (`article_brief`, then `keep_article`), make podcast episodes (`podcast_pick`: show the player the list to edit, then `podcast_brief`, then `keep_podcast`; `read_podcasts`, `delete_podcast`), and write short stories of single events told by someone who was there, each in a rolled style modelled on a known author of historical fiction (`story_pick`: show the player the roll and the list, then `story_brief`, then `keep_story`; `read_stories`, `delete_story`). Everything kept is checked against the annals first: sources explain, never change, what happened. Only tools that keep or delete change the game, and only on the player’s own link.',
 ].join('\n')
 

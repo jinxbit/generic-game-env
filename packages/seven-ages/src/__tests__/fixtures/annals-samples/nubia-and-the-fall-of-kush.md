@@ -64,6 +64,15 @@ A contest is two peoples meeting in force. Each one comes as a sheet under its e
 - **knownTo:** the empires that took part, plus the empires that could reach them as the turn began ("Who could reach whom" at the end of each turn). Others would not know of it.
 - **followsFrom:** the earlier entries (`annal:` ids, earlier or in this reply) it follows from: what the record shows (the same area, the same empires, a direct consequence), plus soft links and threads the ledger already holds. Never a guessed motive.
 
+## Ambitions, customs and results
+
+The engine also hands you **arc entries** to write (the list "Ambitions, customs and results" in each stretch). They are entries like the others (year, place, dry text, entities, knownTo, followsFrom) but tell no event: give their `arc` id instead of `events`.
+
+- **ambition**: when a people rises, what it strove for, in its own terms, carried by its ruler or a key person the annals name (a person in `entities`). Order as the cue does: the first is what it wanted above all. Dry: "From the first, the kings of X sought...". No game words.
+- **custom**: when a people rises, its ways as others saw them: the cue's names for the people and the rule of its daily life, as observed custom ("the people of X measured everything and wrote it down"), with the contradiction as what strangers found strange. Plain, no explanation of why.
+- **result**: at each harvest, what each people reached, held, missed or lost of what it strove for, and who rose past whom: every clause from the cue, nothing else. It `followsFrom` its ambition and the entries that served it.
+- **Attempts.** An ordinary entry whose deed served a people's ambition (a march toward the lands it wanted, a treasure gained, a city built) names that ambition's id in `serves`. Only where the deed plainly served it; a ruler's note may say so in words.
+
 ## How to reply
 
 Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:
@@ -78,7 +87,17 @@ Reply with one JSON object in exactly this shape, in a ```json block, and nothin
       "text": "A Phoenician army of about 4,000 men came down from Syria to the ford of Tell Hadid, held by about 2,000 Babylonian archers and spearmen. ...",
       "entities": ["empire:e21", "empire:e14", "area:assyria", "char:tell-hadid", "event:the-ford-of-tell-hadid"],
       "knownTo": ["empire:e21", "empire:e14"],
-      "followsFrom": ["annal:19"]
+      "followsFrom": ["annal:19"],
+      "serves": ["annal:9:ambition:e14 (only when the deed served a people's ambition)"]
+    },
+    {
+      "arc": "annal:13:result:e14",
+      "year": "c. 1790 BC",
+      "place": "Babil",
+      "text": "...",
+      "entities": ["empire:e14"],
+      "knownTo": ["empire:e14"],
+      "followsFrom": ["annal:9:ambition:e14"]
     }
   ],
   "ledger": "The whole updated ledger (Markdown), not only the changes."

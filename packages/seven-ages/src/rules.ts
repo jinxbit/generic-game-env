@@ -728,12 +728,14 @@ function writeAnnals(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_ANNALS'
     const events = [...new Set((Array.isArray(e?.events) ? e.events : []).map(Number).filter((n) => Number.isInteger(n) && n > from && n <= through))].sort((x, y) => x - y)
     const text = str(e?.text, MAX_ANNAL_TEXT)
     if (!events.length || !text) fail('Every annal entry tells at least one event of this stretch, in words.')
-    const id = `annal:${events[0]}`
+    // An arc entry (ambition, custom, result: chronicleArcs.ts) keeps its own id, anchored to its event.
+    const arc = /^annal:(\d+):(ambition|custom|result):([a-z0-9]+)$/.exec(String(e?.id ?? ''))
+    const id = arc && Number(arc[1]) === events[0] ? arc[0] : `annal:${events[0]}`
     if (have.has(id)) fail(`${id} is already in the annals.`)
     have.add(id)
     const turn = g.chronicle.find((x) => x.seq === events[0])?.turn ?? g.turn
     const meta: AnnalMeta = { pass: 'annals', writtenAtTurn: g.turn, knewThroughTurn: g.chronicle.find((x) => x.seq === through)?.turn ?? g.turn, throughEvent: through, guide: ANNALS_GUIDE_VERSION, ...(a.auto ? { mode: 'one-call' } : {}) }
-    return { id, turn, events, year: str(e.year, 60), place: str(e.place, 300), text, entities: idList(e.entities, /^[a-z]+:\S+$/), knownTo: idList(e.knownTo, /^empire:\S+$/), followsFrom: idList(e.followsFrom, /^annal:\d+$/), meta }
+    return { id, turn, events, year: str(e.year, 60), place: str(e.place, 300), text, entities: idList(e.entities, /^[a-z]+:\S+$/), knownTo: idList(e.knownTo, /^empire:\S+$/), followsFrom: idList(e.followsFrom, /^annal:\d+(:(ambition|custom|result):[a-z0-9]+)?$/), ...(idList(e.serves, /^annal:\d+:ambition:[a-z0-9]+$/).length ? { serves: idList(e.serves, /^annal:\d+:ambition:[a-z0-9]+$/) } : {}), meta }
   })
   g.annals = [...(g.annals ?? []), ...entries]
   g.annalsThroughEvent = through

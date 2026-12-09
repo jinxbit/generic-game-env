@@ -136,7 +136,7 @@ const LIST_GAMES = {
 }
 
 const ALL_GAMES_INSTRUCTIONS = [
-  'This connects you to the board games this player plays on their game site, and to each game’s chronicle: a history of the game written chapter by chapter by Claude, with a notebook of its cast and an encyclopedia.',
+  'This connects you to the board games this player plays on their game site, and to each game’s chronicle: the game’s history as dated annals and the sources found about them, with an encyclopedia.',
   'Call `list_games` first to see their games, then pass `game` (its name or room code) to the other tools. If the player doesn’t say which game, use the newest, and say which one you used.',
 ].join('\n')
 

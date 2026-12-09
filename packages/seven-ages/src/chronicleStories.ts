@@ -64,7 +64,7 @@ export interface StorySetup {
   items: string[]
 }
 
-export interface StoryItem {
+export interface StoryMaterial {
   /** `annal:N` or `source:N`. */
   id: string
   type: 'entry' | 'source'
@@ -157,7 +157,7 @@ const STOP = new Set(['about', 'story', 'stories', 'tell', 'tale', 'with', 'from
  * only when the style looks back). Cut to the budget, latest-first for the
  * earlier entries.
  */
-export function storyPick(state: GameState, event: string, options: { style?: string; budget?: number } = {}): { entry: AnnalEntry; items: StoryItem[]; budget: number } | null {
+export function storyPick(state: GameState, event: string, options: { style?: string; budget?: number } = {}): { entry: AnnalEntry; items: StoryMaterial[]; budget: number } | null {
   const annals = state.game.annals ?? []
   const entry = annals.find((a) => a.id === event)
   if (!entry) return null
@@ -175,8 +175,8 @@ export function storyPick(state: GameState, event: string, options: { style?: st
   for (const a of earlier.slice(0, EARLIER)) before.set(a.id, a)
   const after = annals.filter((a) => a.followsFrom.includes(entry.id))
   const surviving = (a: AnnalEntry) => (state.game.annalSources ?? []).filter((s) => s.attachesTo[0] === a.id && !sourceLost(state, s))
-  const items: StoryItem[] = []
-  const add = (a: AnnalEntry, why: StoryItem['why'], withSources: boolean) => {
+  const items: StoryMaterial[] = []
+  const add = (a: AnnalEntry, why: StoryMaterial['why'], withSources: boolean) => {
     items.push({ id: a.id, type: 'entry', why, tokens: tokensOf(a.text) + 20, turn: a.turn, label: entryLabel(a), picked: false })
     if (withSources) for (const s of surviving(a)) items.push({ id: s.id, type: 'source', why, tokens: tokensOf(s.text) + 30, turn: a.turn, label: sourceCitation(s), picked: false })
   }
@@ -184,7 +184,7 @@ export function storyPick(state: GameState, event: string, options: { style?: st
   for (const a of [...before.values()].sort(order)) add(a, 'before', true)
   for (const a of after.sort(order)) add(a, 'after', false)
   // The budget: the event and its sources first, then what led to it (nearest first), then what came after (a teller looking back).
-  const rank = (i: StoryItem) => (i.why === 'event' ? 0 : i.why === 'before' ? (entry.followsFrom.includes(i.id) || items.find((e) => e.type === 'entry' && e.why === 'before' && (state.game.annalSources ?? []).find((s) => s.id === i.id)?.attachesTo[0] === e.id && entry.followsFrom.includes(e.id)) ? 1 : 2) : 3)
+  const rank = (i: StoryMaterial) => (i.why === 'event' ? 0 : i.why === 'before' ? (entry.followsFrom.includes(i.id) || items.find((e) => e.type === 'entry' && e.why === 'before' && (state.game.annalSources ?? []).find((s) => s.id === i.id)?.attachesTo[0] === e.id && entry.followsFrom.includes(e.id)) ? 1 : 2) : 3)
   let used = 0
   for (const it of [...items].sort((a, b) => rank(a) - rank(b) || b.turn - a.turn)) {
     if (it.why === 'after' && !looksBack) continue

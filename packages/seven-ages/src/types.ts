@@ -757,7 +757,7 @@ export interface AnnalMeta {
   /** The first turn of the window its pass looked at (a pass covers passFrom..through): regenerating a pass reopens from here. */
   passFrom?: number
   /** One call (critique and sources together) or two (critique, then sources). */
-  mode?: 'one-call' | 'two-call' | 'player'
+  mode?: 'one-call' | 'two-call' | 'player' | 'backfill'
   /** A player's question or instruction this pass answered (mode 'player'; Lior, 9 Dec 2026), and who asked it. */
   asked?: string
   askedBy?: string
@@ -1218,6 +1218,7 @@ export type GameAction =
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })
   /** Keep the annals of one stretch of play (chronicleAnnals.ts): its entries, through event `coversThroughEvent`, and the updated ledger. */
   | (Base & { type: 'CHRONICLE_ANNALS'; entries: AnnalEntry[]; coversThroughEvent: number; ledger?: string; auto?: boolean })
+  | (Base & { type: 'CHRONICLE_ARCS'; entries: AnnalEntry[]; serves: { entry: string; ambition: string }[]; auto?: boolean })
   | (Base & { type: 'CHRONICLE_SOURCES_DELETE'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** Sources and critique points to delete (`source:`/`crit:` ids). */ ids?: string[]; /** Delete everything the subject's passes made from this turn on and reopen its window there (to regenerate). */ reopenFrom?: number; /** Delete everything the subject's passes made in this layer and deeper (to regenerate a deeper layer). */ layerFrom?: number })
   | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; /** 1 (default): a new window; 2+: a deeper layer over the turns already reinforced. */ layer?: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean; /** A player's question or instruction this pass answers: kept beside the windows, moving none. */ asked?: string })
 

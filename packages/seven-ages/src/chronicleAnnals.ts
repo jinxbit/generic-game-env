@@ -678,3 +678,114 @@ export function annalsFixRequest(parsed: ParsedAnnals): string {
   if (!parsed.errors.length) return ''
   return ['Your annals can’t be kept yet:', ...parsed.errors.map((e) => `- ${e}`), '', 'Send the whole reply again, fixed, as one JSON object in the same shape, with nothing before or after it.'].join('\n')
 }
+
+// ---------------------------------------------------------------- backfill: arc entries for turns already written
+
+/**
+ * The arc entries (chronicleArcs.ts) the written annals lack: a game whose
+ * annals were written before ambitions, customs and results were asked for
+ * (Lior, 9 Dec 2026: "do the annals need to be regenerated?"). They are added
+ * beside the annals, which stay as they are; the reply may also tie written
+ * deeds to the ambitions they served.
+ */
+export function missingArcs(state: GameState) {
+  const written = annalsThrough(state)
+  const have = new Set((state.game.annals ?? []).map((a) => a.id))
+  return arcCues(state, state.game.chronicle.filter((e) => e.seq <= written)).filter((c) => !have.has(c.id))
+}
+
+const ARCS_BACKFILL_SHAPE = `\`\`\`json
+{
+  "entries": [
+    { "arc": "annal:9:ambition:e14", "year": "c. 1790 BC", "place": "Babil", "text": "...", "entities": ["empire:e14", "char:<a person the annals name>"], "knownTo": ["empire:e14"], "followsFrom": ["annal:9"] }
+  ],
+  "serves": [{ "entry": "annal:19", "ambition": "annal:9:ambition:e14" }]
+}
+\`\`\``
+
+/** The brief for the missing arc entries: the guide, the ledger, the annals written so far, and the cues. Null when none are missing. */
+export function arcsBackfillBrief(state: GameState): { prompt: string; through: number } | null {
+  const cues = missingArcs(state)
+  if (!cues.length) return null
+  const g = state.game
+  const out = ['# 7 Ages — ambitions, customs and results for the annals already written', '']
+  out.push('The annals below are written and fixed: don’t change them. Write only the arc entries listed at the end, each from its cue, fitted to the annals (their years, places, rulers and names from the ledger), and tie written entries whose deeds plainly served an ambition to it in `serves`.', '')
+  out.push(ARCS_GUIDE, '')
+  out.push('## How to reply', '', 'One JSON object in exactly this shape, in a ```json block, and nothing else:', '', ARCS_BACKFILL_SHAPE, '')
+  out.push('# The ledger', '', annalsLedger(state).trimEnd(), '')
+  out.push('# The annals so far', '')
+  for (const a of g.annals ?? []) out.push(`- \`${a.id}\` ${a.year}, ${a.place}: ${a.text}`)
+  out.push('')
+  const ambitions = ambitionsByPeople(g.annals ?? [])
+  const name = (ref: string) => g.empires[ref.slice(7)]?.name ?? g.fallen.find((e) => `empire:${e.id}` === ref)?.name ?? ref
+  out.push('# Ambitions, customs and results to write', '')
+  if (ambitions.size) out.push('Ambitions already in the annals: ' + [...ambitions].map(([p, id]) => `the ${name(p)} \`${id}\``).join('; ') + '.', '')
+  for (const c of cues) out.push(`- \`${c.id}\` (${c.kind}, the ${c.name}, turn ${c.turn}): ${c.lines.join('; ') || 'nothing reached or lost'}`)
+  return { prompt: out.join('\n'), through: annalsThrough(state) }
+}
+
+export interface ParsedArcs {
+  entries: AnnalEntry[]
+  serves: { entry: string; ambition: string }[]
+  errors: string[]
+  problems: string[]
+}
+
+/** A backfill reply, checked: every missing arc written once, no game words, known ids; serves only between existing entries and ambitions. */
+export function parseArcsReply(reply: string, state: GameState): ParsedArcs {
+  let data: Record<string, unknown>
+  try {
+    const parsed = jsonOf(reply)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
+    data = parsed as Record<string, unknown>
+  } catch (error) {
+    return { entries: [], serves: [], errors: [`The reply’s JSON doesn’t parse (${(error as Error).message}).`], problems: [] }
+  }
+  const errors: string[] = []
+  const problems: string[] = []
+  const cues = new Map(missingArcs(state).map((c) => [c.id, c]))
+  const ledger = annalsLedger(state)
+  const known = new Set(listEntities(state).map((e) => e.id))
+  const have = new Set((state.game.annals ?? []).map((a) => a.id))
+  const entries: AnnalEntry[] = []
+  for (const r of Array.isArray(data.entries) ? data.entries.slice(0, MAX_ANNAL_ENTRIES) : []) {
+    const o = (r ?? {}) as Record<string, unknown>
+    const cue = typeof o.arc === 'string' ? cues.get(o.arc) : undefined
+    if (!cue) {
+      problems.push(`An entry names an arc that isn't missing (${String(o.arc)}); dropped.`)
+      continue
+    }
+    if (entries.some((e) => e.id === cue.id)) {
+      errors.push(`${cue.id} is written twice.`)
+      continue
+    }
+    const text = str(o.text, MAX_ANNAL_TEXT)
+    if (!text) errors.push(`${cue.id} has no text.`)
+    const words = gameWords([text, str(o.place, 300)].join('\n'))
+    if (words.length) errors.push(`${cue.id} reads as a game: ${words.join(', ')}. Say it as history.`)
+    const entities = [...new Set([cue.people, ...ids(o.entities)])]
+    const unknown = entities.filter((x) => !entityExists(state, x, known, ledger))
+    if (unknown.length) errors.push(`${cue.id} uses ids that are neither in play nor in the ledger: ${unknown.join(', ')}.`)
+    const followsFrom = ids(o.followsFrom).filter((x) => have.has(x) || cues.has(x))
+    entries.push({ id: cue.id, turn: cue.turn, events: [cue.event], year: str(o.year, 60), place: str(o.place, 300), text, entities, knownTo: [...new Set([cue.people, ...ids(o.knownTo).filter((x) => x.startsWith('empire:'))])], followsFrom })
+  }
+  const missing = [...cues.keys()].filter((id) => !entries.some((e) => e.id === id))
+  if (missing.length) errors.push(`These arc entries are missing: ${missing.join(', ')}.`)
+  const ambitions = new Set([...[...have].filter((x) => /^annal:\d+:ambition:/.test(x)), ...entries.filter((e) => e.id.includes(':ambition:')).map((e) => e.id)])
+  const serves: { entry: string; ambition: string }[] = []
+  for (const s of Array.isArray(data.serves) ? data.serves.slice(0, 400) : []) {
+    const o = (s ?? {}) as Record<string, unknown>
+    const entry = str(o.entry, 120)
+    const ambition = str(o.ambition, 120)
+    if (have.has(entry) && !/:(ambition|custom|result):/.test(entry) && ambitions.has(ambition)) serves.push({ entry, ambition })
+    else problems.push(`A serves link (${entry} → ${ambition}) isn't between a written deed and an ambition; dropped.`)
+  }
+  return { entries, serves, errors, problems }
+}
+
+/** A backfill reply as a CHRONICLE_ARCS action, or why it can't be one. */
+export function arcsAction(reply: string, state: GameState, playerId: string, auto = false): { ok: true; action: GameAction; parsed: ParsedArcs } | { ok: false; error: string; parsed: ParsedArcs } {
+  const parsed = parseArcsReply(reply, state)
+  if (parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), parsed }
+  return { ok: true, parsed, action: { type: 'CHRONICLE_ARCS', playerId, entries: parsed.entries, serves: parsed.serves, ...(auto ? { auto: true } : {}) } }
+}

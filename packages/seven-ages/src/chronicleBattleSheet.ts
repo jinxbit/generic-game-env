@@ -27,6 +27,8 @@
 // Narrative only: nothing here touches the rules.
 
 import type { BattleRecord, BattleRoundSide, BattleSide, FeedNames } from './chronicleFeed.ts'
+import { OUTSIDE_DOMAINS } from './data/chronicleTerms.ts'
+import { weightedPick } from './chronicleReadings.ts'
 import { ARC, ARMS, CONTEST_BALANCE, DECIDED_BY, LOSSES, MATCHUPS, OUTSIDE_CONTROL } from './data/chronicleTerms.ts'
 
 /** How far a card stood from the middle of the deck: what the sheet says about it. */
@@ -101,7 +103,7 @@ function balanceOf(s: BattleSide): string {
  * names or numbers. `lens` is the kind of happening rolled for this pair this
  * turn (chronicleReadings.ts lensesOf); without one, it is war.
  */
-export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war', aftermath = true): string[] {
+export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war', aftermath = true, seed = ''): string[] {
   const out: string[] = []
   const attacker = names.empire(b.active.empire)
   const defender = names.empire(b.defender.empire)
@@ -117,7 +119,7 @@ export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war
   out.push(`  - The ${defender} held${leaders(b.defender)}: ${arms(qd, qa)}${bal(b.defender)}.`)
   const cx = b.context
   if (cx) {
-    const shareWords = ([here, all]: [number, number]) => (!all ? '' : here >= all ? 'everything it had' : here / all >= 0.75 ? 'nearly all its strength' : here / all >= 0.4 ? 'a large part of its strength' : here / all >= 0.15 ? 'a detachment' : 'a small part of its strength')
+    const shareWords = ([here, all]: [number, number]) => (!all ? '' : here >= all ? 'everything they had' : here / all >= 0.75 ? 'nearly all their strength' : here / all >= 0.4 ? 'a large part of their strength' : here / all >= 0.15 ? 'a detachment' : 'a small part of their strength')
     const parts = [shareWords(cx.share.active) && `the ${attacker} brought ${shareWords(cx.share.active)}`, shareWords(cx.share.defender) && `the ${defender} had ${shareWords(cx.share.defender)} here`].filter(Boolean)
     if (parts.length) out.push(`  - What was at stake: ${parts.join('; ')}.`)
   }
@@ -144,11 +146,21 @@ export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war
     const band = BAND_ORDER.find((x) => (bands as CardBand[]).includes(x))
     return band ? OUTSIDE_CONTROL[band] : ''
   }
+  let firstDomain = ''
   for (const k of ['active', 'defender'] as const) {
-    const o = outside(k)
+    let o = outside(k)
+    if (o && seed) {
+      const domain = weightedPick(OUTSIDE_DOMAINS.filter((d) => d.id !== firstDomain).map((d) => ({ item: d.id, weight: d.weight })), `${seed}:outside:${b.event}:${k}`)
+      if (domain) {
+        firstDomain = domain
+        o = `${o}, and it lay in ${domain}`
+      }
+    }
     out.push(`  - The ${sideName(k)} ${spent(k)}${o ? `; ${o}` : ''}.`)
   }
-  if (b.rounds.some((rd) => rd.active.opponentConflictDisorder || rd.defender.opponentConflictDisorder)) out.push('  - One side spent itself and rallied for another effort before the end.')
+  // A side that had thrown in everything and began again (conflict disorder): its opponent carries the marker bonus, so the spent side is the other one.
+  const rallied = new Set(b.rounds.flatMap((rd) => [rd.active.opponentConflictDisorder ? 'defender' : null, rd.defender.opponentConflictDisorder ? 'active' : null]).filter((x): x is 'active' | 'defender' => !!x))
+  for (const k of rallied) out.push(`  - The ${sideName(k)} spent themselves and rallied for another effort before the end.`)
   const decided = [...new Set(b.rounds.flatMap((rd) => rd.decidedBy ?? []).filter((x) => DECIDED_BY[x]).map((x) => DECIDED_BY[x]))]
   if (decided.length) out.push(`  - What decided it: ${decided.join(' and ')}.`)
   const won = (k: 'active' | 'defender') => b.winner === k

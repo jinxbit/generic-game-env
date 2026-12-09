@@ -34,7 +34,6 @@ import { listEntities, entityExists } from './chronicleEntities.ts'
 import { feedNames, narrativeFeed, recordsForViewer, recordsSince, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { RECORD_TO_ANNALS } from './chronicleGuide.ts'
 import { happeningsSection } from './chronicleHappenings.ts'
-import { relevantEntries } from './chronicleRelevance.ts'
 import { worldPackEntries } from './chronicleWorldPack.ts'
 import { WEIGHTS } from './data/chronicleTerms.ts'
 import type { GameState } from './rules.ts'
@@ -208,9 +207,9 @@ const REPLY_SHAPE = `\`\`\`json
 \`\`\``
 
 /** The ids an entry may use, for the brief. */
-function idsInPlay(state: GameState, feed: NarrativeFeed): string[] {
+function idsInPlay(state: GameState, feed: NarrativeFeed, touched?: Set<string>): string[] {
   return listEntities(state, feed.leaders)
-    .filter((x) => x.kind === 'empire' || x.kind === 'leader')
+    .filter((x) => (x.kind === 'empire' || x.kind === 'leader') && x.id !== 'empire:kingdom' && (!touched || touched.has(x.id)))
     .map((e) => `- \`${e.id}\` ${e.name}`)
 }
 
@@ -226,6 +225,27 @@ function reachLines(records: FeedRecord[], names: (id: string) => string): strin
     }
     if (lines.length) out.push(`- Turn ${r.turn}:`, ...lines)
   }
+  return out
+}
+
+/** The places, cards and artefacts the told events' happenings touch, compactly. */
+function annalsReference(state: GameState, records: FeedRecord[], tell: ChronicleEvent[]): string[] {
+  const told = new Set(tell.map((e) => e.seq))
+  const recs = records.filter((r) => r.events.some((e) => told.has(e)))
+  const areas = new Set<string>()
+  for (const e of tell) for (const a of e.areas ?? []) areas.add(a)
+  for (const r of recs) for (const id of r.entities) if (id.startsWith('area:')) areas.add(id.slice(5))
+  const m = state.game.map
+  const regions = new Map(m.regions.map((x) => [x.id, x.name]))
+  const out: string[] = []
+  for (const a of m.areas.filter((x) => areas.has(x.id))) {
+    const bits = [a.kind === 'land' ? a.terrain : a.kind, a.regions.map((r) => regions.get(r) ?? r).join(', '), a.resources?.length ? `known for ${a.resources.join(', ')}` : ''].filter(Boolean)
+    out.push(`- \`area:${a.id}\` ${a.name}: ${bits.join('; ')}`)
+  }
+  const things = new Set<string>()
+  for (const e of tell) if (e.kind === 'event' && e.data?.cardId) things.add(`card:${e.data.cardId}`)
+  for (const r of recs) for (const id of r.entities) if (id.startsWith('artefact:')) things.add(id)
+  if (things.size) out.push('', worldPackEntries(state, things))
   return out
 }
 
@@ -275,12 +295,16 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('- `ledger`: the **whole** ledger, updated (it replaces the old one): the calendar’s new turns, every new name and translation, origins told, each contest (lens, shape, why), threads and links.')
   out.push('- The game checks the reply before keeping it (every event told, no game words, known ids) and asks once for a fix.')
   out.push('')
-  out.push('# Reference')
-  out.push('')
-  out.push('_The cards, areas and artefacts this stretch touches. Card and artefact names are the game’s: translate them._')
-  out.push('')
-  out.push(worldPackEntries(state, relevantEntries(state, feed, through).filter((id) => id !== 'guide' && !id.startsWith('unit'))))
-  out.push('')
+  // Only what the told happenings touch (Lior, 9 Dec 2026: tokens and arrangement): the places, with their ground, and the cards and artefacts to translate; no empire cards, map borders or unit tables.
+  const ref = annalsReference(state, records, tell)
+  if (ref.length) {
+    out.push('# Places and things in this stretch')
+    out.push('')
+    out.push('_Card and artefact names are the game’s: translate them._')
+    out.push('')
+    out.push(...ref)
+    out.push('')
+  }
   out.push('# The annals so far')
   out.push('')
   out.push('## The ledger')
@@ -304,13 +328,16 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   if (startTurn !== endTurn) out.push(`_Every unwritten turn at once, turns ${startTurn} to ${endTurn}: tell them in order, and every event in exactly one entry._`)
   if (!tell.length) out.push('_No events to tell: reply with an empty `entries` list and the ledger (with this turn’s years)._')
   out.push('')
+  // The empires and leaders the told happenings touch: the only ones the ids list and the reach lines need.
+  const toldSeqs = new Set(tell.map((e) => e.seq))
+  const touched = new Set<string>([...tell.flatMap((e) => (e.empires ?? []).map((x) => `empire:${x}`)), ...records.filter((r) => r.events.some((e) => toldSeqs.has(e))).flatMap((r) => r.entities)])
   out.push(...happeningsSection({
     state, allRecords, records: records.filter((r) => !r.takenBack), tell, names, empireName, ledger, startTurn, endTurn, focus: !!only,
-    reach: (turn) => reachLines(records.filter((r) => r.turn === turn), empireName).slice(1),
+    reach: (turn) => reachLines(records.filter((r) => r.turn === turn), empireName).slice(1).filter((l) => [...touched].some((id) => id.startsWith('empire:') && l.includes(`(\`${id}\`) could reach`))),
     notes: (turn) => g.journal.filter((n) => n.turn === turn).map((n) => `  - ${n.empireId ? `the ${empireName(n.empireId)}’s ruler` : 'a ruler'}${n.private ? ' [private]' : ''}: ${n.text}`),
   }))
   out.push('## Ids in play')
-  out.push(...idsInPlay(state, feed))
+  out.push(...idsInPlay(state, feed, touched))
   return { prompt: out.join('\n'), through }
 }
 

@@ -113,6 +113,24 @@ export const OUTSIDE_CONTROL = {
   windfall: 'something outside their control went remarkably their way',
 }
 
+/**
+ * Where what lay outside a side's control came from: rolled by the engine per
+ * side per contest (never the same for both sides), so the narrator's cause
+ * isn't always the first that comes to mind. Only the domain is given; what
+ * it was is the narrator's, fitted to the lens, people, place and years.
+ */
+export const OUTSIDE_DOMAINS: { id: string; weight: number }[] = [
+  { id: 'their own ranks: who they were, how they held together', weight: 1 },
+  { id: 'the other side: something it did or had that no one foresaw', weight: 1 },
+  { id: 'news or people from elsewhere, far from this place', weight: 1 },
+  { id: 'the land and the way there', weight: 1 },
+  { id: 'what they carried, or failed to: goods, food, gifts, tools', weight: 1 },
+  { id: 'those who led them, or one person among them', weight: 1 },
+  { id: 'the people of the place, who were neither side', weight: 1 },
+  { id: 'the sky and the season', weight: 0.6 },
+  { id: 'the gods, as both sides read the signs', weight: 0.4 },
+]
+
 /** What the winner of a bout could not have done without, as qualities. */
 export const DECIDED_BY: Record<string, string> = {
   cards: 'what lay outside the commanders’ control',

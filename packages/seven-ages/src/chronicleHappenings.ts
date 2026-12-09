@@ -190,10 +190,10 @@ export function happeningsSection(x: HappeningsInput): string[] {
           const tag = storyTag(ev)
           out.push(`- #${ev.seq} ${eventText(ev, state)}${tag ? ` [${tag}]` : ''}`)
           // A contest's sheet sits right under its own event.
-          for (const b of battles.filter((bb) => bb.event === ev.seq)) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false)) out.push(`  ${l}`)
+          for (const b of battles.filter((bb) => bb.event === ev.seq)) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false, state.gameId)) out.push(`  ${l}`)
         }
       } else out.push('- Also, with no event of its own:')
-      for (const b of battles.filter((bb) => !h.events.some((ev) => ev.seq === bb.event))) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false)) out.push(`  ${l}`)
+      for (const b of battles.filter((bb) => !h.events.some((ev) => ev.seq === bb.event))) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false, state.gameId)) out.push(`  ${l}`)
       for (const l of details) out.push(`  - ${l}`)
       for (const r of h.records) for (const e of r.diff.empires?.rose ?? []) if (origins.has(e)) out.push(`  - how the ${x.empireName(e)} came about (the engine’s roll; tell it or choose another, then keep it): ${origins.get(e)}`)
       for (const [id, last] of lastWith) {

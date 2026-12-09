@@ -598,3 +598,52 @@ export function engineAccount(state: GameState, entry: AnnalEntry, feed?: Narrat
   const end = brief.prompt.indexOf('## Ids in play')
   return { prompt: brief.prompt, record: at >= 0 ? brief.prompt.slice(at, end > at ? end : undefined).trim() : brief.prompt }
 }
+
+// ---------------------------------------------------------------------------
+// The graph of an empire's annals and sources (Lior, 9 Dec 2026: "Is a tree
+// (or a graph) of sources produceable?")
+
+export type SourcesGraphNode =
+  | { id: string; type: 'annal'; label: string; turn: number; about: boolean; window: 'earlier' | 'window' | 'after' }
+  | { id: string; type: 'point'; label: string; kind: AnnalCritiquePoint['kind']; severity: number }
+  | { id: string; type: 'source'; label: string; kind: AnnalSourceKind; confidence: AnnalSourceConfidence; device: string; voiceEmpire: string | null }
+
+export interface SourcesGraphEdge {
+  from: string
+  to: string
+  /** follows: entry follows from an earlier one; about: a critique point on an entry; reads: a source read with an entry; answers: a source answering a point; device: two sources sharing a device. */
+  type: 'follows' | 'about' | 'reads' | 'answers' | 'device'
+}
+
+/**
+ * An empire's meta-annal as a graph: its entries (in date order), the
+ * critique points on them, the sources read with them, and how they connect.
+ * A rival version names the empire it comes from (`voiceEmpire`), so
+ * cross-empire sources show as such. Pure: the view lays it out.
+ */
+export function sourcesGraph(state: GameState, empireId: string): { nodes: SourcesGraphNode[]; edges: SourcesGraphEdge[] } {
+  const ref = empireRef(empireId)
+  const { window, after } = sourceWindow(state, ref)
+  const inWindow = new Set(window.map((a) => a.id))
+  const isAfter = new Set(after.map((a) => a.id))
+  const entries = empireAnnals(state, ref)
+  const ids = new Set(entries.map((x) => x.entry.id))
+  const nodes: SourcesGraphNode[] = entries.map(({ entry, about }) => ({ id: entry.id, type: 'annal', label: `${entry.year.replace(/^c\.\s*/, '')} ${entry.place.split(/[,;]/)[0]}`, turn: entry.turn, about, window: inWindow.has(entry.id) ? 'window' : isAfter.has(entry.id) ? 'after' : 'earlier' }))
+  const edges: SourcesGraphEdge[] = []
+  for (const { entry } of entries) for (const f of entry.followsFrom) if (ids.has(f)) edges.push({ from: entry.id, to: f, type: 'follows' })
+  for (const p of (state.game.annalCritiques ?? []).filter((x) => x.empire === ref)) {
+    nodes.push({ id: p.id, type: 'point', label: p.problem, kind: p.kind, severity: p.severity })
+    for (const a of p.at) if (ids.has(a)) edges.push({ from: p.id, to: a, type: 'about' })
+  }
+  const points = new Set(nodes.filter((n) => n.type === 'point').map((n) => n.id))
+  const sources = empireSources(state, ref)
+  for (const s of sources) {
+    nodes.push({ id: s.id, type: 'source', label: s.voice, kind: s.kind, confidence: s.confidence, device: s.device, voiceEmpire: s.kind === 'rival' ? (s.entities.find((x) => x.startsWith('empire:') && x !== ref) ?? null) : null })
+    for (const a of s.attachesTo) if (ids.has(a)) edges.push({ from: s.id, to: a, type: 'reads' })
+    for (const p of s.addresses) if (points.has(p)) edges.push({ from: s.id, to: p, type: 'answers' })
+  }
+  const byDevice = new Map<string, string[]>()
+  for (const s of state.game.annalSources ?? []) if (s.device) byDevice.set(s.device.toLowerCase(), [...(byDevice.get(s.device.toLowerCase()) ?? []), s.id])
+  for (const group of byDevice.values()) for (let i = 1; i < group.length; i++) if (sources.some((s) => s.id === group[0] || s.id === group[i])) edges.push({ from: group[i], to: group[0], type: 'device' })
+  return { nodes, edges }
+}

@@ -11,7 +11,9 @@
 // one turn late (the window ends before the latest turn the annals wrote).
 // Wherever Claude wrote something there is Copy prompt, Regenerate and
 // Delete (Lior, 9 Dec 2026): the prompts can be copied to a Claude chat and
-// the replies pasted back (critique first, then sources).
+// the replies pasted back (critique first, then sources). "Graph" shows the
+// same meta-annal as a graph of entries, critique points and sources
+// (SourcesGraph.tsx).
 
 import { useEffect, useMemo, useState } from 'react'
 import { critiqueRequest, sourcesAction, sourcesRequest } from '../../chronicleAI.ts'
@@ -22,6 +24,7 @@ import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, GameAction
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
+import { SourcesGraph } from './SourcesGraph.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
@@ -55,6 +58,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
   const [copied, setCopied] = useState('')
   const [paste, setPaste] = useState('')
   const [regenerate, setRegenerate] = useState<string | null>(null)
+  const [mode, setMode] = useState<'list' | 'graph'>('list')
 
   const entries = useMemo(() => (current ? empireAnnals(state, current) : []), [state, current])
   const sources = useMemo(() => (current ? empireSources(state, current) : []), [state, current])
@@ -62,6 +66,17 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
   const window = current ? sourceWindow(state, current) : null
   const passes = [...new Set([...sources, ...points].map((x) => x.meta.passFrom ?? 1))].sort((a, b) => a - b)
   const lastPass = passes.at(-1)
+
+  /** A node's text for the graph: an entry, a critique point or a source. */
+  const describe = (id: string): string => {
+    const a = entries.find((x) => x.entry.id === id)?.entry
+    if (a) return `${a.id} · ${a.year}, ${a.place}\n\n${a.text}`
+    const p = points.find((x) => x.id === id)
+    if (p) return `${p.id} · ${p.kind}, severity ${p.severity} · at ${p.at.join(' to ')}\n\n${p.problem}`
+    const s = sources.find((x) => x.id === id)
+    if (s) return `${s.id} · ${sourceCitation(s)} · reads with ${s.attachesTo.join(', ')}\n\n${s.text}\n\nDevice: ${s.device}. Answers: ${s.addresses.join(', ') || '—'}.`
+    return id
+  }
 
   const flash = (what: string) => {
     setCopied(what)
@@ -112,7 +127,18 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
         </span>
       </section>
 
-      <section className="flex flex-col gap-2">
+      <div className="flex gap-1">
+        <button className={mode === 'list' ? button : small} onClick={() => setMode('list')}>
+          List
+        </button>
+        <button className={mode === 'graph' ? button : small} onClick={() => setMode('graph')}>
+          Graph
+        </button>
+      </div>
+
+      {mode === 'graph' && <SourcesGraph state={state} empire={current} nameOf={(id) => (id.startsWith('empire:') ? empireName(state, id) : nameOf(id))} describe={describe} />}
+
+      <section className={mode === 'graph' ? 'hidden' : 'flex flex-col gap-2'}>
         {entries.map(({ entry, about }) => (
           <EntryCard key={entry.id} state={state} entry={entry} about={about} sources={sources.filter((s) => s.attachesTo[0] === entry.id)} also={sources.filter((s) => s.attachesTo.slice(1).includes(entry.id))} nameOf={nameOf} onOpen={onOpen} canDelete={canAct} onDelete={(id) => me && onAction({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, empire: current, ids: [id] })} />
         ))}

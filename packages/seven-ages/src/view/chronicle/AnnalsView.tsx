@@ -8,7 +8,8 @@
 // stretch it tells (annalsReplyThrough).
 
 import { useMemo, useState } from 'react'
-import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
+import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, arcsAction, arcsBackfillBrief, missingArcs, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
+import { arcsRequest } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
@@ -125,6 +126,7 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
           )}
           {asked?.error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {asked.error}</span>}
         </div>
+        {canAct && <ArcsBackfill state={state} me={me} submitting={submitting} onAction={onAction} askClaude={askClaude} />}
         {canAct && next !== null && (
           <>
             <textarea
@@ -206,5 +208,65 @@ export function WriteAllAnnals({ state, askClaude }: { state: GameState; askClau
       </button>
       {error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {error}</span>}
     </>
+  )
+}
+
+/**
+ * Ambitions, customs and results for turns already written: annals written
+ * before the arc entries existed (chronicleArcs.ts) lack them, and the next
+ * rounds only add their own. This adds the missing ones beside the written
+ * annals, which stay as they are, so their sources and links keep holding
+ * (CHRONICLE_ARCS). Hidden when none are missing.
+ */
+export function ArcsBackfill({ state, me, submitting, onAction, askClaude }: { state: GameState; me: PlayerId; submitting: boolean; onAction: (a: GameAction) => void; askClaude: AskClaude | null }) {
+  const missing = useMemo(() => missingArcs(state), [state])
+  const [asked, setAsked] = useState<{ count: number; error?: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [paste, setPaste] = useState('')
+  if (!missing.length) return null
+  const waiting = asked && !asked.error && missing.length >= asked.count
+  const built = paste.trim() ? arcsAction(paste, state, me) : null
+  return (
+    <div className="flex flex-col gap-2 border-t border-neutral-800 pt-2">
+      <p className="text-xs text-neutral-400">
+        {missing.length} ambition, custom and result entr{missing.length === 1 ? 'y is' : 'ies are'} missing from turns written before the annals told them. Adding them leaves the written annals as they are.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {askClaude && (
+          <button
+            className={button}
+            disabled={!!waiting}
+            onClick={() => {
+              const req = arcsRequest(state)
+              if (!req) return
+              setAsked({ count: missing.length })
+              void askClaude(req).then((r) => setAsked(r && !r.ok ? { count: missing.length, error: r.error } : { count: missing.length }))
+            }}
+          >
+            {waiting ? 'Claude is writing…' : `Add ambitions and results to past turns (${missing.length})`}
+          </button>
+        )}
+        <button className={button} onClick={() => void navigator.clipboard?.writeText(arcsBackfillBrief(state)?.prompt ?? '').then(() => setCopied(true))}>
+          {copied ? 'Copied' : 'Copy the ambitions brief'}
+        </button>
+        {asked?.error && <span className="text-xs font-medium text-red-400">Couldn’t ask for them: {asked.error}</span>}
+      </div>
+      <textarea className={`${input} h-20`} placeholder="Paste Claude’s reply to the ambitions brief here" value={paste} onChange={(e) => setPaste(e.target.value)} />
+      {built && !built.ok && <p className="text-xs text-red-400">{built.error}</p>}
+      {paste.trim() && (
+        <button
+          className={`${button} self-start`}
+          disabled={submitting || !built?.ok}
+          onClick={() => {
+            if (built?.ok) {
+              onAction(built.action)
+              setPaste('')
+            }
+          }}
+        >
+          Add {built?.ok ? built.parsed.entries.length : ''} entries to the annals
+        </button>
+      )}
+    </div>
   )
 }

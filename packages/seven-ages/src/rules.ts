@@ -53,7 +53,7 @@ import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals
 import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SOURCE_TEXT } from './chronicleSources.ts'
 import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
-import type { AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
+import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
 export type * from './types.ts'
@@ -401,6 +401,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return writeNotebook(ctx, p, a.text)
     case 'CHRONICLE_ANNALS':
       return writeAnnals(ctx, a)
+    case 'CHRONICLE_ARCS':
+      return writeArcs(ctx, a)
     case 'CHRONICLE_SOURCES':
       return writeSources(ctx, a)
     case 'CHRONICLE_SOURCES_DELETE':
@@ -737,6 +739,43 @@ function writeAnnals(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_ANNALS'
   const ledger = str(a.ledger, MAX_LEDGER)
   if (ledger) g.annalsLedger = ledger
   g.lastEvents.push(`The annals reach event ${through} (${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}).`)
+}
+
+/**
+ * Add the arc entries (ambitions, customs, results: chronicleArcs.ts) that
+ * annals written before them lack, beside the annals, which stay as they are;
+ * and tie written deeds to the ambitions they served. Narrative only.
+ */
+function writeArcs(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_ARCS' }>): void {
+  const g = ctx.g
+  const written = g.annalsThroughEvent ?? 0
+  const str = (x: unknown, max: number) => String(x ?? '').trim().slice(0, max)
+  const idList = (x: unknown, re: RegExp) => [...new Set((Array.isArray(x) ? x : []).filter((v): v is string => typeof v === 'string' && re.test(v.trim())).map((v) => v.trim().slice(0, 120)))].slice(0, 40)
+  const have = new Set((g.annals ?? []).map((e) => e.id))
+  const arcRe = /^annal:(\d+):(ambition|custom|result):([a-z0-9]+)$/
+  const entries = (Array.isArray(a.entries) ? a.entries : []).slice(0, MAX_ANNAL_ENTRIES).map((e) => {
+    const m = arcRe.exec(String(e?.id ?? ''))
+    const text = str(e?.text, MAX_ANNAL_TEXT)
+    const seq = m ? Number(m[1]) : 0
+    const event = g.chronicle.find((x) => x.seq === seq)
+    if (!m || !event || seq > written || !text) fail('Each entry is an ambition, custom or result for a turn the annals have written, in words.')
+    if (have.has(m![0])) fail(`${m![0]} is already in the annals.`)
+    have.add(m![0])
+    const meta: AnnalMeta = { pass: 'annals', writtenAtTurn: g.turn, knewThroughTurn: g.chronicle.find((x) => x.seq === written)?.turn ?? g.turn, throughEvent: written, guide: ANNALS_GUIDE_VERSION, mode: 'backfill' }
+    return { id: m![0], turn: event!.turn, events: [seq], year: str(e.year, 60), place: str(e.place, 300), text, entities: idList(e.entities, /^[a-z]+:\S+$/), knownTo: idList(e.knownTo, /^empire:\S+$/), followsFrom: idList(e.followsFrom, /^annal:\d+(:(ambition|custom|result):[a-z0-9]+)?$/), meta }
+  })
+  if (!entries.length && !(a.serves ?? []).length) fail('Nothing to add.')
+  const all: AnnalEntry[] = [...(g.annals ?? []), ...entries].sort((x, y) => x.events[0] - y.events[0] || Number(arcRe.test(x.id)) - Number(arcRe.test(y.id)))
+  const ambitions = new Set(all.filter((x) => /:ambition:/.test(x.id)).map((x) => x.id))
+  const served = new Map<string, Set<string>>()
+  for (const s of (Array.isArray(a.serves) ? a.serves : []).slice(0, 400)) {
+    const entry = String(s?.entry ?? '')
+    if (!ambitions.has(String(s?.ambition)) || arcRe.test(entry) || !all.some((x) => x.id === entry)) continue
+    served.set(entry, (served.get(entry) ?? new Set()).add(String(s.ambition)))
+  }
+  // Written entries are copied, never changed in place: only their links grow.
+  g.annals = all.map((x) => (served.has(x.id) ? { ...x, serves: [...new Set([...(x.serves ?? []), ...served.get(x.id)!])] } : x))
+  g.lastEvents.push(`The annals gain ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} on the peoples’ ambitions, customs and results.`)
 }
 
 /**

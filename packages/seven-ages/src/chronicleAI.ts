@@ -21,7 +21,7 @@
 import type { ChronicleAI, ChronicleTool, ChronicleToolResult } from '@game-platform/sdk'
 import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
-import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, storyAnnals } from './chronicleAnnals.ts'
+import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, arcsAction, arcsBackfillBrief, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
 import { podcastAction, podcastBrief, podcastPick, podcastText } from './chroniclePodcast.ts'
 import { annalSubjects, annalsAbout, annalsAboutSection, critiqueBrief, empireAnnalsMarkdown, parseCritiqueReply, parseSourcesReply, nextPass, passMeta, questionBrief, questionPoint, sourceLayer, sourcesBrief, sourcesGraph, subjectKind, subjectName, subjectRef, worldGraph, type ParsedSources } from './chronicleSources.ts'
@@ -36,7 +36,7 @@ import type { AnnalCritiquePoint, ChronicleArticle, GameAction } from './types.t
 
 /** One request to Claude, as PlatformSlots.askClaude takes it. */
 export interface AIRequest {
-  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'critique' | 'sources' | 'question' | 'podcast'
+  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'arcs' | 'critique' | 'sources' | 'question' | 'podcast'
   system: string
   prompt: string
   context?: unknown
@@ -74,6 +74,10 @@ const SYSTEM = {
     'You write the annals of a game of 7 Ages: the dry, dated record of what happened, turned from the game’s record into history that someone who has never seen the game can read.',
     'The message is the annals brief: the instructions and glossary, the reply shape, the ledger, and the record of this stretch of play.',
     'Follow the brief. Reply with the entries and the whole ledger exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
+  ].join('\n'),
+  arcs: [
+    'You add ambitions, customs and results to the annals of a game of 7 Ages that are already written, without changing them.',
+    'Follow the brief. Reply with the arc entries and links exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   critique: [
     'You are the critic of the annals of a game of 7 Ages: you read one people’s annals, knowing what came after, and list what a careful reader would find weak.',
@@ -224,6 +228,13 @@ export function podcastRequest(state: GameState, request: string, items: string[
   const brief = podcastBrief(state, request, items)
   if (!brief) return null
   return { kind: 'podcast', system: SYSTEM.podcast, prompt: brief.prompt, context: { request: request.trim().slice(0, 600), items: brief.items }, effort: 'medium', maxTokens: 16000, background: true }
+}
+
+/** The arc entries (ambitions, customs, results) the written annals lack, or null when none are missing. */
+export function arcsRequest(state: GameState): AIRequest | null {
+  const brief = arcsBackfillBrief(state)
+  if (!brief) return null
+  return { kind: 'arcs', system: SYSTEM.arcs, prompt: brief.prompt, context: { through: brief.through }, effort: 'low', maxTokens: 32000, background: true }
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
@@ -1015,6 +1026,11 @@ export const chronicleAI: ChronicleAI<GameState> = {
       const built = annalsAction(reply, state, through, playerId, undefined, true)
       if (!built.ok) return { ok: false, error: built.error, fix: annalsFixRequest(built.parsed) }
       return { ok: true, action: built.action, text: `${built.parsed.entries.length} annal entries` }
+    }
+    if (kind === 'arcs') {
+      const built = arcsAction(reply, state, playerId, true)
+      if (!built.ok) return { ok: false, error: built.error, fix: fixOf(built.error, 'as one JSON object in the shape the brief asks for') }
+      return { ok: true, action: built.action, text: `${built.parsed.entries.length} arc entries` }
     }
     if (kind === 'critique') {
       const c = ctx as { empire?: string }

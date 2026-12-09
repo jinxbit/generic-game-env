@@ -95,6 +95,7 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'CHRONICLE_ARTICLE':
     case 'CHRONICLE_IMAGE':
     case 'CHRONICLE_ANNALS':
+    case 'CHRONICLE_ARCS':
     case 'CHRONICLE_SOURCES':
     case 'CHRONICLE_SOURCES_DELETE':
     case 'CHRONICLE_PODCAST':

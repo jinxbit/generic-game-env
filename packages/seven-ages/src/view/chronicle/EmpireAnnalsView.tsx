@@ -389,7 +389,7 @@ function SourceCard({ source: s, owner, canDelete, onDelete, onOpen, nameOf }: {
       <summary className="cursor-pointer text-xs">
         <b>{KIND[s.kind]}</b> <span className={`rounded border px-1 ${CONFIDENCE[s.confidence]}`}>{s.confidence}</span> <span className="text-neutral-400">{s.voice}</span>
         {voice && voice !== owner && <span className="ml-1 rounded border border-neutral-700 px-1 text-neutral-400">{nameOf(voice)} voice</span>}
-        {s.subject !== owner && <span className="ml-1 rounded border border-sky-900 px-1 text-sky-300">from the annals of {nameOf(s.subject)}</span>}
+        {s.subject !== owner && <span className="ml-1 rounded border border-sky-900 px-1 text-sky-300">from the annals of {s.subject.startsWith('empire:') ? 'the ' : ''}{nameOf(s.subject)}</span>}
       </summary>
       <ChronicleText text={s.text} onOpen={onOpen} className="mt-1 italic" />
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">

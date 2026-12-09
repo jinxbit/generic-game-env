@@ -67,7 +67,7 @@ export function WorldGraph({ state, current, nameOf, onPick }: { state: GameStat
         <span>— grey: in the same entry · <span className="text-amber-400">amber</span>: a source of one tells of the other · white ring: has its own sources</span>
       </div>
       <div className="overflow-auto rounded border border-neutral-800 bg-neutral-950">
-        <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Every empire, person and place of the annals">
+        <svg className="h-auto w-full max-w-[920px]" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Every empire, person and place of the annals">
           {graph.edges.map((e) => {
             const a = pos.get(e.a)
             const b = pos.get(e.b)
@@ -75,8 +75,8 @@ export function WorldGraph({ state, current, nameOf, onPick }: { state: GameStat
             const lit = e.a === focus || e.b === focus
             return (
               <g key={`${e.a} ${e.b}`}>
-                {e.entries > 0 && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#737373" strokeWidth={Math.min(4, 0.6 + e.entries * 0.5)} opacity={lit ? 0.9 : 0.18} />}
-                {e.sources > 0 && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#f59e0b" strokeWidth={Math.min(4, 0.8 + e.sources * 0.6)} strokeDasharray="5 3" opacity={lit ? 0.95 : 0.45} />}
+                {e.entries > 0 && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#737373" strokeWidth={Math.min(4, 0.6 + e.entries * 0.5)} opacity={lit ? 0.9 : 0.07} />}
+                {e.sources > 0 && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#f59e0b" strokeWidth={Math.min(4, 0.8 + e.sources * 0.6)} strokeDasharray="5 3" opacity={lit ? 0.95 : 0.16} />}
               </g>
             )
           })}

@@ -168,6 +168,43 @@ _Rolled when each people entered play; they never change. The annals never use t
 - **The Wave of Ruin**: Great cities burn as they pass: Ugarit, Hattusa, many more. _The end of an age arrives by boat._
 - **The Feathered Helmets**: Egyptian walls show them in headdresses of reeds or feathers. _Known to us only through their enemies’ art._
 
+# How the peoples fared
+
+_The engine’s reading of each harvest: whether each people got more of what it prizes, and who rose past whom. Sources may explain it; the annals stay as they are._
+
+- At the end of turn 1:
+  - the Phoenicians (`empire:e21`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Early Finns (`empire:e7`): a golden age: doing what it has always wanted, and thriving on it
+- At the end of turn 2:
+  - the Phoenicians (`empire:e21`): more of what it prizes: progress; a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Bantu (`empire:e40`): a golden age: doing what it has always wanted, and thriving on it
+  - the Hellenes (`empire:e46`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Early Finns (`empire:e7`): more of what it prizes: all areas in europe, all areas in world; a proud people falling behind: true to what it prizes, and losing ground anyway
+- At the end of turn 3:
+  - the Phoenicians (`empire:e21`): more of what it prizes: progress; a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Bantu (`empire:e40`): more of what it prizes: all areas in africa; a golden age: doing what it has always wanted, and thriving on it
+  - the Hellenes (`empire:e46`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Early Finns (`empire:e7`): decline: neither true to what it prized nor gaining; no longer renowned for: all areas in world
+  - the Australians (`empire:e75`): a golden age: doing what it has always wanted, and thriving on it
+  - the Sea People (`empire:e87`): a golden age: doing what it has always wanted, and thriving on it
+- At the end of turn 4:
+  - the Phoenicians (`empire:e21`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Bantu (`empire:e40`): a golden age: doing what it has always wanted, and thriving on it
+  - the Hellenes (`empire:e46`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Early Finns (`empire:e7`): a proud people falling behind: true to what it prizes, and losing ground anyway
+  - the Australians (`empire:e75`): more of what it prizes: land areas in asia; a golden age: doing what it has always wanted, and thriving on it; renown from a new source: land areas in asia
+  - the Sea People (`empire:e87`): a proud people falling behind: true to what it prizes, and losing ground anyway
+
+# The rulers’ notes
+
+_What the rulers wrote down in those years: the first source of their motives. The players behind them are never named._
+
+- turn 3, the ruler of the Phoenicians: I wanted to urbanize but didn't realize assyria is under a revolution which prevents me from doing so.
+
+# Story items so far
+
+_None yet._
+
 # Devices this game’s sources already used
 
 _None yet._

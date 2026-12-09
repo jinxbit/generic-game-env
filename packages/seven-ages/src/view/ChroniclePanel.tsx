@@ -1,32 +1,21 @@
-// The Chronicle tab: the chapters written so far, the events since the last
-// one, the game's chronicle notebook (cast, places, nicknames...), the
-// players' journal, and the tools to continue the story — write a note
-// (public, private, or in character), copy the chapter brief, which carries
-// only the reference (rules, cards, places: chronicleRelevance.ts) new since
-// the last chapter — with links for a brief carrying the whole reference so
-// far (a new Claude chat) and for the full pack (with the table chat the
-// platform hands over, PlatformSlots.chatLines; the
-// feed is kept per game, view/chronicleFeedCache.ts, so a copy replays only
-// what is new), paste
-// Claude's reply back (chapter and updated notebook in one go), or edit the
-// notebook by hand. Where the server has Claude (PlatformSlots.askClaude,
-// chronicleAI.ts), a chapter is written after every round on its own
-// (chronicle/autoChapter.ts), a button asks for one now, players can ask the
-// chronicler questions, and the encyclopedia (chronicle/WikiWindow.tsx) has
-// Claude write an article on whatever is opened. "Clear all" starts the
-// chronicle over.
-// The Annals page (chronicle/AnnalsView.tsx) shows the chronicle's first
-// pass, the record told as dated history, and continues it.
-// Names in the chapters ([Name](id) links) and scene tags
-// open follow pages (view/chronicle/FollowPage.tsx); the index lists and
-// searches everyone and everything the chronicle is about; back and forward
-// move through them.
+// The Chronicle tab: the annals and their sources are the chronicle (Lior,
+// 9 Dec 2026: "Start with dropping the chapters"). This page holds the table's
+// chronicle settings, Ask the chronicler, the connector link, the events not
+// yet in the annals with the annals briefs to copy (and a reply to paste), the
+// notebook and the players' journal. Chapters are no longer written; a game
+// that has some keeps them here to read. Where the server has Claude
+// (PlatformSlots.askClaude, chronicleAI.ts), the annals are written after
+// every round and the empires' annals reinforced with sources
+// (chronicle/autoChapter.ts). The Annals page (chronicle/AnnalsView.tsx), the
+// annals by subject (chronicle/EmpireAnnalsView.tsx), the podcast, the index
+// and the wiki (chronicle/WikiWindow.tsx) read them. Names ([Name](id) links)
+// open follow pages (view/chronicle/FollowPage.tsx); back and forward move
+// through them. "Clear all" starts the chronicle over.
 
 import { useMemo, useState } from 'react'
-import { chronicleExport, fixRequest, parseChronicleReply, storyExport } from '../chronicle.ts'
-import { annalsAction, annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsReplyThrough, annalsMarkdown, chapterAnnals, parseAnnalsReply, storyAnnals, unwrittenTurns } from '../chronicleAnnals.ts'
+import { annalsAction, annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsReplyThrough, annalsMarkdown, annalsThrough, chapterAnnals, parseAnnalsReply, unwrittenTurns } from '../chronicleAnnals.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
-import { estimateTokens, worldPack } from '../chronicleWorldPack.ts'
+import { worldPack } from '../chronicleWorldPack.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction, PlayerId } from '../types.ts'
 import type { ChronicleChatLine } from '@game-platform/sdk'
@@ -37,11 +26,11 @@ import { ChronicleText, EntityChip } from './chronicle/ChronicleText.tsx'
 import { FollowPage } from './chronicle/FollowPage.tsx'
 import { askRequest, autoChronicleOn, autoSourcesOn } from '../chronicleAI.ts'
 import { identitiesOn } from '../chronicleIdentities.ts'
-import { requestChapter, requestStory, type AskClaude } from './chronicle/autoChapter.ts'
+import type { AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
-import { AnnalsView, WriteAllAnnals, WriteAllChapters } from './chronicle/AnnalsView.tsx'
+import { AnnalsView, WriteAllAnnals } from './chronicle/AnnalsView.tsx'
 import { EmpireAnnalsView } from './chronicle/EmpireAnnalsView.tsx'
 import { PodcastView } from './chronicle/PodcastView.tsx'
 
@@ -59,86 +48,38 @@ const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white ho
 export function ChroniclePanel({ state, me, submitting, onAction, loadChat = null, actionError = null, askClaude = null, connectorLink = null, uploadImage = null }: { state: GameState; me: PlayerId | null; submitting: boolean; onAction: (a: GameAction) => void; loadChat?: (() => Promise<ChronicleChatLine[]>) | null; actionError?: string | null; askClaude?: AskClaude | null; connectorLink?: (() => Promise<{ ok: true; url: string } | { ok: false; error: string }>) | null; uploadImage?: UploadImage | null }) {
   const g = state.game
   const [wikiOpen, setWikiOpen] = useState(false)
-  /** The "Write a chapter now" request: asked (the server took it), or why it failed. */
-  const [asked, setAsked] = useState<'no' | 'asking' | 'yes' | { error: string }>('no')
-  /** The chapter count when the server took the request: the note goes once a new chapter is in. */
-  const [askedAt, setAskedAt] = useState(0)
-  if (asked === 'yes' && g.chronicleEntries.length > askedAt) setAsked('no')
   const [confirmClear, setConfirmClear] = useState<false | 'all' | 'chapters' | 'annals'>(false)
   const [noteText, setNoteText] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   const [asEmpire, setAsEmpire] = useState('')
-  const [chapterTitle, setChapterTitle] = useState('')
-  const [chapterText, setChapterText] = useState('')
-  /** Chapters there were when the reply was posted, and whether the post has been seen in flight, until it shows up (or is refused). */
-  const [posting, setPosting] = useState<{ count: number; sent: boolean } | null>(null)
-  const [postFailed, setPostFailed] = useState(false)
-  if (posting && g.chronicleEntries.length > posting.count) {
-    setPosting(null)
-    setPostFailed(false)
-    setChapterText('')
-    setChapterTitle('')
-  } else if (posting && submitting && !posting.sent) {
-    setPosting({ ...posting, sent: true })
-  } else if (posting && posting.sent && !submitting && !postFailed) {
-    setPostFailed(true)
-  }
+  const [annalsText, setAnnalsText] = useState('')
   // Where the tab is: the chapters, the index, or an entity's follow page, with back and forward.
   const [nav, setNav] = useState<{ views: string[]; at: number }>({ views: ['chapters'], at: 0 })
   const view = nav.views[nav.at]
   const open = (to: string) => setNav((n) => (n.views[n.at] === to ? n : { views: [...n.views.slice(0, n.at + 1), to], at: n.at + 1 }))
   const directory = useMemo(() => entityDirectory(state, lastFeed(state.gameId) ?? undefined), [state])
   const entityName = (id: string) => directory.get(id)?.name ?? id
-  const [copied, setCopied] = useState<'no' | 'copying' | 'yes' | 'whole' | 'noChat'>('no')
-  const [passCopied, setPassCopied] = useState<'no' | 'annals' | 'annalsAll' | 'story' | 'storyFull'>('no')
+  const [passCopied, setPassCopied] = useState<'no' | 'annals' | 'annalsAll'>('no')
   const [packCopied, setPackCopied] = useState<'no' | 'full'>('no')
-  /** Token estimates, known once something was copied (the reference and the brief need the feed). */
-  const [sizes, setSizes] = useState<{ reference?: number; brief?: number }>({})
   const pack = useMemo(() => worldPack(state), [state])
   const notebook = g.chronicleNotebook ?? NOTEBOOK_TEMPLATE
   const [editingNotebook, setEditingNotebook] = useState<string | null>(null)
-  const reply = useMemo(() => parseChronicleReply(chapterText, state), [chapterText, state])
-  // Two passes (chronicleAnnals.ts): the annals of the next untold round, then the story of the annals the chapters haven't told.
   const annalsNext = annalsEnd(state)
-  const story = useMemo(() => storyAnnals(state), [state])
-  const storyTurns = new Set(story.entries.map((x) => x.turn)).size
-  /** A pasted annals reply (its JSON has `entries`, no `segments`): stored as annals, not as a chapter. */
-  const annalsIsReply = annalsNext !== null && /"entries"\s*:/.test(chapterText) && !/"segments"\s*:/.test(chapterText)
+  /** A pasted annals reply (its JSON has `entries`): stored as annals. */
+  const annalsIsReply = annalsNext !== null && /"entries"\s*:/.test(annalsText)
   /** Where a pasted annals reply stops: the next round, or further for a reply to the full annals brief (every unwritten turn). */
-  const annalsTo = annalsIsReply ? annalsReplyThrough(state, chapterText) : null
-  const annalsReply = useMemo(() => (annalsTo !== null ? parseAnnalsReply(chapterText, state, annalsTo, cachedFeed(state)) : null), [chapterText, state, annalsTo])
+  const annalsTo = annalsIsReply ? annalsReplyThrough(state, annalsText) : null
+  const annalsReply = useMemo(() => (annalsTo !== null ? parseAnnalsReply(annalsText, state, annalsTo, cachedFeed(state)) : null), [annalsText, state, annalsTo])
   const annalsAll = annalsEndAll(state)
   const turnsUnwritten = unwrittenTurns(state)
   const [fixCopied, setFixCopied] = useState(false)
-  const last = g.chronicleEntries[g.chronicleEntries.length - 1]
-  const since = g.chronicle.filter((e) => e.seq > (last?.coversThroughEvent ?? 0))
-  const through = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
-  /**
-   * What a pasted chapter covers: after the story brief, the annals it was told
-   * from (its scenes anchor no event past them, or it has no anchors); a
-   * one-pass chapter, everything so far.
-   */
-  const anchored = (reply.segments ?? []).flatMap((x) => x.anchor.events)
-  const chapterThrough = story.entries.length && anchored.every((e) => e <= story.through) ? story.through : through
+  /** The events the annals haven't told yet. */
+  const since = g.chronicle.filter((e) => e.seq > annalsThrough(state))
   const name = (p: PlayerId) => state.players.find((x) => x.id === p)?.displayName ?? p
   const canAct = me !== null && state.status === 'active'
-  /** The chapter brief: with the reference new since the last chapter ('delta'), or the whole reference so far, for a new Claude chat ('relevant'). */
-  const copy = async (reference: 'delta' | 'relevant') => {
-    setCopied('copying')
-    const chat = loadChat ? await loadChat().catch(() => null) : []
-    const feed = cachedFeed(state)
-    const brief = chronicleExport(state, { feed, viewer: me, chat: chat ?? [], worldPack: reference })
-    await navigator.clipboard.writeText(brief)
-    setSizes((x) => ({ ...x, [reference === 'delta' ? 'brief' : 'reference']: estimateTokens(brief) }))
-    setCopied(chat === null ? 'noChat' : reference === 'delta' ? 'yes' : 'whole')
-    setTimeout(() => setCopied('no'), 2500)
-  }
-  /** Pass 1, the annals brief; pass 2, the story brief (`full` for a new Claude chat). */
-  const copyPass = async (which: 'annals' | 'annalsAll' | 'story' | 'storyFull') => {
-    const text =
-      which === 'annals' || which === 'annalsAll'
-        ? annalsBrief(state, { feed: cachedFeed(state), ...(which === 'annalsAll' && annalsAll !== null ? { through: annalsAll } : {}) })?.prompt
-        : storyExport(state, { full: which === 'storyFull' })
+  /** The annals brief: the next round, or every unwritten turn. */
+  const copyPass = async (which: 'annals' | 'annalsAll') => {
+    const text = annalsBrief(state, { feed: cachedFeed(state), ...(which === 'annalsAll' && annalsAll !== null ? { through: annalsAll } : {}) })?.prompt
     if (!text) return
     await navigator.clipboard.writeText(text)
     setPassCopied(which)
@@ -158,7 +99,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
         →
       </button>
       <button type="button" className={view === 'chapters' ? navOn : navButton} onClick={() => open('chapters')}>
-        Chapters
+        Chronicle
       </button>
       <button type="button" className={view === 'annals' ? navOn : navButton} onClick={() => open('annals')}>
         Annals
@@ -225,8 +166,10 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       {navBar}
       <section>
         <h3 className="mb-1 text-base font-semibold">The chronicle</h3>
-        {askClaude && autoChronicleOn(state) && <p className="mb-1 text-xs text-neutral-500">Claude writes a chapter after every round.</p>}
-        {g.chronicleEntries.length === 0 && <p className="text-neutral-400">No chapter has been written yet.</p>}
+        <p className="mb-1 text-xs text-neutral-500">
+          The chronicle is the annals and the sources found about them: read them on the Annals and By subject pages, or as podcast episodes and wiki articles.{askClaude && autoChronicleOn(state) ? ' Claude writes the annals after every round.' : ''}
+        </p>
+        {g.chronicleEntries.length > 0 && <h4 className="mt-2 font-semibold">Chapters <span className="text-xs font-normal text-neutral-500">written before the chronicle moved to the annals; kept to read</span></h4>}
         {g.chronicleEntries.map((c) => (
           <article key={c.seq} className="mb-3 rounded border border-neutral-800 p-2">
             <h4 className="font-semibold text-amber-200">
@@ -260,27 +203,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       </section>
       {canAct && (askClaude || g.chronicleEntries.length > 0 || (g.annals?.length ?? 0) > 0) && (
         <section className="flex flex-wrap items-center gap-2">
-          {askClaude && (
-            <button
-              className={button}
-              disabled={asked === 'asking' || asked === 'yes' || since.length === 0}
-              title={since.length === 0 ? 'Nothing has happened since the last chapter.' : undefined}
-              onClick={() => {
-                setAsked('asking')
-                // Told from the annals when they are ahead of the chapters (the second pass), else in one pass from the record.
-                void (storyAnnals(state, { oneTurn: true }).entries.length ? requestStory(state, askClaude) : requestChapter(state, askClaude, loadChat)).then((r) => {
-                  setAskedAt(g.chronicleEntries.length)
-                  setAsked(!r ? { error: 'nothing has happened since the last chapter' } : r.ok ? 'yes' : { error: r.error })
-                })
-              }}
-            >
-              {asked === 'asking' ? 'Asking…' : asked === 'yes' ? 'Claude is writing…' : 'Write a chapter now'}
-            </button>
-          )}
-          {askClaude && <WriteAllChapters state={state} askClaude={askClaude} />}
           {askClaude && <WriteAllAnnals state={state} askClaude={askClaude} />}
-          {asked === 'yes' && <span className="text-xs text-neutral-400">It appears here when it’s done, usually within a few minutes.</span>}
-          {typeof asked === 'object' && <span className="text-xs font-medium text-red-400">Couldn’t ask for a chapter: {asked.error}</span>}
           {g.chronicleEntries.length + (g.chronicleRetellings?.length ?? 0) + (g.chronicleArticles?.length ?? 0) + (g.annals?.length ?? 0) > 0 &&
             (confirmClear ? (
               <span className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
@@ -321,7 +244,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               </>
             ))}
           {state.status === 'active' && (
-            <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Each empire’s two identities (who that people is) and their story items, in the chapters and the wiki. Switch off to compare stories without them; anyone at the table can switch it, and Undo takes it back.">
+            <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Each empire’s two identities (who that people is), for the sources, the wiki and the podcast (never the dry annals). Switch off to compare stories without them; anyone at the table can switch it, and Undo takes it back.">
               <input
                 type="checkbox"
                 checked={identitiesOn(state)}
@@ -353,7 +276,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       {askClaude && me && <AskBox key={state.gameId} ask={async (question, history) => askClaude(askRequest(state, question, history, { chat: loadChat ? await loadChat().catch(() => []) : [], feed: cachedFeed(state) }))} onOpen={open} />}
       {connectorLink && me && <ConnectBox key={state.gameId} connectorLink={connectorLink} />}
       <section>
-        <h3 className="mb-1 font-semibold">Since the last chapter ({since.length} events)</h3>
+        <h3 className="mb-1 font-semibold">Not yet in the annals ({since.length} events)</h3>
         <ul className="max-h-48 list-disc overflow-auto pl-5 text-xs text-neutral-300">
           {since.map((e) => (
             <li key={e.seq}>
@@ -361,59 +284,31 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
             </li>
           ))}
         </ul>
-        {(annalsNext !== null || story.entries.length > 0) && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {annalsNext !== null && (
-              <button className={button} onClick={() => void copyPass('annals')}>
-                {passCopied === 'annals' ? 'Copied' : 'Copy annals brief (1 of 2)'}
-              </button>
-            )}
-            {turnsUnwritten > 1 && (
-              <button className={button} onClick={() => void copyPass('annalsAll')} title={`One brief for events to #${annalsAll}: every turn the annals haven’t written yet.`}>
-                {passCopied === 'annalsAll' ? 'Copied' : `Copy full annals brief (all ${turnsUnwritten} unwritten turns)`}
-              </button>
-            )}
-            {story.entries.length > 0 && (
-              <button className={button} onClick={() => void copyPass('story')}>
-                {passCopied === 'story' ? 'Copied' : storyTurns > 1 ? `Copy story brief (2 of 2, all ${storyTurns} untold turns)` : 'Copy story brief (2 of 2)'}
-              </button>
-            )}
-            <span className="text-xs text-neutral-500">
-              {annalsNext !== null ? `First the annals: the next round (to event #${annalsNext}) told as plain history. Paste the reply below or on the Annals page. ` : ''}
-              {story.entries.length > 0 ? `Then the story: a chapter told from the ${story.entries.length} annal entries not yet in a chapter (to event #${story.through}), with no game record.` : ''}
-            </span>
-            {story.entries.length > 0 && (
-              <button type="button" className="text-xs text-neutral-500 underline hover:text-neutral-300" onClick={() => void copyPass('storyFull')}>
-                {passCopied === 'storyFull' ? 'Copied' : 'Starting a new Claude chat? Copy the story brief with the guide and the story so far'}
-              </button>
-            )}
-          </div>
-        )}
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button className={button} disabled={copied === 'copying'} onClick={() => void copy('delta')}>
-            {copied === 'copying' ? 'Copying…' : copied === 'yes' ? 'Copied' : copied === 'whole' ? 'Copied, with the whole reference' : copied === 'noChat' ? 'Copied, without the chat (it didn’t load)' : annalsNext !== null || story.entries.length > 0 ? 'Or write the chapter in one pass' : 'Copy chapter brief'}
-          </button>
-          <span className="text-xs text-neutral-500">
-            {sizes.brief ? `About ${sizes.brief.toLocaleString('en')} tokens. ` : ''}It carries the rules, cards and places new since the last chapter (all of them so far, for the first). {loadChat ? 'It includes the table chat.' : 'Chat is off here, so it has no table talk.'}
-          </span>
-        </div>
-        <div className="mt-1 flex flex-wrap gap-3 text-xs text-neutral-500">
-          <button type="button" className="underline hover:text-neutral-300" disabled={copied === 'copying'} onClick={() => void copy('relevant')}>
-            Starting a new Claude chat? Copy the brief with the whole reference so far{sizes.reference ? ` (about ${sizes.reference.toLocaleString('en')} tokens)` : ''}
-          </button>
-          <button type="button" className="underline hover:text-neutral-300" onClick={() => void copyPack()}>
+          {annalsNext !== null && (
+            <button className={button} onClick={() => void copyPass('annals')}>
+              {passCopied === 'annals' ? 'Copied' : 'Copy annals brief'}
+            </button>
+          )}
+          {turnsUnwritten > 1 && (
+            <button className={button} onClick={() => void copyPass('annalsAll')} title={`One brief for events to #${annalsAll}: every turn the annals haven’t written yet.`}>
+              {passCopied === 'annalsAll' ? 'Copied' : `Copy full annals brief (all ${turnsUnwritten} unwritten turns)`}
+            </button>
+          )}
+          {annalsNext !== null && <span className="text-xs text-neutral-500">The next round (to event #{annalsNext}) told as plain history. Paste Claude’s reply below.</span>}
+          <button type="button" className="text-xs text-neutral-500 underline hover:text-neutral-300" onClick={() => void copyPack()}>
             {packCopied === 'full' ? 'Copied the full pack' : `Copy full pack (about ${pack.tokens.toLocaleString('en')} tokens)`}
           </button>
         </div>
       </section>
-      {canAct && (
+      {canAct && annalsNext !== null && (
         <section className="flex flex-col gap-1">
-          <h3 className="font-semibold">Post the next chapter</h3>
-          <input className={input} placeholder={reply.title || 'Title'} value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)} />
-          <textarea className={`${input} h-32`} placeholder="Paste Claude’s whole reply: its JSON chapter, fenced or bare (or the chapter, then its “## Notebook”)" value={chapterText} onChange={(e) => {
-            setChapterText(e.target.value)
+          <h3 className="font-semibold">Add the annals</h3>
+          <textarea className={`${input} h-32`} placeholder="Paste Claude’s whole annals reply: its JSON, fenced or bare" value={annalsText} onChange={(e) => {
+            setAnnalsText(e.target.value)
             setFixCopied(false)
           }} />
+          {annalsText.trim() && !annalsReply && <span className="text-xs text-amber-300">This isn’t an annals reply (no “entries”).</span>}
           {annalsReply && (
             <>
               <span className="text-xs text-neutral-400">This is an annals reply: {annalsReply.entries.length} entries, to event #{annalsTo}.</span>
@@ -437,75 +332,17 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 disabled={submitting || annalsReply.errors.length > 0 || annalsTo === null}
                 onClick={() => {
                   if (annalsTo === null || !me) return
-                  const made = annalsAction(chapterText, state, annalsTo, me, cachedFeed(state))
+                  const made = annalsAction(annalsText, state, annalsTo, me, cachedFeed(state))
                   if (!made.ok) return
                   onAction(made.action)
-                  setChapterText('')
+                  setAnnalsText('')
                 }}
               >
                 Add annals (to event #{annalsTo})
               </button>
             </>
           )}
-          {!annalsReply && reply.notebook && <span className="text-xs text-neutral-400">The reply carries an updated notebook; it replaces the current one.</span>}
-          {!annalsReply && reply.structured && <span className="text-xs text-neutral-400">{reply.segments?.length ?? 0} scene(s){reply.summary ? ', with a summary' : ''}.</span>}
-          {postFailed && (
-            <span className="text-xs font-medium text-red-400">
-              The chapter wasn’t added{actionError ? `: ${actionError}` : ' (the game refused the post; its message is at the top of the table)'}. Your paste is still here to try again.
-            </span>
-          )}
-          {!annalsReply && (
-            <>
-          {reply.errors.map((p) => (
-            <span key={p} className="text-xs font-medium text-red-400">
-              Can’t add this yet: {p}
-            </span>
-          ))}
-          {reply.problems.map((p) => (
-            <span key={p} className="text-xs text-amber-300">
-              {p}
-            </span>
-          ))}
-          {reply.fixes.map((p) => (
-            <span key={p} className="text-xs text-amber-300">
-              To fix: {p}
-            </span>
-          ))}
-          {fixRequest(reply) && (
-            <button
-              className={`${button} self-start`}
-              onClick={() => {
-                void navigator.clipboard?.writeText(fixRequest(reply)).then(() => setFixCopied(true))
-              }}
-            >
-              {fixCopied ? 'Copied: paste it to Claude, then paste its new reply here' : 'Copy a fix request for Claude'}
-            </button>
-          )}
-          <button
-            className={`${button} self-start`}
-            disabled={submitting || !reply.text.trim() || reply.errors.length > 0}
-            onClick={() => {
-              onAction({
-                type: 'CHRONICLE',
-                playerId: me,
-                title: chapterTitle || reply.title,
-                // A structured chapter's text is its scenes joined: the rules rebuild it, so the log carries it once.
-                text: reply.segments ? '' : reply.text,
-                coversThroughEvent: chapterThrough,
-                ...(reply.notebook ? { notebook: reply.notebook } : {}),
-                ...(reply.summary ? { summary: reply.summary } : {}),
-                ...(reply.segments ? { segments: reply.segments } : {}),
-                ...(reply.imagePrompts ? { imagePrompts: reply.imagePrompts } : {}),
-              })
-              // The paste is kept until the chapter is in the game: a refused post leaves it for another try.
-              setPosting({ count: g.chronicleEntries.length, sent: false })
-              setPostFailed(false)
-            }}
-          >
-            {reply.fixes.length ? 'Add anyway' : 'Add chapter'} (covers events to #{chapterThrough})
-          </button>
-            </>
-          )}
+          {actionError && <span className="text-xs font-medium text-red-400">{actionError}</span>}
         </section>
       )}
       <section className="flex flex-col gap-1">

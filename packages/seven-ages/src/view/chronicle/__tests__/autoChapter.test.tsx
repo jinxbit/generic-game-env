@@ -51,11 +51,7 @@ describe('write all missing annals', () => {
     // One request per round, none twice.
     const throughs = asked.filter((r) => r.kind === 'annals').map((r) => (r.context as { through: number }).through)
     expect(new Set(throughs).size).toBe(throughs.length)
-    // The chapter follows the annals: told from them, one turn per request, none twice.
-    const chapters = asked.filter((r) => r.kind === 'chapter')
-    expect(chapters.length).toBeGreaterThan(0)
-    for (const c of chapters) expect(c.prompt).toContain('## The annals to tell')
-    const told = chapters.map((r) => (r.context as { through: number }).through)
-    expect(new Set(told).size).toBe(told.length)
+    // Chapters are no longer asked for: the annals are the chronicle.
+    expect(asked.filter((r) => r.kind === 'chapter')).toEqual([])
   }, 30000)
 })

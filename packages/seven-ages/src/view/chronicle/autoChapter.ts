@@ -72,9 +72,10 @@ const writingAll = new Map<string, number>()
  * How long a round of annals may take before the page stops waiting for it.
  * A request that fails in the background (Claude's reply can't be kept, or
  * the server stops it) sends nothing back, so without this the page would
- * wait forever.
+ * wait forever. The server stops a run after 150 seconds (Supabase's wall
+ * clock limit, seen in its logs on 9 Dec 2026), so four minutes is plenty.
  */
-export const ANNALS_WAIT_MS = 8 * 60_000
+export const ANNALS_WAIT_MS = 4 * 60_000
 
 /** Write all missing annals: ask for the next round now, and keep asking as each arrives until the annals are up to date. */
 export async function writeAllAnnals(state: GameState, askClaude: AskClaude): Promise<ChronicleAIResponse | null> {

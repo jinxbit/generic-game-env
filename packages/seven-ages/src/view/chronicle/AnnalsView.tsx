@@ -31,7 +31,7 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
   // A round that failed in the background sends nothing back: stop waiting after a while and say so.
   useEffect(() => {
     if (!waiting) return
-    const t = setTimeout(() => setAsked((a) => (a && !a.error ? { ...a, error: 'Claude hasn’t finished after 8 minutes, so it probably failed. Try again, or copy the brief.' } : a)), ANNALS_WAIT_MS)
+    const t = setTimeout(() => setAsked((a) => (a && !a.error ? { ...a, error: 'Claude hasn’t finished after 4 minutes, so it probably failed. Try again, or copy the brief.' } : a)), ANNALS_WAIT_MS)
     return () => clearTimeout(t)
   }, [waiting])
   const all = annalsEndAll(state)
@@ -219,7 +219,7 @@ export function WriteAllAnnals({ state, askClaude }: { state: GameState; askClau
         {running ? `Claude is writing the annals (${turns} turn${turns === 1 ? '' : 's'} to go)…` : `Write all missing annals (${turns} turn${turns === 1 ? '' : 's'})`}
       </button>
       {error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {error}</span>}
-      {stalled && <span className="text-xs font-medium text-red-400">A round hasn’t arrived after 8 minutes, so it probably failed. Press again to go on.</span>}
+      {stalled && <span className="text-xs font-medium text-red-400">A round hasn’t arrived after 4 minutes, so it probably failed. Press again to go on.</span>}
     </>
   )
 }

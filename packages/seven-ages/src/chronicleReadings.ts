@@ -25,6 +25,7 @@
 // whether the annals should read identities and whether lenses should be
 // weighted by them.
 
+import { noteRoll, rollKind } from './chronicleRolls.ts'
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
 import { BETRAYAL_EVENTS, CLOSING_RECENT, CLOSINGS, LENS_RECENT, LENSES, NAME_SOUNDS, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED, VENTURES } from './data/chronicleTerms.ts'
@@ -54,11 +55,16 @@ export function weightedPick<T>(items: { item: T; weight: number }[], seed: stri
   const total = items.reduce((t, x) => t + Math.max(0, x.weight), 0)
   if (total <= 0) return null
   let r = unit(seed) * total
+  let pick = items[items.length - 1].item
   for (const x of items) {
     r -= Math.max(0, x.weight)
-    if (r < 0) return x.item
+    if (r < 0) {
+      pick = x.item
+      break
+    }
   }
-  return items[items.length - 1].item
+  noteRoll(() => ({ what: rollKind(seed), seed, chosen: String(pick), options: items.map((x) => ({ item: String(x.item), weight: Math.round(x.weight * 100) / 100 })) }))
+  return pick
 }
 
 const SHIP = new Set(UNIT_TYPES.filter((t) => t.cls === 'ship').map((t) => t.id))
@@ -101,6 +107,7 @@ export function calendar(gameId: string, records: FeedRecord[], lastTurn: number
     const r = span.even ? (unit(`${gameId}:span:${t}:a`) + unit(`${gameId}:span:${t}:b`)) / 2 : unit(`${gameId}:span:${t}`)
     let years = Math.round(span.min + r * (span.max - span.min))
     if (years >= 30) years = Math.round(years / 5) * 5
+    noteRoll(() => ({ what: 'span', seed: `${gameId}:span:${t}`, chosen: `about ${years} year${years === 1 ? '' : 's'}`, options: [], note: `turn ${t}, age ${age}: rolled between ${span.min} and ${span.max} years${span.even ? ' (two rolls averaged: spans even out)' : ''}` }))
     out.push({ turn: t, from: year, to: year + years, years, age })
     year += years
   }
@@ -386,5 +393,6 @@ export function nameSounds(gameId: string, empires: string[], through: number): 
   const pool = [...NAME_SOUNDS].map((x, i) => ({ x, k: unit(`${gameId}:names:${through}:${i}`) })).sort((a, b) => a.k - b.k).map((y) => y.x)
   const out = new Map<string, string[]>()
   empires.forEach((e, n) => out.set(e, [0, 1, 2].map((i) => pool[(n * 3 + i) % pool.length])))
+  for (const [e, sounds] of out) noteRoll(() => ({ what: 'names', seed: `${gameId}:names:${through}:${e}`, chosen: sounds.join(', '), options: NAME_SOUNDS.map((x) => ({ item: x, weight: 1 })), note: 'one shuffle of the pool per stretch, dealt three sounds to each people in turn' }))
   return out
 }

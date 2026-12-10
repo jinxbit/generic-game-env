@@ -451,7 +451,7 @@ function Brief({ id, step, brief, override, onSaved, onOpenStep }: { id: string;
         <span className="muted">
           {parts.reduce((n, p) => n + p.tokens, 0)} tokens in {parts.length} sections{override !== null && ' · this is the edited brief'}
         </span>
-        <button onClick={() => setTracing((t) => !t)}>{tracing ? 'By section' : 'Where each line comes from'}</button>
+        <button onClick={() => setTracing((t) => !t)}>{tracing ? 'By section' : 'Where each line and word comes from'}</button>
         <button onClick={() => setEditing(true)}>Edit the brief</button>
       </div>
       {tracing ? <Origins id={id} step={step} onOpenStep={onOpenStep} /> : parts.map((p, i) => (
@@ -487,7 +487,7 @@ function Origins({ id, step, onOpenStep }: { id: string; step: string; onOpenSte
             · <span className="origin hand">by hand</span> {hand} lines of the edited brief
           </>
         )}
-        . Carried here: {carried.length ? carried.map(([s, n]) => `${n} lines from turn ${Number(/turn-(\d+)/.exec(s)?.[1] ?? 0)}`).join(', ') : 'nothing'}.{' '}
+ · <span className="rolled-legend">rolled</span> words the engine rolled (hover for what they were rolled from). Carried here: {carried.length ? carried.map(([s, n]) => `${n} lines from turn ${Number(/turn-(\d+)/.exec(s)?.[1] ?? 0)}`).join(', ') : 'nothing'}.{' '}
         <label>
           <input type="checkbox" checked={onlyCarried} onChange={(e) => setOnlyCarried(e.target.checked)} /> only lines not from the engine
         </label>
@@ -507,13 +507,70 @@ function Origins({ id, step, onOpenStep }: { id: string; step: string; onOpenSte
                   ''
                 )}
               </span>
-              <span className="trace-text">{l.text || ' '}</span>
+              <span className="trace-text">{l.text ? <Marked text={l.text} marks={l.rolls} rolls={data.rolls} /> : ' '}</span>
             </div>
           ),
         )}
       </div>
+      <details className="section">
+        <summary>All {data.rolls.length} rolls made for this brief</summary>
+        <table className="compare">
+          <thead>
+            <tr>
+              <th>What</th>
+              <th>Chosen</th>
+              <th>From</th>
+              <th>In this brief</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rolls.map((r, i) => (
+              <tr key={i}>
+                <td>{r.what}</td>
+                <td>{r.chosen}</td>
+                <td className="small">{r.note ?? r.options.map((o) => o.item).join(' · ')}</td>
+                <td>{r.shown ? 'yes' : 'no'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </>
   )
+}
+
+/** A line with its rolled words marked; hovering one shows what it was rolled from. */
+function Marked({ text, marks, rolls }: { text: string; marks: BriefOrigins['lines'][number]['rolls']; rolls: BriefOrigins['rolls'] }) {
+  if (!marks.length) return <>{text}</>
+  const out: ReactNode[] = []
+  let at = 0
+  marks.forEach((m, i) => {
+    if (m.start > at) out.push(text.slice(at, m.start))
+    const r = rolls[m.roll]
+    const total = r.options.reduce((t, o) => t + Math.max(0, o.weight), 0)
+    out.push(
+      <span key={i} className="rolled" tabIndex={0}>
+        {text.slice(m.start, m.end)}
+        <span className="roll-pop">
+          <strong>{r.what}</strong> rolled from {r.options.length ? `${r.options.length} options` : 'a range'}
+          {r.note && <div className="muted">{r.note}</div>}
+          {r.options.length > 0 && (
+            <ul>
+              {r.options.map((o, k) => (
+                <li key={k} className={o.item === r.chosen ? 'chosen' : ''}>
+                  {o.item} <span className="muted">{total ? `${Math.round((Math.max(0, o.weight) / total) * 100)}%` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="muted small">seed {r.seed}</div>
+        </span>
+      </span>,
+    )
+    at = m.end
+  })
+  if (at < text.length) out.push(text.slice(at))
+  return <>{out}</>
 }
 
 function Editor({ id, path, initial, what, onSaved }: { id: string; path: string; initial: string; what: string; onSaved: (child?: string) => void }) {

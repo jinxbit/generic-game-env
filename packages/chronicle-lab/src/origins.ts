@@ -11,15 +11,23 @@
 // to the first earlier step whose ledger has that exact line; an annal entry
 // line to the step that wrote that entry id. Headings, the ledger template's
 // italic notes and blank lines are the engine's.
+//
+// Inside the engine's lines, the words a seeded roll chose (rolls.json, kept
+// when the step's brief was built) are marked where they appear, each with
+// the options it was rolled from (Lior, 10 Dec 2026).
 import { join } from 'node:path'
 import { readJson, readText } from './store.ts'
+
+import type { Roll } from '@game-platform/seven-ages/lab'
 
 export type LineOrigin = { kind: 'engine' } | { kind: 'hand' } | { kind: 'ledger' | 'entry'; step: string; turn: number }
 
 export interface BriefOrigins {
   step: string
   edited: boolean
-  lines: { text: string; from: LineOrigin }[]
+  lines: { text: string; from: LineOrigin; rolls: { roll: number; start: number; end: number }[] }[]
+  /** The step's rolls (rolls.json); `shown` is false for one whose words this brief doesn't carry. */
+  rolls: (Roll & { shown: boolean })[]
   /** Lines carried from each earlier step's reply. */
   carried: Record<string, number>
 }
@@ -41,6 +49,23 @@ export function briefOrigins(runs: string, run: string, step: string, steps: str
     for (const line of (parsed?.ledger ?? '').split('\n')) if (line.trim().startsWith('- ') && !ledgerFrom.has(line)) ledgerFrom.set(line, earlier)
     for (const e of parsed?.entries ?? []) if (!entryFrom.has(e.id)) entryFrom.set(e.id, earlier)
   }
+  const rolls = readJson<Roll[]>(join(dir, step, 'rolls.json')) ?? []
+  const shown = new Set<number>()
+  const marks = (text: string) => {
+    const out: { roll: number; start: number; end: number }[] = []
+    rolls.forEach((r, i) => {
+      if (r.chosen.length < 3) return
+      // A lens is a short word ("war"): only where the brief names it as the lens.
+      const needle = r.what === 'lens' ? `lens: ${r.chosen}` : r.chosen
+      for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
+        const start = r.what === 'lens' ? at + 6 : at
+        if (out.some((m) => start < m.end && start + r.chosen.length > m.start)) continue
+        out.push({ roll: i, start, end: start + r.chosen.length })
+        shown.add(i)
+      }
+    })
+    return out.sort((a, b) => a.start - b.start)
+  }
   const carried: Record<string, number> = {}
   const lines = sent.split('\n').map((text) => {
     let from: LineOrigin = { kind: 'engine' }
@@ -49,7 +74,7 @@ export function briefOrigins(runs: string, run: string, step: string, steps: str
     else if (entry && entryFrom.has(entry)) from = { kind: 'entry', step: entryFrom.get(entry)!, turn: turnOf(entryFrom.get(entry)!) }
     else if (ledgerFrom.has(text)) from = { kind: 'ledger', step: ledgerFrom.get(text)!, turn: turnOf(ledgerFrom.get(text)!) }
     if (from.kind === 'ledger' || from.kind === 'entry') carried[from.step] = (carried[from.step] ?? 0) + 1
-    return { text, from }
+    return { text, from, rolls: from.kind === 'engine' ? marks(text) : [] }
   })
-  return { step, edited: override !== null, lines, carried }
+  return { step, edited: override !== null, lines, carried, rolls: rolls.map((r, i) => ({ ...r, shown: shown.has(i) })) }
 }

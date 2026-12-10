@@ -10,4 +10,5 @@ export { annalsAction, annalsEnd, annalsFixRequest, annalsLedger, annalsThrough,
 export { ANNALS_GUIDE_VERSION } from './chronicleSources.ts'
 export { narrativeFeed, type NarrativeFeed } from './chronicleFeed.ts'
 export { eventText } from './chronicleHappenings.ts'
+export { recordRolls, type Roll } from './chronicleRolls.ts'
 export type { AnnalEntry, ChronicleEvent, GameAction, GameData } from './types.ts'

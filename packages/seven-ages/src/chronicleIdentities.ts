@@ -34,6 +34,7 @@
 //
 // Pure — no React, no I/O; part of the rules graph through chronicle.ts.
 
+import { noteRoll } from './chronicleRolls.ts'
 import { identitiesOf, type EmpireIdentity } from './data/identities/index.ts'
 import type { GameState } from './rules.ts'
 import { cardById, hasCard } from './data/cards/index.ts'
@@ -90,7 +91,9 @@ export function rolledIdentities(gameId: string, cardId: number, empireId: strin
   const menu = [...identitiesOf(cardId)]
   const next = generator(hash(`${gameId}|${cardId}|${empireId}`))
   const out: EmpireIdentity[] = []
+  const options = menu.map((x) => ({ item: x.name, weight: 1 }))
   while (out.length < count && menu.length) out.push(menu.splice(Math.floor(next() * menu.length), 1)[0])
+  for (const x of out) noteRoll({ what: 'custom', seed: `${gameId}|${cardId}|${empireId}`, chosen: x.name, options, note: `${count} drawn from the card's menu without repeats` })
   return out
 }
 

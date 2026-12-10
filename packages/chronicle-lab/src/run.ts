@@ -17,7 +17,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { applyAction } from '@game-platform/sdk'
-import { ANNALS_GUIDE_VERSION, annalsAction, annalsFixRequest, annalsLedger, annalsRequest, annalsThrough, gameWords, type AnnalEntry, type GameAction, type GameState, type ParsedAnnals } from '@game-platform/seven-ages/lab'
+import { ANNALS_GUIDE_VERSION, annalsAction, recordRolls, annalsFixRequest, annalsLedger, annalsRequest, annalsThrough, gameWords, type AnnalEntry, type GameAction, type GameState, type ParsedAnnals } from '@game-platform/seven-ages/lab'
 import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
 import { duplicateLines, ledgerNames, repeated6gramPct, wordCount, type CallMetrics } from './metrics.ts'
 import { listRuns, readJson, readText, runConfig, writeJson, writeText } from './store.ts'
@@ -174,7 +174,8 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   for (let i = 0; config.maxSteps === undefined || i < config.maxSteps; i++) {
     const only = sliceTurns ? (i < sliceTurns.length ? slice!.filter((seq) => state.game.chronicle.find((e) => e.seq === seq)!.turn === sliceTurns[i]) : null) : undefined
     if (only === null) break
-    const request = annalsRequest(state, { feed, ...(only ? { only } : {}) })
+    // The brief, with every seeded roll that put words in it (rolls.json: what was chosen, from what).
+    const { result: request, rolls } = recordRolls(() => annalsRequest(state, { feed, ...(only ? { only } : {}) }))
     if (!request) break
     const through = (request.context as { through: number }).through
     const turn = state.game.chronicle.find((e) => e.seq === through)!.turn
@@ -186,6 +187,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     const prompt = readText(join(sdir, 'brief.override.md')) ?? request.prompt
     writeText(join(sdir, 'system.md'), request.system)
     writeText(join(sdir, 'brief.md'), request.prompt)
+    writeJson(join(sdir, 'rolls.json'), [...new Map(rolls.map((r) => [`${r.seed}|${r.chosen}`, r])).values()])
     const briefHash = hashOf(request.system + '\n' + prompt)
     const briefTokens = Math.round((request.system.length + prompt.length) / 4)
     const prev = readJson<StepRecord>(join(sdir, 'step.json'))

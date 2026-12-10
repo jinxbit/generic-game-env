@@ -450,7 +450,7 @@ const SHORTEN: Record<string, (a: Record<string, unknown>) => Record<string, unk
 /** The action for the feed: narrative ones shortened, a private note without its text (kept apart as `privateText`, see recordsForViewer). */
 function actionForFeed(action: GameAction): Record<string, unknown> {
   const a = action as unknown as Record<string, unknown>
-  if (a.type === 'NOTE' && a.private) return { type: 'NOTE', playerId: a.playerId, private: true }
+  if (a.type === 'NOTE' && a.private) return { type: 'NOTE', playerId: a.playerId, private: true, ...(a.empireId ? { empireId: a.empireId } : {}), ...(a.plan ? { plan: a.plan } : {}) }
   return SHORTEN[String(a.type)]?.(a) ?? a
 }
 

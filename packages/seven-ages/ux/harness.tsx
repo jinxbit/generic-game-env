@@ -76,7 +76,31 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   'busy-far': busy,
 }
 
-const state = playUntil(STOPS[scene] ?? STOPS.table)
+/**
+ * Plan-note scenes (../src/view/table/PlanNote.tsx): at a marker placement
+ * one player writes a plan note for an empire, then the game plays on until
+ * that marker can be flipped ('plan-flip') or that empire acts ('plan-act').
+ */
+function planScene(which: string): GameState {
+  let s = playUntil((x) => x.game.turn >= 3 && x.game.step.kind === 'markers' && x.game.step.waiting.some((p) => Object.values(x.game.empires).some((e) => e.owner === p)))
+  const st = s.game.step
+  if (st.kind !== 'markers') return s
+  const me = st.waiting.find((p) => Object.values(s.game.empires).some((e) => e.owner === p))!
+  const empire = Object.values(s.game.empires).find((e) => e.owner === me)!.id
+  s = play(s, { type: 'NOTE', playerId: me, text: 'Hold the river crossings this turn; if the Hittites come south, fall back to the capital and let them overreach. Build only if the treasury stays above 3.', private: true, empireId: empire, plan: { action: null } })
+  for (let i = 0; i < 4000 && s.status === 'active'; i++) {
+    const k = s.game.step
+    const mine = s.pendingPlayerIds.includes(me)
+    if (which === 'plan-flip' && mine && k.kind === 'flip' && s.game.markers.some((m) => m.owner === me && m.empireId === empire && !m.flipped && (m.face === k.action || m.face === 'wild'))) break
+    if (which === 'plan-act' && mine && k.kind !== 'flip' && 'empireId' in k && k.empireId === empire) break
+    s = play(s, eagerMove(s, 1 + (i % 5)), 100 + i)
+  }
+  const face = s.game.markers.find((m) => m.owner === me && m.empireId === empire)?.face ?? null
+  for (const n of s.game.journal) if (n.plan) n.plan.action = face
+  return s
+}
+
+const state = scene.startsWith('plan-') ? planScene(scene) : playUntil(STOPS[scene] ?? STOPS.table)
 // Leaders scene: the bots seldom raise any, so put a few counters on the map —
 // a named and an unnamed one with a stack, three on one stack, one alone.
 if (scene === 'leaders') {

@@ -44,6 +44,8 @@ import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
+import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
+import { currentPlan } from '../../notePlan.ts'
 
 // ------------------------------------------------------------------ pieces
 
@@ -106,10 +108,23 @@ function AllOptions({ t, open: initial = false, label = 'All options' }: { t: Ta
 
 export function Orders({ t }: { t: Table }) {
   const harvest = harvestJustHappened(t)
+  // Your plan note for the empire acting now, written with its marker (./PlanNote.tsx), above the question.
+  const planned = actingPlanEmpire(t)
+  if (planned && !harvest) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-2">
+        <PlanReminder t={t} empireId={planned} />
+        <div className="min-h-0 flex-1">
+          <OrdersFlow t={t} />
+        </div>
+      </div>
+    )
+  }
   if (!harvest) return <OrdersFlow t={t} />
   return (
     <div className="flex flex-col gap-3">
       <HarvestPreview t={t} event={harvest} onExpand={() => t.setHarvestView(harvest.seq)} />
+      {planned && <PlanReminder t={t} empireId={planned} />}
       <OrdersFlow t={t} />
     </div>
   )
@@ -250,6 +265,8 @@ function MarkersFlow({ t }: { t: Table }) {
   // After an Undo of these markers, start from the faces undone.
   const again = undone(t.state, me, 'PLACE_MARKERS')
   const [faces, setFaces] = useState<Record<string, MarkerFace | null>>(() => Object.fromEntries((again?.placements ?? []).filter((p) => p.empireId).map((p) => [p.empireId!, p.face])))
+  // A note per empire (./PlanNote.tsx), starting from the ones already written this turn (after an Undo).
+  const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(mine.map((e) => [e.id, currentPlan(t.g, me, e.id)?.text ?? ''])))
   const [loose, setLoose] = useState<(MarkerFace | null)[]>(() => {
     const placed = (again?.placements ?? []).filter((p) => !p.empireId).map((p) => p.face as MarkerFace | null)
     return placed.length ? placed : allowance > 0 ? [null] : []
@@ -282,7 +299,7 @@ function MarkersFlow({ t }: { t: Table }) {
   const missing = mine.find((e) => !faces[e.id])
   const action: ActionBody = { type: 'PLACE_MARKERS', prompt: s.prompt, placements: placements.filter((p) => p.face).map((p) => ({ empireId: p.empireId, face: p.face! })) }
   const reason = missing ? `Choose a marker for ${missing.name}.` : loose.some((f) => !f) ? 'Choose a face for the marker in front of you, or remove it.' : why(t, action)
-  const row = (key: string, label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode) => (
+  const row = (key: string, label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode, below?: ReactNode) => (
     <div key={key} className="flex flex-col gap-1 rounded border border-neutral-800 p-1.5">
       <div className="flex items-center gap-1 text-xs text-neutral-300">
         {label}
@@ -305,6 +322,7 @@ function MarkersFlow({ t }: { t: Table }) {
           )
         })}
       </div>
+      {below}
     </div>
   )
   const faceLabel = (f: MarkerFace) => FACES.find((x) => x.face === f)?.label ?? f
@@ -313,7 +331,7 @@ function MarkersFlow({ t }: { t: Table }) {
       t={t}
       title="Your markers"
       items={[
-        ...mine.filter((e) => faces[e.id]).map((e) => ({ label: <><strong>{e.name}</strong>: {faceLabel(faces[e.id]!)}</>, onDrop: () => setFaces({ ...faces, [e.id]: null }), dropLabel: `Take the marker off ${e.name}` })),
+        ...mine.filter((e) => faces[e.id]).map((e) => ({ label: <><strong>{e.name}</strong>: {faceLabel(faces[e.id]!)}{notes[e.id]?.trim() ? <span className="text-amber-300" title={notes[e.id]}> ✎</span> : null}</>, onDrop: () => setFaces({ ...faces, [e.id]: null }), dropLabel: `Take the marker off ${e.name}` })),
         ...loose.flatMap((f, i) => (f ? [{ label: <>In front of you: {faceLabel(f)}</>, onDrop: () => setLoose(loose.map((x, j) => (j === i ? null : x))), dropLabel: 'Clear this marker' }] : [])),
       ]}
       empty="No marker placed yet."
@@ -323,7 +341,7 @@ function MarkersFlow({ t }: { t: Table }) {
         </>
       }
       actions={
-        <button type="button" className={primary} disabled={t.submitting || Boolean(reason)} onClick={() => t.act(action)}>
+        <button type="button" className={primary} disabled={t.submitting || Boolean(reason)} onClick={() => t.act(action, planNoteActions(t, notes, faces, mine.map((e) => e.id)))}>
           Lock in markers
         </button>
       }
@@ -335,7 +353,16 @@ function MarkersFlow({ t }: { t: Table }) {
       <Question sub="Secret: nobody sees your faces until you flip them. Map: Political mode.">Place your action markers</Question>
       <p className="mb-2 text-xs text-neutral-400">S P T M D C X W = Start, Production, Trade, Manoeuvre, Destiny, Civilise, Discard, Wild</p>
       <div className="flex flex-col gap-1.5">
-        {mine.map((e) => row(e.id, <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>, faces[e.id] ?? null, (f) => setFaces({ ...faces, [e.id]: f })))}
+        {mine.map((e) =>
+          row(
+            e.id,
+            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
+            faces[e.id] ?? null,
+            (f) => setFaces({ ...faces, [e.id]: f }),
+            undefined,
+            <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />,
+          ),
+        )}
         {loose.map((f, i) =>
           row(
             `loose-${i}`,
@@ -376,6 +403,7 @@ function FlipFlow({ t }: { t: Table }) {
             <span className="text-sm">
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>
               <span className="text-xs text-neutral-400"> · {m.face === 'wild' ? 'Wild' : ACTION_LABEL[m.face]}</span>
+              {m.empireId && <PlanReminder t={t} empireId={m.empireId} compact />}
             </span>
             <span className="ml-auto flex gap-1">
               <Opt t={t} action={{ type: 'FLIP', markerId: m.id, forumPass: true, ...(m.face === 'wild' ? { as: s.action } : {}) }}>

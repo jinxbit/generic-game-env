@@ -33,6 +33,7 @@
 // Pure — no React, no I/O; part of the rules graph through chronicleAI.ts.
 
 import { listEntities, entityExists } from './chronicleEntities.ts'
+import { planOccasion } from './notePlan.ts'
 import { feedNames, narrativeFeed, recordsForViewer, recordsSince, type FeedRecord, type NarrativeFeed } from './chronicleFeed.ts'
 import { RECORD_TO_ANNALS } from './chronicleGuide.ts'
 import { happeningsSection } from './chronicleHappenings.ts'
@@ -394,7 +395,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push(...happeningsSection({
     state, allRecords, records: records.filter((r) => !r.takenBack), tell, names, empireName, ledger, startTurn, endTurn, focus: !!only,
     reach: (turn) => reachLines(records.filter((r) => r.turn === turn), empireName).slice(1).filter((l) => [...touched].some((id) => id.startsWith('empire:') && l.includes(`(\`${id}\`) could reach`))),
-    notes: (turn) => g.journal.filter((n) => n.turn === turn).map((n) => `  - ${n.empireId ? `the ${empireName(n.empireId)}’s ruler` : 'a ruler'}${n.private ? ' [private]' : ''}: ${n.text}`),
+    notes: (turn) => g.journal.filter((n) => n.turn === turn).map((n) => `  - ${n.empireId ? `the ${empireName(n.empireId)}’s ruler${planOccasion(n)}` : 'a ruler'}${n.private ? ' [private]' : ''}: ${n.text}`),
   }))
   out.push(...arcsSection(state, [...tell, ...context]))
   out.push('## Ids in play')

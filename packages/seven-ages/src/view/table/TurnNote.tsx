@@ -9,7 +9,10 @@
 // sends the NOTE first and then the move (useTurnNote's `send`), so it lands
 // in the journal under the turn it was written in, and an Undo of the move
 // leaves the note. "Save" (or Ctrl+Enter) sends it on its own, for a
-// thought while you wait. The draft lives in this browser (localStorage, per
+// thought while you wait. A flow can hand `send` notes of its own to go
+// before the move too (the per-empire plan notes of the markers flow,
+// ./MarkersFlow): they are sent in order, each after the last has gone
+// through, and the move last. The draft lives in this browser (localStorage, per
 // game and seat) until it is sent, so a reload or a hotseat hand-off keeps it.
 
 import { useEffect, useRef, useState } from 'react'
@@ -44,8 +47,8 @@ export interface TurnNote {
   privateAllowed: boolean
   /** Send the note now, on its own. */
   save: () => void
-  /** Submit an action, sending the note first when there is one. */
-  send: (a: GameAction) => void
+  /** Submit an action, sending the note first when there is one, then `before` (more notes) in order, then the action. */
+  send: (a: GameAction, before?: GameAction[]) => void
 }
 
 type OnAction = (a: GameAction) => void
@@ -104,14 +107,18 @@ export function useTurnNote(state: GameState, me: PlayerId | null, onAction: OnA
       setText('')
       onAction(n)
     },
-    send: (a) => {
+    send: (a, before = []) => {
       const n = isNarrative(a) || a.playerId !== me ? null : note()
-      if (!n) return onAction(a)
-      setText('')
-      // The platform's onAction returns a promise that settles once the write is done (@game-platform/sdk's ui.ts); a host that returns nothing gets the move straight away.
-      const sent = onAction(n) as unknown
-      if (sent instanceof Promise) void sent.then(() => latest.current(a))
-      else onAction(a)
+      if (n) setText('')
+      const queue = [...(n ? [n] : []), ...before]
+      // The platform's onAction returns a promise that settles once the write is done (@game-platform/sdk's ui.ts); a host that returns nothing gets the next one straight away.
+      const next = (i: number, fn: OnAction) => {
+        if (i >= queue.length) return void fn(a)
+        const sent = fn(queue[i]) as unknown
+        if (sent instanceof Promise) void sent.then(() => next(i + 1, latest.current))
+        else next(i + 1, fn)
+      }
+      next(0, onAction)
     },
   }
 }

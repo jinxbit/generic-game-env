@@ -94,7 +94,14 @@ transform the lab knows, called by name). `game` is what the game runs:
 `draft-then-revise` adds a second call that rereads the brief and the
 draft; `draft-check-revise` runs the engine's checks on the draft
 (`annalsChecks`, keeping nothing) and the revise call reads what they
-found. Recipes are JSON files in `recipes/` here; your own go in
+found. `reasons-then-write` is why first: the engine's reasons brief
+(`reasonsBrief`: each venture, earlier contests in the same place or
+between the same peoples, what the annals and ledger already hold between
+them, what each people strove for) → `reasons` (llm: every reason that
+fits, with whose it was and how strongly the record bears it out, all
+kept) → `withReasons` (the reasons go under their events in the annals
+brief, and "no why beyond the record" becomes "the reasons come first") →
+`write` → `keep`. Recipes are JSON files in `recipes/` here; your own go in
 `<runs>/recipes/` (a file there wins over a built-in one of the same name),
 and `recipes` lists them all. In a template, `{{brief}}` is the output of
 the step named brief and `{{brief.system}}` its system prompt; a prompt or
@@ -102,7 +109,7 @@ system value ending in `.md` is read from a file beside the recipe. A
 recipe is checked before a run starts (names, what each step reads, that
 the transform exists, that it ends with a step that keeps the turn). The
 transforms are in `src/transforms.ts`: `annalsBrief`, `annalsChecks`,
-`keepAnnals`. The workbench's **Recipes** page shows every recipe as its
+`keepAnnals`, `reasonsBrief`, `withReasons`. The workbench's **Recipes** page shows every recipe as its
 chain of steps, with each step's templates and transform, and copies and
 edits one into your own (checked before it is saved).
 

@@ -1,0 +1,14 @@
+{
+  "description": "Why first (Lior, 10 Dec 2026): Claude gathers every reason behind each venture (earlier contests in the same place or between the same peoples, the shared history in the annals and ledger, what each people strove for), all kept together; the annals brief then carries them under their events, and Claude writes the annals as those reasons playing out.",
+  "stage": "annals",
+  "each": "turn",
+  "carry": ["annals", "ledger"],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "annalsBrief", "note": "The engine builds the turn's annals brief." },
+    { "name": "reasons-brief", "kind": "code", "use": "reasonsBrief", "reads": [], "note": "The engine builds the reasons brief: each venture, earlier contests, the shared history, what each people strove for." },
+    { "name": "reasons", "kind": "llm", "reads": ["reasons-brief"], "fixWith": "withReasons", "note": "Claude gathers every reason that fits each venture, with whose it was and how strongly the record bears it out." },
+    { "name": "with-reasons", "kind": "code", "use": "withReasons", "reads": ["brief", "reasons"], "note": "The reasons go into the annals brief, under their events." },
+    { "name": "write", "kind": "llm", "reads": ["with-reasons"], "note": "Claude writes the turn's annals from the brief with the reasons." },
+    { "name": "keep", "kind": "code", "use": "keepAnnals", "reads": ["write"], "note": "The reply is parsed, checked and kept." }
+  ]
+}

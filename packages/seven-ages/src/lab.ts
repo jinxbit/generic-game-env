@@ -8,6 +8,7 @@ export { gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, g
 export { annalsRequest, critiqueRequest, sourcesAction, sourcesRequest, SYSTEM as CHRONICLE_SYSTEM, type AIRequest } from './chronicleAI.ts'
 export { annalsAction, annalsEnd, annalsFixRequest, annalsLedger, annalsThrough, gameWords, parseAnnalsReply, UNTOLD_KINDS, type ParsedAnnals } from './chronicleAnnals.ts'
 export { ANNALS_GUIDE_VERSION, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesDue, SOURCES_GUIDE_VERSION, subjectName, type ParsedSources } from './chronicleSources.ts'
+export { parseReasonsReply, reasonsBrief, reasonsFixRequest, REASONS_SYSTEM, venturesOf, withReasons, type ParsedReasons, type Reason, type Venture } from './chronicleReasons.ts'
 export { narrativeFeed, type NarrativeFeed } from './chronicleFeed.ts'
 export { eventText } from './chronicleHappenings.ts'
 export { recordRolls, type Roll } from './chronicleRolls.ts'

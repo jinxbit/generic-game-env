@@ -267,7 +267,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['reasons-then-write', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -304,6 +304,39 @@ describe('chronicle lab', () => {
     expect(summary.steps[0].checks!.errors).toEqual([])
   }, 60_000)
 
+  it('runs why first: the reasons, all kept, go under their events in the annals brief', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-reasons-'))
+    const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'], recipe: 'reasons-then-write' })
+    // Every venture gets a reason for each people in it, from its heading (#59, #60) and the ids it names.
+    const reasoning: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        if (!step.endsWith('3-reasons')) return fromFixture.write(ask, step)
+        const reasons = [...ask.prompt.matchAll(/^## .+ \(((?:#\d+(?:, )?)+)\)$/gm)].flatMap((m) => {
+          const events = [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1]))
+          return ['empire:e69', 'empire:e27'].map((people) => ({ events, people, whose: 'the king', wanted: `the river road, for ${people}`, expected: 'a quick end', from: 'contest', strength: 'strong', explains: 'the march' }))
+        })
+        const done = await fromFixture.write(ask, step)
+        return { ...done, reply: '```json\n' + JSON.stringify({ reasons, motives: ['`annal:59` the Kingdom of Kush: the river road (strong)'] }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
+      },
+    }
+    const summary = await executeRun(runs, config.id, reasoning, quiet)
+    expect(summary.status).toBe('done')
+    const turn4 = join(runs, config.id, summary.steps[0].step)
+    expect(summary.steps[0].chain!.map((c) => c.folder)).toEqual(['1-brief', '2-reasons-brief', '3-reasons', '4-with-reasons', '5-write', '6-keep'])
+    const reasonsBrief = readFileSync(join(turn4, '2-reasons-brief', 'output.md'), 'utf8')
+    expect(reasonsBrief).toMatch(/^# Reasons Brief \(period 4\)/)
+    expect(reasonsBrief).toContain('(#59, #60)')
+    const brief = readFileSync(join(turn4, '4-with-reasons', 'output.md'), 'utf8')
+    expect(brief).toContain('**The reasons come first.**')
+    expect(brief).not.toContain('No why beyond the record')
+    expect(brief).toMatch(/- #59 [^\n]*\n  - reasons, the Kingdom of Kush: the king, the river road, for empire:e69, expecting a quick end \(strong\)/)
+    expect(brief).toContain('## Motives for the ledger')
+    // Period 5: the Minoans march on Kush, and the engine finds the contest of period 4 between the same peoples.
+    const turn5 = readFileSync(join(runs, config.id, summary.steps[1].step, '2-reasons-brief', 'output.md'), 'utf8')
+    expect(turn5).toMatch(/Earlier contests[^\n]*\n- #60, period 4, Egypt: Battle of Egypt/)
+  }, 60_000)
+
   it('shows, copies and saves recipes through the page, checking them first', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-recipes-'))
     const api = createApi({ runs })
@@ -321,7 +354,7 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
-    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'reasonsBrief', 'withReasons', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {

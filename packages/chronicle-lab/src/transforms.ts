@@ -8,7 +8,7 @@
 // game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
 // Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
-import { annalsAction, annalsFixRequest, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
+import { annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 
 /** What a step hands on: its text (a brief, a reply, a result), the system prompt that goes with it, and data. */
@@ -140,6 +140,44 @@ const annalsChecks: Transform = {
     const lines = checkLines(checks)
     const text = lines.length ? `The checks found:\n\n${lines.join('\n')}\n` : 'The checks found nothing to fix.\n'
     return { output: { text, data: { found: lines.length } }, files: { 'output.md': text, 'checks.json': json(checks) } }
+  },
+}
+
+// ---------------------------------------------------------------- reasons (why first)
+
+const reasonsScope = (ctx: PassContext) => (ctx.only ? { only: ctx.only, feed: ctx.feed } : { through: ctx.through, feed: ctx.feed })
+
+const reasonsBriefT: Transform = {
+  name: 'reasonsBrief',
+  stage: 'annals',
+  description: "The engine's reasons brief for the turn (chronicleReasons.ts): each venture with what the record shows, earlier contests in the same place or between the same peoples, what the annals and ledger hold between them, and what each people strove for. Asks Claude for every reason that fits, kept together.",
+  run: (ctx): TransformResult => {
+    const brief = reasonsBriefOf(ctx.state, reasonsScope(ctx))
+    if (!brief) {
+      const text = 'No ventures this turn: no reasons to gather.\n'
+      return { output: { text, system: REASONS_SYSTEM, data: { ventures: 0 } }, files: { 'output.md': text } }
+    }
+    return {
+      output: { text: brief.prompt, system: REASONS_SYSTEM, data: { ventures: brief.ventures.length, effort: 'medium', maxTokens: 16000 } },
+      files: { 'output.md': brief.prompt, 'system.md': REASONS_SYSTEM, 'ventures.json': json(brief.ventures) },
+    }
+  },
+}
+
+const withReasonsT: Transform = {
+  name: 'withReasons',
+  stage: 'annals',
+  description: 'Reads an annals brief and a reasons reply (in that order), checks the reasons against the turn\'s ventures, and hands on the annals brief with every reason under its venture\'s first event, the register\'s rule on motives turned to "the reasons come first", and the Motives lines for the ledger.',
+  check: (ctx, reply) => reasonsFixRequest(parseReasonsReply(reply, ctx.state, reasonsScope(ctx))),
+  run: (ctx, inputs): TransformResult => {
+    const [brief, reasons] = inputs
+    if (!brief) return { output: { text: '' }, files: {}, failed: 'withReasons reads an annals brief, then a reasons reply.' }
+    if (/^No ventures this turn/.test(reasons?.text ?? '')) return { output: brief, files: { 'output.md': brief.text } }
+    const parsed = parseReasonsReply(reasons?.text ?? '', ctx.state, reasonsScope(ctx))
+    const files = { 'reasons.json': json(parsed) }
+    if (parsed.errors.length) return { output: { text: '' }, files, failed: `The reasons can't be used: ${parsed.errors.join(' ')}` }
+    const text = withReasonsOf(brief.text, ctx.state, parsed)
+    return { output: { ...brief, text, data: { ...(brief.data ?? {}), reasons: parsed.reasons.length } }, files: { ...files, 'output.md': text } }
   },
 }
 
@@ -289,4 +327,4 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }

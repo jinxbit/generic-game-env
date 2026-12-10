@@ -4,6 +4,13 @@
 // Claude, keepAnnals parses, checks and keeps the reply through the game's
 // own CHRONICLE_ANNALS action).
 //
+// Stage 3, the sources (the invented annals), runs when the run names a
+// sources recipe: as in the game, after each turn's annals are kept, every
+// subject whose meta-annal has a first pass due (one turn late) gets one
+// pass of that recipe, kept through the game's CHRONICLE_SOURCES action, in
+// `3-sources/turn-05/empire-e69/`. The annals never read the sources, so
+// they come out the same with or without this stage.
+//
 // Every step of a pass writes its own folder (`2-annals/turn-04/2-write/`)
 // with a step.json, and the pass writes pass.json: its status, the chain of
 // steps, summed metrics and the kept result's checks.
@@ -26,13 +33,13 @@
 // pasted reply or can't be kept.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, recordRolls, type GameState } from '@game-platform/seven-ages/lab'
+import { ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, nextPass, recordRolls, sourcesDue, type GameState } from '@game-platform/seven-ages/lab'
 import { entryMarkdown, type StepChecks } from './annalsChecks.ts'
 import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
 import { ledgerNames, usd, type CallMetrics } from './metrics.ts'
 import { fill, GAME_RECIPE, loadRecipe, readsOf, stepFolder, type Recipe, type StepDef } from './recipe.ts'
 import { listRuns, readJson, readText, runConfig, writeJson, writeText } from './store.ts'
-import { TRANSFORMS, type Output, type PassContext } from './transforms.ts'
+import { TRANSFORMS, type Output, type PassContext, type SourcesChecks } from './transforms.ts'
 import { addMetrics, type Writer } from './writers.ts'
 
 export { lensMismatches, type StepChecks } from './annalsChecks.ts'
@@ -71,6 +78,9 @@ export interface StepRecord {
   at: string
   /** The recipe's steps as this pass ran them. */
   chain?: ChainStep[]
+  /** A sources pass: its subject, and its kept result's checks. */
+  subject?: string
+  sources?: SourcesChecks | null
 }
 
 /** An llm step's step.json. */
@@ -82,9 +92,13 @@ export interface RunSummary {
   guide: string
   /** The recipe the run ran (older runs: none, which is the game's). */
   recipe?: string
+  /** The sources recipe, and its passes (stage 3), when the run has one. */
+  sourcesRecipe?: string
+  sourcePasses?: StepRecord[]
   slice: string
   steps: StepRecord[]
-  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean }
+  /** Cost, time and tokens cover both stages; `sources` = sources kept (stage 3). */
+  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean; sources?: number }
   names: string[]
   reusedNames: { name: string; runs: string[] }[]
 }
@@ -133,6 +147,9 @@ function passStatus(statuses: StepStatus[]): StepStatus {
   return statuses.length ? 'cached' : 'new'
 }
 
+/** How a log line names a pass: its turn, and a sources pass's subject. */
+const where = (ctx: PassContext) => (ctx.subject ? `Turn ${ctx.turn} sources for ${ctx.subject}` : `Turn ${ctx.turn}`)
+
 type LlmResult = { kind: 'done'; output: Output; record: LlmRecord } | { kind: 'waiting' | 'failed'; record: LlmRecord }
 
 /** Runs one llm step in its folder: fills its templates, reuses or asks for the reply, fixes it if the recipe says so. */
@@ -167,19 +184,19 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
       const why = `${answer.why} (The prompt is about ${tokens.toLocaleString('en')} tokens${cost !== null ? `, about $${cost.toFixed(2)} to send, plus the reply` : ''}.)`
       const record: LlmRecord = { name: def.name, kind: 'llm', status: 'waiting', inputHash, metrics: null, why, at: at() }
       writeJson(join(sdir, 'step.json'), record)
-      log(`Turn ${ctx.turn}, ${def.name}: waiting. The prompt is ${join(sdir, 'brief.md')} (system prompt: system.md). ${why}`)
+      log(`${where(ctx)}, ${def.name}: waiting. The prompt is ${join(sdir, 'brief.md')} (system prompt: system.md). ${why}`)
       return { kind: 'waiting', record }
     }
     reply = answer.reply
     metrics = answer.metrics
     status = answer.reusedFrom ? 'reused' : 'new'
-    log(answer.reusedFrom ? `Turn ${ctx.turn}, ${def.name}: same prompt as in ${answer.reusedFrom}, its reply reused.` : `Turn ${ctx.turn}, ${def.name}: written by the ${writer.name} writer (${tokens.toLocaleString('en')} tokens in the prompt).`)
+    log(answer.reusedFrom ? `${where(ctx)}, ${def.name}: same prompt as in ${answer.reusedFrom}, its reply reused.` : `${where(ctx)}, ${def.name}: written by the ${writer.name} writer (${tokens.toLocaleString('en')} tokens in the prompt).`)
     writeText(join(sdir, 'reply.md'), reply)
     const check = def.fixWith && !answer.reusedFrom ? TRANSFORMS[def.fixWith].check : undefined
     const message = check?.(ctx, reply)
     if (message && answer.fix) {
       writeText(join(sdir, 'fix.md'), message)
-      log(`Turn ${ctx.turn}, ${def.name}: the reply doesn't pass ${def.fixWith}; asking for a fix…`)
+      log(`${where(ctx)}, ${def.name}: the reply doesn't pass ${def.fixWith}; asking for a fix…`)
       const again = await answer.fix(message)
       writeText(join(sdir, 'reply.fixed.md'), again.reply)
       metrics = addMetrics(metrics, again.metrics)
@@ -190,6 +207,79 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
   const record: LlmRecord = { name: def.name, kind: 'llm', status, inputHash, replyHash: hashOf(readText(join(sdir, 'reply.md')) ?? reply), metrics, at: at() }
   writeJson(join(sdir, 'step.json'), record)
   return { kind: 'done', output: { text: reply, system }, record }
+}
+
+/**
+ * Runs one pass of a recipe in its folder (`pdir`): every step in order,
+ * each in its own folder, until one waits or fails; writes pass.json. The
+ * state comes back with whatever the keeping step kept.
+ */
+async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: Writer, model: string, log: (line: string) => void): Promise<{ record: StepRecord; ended: 'waiting' | 'failed' | null; why?: string; state: GameState }> {
+  const outputs = new Map<string, Output>()
+  const chain: ChainStep[] = recipe.steps.map((s, k) => ({ name: s.name, kind: s.kind, ...(s.use ? { use: s.use } : {}), folder: stepFolder(recipe, k), status: 'not run' }))
+  const llm: LlmRecord[] = []
+  let checks: StepChecks | null = null
+  let sourcesChecks: SourcesChecks | null = null
+  let why: string | undefined
+  let ended: 'waiting' | 'failed' | null = null
+  for (const [k, def] of recipe.steps.entries()) {
+    const sdir = join(pdir, chain[k].folder)
+    const inputs = readsOf(recipe, k).map((r) => outputs.get(r)!)
+    if (def.kind === 'llm') {
+      const r = await runLlm(def, sdir, `${ctx.pass}/${chain[k].folder}`, inputs, outputs, ctx, writer, model, log)
+      llm.push(r.record)
+      Object.assign(chain[k], { status: r.record.status, metrics: r.record.metrics, ...(r.record.why ? { why: r.record.why } : {}) })
+      if (r.kind !== 'done') {
+        ended = r.kind
+        why = r.record.why
+        break
+      }
+      outputs.set(def.name, r.output)
+      continue
+    }
+    const t = TRANSFORMS[def.use!]
+    const result = t.run(ctx, inputs, def.options ?? {})
+    // An edited output (output.override.md) is handed on in place of the transform's; a keeping step's output is its result, never edited.
+    const override = t.keeps ? null : readText(join(sdir, 'output.override.md'))
+    if (override !== null && !result.failed) result.output = { ...result.output, text: override }
+    // A code step's folder holds only what it wrote this time, and your edit.
+    rmSync(sdir, { recursive: true, force: true })
+    for (const [f, text] of Object.entries(result.files)) writeText(join(sdir, f), text)
+    if (override !== null) writeText(join(sdir, 'output.override.md'), override)
+    const done = result.failed ? 'failed' : override !== null ? 'edited' : 'done'
+    writeJson(join(sdir, 'step.json'), { name: def.name, kind: 'code', use: def.use, status: done, ...(result.failed ? { why: result.failed } : {}), at: new Date().toISOString() })
+    Object.assign(chain[k], { status: done, ...(result.failed ? { why: result.failed } : {}) })
+    if (result.checks) checks = result.checks
+    if (result.state) ctx.state = result.state
+    if (result.sourcesChecks) sourcesChecks = result.sourcesChecks
+    if (result.failed) {
+      ended = 'failed'
+      why = result.failed
+      break
+    }
+    outputs.set(def.name, result.output)
+  }
+  // Steps after the one the pass stopped at hold stale files: removed, so the folder shows what ran.
+  for (const c of chain) if (c.status === 'not run') rmSync(join(pdir, c.folder), { recursive: true, force: true })
+
+  const metrics = llm.map((r) => r.metrics).filter((m): m is CallMetrics => m !== null).reduce<CallMetrics | null>((a, b) => (a ? addMetrics(a, b) : b), null)
+  const record: StepRecord = {
+    step: ctx.pass,
+    turn: ctx.turn,
+    through: ctx.through,
+    status: ended === 'failed' ? 'failed' : passStatus(llm.map((r) => r.status)),
+    briefHash: llm[0]?.inputHash ?? '',
+    ...(llm[0]?.replyHash ? { replyHash: llm[0].replyHash } : {}),
+    briefTokens: recipe.steps.flatMap((s, k) => (s.kind === 'llm' && existsSync(join(pdir, chain[k].folder, 'brief.md')) ? [Math.round(((readText(join(pdir, chain[k].folder, 'system.md')) ?? '').length + (readText(join(pdir, chain[k].folder, 'brief.override.md')) ?? readText(join(pdir, chain[k].folder, 'brief.md')) ?? '').length) / 4)] : [])).reduce((a, b) => a + b, 0),
+    metrics,
+    checks,
+    ...(why ? { why } : {}),
+    at: new Date().toISOString(),
+    chain,
+    ...(ctx.subject ? { subject: ctx.subject, sources: sourcesChecks } : {}),
+  }
+  writeJson(join(pdir, 'pass.json'), record)
+  return { record, ended, why, state: ctx.state }
 }
 
 /** Runs (or resumes) a run with `writer`. */
@@ -205,6 +295,13 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     recipe = loadRecipe(runs, config.recipe ?? GAME_RECIPE)
     writeJson(join(dir, 'recipe.json'), recipe)
   }
+  // The sources recipe (stage 3), the same way: its own copy once it has run.
+  let sourcesRecipe = config.sources ? readJson<Recipe>(join(dir, 'recipe.sources.json')) : null
+  if (config.sources && !sourcesRecipe) {
+    sourcesRecipe = loadRecipe(runs, config.sources)
+    if (sourcesRecipe.stage !== 'sources') throw new Error(`"${config.sources}" is not a sources recipe.`)
+    writeJson(join(dir, 'recipe.sources.json'), sourcesRecipe)
+  }
   const slices = config.slices.map(parseSlice)
   log(`Stage 1: replaying the game for the engine story (${sliceLabel(slices)})…`)
   const prepared = prepare(exportText, slices)
@@ -217,7 +314,11 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   let state = prepared.state
   const playerId = state.players[0].id
   const passes: StepRecord[] = []
+  const sourcePasses: StepRecord[] = []
   const visited = new Set<string>()
+  const visitedSources = new Set<string>()
+  // An empire slice narrows the sources too: only those peoples' meta-annals get passes (the game would reinforce every people the entries were known to).
+  const sliceEmpires = slices.flatMap((s) => (s.kind === 'empire' ? [`empire:${s.empire}`] : []))
   let status: RunSummary['status'] = 'done'
   const sliceTurns = slice ? [...new Set(state.game.chronicle.filter((e) => slice.includes(e.seq)).map((e) => e.turn))].sort((a, b) => a - b) : null
 
@@ -236,67 +337,12 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     const events = (only ?? state.game.chronicle.filter((e) => e.seq > from && e.seq <= through).map((e) => e.seq)).filter((seq) => prepared.story.some((s) => s.seq === seq))
     const ctx: PassContext = { pass, turn, through, state, feed, ...(only ? { only } : {}), playerId, request, rolls, events }
 
-    const outputs = new Map<string, Output>()
-    const chain: ChainStep[] = recipe.steps.map((s, k) => ({ name: s.name, kind: s.kind, ...(s.use ? { use: s.use } : {}), folder: stepFolder(recipe, k), status: 'not run' }))
-    const llm: LlmRecord[] = []
-    let checks: StepChecks | null = null
-    let why: string | undefined
-    let ended: 'waiting' | 'failed' | null = null
-    for (const [k, def] of recipe.steps.entries()) {
-      const sdir = join(pdir, chain[k].folder)
-      const inputs = readsOf(recipe, k).map((r) => outputs.get(r)!)
-      if (def.kind === 'llm') {
-        const r = await runLlm(def, sdir, `${pass}/${chain[k].folder}`, inputs, outputs, ctx, writer, config.model, log)
-        llm.push(r.record)
-        Object.assign(chain[k], { status: r.record.status, metrics: r.record.metrics, ...(r.record.why ? { why: r.record.why } : {}) })
-        if (r.kind !== 'done') {
-          ended = r.kind
-          why = r.record.why
-          break
-        }
-        outputs.set(def.name, r.output)
-        continue
-      }
-      const t = TRANSFORMS[def.use!]
-      const result = t.run(ctx, inputs, def.options ?? {})
-      // An edited output (output.override.md) is handed on in place of the transform's; a keeping step's output is its result, never edited.
-      const override = t.keeps ? null : readText(join(sdir, 'output.override.md'))
-      if (override !== null && !result.failed) result.output = { ...result.output, text: override }
-      // A code step's folder holds only what it wrote this time, and your edit.
-      rmSync(sdir, { recursive: true, force: true })
-      for (const [f, text] of Object.entries(result.files)) writeText(join(sdir, f), text)
-      if (override !== null) writeText(join(sdir, 'output.override.md'), override)
-      const done = result.failed ? 'failed' : override !== null ? 'edited' : 'done'
-      writeJson(join(sdir, 'step.json'), { name: def.name, kind: 'code', use: def.use, status: done, ...(result.failed ? { why: result.failed } : {}), at: new Date().toISOString() })
-      Object.assign(chain[k], { status: done, ...(result.failed ? { why: result.failed } : {}) })
-      if (result.checks) checks = result.checks
-      if (result.state) ctx.state = state = result.state
-      if (result.failed) {
-        ended = 'failed'
-        why = result.failed
-        break
-      }
-      outputs.set(def.name, result.output)
-    }
-    // Steps after the one the pass stopped at hold stale files: removed, so the folder shows what ran.
-    for (const c of chain) if (c.status === 'not run') rmSync(join(pdir, c.folder), { recursive: true, force: true })
-
-    const metrics = llm.map((r) => r.metrics).filter((m): m is CallMetrics => m !== null).reduce<CallMetrics | null>((a, b) => (a ? addMetrics(a, b) : b), null)
-    const record: StepRecord = {
-      step: pass,
-      turn,
-      through,
-      status: ended === 'failed' ? 'failed' : passStatus(llm.map((r) => r.status)),
-      briefHash: llm[0]?.inputHash ?? '',
-      ...(llm[0]?.replyHash ? { replyHash: llm[0].replyHash } : {}),
-      briefTokens: recipe.steps.flatMap((s, k) => (s.kind === 'llm' && existsSync(join(pdir, chain[k].folder, 'brief.md')) ? [Math.round(((readText(join(pdir, chain[k].folder, 'system.md')) ?? '').length + (readText(join(pdir, chain[k].folder, 'brief.override.md')) ?? readText(join(pdir, chain[k].folder, 'brief.md')) ?? '').length) / 4)] : [])).reduce((a, b) => a + b, 0),
-      metrics,
-      checks,
-      ...(why ? { why } : {}),
-      at: new Date().toISOString(),
-      chain,
-    }
-    writeJson(join(pdir, 'pass.json'), record)
+    const r = await runPass(recipe, pdir, ctx, writer, config.model, log)
+    state = r.state
+    const record = r.record
+    const { ended, why } = r
+    const checks = record.checks
+    const metrics = record.metrics
     passes.push(record)
     if (ended) {
       status = ended
@@ -304,13 +350,35 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
       break
     }
     log(`Turn ${turn}: ${record.status}, ${checks?.entries ?? 0} entries${metrics?.usd != null ? `, $${metrics.usd.toFixed(4)}` : ''}${checks?.problems.length ? `, ${checks.problems.length} problems` : ''}.`)
+
+    // Stage 3, as the game does after a round's annals: each subject with a first pass due (one turn late), one at a time.
+    if (!sourcesRecipe) continue
+    for (let guard = 0; guard < 50; guard++) {
+      const subject = sourcesDue(state).find((x) => nextPass(state, x)?.layer === 1 && (!sliceEmpires.length || sliceEmpires.includes(x)) && !visitedSources.has(`turn-${pad(turn)}/${slug(x)}`))
+      if (!subject) break
+      const spass = `3-sources/turn-${pad(turn)}/${slug(subject)}`
+      visitedSources.add(`turn-${pad(turn)}/${slug(subject)}`)
+      const sr = await runPass(sourcesRecipe, join(dir, spass), { ...ctx, pass: spass, subject, state }, writer, config.model, log)
+      state = sr.state
+      sourcePasses.push(sr.record)
+      if (sr.ended) {
+        status = sr.ended
+        if (sr.ended === 'failed') log(`Turn ${turn} sources for ${subject}: failed: ${sr.why} Edit the reply.md of a step in ${join(dir, spass)} and resume.`)
+        break
+      }
+      const c = sr.record.sources
+      log(`Turn ${turn} sources for ${subject}: ${sr.record.status}, ${c?.sources ?? 0} sources kept of ${(c?.sources ?? 0) + (c?.rejected ?? 0)}, ${c?.points ?? 0} critique points${sr.record.metrics?.usd != null ? `, $${sr.record.metrics.usd.toFixed(4)}` : ''}.`)
+    }
+    if (status !== 'done') break
   }
 
   // Passes a finished run no longer has (a slice or the code changed) are old: removed.
   if (status === 'done') for (const f of passFolders(dir)) if (!visited.has(f)) rmSync(join(dir, '2-annals', f), { recursive: true, force: true })
+  if (status === 'done') for (const t of subfolders(join(dir, '3-sources'))) for (const x of subfolders(join(dir, '3-sources', t))) if (!visitedSources.has(`${t}/${x}`)) rmSync(join(dir, '3-sources', t, x), { recursive: true, force: true })
+  if (sourcesRecipe) writeText(join(dir, 'sources.md'), sourcesMarkdownAll(state))
   writeText(join(dir, 'annals.md'), `# Annals\n\n${(state.game.annals ?? []).map(entryMarkdown).join('\n')}`)
   writeText(join(dir, 'ledger.md'), annalsLedger(state))
-  const summary = { ...summarize(runs, id, status, sliceLabel(slices), passes, state), recipe: recipe.name }
+  const summary = { ...summarize(runs, id, status, sliceLabel(slices), passes, state, sourcePasses), recipe: recipe.name, ...(sourcesRecipe ? { sourcesRecipe: sourcesRecipe.name, sourcePasses } : {}) }
   writeJson(join(dir, 'summary.json'), summary)
   writeText(join(dir, 'summary.md'), summaryMarkdown(config.label, summary))
   return summary
@@ -321,8 +389,22 @@ export function subfolders(dir: string): string[] {
   return existsSync(dir) ? readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()).sort() : []
 }
 
-function summarize(runs: string, id: string, status: RunSummary['status'], slice: string, steps: StepRecord[], state: GameState): RunSummary {
-  const kept = steps.filter((s) => s.checks)
+/** A subject's folder name: `empire:e69` -> `empire-e69`. */
+export const slug = (subject: string) => subject.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()
+
+/** Every source the run kept, by subject, as one readable file (sources.md). */
+function sourcesMarkdownAll(state: GameState): string {
+  const out = ['# Sources', '']
+  const all = state.game.annalSources ?? []
+  if (!all.length) out.push('_None kept yet._')
+  for (const x of all) out.push(`## ${x.id} · ${x.subject} · ${x.kind} · ${x.confidence}`, '', `_${x.voice}; reads with ${x.attachesTo.join(', ')}; device: ${x.device || 'none named'}_`, '', x.text, '')
+  return out.join('\n') + '\n'
+}
+
+function summarize(runs: string, id: string, status: RunSummary['status'], slice: string, steps: StepRecord[], state: GameState, sourcePasses: StepRecord[] = []): RunSummary {
+  const annalsKept = steps.filter((s) => s.checks)
+  // Cost and time cover every pass that ran, annals and sources alike.
+  const kept = [...annalsKept, ...sourcePasses.filter((s) => s.sources)]
   const money = kept.map((s) => s.metrics?.usd ?? null)
   const secs = kept.map((s) => s.metrics?.ms ?? null)
   const names = ledgerNames(annalsLedger(state))
@@ -339,16 +421,17 @@ function summarize(runs: string, id: string, status: RunSummary['status'], slice
     slice,
     steps,
     totals: {
-      steps: kept.length,
-      entries: kept.reduce((t, s) => t + (s.checks?.entries ?? 0), 0),
+      steps: annalsKept.length,
+      entries: annalsKept.reduce((t, s) => t + (s.checks?.entries ?? 0), 0),
       usd: money.length && money.every((m) => m !== null) ? Math.round(money.reduce((t, m) => t! + m!, 0)! * 10000) / 10000 : null,
       seconds: secs.length && secs.every((m) => m !== null) ? Math.round(secs.reduce((t, m) => t! + m!, 0)! / 1000) : null,
       input: kept.reduce((t, s) => t + (s.metrics?.input ?? 0) + (s.metrics?.cacheRead ?? 0) + (s.metrics?.cacheWrite ?? 0), 0),
       output: kept.reduce((t, s) => t + (s.metrics?.output ?? 0), 0),
       errors: steps.reduce((t, s) => t + (s.checks?.errors.length ?? 0), 0),
-      problems: kept.reduce((t, s) => t + (s.checks?.problems.length ?? 0), 0),
-      gameWords: kept.reduce((t, s) => t + (s.checks?.gameWords.length ?? 0), 0),
+      problems: annalsKept.reduce((t, s) => t + (s.checks?.problems.length ?? 0), 0),
+      gameWords: annalsKept.reduce((t, s) => t + (s.checks?.gameWords.length ?? 0), 0),
       estimated: kept.some((s) => s.metrics?.estimated),
+      ...(sourcePasses.length ? { sources: sourcePasses.reduce((t, s) => t + (s.sources?.sources ?? 0), 0) } : {}),
     },
     names,
     reusedNames: names.filter((n) => others.has(n)).map((n) => ({ name: n, runs: others.get(n)! })),
@@ -368,7 +451,14 @@ export function summaryMarkdown(label: string, s: RunSummary): string {
     const m = st.metrics
     out.push(`| ${st.step} | ${st.status} | ${c?.entries ?? '–'} | ${c ? `${c.eventsTold}/${c.eventsInStep}` : '–'} | ${num(st.briefTokens)} | ${num(m ? m.input + m.cacheRead + m.cacheWrite : null)}${m?.estimated ? '~' : ''} | ${num(m?.output)}${m?.estimated ? '~' : ''} | ${money(m?.usd)} | ${m?.ms != null ? Math.round(m.ms / 1000) : '–'} | ${c?.wordsPerEntry ?? '–'} | ${c ? `${c.repeated6gramPct}%` : '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${c?.gameWords.length ?? '–'} | ${c?.newNames.length ?? '–'} |`)
   }
-  const waiting = s.steps.find((st) => st.status === 'waiting' || st.status === 'failed')
+  if (s.sourcePasses?.length) {
+    out.push('', `## Sources (stage 3, recipe ${s.sourcesRecipe})`, '', `${t.sources ?? 0} sources kept.`, '', '| Pass | Status | Critique points | Kept | Rejected | Unanswered | Words/source | Problems | Cost |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    for (const st of s.sourcePasses) {
+      const c = st.sources
+      out.push(`| ${st.step} | ${st.status} | ${c?.points ?? '–'} | ${c?.sources ?? '–'} | ${c?.rejected ?? '–'} | ${c?.unanswered.length ?? '–'} | ${c?.wordsPerSource ?? '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${money(st.metrics?.usd)} |`)
+    }
+  }
+  const waiting = [...s.steps, ...(s.sourcePasses ?? [])].find((st) => st.status === 'waiting' || st.status === 'failed')
   if (waiting) out.push('', `**${waiting.status === 'waiting' ? 'Waiting' : 'Failed'} at ${waiting.step}:** ${waiting.why ?? ''}`)
   if (s.reusedNames.length) out.push('', `**Names also minted in earlier runs of this game:** ${s.reusedNames.map((n) => `${n.name} (${n.runs.length})`).join(', ')}`)
   out.push('', '`~` = counted from the text (a pasted reply), not reported by the API.', '')

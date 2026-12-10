@@ -8,7 +8,7 @@ import { readJson } from './store.ts'
 import type { StepRecord } from './run.ts'
 
 export interface PassLayout {
-  /** The engine's brief step (rolls.json). */
+  /** The engine's brief step (rolls.json): annalsBrief, or a sources pass's first code step. */
   brief: string
   /** The first llm step: system.md, brief.md, brief.override.md, reply.md. */
   write: string
@@ -26,5 +26,5 @@ export function passLayout(runDir: string, pass: string): PassLayout {
     return { brief: at('1-brief'), write: at('2-write'), keep: at('3-keep') }
   }
   const folder = (c: { folder: string } | undefined) => (c ? `${pass}/${c.folder}` : pass)
-  return { brief: folder(chain.find((c) => c.use === 'annalsBrief')), write: folder(chain.find((c) => c.kind === 'llm')), keep: folder(chain.at(-1)) }
+  return { brief: folder(chain.find((c) => c.use === 'annalsBrief') ?? chain.find((c) => c.kind === 'code')), write: folder(chain.find((c) => c.kind === 'llm')), keep: folder(chain.at(-1)) }
 }

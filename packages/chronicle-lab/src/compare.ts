@@ -156,6 +156,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     row('Game', ca.gameHash, cb.gameHash),
     row('Slice', sa.slice, sb.slice),
     row('Recipe', ca.recipe ?? 'game', cb.recipe ?? 'game'),
+    row('Sources recipe', ca.sources ?? 'none', cb.sources ?? 'none'),
     row('Writer', ca.writer.name, cb.writer.name),
     row('Model', ca.model, cb.model),
     row('Code', ca.commit, cb.commit),
@@ -168,6 +169,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     row('Tokens in / out', `${sa.totals.input} / ${sa.totals.output}`, `${sb.totals.input} / ${sb.totals.output}`),
     row('Errors / problems', `${sa.totals.errors} / ${sa.totals.problems}`, `${sb.totals.errors} / ${sb.totals.problems}`),
     row('Entries with game words', sa.totals.gameWords, sb.totals.gameWords),
+    row('Sources kept', sa.totals.sources ?? '–', sb.totals.sources ?? '–'),
   ]
   const text = (x: string | null, y: string | null, max = 400): CompareText | null => (x === null || y === null ? null : { same: x === y, diff: x === y ? [] : lineDiff(x, y, max) })
   const slice = (run: string) => readJson<{ slices: string[]; events: number[] | null }>(join(runs, run, '0-game', 'slice.json'))
@@ -195,13 +197,19 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     onlyB: kb.filter((n) => !ka.includes(n)),
     story: text(readText(join(runs, a, '1-story', 'events.md')), readText(join(runs, b, '1-story', 'events.md'))),
   }
-  const names = [...new Set([...sa.steps, ...sb.steps].map((s) => s.step))].sort()
+  // The annals turns, then the sources passes (stage 3), each lined up by its folder.
+  const passesA = [...sa.steps, ...(sa.sourcePasses ?? [])]
+  const passesB = [...sb.steps, ...(sb.sourcePasses ?? [])]
+  const names = [...new Set([...passesA, ...passesB].map((s) => s.step))].sort()
   const steps = names.map((step): CompareStep => {
-    const x = sa.steps.find((s) => s.step === step)
-    const y = sb.steps.find((s) => s.step === step)
+    const x = passesA.find((s) => s.step === step)
+    const y = passesB.find((s) => s.step === step)
     const rows = [
       row('Steps', chainOf(x), chainOf(y)),
       row('Status', x?.status ?? 'absent', y?.status ?? 'absent'),
+      ...(step.startsWith('3-sources/')
+        ? [row('Critique points', x?.sources?.points ?? '–', y?.sources?.points ?? '–'), row('Sources kept / rejected', x?.sources ? `${x.sources.sources} / ${x.sources.rejected}` : '–', y?.sources ? `${y.sources.sources} / ${y.sources.rejected}` : '–'), row('Points unanswered', x?.sources?.unanswered.length ?? '–', y?.sources?.unanswered.length ?? '–'), row('Words per source', x?.sources?.wordsPerSource ?? '–', y?.sources?.wordsPerSource ?? '–')]
+        : []),
       row('Entries', x?.checks?.entries ?? '–', y?.checks?.entries ?? '–'),
       row('Words per entry', x?.checks?.wordsPerEntry ?? '–', y?.checks?.wordsPerEntry ?? '–'),
       row('Repeated 6-grams', x?.checks ? `${x.checks.repeated6gramPct}%` : '–', y?.checks ? `${y.checks.repeated6gramPct}%` : '–'),

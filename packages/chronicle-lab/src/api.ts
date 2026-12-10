@@ -7,7 +7,7 @@
 // Only these files can be written through it: inside a step folder of a
 // run, reply.md (a pasted or edited reply), brief.override.md (an edited
 // prompt) and output.override.md (an edited code step output); a run's own
-// recipe.json (checked first); and your own recipes, into <runs>/recipes, each
+// recipe.json and recipe.sources.json (checked first); and your own recipes, into <runs>/recipes, each
 // checked first the way a run would check it. Every path is resolved inside the run's folder first.
 // Runs that call a writer go to a job: the page polls the job for its log
 // lines until it ends.
@@ -17,7 +17,7 @@ import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
 import { briefOrigins } from './origins.ts'
-import { runJudge } from './judge.ts'
+import { judgePrompts, runJudge } from './judge.ts'
 import { createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
 import { checkRecipe, listRecipes, recipeView, saveRecipe, type Recipe } from './recipe.ts'
 import { TRANSFORMS } from './transforms.ts'
@@ -34,9 +34,14 @@ export interface RunView {
   marks: Marks
   /** The passes (one per turn), each with its chain of steps and their files. */
   /** `changed`: saved since it ran (Run redoes it); `stale`: changed, or after a changed step. */
-  steps: (Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] })[]
+  steps: PassView[]
+  /** Stage 3: the sources passes (`3-sources/turn-05/empire-e69`), in the order they ran. */
+  sources: PassView[]
   files: string[]
 }
+
+/** A pass as the page shows it: its record, files, and each step with its files and whether Run would redo it. */
+export type PassView = Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] }
 
 const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md'])
 
@@ -73,11 +78,10 @@ export function runView(runs: string, id: string): RunView {
   const ranAt = (file: string) => Date.parse(readJson<{ at?: string }>(file)?.at ?? '') || 0
   const newer = (file: string, than: number) => existsSync(file) && statSync(file).mtimeMs > than + 500
   let stale = newer(join(runs, id, 'recipe.json'), Date.parse(summary?.steps.at(-1)?.at ?? '') || Infinity)
-  const steps = subfolders(dir).map((name) => {
-    const step = `2-annals/${name}`
-    const pdir = join(dir, name)
+  const passView = (step: string, turn: number): PassView => {
+    const pdir = join(runs, id, step)
     const record = readJson<StepRecord>(join(pdir, 'pass.json')) ?? recorded.get(step) ?? readJson<StepRecord>(join(pdir, 'step.json'))
-    const base: StepRecord = record ?? { step, turn: Number(name.replace(/\D/g, '')) || 0, through: 0, status: 'waiting', briefHash: '', briefTokens: 0, metrics: null, checks: null, at: '' }
+    const base: StepRecord = record ?? { step, turn, through: 0, status: 'waiting', briefHash: '', briefTokens: 0, metrics: null, checks: null, at: '' }
     // A run made before recipes kept a pass in one folder: shown as one step.
     const raw = base.chain?.length ? base.chain : [{ name: 'turn', kind: 'llm' as const, folder: '', status: base.status }]
     const chain = raw.map((c) => {
@@ -88,9 +92,22 @@ export function runView(runs: string, id: string): RunView {
       return { ...c, files: filesOf(sdir), ...(changed ? { changed: true } : {}), ...(stale ? { stale: true } : {}) }
     })
     return { ...base, files: filesOf(pdir), chain, ...(chain.some((c) => c.stale) ? { stale: true } : {}) }
-  })
+  }
+  const steps = subfolders(dir).map((name) => passView(`2-annals/${name}`, Number(name.replace(/\D/g, '')) || 0))
+  // The sources passes: stale when changed, after a changed sources pass, after an edited sources recipe,
+  // or after a stale annals turn at or before theirs (the annals never read the sources, so not the other way).
+  const staleTurn = Math.min(...steps.filter((s) => s.stale).map((s) => s.turn))
+  stale = newer(join(runs, id, 'recipe.sources.json'), Date.parse(summary?.sourcePasses?.at(-1)?.at ?? '') || Infinity)
+  const sdir = join(runs, id, '3-sources')
+  const sources = subfolders(sdir).flatMap((t) => subfolders(join(sdir, t)).map((x) => ({ step: `3-sources/${t}/${x}`, turn: Number(t.replace(/\D/g, '')) || 0 })))
+    .map((p) => ({ ...p, at: Date.parse(readJson<StepRecord>(join(runs, id, p.step, 'pass.json'))?.at ?? '') || 0 }))
+    .sort((a, b) => a.at - b.at)
+    .map((p) => {
+      if (p.turn >= staleTurn) stale = true
+      return passView(p.step, p.turn)
+    })
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
-  return { config, summary, marks, steps, files }
+  return { config, summary, marks, steps, sources, files }
 }
 
 /**
@@ -100,11 +117,12 @@ export function runView(runs: string, id: string): RunView {
  */
 export function saveFile(runs: string, id: string, path: string, text: string): void {
   const file = inside(runs, id, path)
-  if (path === 'recipe.json') {
+  if (path === 'recipe.json' || path === 'recipe.sources.json') {
     let recipe: Recipe
     try {
       recipe = JSON.parse(text) as Recipe
       checkRecipe(recipe)
+      if (recipe.stage !== (path === 'recipe.json' ? 'annals' : 'sources')) throw new Error(`${path} holds a ${path === 'recipe.json' ? 'annals' : 'sources'} recipe.`)
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : String(e))
     }
@@ -112,7 +130,7 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
     return
   }
   const name = path.split('/').pop() ?? ''
-  if (!EDITABLE.has(name) || !path.startsWith('2-annals/')) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json, can be edited here.")
+  if (!EDITABLE.has(name) || !/^(2-annals|3-sources)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
   if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
 }
@@ -178,7 +196,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
         throw new HttpError(400, e instanceof Error ? e.message : String(e))
       }
     }
-    if (head === 'transforms') return Object.values(TRANSFORMS).map((t) => ({ name: t.name, description: t.description, keeps: Boolean(t.keeps), checks: Boolean(t.check) }))
+    if (head === 'transforms') return Object.values(TRANSFORMS).map((t) => ({ name: t.name, description: t.description, stage: t.stage, keeps: Boolean(t.keeps), checks: Boolean(t.check) }))
     if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
     if (head === 'jobs' && id) {
       const job = jobs.get(id)
@@ -188,6 +206,17 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (head === 'judge' && method === 'POST') {
       const { a, b, writer, turns } = (await body()) as { a: string; b: string; writer?: 'api' | 'manual'; turns?: string[] }
       return judge(findRun(runs, a), findRun(runs, b), writer === 'api' ? 'api' : 'manual', turns?.map(turnKey))
+    }
+    if (head === 'judge-prompt' && method === 'GET') {
+      // What the judge is sent for one pass, each order, for the page's "Copy judge prompt".
+      const a = url.searchParams.get('a')
+      const b = url.searchParams.get('b')
+      const pass = url.searchParams.get('pass') ?? ''
+      if (!a || !b || !pass) throw new HttpError(400, 'The judge prompt needs two runs and a pass.')
+      const ra = findRun(runs, a)
+      inside(runs, ra, pass)
+      const { briefsDiffer, prompts } = judgePrompts(runs, ra, findRun(runs, b), pass)
+      return { briefsDiffer, prompts }
     }
     if (head === 'compare') {
       const a = url.searchParams.get('a')
@@ -228,8 +257,8 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, label, writer } = ((await body()) ?? {}) as { recipe?: string; label?: string; writer?: 'api' | 'manual' }
-      const config = rerunRun(runs, run, { recipe, label, writer })
+      const { recipe, sources, label, writer } = ((await body()) ?? {}) as { recipe?: string; sources?: string; label?: string; writer?: 'api' | 'manual' }
+      const config = rerunRun(runs, run, { recipe, sources, label, writer })
       rebuildIndex(runs)
       return { config, job: start(config.id) }
     }

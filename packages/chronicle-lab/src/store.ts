@@ -28,6 +28,8 @@ export interface RunConfig {
   model: string
   /** The recipe the annals run (recipe.ts); the game's when left out. */
   recipe?: string
+  /** The sources recipe (stage 3, after each turn's annals); no sources when left out. */
+  sources?: string
   /** Stop after this many annals steps (turns); all by default. */
   maxSteps?: number
   parent?: { id: string }
@@ -120,7 +122,7 @@ export function forkRun(runs: string, id: string, label: string): string {
 export interface Marks { starred?: boolean; note?: string; turns?: Record<string, { mark: number; note?: string }> }
 
 /** `turn-04` from `4`, `04` or `turn-04`. */
-export const turnKey = (turn: string | number) => `turn-${String(turn).replace(/^turn-/, '').padStart(2, '0')}`
+export const turnKey = (turn: string | number) => (String(turn).includes('/') ? String(turn) : `turn-${String(turn).replace(/^turn-/, '').padStart(2, '0')}`)
 
 export function readMarks(runs: string, id: string): Marks {
   return readJson<Marks>(join(runs, id, 'marks.json')) ?? {}

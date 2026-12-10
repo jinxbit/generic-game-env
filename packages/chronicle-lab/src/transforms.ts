@@ -2,13 +2,13 @@
 // named function of the pass and the outputs the step reads, so a recipe can
 // only chain code the lab knows, and every run can be replayed.
 //
-// The annals transforms wrap the game's own code ("wrap first", design doc
+// The annals and sources transforms wrap the game's own code ("wrap first", design doc
 // decision 5): the pass carries the game state with the run's annals and
 // ledger so far, as the game does, and keepAnnals keeps a reply through the
-// game's own CHRONICLE_ANNALS action. Later, one at a time, they take their
-// inputs explicitly.
+// game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
+// Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
-import { annalsAction, annalsFixRequest, annalsLedger, type AIRequest, type GameAction, type GameState, type NarrativeFeed, type Roll } from '@game-platform/seven-ages/lab'
+import { annalsAction, annalsFixRequest, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 
 /** What a step hands on: its text (a brief, a reply, a result), the system prompt that goes with it, and data. */
@@ -18,10 +18,16 @@ export interface Output {
   data?: Record<string, unknown>
 }
 
-/** One annals pass (one turn): what the engine asked for, and the state the run carries from pass to pass. */
+/**
+ * One pass: for the annals, one turn (what the engine asked for); for the
+ * sources, one subject's meta-annal after that turn's annals were kept
+ * (`subject`). The state is what the run carries from pass to pass.
+ */
 export interface PassContext {
-  /** The pass's folder in the run (`2-annals/turn-04`). */
+  /** The pass's folder in the run (`2-annals/turn-04`, `3-sources/turn-05/empire-e69`). */
   pass: string
+  /** A sources pass: the subject whose meta-annal it reinforces (`empire:e69`). */
+  subject?: string
   turn: number
   through: number
   state: GameState
@@ -42,12 +48,16 @@ export interface TransformResult {
   /** The pass can't go on: why. */
   failed?: string
   checks?: StepChecks
+  /** A kept sources pass's checks. */
+  sourcesChecks?: SourcesChecks
   /** The state carried to the next pass (a step that keeps the annals). */
   state?: GameState
 }
 
 export interface Transform {
   name: string
+  /** The stage whose recipes may use it (`any`: both). */
+  stage: 'annals' | 'sources' | 'any'
   description: string
   /** Keeps a pass's result: a recipe ends with one. */
   keeps?: boolean
@@ -60,6 +70,7 @@ const json = (v: unknown) => JSON.stringify(v, null, 2) + '\n'
 
 const annalsBrief: Transform = {
   name: 'annalsBrief',
+  stage: 'annals',
   description: "The engine's annals brief for the turn, as the game builds it (annalsRequest), with its system prompt and the rolls that put words in it.",
   run: (ctx) => ({
     output: { text: ctx.request.prompt, system: ctx.request.system, data: { effort: ctx.request.effort ?? 'medium', maxTokens: ctx.request.maxTokens ?? 32000 } },
@@ -75,6 +86,7 @@ const kept = (ctx: PassContext, reply: string) => annalsAction(reply, ctx.state,
 
 const keepAnnals: Transform = {
   name: 'keepAnnals',
+  stage: 'annals',
   description: "Reads the reply it is given as the turn's annals, checks it, and keeps its entries and ledger changes through the game's own action, as the game does.",
   keeps: true,
   check: (ctx, reply) => {
@@ -118,6 +130,7 @@ export function checkLines(checks: StepChecks): string[] {
 
 const annalsChecks: Transform = {
   name: 'annalsChecks',
+  stage: 'annals',
   description: "Runs the checks keepAnnals would run on the reply it is given (canon, every event told, game words, ids, lens) without keeping anything, and hands on what they found as a list, for a later step to fix.",
   run: (ctx, inputs): TransformResult => {
     const reply = inputs.at(-1)?.text ?? ''
@@ -130,4 +143,150 @@ const annalsChecks: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals }
+// ---------------------------------------------------------------- sources
+
+/** The checks of a kept sources pass: what the critique found, what was kept and rejected. */
+export interface SourcesChecks {
+  points: number
+  sources: number
+  rejected: number
+  /** Critique points no kept source answers. */
+  unanswered: string[]
+  problems: string[]
+  errors: string[]
+  /** Words per kept source. */
+  wordsPerSource: number
+}
+
+const subjectOf = (ctx: PassContext) => {
+  if (!ctx.subject) throw new Error('A sources transform runs in a sources pass (a subject), not an annals pass.')
+  return ctx.subject
+}
+
+const briefOutput = (req: AIRequest, extra: Record<string, unknown> = {}): TransformResult => ({
+  output: { text: req.prompt, system: req.system, data: { effort: req.effort ?? 'medium', maxTokens: req.maxTokens ?? 16000, ...extra } },
+  files: { 'output.md': req.prompt, 'system.md': req.system },
+})
+
+const critiqueBrief: Transform = {
+  name: 'critiqueBrief',
+  stage: 'sources',
+  description: "The engine's critique brief for the subject's next pass (one turn late, or a deeper layer), as the game builds it (critiqueRequest): call 1 of the game's two.",
+  run: (ctx) => {
+    const req = critiqueRequest(ctx.state, subjectOf(ctx))
+    return req ? briefOutput(req) : { output: { text: '' }, files: {}, failed: 'Nothing of this subject is due a pass.' }
+  },
+}
+
+const sourcesBriefT: Transform = {
+  name: 'sourcesBrief',
+  stage: 'sources',
+  description: "The engine's sources brief answering the critique it is given (sourcesRequest): call 2 of the game's two. Hands on the critique's points for keepSources.",
+  run: (ctx, inputs) => {
+    const subject = subjectOf(ctx)
+    const critique = inputs.at(-1)?.text ?? ''
+    const req = sourcesRequest(ctx.state, subject, critique)
+    if (!req) {
+      const pass = nextPass(ctx.state, subject)
+      const errors = pass ? parseCritiqueReply(critique, ctx.state, subject, passMeta(ctx.state, subject, 'critique', { layer: pass.layer })).errors : ['Nothing of this subject is due a pass.']
+      return { output: { text: '' }, files: {}, failed: `The critique can't be read: ${errors.join(' ')}` }
+    }
+    const c = req.context as { points: AnnalCritiquePoint[]; renamed: Record<string, string> }
+    const r = briefOutput(req, { points: c.points, renamed: c.renamed })
+    return { ...r, files: { ...r.files, 'critique.json': json(c.points) } }
+  },
+}
+
+const expandBriefT: Transform = {
+  name: 'expandBrief',
+  stage: 'sources',
+  description: "The engine's one-call brief: critique first, then the sources answering it, in one reply (expandBrief), the shape the two-call pass was compared with on 9 Dec 2026.",
+  run: (ctx) => {
+    const subject = subjectOf(ctx)
+    const pass = nextPass(ctx.state, subject)
+    const brief = pass ? expandBrief(ctx.state, subject, { layer: pass.layer }) : null
+    if (!brief) return { output: { text: '' }, files: {}, failed: 'Nothing of this subject is due a pass.' }
+    return briefOutput({ kind: 'sources', system: CHRONICLE_SYSTEM.sources, prompt: brief.prompt, context: {}, effort: 'medium', maxTokens: 16000 })
+  },
+}
+
+/** The critique a sources reply answers: the points a sourcesBrief handed on, else the ones the reply itself carries (one call). */
+function pointsFor(ctx: PassContext, inputs: Output[], reply: string): { points: AnnalCritiquePoint[]; renamed: Record<string, string> } {
+  const given = inputs.find((i) => Array.isArray(i.data?.points))
+  if (given) return { points: given.data!.points as AnnalCritiquePoint[], renamed: (given.data!.renamed as Record<string, string>) ?? {} }
+  const subject = subjectOf(ctx)
+  const pass = nextPass(ctx.state, subject)
+  if (!pass) return { points: [], renamed: {} }
+  const parsed = parseCritiqueReply(reply, ctx.state, subject, passMeta(ctx.state, subject, 'critique', { mode: 'one-call', layer: pass.layer }))
+  return { points: parsed.points, renamed: Object.fromEntries(parsed.renamed) }
+}
+
+function sourcesMarkdown(ctx: PassContext, points: AnnalCritiquePoint[], parsed: ParsedSources | undefined, checks: SourcesChecks): string {
+  const out = [`# ${ctx.pass}: sources for ${subjectName(ctx.state, subjectOf(ctx))} (\`${ctx.subject}\`)`, '']
+  out.push(`${checks.points} critique points, ${checks.sources} sources kept, ${checks.rejected} rejected${checks.unanswered.length ? `; unanswered: ${checks.unanswered.join(', ')}` : ''}.`, '')
+  for (const e of checks.errors) out.push(`- **Error:** ${e}`)
+  for (const p of checks.problems) out.push(`- Problem: ${p}`)
+  if (checks.errors.length || checks.problems.length) out.push('')
+  out.push('## The critique', '')
+  for (const p of points) out.push(`- \`${p.id}\` (${p.kind}, severity ${p.severity}) at ${p.at.join(' to ')}: ${p.problem}`)
+  if (!points.length) out.push('_No points._')
+  out.push('', '## The sources', '')
+  for (const x of parsed?.sources ?? []) out.push(`### ${x.id} · ${x.kind} · ${x.confidence}`, '', `_${x.voice}; reads with ${x.attachesTo.join(', ')}; answers ${x.addresses.join(', ') || 'nothing'}; device: ${x.device || 'none named'}_`, '', x.text, '')
+  for (const r of parsed?.rejected ?? []) out.push(`### Rejected`, '', `_${r.errors.join('; ')}_`, '', r.text + '…', '')
+  return out.join('\n')
+}
+
+function checksOfSources(points: AnnalCritiquePoint[], parsed: ParsedSources | undefined, error?: string): SourcesChecks {
+  const kept: AnnalSource[] = parsed?.sources ?? []
+  const answered = new Set(kept.flatMap((x) => x.addresses))
+  const words = kept.reduce((t, x) => t + x.text.split(/\s+/).filter(Boolean).length, 0)
+  return {
+    points: points.length,
+    sources: kept.length,
+    rejected: parsed?.rejected.length ?? 0,
+    unanswered: points.filter((p) => !answered.has(p.id)).map((p) => p.id),
+    problems: parsed?.problems ?? [],
+    errors: [...(parsed?.errors ?? []), ...(error && !parsed?.errors.includes(error) ? [error] : [])],
+    wordsPerSource: kept.length ? Math.round(words / kept.length) : 0,
+  }
+}
+
+const keepSources: Transform = {
+  name: 'keepSources',
+  stage: 'sources',
+  description: "Reads the reply it is given as the pass's sources (with the critique a sourcesBrief handed on, or the reply's own), checks each source against the annals and ledger, and keeps those that pass through the game's own action, as the game does.",
+  keeps: true,
+  check: (ctx, reply) => {
+    const k = sourcesAction(reply, ctx.state, subjectOf(ctx), [], {}, ctx.playerId)
+    return k.ok ? null : `Your reply can't be kept: ${k.error} Reply again with the whole JSON object, fixed.`
+  },
+  run: (ctx, inputs): TransformResult => {
+    const reply = inputs.at(-1)?.text ?? ''
+    const { points, renamed } = pointsFor(ctx, inputs, reply)
+    const k = sourcesAction(reply, ctx.state, subjectOf(ctx), points, renamed, ctx.playerId)
+    const checks = checksOfSources(points, k.parsed, k.ok ? undefined : k.error)
+    const result = sourcesMarkdown(ctx, points, k.parsed, checks)
+    const files = { 'parsed.json': json({ points, sources: k.parsed?.sources ?? [], rejected: k.parsed?.rejected ?? [], problems: k.parsed?.problems ?? [] }), 'checks.json': json(checks), 'result.md': result }
+    if (!k.ok) return { output: { text: result }, files, failed: k.error, sourcesChecks: checks }
+    const applied = applyAction(ctx.state, k.action as GameAction)
+    if (!applied.ok) return { output: { text: '' }, files, failed: `The game refused the sources: ${applied.error}`, sourcesChecks: checks }
+    return { output: { text: result, data: { sources: checks.sources } }, files, sourcesChecks: checks, state: applied.state as GameState }
+  },
+}
+
+const pickBest: Transform = {
+  name: 'pickBest',
+  stage: 'any',
+  description: 'Reads a judging reply (its first input) naming the best draft ("best": 2, or "Best: 2") and hands on that draft, of the drafts it reads after it.',
+  run: (_ctx, inputs): TransformResult => {
+    const [pick, ...drafts] = inputs
+    const m = /"best"\s*:\s*"?(\d+)|\bbest\b[^\d\n]{0,20}(\d+)/i.exec(pick?.text ?? '')
+    const n = m ? Number(m[1] ?? m[2]) : NaN
+    if (!Number.isInteger(n) || n < 1 || n > drafts.length) return { output: { text: '' }, files: {}, failed: `The pick names no draft from 1 to ${drafts.length}. Edit its reply.md (for example "best": 2) and resume.` }
+    const chosen = drafts[n - 1]
+    const note = `Draft ${n} of ${drafts.length} was picked.\n`
+    return { output: { ...chosen, data: { ...(chosen.data ?? {}), picked: n } }, files: { 'output.md': chosen.text, 'pick.md': note } }
+  },
+}
+
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }

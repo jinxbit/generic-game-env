@@ -1,0 +1,13 @@
+{
+  "description": "What the game runs: Claude critiques the subject's meta-annal (one turn late), then writes sources answering that critique; the engine checks each source against the annals and ledger and keeps those that pass.",
+  "stage": "sources",
+  "each": "subject",
+  "carry": ["annals", "ledger", "sources"],
+  "steps": [
+    { "name": "critique-brief", "kind": "code", "use": "critiqueBrief", "note": "The engine builds the critique brief: the meta-annal, its window marked." },
+    { "name": "critique", "kind": "llm", "note": "Claude lists what a careful reader would find weak, problems only." },
+    { "name": "sources-brief", "kind": "code", "use": "sourcesBrief", "note": "The engine reads the critique and builds the sources brief answering it." },
+    { "name": "write", "kind": "llm", "fixWith": "keepSources", "note": "Claude writes the sources." },
+    { "name": "keep", "kind": "code", "use": "keepSources", "reads": ["sources-brief", "write"], "note": "Each source is checked against the annals and ledger; those that pass are kept." }
+  ]
+}

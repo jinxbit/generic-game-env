@@ -29,14 +29,17 @@
 // judge.json and judge.md for the whole comparison.
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AnnalEntry } from '@game-platform/seven-ages/lab'
+import type { AnnalEntry, AnnalSource } from '@game-platform/seven-ages/lab'
 import { hashOf } from './game.ts'
+import { itemKey, itemLabel, stageOf, type Stage } from './items.ts'
 import { passLayout } from './layout.ts'
 import { estimateTokens, type CallMetrics } from './metrics.ts'
 import { readJson, readText, runConfig, writeJson, writeText } from './store.ts'
 import type { Writer } from './writers.ts'
 
-export const JUDGE_VERSION = 'judge-1'
+export { itemKey, itemLabel, stageOf, type Stage } from './items.ts'
+
+export const JUDGE_VERSION = 'judge-2'
 
 /** The annals rubric (the design's Metrics, 3): five criteria, 1 to 10 each. */
 export const CRITERIA = [
@@ -47,18 +50,33 @@ export const CRITERIA = [
   { key: 'readable', label: 'Readable', about: 'Readable by someone who knows nothing of the game: no game words, nothing that needs the board to understand.' },
 ] as const
 
-export type Criterion = (typeof CRITERIA)[number]['key']
-export type Scores = Record<Criterion, number>
+/** The invented annals' rubric (the design's Metrics, 3), for a sources pass: five criteria, 1 to 10 each. */
+export const SOURCES_CRITERIA = [
+  { key: 'canon', label: 'Canon kept', about: 'Canon kept: the sources explain the annals and never change them (no outcome, date, number, place or who held what that the meta-annal does not allow).' },
+  { key: 'answered', label: 'Weaknesses answered', about: 'The weaknesses a careful reader would find in the [WINDOW] entries (gaps, missing motives or people, hard-to-believe things, flat entries) are answered, the ones that matter most first.' },
+  { key: 'voices', label: 'Voices', about: 'Variety of voices and forms: different keepers, kinds (song, inscription, later historian, rival) and confidences, each written in its own voice.' },
+  { key: 'tension', label: 'Tension', about: 'Tension between sources where it fits: a rival version, a disputed claim, a rumour, without contradicting the annals.' },
+  { key: 'opens', label: 'Opens questions', about: 'Opens questions a later layer can take up (a person named, a cause that needs its own cause), built from this people\'s own material, with no stock devices.' },
+] as const
+
+export type Criterion = (typeof CRITERIA)[number]['key'] | (typeof SOURCES_CRITERIA)[number]['key']
+export type Scores = Partial<Record<Criterion, number>>
+
+export const criteriaOf = (stage: Stage) => (stage === 'sources' ? SOURCES_CRITERIA : CRITERIA)
+
+
 
 /** The ±2 of 50 measured on 9 Dec 2026, used until a comparison has measured enough of its own. */
 export const PRIOR_BAND = 2
 const MIN_SAMPLES = 4
 
-export const JUDGE_SYSTEM = `You judge two accounts of the same stretch of a people's annals, written from the same brief by two different writers. You do not know which writer is which, and the order they are shown in means nothing.
+function judgeSystem(stage: Stage): string {
+  const crit = criteriaOf(stage)
+  return `${stage === 'sources' ? "You judge two sets of sources written for the same meta-annal of a people's annals (oral traditions, inscriptions, later historians, rivals' versions that came to light about it), each by a different writer from the same brief. The annals are fixed; sources only explain them." : "You judge two accounts of the same stretch of a people's annals, written from the same brief by two different writers."} You do not know which writer is which, and the order they are shown in means nothing.
 
-Score each account on five criteria, 1 to 10 each (10 = as good as such annals get; 5 = adequate; 1 = fails it):
+Score each on five criteria, 1 to 10 each (10 = as good as such ${stage === 'sources' ? 'sources' : 'annals'} get; 5 = adequate; 1 = fails it):
 
-${CRITERIA.map((c) => `- ${c.key}: ${c.about}`).join('\n')}
+${crit.map((c) => `- ${c.key}: ${c.about}`).join('\n')}
 
 Score each account on its own merits first, then say which you prefer. Prefer "tie" when neither is better by enough to matter to a reader. Do not reward length for its own sake, nor the account shown first.
 
@@ -66,8 +84,8 @@ Reply with one JSON object in a \`\`\`json block, nothing else:
 
 \`\`\`json
 {
-  "X": { ${CRITERIA.map((c) => `"${c.key}": 0`).join(', ')}, "stockDevices": ["…"], "canonBreaches": ["…"] },
-  "Y": { ${CRITERIA.map((c) => `"${c.key}": 0`).join(', ')}, "stockDevices": ["…"], "canonBreaches": ["…"] },
+  "X": { ${crit.map((c) => `"${c.key}": 0`).join(', ')}, "stockDevices": ["…"], "canonBreaches": ["…"] },
+  "Y": { ${crit.map((c) => `"${c.key}": 0`).join(', ')}, "stockDevices": ["…"], "canonBreaches": ["…"] },
   "prefers": "X" | "Y" | "tie",
   "margin": "slight" | "clear" | "strong",
   "why": "two or three sentences: what decided it"
@@ -75,17 +93,32 @@ Reply with one JSON object in a \`\`\`json block, nothing else:
 \`\`\`
 
 canonBreaches: anything an account tells that the brief contradicts or does not allow (an outcome, a number, a place, who took part). stockDevices: stock devices it leans on. Empty lists when there are none.`
+}
 
-/** The brief for one turn in one order. */
-export function judgeBrief(material: string, x: string, y: string): string {
-  return `# The brief both writers were given\n\n${material.trim()}\n\n# Account X\n\n${x.trim()}\n\n# Account Y\n\n${y.trim()}\n`
+/** The judge's system prompt for the annals (and `judgeSystem('sources')` for a sources pass). */
+export const JUDGE_SYSTEM = judgeSystem('annals')
+export const SOURCES_JUDGE_SYSTEM = judgeSystem('sources')
+const systemOf = (stage: Stage) => (stage === 'sources' ? SOURCES_JUDGE_SYSTEM : JUDGE_SYSTEM)
+
+/**
+ * The brief for one turn in one order. `material` is the brief the writers
+ * were sent; when X and Y were sent different briefs (one run's brief was
+ * edited), give `materialY` too: each is shown above its own account, and
+ * each account is held to its own brief.
+ */
+export function judgeBrief(material: string, x: string, y: string, stage: Stage = 'annals', materialY?: string): string {
+  const [what, account] = stage === 'sources' ? ['The meta-annal', 'Sources'] : ['The brief', 'Account']
+  const told = stage === 'sources' ? 'wrote sources for' : 'were given'
+  if (materialY === undefined || materialY.trim() === material.trim()) return `# ${what} both writers ${told}\n\n${material.trim()}\n\n# ${account} X\n\n${x.trim()}\n\n# ${account} Y\n\n${y.trim()}\n`
+  const one = stage === 'sources' ? 'wrote sources for' : 'was given'
+  return `The two writers were given different briefs. Hold each to its own: what one brief binds (a lens, an outcome, a name) binds only the account written from it.\n\n# ${what} X ${one}\n\n${material.trim()}\n\n# ${account} X\n\n${x.trim()}\n\n# ${what} Y ${one}\n\n${materialY.trim()}\n\n# ${account} Y\n\n${y.trim()}\n`
 }
 
 export interface JudgedAccount extends Scores { stockDevices: string[]; canonBreaches: string[] }
 export interface JudgeReply { X: JudgedAccount; Y: JudgedAccount; prefers: 'X' | 'Y' | 'tie'; margin: string; why: string }
 
 /** Reads a judge's reply, or says what is wrong with it. */
-export function parseJudgeReply(reply: string): JudgeReply {
+export function parseJudgeReply(reply: string, stage: Stage = 'annals'): JudgeReply {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(reply)?.[1]
   const raw = fenced ?? reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)
   let data: Partial<JudgeReply>
@@ -97,7 +130,7 @@ export function parseJudgeReply(reply: string): JudgeReply {
   const account = (k: 'X' | 'Y'): JudgedAccount => {
     const a = data[k] as Partial<JudgedAccount> | undefined
     if (!a) throw new Error(`The judge's reply has no ${k}.`)
-    for (const c of CRITERIA) {
+    for (const c of criteriaOf(stage)) {
       const v = a[c.key]
       if (typeof v !== 'number' || v < 1 || v > 10) throw new Error(`The judge's ${k}.${c.key} is not a score from 1 to 10.`)
     }
@@ -107,7 +140,8 @@ export function parseJudgeReply(reply: string): JudgeReply {
   return { X: account('X'), Y: account('Y'), prefers, margin: String(data.margin ?? ''), why: String(data.why ?? '') }
 }
 
-export const total = (s: Scores) => CRITERIA.reduce((n, c) => n + s[c.key], 0)
+/** An account's total, of 50: the sum of whichever rubric's scores it has. */
+export const total = (s: Scores) => [...CRITERIA, ...SOURCES_CRITERIA].reduce((n, c) => n + (s[c.key] ?? 0), 0)
 
 /** One order of one turn: A shown as X (`a-first`) or B shown as X (`b-first`). */
 export type Order = 'a-first' | 'b-first'
@@ -128,9 +162,13 @@ export interface OrderVerdict {
 
 export type Winner = 'A' | 'B' | 'noise' | 'split' | 'same' | 'pending'
 
+/** One item judged: an annals turn, or a sources pass (one subject after a turn). */
 export interface JudgedTurn {
   pass: string
   turn: number
+  stage: Stage
+  /** A sources pass's subject. */
+  subject?: string
   /** The two runs kept the same text for this turn: nothing to judge. */
   same?: boolean
   /** The engine's briefs differ between the runs: judged against A's. */
@@ -159,7 +197,7 @@ export interface JudgeReport {
   /** Turns where Lior marked the two runs differently and the judge named a winner: how many it got his way. */
   agreement: { turns: number; agreed: number }
   /** The criteria's means over judged turns, per run. */
-  criteria: { key: Criterion; label: string; a: number; b: number }[]
+  criteria: { stage: Stage; key: Criterion; label: string; a: number; b: number }[]
 }
 
 /** Per-turn marks (1 to 5) Lior gave a run, from its marks.json. */
@@ -167,25 +205,73 @@ export function turnMarks(runs: string, id: string): Record<string, { mark: numb
   return readJson<{ turns?: Record<string, { mark: number; note?: string }> }>(join(runs, id, 'marks.json'))?.turns ?? {}
 }
 
+/** A run's passes: its annals turns, then its sources passes. */
 function passesOf(runs: string, id: string): string[] {
   const dir = join(runs, id, '2-annals')
-  return existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith('turn-')).sort().map((n) => `2-annals/${n}`) : []
+  const annals = existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith('turn-')).sort().map((n) => `2-annals/${n}`) : []
+  const sdir = join(runs, id, '3-sources')
+  const sub = (d: string) => (existsSync(d) ? readdirSync(d).filter((n) => !n.includes('.')).sort() : [])
+  return [...annals, ...sub(sdir).flatMap((t) => sub(join(sdir, t)).map((x) => `3-sources/${t}/${x}`))]
 }
 
 /** A turn's kept annals as the judge reads them: the entries' dates, places and text, nothing about how they were made. */
 export function keptAccount(runs: string, id: string, pass: string): string | null {
+  if (stageOf(pass) === 'sources') {
+    // A sources pass as the judge reads it: each kept source's kind, keeper, confidence and text, nothing about how it was made.
+    const kept = readJson<{ sources: AnnalSource[] }>(join(runs, id, passLayout(join(runs, id), pass).keep, 'parsed.json'))
+    if (!kept?.sources.length) return null
+    return kept.sources.map((x, i) => `## Source ${i + 1}: ${x.kind}, ${x.confidence}\n\n_${x.voice}; reads with ${x.attachesTo.join(', ')}_\n\n${x.text.trim()}\n`).join('\n')
+  }
   const parsed = readJson<{ entries: AnnalEntry[] }>(join(runs, id, passLayout(join(runs, id), pass).keep, 'parsed.json'))
   if (!parsed?.entries.length) return null
   return parsed.entries.map((e) => `## ${[e.year, e.place].filter(Boolean).join(', ')}\n\n${e.text.trim()}\n`).join('\n')
 }
 
-/** The engine's brief a turn was told from (the first llm step's, as the engine made it). */
-export function engineBrief(runs: string, id: string, pass: string): string | null {
+/**
+ * The brief a pass was told from, as it was SENT: an edit wins over the
+ * engine's (the writing step's brief.override.md, else the brief step's
+ * output.override.md), so a run whose brief was edited is judged against the
+ * edited brief, never the engine's.
+ */
+export function sentBrief(runs: string, id: string, pass: string): string | null {
   const l = passLayout(join(runs, id), pass)
-  return readText(join(runs, id, l.brief, 'output.md')) ?? readText(join(runs, id, l.write, 'brief.md'))
+  const at = (dir: string, f: string) => readText(join(runs, id, dir, f))
+  const brief = at(l.write, 'brief.override.md') ?? at(l.brief, 'output.override.md') ?? at(l.brief, 'output.md') ?? at(l.write, 'brief.md')
+  if (brief === null || stageOf(pass) === 'annals') return brief
+  // A sources pass: the meta-annal both recipes' briefs share (the two-call critique brief and the one-call brief differ only in their task).
+  const from = brief.indexOf('# The meta-annal of')
+  if (from < 0) return brief
+  const ends = ['\n# The critique', '\n# Reply'].map((m) => brief.indexOf(m, from)).filter((n) => n > 0)
+  return brief.slice(from, ends.length ? Math.min(...ends) : undefined).trim() + '\n'
 }
 
 export const judgeDir = (runs: string, a: string, b: string) => join(runs, 'compares', `${a}--${b}`, 'judge')
+
+export interface JudgePrompt { order: 'a-first' | 'b-first'; system: string; prompt: string }
+
+/**
+ * What the judge is sent for one pass in each order, or why nothing is:
+ * each account with the brief its run was sent (both, when they differ).
+ */
+export function judgePrompts(runs: string, a: string, b: string, pass: string): { x: string | null; y: string | null; briefsDiffer: boolean; prompts: JudgePrompt[] } {
+  const stage = stageOf(pass)
+  const x = keptAccount(runs, a, pass)
+  const y = keptAccount(runs, b, pass)
+  const ba = sentBrief(runs, a, pass) ?? sentBrief(runs, b, pass)
+  const bb = sentBrief(runs, b, pass) ?? ba
+  const briefsDiffer = ba !== null && bb !== null && ba.trim() !== bb.trim()
+  if (!x || !y || !ba || !bb || x === y) return { x, y, briefsDiffer, prompts: [] }
+  const system = systemOf(stage)
+  return {
+    x,
+    y,
+    briefsDiffer,
+    prompts: [
+      { order: 'a-first', system, prompt: judgeBrief(ba, x, y, stage, bb) },
+      { order: 'b-first', system, prompt: judgeBrief(bb, y, x, stage, ba) },
+    ],
+  }
+}
 
 /** What judging would send: the turns and orders, with their prompt tokens (for the cost shown before running). */
 export function judgePlan(runs: string, a: string, b: string, only?: string[]): { turns: number; calls: number; tokens: number; todo: number; todoTokens: number } {
@@ -195,19 +281,15 @@ export function judgePlan(runs: string, a: string, b: string, only?: string[]): 
   let todoTokens = 0
   const dir = judgeDir(runs, a, b)
   for (const pass of passesOf(runs, a)) {
-    if (only?.length && !only.some((o) => pass.endsWith(o))) continue
-    const x = keptAccount(runs, a, pass)
-    const y = keptAccount(runs, b, pass)
-    const material = engineBrief(runs, a, pass)
-    if (!x || !y || !material || x === y) continue
-    for (const [order, first, second] of [['a-first', x, y], ['b-first', y, x]] as const) {
-      const prompt = judgeBrief(material, first, second)
-      const t = estimateTokens(JUDGE_SYSTEM + prompt)
+    if (only?.length && !only.some((o) => itemKey(pass) === o || pass.includes(`/${o}`))) continue
+    const { prompts } = judgePrompts(runs, a, b, pass)
+    for (const { order, system, prompt } of prompts) {
+      const t = estimateTokens(system + prompt)
       calls++
       tokens += t
-      const odir = join(dir, pass.replace('2-annals/', ''), order)
+      const odir = join(dir, itemKey(pass), order)
       const done = readJson<{ inputHash?: string; status?: string }>(join(odir, 'step.json'))
-      if (!(done?.status === 'judged' && done.inputHash === hashOf(JUDGE_SYSTEM + '\n' + prompt))) {
+      if (!(done?.status === 'judged' && done.inputHash === hashOf(system + '\n' + prompt))) {
         todo++
         todoTokens += t
       }
@@ -231,28 +313,27 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
   const turns: JudgedTurn[] = []
   const passes = [...new Set([...passesOf(runs, a), ...passesOf(runs, b)])].sort()
   for (const pass of passes) {
-    const name = pass.replace('2-annals/', '')
-    const turn = Number(name.replace(/\D/g, '')) || 0
+    const name = itemKey(pass)
+    const stage = stageOf(pass)
+    const turn = Number(/turn-(\d+)/.exec(pass)?.[1] ?? 0)
+    const subject = stage === 'sources' ? readJson<{ subject?: string }>(join(runs, a, pass, 'pass.json'))?.subject ?? readJson<{ subject?: string }>(join(runs, b, pass, 'pass.json'))?.subject : undefined
+    const item = { pass, turn, stage, ...(subject ? { subject } : {}) }
     const m = { ...(marksA[name] ? { a: marksA[name].mark } : {}), ...(marksB[name] ? { b: marksB[name].mark } : {}) }
     const marks = Object.keys(m).length ? { marks: m } : {}
-    const x = keptAccount(runs, a, pass)
-    const y = keptAccount(runs, b, pass)
-    const material = engineBrief(runs, a, pass) ?? engineBrief(runs, b, pass)
+    const { x, y, briefsDiffer, prompts } = judgePrompts(runs, a, b, pass)
     if (x !== null && x === y) {
-      turns.push({ pass, turn, same: true, orders: [], winner: 'same', ...marks })
+      turns.push({ ...item, same: true, orders: [], winner: 'same', ...marks })
       continue
     }
-    if (!x || !y || !material) {
-      turns.push({ pass, turn, orders: [], winner: 'pending', ...marks })
+    if (!prompts.length) {
+      turns.push({ ...item, orders: [], winner: 'pending', ...marks })
       continue
     }
-    const skip = options.only?.length && !options.only.some((o) => pass.endsWith(o))
-    const briefsDiffer = engineBrief(runs, b, pass) !== material
+    const skip = options.only?.length && !options.only.some((o) => itemKey(pass) === o || pass.includes(`/${o}`))
     const orders: OrderVerdict[] = []
-    for (const [order, first, second] of [['a-first', x, y], ['b-first', y, x]] as const) {
+    for (const { order, system, prompt } of prompts) {
       const odir = join(dir, name, order)
-      const prompt = judgeBrief(material, first, second)
-      const inputHash = hashOf(JUDGE_SYSTEM + '\n' + prompt)
+      const inputHash = hashOf(system + '\n' + prompt)
       const before = readJson<OrderVerdict & { inputHash?: string }>(join(odir, 'verdict.json'))
       if (before?.status === 'judged' && before.inputHash === inputHash) {
         orders.push({ ...before, reused: true })
@@ -262,7 +343,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
         orders.push({ order, status: 'waiting', why: 'Not judged yet.' })
         continue
       }
-      writeText(join(odir, 'system.md'), JUDGE_SYSTEM)
+      writeText(join(odir, 'system.md'), system)
       writeText(join(odir, 'brief.md'), prompt)
       // A reply pasted (or kept) for this same brief is read before asking the writer.
       const kept = readText(join(odir, 'reply.md'))
@@ -271,12 +352,12 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
       let metrics: CallMetrics | null
       if (kept !== null && (keptFor === inputHash || keptFor === undefined)) {
         reply = kept
-        metrics = { model, effort: 'medium', input: estimateTokens(JUDGE_SYSTEM + prompt), output: estimateTokens(kept), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true }
+        metrics = { model, effort: 'medium', input: estimateTokens(system + prompt), output: estimateTokens(kept), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true }
       } else {
         // A reply kept for another brief is stale: removed, so it is never read as this brief's.
         rmSync(join(odir, 'reply.md'), { force: true })
         log(`Judging ${name}, ${order === 'a-first' ? 'A shown first' : 'B shown first'}…`)
-        const answer = await writer.write({ system: JUDGE_SYSTEM, prompt, effort: 'medium', maxTokens: 8000, model }, `judge/${name}/${order}`)
+        const answer = await writer.write({ system, prompt, effort: 'medium', maxTokens: 8000, model }, `judge/${name}/${order}`)
         if (answer.kind === 'waiting') {
           writeJson(join(odir, 'step.json'), { status: 'waiting', inputHash, at: new Date().toISOString() })
           orders.push({ order, status: 'waiting', why: `Paste the judge's reply into ${join(odir, 'reply.md')}, then judge again.` })
@@ -289,7 +370,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
       }
       let verdict: OrderVerdict
       try {
-        const r = parseJudgeReply(reply)
+        const r = parseJudgeReply(reply, stage)
         const [ra, rb] = order === 'a-first' ? [r.X, r.Y] : [r.Y, r.X]
         const prefers = r.prefers === 'tie' ? 'tie' : (r.prefers === 'X') === (order === 'a-first') ? 'A' : 'B'
         verdict = { order, status: 'judged', a: ra, b: rb, prefers, margin: r.margin, reason: r.why, metrics }
@@ -300,7 +381,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
       writeJson(join(odir, 'step.json'), { status: verdict.status, inputHash, at: new Date().toISOString() })
       orders.push(verdict)
     }
-    turns.push({ pass, turn, ...(briefsDiffer ? { briefsDiffer: true } : {}), orders, winner: 'pending', ...marks })
+    turns.push({ ...item, ...(briefsDiffer ? { briefsDiffer: true } : {}), orders, winner: 'pending', ...marks })
   }
   const report = scoreReport({ a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, model, turns })
   writeJson(join(dir, 'judge.json'), report)
@@ -348,7 +429,10 @@ export function scoreReport(r: { a: JudgeReport['a']; b: JudgeReport['b']; model
     noise: { band, measured, samples: diffs.length, prior },
     totals: { a: count('A'), b: count('B'), noise: count('noise'), split: count('split'), same: count('same'), pending: r.turns.length - count('A') - count('B') - count('noise') - count('split') - count('same'), usd: usdSum, input: cost.reduce((n, m) => n + m.input, 0), output: cost.reduce((n, m) => n + m.output, 0), estimated: cost.some((m) => m.estimated) },
     agreement: { turns: marked.length, agreed },
-    criteria: CRITERIA.map((c) => ({ key: c.key, label: c.label, a: mean(judged.flatMap((t) => t.orders.map((o) => o.a![c.key]))), b: mean(judged.flatMap((t) => t.orders.map((o) => o.b![c.key]))) })),
+    criteria: (['annals', 'sources'] as const).flatMap((stage) => {
+      const these = judged.filter((t) => t.stage === stage)
+      return these.length ? criteriaOf(stage).map((c) => ({ stage, key: c.key, label: c.label, a: mean(these.flatMap((t) => t.orders.map((o) => o.a![c.key] ?? 0))), b: mean(these.flatMap((t) => t.orders.map((o) => o.b![c.key] ?? 0))) })) : []
+    }),
   }
 }
 
@@ -361,6 +445,7 @@ export function readJudge(runs: string, a: string, b: string): JudgeReport | nul
 export const winnerText = (t: JudgedTurn): string =>
   t.winner === 'A' || t.winner === 'B' ? `${t.winner} better` : t.winner === 'noise' ? (t.leans ? `noise (leans ${t.leans})` : 'noise') : t.winner === 'split' ? 'split: the two orders disagree' : t.winner === 'same' ? 'the same text' : t.orders.some((o) => o.status === 'failed') ? 'failed' : 'not judged yet'
 
+
 export function judgeMarkdown(r: JudgeReport): string {
   const out = [`# The judge: ${r.a.label} (A) vs ${r.b.label} (B)`, '']
   out.push(`Blind, both orders, ${r.model}, rubric ${r.version} (5 criteria, 1 to 10 each, of 50).`, '')
@@ -368,13 +453,13 @@ export function judgeMarkdown(r: JudgeReport): string {
   out.push(`Noise band ±${r.noise.band} of 50 (${r.noise.measured === null ? 'nothing measured yet' : `measured ±${r.noise.measured} from ${r.noise.samples} accounts scored twice`}${r.noise.prior ? `; at least the ±${PRIOR_BAND} measured on 9 Dec until ${MIN_SAMPLES} are measured` : ''}). A gap inside the band is noise.`, '')
   if (r.agreement.turns) out.push(`Your marks: the judge agreed on ${r.agreement.agreed} of ${r.agreement.turns} turns you marked differently.`, '')
   out.push(`Cost: ${r.totals.usd === null ? 'unknown (pasted replies)' : `$${r.totals.usd.toFixed(4)}`}, ${r.totals.input} tokens in, ${r.totals.output} out.`, '')
-  out.push('| Turn | A /50 | B /50 | B − A | Verdict | Your marks A / B |', '| --- | --- | --- | --- | --- | --- |')
-  for (const t of r.turns) out.push(`| ${t.turn} | ${t.totalA ?? '–'} | ${t.totalB ?? '–'} | ${t.gap === undefined ? '–' : (t.gap > 0 ? '+' : '') + t.gap} | ${winnerText(t)}${t.briefsDiffer ? ' (briefs differ: judged against A\'s)' : ''} | ${t.marks?.a ?? '–'} / ${t.marks?.b ?? '–'} |`)
+  out.push('| Pass | A /50 | B /50 | B − A | Verdict | Your marks A / B |', '| --- | --- | --- | --- | --- | --- |')
+  for (const t of r.turns) out.push(`| ${itemLabel(t)} | ${t.totalA ?? '–'} | ${t.totalB ?? '–'} | ${t.gap === undefined ? '–' : (t.gap > 0 ? '+' : '') + t.gap} | ${winnerText(t)}${t.briefsDiffer ? ' (briefs differ: each judged against its own)' : ''} | ${t.marks?.a ?? '–'} / ${t.marks?.b ?? '–'} |`)
   out.push('', '| Criterion | A | B |', '| --- | --- | --- |')
-  for (const c of r.criteria) out.push(`| ${c.label} | ${c.a} | ${c.b} |`)
+  for (const c of r.criteria) out.push(`| ${c.stage === 'sources' ? 'Sources: ' : ''}${c.label} | ${c.a} | ${c.b} |`)
   out.push('')
   for (const t of r.turns.filter((t) => t.orders.length)) {
-    out.push(`## Turn ${t.turn}`, '')
+    out.push(`## ${itemLabel(t)}`, '')
     for (const o of t.orders) {
       out.push(`**${o.order === 'a-first' ? 'A shown first' : 'B shown first'}**: ${o.status === 'judged' ? `prefers ${o.prefers}${o.margin ? ` (${o.margin})` : ''}, A ${total(o.a!)} / B ${total(o.b!)}. ${o.reason ?? ''}` : (o.why ?? o.status)}`, '')
       if (o.status === 'judged') {

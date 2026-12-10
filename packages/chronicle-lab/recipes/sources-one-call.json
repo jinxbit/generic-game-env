@@ -1,0 +1,11 @@
+{
+  "description": "The critique and the sources in one call (the shape the game's two calls were compared with on 9 Dec 2026: cheaper, and it sometimes left out weaknesses it could not fix).",
+  "stage": "sources",
+  "each": "subject",
+  "carry": ["annals", "ledger", "sources"],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "expandBrief", "note": "The engine builds one brief: critique first, then the sources answering it." },
+    { "name": "write", "kind": "llm", "fixWith": "keepSources", "note": "Claude writes the critique and the sources in one reply." },
+    { "name": "keep", "kind": "code", "use": "keepSources", "note": "The reply's own critique is read; each source is checked and kept if it passes." }
+  ]
+}

@@ -15,9 +15,11 @@
 // - `code`: one transform from the registry (transforms.ts), called by name.
 //   A recipe cannot carry its own code, so every run can be replayed.
 //
-// A stage runs its recipe once per pass (for the annals, once per turn),
-// carrying what passes share (the annals and ledger so far) from one to the
-// next. The last step must be a transform that keeps the pass's result.
+// A stage runs its recipe once per pass (for the annals, once per turn; for
+// the sources, once per subject whose meta-annal is due after a turn's
+// annals, as the game does), carrying what passes share (the annals, ledger
+// and sources so far) from one to the next. The last step must be a
+// transform of that stage that keeps the pass's result.
 //
 // Built-in recipes are in packages/chronicle-lab/recipes/; your own go in
 // <runs>/recipes/ and win over a built-in of the same name. A prompt or
@@ -54,9 +56,10 @@ export interface StepDef {
 export interface Recipe {
   name: string
   description: string
-  stage: 'annals'
-  /** What one pass covers. */
-  each: 'turn'
+  /** The stage it runs: the base annals (stage 2) or the sources (stage 3, the invented annals). */
+  stage: 'annals' | 'sources'
+  /** What one pass covers: an annals turn; for the sources, one subject whose meta-annal is due after a turn's annals. */
+  each: 'turn' | 'subject'
   /** What one pass hands to the next (for the record: today the transforms carry it). */
   carry: string[]
   steps: StepDef[]
@@ -64,6 +67,8 @@ export interface Recipe {
 
 /** The recipe the game runs today; a run without one (made before recipes) ran this. */
 export const GAME_RECIPE = 'game'
+/** The sources recipe the game runs today: the critique, then the sources answering it. */
+export const GAME_SOURCES_RECIPE = 'sources-game'
 
 const BUILT_IN = join(import.meta.dirname, '..', 'recipes')
 const own = (runs: string) => join(runs, 'recipes')
@@ -77,7 +82,7 @@ function recipeFile(runs: string, name: string): string | null {
   return null
 }
 
-export interface RecipeListing { name: string; description: string; builtIn: boolean; steps: string[] }
+export interface RecipeListing { name: string; description: string; builtIn: boolean; steps: string[]; stage: Recipe['stage'] | null }
 
 /** Every recipe the lab can run, own ones first. */
 export function listRecipes(runs: string): RecipeListing[] {
@@ -91,9 +96,9 @@ export function listRecipes(runs: string): RecipeListing[] {
       seen.add(name)
       try {
         const r = loadRecipe(runs, name)
-        out.push({ name, description: r.description, builtIn, steps: r.steps.map((s) => `${s.name} (${s.kind === 'code' ? s.use : 'llm'})`) })
+        out.push({ name, description: r.description, builtIn, stage: r.stage, steps: r.steps.map((s) => `${s.name} (${s.kind === 'code' ? s.use : 'llm'})`) })
       } catch (e) {
-        out.push({ name, description: `Can't be run: ${e instanceof Error ? e.message : String(e)}`, builtIn, steps: [] })
+        out.push({ name, description: `Can't be run: ${e instanceof Error ? e.message : String(e)}`, builtIn, stage: null, steps: [] })
       }
     }
   }
@@ -132,8 +137,10 @@ export function readsOf(recipe: Recipe, index: number): string[] {
 /** Throws with every mistake in a recipe, so a bad one never starts a run. */
 export function checkRecipe(recipe: Recipe): void {
   const problems: string[] = []
-  if (recipe.stage !== 'annals') problems.push(`stage "${recipe.stage}": only "annals" can be run so far`)
-  if (recipe.each !== 'turn') problems.push(`each "${recipe.each}": annals passes are by "turn"`)
+  if (recipe.stage !== 'annals' && recipe.stage !== 'sources') problems.push(`stage "${recipe.stage}": "annals" or "sources"`)
+  const each = recipe.stage === 'sources' ? 'subject' : 'turn'
+  if (recipe.each !== each) problems.push(`each "${recipe.each}": ${recipe.stage} passes are by "${each}"`)
+  const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage)
   if (!recipe.steps?.length) problems.push('it has no steps')
   const names = new Set<string>()
   recipe.steps?.forEach((s, i) => {
@@ -144,15 +151,17 @@ export function checkRecipe(recipe: Recipe): void {
     names.add(s.name)
     if (s.kind === 'code') {
       if (!s.use || !TRANSFORMS[s.use]) problems.push(`${at}: no transform "${s.use ?? ''}" (there are: ${Object.keys(TRANSFORMS).join(', ')})`)
+      else if (!fits(s.use)) problems.push(`${at}: "${s.use}" is a ${TRANSFORMS[s.use].stage} transform, and this is a ${recipe.stage} recipe`)
       if (s.prompt !== undefined || s.system !== undefined) problems.push(`${at}: a code step has no prompt`)
     } else if (s.kind === 'llm') {
       if (s.use) problems.push(`${at}: an llm step uses no transform (did you mean "fixWith"?)`)
       if (s.fixWith && !TRANSFORMS[s.fixWith]?.check) problems.push(`${at}: "${s.fixWith}" has no check to fix against`)
+      else if (s.fixWith && !fits(s.fixWith)) problems.push(`${at}: "${s.fixWith}" is not a ${recipe.stage} transform`)
       if (i === 0 && s.prompt === undefined) problems.push(`${at}: the first step needs a prompt`)
     } else problems.push(`${at}: kind is "llm" or "code"`)
   })
   const last = recipe.steps?.at(-1)
-  if (last && !(last.kind === 'code' && last.use && TRANSFORMS[last.use]?.keeps)) problems.push(`the last step must keep the pass (a code step using ${Object.values(TRANSFORMS).filter((t) => t.keeps).map((t) => t.name).join(' or ')})`)
+  if (last && !(last.kind === 'code' && last.use && TRANSFORMS[last.use]?.keeps && fits(last.use))) problems.push(`the last step must keep the pass (a code step using ${Object.values(TRANSFORMS).filter((t) => t.keeps && (t.stage === recipe.stage || t.stage === 'any')).map((t) => t.name).join(' or ')})`)
   if (problems.length) throw new Error(`The recipe "${recipe.name}" can't be run: ${problems.join('; ')}.`)
 }
 

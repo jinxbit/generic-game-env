@@ -70,7 +70,7 @@ function coveredEvent(state: GameState): number {
   return c[c.length - 1]?.coversThroughEvent ?? 0
 }
 
-const SYSTEM = {
+export const SYSTEM = {
   annals: [
     'You write the annals of a game of 7 Ages: the dry, dated record of what happened, turned from the game’s record into history that someone who has never seen the game can read.',
     'The message is the annals brief: the instructions and glossary, the reply shape, the ledger, and the record of this stretch of play.',

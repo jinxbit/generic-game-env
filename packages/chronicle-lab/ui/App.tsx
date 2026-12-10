@@ -15,6 +15,7 @@ import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
 import { commandFor } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
+import { itemKey, itemLabel } from '../src/items.ts'
 import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
@@ -97,12 +98,13 @@ function useRecipes(): RecipeListing[] {
   return recipes
 }
 
-function RecipePick({ value, onChange, recipes }: { value: string; onChange: (r: string) => void; recipes: RecipeListing[] }) {
+function RecipePick({ value, onChange, recipes, stage = 'annals', none }: { value: string; onChange: (r: string) => void; recipes: RecipeListing[]; stage?: 'annals' | 'sources'; none?: string }) {
   const picked = recipes.find((r) => r.name === value)
   return (
     <>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {recipes.map((r) => (
+        {none !== undefined && <option value="">{none}</option>}
+        {recipes.filter((r) => r.stage === stage || r.stage === null).map((r) => (
           <option key={r.name} value={r.name} disabled={!r.steps.length}>
             {r.name}
             {r.builtIn ? '' : ' (yours)'}
@@ -225,10 +227,13 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
   const [writer, setWriter] = useState<WriterName>(settings?.hasKey ? 'api' : 'manual')
   const [from, setFrom] = useState('')
   const [steps, setSteps] = useState('')
-  const [recipe, setRecipe] = useState(initialRecipe ?? 'game')
+  // A run started from a sources recipe's page runs the game's annals with it.
+  const startsSources = initialRecipe?.startsWith('sources-') ?? false
+  const [recipe, setRecipe] = useState(initialRecipe && !startsSources ? initialRecipe : 'game')
+  const [sources, setSources] = useState(startsSources ? initialRecipe! : '')
   const recipes = useRecipes()
   const [error, setError] = useState<string | null>(null)
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}) }
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(sources ? { sources } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -251,6 +256,10 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
       </label>
       <label>
         Recipe <RecipePick value={recipe} onChange={setRecipe} recipes={recipes} />
+      </label>
+      <label>
+        Sources <RecipePick value={sources} onChange={setSources} recipes={recipes} stage="sources" none="none (annals only)" />
+        <span className="muted small">Stage 3: after each turn&apos;s annals, every people due a pass (one turn late) gets sources, as in the game. An empire slice narrows them to that people.</span>
       </label>
       <label>
         Writer{' '}
@@ -294,7 +303,7 @@ function WriterPick({ value, onChange, hasKey }: { value: WriterName; onChange: 
 
 // ---------------------------------------------------------------- one run
 
-type Pick = { stage: 0 | 1 } | { stage: 2; step: string } | { stage: 'run' }
+type Pick = { stage: 0 | 1 } | { stage: 2 | 3; step: string } | { stage: 'run' }
 
 function RunScreen({ id, settings }: { id: string; settings: Settings | null }) {
   const [view, setView] = useState<RunView | null>(null)
@@ -345,7 +354,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     if (text !== null) call('POST', `/api/runs/${enc(id)}/marks`, { note: text }).then(load)
   }
   const running = job !== null && !job.done
-  const step = pick.stage === 2 ? view.steps.find((s) => s.step === pick.step) : undefined
+  const step = pick.stage === 2 ? view.steps.find((s) => s.step === pick.step) : pick.stage === 3 ? view.sources.find((s) => s.step === pick.step) : undefined
   return (
     <main>
       <div className="bar">
@@ -370,6 +379,12 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         <span>{config.slices.join(' ') || 'whole game'}</span>
         <span>
           recipe <a href={`#/recipe/${enc(config.recipe ?? 'game')}`}>{config.recipe ?? 'game'}</a>
+          {config.sources && (
+            <>
+              {' '}
+              · sources <a href={`#/recipe/${enc(config.sources)}`}>{config.sources}</a>
+            </>
+          )}
         </span>
         {config.writer.reuse && (
           <span>
@@ -382,6 +397,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         {summary && (
           <>
             <span>{summary.totals.entries} entries</span>
+            {summary.totals.sources !== undefined && <span>{summary.totals.sources} sources</span>}
             <span>{money(summary.totals.usd)}</span>
             <span>{summary.totals.seconds ?? '–'} s</span>
             <span>
@@ -436,7 +452,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
               <span>Turn {s.turn}</span>
               <span className={`status ${s.status}`}>{s.status}</span>
               {s.stale && <span className="tag stale">stale</span>}
-              {marks.turns?.[s.step.replace('2-annals/', '')] && <span className="tag mark">your mark {marks.turns[s.step.replace('2-annals/', '')].mark}</span>}
+              {marks.turns?.[itemKey(s.step)] && <span className="tag mark">your mark {marks.turns[itemKey(s.step)].mark}</span>}
               <span className="muted small">
                 {s.checks ? `${s.checks.entries} entries · ${s.checks.errors.length + s.checks.problems.length} issues` : (s.why ?? '')} · {s.briefTokens} brief tokens{s.metrics?.usd != null ? ` · ${money(s.metrics.usd)}` : ''}
               </span>
@@ -447,14 +463,32 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
             The whole annals, ledger, summary and recipe
           </button>
         </div>
-        <Stage n={3} title="Invented annals" note="Sources: not built yet (the judge is on Compare)" disabled />
+        <div className={`stage ${view.sources.length || config.sources ? '' : 'disabled'}`}>
+          <div className="stage-title">3 · Invented annals</div>
+          {view.sources.map((s) => (
+            <button key={s.step} className={`step ${pick.stage === 3 && pick.step === s.step ? 'active' : ''}`} onClick={() => setPick({ stage: 3, step: s.step })}>
+              <span>
+                After turn {s.turn}: {s.subject ?? s.step.split('/').pop()}
+              </span>
+              <span className={`status ${s.status}`}>{s.status}</span>
+              {s.stale && <span className="tag stale">stale</span>}
+              {marks.turns?.[itemKey(s.step)] && <span className="tag mark">your mark {marks.turns[itemKey(s.step)].mark}</span>}
+              <span className="muted small">
+                {s.sources ? `${s.sources.points} critique points · ${s.sources.sources} kept · ${s.sources.rejected} rejected` : (s.why ?? '')}
+                {s.metrics?.usd != null ? ` · ${money(s.metrics.usd)}` : ''}
+              </span>
+            </button>
+          ))}
+          {!view.sources.length && <p className="muted small">{config.sources ? 'No sources yet: they come one turn late, after the second turn of annals.' : 'No sources in this run: start one with a sources recipe.'}</p>}
+        </div>
         <Stage n={4} title="Formats" note="Stories, articles, podcasts: not built yet" disabled />
       </div>
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
-      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md', 'sources.md'].filter((f) => view.files.includes(f))} />}
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
-      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} mark={marks.turns?.[step.step.replace('2-annals/', '')]} onMarked={load} onOpenStep={(s) => setPick({ stage: 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+      {pick.stage === 'run' && config.sources && <RunRecipe key={`s${view.summary?.sourcePasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.sources.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} mark={marks.turns?.[itemKey(step.step)]} onMarked={load} onOpenStep={(s) => setPick({ stage: s.startsWith('3-') ? 3 : 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
     </main>
   )
 }
@@ -517,10 +551,10 @@ function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: stri
   return (
     <div className="panel">
       <div className="bar">
-        <strong>Turn {step.turn}</strong>
+        <strong>{step.subject ? `After turn ${step.turn}: sources for ${step.subject}` : `Turn ${step.turn}`}</strong>
         <span className={`status ${step.status}`}>{step.status}</span>
         {step.why && <span className="muted">{step.why}</span>}
-        {step.checks && <TurnMark run={id} turn={step.turn} value={mark} onSaved={onMarked} />}
+        {(step.checks || step.sources) && <TurnMark run={id} turn={itemKey(step.step)} value={mark} onSaved={onMarked} />}
       </div>
       {step.chain.length > 1 && (
         <div className="chain">
@@ -586,18 +620,18 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
 }
 
 /** The run's own recipe (recipe.json): read, or edited for this run (a fork by default), checked before it is saved. */
-function RunRecipe({ id, onSaved }: { id: string; onSaved: (child?: string) => void }) {
-  const [text] = useFile(id, 'recipe.json')
+function RunRecipe({ id, onSaved, path = 'recipe.json' }: { id: string; onSaved: (child?: string) => void; path?: string }) {
+  const [text] = useFile(id, path)
   const [editing, setEditing] = useState(false)
   if (text === null) return <p className="muted">This run has no recipe yet: run it (it takes the one it was started with).</p>
   return (
     <div className="panel">
       <div className="bar">
-        <strong>This run&apos;s recipe</strong>
+        <strong>This run&apos;s {path === 'recipe.json' ? 'annals' : 'sources'} recipe</strong>
         <span className="muted small">A copy taken when the run first ran. Edit it here to try other templates or settings on this run alone (the recipe file stays as it is); then Run, and the steps whose prompts change run again.</span>
         {!editing && <button onClick={() => setEditing(true)}>Edit this run&apos;s recipe</button>}
       </div>
-      {editing ? <Editor id={id} path="recipe.json" initial={text} what="recipe" onSaved={(child) => (setEditing(false), onSaved(child))} /> : <pre className="text">{text}</pre>}
+      {editing ? <Editor id={id} path={path} initial={text} what="recipe" onSaved={(child) => (setEditing(false), onSaved(child))} /> : <pre className="text">{text}</pre>}
     </div>
   )
 }
@@ -779,15 +813,15 @@ function Editor({ id, path, initial, what, onSaved }: { id: string; path: string
 type TurnMarkValue = { mark: number; note?: string }
 
 /** Your mark (1 to 5) and note for one turn of a run: the ground truth the judge is held to. */
-function TurnMark({ run, turn, value, onSaved, label = 'Your mark' }: { run: string; turn: number; value?: TurnMarkValue; onSaved: () => void; label?: string }) {
+function TurnMark({ run, turn, value, onSaved, label = 'Your mark' }: { run: string; turn: string; value?: TurnMarkValue; onSaved: () => void; label?: string }) {
   const [error, setError] = useState<string | null>(null)
   const save = (change: { mark?: number; note?: string }) => call('POST', `/api/runs/${enc(run)}/marks`, { turn, ...change }).then(onSaved, (e: Error) => setError(e.message))
   const note = () => {
-    const text = prompt(`Note on turn ${turn}`, value?.note ?? '')
+    const text = prompt(`Note on ${turn}`, value?.note ?? '')
     if (text !== null) void save({ note: text })
   }
   return (
-    <span className="turn-mark" title={commandFor({ kind: 'mark', run, turn: String(turn), mark: value?.mark ?? 4 })}>
+    <span className="turn-mark" title={commandFor({ kind: 'mark', run, turn, mark: value?.mark ?? 4 })}>
       <span className="muted small">{label}</span>
       {[1, 2, 3, 4, 5].map((n) => (
         <button key={n} className={`mark-n ${value?.mark === n ? 'active' : ''}`} onClick={() => void save({ mark: value?.mark === n ? 0 : n })}>
@@ -844,7 +878,7 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
         )}
       </summary>
       <p className="muted small">
-        Blind: it sees each turn's two accounts as X and Y with the engine's brief, never which run wrote them. Each turn is judged twice, the order swapped, on the annals rubric (grounded, register, causes, fresh, readable: 1 to 10 each, of 50). A winner only when both orders agree by more than the noise band.
+        Blind: it sees each turn's two accounts as X and Y, each with the brief its run was sent (an edited brief counts: when the two differ the judge sees both and holds each account to its own), never which run wrote them. Each turn is judged twice, the order swapped, on the annals rubric (grounded, register, causes, fresh, readable: 1 to 10 each, of 50). A winner only when both orders agree by more than the noise band.
       </p>
       <div className="bar">
         <span>
@@ -872,7 +906,7 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
           <table className="compare">
             <thead>
               <tr>
-                <th>Turn</th>
+                <th>Pass</th>
                 <th>A /50</th>
                 <th>B /50</th>
                 <th>B − A</th>
@@ -885,13 +919,14 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
               {j.turns.map((t) => {
                 return (
                   <tr key={t.pass} className={t.winner === 'A' || t.winner === 'B' ? 'differs' : ''}>
-                    <td>{t.turn}</td>
+                    <td>{itemLabel(t)}</td>
                     <td>{t.totalA ?? '–'}</td>
                     <td>{t.totalB ?? '–'}</td>
                     <td>{t.gap === undefined ? '–' : `${t.gap > 0 ? '+' : ''}${t.gap}`}</td>
                     <td>
                       <strong>{verdictText(t)}</strong>
-                      {t.briefsDiffer && <div className="muted small">briefs differ: judged against A's</div>}
+                      {t.briefsDiffer && <div className="muted small">briefs differ: each judged against its own</div>}
+                      <JudgePromptCopy a={data.a.id} b={data.b.id} pass={t.pass} />
                     </td>
                     <td className="small">
                       {t.orders.map((o) => (
@@ -906,8 +941,8 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
                       ))}
                     </td>
                     <td>
-                      <TurnMark run={data.a.id} turn={t.turn} label="A" value={t.marks?.a !== undefined ? { mark: t.marks.a } : undefined} onSaved={onChanged} />
-                      <TurnMark run={data.b.id} turn={t.turn} label="B" value={t.marks?.b !== undefined ? { mark: t.marks.b } : undefined} onSaved={onChanged} />
+                      <TurnMark run={data.a.id} turn={itemKey(t.pass)} label="A" value={t.marks?.a !== undefined ? { mark: t.marks.a } : undefined} onSaved={onChanged} />
+                      <TurnMark run={data.b.id} turn={itemKey(t.pass)} label="B" value={t.marks?.b !== undefined ? { mark: t.marks.b } : undefined} onSaved={onChanged} />
                     </td>
                   </tr>
                 )
@@ -924,8 +959,11 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
             </thead>
             <tbody>
               {j.criteria.map((c) => (
-                <tr key={c.key}>
-                  <td>{c.label}</td>
+                <tr key={`${c.stage}-${c.key}`}>
+                  <td>
+                    {c.stage === 'sources' ? 'Sources: ' : ''}
+                    {c.label}
+                  </td>
                   <td>{c.a}</td>
                   <td>{c.b}</td>
                 </tr>
@@ -1164,12 +1202,13 @@ function RecipesScreen() {
     <main>
       <h1>Recipes</h1>
       <p className="muted">
-        A recipe is the chain of steps each annals turn runs: llm steps (one call to Claude, with a prompt template) and code steps (a transform below, called by name). Built-in recipes come with the lab; yours are in the runs folder&apos;s <code>recipes/</code>, and one of yours with a built-in&apos;s name is the one that runs. Open one to see its steps and templates, or to copy and edit it.
+        A recipe is the chain of steps each pass of a stage runs (an annals turn; for the sources, one people&apos;s meta-annal after a turn): llm steps (one call to Claude, with a prompt template) and code steps (a transform below, called by name). Built-in recipes come with the lab; yours are in the runs folder&apos;s <code>recipes/</code>, and one of yours with a built-in&apos;s name is the one that runs. Open one to see its steps and templates, or to copy and edit it.
       </p>
       <table className="runs">
         <thead>
           <tr>
             <th>Recipe</th>
+            <th>Stage</th>
             <th />
             <th>Steps</th>
             <th>What it does</th>
@@ -1181,6 +1220,7 @@ function RecipesScreen() {
               <td>
                 <a href={`#/recipe/${enc(r.name)}`}>{r.name}</a>
               </td>
+              <td className="small">{r.stage === 'sources' ? '3 · sources' : r.stage === 'annals' ? '2 · annals' : '–'}</td>
               <td>{r.builtIn ? <span className="muted small">built in</span> : <span className="tag">yours</span>}</td>
               <td className="small">{r.steps.join(' → ') || '–'}</td>
               <td className="small">{r.description}</td>
@@ -1340,6 +1380,35 @@ function RecipeStep({ step: s, index, reads, about }: { step: StepDef; index: nu
           <p className="muted small">Effort and reply length: {s.effort || s.maxTokens ? 'as set above' : `from ${reads[0] ?? 'the step before'} (the engine's brief says what the game uses), else medium and 32k`}.</p>
         </>
       )}
+    </div>
+  )
+}
+
+/** Copies what the judge is sent for one pass (its system prompt, then the brief), in either order, to paste into a chat. */
+function JudgePromptCopy({ a, b, pass }: { a: string; b: string; pass: string }) {
+  const [copied, setCopied] = useState<string | null>(null)
+  const copy = async (order: 'a-first' | 'b-first') => {
+    try {
+      const r = await call<{ prompts: { order: string; system: string; prompt: string }[] }>('GET', `/api/judge-prompt?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&pass=${encodeURIComponent(pass)}`)
+      const p = r.prompts.find((x) => x.order === order)
+      if (!p) return setCopied('nothing to judge')
+      await navigator.clipboard.writeText(`${p.system.trim()}\n\n${p.prompt}`)
+      setCopied(order)
+    } catch (e) {
+      setCopied(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <div className="small">
+      Copy judge prompt:{' '}
+      <button className="link" onClick={() => void copy('a-first')}>
+        A first
+      </button>{' '}
+      ·{' '}
+      <button className="link" onClick={() => void copy('b-first')}>
+        B first
+      </button>
+      {copied && <span className="muted"> {copied === 'a-first' || copied === 'b-first' ? 'copied' : copied}</span>}
     </div>
   )
 }

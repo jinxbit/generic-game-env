@@ -1,0 +1,17 @@
+{
+  "description": "The game's critique, then three drafts of the sources from the same brief; Claude picks the best of the three blind, and only that one is checked and kept.",
+  "stage": "sources",
+  "each": "subject",
+  "carry": ["annals", "ledger", "sources"],
+  "steps": [
+    { "name": "critique-brief", "kind": "code", "use": "critiqueBrief", "note": "The engine builds the critique brief." },
+    { "name": "critique", "kind": "llm", "note": "Claude lists what a careful reader would find weak." },
+    { "name": "sources-brief", "kind": "code", "use": "sourcesBrief", "note": "The engine builds the sources brief answering the critique." },
+    { "name": "draft-1", "kind": "llm", "reads": ["sources-brief"], "note": "First draft of the sources." },
+    { "name": "draft-2", "kind": "llm", "reads": ["sources-brief"], "note": "Second draft, from the same brief." },
+    { "name": "draft-3", "kind": "llm", "reads": ["sources-brief"], "note": "Third draft, from the same brief." },
+    { "name": "pick", "kind": "llm", "reads": ["sources-brief", "draft-1", "draft-2", "draft-3"], "system": "You judge drafts of sources written for the annals of a game of 7 Ages, blind. Reply in the JSON shape asked for, nothing else.", "prompt": "sources-best-of-3.pick.md", "effort": "medium", "maxTokens": 4000, "note": "Claude picks the best of the three drafts." },
+    { "name": "choose", "kind": "code", "use": "pickBest", "reads": ["pick", "draft-1", "draft-2", "draft-3"], "note": "The picked draft is handed on." },
+    { "name": "keep", "kind": "code", "use": "keepSources", "reads": ["sources-brief", "choose"], "note": "The picked draft's sources are checked and kept." }
+  ]
+}

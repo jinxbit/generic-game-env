@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UNIT_TYPES } from '../../../seven-ages/src/data/units.ts'
-import { createApi, type Job, type RunView } from '../api.ts'
+import { createApi, runView, type Job, type RunView } from '../api.ts'
 import type { BriefOrigins } from '../origins.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { hashOf, parseSlice, prepare } from '../game.ts'
@@ -15,10 +15,11 @@ import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts
 import { annalsRequest } from '@game-platform/seven-ages/lab'
 import { commandFor } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
-import { listRecipes, loadRecipe } from '../recipe.ts'
+import { checkRecipe, listRecipes, loadRecipe } from '../recipe.ts'
 import { executeRun, lensMismatches, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
-import { judgeDir, judgePlan, parseJudgeReply, runJudge } from '../judge.ts'
+import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
+import { passLayout } from '../layout.ts'
 import { manualWriter, replayWriter, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
@@ -266,7 +267,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -320,7 +321,7 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
-    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals'])
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {
@@ -385,7 +386,9 @@ describe('chronicle lab', () => {
     // The judge: scores A's plain entries 8s, B's "Then," entries 6s, and one point more for whichever it was shown first.
     let calls = 0
     const verdict = (prompt: string) => {
-      const x = prompt.slice(prompt.indexOf('# Account X'), prompt.indexOf('# Account Y'))
+      // Turn 5's briefs differ (each run's ledger carries its own turn 4), so Y's brief sits between the accounts.
+      const yBrief = prompt.indexOf('# The brief Y')
+      const x = prompt.slice(prompt.indexOf('# Account X'), yBrief > 0 ? yBrief : prompt.indexOf('# Account Y'))
       const y = prompt.slice(prompt.indexOf('# Account Y'))
       const score = (t: string, first: boolean) => ({ grounded: t.includes('Then,') ? 6 : 8, register: 7, causes: 7, fresh: 7, readable: first ? 8 : 7, stockDevices: [], canonBreaches: t.includes('Then,') ? ['opens every entry the same way'] : [] })
       const X = score(x, true)
@@ -432,5 +435,96 @@ describe('chronicle lab', () => {
     expect(parseJudgeReply('{"X":{"grounded":1,"register":1,"causes":1,"fresh":1,"readable":1},"Y":{"grounded":2,"register":2,"causes":2,"fresh":2,"readable":2},"prefers":"Y"}').prefers).toBe('Y')
     expect(() => parseJudgeReply('{"X":{"grounded":11},"Y":{}}')).toThrow(/X.grounded/)
     expect(commandFor({ kind: 'judge', a, b, writer: 'api' })).toBe(`npm run lab -- judge ${a} ${b} --writer api`)
+
+    // B's brief edited for turn 4 (one word, as on the page): the judge is sent each run's own brief, never A's for both.
+    const l = passLayout(join(runs, b), '2-annals/turn-04')
+    const engine = readFileSync(join(runs, b, l.brief, 'output.md'), 'utf8')
+    writeFileSync(join(runs, b, l.brief, 'output.override.md'), engine + '\nEDITED: field combat\n')
+    const p = judgePrompts(runs, a, b, '2-annals/turn-04')
+    expect(p.briefsDiffer).toBe(true)
+    const [af, bf] = p.prompts.map((x) => x.prompt)
+    expect(af).toMatch(/Hold each to its own/)
+    expect(af.indexOf('EDITED: field combat')).toBeGreaterThan(af.indexOf('# Account X'))
+    expect(af.indexOf('EDITED: field combat')).toBeLessThan(af.indexOf('# Account Y'))
+    expect(bf.indexOf('EDITED: field combat')).toBeLessThan(bf.indexOf('# Account X'))
+    expect(judgePlan(runs, a, b).todo).toBe(2)
+    report = await runJudge(runs, a, b, judgeWriter, {}, quiet)
+    expect(calls).toBe(5)
+    expect(report.turns[0].briefsDiffer).toBe(true)
+  }, 60_000)
+  it('runs stage 3: sources after each turn, as the game does, in two calls, one call or best of three', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-sources-'))
+    // A stand-in Claude: annals from the fixture; a critique pointing at the first [WINDOW] entry; sources attached to it; a pick of draft 2.
+    const windowId = (p: string) => /### `(annal:[^`]+)`[^\n]*\[WINDOW\]/.exec(p)?.[1] ?? 'annal:0'
+    const critique = (p: string) => ({ id: 'p1', kind: 'gap', at: [windowId(p)], severity: 2, problem: 'Why did they go?' })
+    const source = (p: string, voice: string) => ({ kind: 'oral', voice, confidence: 'probable', text: 'The singers say the river camps sent their sons to the gate for the sake of an old promise.', attachesTo: [windowId(p)], addresses: ['p1'], device: `an old promise kept by ${voice}`, adds: ['motive'], entities: [] })
+    let calls = 0
+    const claude: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        calls++
+        const metrics = { model: ask.model, effort: ask.effort, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, usd: 0.001, ms: 5, firstTokenMs: 1, fixRounds: 0, estimated: false }
+        const j = (v: unknown) => ({ kind: 'reply' as const, reply: '```json\n' + JSON.stringify(v) + '\n```', metrics })
+        if (step.startsWith('2-annals')) return fromFixture.write(ask, step)
+        if (step.endsWith('-pick')) return j({ best: 2, why: 'It keeps canon.' })
+        if (ask.prompt.startsWith('# Your task: the critique')) return j({ points: [critique(ask.prompt)] })
+        if (ask.prompt.startsWith('# Your task: critique, then sources')) return j({ points: [critique(ask.prompt)], sources: [source(ask.prompt, 'the river singers')] })
+        return j({ sources: [source(ask.prompt, step.includes('draft-2') ? 'the gate singers' : 'the river singers')] })
+      },
+    }
+    const run = async (sources: string) => {
+      const id = createRun(runs, { file: 'sample', slices: ['empire:e69', 'turns:4-5'], sources }).id
+      const summary = await executeRun(runs, id, claude, quiet)
+      return { id, summary }
+    }
+
+    // The game's two calls: after turn 5's annals, Kush's turn 4 is due (one turn late).
+    const two = await run('sources-game')
+    expect(two.summary.status).toBe('done')
+    expect(two.summary.sourcePasses!.map((p) => [p.step, p.chain!.map((c) => c.name).join(' '), p.sources?.sources])).toEqual([['3-sources/turn-05/empire-e69', 'critique-brief critique sources-brief write keep', 1]])
+    expect(two.summary.totals.sources).toBe(1)
+    expect(readFileSync(join(runs, two.id, '3-sources/turn-05/empire-e69/1-critique-brief/output.md'), 'utf8')).toMatch(/^# Your task: the critique/)
+    expect(readFileSync(join(runs, two.id, 'sources.md'), 'utf8')).toContain('the river singers')
+    // The annals are the same as without sources: they never read them.
+    const plain = createRun(runs, { file: 'sample', slices: ['empire:e69', 'turns:4-5'] }).id
+    await executeRun(runs, plain, claude, quiet)
+    expect(readFileSync(join(runs, plain, 'annals.md'), 'utf8')).toBe(readFileSync(join(runs, two.id, 'annals.md'), 'utf8'))
+
+    // One call; and best of three, which keeps the draft the pick named.
+    const one = await run('sources-one-call')
+    expect(one.summary.sourcePasses![0].sources).toMatchObject({ points: 1, sources: 1, unanswered: [] })
+    const best = await run('sources-best-of-3')
+    expect(best.summary.sourcePasses![0].chain!.map((c) => c.status)).toEqual(['done', 'new', 'done', 'new', 'new', 'new', 'new', 'done', 'done'])
+    expect(readFileSync(join(runs, best.id, 'sources.md'), 'utf8')).toContain('the gate singers')
+
+    // The page shows stage 3; resuming sends nothing.
+    const view = runView(runs, two.id)
+    expect(view.sources.map((p) => p.step)).toEqual(['3-sources/turn-05/empire-e69'])
+    const before = calls
+    await executeRun(runs, two.id, claude, quiet)
+    expect(calls).toBe(before)
+
+    // The judge reads the sources passes too, on the sources rubric (this one always prefers what it sees first: split); the annals, the same in both runs, are skipped.
+    const judged: string[] = []
+    const judge: Writer = {
+      name: 'api',
+      write: async (ask) => {
+        judged.push(ask.system)
+        const sc = { canon: 8, answered: 7, voices: 6, tension: 5, opens: 6, stockDevices: [], canonBreaches: [] }
+        return { kind: 'reply', reply: JSON.stringify({ X: sc, Y: { ...sc, voices: 4 }, prefers: 'X', margin: 'slight', why: 'More voices.' }), metrics: { model: ask.model, effort: ask.effort, input: 10, output: 10, cacheRead: 0, cacheWrite: 0, usd: 0.001, ms: 1, firstTokenMs: 1, fixRounds: 0, estimated: false } }
+      },
+    }
+    const report = await runJudge(runs, two.id, best.id, judge, {}, quiet)
+    expect(report.turns.map((t) => [t.stage, t.pass, t.winner])).toEqual([['annals', '2-annals/turn-04', 'same'], ['annals', '2-annals/turn-05', 'same'], ['sources', '3-sources/turn-05/empire-e69', 'split']])
+    expect(judged).toHaveLength(2)
+    expect(judged[0]).toContain('- canon: Canon kept')
+    expect(readFileSync(join(judgeDir(runs, two.id, best.id), 'sources/turn-05/empire-e69/a-first/brief.md'), 'utf8')).toMatch(/^# The meta-annal both writers wrote sources for\n\n# The meta-annal of/)
+    expect(report.criteria.map((c) => c.key)).toEqual(['canon', 'answered', 'voices', 'tension', 'opens'])
+    setMarks(runs, two.id, { turn: 'sources/turn-05/empire-e69', mark: 3 })
+    expect(readMarks(runs, two.id).turns).toEqual({ 'sources/turn-05/empire-e69': { mark: 3 } })
+
+    // A sources recipe can't run the annals, nor an annals transform the sources.
+    expect(() => createRun(runs, { file: 'sample', recipe: 'sources-game' })).toThrow(/sources recipe/)
+    expect(() => checkRecipe({ ...loadRecipe(runs, 'sources-game'), steps: [{ name: 'brief', kind: 'code', use: 'annalsBrief' }, { name: 'keep', kind: 'code', use: 'keepSources' }] })).toThrow(/annals transform/)
   }, 60_000)
 })

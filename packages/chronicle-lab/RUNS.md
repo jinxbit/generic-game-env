@@ -22,7 +22,7 @@ chronicle-runs/
     <run A>--<run B>.md
     <run A>--<run B>/judge/     the blind judge, from `npm run lab -- judge`:
       judge.md, judge.json        the verdict per turn, the noise band, agreement with your marks, cost
-      turn-04/a-first/            one call: A shown as X (b-first: B shown as X)
+      turn-04/a-first/            one call: A shown as X (b-first: B shown as X); a sources pass: sources/turn-05/<subject>/a-first/
         system.md, brief.md       what the judge was sent (blind: no run names)
         reply.md                  its reply (paste it here with --writer manual, then judge again)
         verdict.json              the reply read back into A and B: scores of 1 to 10, preference, why
@@ -180,6 +180,19 @@ lens than the engine's sheet).
 `estimated`. `estimated` is true when the tokens are counted from the text
 (manual and replay replies), not reported by the API; dollars and time are
 then empty.
+
+### 3-sources/turn-NN/<subject>: one sources pass
+
+With `--sources <recipe>`, after each annals turn, one folder per subject
+whose sources were due (`empire-e69`, ...), run by the sources recipe the
+same way a turn is: `pass.json` and a folder per step (`1-critique-brief`,
+`2-critique`, `3-sources-brief`, `4-write`, `5-keep` for `sources-game`).
+The keeping step (keepSources) writes `parsed.json` (the critique's points
+and the sources kept), `result.md` and `checks.json` (points, sources kept
+and rejected, points left unanswered, words per source). The run's
+`recipe.sources.json` is the sources recipe it ran (editable like
+`recipe.json`); `sources.md` collects every pass's kept sources. Your
+mark for a pass is kept in `marks.json` under `sources/turn-05/<subject>`.
 
 ## Common tasks
 

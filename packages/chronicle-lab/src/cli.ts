@@ -4,10 +4,11 @@
 import { join } from 'node:path'
 import { compareRuns } from './compare.ts'
 import { loadEnv, runsDir } from './env.ts'
-import { createRun, rerunRun, writerForRun } from './lab.ts'
+import { judgeDir, judgeMarkdown, judgePlan, runJudge } from './judge.ts'
+import { createRun, rerunRun, writerFor, writerForRun } from './lab.ts'
 import { listRecipes } from './recipe.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
-import { findRun, forkRun, readJson, rebuildIndex, runConfig, writeJson } from './store.ts'
+import { findRun, forkRun, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
 import type { Writer, WriterName } from './writers.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
@@ -32,9 +33,16 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       Copy a run to edit it; resume the copy to re-run what follows your edit.
   npm run lab -- compare <run A> <run B>
       Write the two runs side by side to <runs>/compares/.
+  npm run lab -- judge <run A> <run B> [--writer api|manual] [--turn <n>]... [--model <model>]
+      The blind judge: each turn's annals of A and B scored on the annals rubric (of 50), twice with the
+      order swapped. A winner only when both orders agree by more than the noise band. Writes
+      <runs>/compares/<A>--<B>/judge/ (judge.md). manual (default) writes each brief and waits for a
+      pasted reply.md; judge again to read it. A verdict is kept while its brief is unchanged.
   npm run lab -- list
       Every run, newest last.
   npm run lab -- mark <run> [--star] [--unstar] [--note <text>]
+  npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
+      Your mark for one turn of a run (0 removes it): the judge's report says how often it agreed with you.
 
 Runs are kept in ${'${CHRONICLE_RUNS_DIR}'} (default: chronicle-runs beside the repo). A run name can be any unique part of its id.`
 
@@ -110,15 +118,24 @@ async function main(): Promise<void> {
     for (const l of lines) console.log(`${l.starred ? '★' : ' '} ${l.id}  ${l.status}  ${l.slices.join(' ') || 'whole game'}  ${l.writer}  ${l.entries} entries  ${l.usd == null ? '' : `$${l.usd.toFixed(4)}`}  ${l.problems} problems${l.note ? `  — ${l.note}` : ''}`)
     return
   }
+  if (command === 'judge') {
+    const [a, b] = rest.map((r) => findRun(runs, r))
+    if (!a || !b) throw new Error('judge needs two runs.')
+    const name = one('writer') === 'api' ? 'api' : 'manual'
+    const plan = judgePlan(runs, a, b, opts.get('turn')?.map(turnKey))
+    console.log(`${plan.turns} turns to judge, ${plan.calls} calls (both orders), about ${plan.tokens} prompt tokens; ${plan.todo} calls not judged yet (${plan.todoTokens} tokens).`)
+    const report = await runJudge(runs, a, b, writerFor(name, undefined, runs), { only: opts.get('turn')?.map(turnKey), ...(one('model') ? { model: one('model') } : {}) })
+    console.log('')
+    console.log(judgeMarkdown(report).split('\n## Turn')[0])
+    console.log(`In full: ${join(judgeDir(runs, a, b), 'judge.md')}`)
+    return
+  }
   if (command === 'mark') {
     const id = findRun(runs, rest[0] ?? '')
-    const file = join(runs, id, 'marks.json')
-    const marks = readJson<{ starred?: boolean; note?: string }>(file) ?? {}
-    if (opts.has('star')) marks.starred = true
-    if (opts.has('unstar')) delete marks.starred
-    if (one('note') !== undefined) marks.note = one('note')
-    writeJson(file, marks)
-    rebuildIndex(runs)
+    if (opts.has('turn')) {
+      const mark = one('mark')
+      setMarks(runs, id, { turn: one('turn')!, ...(mark !== undefined ? { mark: Number(mark) } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
+    } else setMarks(runs, id, { ...(opts.has('star') ? { starred: true } : opts.has('unstar') ? { starred: false } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
     console.log(`Marked ${id}.`)
     return
   }

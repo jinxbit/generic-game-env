@@ -20,6 +20,13 @@ chronicle-runs/
   recipes/                      your own recipes (optional): <name>.json, and .md templates beside them
   compares/                     side-by-side comparisons, from `npm run lab -- compare`
     <run A>--<run B>.md
+    <run A>--<run B>/judge/     the blind judge, from `npm run lab -- judge`:
+      judge.md, judge.json        the verdict per turn, the noise band, agreement with your marks, cost
+      turn-04/a-first/            one call: A shown as X (b-first: B shown as X)
+        system.md, brief.md       what the judge was sent (blind: no run names)
+        reply.md                  its reply (paste it here with --writer manual, then judge again)
+        verdict.json              the reply read back into A and B: scores of 1 to 10, preference, why
+        metrics.json, step.json   cost; the brief's hash (a verdict is kept while it is unchanged)
   2026-12-10-0915-kush/         one folder per run (below)
   2026-12-10-0930-kush-fork/
   ...
@@ -42,7 +49,7 @@ game words) and its star and note.
 ```
 2026-12-10-0915-kush/
   run.json          what was asked (written once, when the run is created)
-  marks.json        your star and note (optional)
+  marks.json        your star and note, and your mark (1 to 5) and note per turn: {"turns": {"turn-04": {"mark": 4, "note": "…"}}} (optional)
   summary.md        the run at a glance: metrics per step, totals, failed checks
   summary.json      the same as data
   annals.md         every annal entry the run kept, in order

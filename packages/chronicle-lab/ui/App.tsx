@@ -3,7 +3,8 @@
 // - #/            every run (history), filter, star, note, start a run, pick two to compare;
 // - #/run/<id>    one run as the pipeline's five stages; each annals turn as its recipe's chain of
 //                  steps, each step's files in tabs; edit, re-run, rerun on the code as it is now;
-// - #/compare/<a>/<b>  two runs side by side, aligned by brief section and annal entry;
+// - #/compare/<a>/<b>  two runs side by side: the blind judge (run it, verdict per turn, your marks),
+//                  each turn's recipe steps by name, brief sections, annal entries;
 // - #/recipes     every recipe and transform; #/recipe/<name> one recipe's steps and templates,
 //                  copy and edit into your own; #/new/<recipe> starts a run with it.
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
@@ -14,6 +15,7 @@ import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
 import { commandFor } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
+import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
@@ -63,7 +65,7 @@ export function App() {
       {route[0] === 'run' && route[1] ? (
         <RunScreen key={route[1]} id={route[1]} settings={settings} />
       ) : route[0] === 'compare' && route[1] && route[2] ? (
-        <CompareScreen a={route[1]} b={route[2]} />
+        <CompareScreen a={route[1]} b={route[2]} settings={settings} />
       ) : route[0] === 'recipes' ? (
         <RecipesScreen />
       ) : route[0] === 'recipe' && route[1] ? (
@@ -434,6 +436,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
               <span>Turn {s.turn}</span>
               <span className={`status ${s.status}`}>{s.status}</span>
               {s.stale && <span className="tag stale">stale</span>}
+              {marks.turns?.[s.step.replace('2-annals/', '')] && <span className="tag mark">your mark {marks.turns[s.step.replace('2-annals/', '')].mark}</span>}
               <span className="muted small">
                 {s.checks ? `${s.checks.entries} entries · ${s.checks.errors.length + s.checks.problems.length} issues` : (s.why ?? '')} · {s.briefTokens} brief tokens{s.metrics?.usd != null ? ` · ${money(s.metrics.usd)}` : ''}
               </span>
@@ -444,14 +447,14 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
             The whole annals, ledger, summary and recipe
           </button>
         </div>
-        <Stage n={3} title="Invented annals" note="Sources and the judge: not built yet" disabled />
+        <Stage n={3} title="Invented annals" note="Sources: not built yet (the judge is on Compare)" disabled />
         <Stage n={4} title="Formats" note="Stories, articles, podcasts: not built yet" disabled />
       </div>
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
       {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md'].filter((f) => view.files.includes(f))} />}
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
-      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} onOpenStep={(s) => setPick({ stage: 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} mark={marks.turns?.[step.step.replace('2-annals/', '')]} onMarked={load} onOpenStep={(s) => setPick({ stage: 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
     </main>
   )
 }
@@ -506,7 +509,7 @@ function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string 
 const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'output.md', 'result.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
 
 /** One annals turn: its recipe's chain of steps, then the picked step's files. */
-function StepPanel({ id, step, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
+function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; mark?: TurnMarkValue; onMarked: () => void; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const firstLlm = step.chain.find((c) => c.kind === 'llm')
   const stopped = step.chain.find((c) => c.status === 'waiting' || c.status === 'failed')
   const [pick, setPick] = useState((stopped ?? firstLlm ?? step.chain[0]).folder)
@@ -517,6 +520,7 @@ function StepPanel({ id, step, onSaved, onOpenStep }: { id: string; step: RunVie
         <strong>Turn {step.turn}</strong>
         <span className={`status ${step.status}`}>{step.status}</span>
         {step.why && <span className="muted">{step.why}</span>}
+        {step.checks && <TurnMark run={id} turn={step.turn} value={mark} onSaved={onMarked} />}
       </div>
       {step.chain.length > 1 && (
         <div className="chain">
@@ -770,15 +774,231 @@ function Editor({ id, path, initial, what, onSaved }: { id: string; path: string
   )
 }
 
+// ---------------------------------------------------------------- marks and the judge
+
+type TurnMarkValue = { mark: number; note?: string }
+
+/** Your mark (1 to 5) and note for one turn of a run: the ground truth the judge is held to. */
+function TurnMark({ run, turn, value, onSaved, label = 'Your mark' }: { run: string; turn: number; value?: TurnMarkValue; onSaved: () => void; label?: string }) {
+  const [error, setError] = useState<string | null>(null)
+  const save = (change: { mark?: number; note?: string }) => call('POST', `/api/runs/${enc(run)}/marks`, { turn, ...change }).then(onSaved, (e: Error) => setError(e.message))
+  const note = () => {
+    const text = prompt(`Note on turn ${turn}`, value?.note ?? '')
+    if (text !== null) void save({ note: text })
+  }
+  return (
+    <span className="turn-mark" title={commandFor({ kind: 'mark', run, turn: String(turn), mark: value?.mark ?? 4 })}>
+      <span className="muted small">{label}</span>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} className={`mark-n ${value?.mark === n ? 'active' : ''}`} onClick={() => void save({ mark: value?.mark === n ? 0 : n })}>
+          {n}
+        </button>
+      ))}
+      {value && (
+        <button className="link small" onClick={note}>
+          {value.note ? `“${value.note}”` : 'add a note'}
+        </button>
+      )}
+      {error && <span className="error small">{error}</span>}
+    </span>
+  )
+}
+
+const verdictText = (t: JudgeReport['turns'][number]) =>
+  t.winner === 'A' || t.winner === 'B' ? `${t.winner} better` : t.winner === 'noise' ? (t.leans ? `noise (leans ${t.leans})` : 'noise') : t.winner === 'split' ? 'split' : t.winner === 'same' ? 'same text' : t.orders.some((o) => o.status === 'failed') ? 'failed' : t.orders.some((o) => o.status === 'waiting') ? 'waiting for a reply' : 'not judged'
+
+/** The blind judge on the compare page: run it (with its cost first), then the verdict per turn, beside your marks. */
+function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings: Settings | null; onChanged: () => void }) {
+  const [writer, setWriter] = useState<'manual' | 'api'>(settings?.hasKey ? 'api' : 'manual')
+  const [job, setJob] = useState<Job | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!job || job.done) return
+    const t = setTimeout(() => {
+      call<Job>('GET', `/api/jobs/${job.id}`).then((j) => {
+        setJob(j)
+        if (j.done) onChanged()
+      })
+    }, 1000)
+    return () => clearTimeout(t)
+  }, [job, onChanged])
+  const j = data.judge
+  const plan = data.judgePlan
+  const running = job !== null && !job.done
+  const start = () => {
+    setError(null)
+    call<Job>('POST', '/api/judge', { a: data.a.id, b: data.b.id, writer }).then(setJob, (e: Error) => setError(e.message))
+  }
+  // About $5 per million prompt tokens and $25 per million out (Opus 5.5), ~1,500 tokens out per verdict.
+  const estimate = (plan.todoTokens * 5 + plan.todo * 1500 * 25) / 1e6
+  return (
+    <details className="panel" open>
+      <summary>
+        The judge{' '}
+        {j ? (
+          <>
+            · A better in {j.totals.a} turns, B better in {j.totals.b} · noise {j.totals.noise} · split {j.totals.split}
+          </>
+        ) : (
+          '· not run yet'
+        )}
+      </summary>
+      <p className="muted small">
+        Blind: it sees each turn's two accounts as X and Y with the engine's brief, never which run wrote them. Each turn is judged twice, the order swapped, on the annals rubric (grounded, register, causes, fresh, readable: 1 to 10 each, of 50). A winner only when both orders agree by more than the noise band.
+      </p>
+      <div className="bar">
+        <span>
+          {plan.turns} turns differ · {plan.calls} calls · {plan.todo ? `${plan.todo} not judged yet, about ${plan.todoTokens.toLocaleString()} prompt tokens (~$${estimate.toFixed(2)})` : 'all judged'}
+        </span>
+        <select value={writer} onChange={(e) => setWriter(e.target.value as 'manual' | 'api')}>
+          <option value="api" disabled={!settings?.hasKey}>
+            Claude through the API{settings?.hasKey ? '' : ' (needs ANTHROPIC_API_KEY)'}
+          </option>
+          <option value="manual">by hand: write the briefs, I paste the replies</option>
+        </select>
+        <button disabled={running || plan.calls === 0} onClick={start}>
+          {running ? 'Judging…' : j ? 'Judge again (changed turns only)' : 'Run the judge'}
+        </button>
+      </div>
+      <Cli command={commandFor({ kind: 'judge', a: data.a.id, b: data.b.id, writer: writer === 'api' ? 'api' : undefined })} />
+      <ErrorLine error={error ?? job?.error ?? null} />
+      {job && <pre className="log">{job.lines.join('\n') || (running ? 'Starting…' : 'Nothing new to judge.')}</pre>}
+      {j && (
+        <>
+          <p>
+            Noise band ±{j.noise.band} of 50 ({j.noise.measured === null ? 'nothing measured yet' : `measured ±${j.noise.measured} from ${j.noise.samples} accounts scored twice`}
+            {j.noise.prior ? '; at least the ±2 measured on 9 Dec until 4 are measured' : ''}). {j.agreement.turns ? `It agreed with your marks on ${j.agreement.agreed} of ${j.agreement.turns} turns you marked differently.` : 'Mark turns in both runs to see if it agrees with you.'} Cost {money(j.totals.usd)}{j.totals.estimated ? ' (some replies pasted)' : ''}.
+          </p>
+          <table className="compare">
+            <thead>
+              <tr>
+                <th>Turn</th>
+                <th>A /50</th>
+                <th>B /50</th>
+                <th>B − A</th>
+                <th>Verdict</th>
+                <th>Why (A shown first · B shown first)</th>
+                <th>Your marks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {j.turns.map((t) => {
+                return (
+                  <tr key={t.pass} className={t.winner === 'A' || t.winner === 'B' ? 'differs' : ''}>
+                    <td>{t.turn}</td>
+                    <td>{t.totalA ?? '–'}</td>
+                    <td>{t.totalB ?? '–'}</td>
+                    <td>{t.gap === undefined ? '–' : `${t.gap > 0 ? '+' : ''}${t.gap}`}</td>
+                    <td>
+                      <strong>{verdictText(t)}</strong>
+                      {t.briefsDiffer && <div className="muted small">briefs differ: judged against A's</div>}
+                    </td>
+                    <td className="small">
+                      {t.orders.map((o) => (
+                        <div key={o.order}>
+                          {o.status === 'judged' ? `prefers ${o.prefers}${o.margin ? ` (${o.margin})` : ''}: ${o.reason ?? ''}` : (o.why ?? o.status)}
+                          {o.status === 'judged' && [...(o.a?.canonBreaches ?? []).map((x) => `A breach: ${x}`), ...(o.b?.canonBreaches ?? []).map((x) => `B breach: ${x}`)].map((x) => (
+                            <div key={x} className="error">
+                              {x}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      <TurnMark run={data.a.id} turn={t.turn} label="A" value={t.marks?.a !== undefined ? { mark: t.marks.a } : undefined} onSaved={onChanged} />
+                      <TurnMark run={data.b.id} turn={t.turn} label="B" value={t.marks?.b !== undefined ? { mark: t.marks.b } : undefined} onSaved={onChanged} />
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          <table className="compare">
+            <thead>
+              <tr>
+                <th>Criterion (mean, 1 to 10)</th>
+                <th>A</th>
+                <th>B</th>
+              </tr>
+            </thead>
+            <tbody>
+              {j.criteria.map((c) => (
+                <tr key={c.key}>
+                  <td>{c.label}</td>
+                  <td>{c.a}</td>
+                  <td>{c.b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </details>
+  )
+}
+
+/** A pass's recipe steps lined up by name: added or removed, then each matching step's cost, time, input and output. */
+function ChainCompare({ chain }: { chain: CompareData['steps'][number]['chain'] }) {
+  if (!chain.length) return null
+  return (
+    <>
+      <h3>Step by step</h3>
+      <div className="chain">
+        {chain.map((c, k) => (
+          <span key={c.name} className="chain-step">
+            {k > 0 && <span className="arrow">→</span>}
+            <span className={`step ${c.only ? 'only' : ''}`}>
+              {c.name} <span className="muted small">{c.kind}</span>
+              {c.only && <span className="tag">only in {c.only}</span>}
+              {!c.only && (c.output?.same === false || c.input?.same === false) && <span className="tag stale">differs</span>}
+            </span>
+          </span>
+        ))}
+      </div>
+      {chain.map((c) => (
+        <details key={c.name} className="section">
+          <summary>
+            <span className={c.only || c.output?.same === false || c.input?.same === false ? 'changed' : ''}>
+              {c.name}
+              {c.only ? ` · only in ${c.only}` : c.output?.same === false ? ' · output differs' : c.output?.same ? ' · same output' : ''}
+            </span>
+            <span className="muted small">{c.rows.map((r) => `${r.name} ${r.a} / ${r.b}`).join(' · ')}</span>
+          </summary>
+          {(
+            [
+              ['Input', c.input, c.inputA, c.inputB],
+              ['Output', c.output, c.outputA, c.outputB],
+            ] as const
+          ).map(([what, t, x, y]) =>
+            x === null && y === null ? null : (
+              <div key={what}>
+                <h4>{what}</h4>
+                {t?.same ? <pre className="text">{x}</pre> : t ? <DiffLines diff={t.diff} /> : (
+                  <div className="side">
+                    <pre className="text">{x ?? 'Not in A.'}</pre>
+                    <pre className="text">{y ?? 'Not in B.'}</pre>
+                  </div>
+                )}
+              </div>
+            ),
+          )}
+        </details>
+      ))}
+    </>
+  )
+}
+
 // ---------------------------------------------------------------- compare
 
-function CompareScreen({ a, b }: { a: string; b: string }) {
+function CompareScreen({ a, b, settings }: { a: string; b: string; settings: Settings | null }) {
   const [data, setData] = useState<CompareData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [onlyDiff, setOnlyDiff] = useState(true)
-  useEffect(() => {
+  const load = useCallback(() => {
     call<CompareData>('GET', `/api/compare?a=${enc(a)}&b=${enc(b)}`).then(setData, (e: Error) => setError(e.message))
   }, [a, b])
+  useEffect(load, [load])
   if (!data) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
   const rows = (r: CompareData['settings']) => (
     <table className="compare">
@@ -810,6 +1030,8 @@ function CompareScreen({ a, b }: { a: string; b: string }) {
         <a href={`#/compare/${enc(b)}/${enc(a)}`}>swap</a>
       </div>
       {rows(data.settings)}
+      <Cli command={commandFor({ kind: 'compare', a: data.a.id, b: data.b.id })} />
+      <JudgePanel data={data} settings={settings} onChanged={load} />
       <details className="panel" open={data.inputs.rows.some((r) => r.differs && r.name !== 'Code') || data.inputs.story?.same === false}>
         <summary>Inputs {data.inputs.rows.some((r) => r.differs) || data.inputs.story?.same === false ? '· they differ' : '· the same'}</summary>
         {rows(data.inputs.rows)}
@@ -827,6 +1049,7 @@ function CompareScreen({ a, b }: { a: string; b: string }) {
             {s.system && !s.system.same ? ' · system prompt differs' : ''}
           </summary>
           {rows(s.rows)}
+          <ChainCompare chain={s.chain} />
           {s.system && !s.system.same && <TextDiff title="The system prompt differs" diff={s.system.diff} />}
           {s.sections.length > 0 && <h3>The brief sent, section by section</h3>}
           {s.sections.map((x) => (

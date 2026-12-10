@@ -1,0 +1,13 @@
+{
+  "description": "Claude drafts the annals, the engine's checks read the draft (canon, every event told, game words, ids, lens), and Claude revises it with what they found before it is kept.",
+  "stage": "annals",
+  "each": "turn",
+  "carry": ["annals", "ledger"],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "annalsBrief", "note": "The engine builds the turn's brief." },
+    { "name": "draft", "kind": "llm", "note": "Claude drafts the turn's annals from the brief." },
+    { "name": "check", "kind": "code", "use": "annalsChecks", "note": "The engine's checks read the draft, keeping nothing." },
+    { "name": "revise", "kind": "llm", "reads": ["brief", "draft", "check"], "system": "{{brief.system}}", "prompt": "draft-check-revise.revise.md", "fixWith": "keepAnnals", "note": "Claude revises the draft with what the checks found." },
+    { "name": "keep", "kind": "code", "use": "keepAnnals", "reads": ["revise"], "note": "The revised reply is parsed, checked and kept." }
+  ]
+}

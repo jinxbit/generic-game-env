@@ -3,7 +3,9 @@
 // - #/            every run (history), filter, star, note, start a run, pick two to compare;
 // - #/run/<id>    one run as the pipeline's five stages; each annals turn as its recipe's chain of
 //                  steps, each step's files in tabs; edit, re-run, rerun on the code as it is now;
-// - #/compare/<a>/<b>  two runs side by side, aligned by brief section and annal entry.
+// - #/compare/<a>/<b>  two runs side by side, aligned by brief section and annal entry;
+// - #/recipes     every recipe and transform; #/recipe/<name> one recipe's steps and templates,
+//                  copy and edit into your own; #/new/<recipe> starts a run with it.
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
 // page keeps no state of its own. Beside each action the page shows the
 // command line that does the same (commands.ts).
@@ -12,7 +14,7 @@ import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
 import { commandFor } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
-import type { RecipeListing } from '../src/recipe.ts'
+import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
 import type { WriterName } from '../src/writers.ts'
@@ -50,13 +52,25 @@ export function App() {
     <div className="lab">
       <header>
         <a href="#/">Chronicle lab</a>
+        <a href="#/">Runs</a>
+        <a href="#/recipes">Recipes</a>
         {settings && (
           <span className="muted">
             Runs in {settings.runsDir} · {settings.model} · {settings.hasKey ? 'API key found' : 'no API key (manual and replay only)'}
           </span>
         )}
       </header>
-      {route[0] === 'run' && route[1] ? <RunScreen key={route[1]} id={route[1]} settings={settings} /> : route[0] === 'compare' && route[1] && route[2] ? <CompareScreen a={route[1]} b={route[2]} /> : <RunsScreen settings={settings} />}
+      {route[0] === 'run' && route[1] ? (
+        <RunScreen key={route[1]} id={route[1]} settings={settings} />
+      ) : route[0] === 'compare' && route[1] && route[2] ? (
+        <CompareScreen a={route[1]} b={route[2]} />
+      ) : route[0] === 'recipes' ? (
+        <RecipesScreen />
+      ) : route[0] === 'recipe' && route[1] ? (
+        <RecipeScreen key={route[1]} name={route[1]} />
+      ) : (
+        <RunsScreen key={route.join('/')} settings={settings} recipe={route[0] === 'new' ? (route[1] ?? 'game') : undefined} />
+      )}
     </div>
   )
 }
@@ -108,12 +122,12 @@ function ErrorLine({ error }: { error: string | null }) {
 
 // ---------------------------------------------------------------- runs
 
-function RunsScreen({ settings }: { settings: Settings | null }) {
+function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: string }) {
   const [runs, setRuns] = useState<IndexLine[]>([])
   const [filter, setFilter] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [showNew, setShowNew] = useState(false)
+  const [showNew, setShowNew] = useState(recipe !== undefined)
   const load = useCallback(() => {
     call<IndexLine[]>('GET', '/api/runs').then(setRuns, (e: Error) => setError(e.message))
   }, [])
@@ -138,7 +152,7 @@ function RunsScreen({ settings }: { settings: Settings | null }) {
         <button onClick={() => setShowNew((s) => !s)}>{showNew ? 'Close' : 'New run'}</button>
       </div>
       <ErrorLine error={error} />
-      {showNew && <NewRunForm settings={settings} runs={runs} />}
+      {showNew && <NewRunForm settings={settings} runs={runs} recipe={recipe} />}
       <table className="runs">
         <thead>
           <tr>
@@ -202,14 +216,14 @@ function RunsScreen({ settings }: { settings: Settings | null }) {
   )
 }
 
-function NewRunForm({ settings, runs }: { settings: Settings | null; runs: IndexLine[] }) {
+function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Settings | null; runs: IndexLine[]; recipe?: string }) {
   const [file, setFile] = useState('sample')
   const [label, setLabel] = useState('')
   const [slices, setSlices] = useState('')
   const [writer, setWriter] = useState<WriterName>(settings?.hasKey ? 'api' : 'manual')
   const [from, setFrom] = useState('')
   const [steps, setSteps] = useState('')
-  const [recipe, setRecipe] = useState('game')
+  const [recipe, setRecipe] = useState(initialRecipe ?? 'game')
   const recipes = useRecipes()
   const [error, setError] = useState<string | null>(null)
   const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}) }
@@ -352,7 +366,9 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       <div className="bar">
         <span className={`status ${summary?.status ?? 'not run'}`}>{summary?.status ?? 'not run'}</span>
         <span>{config.slices.join(' ') || 'whole game'}</span>
-        <span>recipe {config.recipe ?? 'game'}</span>
+        <span>
+          recipe <a href={`#/recipe/${enc(config.recipe ?? 'game')}`}>{config.recipe ?? 'game'}</a>
+        </span>
         {config.writer.reuse && (
           <span>
             rerun of <a href={`#/run/${enc(config.writer.reuse)}`}>{config.writer.reuse}</a> ·{' '}
@@ -862,5 +878,204 @@ function SectionCompare({ section: x }: { section: CompareData['steps'][number][
         <pre className="text">{x.textA}</pre>
       )}
     </details>
+  )
+}
+
+// ---------------------------------------------------------------- recipes
+
+interface TransformInfo { name: string; description: string; keeps: boolean; checks: boolean }
+
+function useTransforms(): TransformInfo[] {
+  const [list, setList] = useState<TransformInfo[]>([])
+  useEffect(() => {
+    call<TransformInfo[]>('GET', '/api/transforms').then(setList, () => setList([]))
+  }, [])
+  return list
+}
+
+function RecipesScreen() {
+  const recipes = useRecipes()
+  const transforms = useTransforms()
+  return (
+    <main>
+      <h1>Recipes</h1>
+      <p className="muted">
+        A recipe is the chain of steps each annals turn runs: llm steps (one call to Claude, with a prompt template) and code steps (a transform below, called by name). Built-in recipes come with the lab; yours are in the runs folder&apos;s <code>recipes/</code>, and one of yours with a built-in&apos;s name is the one that runs. Open one to see its steps and templates, or to copy and edit it.
+      </p>
+      <table className="runs">
+        <thead>
+          <tr>
+            <th>Recipe</th>
+            <th />
+            <th>Steps</th>
+            <th>What it does</th>
+          </tr>
+        </thead>
+        <tbody>
+          {recipes.map((r) => (
+            <tr key={r.name}>
+              <td>
+                <a href={`#/recipe/${enc(r.name)}`}>{r.name}</a>
+              </td>
+              <td>{r.builtIn ? <span className="muted small">built in</span> : <span className="tag">yours</span>}</td>
+              <td className="small">{r.steps.join(' → ') || '–'}</td>
+              <td className="small">{r.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h2>Transforms</h2>
+      <p className="muted small">What a code step can call. A new one is a change to the lab&apos;s code (src/transforms.ts), so every run stays replayable.</p>
+      <table className="runs">
+        <tbody>
+          {transforms.map((t) => (
+            <tr key={t.name}>
+              <td>
+                <code>{t.name}</code>
+              </td>
+              <td className="small">
+                {t.description}
+                {t.keeps && <span className="tag">ends a recipe</span>}
+                {t.checks && <span className="tag">can be an llm step&apos;s fixWith</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </main>
+  )
+}
+
+/** The recipe without its name: what its file holds. */
+const stored = (r: Recipe) => {
+  const { name: _name, ...rest } = r
+  return rest
+}
+
+function RecipeScreen({ name }: { name: string }) {
+  const [view, setView] = useState<RecipeView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [text, setText] = useState('')
+  const transforms = useTransforms()
+  useEffect(() => {
+    call<RecipeView>('GET', `/api/recipes/${enc(name)}`).then(setView, (e: Error) => setError(e.message))
+  }, [name])
+  if (!view) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
+  const { recipe } = view
+  const edit = () => {
+    setNewName(view.builtIn ? `${name}-mine` : name)
+    setText(JSON.stringify(stored(recipe), null, 2))
+    setEditing(true)
+  }
+  const save = () => {
+    setError(null)
+    let parsed: Omit<Recipe, 'name'>
+    try {
+      parsed = JSON.parse(text)
+    } catch (e) {
+      setError(`Not JSON: ${(e as Error).message}`)
+      return
+    }
+    call<{ recipe: Recipe }>('PUT', `/api/recipes/${enc(newName)}`, { recipe: parsed }).then(
+      (r) => {
+        setEditing(false)
+        if (r.recipe.name === name) call<RecipeView>('GET', `/api/recipes/${enc(name)}`).then(setView)
+        else location.hash = `#/recipe/${enc(r.recipe.name)}`
+      },
+      (e: Error) => setError(e.message),
+    )
+  }
+  const about = (t: string) => transforms.find((x) => x.name === t)?.description
+  return (
+    <main>
+      <div className="bar">
+        <h1>{recipe.name}</h1>
+        {view.builtIn ? <span className="muted">built in</span> : <span className="tag">yours</span>}
+        {view.overridesBuiltIn && <span className="muted small">(runs in place of the built-in recipe of this name)</span>}
+        <span className="muted small">{view.file}</span>
+      </div>
+      <p>{recipe.description}</p>
+      <div className="bar">
+        <a href={`#/new/${enc(recipe.name)}`}>Start a run with it</a>
+        {!editing && <button onClick={edit}>{view.builtIn ? 'Copy and edit' : 'Edit'}</button>}
+      </div>
+      <Cli command={`npm run lab -- run sample --recipe ${recipe.name}`} />
+      <ErrorLine error={error} />
+      {editing && (
+        <div className="panel editor">
+          <p className="muted small">
+            Saved as one of your recipes, in the runs folder&apos;s <code>recipes/{newName || '…'}.json</code>, with its templates written in. It is checked first the way a run checks it (names, what each step reads, that each transform exists, that it ends with a step that keeps the turn): a recipe that can&apos;t run is not saved. In templates, <code>{'{{brief}}'}</code> is the output of the step named brief and <code>{'{{brief.system}}'}</code> its system prompt.
+          </p>
+          <label>
+            Name <input value={newName} onChange={(e) => setNewName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} />
+          </label>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={30} spellCheck={false} />
+          <div className="bar">
+            <button onClick={save} disabled={!newName}>
+              Save the recipe
+            </button>
+            <button onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      <p className="muted small">
+        One turn: {recipe.each === 'turn' ? 'each annals turn runs these steps in order' : recipe.each}; carried from turn to turn: {recipe.carry.join(', ') || 'nothing'}.
+      </p>
+      <div className="chain">
+        {recipe.steps.map((s, k) => (
+          <span key={s.name} className="chain-step">
+            {k > 0 && <span className="arrow">→</span>}
+            <a className="step" href={`#/recipe/${enc(name)}`} onClick={(e) => (e.preventDefault(), document.getElementById(`step-${s.name}`)?.scrollIntoView({ behavior: 'smooth' }))}>
+              <span>
+                {k + 1}. {s.name}
+              </span>
+              <span className="muted small">{s.kind === 'code' ? s.use : 'llm'}</span>
+            </a>
+          </span>
+        ))}
+      </div>
+      {recipe.steps.map((s, k) => (
+        <RecipeStep key={s.name} step={s} index={k} reads={s.reads ?? (k > 0 ? [recipe.steps[k - 1].name] : [])} about={s.use ? about(s.use) : undefined} />
+      ))}
+    </main>
+  )
+}
+
+function RecipeStep({ step: s, index, reads, about }: { step: StepDef; index: number; reads: string[]; about?: string }) {
+  const settings = [s.model && `model ${s.model}`, s.effort && `effort ${s.effort}`, s.maxTokens && `max ${s.maxTokens} tokens`, s.fixWith && `fixed against ${s.fixWith}`, s.options && `options ${JSON.stringify(s.options)}`].filter(Boolean)
+  return (
+    <div className="panel" id={`step-${s.name}`}>
+      <div className="bar">
+        <strong>
+          {index + 1}. {s.name}
+        </strong>
+        <span className="tag">{s.kind === 'code' ? `code: ${s.use}` : 'llm'}</span>
+        {reads.length > 0 && <span className="muted small">reads {reads.join(', ')}</span>}
+        {settings.length > 0 && <span className="muted small">{settings.join(' · ')}</span>}
+      </div>
+      {s.note && <p>{s.note}</p>}
+      {about && <p className="muted small">{about}</p>}
+      {s.kind === 'llm' && (
+        <>
+          <details className="section" open={s.prompt !== undefined}>
+            <summary>
+              <span>Prompt</span>
+              <span className="muted small">{s.prompt === undefined ? `the output of ${reads[0] ?? 'the step before'}, as it is` : 'template'}</span>
+            </summary>
+            {s.prompt !== undefined && <pre className="text">{s.prompt}</pre>}
+          </details>
+          <details className="section">
+            <summary>
+              <span>System prompt</span>
+              <span className="muted small">{s.system === undefined ? `the system prompt of ${reads[0] ?? 'the step before'}` : 'template'}</span>
+            </summary>
+            {s.system !== undefined && <pre className="text">{s.system}</pre>}
+          </details>
+          <p className="muted small">Effort and reply length: {s.effort || s.maxTokens ? 'as set above' : `from ${reads[0] ?? 'the step before'} (the engine's brief says what the game uses), else medium and 32k`}.</p>
+        </>
+      )}
+    </div>
   )
 }

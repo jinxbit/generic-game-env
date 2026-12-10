@@ -107,7 +107,7 @@ export function digestOf(state: GameState, v: Venture, entries = 6, lines = 8): 
 }
 
 /** What a people strove for, in the engine's words: its ambitions in order, its customs. */
-function stroveFor(state: GameState, empire: string): { ambitions: string[]; customs: string[] } {
+export function stroveFor(state: GameState, empire: string): { ambitions: string[]; customs: string[] } {
   const rose = state.game.chronicle.filter((e) => e.kind === 'empireRises' && (e.empires ?? []).includes(empire))
   const cues = arcCues(state, rose).filter((c) => c.people === `empire:${empire}`)
   return {

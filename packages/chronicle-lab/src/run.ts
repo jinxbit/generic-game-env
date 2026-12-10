@@ -2,7 +2,9 @@
 // pass per turn, each pass running the run's recipe (recipe.ts): by default
 // `game`, the chain the game runs (annalsBrief builds the brief, one call to
 // Claude, keepAnnals parses, checks and keeps the reply through the game's
-// own CHRONICLE_ANNALS action).
+// own CHRONICLE_ANNALS action). A recipe with `"each": "action"` runs one
+// pass per empire action instead (actionPasses: Translate's split), each told
+// through `only`, in `2-annals/turn-05-e27/`.
 //
 // Stage 3, the sources (the invented annals), runs when the run names a
 // sources recipe: as in the game, after each turn's annals are kept, every
@@ -33,7 +35,7 @@
 // pasted reply or can't be kept.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, nextPass, recordRolls, sourcesDue, type GameState } from '@game-platform/seven-ages/lab'
+import { UNTOLD_KINDS, ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, empireActions, nextPass, recordRolls, sourcesDue, type GameState } from '@game-platform/seven-ages/lab'
 import { entryMarkdown, type StepChecks } from './annalsChecks.ts'
 import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
 import { ledgerNames, usd, type CallMetrics } from './metrics.ts'
@@ -321,18 +323,21 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   const sliceEmpires = slices.flatMap((s) => (s.kind === 'empire' ? [`empire:${s.empire}`] : []))
   let status: RunSummary['status'] = 'done'
   const sliceTurns = slice ? [...new Set(state.game.chronicle.filter((e) => slice.includes(e.seq)).map((e) => e.turn))].sort((a, b) => a - b) : null
+  // A recipe run by empire action: a pass per action (Translate's split), each told through `only` (the slice's events, else every told event), in order.
+  const byAction = recipe.each === 'action' ? actionPasses(state, slice ?? prepared.story.map((s) => s.seq)) : null
 
   for (let i = 0; config.maxSteps === undefined || i < config.maxSteps; i++) {
-    const only = sliceTurns ? (i < sliceTurns.length ? slice!.filter((seq) => state.game.chronicle.find((e) => e.seq === seq)!.turn === sliceTurns[i]) : null) : undefined
+    const only = byAction ? (byAction[i]?.only ?? null) : sliceTurns ? (i < sliceTurns.length ? slice!.filter((seq) => state.game.chronicle.find((e) => e.seq === seq)!.turn === sliceTurns[i]) : null) : undefined
     if (only === null) break
     // The engine's request, with every seeded roll that put words in it (rolls.json: what was chosen, from what).
     const { result: request, rolls } = recordRolls(() => annalsRequest(state, { feed, ...(only ? { only } : {}) }))
     if (!request) break
     const through = (request.context as { through: number }).through
     const turn = state.game.chronicle.find((e) => e.seq === through)!.turn
-    const pass = `2-annals/turn-${pad(turn)}`
+    const folder = byAction ? `turn-${pad(turn)}-${byAction[i].actor ?? 'world'}` : `turn-${pad(turn)}`
+    const pass = `2-annals/${folder}`
     const pdir = join(dir, pass)
-    visited.add(`turn-${pad(turn)}`)
+    visited.add(folder)
     const from = annalsThrough(state)
     const events = (only ?? state.game.chronicle.filter((e) => e.seq > from && e.seq <= through).map((e) => e.seq)).filter((seq) => prepared.story.some((s) => s.seq === seq))
     const ctx: PassContext = { pass, turn, through, state, feed, ...(only ? { only } : {}), playerId, request, rolls, events }
@@ -382,6 +387,15 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   writeJson(join(dir, 'summary.json'), summary)
   writeText(join(dir, 'summary.md'), summaryMarkdown(config.label, summary))
   return summary
+}
+
+/** The passes of a recipe run by empire action: each action's told events (of `told`), in the order the actions came. */
+export function actionPasses(state: GameState, told: number[]): { turn: number; actor: string | null; only: number[] }[] {
+  const keep = new Set(told)
+  const turns = [...new Set(state.game.chronicle.filter((e) => keep.has(e.seq)).map((e) => e.turn))].sort((a, b) => a - b)
+  return turns.flatMap((t) => empireActions(state.game.chronicle.filter((e) => e.turn === t && e.text && !UNTOLD_KINDS.has(e.kind)))
+    .map((a) => ({ turn: t, actor: a.actor, only: a.events.filter((s) => keep.has(s)) }))
+    .filter((a) => a.only.length))
 }
 
 /** Folders directly inside a folder. */

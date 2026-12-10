@@ -101,7 +101,22 @@ them, what each people strove for) → `reasons` (llm: every reason that
 fits, with whose it was and how strongly the record bears it out, all
 kept) → `withReasons` (the reasons go under their events in the annals
 brief, and "no why beyond the record" becomes "the reasons come first") →
-`write` → `keep`. Recipes are JSON files in `recipes/` here; your own go in
+`write` → `keep`. `translate-scope-frame-tell` is Lior's workflow (10 Dec
+2026). Its Translate is stage 1, the told events (`1-story/events.jsonl`);
+the recipe then runs **one empire's action per pass** (`"each": "action"`: the
+pass folder is `turn-05-e27`, and the judge and the comparison line it up
+with a run by turn when it is that turn's only pass): `brief` →
+`action` (the action's told events grouped by opponent or purpose) → `scope` (no AI: last period's events between the same peoples or
+in the same lands, with the annals already written about them; each
+side's holdings by region, the rulers' notes, what each strives for) →
+`frame-brief` → `frame` (llm, belief, desire, intention: what each side believes,
+only from the scope and possibly wrongly; what each desires; the
+intention carried out, continuing or turning from the one it held,
+with the risk, the tension, the link to the past; a line on the season) → `withFrame` (the frame under each event,
+"no why beyond the record" becomes "tell the frame") → `tell` →
+`intentions` (each people's intention after the action into the ledger's
+Intentions, for its next Frame) → `keep`. The
+engine code is `chronicleFrame.ts` in the game package. Recipes are JSON files in `recipes/` here; your own go in
 `<runs>/recipes/` (a file there wins over a built-in one of the same name),
 and `recipes` lists them all. In a template, `{{brief}}` is the output of
 the step named brief and `{{brief.system}}` its system prompt; a prompt or
@@ -109,9 +124,21 @@ system value ending in `.md` is read from a file beside the recipe. A
 recipe is checked before a run starts (names, what each step reads, that
 the transform exists, that it ends with a step that keeps the turn). The
 transforms are in `src/transforms.ts`: `annalsBrief`, `annalsChecks`,
-`keepAnnals`, `reasonsBrief`, `withReasons`. The workbench's **Recipes** page shows every recipe as its
+`keepAnnals`, `reasonsBrief`, `withReasons`, `action`, `scope`,
+`frameBrief`, `withFrame`, `withIntentions`. The workbench's **Recipes** page shows every recipe as its
 chain of steps, with each step's templates and transform, and copies and
 edits one into your own (checked before it is saved).
+
+**Prompt caching.** A brief can mark where its fixed part ends with
+`<!-- cache -->` (`CACHE_MARK`, at most two): the `api` writer sends the
+parts as separate blocks, the system prompt and each part before a mark
+marked for caching, so a later call with the same start reads it from the
+cache (about a tenth of the price) instead of paying for it again. The
+frame brief marks its instructions and its scope; the tell brief (from
+`withFrame`) its instructions, with the title that names the period moved
+after the mark; the judge the brief both orders share. The marks are never
+sent. A step's metrics.json shows cache reads and writes, so you can see it
+worked.
 
 **Edit and re-run, at any arrow.** `fork` a run and edit what any step
 hands on: an llm step's `reply.md` (or a `brief.override.md` beside its

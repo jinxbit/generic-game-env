@@ -58,8 +58,13 @@ export interface Recipe {
   description: string
   /** The stage it runs: the base annals (stage 2) or the sources (stage 3, the invented annals). */
   stage: 'annals' | 'sources'
-  /** What one pass covers: an annals turn; for the sources, one subject whose meta-annal is due after a turn's annals. */
-  each: 'turn' | 'subject'
+  /**
+   * What one pass covers: an annals turn, or one empire's action in a turn
+   * (`action`: Translate's split, chronicleFrame.ts, a pass per action, its
+   * folder `turn-05-e27`); for the sources, one subject whose meta-annal is due
+   * after a turn's annals.
+   */
+  each: 'turn' | 'action' | 'subject'
   /** What one pass hands to the next (for the record: today the transforms carry it). */
   carry: string[]
   steps: StepDef[]
@@ -138,8 +143,8 @@ export function readsOf(recipe: Recipe, index: number): string[] {
 export function checkRecipe(recipe: Recipe): void {
   const problems: string[] = []
   if (recipe.stage !== 'annals' && recipe.stage !== 'sources') problems.push(`stage "${recipe.stage}": "annals" or "sources"`)
-  const each = recipe.stage === 'sources' ? 'subject' : 'turn'
-  if (recipe.each !== each) problems.push(`each "${recipe.each}": ${recipe.stage} passes are by "${each}"`)
+  const each = recipe.stage === 'sources' ? ['subject'] : ['turn', 'action']
+  if (!each.includes(recipe.each)) problems.push(`each "${recipe.each}": ${recipe.stage} passes are by ${each.map((e) => `"${e}"`).join(' or ')}`)
   const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage)
   if (!recipe.steps?.length) problems.push('it has no steps')
   const names = new Set<string>()

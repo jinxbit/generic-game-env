@@ -135,7 +135,7 @@ export function engineStory(state: GameState, feed: NarrativeFeed, slice: number
  */
 export function storyMarkdown(events: StoryEvent[], label: string, record = false): string {
   const out = [
-    record ? '# Game log' : '# Engine story',
+    record ? '# Game log' : '# Translate: the engine story',
     '',
     record ? 'The game record\'s own words for every told event, unit names and all. The annals never see these lines: they get the engine story (1-story/events.md).' : 'Each told event as the engine passes it on to the annals: no players, unit names, rule numbers or ages. The game log, in the game\'s own words, is 0-game/record.md.',
     '',

@@ -93,7 +93,7 @@ export function runView(runs: string, id: string): RunView {
     })
     return { ...base, files: filesOf(pdir), chain, ...(chain.some((c) => c.stale) ? { stale: true } : {}) }
   }
-  const steps = subfolders(dir).map((name) => passView(`2-annals/${name}`, Number(name.replace(/\D/g, '')) || 0))
+  const steps = subfolders(dir).map((name) => passView(`2-annals/${name}`, Number(/turn-(\d+)/.exec(name)?.[1] ?? 0)))
   // The sources passes: stale when changed, after a changed sources pass, after an edited sources recipe,
   // or after a stale annals turn at or before theirs (the annals never read the sources, so not the other way).
   const staleTurn = Math.min(...steps.filter((s) => s.stale).map((s) => s.turn))

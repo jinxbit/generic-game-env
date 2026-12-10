@@ -16,6 +16,7 @@
 // - the annals aligned by entry id, A's text then B's.
 import { join } from 'node:path'
 import { judgePlan, readJudge, winnerText, type JudgeReport } from './judge.ts'
+import { pairKey } from './items.ts'
 import { passLayout } from './layout.ts'
 import { briefSections, sectionTexts } from './metrics.ts'
 import { readJson, readText, runConfig, writeText } from './store.ts'
@@ -197,13 +198,16 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     onlyB: kb.filter((n) => !ka.includes(n)),
     story: text(readText(join(runs, a, '1-story', 'events.md')), readText(join(runs, b, '1-story', 'events.md'))),
   }
-  // The annals turns, then the sources passes (stage 3), each lined up by its folder.
+  // The annals turns, then the sources passes (stage 3), each lined up by its folder; a run by empire action
+  // (`turn-04-e69`) lines up with a run by turn where it has the turn's only pass (pairKey).
   const passesA = [...sa.steps, ...(sa.sourcePasses ?? [])]
   const passesB = [...sb.steps, ...(sb.sourcePasses ?? [])]
-  const names = [...new Set([...passesA, ...passesB].map((s) => s.step))].sort()
+  const keyA = pairKey(passesA.map((s) => s.step))
+  const keyB = pairKey(passesB.map((s) => s.step))
+  const names = [...new Set([...passesA.map((s) => keyA(s.step)), ...passesB.map((s) => keyB(s.step))])].sort()
   const steps = names.map((step): CompareStep => {
-    const x = passesA.find((s) => s.step === step)
-    const y = passesB.find((s) => s.step === step)
+    const x = passesA.find((s) => keyA(s.step) === step)
+    const y = passesB.find((s) => keyB(s.step) === step)
     const rows = [
       row('Steps', chainOf(x), chainOf(y)),
       row('Status', x?.status ?? 'absent', y?.status ?? 'absent'),
@@ -219,7 +223,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
       row('Brief tokens', x?.briefTokens ?? '–', y?.briefTokens ?? '–'),
     ]
     // The brief that was sent to the first llm step: an edited one (brief.override.md) when there is one.
-    const at = (run: string, f: string) => join(runs, run, passLayout(join(runs, run), step).write, f)
+    const at = (run: string, f: string) => join(runs, run, passLayout(join(runs, run), (run === a ? x : y)?.step ?? step).write, f)
     const edited = (run: string) => readText(at(run, 'brief.override.md'))
     const sent = (run: string) => edited(run) ?? readText(at(run, 'brief.md'))
     const source = (run: string) => (edited(run) !== null ? 'edited by hand' : readText(at(run, 'brief.md')) !== null ? "the engine's" : '–')

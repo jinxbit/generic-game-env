@@ -8,7 +8,7 @@
 // game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
 // Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
-import { annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
+import { actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, withFrame as withFrameOf, withIntentions as withIntentionsOf, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 
 /** What a step hands on: its text (a brief, a reply, a result), the system prompt that goes with it, and data. */
@@ -181,6 +181,82 @@ const withReasonsT: Transform = {
   },
 }
 
+// ---------------------------------------------------------------- translate, scope, frame, tell
+
+const frameScope = (ctx: PassContext) => {
+  if (!ctx.only) throw new Error('A frame transform runs in a pass of one empire action (a recipe with "each": "action").')
+  return { only: ctx.only, feed: ctx.feed }
+}
+
+const noAction = (what: string): TransformResult => ({ output: { text: `No empire action in this pass: ${what}.\n` }, files: {} })
+
+const actionT: Transform = {
+  name: 'action',
+  stage: 'annals',
+  description: "The action (engine, before Scope; Translate is stage 1, the told events): the pass's empire action, its moves grouped into events by opponent or purpose, in the world's words (chronicleFrame.ts), with the action's other events of the season.",
+  run: (ctx) => {
+    const found = actionFor(ctx.state, frameScope(ctx).only)
+    if (!found) return noAction('nothing to group')
+    const text = actionText(ctx.state, found.action, found.told)
+    return { output: { text, data: { actor: found.action.actor, events: found.told.map((g) => g.events) } }, files: { 'output.md': text, 'action.json': json(found) } }
+  },
+}
+
+const scopeT: Transform = {
+  name: 'scope',
+  stage: 'annals',
+  description: "Scope (engine, no AI): for each event, last period's events between the same peoples or in the same lands with the annals already written about them; each side's strength and holdings by region; the rulers' notes; what each people strives for.",
+  run: (ctx) => {
+    const found = actionFor(ctx.state, frameScope(ctx).only)
+    if (!found) return noAction('nothing to scope')
+    const scopes = found.told.map((g) => scopeOf(ctx.state, found.action.actor, g, found.action.turn))
+    const text = scopeText(ctx.state, ctx.feed, found.action, scopes)
+    return { output: { text, data: { scoped: scopes.reduce((n, s) => n + s.past.length, 0) } }, files: { 'output.md': text, 'scope.json': json(scopes) } }
+  },
+}
+
+const frameBriefT: Transform = {
+  name: 'frameBrief',
+  stage: 'annals',
+  description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season.",
+  run: (ctx, inputs): TransformResult => {
+    // The annals brief, when the step reads it, gives each contest's lens (rolled there), which binds the frame too.
+    const brief = frameBriefOf(ctx.state, { ...frameScope(ctx), lenses: lensesOf(inputs[0]?.text ?? '') })
+    if (!brief) return { output: { text: '' }, files: {}, failed: 'Nothing in this pass to frame.' }
+    return { output: { text: brief.prompt, system: FRAME_SYSTEM, data: { events: brief.told.length, effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': brief.prompt, 'system.md': FRAME_SYSTEM } }
+  },
+}
+
+const withFrameT: Transform = {
+  name: 'withFrame',
+  stage: 'annals',
+  description: 'Reads an annals brief and a frame reply (in that order), checks the frame (every event framed, memories only from the scope), and hands on the annals brief with each event\'s frame under it, the rule on motives turned to "tell the frame", and its fixed instructions first, marked for caching.',
+  check: (ctx, reply) => frameFixRequest(parseFrameReply(reply, ctx.state, frameScope(ctx))),
+  run: (ctx, inputs): TransformResult => {
+    const [brief, frame] = inputs
+    if (!brief) return { output: { text: '' }, files: {}, failed: 'withFrame reads an annals brief, then a frame reply.' }
+    const parsed = parseFrameReply(frame?.text ?? '', ctx.state, frameScope(ctx))
+    const files = { 'frame.json': json(parsed) }
+    if (parsed.errors.length) return { output: { text: '' }, files, failed: `The frame can't be used: ${parsed.errors.join(' ')}` }
+    const text = withFrameOf(brief.text, ctx.state, parsed)
+    return { output: { ...brief, text, data: { ...(brief.data ?? {}), framed: parsed.frames.length } }, files: { ...files, 'output.md': text } }
+  },
+}
+
+const withIntentionsT: Transform = {
+  name: 'withIntentions',
+  stage: 'annals',
+  description: "Reads a tell reply and the frame reply (in that order) and hands on the tell reply with each people's intention after the action in its ledger changes (the Intentions section), so keepAnnals keeps it through the game's own action and the next Frame reads it as that people's standing intention.",
+  run: (ctx, inputs): TransformResult => {
+    const [tell, frame] = inputs
+    const parsed = parseFrameReply(frame?.text ?? '', ctx.state, frameScope(ctx))
+    if (parsed.errors.length) return { output: { text: '' }, files: {}, failed: `The frame can't be used: ${parsed.errors.join(' ')}` }
+    const found = actionFor(ctx.state, frameScope(ctx).only)
+    const text = withIntentionsOf(tell?.text ?? '', parsed, { turn: found?.action.turn ?? ctx.turn })
+    return { output: { text, data: { intentions: Object.keys(parsed.after).length } }, files: { 'output.md': text, 'intentions.json': json(parsed.after) } }
+  },
+}
+
 // ---------------------------------------------------------------- sources
 
 /** The checks of a kept sources pass: what the critique found, what was kept and rejected. */
@@ -327,4 +403,4 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, withIntentions: withIntentionsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }

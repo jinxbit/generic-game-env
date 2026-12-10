@@ -444,7 +444,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       )}
       <div className="stages">
         <Stage n={0} title="Game logs" note="The export, and the slice cut from it" active={pick.stage === 0} onClick={() => setPick({ stage: 0 })} />
-        <Stage n={1} title="Engine story" note="What the engine says happened" active={pick.stage === 1} onClick={() => setPick({ stage: 1 })} />
+        <Stage n={1} title="Translate" note="The told events: what the engine says happened" active={pick.stage === 1} onClick={() => setPick({ stage: 1 })} />
         <div className="stage">
           <div className="stage-title">2 · Base annals</div>
           {view.steps.map((s) => (

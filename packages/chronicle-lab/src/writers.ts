@@ -5,7 +5,12 @@
 //   Edge Function calls it (supabase/functions/_shared/claude.ts: streamed,
 //   adaptive thinking, the stage's effort, server-side refusal fallback, the
 //   brief cached for a fix round), so what the lab measures is what the game
-//   pays. Needs ANTHROPIC_API_KEY.
+//   pays. Needs ANTHROPIC_API_KEY. A prompt can mark where its fixed parts
+//   end (CACHE_MARK, up to two): the writer sends each part as its own
+//   block, the system prompt and every part before a mark marked for
+//   caching, so later calls that share them read them from the cache (the
+//   frame and tell briefs, and the judge's two orders, do).
+//   `contentOf` says what is sent.
 // - `manual`: writes the brief and waits. Paste the reply into the step's
 //   reply.md (from Claude Code or a claude.ai chat) and resume the run.
 // - `replay`: reuses the reply the same step kept in an earlier run (its
@@ -17,6 +22,7 @@
 // writer (a rerun on new code: Lior, 10 Dec 2026, "when creating a different
 // log, the rest of the results should be different").
 import type Anthropic from '@anthropic-ai/sdk'
+import { CACHE_MARK } from '@game-platform/seven-ages/lab'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { hashOf } from './game.ts'
@@ -103,6 +109,19 @@ export function replayWriter(from: string): Writer {
   }
 }
 
+/**
+ * A prompt as the api writer sends it: split at its cache marks (removed),
+ * every part before a mark ending in a cache breakpoint. Two marks count
+ * (the system prompt's breakpoint and the request's automatic one take the
+ * other two of the four allowed); later ones are only removed.
+ */
+export function contentOf(prompt: string): Anthropic.Beta.BetaTextBlockParam[] {
+  const parts = prompt.split(CACHE_MARK)
+  const head = parts.slice(0, 3)
+  const tail = parts.slice(3).join('')
+  return [...head.slice(0, -1).map((text) => ({ type: 'text' as const, text, cache_control: { type: 'ephemeral' as const } })), { type: 'text' as const, text: head.at(-1)! + tail }].filter((b) => b.text.length)
+}
+
 export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API_KEY): Writer {
   if (!apiKey) throw new Error('The api writer needs ANTHROPIC_API_KEY (in .env.local at the repo root, or the environment).')
   // Loaded on first use, so manual and replay runs work without the SDK
@@ -127,7 +146,8 @@ export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API
       thinking: { type: 'adaptive' },
       output_config: { effort: ask.effort as 'low' | 'medium' | 'high' },
       cache_control: { type: 'ephemeral' },
-      system: ask.system,
+      // The system prompt is the first layer: always the same for a step, so marked too.
+      system: ask.system ? [{ type: 'text', text: ask.system, cache_control: { type: 'ephemeral' } }] : undefined,
       messages,
     })
     stream.on('text', () => {
@@ -145,7 +165,7 @@ export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API
   return {
     name: 'api',
     write: async (ask) => {
-      const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: ask.prompt }]
+      const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: contentOf(ask.prompt) }]
       const first = await call(ask, messages)
       return {
         kind: 'reply',

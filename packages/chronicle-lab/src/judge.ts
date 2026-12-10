@@ -29,9 +29,9 @@
 // judge.json and judge.md for the whole comparison.
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AnnalEntry, AnnalSource } from '@game-platform/seven-ages/lab'
+import { CACHE_MARK, type AnnalEntry, type AnnalSource } from '@game-platform/seven-ages/lab'
 import { hashOf } from './game.ts'
-import { itemKey, itemLabel, stageOf, type Stage } from './items.ts'
+import { itemKey, itemLabel, pairKey, stageOf, type Stage } from './items.ts'
 import { passLayout } from './layout.ts'
 import { estimateTokens, type CallMetrics } from './metrics.ts'
 import { readJson, readText, runConfig, writeJson, writeText } from './store.ts'
@@ -39,12 +39,12 @@ import type { Writer } from './writers.ts'
 
 export { itemKey, itemLabel, stageOf, type Stage } from './items.ts'
 
-export const JUDGE_VERSION = 'judge-2'
+export const JUDGE_VERSION = 'judge-3'
 
 /** The annals rubric (the design's Metrics, 3): five criteria, 1 to 10 each. */
 export const CRITERIA = [
   { key: 'grounded', label: 'Grounded', about: 'Grounded in the record: every event of the engine\'s brief told, nothing told that the brief does not allow; outcomes, places, who took part and dates kept.' },
-  { key: 'register', label: 'Register', about: 'Annals register: dry, dated, factual entries; no motives, predictions or flourishes beyond what an annalist would write.' },
+  { key: 'register', label: 'Register', about: 'Annals register: dry, dated, factual entries; no motives, predictions or flourishes beyond what an annalist would write and its brief gives (a motive its brief supplies, such as a frame under an event, is sourced).' },
   { key: 'causes', label: 'Causes', about: 'Causes told through material detail: what was done, carried, built, lost; not through abstract summary.' },
   { key: 'fresh', label: 'Fresh', about: 'Fresh: no stock devices (omens, a priestess\'s word, a fever-dead heir, winter stores drawing raiders) and no shapes repeated from entry to entry.' },
   { key: 'readable', label: 'Readable', about: 'Readable by someone who knows nothing of the game: no game words, nothing that needs the board to understand.' },
@@ -109,9 +109,12 @@ const systemOf = (stage: Stage) => (stage === 'sources' ? SOURCES_JUDGE_SYSTEM :
 export function judgeBrief(material: string, x: string, y: string, stage: Stage = 'annals', materialY?: string): string {
   const [what, account] = stage === 'sources' ? ['The meta-annal', 'Sources'] : ['The brief', 'Account']
   const told = stage === 'sources' ? 'wrote sources for' : 'were given'
-  if (materialY === undefined || materialY.trim() === material.trim()) return `# ${what} both writers ${told}\n\n${material.trim()}\n\n# ${account} X\n\n${x.trim()}\n\n# ${account} Y\n\n${y.trim()}\n`
-  const one = stage === 'sources' ? 'wrote sources for' : 'was given'
-  return `The two writers were given different briefs. Hold each to its own: what one brief binds (a lens, an outcome, a name) binds only the account written from it.\n\n# ${what} X ${one}\n\n${material.trim()}\n\n# ${account} X\n\n${x.trim()}\n\n# ${what} Y ${one}\n\n${materialY.trim()}\n\n# ${account} Y\n\n${y.trim()}\n`
+  // The shared brief first and marked for caching, so the second order reads it from the cache.
+  if (materialY === undefined || materialY.trim() === material.trim()) return `# ${what} both writers ${told}\n\n${material.trim()}\n\n${CACHE_MARK}# ${account} X\n\n${x.trim()}\n\n# ${account} Y\n\n${y.trim()}\n`
+  // Both briefs first, in an order that hides which run is which and is the same in both orders (so the second reads them from the cache), then the accounts.
+  const [p, q] = [material.trim(), materialY.trim()].sort()
+  const from = (m: string) => (m.trim() === p ? 'P' : 'Q')
+  return `The two writers were given different briefs, P and Q. Hold each account to its own: what one brief binds (a lens, an outcome, a name, a motive it supplies) binds only the account written from it.\n\n# ${what} P\n\n${p}\n\n# ${what} Q\n\n${q}\n\n${CACHE_MARK}# ${account} X (written from ${what.toLowerCase()} ${from(material)})\n\n${x.trim()}\n\n# ${account} Y (written from ${what.toLowerCase()} ${from(materialY)})\n\n${y.trim()}\n`
 }
 
 export interface JudgedAccount extends Scores { stockDevices: string[]; canonBreaches: string[] }
@@ -205,8 +208,8 @@ export function turnMarks(runs: string, id: string): Record<string, { mark: numb
   return readJson<{ turns?: Record<string, { mark: number; note?: string }> }>(join(runs, id, 'marks.json'))?.turns ?? {}
 }
 
-/** A run's passes: its annals turns, then its sources passes. */
-function passesOf(runs: string, id: string): string[] {
+/** A run's pass folders: its annals turns (or actions), then its sources passes. */
+function foldersOf(runs: string, id: string): string[] {
   const dir = join(runs, id, '2-annals')
   const annals = existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith('turn-')).sort().map((n) => `2-annals/${n}`) : []
   const sdir = join(runs, id, '3-sources')
@@ -214,8 +217,22 @@ function passesOf(runs: string, id: string): string[] {
   return [...annals, ...sub(sdir).flatMap((t) => sub(join(sdir, t)).map((x) => `3-sources/${t}/${x}`))]
 }
 
+/** A run's passes as the judge lines them up: a run by empire action's only pass in a turn as that turn (pairKey). */
+function passesOf(runs: string, id: string): string[] {
+  const all = foldersOf(runs, id)
+  return all.map(pairKey(all))
+}
+
+/** The run's own folder for a pass the judge names (a turn may be a run by action's `turn-04-e69`). */
+export function passIn(runs: string, id: string, pass: string): string {
+  const all = foldersOf(runs, id)
+  const key = pairKey(all)
+  return all.find((p) => key(p) === pass) ?? pass
+}
+
 /** A turn's kept annals as the judge reads them: the entries' dates, places and text, nothing about how they were made. */
-export function keptAccount(runs: string, id: string, pass: string): string | null {
+export function keptAccount(runs: string, id: string, named: string): string | null {
+  const pass = passIn(runs, id, named)
   if (stageOf(pass) === 'sources') {
     // A sources pass as the judge reads it: each kept source's kind, keeper, confidence and text, nothing about how it was made.
     const kept = readJson<{ sources: AnnalSource[] }>(join(runs, id, passLayout(join(runs, id), pass).keep, 'parsed.json'))
@@ -233,10 +250,27 @@ export function keptAccount(runs: string, id: string, pass: string): string | nu
  * output.override.md), so a run whose brief was edited is judged against the
  * edited brief, never the engine's.
  */
-export function sentBrief(runs: string, id: string, pass: string): string | null {
+/**
+ * The folder of the Claude step that wrote from a brief the recipe enriched
+ * (withFrame, withReasons: the annals brief with a frame or reasons under each
+ * event), or null: that brief, not the plain one, is what the account was held
+ * to. A revise step's brief (the draft and its checks) is not one.
+ */
+function enrichedWrite(runDir: string, pass: string): string | null {
+  const chain = readJson<{ chain?: { kind: string; use?: string; folder: string }[] }>(join(runDir, pass, 'pass.json'))?.chain ?? []
+  const at = chain.findLastIndex((c) => c.kind === 'code' && (c.use === 'withFrame' || c.use === 'withReasons'))
+  const write = at < 0 ? undefined : chain.slice(at + 1).find((c) => c.kind === 'llm')
+  return write ? `${pass}/${write.folder}` : null
+}
+
+export function sentBrief(runs: string, id: string, named: string): string | null {
+  const pass = passIn(runs, id, named)
   const l = passLayout(join(runs, id), pass)
   const at = (dir: string, f: string) => readText(join(runs, id, dir, f))
-  const brief = at(l.write, 'brief.override.md') ?? at(l.brief, 'output.override.md') ?? at(l.brief, 'output.md') ?? at(l.write, 'brief.md')
+  // A recipe that enriches the brief (a frame, reasons): the account was written from the enriched one.
+  const told = enrichedWrite(join(runs, id), pass)
+  const enriched = told ? (at(told, 'brief.override.md') ?? at(told, 'brief.md')) : null
+  const brief = enriched?.replace(CACHE_MARK, '') ?? at(l.write, 'brief.override.md') ?? at(l.brief, 'output.override.md') ?? at(l.brief, 'output.md') ?? at(l.write, 'brief.md')
   if (brief === null || stageOf(pass) === 'annals') return brief
   // A sources pass: the meta-annal both recipes' briefs share (the two-call critique brief and the one-call brief differ only in their task).
   const from = brief.indexOf('# The meta-annal of')
@@ -244,6 +278,9 @@ export function sentBrief(runs: string, id: string, pass: string): string | null
   const ends = ['\n# The critique', '\n# Reply'].map((m) => brief.indexOf(m, from)).filter((n) => n > 0)
   return brief.slice(from, ends.length ? Math.min(...ends) : undefined).trim() + '\n'
 }
+
+/** A judge prompt's hash, its cache mark left out: verdicts made before the mark stay valid. */
+const promptHash = (system: string, prompt: string) => hashOf(system + '\n' + prompt.replace(CACHE_MARK, ''))
 
 export const judgeDir = (runs: string, a: string, b: string) => join(runs, 'compares', `${a}--${b}`, 'judge')
 
@@ -289,7 +326,7 @@ export function judgePlan(runs: string, a: string, b: string, only?: string[]): 
       tokens += t
       const odir = join(dir, itemKey(pass), order)
       const done = readJson<{ inputHash?: string; status?: string }>(join(odir, 'step.json'))
-      if (!(done?.status === 'judged' && done.inputHash === hashOf(system + '\n' + prompt))) {
+      if (!(done?.status === 'judged' && done.inputHash === promptHash(system, prompt))) {
         todo++
         todoTokens += t
       }
@@ -333,7 +370,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
     const orders: OrderVerdict[] = []
     for (const { order, system, prompt } of prompts) {
       const odir = join(dir, name, order)
-      const inputHash = hashOf(system + '\n' + prompt)
+      const inputHash = promptHash(system, prompt)
       const before = readJson<OrderVerdict & { inputHash?: string }>(join(odir, 'verdict.json'))
       if (before?.status === 'judged' && before.inputHash === inputHash) {
         orders.push({ ...before, reused: true })

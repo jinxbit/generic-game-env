@@ -1,0 +1,17 @@
+{
+  "description": "Translate, Scope, Frame, Tell (Lior's workflow, 10 Dec 2026): one empire's action per pass. Translate is stage 1, the told events (1-story/events.jsonl). The engine groups the action's events by opponent or purpose and scopes each one (last period's events between the same peoples or in the same lands, with the annals already written about them; holdings by region, notes, strivings). Claude frames it on the belief-desire-intention model (what each side believes, possibly wrongly; what each desires; the intention the action carried out, which continues or turns from the one it held, and only for a reason), then tells the annals from the brief with the frame under each event. Each people's intention is kept in the ledger (Intentions) for its next Frame. Fixed instructions are cached across calls.",
+  "stage": "annals",
+  "each": "action",
+  "carry": ["annals", "ledger"],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "annalsBrief", "note": "The engine builds the annals brief for the action's events." },
+    { "name": "action", "kind": "code", "use": "action", "reads": [], "note": "The action: its told events (from Translate, stage 1) grouped by opponent or purpose." },
+    { "name": "scope", "kind": "code", "use": "scope", "reads": [], "note": "Scope (no AI): last period's events between the same peoples or in the same lands, with their annals; stakes by region, notes, strivings." },
+    { "name": "frame-brief", "kind": "code", "use": "frameBrief", "reads": ["brief"], "note": "The frame brief: the instructions (cached), the scope, the action, with each contest's lens from the annals brief." },
+    { "name": "frame", "kind": "llm", "reads": ["frame-brief"], "fixWith": "withFrame", "note": "Frame (belief, desire, intention): what each side believes and desires; the intention carried out, continuing or turning from the standing one; risk, tension, link to the past; the season." },
+    { "name": "with-frame", "kind": "code", "use": "withFrame", "reads": ["brief", "frame"], "note": "The frame goes into the annals brief, under each event." },
+    { "name": "tell", "kind": "llm", "reads": ["with-frame"], "fixWith": "keepAnnals", "note": "Tell: Claude writes the action's annals from the brief with the frame." },
+    { "name": "intentions", "kind": "code", "use": "withIntentions", "reads": ["tell", "frame"], "note": "Each people's intention after the action goes into the reply's ledger (Intentions), for its next Frame." },
+    { "name": "keep", "kind": "code", "use": "keepAnnals", "reads": ["intentions"], "note": "The reply is parsed, checked and kept." }
+  ]
+}

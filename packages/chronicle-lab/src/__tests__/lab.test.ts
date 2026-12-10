@@ -12,7 +12,8 @@ import type { BriefOrigins } from '../origins.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { hashOf, parseSlice, prepare } from '../game.ts'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
-import { annalsRequest } from '@game-platform/seven-ages/lab'
+import { annalsRequest, CACHE_MARK } from '@game-platform/seven-ages/lab'
+import { pairKey } from '../items.ts'
 import { commandFor } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
 import { checkRecipe, listRecipes, loadRecipe } from '../recipe.ts'
@@ -20,7 +21,7 @@ import { executeRun, lensMismatches, type RunSummary, type StepRecord } from '..
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
-import { manualWriter, replayWriter, type Writer } from '../writers.ts'
+import { contentOf, manualWriter, replayWriter, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
@@ -267,7 +268,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['reasons-then-write', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['reasons-then-write', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['translate-scope-frame-tell', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -337,6 +338,52 @@ describe('chronicle lab', () => {
     expect(turn5).toMatch(/Earlier contests[^\n]*\n- #60, period 4, Egypt: Battle of Egypt/)
   }, 60_000)
 
+  it('runs Translate, Scope, Frame, Tell: a pass per empire action, the frame under its events, lined up with a run by turn', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-frame-'))
+    const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'], recipe: 'translate-scope-frame-tell' })
+    // A frame for every event the brief lists (its scope headings name the peoples), with no beliefs, the peoples'
+    // desires, and an intention that is new, or continues the one the actor holds.
+    const framing: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        const done = await fromFixture.write(ask, step)
+        if (!step.endsWith('5-frame')) return done
+        const actor = /^# The action: (.+), period/m.exec(ask.prompt)![1]
+        const standing = new RegExp(`^- ${actor}: (.+)$`, 'm').exec(ask.prompt.slice(ask.prompt.indexOf('# Standing intentions')))![1]
+        const scoped = [...ask.prompt.matchAll(/^## For event #(\d+): .*$/gm)].map((m) => ({ event: Number(m[1]), peoples: [...m[0].matchAll(/`(empire:[a-z0-9]+)`/g)].map((x) => x[1]) }))
+        const events = scoped.map((s) => ({ event: s.event, beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', commitment: standing === 'none yet' ? 'new' : 'continues', turn: '', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
+        const after = Object.fromEntries(scoped.flatMap((s) => s.peoples).map((p) => [p, `the river road, for ${p}`]))
+        return { ...done, reply: '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events, after }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
+      },
+    }
+    const summary = await executeRun(runs, config.id, framing, quiet)
+    expect(summary.status).toBe('done')
+    // Period 4 is Kush's action; period 5 the Minoans' march on Kush.
+    expect(summary.steps.map((s) => s.step)).toEqual(['2-annals/turn-04-e69', '2-annals/turn-05-e27'])
+    expect(summary.steps[0].chain!.map((c) => c.folder)).toEqual(['1-brief', '2-action', '3-scope', '4-frame-brief', '5-frame', '6-with-frame', '7-tell', '8-intentions', '9-keep'])
+    const turn5 = join(runs, config.id, summary.steps[1].step)
+    expect(readFileSync(join(turn5, '3-scope', 'output.md'), 'utf8')).toMatch(/- #60 \(period 4, the same peoples and the same lands\)/)
+    const told = readFileSync(join(turn5, '6-with-frame', 'output.md'), 'utf8')
+    // Period 4 left the Minoans an intention (from the Frame of Kush's march), so period 5's continues it.
+    expect(readFileSync(join(turn5, '4-frame-brief', 'output.md'), 'utf8')).toContain('- the Minoans: the river road, for empire:e27 (since period 4, `annal:59`)')
+    expect(told).toMatch(/- #75 [^\n]*\n  - intention \(the frame\): to hold the river road; continues the intention it held \(the river road, for empire:e27 \(since period 4, `annal:59`\)\); risk: the homeland left bare\n  - desired by the Minoans: the river road\n  - desired by the Kingdom of Kush: the river road\n  - the season: One blow, struck north\./)
+    expect(told.split(CACHE_MARK)).toHaveLength(2)
+    // The cache marks become cache breakpoints, and are never sent.
+    const blocks = contentOf(told)
+    expect(blocks.map((b) => !!b.cache_control)).toEqual([true, false])
+    expect(blocks.map((b) => b.text).join('')).toBe(told.replace(CACHE_MARK, ''))
+    // A run by turn and this run line up turn by turn, for the judge and the comparison.
+    const base = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'] })
+    await executeRun(runs, base.id, fromFixture, quiet)
+    expect(pairKey(['2-annals/turn-04-e69', '2-annals/turn-05-e27', '2-annals/turn-05-e14'])('2-annals/turn-04-e69')).toBe('2-annals/turn-04')
+    expect(pairKey(['2-annals/turn-05-e27', '2-annals/turn-05-e14'])('2-annals/turn-05-e27')).toBe('2-annals/turn-05-e27')
+    // The judge reads each run's own pass for the turn (here both told the same, from the same recorded annals).
+    const judged = judgePrompts(runs, base.id, config.id, '2-annals/turn-05')
+    expect(judged.x).not.toBeNull()
+    expect(judged.x).toBe(judged.y)
+    expect(compareData(runs, base.id, config.id).steps.map((s) => s.step)).toEqual(['2-annals/turn-04', '2-annals/turn-05'])
+  }, 60_000)
+
   it('shows, copies and saves recipes through the page, checking them first', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-recipes-'))
     const api = createApi({ runs })
@@ -354,7 +401,7 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
-    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'reasonsBrief', 'withReasons', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'withIntentions', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {
@@ -476,10 +523,12 @@ describe('chronicle lab', () => {
     const p = judgePrompts(runs, a, b, '2-annals/turn-04')
     expect(p.briefsDiffer).toBe(true)
     const [af, bf] = p.prompts.map((x) => x.prompt)
-    expect(af).toMatch(/Hold each to its own/)
-    expect(af.indexOf('EDITED: field combat')).toBeGreaterThan(af.indexOf('# Account X'))
-    expect(af.indexOf('EDITED: field combat')).toBeLessThan(af.indexOf('# Account Y'))
-    expect(bf.indexOf('EDITED: field combat')).toBeLessThan(bf.indexOf('# Account X'))
+    expect(af).toMatch(/Hold each account to its own/)
+    // Both briefs come first, the same in both orders (so the second order reads them from the cache), each account naming its own.
+    expect(af.split(CACHE_MARK)[0]).toBe(bf.split(CACHE_MARK)[0])
+    const edited = af.indexOf('EDITED: field combat') < af.indexOf('# The brief Q') ? 'P' : 'Q'
+    expect(af).toContain(`# Account Y (written from the brief ${edited})`)
+    expect(bf).toContain(`# Account X (written from the brief ${edited})`)
     expect(judgePlan(runs, a, b).todo).toBe(2)
     report = await runJudge(runs, a, b, judgeWriter, {}, quiet)
     expect(calls).toBe(5)

@@ -10,7 +10,7 @@
 //   reply.md (from Claude Code or a claude.ai chat) and resume the run.
 // - `replay`: reuses the reply the same step got in an earlier run, so a
 //   change to a parser or a check is re-tested at no cost.
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { existsSync, readFileSync } from 'node:fs'
 import { estimateTokens, usd, type CallMetrics, type Usage } from './metrics.ts'
 
@@ -54,8 +54,18 @@ export function replayWriter(from: string): Writer {
 
 export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API_KEY): Writer {
   if (!apiKey) throw new Error('The api writer needs ANTHROPIC_API_KEY (in .env.local at the repo root, or the environment).')
-  const client = new Anthropic({ apiKey })
+  // Loaded on first use, so manual and replay runs work without the SDK
+  // installed, and a missing install says what to do.
+  let loaded: Promise<Anthropic> | null = null
+  const sdk = () =>
+    (loaded ??= import('@anthropic-ai/sdk').then(
+      (m) => new m.default({ apiKey }),
+      () => {
+        throw new Error('The api writer needs the Anthropic SDK: run `npm install` at the repo root, then try again.')
+      },
+    ))
   async function call(ask: Ask, messages: Anthropic.Beta.BetaMessageParam[]): Promise<{ reply: string; usage: Usage; ms: number; firstTokenMs: number | null }> {
+    const client = await sdk()
     const started = Date.now()
     let first: number | null = null
     const stream = client.beta.messages.stream({

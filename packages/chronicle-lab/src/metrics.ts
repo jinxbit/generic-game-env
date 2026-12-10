@@ -44,8 +44,8 @@ export function usd(model: string, u: Usage): number | null {
   return Math.round(((u.input * p.input + u.output * p.output + u.cacheRead * p.cacheRead + u.cacheWrite * p.cacheWrite) / 1e6) * 10000) / 10000
 }
 
-/** A brief's tokens by section (its `#` and `##` headings), so a long brief shows where its weight is. */
-export function briefSections(prompt: string): { title: string; tokens: number }[] {
+/** A brief cut at its `#` and `##` headings (not inside code fences), each part with its text and tokens. */
+export function briefParts(prompt: string): { title: string; tokens: number; text: string }[] {
   const out: { title: string; tokens: number; text: string }[] = [{ title: '(before the first heading)', tokens: 0, text: '' }]
   let inFence = false
   for (const line of prompt.split('\n')) {
@@ -53,7 +53,12 @@ export function briefSections(prompt: string): { title: string; tokens: number }
     if (!inFence && /^#{1,2} /.test(line)) out.push({ title: line.replace(/^#+\s*/, ''), tokens: 0, text: '' })
     out[out.length - 1].text += line + '\n'
   }
-  return out.filter((s) => s.text.trim()).map((s) => ({ title: s.title, tokens: estimateTokens(s.text) }))
+  return out.filter((s) => s.text.trim()).map((s) => ({ ...s, tokens: estimateTokens(s.text) }))
+}
+
+/** A brief's tokens by section (its `#` and `##` headings), so a long brief shows where its weight is. */
+export function briefSections(prompt: string): { title: string; tokens: number }[] {
+  return briefParts(prompt).map(({ title, tokens }) => ({ title, tokens }))
 }
 
 /** The sections' text, by title, for comparing two briefs section by section. */

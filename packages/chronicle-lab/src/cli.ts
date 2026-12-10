@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 // The chronicle lab's command line: `npm run lab -- <command>` from the repo
 // root. See packages/chronicle-lab/README.md.
-import { existsSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { compareRuns } from './compare.ts'
-import { loadEnv, model, runsDir } from './env.ts'
-import { hashOf, parseSlice } from './game.ts'
+import { loadEnv, runsDir } from './env.ts'
+import { createRun, writerFor } from './lab.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
-import { commit, findRun, forkRun, newRunId, readJson, rebuildIndex, runConfig, writeJson, writeText, type RunConfig } from './store.ts'
-import { apiWriter, manualWriter, replayWriter, type Writer, type WriterName } from './writers.ts'
+import { findRun, forkRun, readJson, rebuildIndex, runConfig, writeJson } from './store.ts'
+import type { Writer, WriterName } from './writers.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
-      Start a run: the engine story, then the annals turn by turn.
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
+      Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
       --slice  empire:<id> | kind:<event kind> | turns:<a>-<b> | events:<n>,<n>   (several narrow together)
       --writer api (Claude through the API; needs ANTHROPIC_API_KEY), manual (default: write the brief, wait
                for a pasted reply.md), replay (reuse the replies of the run named by --from)
@@ -46,15 +45,6 @@ function parse(argv: string[]): { args: string[]; opts: Map<string, string[]> } 
   return { args, opts }
 }
 
-function writerFor(name: WriterName, from: string | undefined, runs: string): Writer {
-  if (name === 'api') return apiWriter()
-  if (name === 'replay') {
-    if (!from) throw new Error('The replay writer needs --from <run>.')
-    return replayWriter(join(runs, findRun(runs, from)))
-  }
-  return manualWriter()
-}
-
 async function main(): Promise<void> {
   loadEnv()
   const { args, opts } = parse(process.argv.slice(2))
@@ -66,21 +56,11 @@ async function main(): Promise<void> {
     return
   }
   if (command === 'run') {
-    const file = rest[0]
-    if (!file || !existsSync(file)) throw new Error('run needs a game export file (from "Copy game export").')
-    const text = readFileSync(file, 'utf8')
-    const slices = opts.get('slice') ?? []
-    slices.forEach(parseSlice)
-    const writer = (one('writer') ?? 'manual') as WriterName
-    const label = one('label') ?? (slices.length ? slices.join(' ') : 'whole game')
-    const id = newRunId(runs, label)
+    if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), or "sample".')
     const steps = one('steps')
-    const from = one('from')
-    const config: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: resolve(file), gameHash: hashOf(text), slices, writer: { name: writer, ...(from ? { from: findRun(runs, from) } : {}) }, model: model(), ...(steps !== undefined ? { maxSteps: Number(steps) } : {}), commit: commit() }
-    writeJson(join(runs, id, 'run.json'), config)
-    writeText(join(runs, id, '0-game', 'game.json'), text)
-    console.log(`Run ${id} in ${runs}`)
-    await report(runs, id, writerFor(writer, from, runs))
+    const config = createRun(runs, { file: rest[0], label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), ...(steps !== undefined ? { steps: Number(steps) } : {}) })
+    console.log(`Run ${config.id} in ${runs}`)
+    await report(runs, config.id, writerFor(config.writer.name, config.writer.from, runs))
     return
   }
   if (command === 'resume') {

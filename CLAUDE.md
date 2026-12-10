@@ -43,6 +43,7 @@ npm run test:watch   # vitest watch
 npm run test:smoke   # smoke-test a LIVE Supabase project (needs SMOKE_* env vars)
 npm run seed:preview # put one finished game into a LIVE project and LEAVE it there
 npm run lab -- help  # the chronicle lab: run the 7 Ages chronicle pipeline locally from a game export
+npm run lab:ui       # the chronicle lab's workbench page on 127.0.0.1:5190 (runs, one run by stage, compare, edit and re-run)
 npm run lint         # oxlint (not eslint) — sub-second
 npm run build        # tsc -b (3 projects) + vite build
 ```

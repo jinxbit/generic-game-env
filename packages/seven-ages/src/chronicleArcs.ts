@@ -164,7 +164,7 @@ export const ARCS_GUIDE = `## Ambitions, customs and results
 
 The engine also hands you **arc entries** to write (the list "Ambitions, customs and results" in each stretch). They are entries like the others (year, place, dry text, entities, knownTo, followsFrom) but tell no event: give their \`arc\` id instead of \`events\`.
 
-- **ambition**: when a people rises, what it strove for, in its own terms, carried by its ruler or a key person the annals name (a person in \`entities\`). Order as the cue does: the first is what it wanted above all. Dry: "From the first, the kings of X sought...". No game words.
+- **ambition**: when a people rises, what it strove for, in its own terms, carried by its ruler or a key person the annals name (a person in \`entities\`). Order as the cue does: the first is what it wanted above all. Dry: "From the first, the kings of X sought...", in the world's words.
 - **custom**: when a people rises, its ways as others saw them: the cue's names for the people and the rule of its daily life, as observed custom ("the people of X measured everything and wrote it down"), with the contradiction as what strangers found strange. Plain, no explanation of why.
-- **result**: at each harvest, what each people reached, held, missed or lost of what it strove for, and who rose past whom: every clause from the cue, nothing else. It \`followsFrom\` its ambition and the entries that served it.
+- **result**: at each reckoning, what each people reached, held, missed or lost of what it strove for, and who rose past whom: every clause from the cue, nothing else. It \`followsFrom\` its ambition and the entries that served it.
 - **Attempts.** An ordinary entry whose deed served a people's ambition (a march toward the lands it wanted, a treasure gained, a city built) names that ambition's id in \`serves\`. Only where the deed plainly served it; a ruler's note may say so in words.`

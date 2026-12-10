@@ -944,7 +944,7 @@ export function engineAccount(state: GameState, entry: AnnalEntry, feed?: Narrat
   const brief = annalsBrief(state, { only: entry.events, feed })
   if (!brief) return null
   const at = brief.prompt.indexOf('# This stretch')
-  const end = brief.prompt.indexOf('## Ids in play')
+  const end = brief.prompt.indexOf('## Ids in this stretch')
   return { prompt: brief.prompt, record: at >= 0 ? brief.prompt.slice(at, end > at ? end : undefined).trim() : brief.prompt }
 }
 

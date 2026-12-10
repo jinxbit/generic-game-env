@@ -176,7 +176,7 @@ export function happeningsSection(x: HappeningsInput): string[] {
   for (let turn = x.startTurn; turn <= x.endTurn; turn++) {
     if (x.focus && !x.tell.some((e) => e.turn === turn)) continue
     const span = spans.get(turn)
-    out.push(`## Turn ${turn}${span ? `: c. ${yearText(span.from)} to c. ${yearText(span.to)}, about ${span.years} year${span.years === 1 ? '' : 's'}` : ''}`)
+    out.push(`## Period ${turn}${span ? `: c. ${yearText(span.from)} to c. ${yearText(span.to)}, about ${span.years} year${span.years === 1 ? '' : 's'}` : ''}`)
     const recs = x.records.filter((r) => r.turn === turn && !r.takenBack)
     const happenings = happeningsOf(recs, tellBy)
     const origins = originsOf(state, allRecords, turn)
@@ -208,7 +208,7 @@ export function happeningsSection(x: HappeningsInput): string[] {
       for (const r of h.records) for (const e of r.diff.empires?.rose ?? []) if (origins.has(e)) out.push(`  - how the ${x.empireName(e)} came about (the engine’s roll; tell it or choose another, then keep it): ${origins.get(e)}`)
       for (const [id, last] of lastWith) {
         if (last !== h) continue
-        for (const p of presence.filter((q) => q.empire === id)) out.push(`  - the ${x.empireName(id)} abroad this turn, as the engine reads it: ${p.lines.map(untracked).join('; ')}`)
+        for (const p of presence.filter((q) => q.empire === id)) out.push(`  - the ${x.empireName(id)} abroad this period, as the engine reads it: ${p.lines.map(untracked).join('; ')}`)
       }
     }
     const unplaced = x.tell.filter((e) => e.turn === turn && !placed.has(e.seq))
@@ -220,19 +220,19 @@ export function happeningsSection(x: HappeningsInput): string[] {
       const changed = Object.entries(r.diff.levels ?? {}).filter(([, [from, to]]) => to > from).map(([id]) => id)
       return changed.length > 1 ? changed : []
     })
-    if (learned.length && !x.focus) out.push(`- As the turn ended, learning and institutions advanced among: ${[...new Set(learned)].map((id) => `the ${x.empireName(id)}`).join(', ')}`)
+    if (learned.length && !x.focus) out.push(`- As the period ended, learning and institutions advanced among: ${[...new Set(learned)].map((id) => `the ${x.empireName(id)}`).join(', ')}`)
     const footholds = turn === x.endTurn && !x.focus ? footholdsBy(state, allRecords, x.startTurn, turn, names.area) : []
     if (footholds.length) out.push('- What became of earlier footholds:', ...footholds.map((l) => `  ${l}`))
     const reach = x.reach(turn)
-    if (reach.length) out.push('- Who could reach whom as the turn began (for knownTo):', ...reach)
+    if (reach.length) out.push('- Who could reach whom as the period began (for knownTo):', ...reach)
     const notes = x.notes(turn)
-    if (notes.length) out.push('- Rulers’ notes this turn (sources for stated intentions):', ...notes)
+    if (notes.length) out.push('- Rulers’ notes this period (sources for stated intentions):', ...notes)
     out.push('')
   }
   const left = x.tell.filter((e) => !placed.has(e.seq))
   if (left.length) {
     out.push('## Also to tell')
-    for (const ev of left) out.push(`- #${ev.seq} (turn ${ev.turn}) ${eventText(ev, state)}`)
+    for (const ev of left) out.push(`- #${ev.seq} (period ${ev.turn}) ${eventText(ev, state)}`)
     out.push('')
   }
   return out

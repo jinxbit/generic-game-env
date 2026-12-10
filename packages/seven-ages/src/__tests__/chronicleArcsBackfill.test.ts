@@ -60,7 +60,7 @@ describe('adding arc entries to annals already written', () => {
     const s = await fullAnnalsState()
     expect(parseArcsReply(replyFor(s, (r) => r.entries.pop()), s).errors.join(' ')).toMatch(/missing/)
     expect(parseArcsReply(replyFor(s, (r) => r.entries.push({ ...r.entries[0] })), s).errors.join(' ')).toMatch(/twice/)
-    expect(parseArcsReply(replyFor(s, (r) => (r.entries[0].text = 'They drew a 1 and lost two counters.')), s).errors.join(' ')).toMatch(/reads as a game/)
+    expect(parseArcsReply(replyFor(s, (r) => (r.entries[0].text = 'They drew a 1 and lost two counters.')), s).errors.join(' ')).toMatch(/uses the simulation’s labels/)
     const bad = parseArcsReply(replyFor(s, (r) => r.serves.push({ entry: 'annal:99999', ambition: 'annal:1:ambition:x' })), s)
     expect(bad.errors).toEqual([])
     expect(bad.serves.length).toBe(1)

@@ -68,7 +68,7 @@ describe('the engine’s readings for the annals', () => {
 
   it('puts the cues in the annals brief, and no single examples in the guide', () => {
     const brief = annalsBrief(s, { feed })!.prompt
-    expect(brief).toMatch(/## Turn \d+: c\. \d+ BC to c\. \d+ BC/)
+    expect(brief).toMatch(/## Period \d+: c\. \d+ BC to c\. \d+ BC/)
     expect(brief).toContain('interpret the cues together into a local story')
     expect(brief).not.toMatch(/a round is a day|wrong ford|### Scale/i)
     expect(ANNALS_GUIDE).not.toMatch(/fever|fog|Tell Hadid/)

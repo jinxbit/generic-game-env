@@ -13,7 +13,7 @@
 //
 // Plain strings, no I/O: part of the rules graph through chronicle.ts.
 
-/** The heart of the work, shared by the chapter guide and the annals pass (chronicleAnnals.ts). */
+/** The heart of the work, for the chapter guide. The annals pass has its own, in the simulation's terms (chronicleAnnals.ts). */
 export const RECORD_TO_ANNALS = `## From the game record to the annals
 
 This is the heart of the work. The brief is a game log; the chronicle is annals. The narrator removes every "gamey" element and puts a historical fact in its place, keeping the record's proportions, causes and outcomes exactly. The test: **the annals can be read by someone who has no knowledge of how the game works**, and make full sense as history. Nothing in a chapter, a scene or the notebook's prose should read as a game, or need the rules to be understood:

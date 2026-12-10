@@ -149,7 +149,7 @@ describe.skipIf(!existsSync(FULL_ANNALS_GAME))('annal sources on the recorded ga
     const entry = state.game.annals!.find((a) => a.id === 'annal:59')!
     const account = engineAccount(state, entry)!
     expect(account.record).toMatch(/^# This stretch: only events/)
-    expect(account.prompt).toMatch(/annals brief/)
+    expect(account.prompt).toMatch(/^# Historical Simulation Brief/)
   })
 
   it('makes people and places subjects like empires, joined in one graph', () => {

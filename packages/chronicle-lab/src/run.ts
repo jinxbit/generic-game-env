@@ -38,6 +38,8 @@ export interface StepChecks {
   repeated6gramPct: number
   duplicateLines: number
   newNames: string[]
+  /** Contests whose ledger line names another lens than the engine's sheet gave (older runs lack this). */
+  lensMismatches?: string[]
 }
 
 export interface StepRecord {
@@ -73,7 +75,40 @@ function entryMarkdown(e: AnnalEntry): string {
   return `### ${head}\n\n${e.text}\n\n_${meta}_\n`
 }
 
-function checksOf(parsed: ParsedAnnals, stepEvents: number[], ledgerBefore: string, ledgerAfter: string): StepChecks {
+/** The lines of one ledger section (`### <title>`). */
+function ledgerSection(ledger: string, title: string): string[] {
+  const out: string[] = []
+  let inside = false
+  for (const line of ledger.split('\n')) {
+    if (line.startsWith('### ')) inside = line.slice(4).trim() === title
+    else if (inside && line.startsWith('- ')) out.push(line)
+  }
+  return out
+}
+
+/**
+ * The ledger's new Contests lines against the engine's contest sheets: the
+ * lens is the engine's roll and binding, so a line that names another one
+ * ("lens: battle" where the sheet said war) is flagged.
+ */
+export function lensMismatches(prompt: string, entries: { id: string; events: number[] }[], ledgerBefore: string, ledgerAfter: string): string[] {
+  const engine = new Map([...prompt.matchAll(/\(event #(\d+)\), lens: ([^\n]+)/g)].map((m) => [Number(m[1]), m[2].trim().toLowerCase()]))
+  const before = new Set(ledgerSection(ledgerBefore, 'Contests'))
+  const out: string[] = []
+  for (const line of ledgerSection(ledgerAfter, 'Contests')) {
+    if (before.has(line)) continue
+    const id = /`(annal:\d+)`/.exec(line)?.[1]
+    const said = /lens:\s*([^;]+)/.exec(line)?.[1]?.trim().toLowerCase()
+    const entry = entries.find((e) => e.id === id)
+    const lens = entry?.events.map((n) => engine.get(n)).find(Boolean)
+    if (!id || !said || !lens) continue
+    const fits = said === lens || lens.split(' or ').includes(said) || said.includes(lens)
+    if (!fits) out.push(`${id}: the ledger says lens "${said}", the engine's sheet gave "${lens}"`)
+  }
+  return out
+}
+
+function checksOf(parsed: ParsedAnnals, stepEvents: number[], ledgerBefore: string, ledgerAfter: string, prompt = ''): StepChecks {
   const entries = parsed.entries
   const text = entries.map((e) => e.text).join('\n')
   const told = new Set(entries.flatMap((e) => e.events))
@@ -92,6 +127,7 @@ function checksOf(parsed: ParsedAnnals, stepEvents: number[], ledgerBefore: stri
     repeated6gramPct: repeated6gramPct(text),
     duplicateLines: duplicateLines(text),
     newNames: ledgerNames(ledgerAfter).filter((n) => !before.has(n)),
+    lensMismatches: lensMismatches(prompt, entries, ledgerBefore, ledgerAfter),
   }
 }
 
@@ -102,6 +138,7 @@ function resultMarkdown(step: string, parsed: ParsedAnnals, checks: StepChecks):
   if (checks.gameWords.length) out.push('**Game words:**', ...checks.gameWords.map((g) => `- ${g.id}: ${g.words.join(', ')}`), '')
   if (checks.missingEvents.length) out.push(`**Events not told:** ${checks.missingEvents.map((n) => `#${n}`).join(', ')}`, '')
   if (checks.newNames.length) out.push(`**New names:** ${checks.newNames.join(', ')}`, '')
+  if (checks.lensMismatches?.length) out.push('**Lens not the engine\'s:**', ...checks.lensMismatches.map((l) => `- ${l}`), '')
   out.push(...parsed.entries.map(entryMarkdown))
   return out.join('\n')
 }
@@ -200,7 +237,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     writeJson(join(sdir, 'metrics.json'), metrics)
     const replyHash = hashOf(readText(join(sdir, 'reply.md')) ?? reply)
     if (!kept.ok) {
-      const checks = checksOf(kept.parsed, stepEvents, ledgerBefore, ledgerBefore)
+      const checks = checksOf(kept.parsed, stepEvents, ledgerBefore, ledgerBefore, prompt)
       writeJson(join(sdir, 'checks.json'), checks)
       writeText(join(sdir, 'result.md'), resultMarkdown(step, kept.parsed, checks))
       record({ status: 'failed', replyHash, metrics, checks, why: kept.error })
@@ -216,7 +253,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
       break
     }
     state = applied.state as GameState
-    const checks = checksOf(kept.parsed, stepEvents, ledgerBefore, annalsLedger(state))
+    const checks = checksOf(kept.parsed, stepEvents, ledgerBefore, annalsLedger(state), prompt)
     writeJson(join(sdir, 'parsed.json'), { entries: kept.parsed.entries, ledger: kept.parsed.ledger })
     writeJson(join(sdir, 'checks.json'), checks)
     writeText(join(sdir, 'result.md'), resultMarkdown(step, kept.parsed, checks))

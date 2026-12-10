@@ -7,6 +7,7 @@
 // page keeps no state of its own.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Job, RunView } from '../src/api.ts'
+import type { BriefOrigins } from '../src/origins.ts'
 import type { CompareData } from '../src/compare.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
@@ -356,7 +357,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
       {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md'].filter((f) => view.files.includes(f))} />}
-      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} onOpenStep={(s) => setPick({ stage: 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
     </main>
   )
 }
@@ -410,7 +411,7 @@ function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string 
 
 const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'result.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'step.json']
 
-function StepPanel({ id, step, onSaved }: { id: string; step: RunView['steps'][number]; onSaved: (child?: string) => void }) {
+function StepPanel({ id, step, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const tabs = STEP_TABS.filter((t) => step.files.includes(t) || t === 'reply.md')
   const [tab, setTab] = useState(step.status === 'waiting' ? 'reply.md' : 'result.md')
   const path = (f: string) => `${step.step}/${f}`
@@ -425,15 +426,16 @@ function StepPanel({ id, step, onSaved }: { id: string; step: RunView['steps'][n
         {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
       </div>
       <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
-      {tab === 'brief.md' && text !== null && <Brief id={id} step={step.step} brief={text} override={override} onSaved={onSaved} />}
+      {tab === 'brief.md' && text !== null && <Brief id={id} step={step.step} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
       {tab === 'reply.md' && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (child ? onSaved(child) : (reload(), onSaved()))} />}
       {tab !== 'brief.md' && tab !== 'reply.md' && <pre className="text">{text ?? ''}</pre>}
     </div>
   )
 }
 
-function Brief({ id, step, brief, override, onSaved }: { id: string; step: string; brief: string; override: string | null; onSaved: (child?: string) => void }) {
+function Brief({ id, step, brief, override, onSaved, onOpenStep }: { id: string; step: string; brief: string; override: string | null; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const [editing, setEditing] = useState(false)
+  const [tracing, setTracing] = useState(false)
   const shown = override ?? brief
   const parts = briefParts(shown)
   if (editing)
@@ -449,9 +451,10 @@ function Brief({ id, step, brief, override, onSaved }: { id: string; step: strin
         <span className="muted">
           {parts.reduce((n, p) => n + p.tokens, 0)} tokens in {parts.length} sections{override !== null && ' · this is the edited brief'}
         </span>
+        <button onClick={() => setTracing((t) => !t)}>{tracing ? 'By section' : 'Where each line comes from'}</button>
         <button onClick={() => setEditing(true)}>Edit the brief</button>
       </div>
-      {parts.map((p, i) => (
+      {tracing ? <Origins id={id} step={step} onOpenStep={onOpenStep} /> : parts.map((p, i) => (
         <details key={i} className="section">
           <summary>
             <span>{p.title}</span>
@@ -460,6 +463,55 @@ function Brief({ id, step, brief, override, onSaved }: { id: string; step: strin
           <pre className="text">{p.text}</pre>
         </details>
       ))}
+    </>
+  )
+}
+
+/** The brief line by line, each marked: the engine's, carried from an earlier reply (linked), or written by hand. */
+function Origins({ id, step, onOpenStep }: { id: string; step: string; onOpenStep: (step: string) => void }) {
+  const [data, setData] = useState<BriefOrigins | null>(null)
+  const [onlyCarried, setOnlyCarried] = useState(false)
+  useEffect(() => {
+    call<BriefOrigins>('GET', `/api/runs/${enc(id)}/origins?step=${enc(step)}`).then(setData, () => setData(null))
+  }, [id, step])
+  if (!data) return <p className="muted">Loading…</p>
+  const carried = Object.entries(data.carried)
+  const hand = data.lines.filter((l) => l.from.kind === 'hand').length
+  return (
+    <>
+      <p className="small">
+        <span className="origin engine">engine</span> built by the engine from the game · <span className="origin ledger">ledger</span> and <span className="origin entry">annal</span> carried from an earlier reply
+        {hand > 0 && (
+          <>
+            {' '}
+            · <span className="origin hand">by hand</span> {hand} lines of the edited brief
+          </>
+        )}
+        . Carried here: {carried.length ? carried.map(([s, n]) => `${n} lines from turn ${Number(/turn-(\d+)/.exec(s)?.[1] ?? 0)}`).join(', ') : 'nothing'}.{' '}
+        <label>
+          <input type="checkbox" checked={onlyCarried} onChange={(e) => setOnlyCarried(e.target.checked)} /> only lines not from the engine
+        </label>
+      </p>
+      <div className="trace">
+        {data.lines.map((l, i) =>
+          onlyCarried && l.from.kind === 'engine' ? null : (
+            <div key={i} className={`trace-line ${l.from.kind}`}>
+              <span className="trace-from">
+                {l.from.kind === 'ledger' || l.from.kind === 'entry' ? (
+                  <button className="link" onClick={() => onOpenStep((l.from as { step: string }).step)} title="Open the step whose reply wrote this line">
+                    turn {l.from.turn} {l.from.kind === 'entry' ? 'annal' : 'ledger'}
+                  </button>
+                ) : l.from.kind === 'hand' ? (
+                  'by hand'
+                ) : (
+                  ''
+                )}
+              </span>
+              <span className="trace-text">{l.text || ' '}</span>
+            </div>
+          ),
+        )}
+      </div>
     </>
   )
 }

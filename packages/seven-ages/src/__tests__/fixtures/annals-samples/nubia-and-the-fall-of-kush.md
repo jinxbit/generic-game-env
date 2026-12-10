@@ -180,9 +180,9 @@ _Turn by turn, each headed by its years (binding: copy them into the ledger’s 
 
 _The engine’s reading: write one entry for each arc id below (with `arc`, no `events`), every clause from its cue. Entries whose deeds served an ambition name it in `serves`._
 
-What the peoples of this stretch strove for, from their rise:
-- `annal:12:ambition:e27` (the Minoans, since turn 1): above all: the seas everywhere; also: its ships: the sea as its road and its pride; also: its homeland: the land it came from, held at any cost _(not in these annals: context only, not for `serves`)_
-- `annal:30:ambition:e69` (the Kingdom of Kush, since turn 3): above all: its homeland: the land it came from, held at any cost; also: the lands of Africa; also: its wonders and treasures: things that outlast their makers; also: wealth: the treasury and what it buys _(not in these annals: context only, not for `serves`)_
+What the peoples of this stretch strove for since their rise (told then: context for `serves`, not entries to write):
+- the Minoans, since turn 1, an ambition not in these annals (not for `serves`): above all: the seas everywhere; also: its ships: the sea as its road and its pride; also: its homeland: the land it came from, held at any cost
+- the Kingdom of Kush, since turn 3, an ambition not in these annals (not for `serves`): above all: its homeland: the land it came from, held at any cost; also: the lands of Africa; also: its wonders and treasures: things that outlast their makers; also: wealth: the treasury and what it buys
 
 ## Ids in play
 - `empire:e27` Minoans; new names for their people begin with: B, D, G

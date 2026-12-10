@@ -127,7 +127,8 @@ go stale, and the writer is asked again.
 worth a look); `entries`, `words`, `wordsPerEntry`; `eventsInStep`,
 `eventsTold`, `missingEvents`; `gameWords` (entries that use game terms);
 `repeated6gramPct` and `duplicateLines` (repetition); `newNames` (names the
-ledger gained).
+ledger gained); `lensMismatches` (contests whose ledger line names another
+lens than the engine's sheet).
 
 **metrics.json**: `model`, `effort`, tokens (`input`, `output`, `cacheRead`,
 `cacheWrite`), `usd`, `ms` (whole call) and `firstTokenMs`, `fixRounds`, and

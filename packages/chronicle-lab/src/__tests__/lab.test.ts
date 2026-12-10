@@ -8,10 +8,11 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UNIT_TYPES } from '../../../seven-ages/src/data/units.ts'
 import { createApi, type Job, type RunView } from '../api.ts'
+import type { BriefOrigins } from '../origins.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { hashOf, parseSlice, prepare } from '../game.ts'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
-import { executeRun, type RunSummary } from '../run.ts'
+import { executeRun, lensMismatches, type RunSummary } from '../run.ts'
 import { forkRun, newRunId, readJson, rebuildIndex, writeJson, writeText, type RunConfig } from '../store.ts'
 import { manualWriter, replayWriter, type Writer } from '../writers.ts'
 
@@ -65,6 +66,15 @@ describe('chronicle lab', () => {
     expect(march.record).toMatch(/Spears/)
     expect(march.text).toBe('The Kingdom of Kush march from Nubia into Egypt, to face the Minoans.')
     expect(story.filter((e) => units.test(e.text)).map((e) => `#${e.seq} ${e.text}`)).toEqual([])
+  })
+
+  it('flags a ledger contest lens that is not the engine\'s', () => {
+    const prompt = '  - Contest at Egypt (fertile) (event #60), lens: war\n'
+    const entries = [{ id: 'annal:59', events: [59, 60] }]
+    const ledger = (line: string) => `### Contests\n_One line per contest._\n${line}\n\n### Threads\n`
+    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:59` c. 1660 BC, Kush and Minoans, lens: battle; shape: a fight'))).toEqual(['annal:59: the ledger says lens "battle", the engine\'s sheet gave "war"'])
+    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:59` c. 1660 BC, Kush and Minoans, lens: war; shape: a fight'))).toEqual([])
+    expect(lensMismatches('(event #60), lens: trade or debt\n', entries, ledger(''), ledger('- `annal:59` x, lens: debt; shape: y'))).toEqual([])
   })
 
   it('measures briefs and text', () => {
@@ -142,6 +152,11 @@ describe('chronicle lab', () => {
     expect(view.steps.map((s) => [s.step, s.status])).toEqual([['2-annals/turn-04', 'cached'], ['2-annals/turn-05', 'pasted']])
     expect(view.steps[0].files).toContain('result.md')
     expect(view.files).toContain('annals.md')
+
+    const origins = (await ask('GET', `/api/runs/${id}/origins?step=2-annals/turn-05`)) as BriefOrigins
+    expect(origins.lines.find((l) => l.text.startsWith('- `char:abrimu`'))?.from).toEqual({ kind: 'ledger', step: '2-annals/turn-04', turn: 4 })
+    expect(origins.lines.find((l) => l.text.startsWith('# This stretch'))?.from).toEqual({ kind: 'engine' })
+    expect(origins.carried['2-annals/turn-04']).toBeGreaterThan(0)
 
     const child = ((await ask('POST', `/api/runs/${id}/fork`, { label: 'kush, KUSH' })) as { id: string }).id
     await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/brief.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })

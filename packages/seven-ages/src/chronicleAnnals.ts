@@ -249,15 +249,15 @@ function arcsSection(state: GameState, events: ChronicleEvent[]): string[] {
   if (!cues.length && !ambitions.size && !standing.length) return []
   const name = (ref: string) => state.game.empires[ref.slice(7)]?.name ?? state.game.fallen.find((e) => `empire:${e.id}` === ref)?.name ?? ref
   const out = ['# Ambitions, customs and results', '', '_The engine’s reading: write one entry for each arc id below (with `arc`, no `events`), every clause from its cue. Entries whose deeds served an ambition name it in `serves`._', '']
+  for (const c of cues) out.push(`- \`${c.id}\` (${c.kind}, the ${c.name}, turn ${c.turn}): ${c.lines.join('; ') || 'nothing reached or lost'}`)
+  if (cues.length) out.push('')
   if (standing.length) {
-    out.push('What the peoples of this stretch strove for, from their rise:')
-    for (const c of standing) out.push(`- \`${c.id}\` (the ${c.name}, since turn ${c.turn}): ${c.lines.join('; ')}${ambitions.get(c.people) === c.id ? '' : ' _(not in these annals: context only, not for `serves`)_'}`)
+    out.push('What the peoples of this stretch strove for since their rise (told then: context for `serves`, not entries to write):')
+    for (const c of standing) out.push(`- the ${c.name}, since turn ${c.turn}, ${ambitions.get(c.people) === c.id ? `ambition \`${c.id}\`` : 'an ambition not in these annals (not for `serves`)'}: ${c.lines.join('; ')}`)
     out.push('')
   }
   const others = [...ambitions].filter(([p]) => !standing.some((c) => c.people === p))
   if (others.length) out.push((standing.length ? 'Other ambitions already in the annals: ' : 'Ambitions already in the annals: ') + others.map(([p, id]) => `the ${name(p)} \`${id}\``).join('; ') + '.', '')
-  for (const c of cues) out.push(`- \`${c.id}\` (${c.kind}, the ${c.name}, turn ${c.turn}): ${c.lines.join('; ') || 'nothing reached or lost'}`)
-  if (cues.length) out.push('')
   return out
 }
 

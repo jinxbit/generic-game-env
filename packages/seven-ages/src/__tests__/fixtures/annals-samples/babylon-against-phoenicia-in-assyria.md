@@ -187,9 +187,9 @@ _Every unwritten turn at once, turns 2 to 4: tell them in order, and every event
 
 _The engine’s reading: write one entry for each arc id below (with `arc`, no `events`), every clause from its cue. Entries whose deeds served an ambition name it in `serves`._
 
-What the peoples of this stretch strove for, from their rise:
-- `annal:9:ambition:e14` (the Babylonians, since turn 1): above all: the lands of Asia; also: its homeland: the land it came from, held at any cost; also: its wonders and treasures: things that outlast their makers; also: wealth: the treasury and what it buys _(not in these annals: context only, not for `serves`)_
-- `annal:11:ambition:e21` (the Phoenicians, since turn 1): above all: learning and new ways: being ahead; also: its homeland: the land it came from, held at any cost; also: the lands of Europe _(not in these annals: context only, not for `serves`)_
+What the peoples of this stretch strove for since their rise (told then: context for `serves`, not entries to write):
+- the Babylonians, since turn 1, an ambition not in these annals (not for `serves`): above all: the lands of Asia; also: its homeland: the land it came from, held at any cost; also: its wonders and treasures: things that outlast their makers; also: wealth: the treasury and what it buys
+- the Phoenicians, since turn 1, an ambition not in these annals (not for `serves`): above all: learning and new ways: being ahead; also: its homeland: the land it came from, held at any cost; also: the lands of Europe
 
 ## Ids in play
 - `empire:e14` Babylonians; new names for their people begin with: P, R, K

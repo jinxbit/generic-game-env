@@ -96,6 +96,9 @@ folder, and everything it does the commands above also do.
   and the fix round. Paste or edit a reply, or edit the brief, and save it
   in a fork (the default, so the run stays as it was) or in this run; then
   Run, with any writer, and the edited step and the ones after it run again.
+  "Where each line comes from" shows the brief line by line, each marked as
+  the engine's, carried from an earlier reply (ledger lines and annal
+  entries, linked to the step that wrote them), or written by hand.
 - **Compare**: the two runs' settings and totals; their inputs (export,
   slices, events told, writer, model, code, guide, and a diff of the engine
   story); each step's metrics, whether its brief was the engine's or edited

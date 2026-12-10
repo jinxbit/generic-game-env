@@ -52,9 +52,13 @@ describe('the annals pass', () => {
   it('briefs Claude with the translation rules and the round’s record, without identities or chapters', () => {
     const brief = annalsBrief(s, { feed })!
     expect(brief.through).toBe(through)
-    expect(brief.prompt).toContain(RECORD_TO_ANNALS)
+    // The brief speaks of a historical simulation, never of a game; the chapter guide keeps its own record-to-annals section.
+    expect(brief.prompt).toMatch(/^# Historical Simulation Brief \(period /)
+    expect(brief.prompt).toContain('## From the simulation record to the annals')
+    expect(brief.prompt).not.toContain(RECORD_TO_ANNALS)
     expect(CHRONICLE_GUIDE).toContain(RECORD_TO_ANNALS)
-    expect(brief.prompt).toContain('## Turn 1: c. 1800 BC')
+    expect(brief.prompt).not.toMatch(/\bgames?\b|\bplayers?\b|\bturn \d/i)
+    expect(brief.prompt).toContain('## Period 1: c. 1800 BC')
     expect(brief.prompt).not.toContain('```jsonl')
     for (const p of s.players) expect(brief.prompt).not.toContain(p.displayName)
     expect(brief.prompt).toContain('## The ledger')
@@ -89,7 +93,7 @@ describe('the annals pass', () => {
     expect(rejection(after, (kept as unknown as { action: never }).action)).toMatch(/already reach/)
   })
 
-  it('refuses a reply that misses an event, tells one twice, reads as a game or uses unknown ids, and asks for a fix', () => {
+  it('refuses a reply that misses an event, tells one twice, uses the simulation’s labels or unknown ids, and asks for a fix', () => {
     const missing = parseAnnalsReply(replyFor(s, through, (es) => es.splice(es.findIndex((e) => !e.arc), 1)), s, through)
     expect(missing.errors.join(' ')).toMatch(/told in no entry/)
     const noArc = parseAnnalsReply(replyFor(s, through, (es) => es.splice(es.findIndex((e) => e.arc), 1)), s, through)
@@ -97,7 +101,7 @@ describe('the annals pass', () => {
     const twice = parseAnnalsReply(replyFor(s, through, (es) => es.push({ ...es[0] })), s, through)
     expect(twice.errors.join(' ')).toMatch(/in two entries/)
     const gamey = parseAnnalsReply(replyFor(s, through, (es) => (es[0].text = 'They drew a 1 and lost two counters in the second round.')), s, through)
-    expect(gamey.errors.join(' ')).toMatch(/reads as a game: counter, drew a number, round/)
+    expect(gamey.errors.join(' ')).toMatch(/uses the simulation’s labels: counter, drew a number, round/)
     const unknown = parseAnnalsReply(replyFor(s, through, (es) => (es[0].entities = ['char:nobody-registered'])), s, through)
     expect(unknown.errors.join(' ')).toMatch(/char:nobody-registered/)
     const kept = chronicleAI.keep('annals', replyFor(s, through, (es) => es.pop()), s, { through }, 'p1')
@@ -125,7 +129,7 @@ describe('the annals pass', () => {
     expect(unwrittenTurns(s)).toBeGreaterThan(1)
     const brief = annalsBrief(s, { feed, through: all })!
     expect(brief.through).toBe(all)
-    expect(brief.prompt).toMatch(/Every unwritten turn at once, turns 1 to \d/)
+    expect(brief.prompt).toMatch(/Every unwritten period at once, periods 1 to \d/)
     for (const e of eventsToTell(s, all).tell) expect(brief.prompt).toContain(`#${e.seq} `)
     // A reply to the full brief is read to its own end; one to the next round, to the round's.
     const full = replyFor(s, all)

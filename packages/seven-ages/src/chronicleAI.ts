@@ -72,12 +72,12 @@ function coveredEvent(state: GameState): number {
 
 const SYSTEM = {
   annals: [
-    'You write the annals of a game of 7 Ages: the dry, dated record of what happened, turned from the game’s record into history that someone who has never seen the game can read.',
-    'The message is the annals brief: the instructions and glossary, the reply shape, the ledger, and the record of this stretch of play.',
+    'You write the annals of an actor-driven historical simulation: the dry, dated record of what happened, turned from the simulation’s record into history that someone who has never seen the simulation can read.',
+    'The message is the annals brief: the instructions and glossary, the reply shape, the ledger, and the record of this stretch of the simulation.',
     'Follow the brief. Reply with the entries and the ledger’s changes exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   arcs: [
-    'You add ambitions, customs and results to the annals of a game of 7 Ages that are already written, without changing them.',
+    'You add ambitions, customs and results to the annals of an actor-driven historical simulation, already written, keeping them as they are.',
     'Follow the brief. Reply with the arc entries and links exactly in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
   ].join('\n'),
   critique: [

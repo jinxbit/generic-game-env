@@ -31,7 +31,7 @@ const SAMPLES: { name: string; events: number[]; fresh?: boolean }[] = [
 export function briefMetrics(prompt: string, events: number): Record<string, number> {
   const tokens = (t: string) => Math.round(t.length / 4)
   const at = prompt.indexOf('# This stretch')
-  const end = prompt.indexOf('## Ids in play')
+  const end = prompt.indexOf('## Ids in this stretch')
   const record = at >= 0 ? prompt.slice(at, end > at ? end : undefined) : ''
   const recordLines = record.split('\n').filter((l) => l.trim())
   let under = false

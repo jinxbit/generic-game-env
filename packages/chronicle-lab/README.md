@@ -6,10 +6,12 @@ checks and metrics are kept as plain files you can read without the lab.
 
 Design: [7 Ages chronicle pipeline and workbench](https://claude.ai/artifact/MPiK7xgj7xV7JBsaGRjtBt).
 Built so far: the runner and the workbench page through the base annals,
-each turn run by a recipe. Sources, stories, podcasts and the judge come next.
+each turn run by a recipe; the sources (stage 3) after each turn, as the
+game writes them, each subject's pass run by a sources recipe; compare step
+by step and the blind judge. Stories, podcasts and the other formats come next.
 
 ```
-game export ─▶ 0 game log ─▶ 1 engine story ─▶ 2 base annals ─▶ (3 invented annals ─▶ 4 formats: next steps)
+game export ─▶ 0 game log ─▶ 1 engine story ─▶ 2 base annals ─▶ 3 invented annals (sources) ─▶ (4 formats: next steps)
 ```
 
 Only stage 1 runs the game's rules (it replays the log). The lab uses the
@@ -35,9 +37,9 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ## Commands
 
 ```bash
-npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--writer api|manual|replay] [--from <run>] [--steps <n>]
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--writer api|manual|replay] [--from <run>] [--steps <n>]
 npm run lab -- resume <run> [--writer ...] [--from <run>]
-npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--label <name>]
+npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--sources <name>] [--label <name>]
 npm run lab -- recipes
 npm run lab -- fork <run> [--label <name>]
 npm run lab -- compare <run A> <run B>
@@ -194,12 +196,33 @@ A run made before recipes kept a turn's files in one folder; the page and
 compare still read it, and resuming it moves its files into the `game`
 recipe's step folders, its replies kept.
 
+## Stage 3: the sources
+
+`--sources <recipe>` (or the Sources picker on the new-run form) adds
+stage 3: after each annals turn the run writes sources for every subject
+due, one turn late, as the game does (`nextPass`, layer 1), narrowed to an
+empire slice's peoples. Each subject's pass runs the sources recipe in
+`3-sources/turn-NN/<subject>/`. Built in:
+
+- `sources-game`: the game's two calls (critique, then sources).
+- `sources-one-call`: critique and sources in one call (`expandBrief`).
+- `sources-best-of-3`: the critique, three drafts, a call that picks the
+  best (`"best": N`), kept.
+
+The annals never read the sources, so a run's annals are the same with or
+without stage 3. `sources.md` collects what was kept.
+
 ## The judge
 
 Which of two runs told a turn's annals better, judged blind
 (`src/judge.ts`): the judge sees the turn's two kept accounts as X and Y,
-with the engine's brief they were told from, and never which run, recipe or
-model wrote them. It scores each on the annals rubric (grounded in the
+each with the brief its run was sent (an edited brief counts: when the two
+runs' briefs differ, as after an edit or from a later turn whose ledger
+carries each run's own earlier annals, the judge sees both and holds each
+account to its own), and never which run, recipe or model wrote them.
+"Copy judge prompt" beside each turn copies exactly what it is sent (system
+prompt, then brief) in either order. A sources pass is judged on the sources
+rubric (canon kept, critique answered, voices, tension, opens; of 50). It scores each on the annals rubric (grounded in the
 record, annals register, causes through material detail, fresh, readable by
 someone who knows nothing of the game: 1 to 10 each, of 50) and says which
 it prefers.

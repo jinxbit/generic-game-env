@@ -5,10 +5,10 @@
 // logic, and nothing here changes what a move does.
 
 export { gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, type GameState } from './rules.ts'
-export { annalsRequest, type AIRequest } from './chronicleAI.ts'
+export { annalsRequest, critiqueRequest, sourcesAction, sourcesRequest, SYSTEM as CHRONICLE_SYSTEM, type AIRequest } from './chronicleAI.ts'
 export { annalsAction, annalsEnd, annalsFixRequest, annalsLedger, annalsThrough, gameWords, parseAnnalsReply, UNTOLD_KINDS, type ParsedAnnals } from './chronicleAnnals.ts'
-export { ANNALS_GUIDE_VERSION } from './chronicleSources.ts'
+export { ANNALS_GUIDE_VERSION, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesDue, SOURCES_GUIDE_VERSION, subjectName, type ParsedSources } from './chronicleSources.ts'
 export { narrativeFeed, type NarrativeFeed } from './chronicleFeed.ts'
 export { eventText } from './chronicleHappenings.ts'
 export { recordRolls, type Roll } from './chronicleRolls.ts'
-export type { AnnalEntry, ChronicleEvent, GameAction, GameData } from './types.ts'
+export type { AnnalCritiquePoint, AnnalEntry, AnnalSource, ChronicleEvent, GameAction, GameData } from './types.ts'

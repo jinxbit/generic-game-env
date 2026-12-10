@@ -112,7 +112,9 @@ side's holdings by region, the rulers' notes, what each strives for) →
 `frame-brief` → `frame` (llm, belief, desire, intention: what each side believes,
 only from the scope and possibly wrongly; what each desires; the
 intention carried out, continuing or turning from the one it held,
-with the risk, the tension, the link to the past; a line on the season) → `withFrame` (the frame under each event,
+with the risk, the tension, the link to the past; a line on the season;
+and the lens of a contest between peoples that have contested before,
+which is not rolled: only a pair's first contest gets the rolled lens) → `withFrame` (the frame under each event,
 "no why beyond the record" becomes "tell the frame") → `tell` →
 `intentions` (each people's intention after the action into the ledger's
 Intentions, for its next Frame) → `keep`. The

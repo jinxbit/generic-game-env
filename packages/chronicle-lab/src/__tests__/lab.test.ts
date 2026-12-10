@@ -351,7 +351,8 @@ describe('chronicle lab', () => {
         const actor = /^# The action: (.+), period/m.exec(ask.prompt)![1]
         const standing = new RegExp(`^- ${actor}: (.+)$`, 'm').exec(ask.prompt.slice(ask.prompt.indexOf('# Standing intentions')))![1]
         const scoped = [...ask.prompt.matchAll(/^## For event #(\d+): .*$/gm)].map((m) => ({ event: Number(m[1]), peoples: [...m[0].matchAll(/`(empire:[a-z0-9]+)`/g)].map((x) => x[1]) }))
-        const events = scoped.map((s) => ({ event: s.event, beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', commitment: standing === 'none yet' ? 'new' : 'continues', turn: '', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
+        const decide = (n: number) => (ask.prompt.split(`## Event #${n}`)[1] ?? '').split('\n## ')[0].includes('yours to decide')
+        const events = scoped.map((s) => ({ event: s.event, ...(decide(s.event) ? { lens: { lens: 'trade or debt', why: 'the debt from their last meeting' } } : {}), beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', commitment: standing === 'none yet' ? 'new' : 'continues', turn: '', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
         const after = Object.fromEntries(scoped.flatMap((s) => s.peoples).map((p) => [p, `the river road, for ${p}`]))
         return { ...done, reply: '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events, after }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
       },

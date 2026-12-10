@@ -36,7 +36,10 @@
 //      Intentions section, written by withIntentions through the game's own
 //      action), and the action either continues it or turns from it, and
 //      an intention turns only for a reason, which Tell then explains.
-//    Plus one sentence on the whole season for the empire.
+//    Plus one sentence on the whole season for the empire, and the lens of a
+//    contest between peoples that have contested before (decidesLens): only
+//    a pair's first contest gets the rolled lens; a later one's kind is
+//    Frame's, from the scope, and replaces the rolled one on its sheet.
 // 5. Tell (one call per action): the annals brief for the action's events,
 //    with the frame under each event and the register's "no why beyond the
 //    record" turned to "tell the frame".
@@ -259,6 +262,10 @@ An intention is a desire the people committed to and acted on. **Intentions pers
 - Say what the people **risked or neglected** by it (the homeland left exposed, a frontier unwatched), the **tension** where desires pull against each other, and the **link to the past** where a belief explains why now.
 - Then, for **every people of the action**, the intention it holds **after** it, in one line: carried to its next Frame. A people that fell holds none: say so.
 
+### The contest's lens, when it is yours
+
+Two peoples' first contest has its kind (its lens) given. A later contest between them is **yours to decide**, where the event says so: from the scope (how they met before, what the annals told of it) and the frame you are writing, decide what kind of happening it was: war, trade or debt, faith or prophecy, a marriage, succession, migration, revolt, diplomacy, betrayal, or a lens of this world's own (the ledger's Lenses). It may continue their last (a debt pressed again) or change with the intention (a trade quarrel that became a war, a war ended by a marriage); a change needs its reason in the frame. Give it in the event's \`lens\` with one line on why.
+
 Where an event names its contest's **lens** (war, trade or debt, faith, a marriage, succession, diplomacy…), it binds: the intention, the risk and the beliefs are in its terms (a trade contest is pressed with goods, credit and prices, not spears), and nothing in the frame turns it into a war it was not.
 
 In the world's own words throughout: no counters, unit names, numbers of strength, rules or players. The strengths below are the engine's reading, for you; say what they meant (a small kingdom against a sea power), never the figures.
@@ -273,6 +280,7 @@ const SHAPE = `\`\`\`json
   "events": [
     {
       "event": 59,
+      "lens": { "lens": "only where the event's lens is yours to decide: its kind", "why": "one line: why this kind, from the scope and the frame" },
       "beliefs": {
         "empire:e69": [{ "kind": "opportunity", "belief": "what they held true, from their side", "from": [52], "mistaken": "how the record shows it wrong, or empty" }],
         "empire:e27": []
@@ -299,6 +307,7 @@ const SHAPE = `\`\`\`json
 - \`event\`: the event's number, as its heading gives it. One entry per event.
 - \`beliefs\` and \`desires\`: one list per people of the event (its \`empire:\` id). \`kind\`: ${KINDS.join(', ')}. \`from\`: scope event numbers.
 - \`commitment\`: ${COMMITMENTS.join(', ')}; \`new\` only when the people that acted has no standing intention, and \`turns\` with its \`turn\`.
+- \`lens\`: only for an event whose lens is yours to decide; leave it out otherwise.
 - \`after\`: every people of the action.`
 
 export interface FrameBriefOptions {
@@ -306,6 +315,19 @@ export interface FrameBriefOptions {
   feed: NarrativeFeed
   /** Each contest's lens, by event, as the annals brief rolled it (`lensesOf`): what kind of happening it was binds the frame too. */
   lenses?: Record<number, string>
+}
+
+/**
+ * Whether Frame decides this event's lens (Lior, 10 Dec 2026): a contest
+ * between two peoples that have contested before. Only their first contest
+ * gets the rolled lens; every later one's kind is decided from the story (the
+ * scope, their beliefs, desires and intentions), and it may differ from the
+ * last.
+ */
+export function decidesLens(state: GameState, actor: string | null, g: EventGroup, turn: number): boolean {
+  if (!actor || !g.met) return false
+  const both = (e: ChronicleEvent) => e.kind === 'battle' && (e.empires ?? []).includes(actor) && (e.empires ?? []).includes(g.met!)
+  return state.game.chronicle.some((e) => g.events.includes(e.seq) && both(e)) && state.game.chronicle.some((e) => e.turn < turn && both(e))
 }
 
 /** The contests' lenses an annals brief rolled, by event: its sheets' `(event #N), lens: …` lines. */
@@ -327,13 +349,15 @@ export interface FrameBrief {
  * written out by the lab's action and scope steps.
  */
 export function actionText(state: GameState, action: EmpireAction, told: EventGroup[], lenses: Record<number, string> = {}): string {
+  const decide = (g: EventGroup) => decidesLens(state, action.actor, g, action.turn)
   const ev = (s: number) => state.game.chronicle.find((e) => e.seq === s)!
   const out = [`# The action: ${action.actor ? the(state, action.actor) : 'no people'}, period ${action.turn}`, '']
   for (const g of told) {
     out.push(`## Event #${g.events[0]}${g.met ? `: against ${the(state, g.met)}` : ''}${g.areas.length ? ` (${g.areas.map((a) => areaName(state, a)).join(', ')})` : ''}`, '')
     for (const s of g.events) out.push(`- #${s}: ${eventText(ev(s), state)}`)
     const lens = [...new Set(g.events.map((s) => lenses[s]).filter(Boolean))]
-    if (lens.length) out.push(`- the contest's lens: **${lens.join('; ')}** (binding: what kind of happening it was, so what the people believed, wanted and intended is in its terms; fighting only where it calls for it)`)
+    if (decide(g)) out.push("- the contest's lens: **yours to decide** (they have contested before, so it is not rolled: decide what kind of happening this was from the scope and what each side believed, desired and intended; it may differ from their last)")
+    else if (lens.length) out.push(`- the contest's lens: **${lens.join('; ')}** (binding: what kind of happening it was, so what the people believed, wanted and intended is in its terms; fighting only where it calls for it)`)
     out.push('')
   }
   // The action's other events (not this pass's): what else the people did that season.
@@ -410,6 +434,8 @@ export interface Belief { kind: (typeof KINDS)[number]; belief: string; from: nu
 export interface Intention { main: string; commitment: (typeof COMMITMENTS)[number]; turn: string; secondary: string[]; risk: string; tension: string; link: string }
 export interface Frame {
   event: number
+  /** The contest's lens, where Frame decides it (a later contest between the same peoples). */
+  lens?: { lens: string; why: string }
   beliefs: Record<string, Belief[]>
   desires: Record<string, string[]>
   intention: Intention
@@ -417,6 +443,8 @@ export interface Frame {
 export interface ParsedFrame {
   season: string
   frames: Frame[]
+  /** The lenses Frame decided, by each event of the contest's group (its sheet names one of them). */
+  lenses: Record<number, { lens: string; why: string }>
   /** Each people's intention after the action, for the ledger's Intentions (carried to its next Frame). */
   after: Record<string, string>
   /** The people that acted, and the intentions that stood before (the ledger's), for the telling. */
@@ -429,7 +457,7 @@ export interface ParsedFrame {
 export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOptions): ParsedFrame {
   const brief = frameBrief(state, o)
   const standing = Object.fromEntries(intentionsOf(state))
-  const empty = { season: '', frames: [], after: {}, standing, actor: null }
+  const empty = { season: '', frames: [], lenses: {}, after: {}, standing, actor: null }
   const m = /```json\s*([\s\S]*?)```/.exec(reply)
   let data: { season?: unknown; events?: unknown; after?: unknown }
   try {
@@ -441,6 +469,7 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   const errors: string[] = []
   const frames: Frame[] = []
+  const lenses: ParsedFrame['lenses'] = {}
   const actor = brief.action.actor ? `empire:${brief.action.actor}` : null
   const peoplesOf = (s: Scope) => s.peoples.map((p) => `empire:${p}`)
   const byPeople = (raw: unknown, s: Scope, at: string, what: string): [string, unknown][] => {
@@ -484,7 +513,12 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
     else if (held && intention.commitment === 'new') errors.push(`${at}: ${actor} has a standing intention ("${held}"): the action continues it or turns from it.`)
     else if (!held && intention.commitment !== 'new') errors.push(`${at}: ${actor} has no standing intention: the commitment is new.`)
     else if (intention.commitment === 'turns' && !intention.turn) errors.push(`${at}: the intention turns: say why in "turn" (an intention changes only for a reason).`)
-    frames.push({ event, beliefs, desires, intention })
+    const group = brief.told.find((g) => g.events[0] === event)
+    const l = (r.lens && typeof r.lens === 'object' ? r.lens : {}) as Record<string, unknown>
+    const lens = group && decidesLens(state, brief.action.actor, group, brief.action.turn) ? { lens: str(l.lens).toLowerCase(), why: str(l.why) } : undefined
+    if (lens && (!lens.lens || !lens.why)) errors.push(`${at}: the contest's lens is yours to decide: give "lens" with its kind and why.`)
+    if (lens?.lens && lens.why) for (const s of group!.events) lenses[s] = lens
+    frames.push({ event, beliefs, desires, intention, ...(lens ? { lens } : {}) })
   }
   for (const s of brief.scopes) if (!frames.some((f) => f.event === s.event)) errors.push(`Event #${s.event} has no frame.`)
   const season = str(data.season)
@@ -496,7 +530,7 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
     if (str(given[people])) after[people] = str(given[people])
     else errors.push(`"after" has no intention for ${people}.`)
   }
-  return { season, frames, after, standing, actor, errors }
+  return { season, frames, lenses, after, standing, actor, errors }
 }
 
 /** A fix request for a frame reply that can't be used, or null. */
@@ -547,7 +581,10 @@ export function withFrame(prompt: string, state: GameState, parsed: ParsedFrame)
       out.push(FRAME_RULE)
       continue
     }
-    out.push(line)
+    // A later contest's lens, as Frame decided it, in place of the rolled one.
+    const sheet = /^(\s*- Contest at .*\(event #(\d+)\), lens: ).+$/.exec(line)
+    const decided = sheet ? parsed.lenses[Number(sheet[2])] : undefined
+    out.push(decided ? `${sheet![1]}${decided.lens} (not rolled: they have contested before, and the frame decided it: ${decided.why})` : line)
     const m = /^- #(\d+) /.exec(line)
     const f = m ? parsed.frames.find((x) => x.event === Number(m[1])) : undefined
     if (!f) continue

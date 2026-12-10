@@ -104,4 +104,30 @@ const keepAnnals: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, keepAnnals }
+/** What the checks found in a reply, as lines a later step can read. */
+export function checkLines(checks: StepChecks): string[] {
+  return [
+    ...checks.errors.map((e) => `- Error (the reply can't be kept): ${e}`),
+    ...checks.problems.map((p) => `- Problem: ${p}`),
+    ...checks.gameWords.map((g) => `- ${g.id} uses game words: ${g.words.join(', ')}`),
+    ...(checks.missingEvents.length ? [`- Events not told: ${checks.missingEvents.map((n) => `#${n}`).join(', ')}`] : []),
+    ...(checks.lensMismatches ?? []).map((l) => `- Lens not the engine's: ${l}`),
+    ...(checks.duplicateLines ? [`- ${checks.duplicateLines} lines repeat word for word`] : []),
+  ]
+}
+
+const annalsChecks: Transform = {
+  name: 'annalsChecks',
+  description: "Runs the checks keepAnnals would run on the reply it is given (canon, every event told, game words, ids, lens) without keeping anything, and hands on what they found as a list, for a later step to fix.",
+  run: (ctx, inputs): TransformResult => {
+    const reply = inputs.at(-1)?.text ?? ''
+    const k = kept(ctx, reply)
+    const ledger = annalsLedger(ctx.state)
+    const checks = checksOf(k.parsed, ctx.events, ledger, k.ok ? ledger + '\n' + (k.parsed.ledger ?? '') : ledger, ctx.request.prompt)
+    const lines = checkLines(checks)
+    const text = lines.length ? `The checks found:\n\n${lines.join('\n')}\n` : 'The checks found nothing to fix.\n'
+    return { output: { text, data: { found: lines.length } }, files: { 'output.md': text, 'checks.json': json(checks) } }
+  },
+}
+
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals }

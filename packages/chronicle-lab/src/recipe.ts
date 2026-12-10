@@ -24,7 +24,7 @@
 // system value ending in `.md` is read from a file beside the recipe. A run
 // keeps a copy of its recipe, with those files read in (recipe.json), so it
 // still shows what it ran after the file changes.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { TRANSFORMS } from './transforms.ts'
 
@@ -165,4 +165,36 @@ export function fill(template: string, outputs: Map<string, { text: string; syst
     const o = outputs.get(step)
     return (system ? o?.system : o?.text) ?? ''
   })
+}
+
+export interface RecipeView {
+  recipe: Recipe
+  /** A built-in recipe (packages/chronicle-lab/recipes), not one of yours. */
+  builtIn: boolean
+  /** One of yours with a built-in's name: yours is the one that runs. */
+  overridesBuiltIn: boolean
+  file: string
+}
+
+/** A recipe as the Recipes page shows it: its templates read in, and where it comes from. */
+export function recipeView(runs: string, name: string): RecipeView {
+  const file = recipeFile(runs, name)
+  if (!file) throw new Error(`No recipe "${name}".`)
+  const builtIn = file.startsWith(BUILT_IN)
+  return { recipe: loadRecipe(runs, name), builtIn, overridesBuiltIn: !builtIn && existsSync(join(BUILT_IN, `${name}.json`)), file }
+}
+
+/**
+ * Saves one of your recipes into <runs>/recipes/<name>.json, its templates
+ * written inline, after checking it the way a run would: a recipe that
+ * can't run is never saved. A built-in recipe is never written.
+ */
+export function saveRecipe(runs: string, name: string, recipe: Omit<Recipe, 'name'> & { name?: string }): Recipe {
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('A recipe name is lowercase letters, digits and dashes.')
+  const full: Recipe = { ...recipe, name }
+  checkRecipe(full)
+  const { name: _, ...stored } = full
+  mkdirSync(own(runs), { recursive: true })
+  writeFileSync(join(own(runs), `${name}.json`), JSON.stringify(stored, null, 2) + '\n')
+  return full
 }

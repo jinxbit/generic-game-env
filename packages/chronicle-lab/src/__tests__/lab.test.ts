@@ -265,7 +265,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-then-revise', true], ['game', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -285,4 +285,40 @@ describe('chronicle lab', () => {
     const replay = newRun(runs, 'kush replayed', ['empire:e69', 'turns:4-5'])
     expect((await executeRun(runs, replay, replayWriter(join(runs, id)), quiet)).status).toBe('done')
   }, 60_000)
+
+  it('runs draft, checks, revise: the revise prompt carries what the checks found', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-check-'))
+    const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'], recipe: 'draft-check-revise' })
+    // A draft that leaves an event untold: the checks name it, and the revise step (the fixture writer) tells it.
+    const drafting: Writer = { name: 'replay', write: async (ask, step) => (step.endsWith('2-draft') ? { ...(await fromFixture.write(ask, step)), reply: '```json\n{"entries": [], "ledger": {}}\n```\n' } as Awaited<ReturnType<Writer['write']>> : fromFixture.write(ask, step)) }
+    const summary = await executeRun(runs, config.id, drafting, quiet)
+    expect(summary.status).toBe('done')
+    const pass = join(runs, config.id, summary.steps[0].step)
+    expect(summary.steps[0].chain!.map((c) => `${c.folder} ${c.status}`)).toEqual(['1-brief done', '2-draft new', '3-check done', '4-revise new', '5-keep done'])
+    const found = readFileSync(join(pass, '3-check', 'output.md'), 'utf8')
+    expect(found).toMatch(/^The checks found:/)
+    expect(found).toContain('#59')
+    expect(readFileSync(join(pass, '4-revise', 'brief.md'), 'utf8')).toContain(found.trim())
+    expect(summary.steps[0].checks!.errors).toEqual([])
+  }, 60_000)
+
+  it('shows, copies and saves recipes through the page, checking them first', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-recipes-'))
+    const api = createApi({ runs })
+    const ask = (method: string, path: string, body?: unknown) => api.route(method, new URL(path, 'http://localhost'), async () => body ?? null)
+    const game = (await ask('GET', '/api/recipes/game')) as { recipe: { steps: { name: string }[] }; builtIn: boolean }
+    expect(game.builtIn).toBe(true)
+    expect(game.recipe.steps.map((s) => s.name)).toEqual(['brief', 'write', 'keep'])
+    const mine = JSON.parse(JSON.stringify(game.recipe)) as { name?: string; description: string; steps: Record<string, unknown>[] }
+    delete mine.name
+    mine.description = 'mine'
+    mine.steps[1] = { ...mine.steps[1], effort: 'high' }
+    expect(await ask('PUT', '/api/recipes/game-high', { recipe: mine })).toMatchObject({ recipe: { name: 'game-high' } })
+    expect(readJson<{ steps: { effort?: string }[] }>(join(runs, 'recipes', 'game-high.json'))!.steps[1].effort).toBe('high')
+    expect(((await ask('GET', '/api/recipes')) as { name: string; builtIn: boolean }[]).find((r) => r.name === 'game-high')).toMatchObject({ builtIn: false })
+    await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
+    expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
+    await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals'])
+  })
 })

@@ -88,14 +88,19 @@ steps (one call to Claude, with a prompt template) and `code` steps (a
 transform the lab knows, called by name). `game` is what the game runs:
 `brief` (annalsBrief) → `write` (llm, one fix round) → `keep` (keepAnnals).
 `draft-then-revise` adds a second call that rereads the brief and the
-draft. Recipes are JSON files in `recipes/` here; your own go in
+draft; `draft-check-revise` runs the engine's checks on the draft
+(`annalsChecks`, keeping nothing) and the revise call reads what they
+found. Recipes are JSON files in `recipes/` here; your own go in
 `<runs>/recipes/` (a file there wins over a built-in one of the same name),
 and `recipes` lists them all. In a template, `{{brief}}` is the output of
 the step named brief and `{{brief.system}}` its system prompt; a prompt or
 system value ending in `.md` is read from a file beside the recipe. A
 recipe is checked before a run starts (names, what each step reads, that
 the transform exists, that it ends with a step that keeps the turn). The
-transforms are in `src/transforms.ts`: `annalsBrief`, `keepAnnals`.
+transforms are in `src/transforms.ts`: `annalsBrief`, `annalsChecks`,
+`keepAnnals`. The workbench's **Recipes** page shows every recipe as its
+chain of steps, with each step's templates and transform, and copies and
+edits one into your own (checked before it is saved).
 
 **Edit and re-run.** `fork` a run, edit any llm step's `reply.md` (or put a
 `brief.override.md` beside its `brief.md` to send a different prompt), and
@@ -131,6 +136,12 @@ folder, and everything it does the commands above also do.
   Words the engine rolled (a lens, the edge in arms, a span of years, a
   venture, an origin, customs, name sounds) are marked; hover one to see the
   options it was rolled from, their odds and the seed.
+- **Recipes**: every recipe (built in, or yours) and every transform. A
+  recipe opens as its chain of steps, each with what it reads, its prompt
+  and system templates, its settings and its transform's description.
+  "Copy and edit" (or "Edit" on one of yours) saves it into the runs
+  folder's `recipes/`, checked the way a run checks it; "Start a run with
+  it" opens New run with it picked.
 - **Compare**: the two runs' settings and totals; their inputs (export,
   slices, events told, writer, model, code, guide, and a diff of the engine
   story); each step's metrics, whether its brief was the engine's or edited

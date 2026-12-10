@@ -6,7 +6,8 @@
 //
 // Only two kinds of file can be written through it, both inside a step
 // folder of a run: reply.md (a pasted or edited reply) and brief.override.md
-// (an edited brief). Every path is resolved inside the run's folder first.
+// (an edited brief); and your own recipes, into <runs>/recipes, each
+// checked first the way a run would check it. Every path is resolved inside the run's folder first.
 // Runs that call a writer go to a job: the page polls the job for its log
 // lines until it ends.
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -16,7 +17,8 @@ import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
 import { briefOrigins } from './origins.ts'
 import { createRun, rerunRun, SAMPLE_GAME, writerForRun, type NewRun } from './lab.ts'
-import { listRecipes } from './recipe.ts'
+import { listRecipes, recipeView, saveRecipe, type Recipe } from './recipe.ts'
+import { TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readText, rebuildIndex, runConfig, writeJson, writeText } from './store.ts'
 import type { WriterName } from './writers.ts'
@@ -128,7 +130,17 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
   async function route(method: string, url: URL, body: () => Promise<unknown>): Promise<unknown> {
     const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
     const [head, id, sub] = parts
-    if (head === 'recipes') return listRecipes(runs)
+    if (head === 'recipes' && !id) return listRecipes(runs)
+    if (head === 'recipes' && method === 'GET') return recipeView(runs, id)
+    if (head === 'recipes' && method === 'PUT') {
+      const { recipe } = (await body()) as { recipe: Omit<Recipe, 'name'> }
+      try {
+        return { recipe: saveRecipe(runs, id, recipe) }
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+    }
+    if (head === 'transforms') return Object.values(TRANSFORMS).map((t) => ({ name: t.name, description: t.description, keeps: Boolean(t.keeps), checks: Boolean(t.check) }))
     if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
     if (head === 'jobs' && id) {
       const job = jobs.get(id)

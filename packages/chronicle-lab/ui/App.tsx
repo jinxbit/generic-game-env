@@ -536,46 +536,28 @@ function CompareScreen({ a, b }: { a: string; b: string }) {
         <a href={`#/compare/${enc(b)}/${enc(a)}`}>swap</a>
       </div>
       {rows(data.settings)}
+      <details className="panel" open={data.inputs.rows.some((r) => r.differs && r.name !== 'Code') || data.inputs.story?.same === false}>
+        <summary>Inputs {data.inputs.rows.some((r) => r.differs) || data.inputs.story?.same === false ? '· they differ' : '· the same'}</summary>
+        {rows(data.inputs.rows)}
+        {(data.inputs.onlyA.length > 0 || data.inputs.onlyB.length > 0) && (
+          <p>
+            Events told only in A: {data.inputs.onlyA.map((n) => `#${n}`).join(', ') || 'none'}. Only in B: {data.inputs.onlyB.map((n) => `#${n}`).join(', ') || 'none'}.
+          </p>
+        )}
+        {data.inputs.story && (data.inputs.story.same ? <p className="muted">The engine story is the same in both runs.</p> : <TextDiff title="The engine story differs" diff={data.inputs.story.diff} open />)}
+      </details>
       {data.steps.map((s) => (
         <details key={s.step} className="panel" open={s.briefsSame === false}>
           <summary>
             {s.step} {s.briefsSame === true ? '· same brief' : s.briefsSame === false ? `· brief differs in ${s.sections.filter((x) => x.differs).length} sections` : ''}
+            {s.system && !s.system.same ? ' · system prompt differs' : ''}
           </summary>
           {rows(s.rows)}
-          {s.sections.length > 0 && (
-            <table className="compare">
-              <thead>
-                <tr>
-                  <th>Brief section</th>
-                  <th>A tokens</th>
-                  <th>B tokens</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.sections.map((x) => (
-                  <tr key={x.title} className={x.differs ? 'differs' : ''}>
-                    <td>{x.title}</td>
-                    <td>{x.a ?? '–'}</td>
-                    <td>{x.b ?? '–'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {s.sections
-            .filter((x) => x.differs)
-            .map((x) => (
-              <details key={x.title} className="section">
-                <summary>Changed: {x.title}</summary>
-                <pre className="text diff">
-                  {x.diff.map((l, i) => (
-                    <div key={i} className={l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}>
-                      {l}
-                    </div>
-                  ))}
-                </pre>
-              </details>
-            ))}
+          {s.system && !s.system.same && <TextDiff title="The system prompt differs" diff={s.system.diff} />}
+          {s.sections.length > 0 && <h3>The brief sent, section by section</h3>}
+          {s.sections.map((x) => (
+            <SectionCompare key={x.title} section={x} />
+          ))}
         </details>
       ))}
       <div className="bar">
@@ -604,5 +586,64 @@ function CompareScreen({ a, b }: { a: string; b: string }) {
         ))}
       </div>
     </main>
+  )
+}
+
+function TextDiff({ title, diff, open }: { title: string; diff: string[]; open?: boolean }) {
+  return (
+    <details className="section" open={open}>
+      <summary>{title}</summary>
+      <DiffLines diff={diff} />
+    </details>
+  )
+}
+
+function DiffLines({ diff }: { diff: string[] }) {
+  return (
+    <pre className="text diff">
+      {diff.map((l, i) => (
+        <div key={i} className={l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}>
+          {l}
+        </div>
+      ))}
+    </pre>
+  )
+}
+
+/** One brief section in both runs: the diff, or both texts side by side. */
+function SectionCompare({ section: x }: { section: CompareData['steps'][number]['sections'][number] }) {
+  const [view, setView] = useState<'diff' | 'side'>(x.differs ? 'diff' : 'side')
+  return (
+    <details className="section">
+      <summary>
+        <span className={x.differs ? 'changed' : ''}>
+          {x.title}
+          {x.differs ? ' ≠' : ''}
+        </span>
+        <span className="muted small">
+          {x.a ?? '–'} / {x.b ?? '–'} tokens
+        </span>
+      </summary>
+      {x.differs && (
+        <div className="tabs">
+          <button className={view === 'diff' ? 'active' : ''} onClick={() => setView('diff')}>
+            diff
+          </button>
+          <button className={view === 'side' ? 'active' : ''} onClick={() => setView('side')}>
+            side by side
+          </button>
+        </div>
+      )}
+      {view === 'diff' && x.differs ? (
+        <DiffLines diff={x.diff} />
+      ) : x.differs ? (
+        <div className="side">
+          <pre className="text">{x.textA ?? 'Not in A.'}</pre>
+          <pre className="text">{x.textB ?? 'Not in B.'}</pre>
+        </div>
+      ) : (
+        <pre className="text">{x.textA}</pre>
+      )}
+    </details>
   )
 }

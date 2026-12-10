@@ -96,9 +96,12 @@ folder, and everything it does the commands above also do.
   and the fix round. Paste or edit a reply, or edit the brief, and save it
   in a fork (the default, so the run stays as it was) or in this run; then
   Run, with any writer, and the edited step and the ones after it run again.
-- **Compare**: the two runs' settings and totals, each step's metrics, its
-  brief section by section with a diff of what changed, and the annals
-  side by side by entry id (only those that differ, or all).
+- **Compare**: the two runs' settings and totals; their inputs (export,
+  slices, events told, writer, model, code, guide, and a diff of the engine
+  story); each step's metrics, whether its brief was the engine's or edited
+  by hand, the system prompt if it differs, and the brief sent, section by
+  section, as a diff or both texts side by side; and the annals side by side
+  by entry id (only those that differ, or all).
 
 The page's server loads the lab's and the stages' code afresh when it
 changes, so an edit to `chronicleAnnals.ts` is used by the next Run without

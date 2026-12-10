@@ -51,3 +51,7 @@ details.section > summary { cursor: pointer; display: flex; gap: 10px; justify-c
 .entry-row { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 8px; background: #fff; border: 1px solid #e0ded8; border-radius: 6px; padding: 8px; }
 .entry-id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .entry { line-height: 1.5; }
+.side { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.side pre { background: #faf9f6; padding: 6px; border-radius: 4px; }
+.changed { color: #b3261e; }
+h3 { font-size: 14px; margin: 10px 0 4px; }

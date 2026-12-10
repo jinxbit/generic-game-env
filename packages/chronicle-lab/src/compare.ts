@@ -2,8 +2,13 @@
 // easy side by side testing"): one Markdown file, `compares/<a>--<b>.md` in
 // the runs folder, aligned by what the runs share rather than by line:
 // - the runs' settings and totals in one table;
-// - per step: the metrics, then the brief by section (tokens in each, and a
-//   line diff of each section that changed);
+// - the inputs (Lior, 10 Dec: "also allow to look at the difference in the
+//   input"): export, slice, events told, writer, model, code, guide, and a
+//   diff of the engine story;
+// - per step: the metrics, where the brief came from (the engine's or edited
+//   by hand), the system prompt if it differs, then the brief by section
+//   (tokens in each, a line diff of each section that changed, and both
+//   texts whole for the page's side by side);
 // - the annals aligned by entry id, A's text then B's.
 import { join } from 'node:path'
 import { briefSections, sectionTexts } from './metrics.ts'
@@ -46,13 +51,19 @@ export function lineDiff(a: string, b: string, max = 60): string[] {
 
 export interface CompareEntry { id: string; turn: number; events: number[]; year?: string; place?: string; text: string }
 export interface CompareRow { name: string; a: string; b: string; differs: boolean }
-export interface CompareSection { title: string; a: number | null; b: number | null; differs: boolean; diff: string[] }
-export interface CompareStep { step: string; rows: CompareRow[]; briefsSame: boolean | null; sections: CompareSection[] }
+/** A brief section in both runs: tokens, whether it differs, the diff, and each run's whole text (null where the run lacks it). */
+export interface CompareSection { title: string; a: number | null; b: number | null; differs: boolean; diff: string[]; textA: string | null; textB: string | null }
+/** A text both runs had as input (the system prompt, the engine story): the same, or a diff. */
+export interface CompareText { same: boolean; diff: string[] }
+export interface CompareStep { step: string; rows: CompareRow[]; briefsSame: boolean | null; sections: CompareSection[]; system: CompareText | null }
+/** What went in before any step: the export, the slice, and the engine story the annals were told from. */
+export interface CompareInputs { rows: CompareRow[]; onlyA: number[]; onlyB: number[]; story: CompareText | null }
 /** Everything a side-by-side needs, for the Markdown file and the workbench page alike. */
 export interface CompareData {
   a: { id: string; label: string }
   b: { id: string; label: string }
   settings: CompareRow[]
+  inputs: CompareInputs
   steps: CompareStep[]
   entries: { id: string; a: CompareEntry | null; b: CompareEntry | null; differs: boolean }[]
 }
@@ -87,6 +98,32 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     row('Errors / problems', `${sa.totals.errors} / ${sa.totals.problems}`, `${sb.totals.errors} / ${sb.totals.problems}`),
     row('Entries with game words', sa.totals.gameWords, sb.totals.gameWords),
   ]
+  const text = (x: string | null, y: string | null, max = 400): CompareText | null => (x === null || y === null ? null : { same: x === y, diff: x === y ? [] : lineDiff(x, y, max) })
+  const slice = (run: string) => readJson<{ slices: string[]; events: number[] | null }>(join(runs, run, '0-game', 'slice.json'))
+  const story = (run: string) => (readText(join(runs, run, '1-story', 'events.jsonl')) ?? '').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { seq: number })
+  const kept = (run: string) => {
+    const s = slice(run)
+    return s?.events ?? story(run).map((e) => e.seq)
+  }
+  const ka = kept(a)
+  const kb = kept(b)
+  const events = (k: number[]) => (k.length > 12 ? `${k.length} events` : k.map((n) => `#${n}`).join(', ') || 'none')
+  const inputs: CompareInputs = {
+    rows: [
+      row('Export file', ca.gameFile, cb.gameFile),
+      row('Game (hash of the export)', ca.gameHash, cb.gameHash),
+      row('Slices', ca.slices.join(' ') || 'whole game', cb.slices.join(' ') || 'whole game'),
+      row('Events told', events(ka), events(kb)),
+      row('Writer', `${ca.writer.name}${ca.writer.from ? ` from ${ca.writer.from}` : ''}`, `${cb.writer.name}${cb.writer.from ? ` from ${cb.writer.from}` : ''}`),
+      row('Model', ca.model, cb.model),
+      row('Code', ca.commit, cb.commit),
+      row('Annals guide', sa.guide, sb.guide),
+      row('Turns asked', ca.maxSteps ?? 'all', cb.maxSteps ?? 'all'),
+    ],
+    onlyA: ka.filter((n) => !kb.includes(n)),
+    onlyB: kb.filter((n) => !ka.includes(n)),
+    story: text(readText(join(runs, a, '1-story', 'events.md')), readText(join(runs, b, '1-story', 'events.md'))),
+  }
   const names = [...new Set([...sa.steps, ...sb.steps].map((s) => s.step))].sort()
   const steps = names.map((step): CompareStep => {
     const x = sa.steps.find((s) => s.step === step)
@@ -101,20 +138,23 @@ export function compareData(runs: string, a: string, b: string): CompareData {
       row('Brief tokens', x?.briefTokens ?? '–', y?.briefTokens ?? '–'),
     ]
     // The brief that was sent: an edited one (brief.override.md) when there is one.
-    const sent = (run: string) => readText(join(runs, run, step, 'brief.override.md')) ?? readText(join(runs, run, step, 'brief.md'))
+    const edited = (run: string) => readText(join(runs, run, step, 'brief.override.md'))
+    const sent = (run: string) => edited(run) ?? readText(join(runs, run, step, 'brief.md'))
+    const source = (run: string) => (edited(run) !== null ? 'edited by hand' : readText(join(runs, run, step, 'brief.md')) !== null ? "the engine's" : '–')
+    rows.unshift(row('Brief sent', source(a), source(b)))
+    const system = text(readText(join(runs, a, step, 'system.md')), readText(join(runs, b, step, 'system.md')))
     const ba = sent(a)
     const bb = sent(b)
-    if (ba === null || bb === null) return { step, rows, briefsSame: null, sections: [] }
-    if (ba === bb) return { step, rows, briefsSame: true, sections: [] }
+    if (ba === null || bb === null) return { step, rows, briefsSame: null, sections: [], system }
     const ta = sectionTexts(ba)
     const tb = sectionTexts(bb)
     const tokA = new Map(briefSections(ba).map((s) => [s.title, s.tokens]))
     const tokB = new Map(briefSections(bb).map((s) => [s.title, s.tokens]))
     const sections = [...new Set([...ta.keys(), ...tb.keys()])].map((title) => {
       const differs = ta.get(title) !== tb.get(title)
-      return { title, a: tokA.get(title) ?? null, b: tokB.get(title) ?? null, differs, diff: differs ? lineDiff(ta.get(title) ?? '', tb.get(title) ?? '') : [] }
+      return { title, a: tokA.get(title) ?? null, b: tokB.get(title) ?? null, differs, diff: differs ? lineDiff(ta.get(title) ?? '', tb.get(title) ?? '', 200) : [], textA: ta.get(title) ?? null, textB: tb.get(title) ?? null }
     })
-    return { step, rows, briefsSame: false, sections }
+    return { step, rows, briefsSame: ba === bb, sections, system }
   })
   const ea = entriesOf(runs, a, sa.steps)
   const eb = entriesOf(runs, b, sb.steps)
@@ -124,7 +164,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     const y = eb.find((e) => e.id === id) ?? null
     return { id, a: x, b: y, differs: x?.text !== y?.text }
   })
-  return { a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, settings, steps, entries }
+  return { a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, settings, inputs, steps, entries }
 }
 
 export function compareMarkdown(d: CompareData): string {
@@ -135,9 +175,14 @@ export function compareMarkdown(d: CompareData): string {
     out.push('')
   }
   table(d.settings)
+  out.push('## Inputs', '')
+  table(d.inputs.rows)
+  if (d.inputs.onlyA.length || d.inputs.onlyB.length) out.push(`Events told only in A: ${d.inputs.onlyA.map((n) => `#${n}`).join(', ') || 'none'}. Only in B: ${d.inputs.onlyB.map((n) => `#${n}`).join(', ') || 'none'}.`, '')
+  if (d.inputs.story) out.push(d.inputs.story.same ? 'The engine story is the same.' : ['<details><summary>The engine story differs</summary>', '', '```diff', ...d.inputs.story.diff, '```', '', '</details>'].join('\n'), '')
   for (const s of d.steps) {
     out.push(`## ${s.step}`, '')
     table(s.rows)
+    if (s.system && !s.system.same) out.push('<details><summary>The system prompt differs</summary>', '', '```diff', ...s.system.diff, '```', '', '</details>', '')
     if (s.briefsSame) out.push('The briefs are the same.', '')
     else if (s.briefsSame === false) {
       out.push('| Brief section | A tokens | B tokens |', '| --- | --- | --- |')

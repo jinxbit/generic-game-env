@@ -603,3 +603,45 @@ export function withFrame(prompt: string, state: GameState, parsed: ParsedFrame)
   if (at < 0) return [title, text].filter(Boolean).join('\n')
   return `${text.slice(0, at).replace(/^\n+/, '')}\n\n${CACHE_MARK}${title ? `${title}\n` : ''}${text.slice(at + 1)}`
 }
+
+const yearBC = (y: string) => {
+  const m = /(\d{3,5})\s*BC/i.exec(y)
+  return m ? Number(m[1]) : null
+}
+
+/** How long after coming to prominence a person can still act without a check: past this, an heir should have taken over. */
+const ACTIVE_YEARS = 60
+
+/**
+ * What a framed telling must not do, checked before it is kept (Lior, 10 Dec
+ * 2026: the slips that lost a blind comparison, though the brief forbade
+ * them): the strength figures or their ratios in the prose; a person still
+ * acting long past the year they came to prominence; the dead left nowhere;
+ * a sickness striking a leader at the turning point.
+ */
+export function toldProblems(entries: Pick<AnnalEntry, 'id' | 'year' | 'text'>[], ledger: string): string[] {
+  const out: string[] = []
+  const people = [...ledger.matchAll(/^\s*-\s*`char:[^`]+`\s+([^,;(]+?)[,;(][^\n]*?prominent c\. (\d{3,5}) BC/gim)].map((m) => ({ name: m[1].trim(), year: Number(m[2]) }))
+  for (const e of entries) {
+    const at = `\`${e.id}\``
+    const text = e.text
+    const ratio = /\b(?:twice|thrice|three times|four times|double|half)\b[^.;]{0,40}\b(?:strength|strong|numbers|many)\b|\bstrength\b[^.;]{0,25}\b(?:\d|one|two|three|four)\b[^.;]{0,15}\b(?:to|against)\b/i.exec(text)
+    if (ratio) out.push(`${at} gives a strength ratio ("${ratio[0]}"): the strengths are the engine's reading. Show what the numbers meant (a small kingdom against a sea power), never the ratio.`)
+    const sick = /\b(?:fever|fell (?:ill|sick)|sickened|sickness|was taken ill|plague)\b/i.exec(text)
+    if (sick) out.push(`${at} turns on a sickness ("${sick[0]}"), a stock device. Find a cause from this people's own material and what the record shows.`)
+    const dead = /\bunburied\b|\b(?:no one|none|nobody) (?:left )?to bury\b|\bleft (?:to|for) the (?:vultures|jackals|crows|birds|dogs)\b|\bwhere they fell\b/i.exec(text)
+    if (dead) out.push(`${at} leaves the dead nowhere ("${dead[0]}"): losses are transfers. Say who buried them, or where they went.`)
+    const year = yearBC(e.year)
+    if (year === null) continue
+    for (const p of people) {
+      const gap = p.year - year
+      if (gap > ACTIVE_YEARS && new RegExp(`\\b${p.name.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text)) out.push(`${at} (${e.year}) names ${p.name}, who came to prominence c. ${p.year} BC, ${gap} years before. If they still act here, an heir or successor takes over (name them in the ledger's Threads); if they are only remembered, say so plainly.`)
+    }
+  }
+  return out
+}
+
+/** A fix request for a telling with problems, or null. */
+export function toldFixRequest(problems: string[]): string | null {
+  return problems.length ? ['Your annals can be kept, but fix these first:', ...problems.map((p) => `- ${p}`), '', 'Send the whole reply again, fixed, as one JSON object in the same shape, with nothing before or after it.'].join('\n') : null
+}

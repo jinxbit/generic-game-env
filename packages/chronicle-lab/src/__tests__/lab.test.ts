@@ -402,7 +402,7 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
-    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'withIntentions', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'withIntentions', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {

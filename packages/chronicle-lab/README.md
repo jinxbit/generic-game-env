@@ -115,7 +115,10 @@ intention carried out, continuing or turning from the one it held,
 with the risk, the tension, the link to the past; a line on the season;
 and the lens of a contest between peoples that have contested before,
 which is not rolled: only a pair's first contest gets the rolled lens) → `withFrame` (the frame under each event,
-"no why beyond the record" becomes "tell the frame") → `tell` →
+"no why beyond the record" becomes "tell the frame") → `tell` (its
+reply sent back to fix by `keepTold` when an entry gives a strength ratio,
+turns on a stock sickness, leaves the dead nowhere, or has a person acting
+long past the year they came to prominence) →
 `intentions` (each people's intention after the action into the ledger's
 Intentions, for its next Frame) → `keep`. The
 engine code is `chronicleFrame.ts` in the game package. Recipes are JSON files in `recipes/` here; your own go in
@@ -126,7 +129,7 @@ system value ending in `.md` is read from a file beside the recipe. A
 recipe is checked before a run starts (names, what each step reads, that
 the transform exists, that it ends with a step that keeps the turn). The
 transforms are in `src/transforms.ts`: `annalsBrief`, `annalsChecks`,
-`keepAnnals`, `reasonsBrief`, `withReasons`, `action`, `scope`,
+`keepAnnals`, `keepTold`, `reasonsBrief`, `withReasons`, `action`, `scope`,
 `frameBrief`, `withFrame`, `withIntentions`. The workbench's **Recipes** page shows every recipe as its
 chain of steps, with each step's templates and transform, and copies and
 edits one into your own (checked before it is saved).

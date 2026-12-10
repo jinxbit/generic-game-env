@@ -10,7 +10,7 @@
     { "name": "frame-brief", "kind": "code", "use": "frameBrief", "reads": ["brief"], "note": "The frame brief: the instructions (cached), the scope, the action, with each contest's lens from the annals brief." },
     { "name": "frame", "kind": "llm", "reads": ["frame-brief"], "fixWith": "withFrame", "note": "Frame (belief, desire, intention): what each side believes and desires; the intention carried out, continuing or turning from the standing one; risk, tension, link to the past; the season; and the lens of a later contest between the same peoples (only their first is rolled)." },
     { "name": "with-frame", "kind": "code", "use": "withFrame", "reads": ["brief", "frame"], "note": "The frame goes into the annals brief, under each event." },
-    { "name": "tell", "kind": "llm", "reads": ["with-frame"], "fixWith": "keepAnnals", "note": "Tell: Claude writes the action's annals from the brief with the frame." },
+    { "name": "tell", "kind": "llm", "reads": ["with-frame"], "fixWith": "keepTold", "note": "Tell: Claude writes the action's annals from the brief with the frame; a strength ratio, a stock sickness, the dead left nowhere or a person acting long past their time is sent back to fix." },
     { "name": "intentions", "kind": "code", "use": "withIntentions", "reads": ["tell", "frame"], "note": "Each people's intention after the action goes into the reply's ledger (Intentions), for its next Frame." },
     { "name": "keep", "kind": "code", "use": "keepAnnals", "reads": ["intentions"], "note": "The reply is parsed, checked and kept." }
   ]

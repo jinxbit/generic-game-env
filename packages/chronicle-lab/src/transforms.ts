@@ -8,7 +8,7 @@
 // game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
 // Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
-import { actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, withFrame as withFrameOf, withIntentions as withIntentionsOf, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
+import { actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, withIntentions as withIntentionsOf, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 
 /** What a step hands on: its text (a brief, a reply, a result), the system prompt that goes with it, and data. */
@@ -140,6 +140,18 @@ const annalsChecks: Transform = {
     const lines = checkLines(checks)
     const text = lines.length ? `The checks found:\n\n${lines.join('\n')}\n` : 'The checks found nothing to fix.\n'
     return { output: { text, data: { found: lines.length } }, files: { 'output.md': text, 'checks.json': json(checks) } }
+  },
+}
+
+/** keepAnnals, with the framed telling's own checks first (toldProblems): a strength ratio, a stock sickness, the dead left nowhere, a person acting long past their time. */
+const keepTold: Transform = {
+  ...keepAnnals,
+  name: 'keepTold',
+  description: "keepAnnals for a framed telling: before keeping, also asks for a fix when an entry gives a strength ratio, turns on a stock sickness, leaves the dead nowhere, or has a person acting long past the year they came to prominence (with no heir).",
+  check: (ctx, reply) => {
+    const k = kept(ctx, reply)
+    if (!k.ok) return annalsFixRequest(k.parsed)
+    return toldFixRequest(toldProblems(k.parsed.entries, k.parsed.ledger ?? annalsLedger(ctx.state)))
   },
 }
 
@@ -403,4 +415,4 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, withIntentions: withIntentionsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, withIntentions: withIntentionsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }

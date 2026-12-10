@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeGameStateExport } from '../../../../src/lib/gameStateExport.ts'
 import { annalsBrief, mergeLedger, UNTOLD_KINDS } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CACHE_MARK, empireActions, frameBrief, intentionsOf, lensesOf, parseFrameReply, withFrame, withIntentions } from '../chronicleFrame.ts'
+import { CACHE_MARK, empireActions, frameBrief, intentionsOf, lensesOf, parseFrameReply, toldFixRequest, toldProblems, withFrame, withIntentions } from '../chronicleFrame.ts'
 import type { GameState } from '../rules.ts'
 
 const GAME = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures/annals-game.json')
@@ -95,5 +95,17 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(kept.ledger.Intentions).toEqual(['`empire:e27` to hold Egypt and the river road (since period 5, `annal:75`)', '`empire:e69` none: fallen (since period 5, `annal:75`)'])
     const after = { ...holding, game: { ...holding.game, annalsLedger: mergeLedger(holding.game.annalsLedger!, kept.ledger) } } as unknown as GameState
     expect(intentionsOf(after).get('empire:e27')).toBe('to hold Egypt and the river road (since period 5, `annal:75`)')
+  })
+
+  it('sends back a telling that gives a strength ratio, turns on a sickness, leaves the dead nowhere, or keeps a person acting long past their time', () => {
+    const ledger = '### Names\n\n- `char:sakaye` Sakaye, first king of Kush; prominent c. 1720 BC\n'
+    const problems = toldProblems([
+      { id: 'annal:75', year: 'c. 1636 BC', text: 'The Cretans came with about twice the strength Kush could gather. Their captain had a fever. Sakaye still ruled at Tamhuret, and the Kushite dead were left with no one to bury them.' },
+      { id: 'annal:76', year: 'c. 1700 BC', text: 'Sakaye sent herds north to the river towns.' },
+    ], ledger)
+    expect(problems).toHaveLength(4)
+    expect(problems.join('\n')).toMatch(/strength ratio \("twice the strength"\)[\s\S]*sickness \("fever"\)[\s\S]*dead nowhere[\s\S]*Sakaye, who came to prominence c\. 1720 BC, 84 years before/)
+    expect(toldFixRequest(problems)).toMatch(/^Your annals can be kept, but fix these first:/)
+    expect(toldFixRequest([])).toBeNull()
   })
 })

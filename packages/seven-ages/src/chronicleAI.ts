@@ -250,8 +250,8 @@ export function shortStoryRequest(state: GameState, setup: StorySetup): AIReques
 }
 
 /** The annals of the next untold round (chronicleAnnals.ts), or null when they are up to date. */
-export function annalsRequest(state: GameState, extras: { feed?: NarrativeFeed } = {}): AIRequest | null {
-  const brief = annalsBrief(state, { feed: extras.feed })
+export function annalsRequest(state: GameState, extras: { feed?: NarrativeFeed; only?: number[] } = {}): AIRequest | null {
+  const brief = annalsBrief(state, { feed: extras.feed, ...(extras.only ? { only: extras.only } : {}) })
   if (!brief) return null
   return { kind: 'annals', system: SYSTEM.annals, prompt: brief.prompt, context: { through: brief.through }, effort: 'low', maxTokens: 32000, background: true }
 }

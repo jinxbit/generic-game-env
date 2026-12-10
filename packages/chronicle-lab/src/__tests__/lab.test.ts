@@ -1,0 +1,107 @@
+// The chronicle lab on the recorded Ancient Citadel game, with no model:
+// replies are made from the annals that game was given (fixtures/annals-full)
+// or pasted by hand, so CI keeps the runner, the run folder, resuming,
+// forking and comparing working without an API key.
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { compareRuns, lineDiff } from '../compare.ts'
+import { hashOf, parseSlice } from '../game.ts'
+import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
+import { executeRun, type RunSummary } from '../run.ts'
+import { forkRun, newRunId, readJson, rebuildIndex, writeJson, writeText, type RunConfig } from '../store.ts'
+import { manualWriter, replayWriter, type Writer } from '../writers.ts'
+
+const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
+const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
+const ANNALS = JSON.parse(readFileSync(`${FIX}/annals-full/annals.json`, 'utf8')) as { events: number[]; year: string; place: string; text: string; knownTo: string[] }[]
+
+/** A reply to an annals brief, made from the recorded annals (and a line for anything they lack). */
+function replyTo(prompt: string, calendar = 'c. 1700 BC'): string {
+  const stretch = prompt.slice(prompt.indexOf('# This stretch'))
+  const events = [...stretch.matchAll(/^- #(\d+)/gm)].map((m) => Number(m[1]))
+  const arcs = [...prompt.matchAll(/^- `(annal:\d+:(?:ambition|custom|result):[a-z0-9]+)`/gm)].map((m) => m[1])
+  const entries: Record<string, unknown>[] = ANNALS.filter((e) => e.events.some((n) => events.includes(n))).map((e) => ({ events: e.events.filter((n) => events.includes(n)), year: e.year, place: e.place, text: e.text, entities: [], knownTo: e.knownTo, followsFrom: [] }))
+  const told = new Set(entries.flatMap((e) => e.events as number[]))
+  for (const n of events) if (!told.has(n)) entries.push({ events: [n], year: 'c. 1700 BC', place: 'the river', text: 'It happened there.', entities: [], knownTo: [], followsFrom: [] })
+  for (const a of arcs) entries.push({ arc: a, year: 'c. 1700 BC', place: 'the city', text: 'They strove for it.', entities: [], knownTo: [], followsFrom: [] })
+  return '```json\n' + JSON.stringify({ entries, ledger: { Calendar: [calendar], Names: ['`char:abrimu` Abrimu, a town on the river'] } }, null, 2) + '\n```\n'
+}
+
+const fromFixture: Writer = {
+  name: 'replay',
+  write: async (ask) => {
+    const reply = replyTo(ask.prompt)
+    return { kind: 'reply', reply, metrics: { model: ask.model, effort: ask.effort, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, usd: usd(ask.model, { input: 100, output: 10, cacheRead: 0, cacheWrite: 0 }), ms: 5, firstTokenMs: 1, fixRounds: 0, estimated: false } }
+  },
+}
+
+function newRun(runs: string, label: string, slices: string[]): string {
+  const id = newRunId(runs, label)
+  const config: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: 'annals-game.json', gameHash: hashOf(GAME), slices, writer: { name: 'manual' }, model: 'claude-opus-5-5', commit: 'test' }
+  writeJson(join(runs, id, 'run.json'), config)
+  writeText(join(runs, id, '0-game', 'game.json'), GAME)
+  return id
+}
+
+const quiet = () => {}
+
+describe('chronicle lab', () => {
+  it('reads slices', () => {
+    expect(parseSlice('empire:e69')).toEqual({ kind: 'empire', empire: 'e69' })
+    expect(parseSlice('empire:empire:e69')).toEqual({ kind: 'empire', empire: 'e69' })
+    expect(parseSlice('turns:4-5')).toEqual({ kind: 'turns', from: 4, to: 5 })
+    expect(parseSlice('events:75,79')).toEqual({ kind: 'events', seqs: [75, 79] })
+    expect(() => parseSlice('people:x')).toThrow(/Unknown slice/)
+  })
+
+  it('measures briefs and text', () => {
+    expect(briefSections('intro\n# A\none two\n```\n# not a heading\n```\n## B\nthree').map((s) => s.title)).toEqual(['(before the first heading)', 'A', 'B'])
+    expect(repeated6gramPct('a b c d e f a b c d e f')).toBeGreaterThan(0)
+    expect(ledgerNames('### Names\n- `char:abrimu` Abrimu: a town\n- **Lemmo** — an elder\n### Threads\n- x: y')).toEqual(['Abrimu', 'Lemmo'])
+    expect(usd('claude-opus-5-5', { input: 1_000_000, output: 100_000, cacheRead: 0, cacheWrite: 0 })).toBe(6)
+    expect(lineDiff('a\nb\nc', 'a\nx\nc')).toEqual(['  a', '- b', '+ x', '  c'])
+  })
+
+  it('runs a slice, waits for a pasted reply, resumes, forks and compares', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'chronicle-lab-'))
+    const id = newRun(runs, 'kush late', ['empire:e69', 'turns:4-5'])
+
+    // Manual: the first turn waits, with its brief written.
+    let summary: RunSummary = await executeRun(runs, id, manualWriter(), quiet)
+    expect(summary.status).toBe('waiting')
+    expect(summary.steps.map((s) => s.step)).toEqual(['2-annals/turn-04'])
+    const brief = readFileSync(join(runs, id, '2-annals/turn-04/brief.md'), 'utf8')
+    expect(brief).toContain('This stretch: only events #59, #60')
+    expect(readFileSync(join(runs, id, '1-story/events.md'), 'utf8')).toContain('● #75 **')
+
+    // Paste the reply, resume: kept as pasted; the next turn is written by the fixture writer.
+    writeFileSync(join(runs, id, '2-annals/turn-04/reply.md'), replyTo(brief))
+    summary = await executeRun(runs, id, fromFixture, quiet)
+    expect(summary.status).toBe('done')
+    expect(summary.steps.map((s) => [s.step, s.status])).toEqual([['2-annals/turn-04', 'pasted'], ['2-annals/turn-05', 'new']])
+    expect(summary.totals.errors).toBe(0)
+    expect(summary.steps[1].checks!.eventsTold).toBe(summary.steps[1].checks!.eventsInStep)
+    expect(readFileSync(join(runs, id, 'annals.md'), 'utf8')).toContain('### annal:75')
+    expect(readFileSync(join(runs, id, 'summary.md'), 'utf8')).toContain('| 2-annals/turn-05 | new |')
+
+    // Resuming again changes nothing: both replies are reused.
+    summary = await executeRun(runs, id, manualWriter(), quiet)
+    expect(summary.steps.map((s) => s.status)).toEqual(['cached', 'cached'])
+
+    // A fork with turn 4's reply edited: turn 4 is "edited", turn 5's brief changes (the ledger), so it is written again.
+    const child = forkRun(runs, id, 'kush late, other calendar')
+    const file = join(runs, child, '2-annals/turn-04/reply.md')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('c. 1700 BC"\n', 'c. 1650 BC, the year of the low river"\n'))
+    const replayed = await executeRun(runs, child, replayWriter(join(runs, id)), quiet)
+    expect(replayed.steps.map((s) => s.status)).toEqual(['edited', 'new'])
+    expect(readJson<RunConfig>(join(runs, child, 'run.json'))!.parent).toEqual({ id })
+
+    const { text } = compareRuns(runs, id, child)
+    expect(text).toContain('| The ledger ≠ |')
+    expect(text).toContain('+ - c. 1650 BC, the year of the low river')
+    expect(text).toContain('### annal:75')
+    expect(rebuildIndex(runs).map((l) => [l.label, l.status, l.parent])).toEqual([['kush late', 'done', null], ['kush late, other calendar', 'done', id]])
+  }, 60_000)
+})

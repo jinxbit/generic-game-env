@@ -1,0 +1,99 @@
+# Chronicle lab
+
+Runs the 7 Ages chronicle pipeline on your own machine, from a game export
+file, with no room, no Supabase and no game UI. Every stage's prompt, reply,
+checks and metrics are kept as plain files you can read without the lab.
+
+Design: [7 Ages chronicle pipeline and workbench](https://claude.ai/artifact/MPiK7xgj7xV7JBsaGRjtBt).
+This package is step 1 of it: the runner, through the base annals. The
+workbench page, sources, stories, podcasts and the judge come next.
+
+```
+game export ─▶ 0 game log ─▶ 1 engine story ─▶ 2 base annals ─▶ (3 invented annals ─▶ 4 formats: next steps)
+```
+
+Only stage 1 runs the game's rules (it replays the log). The lab uses the
+same brief builders, parsers and checks the game ships (through
+`@game-platform/seven-ages/lab`), so what it measures is what the game does.
+
+## Setup
+
+Node 22.6 or later (it runs the TypeScript directly). From the repo root:
+
+```bash
+npm install
+```
+
+Optional settings, in `.env.local` at the repo root (git-ignored):
+
+| Setting | What for | Default |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | the `api` writer | none: use the `manual` writer |
+| `CHRONICLE_RUNS_DIR` | where runs are kept | `chronicle-runs` beside the repo |
+| `CHRONICLE_MODEL` | the model | `claude-opus-5-5`, as the game |
+
+## Commands
+
+```bash
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
+npm run lab -- resume <run> [--writer ...] [--from <run>]
+npm run lab -- fork <run> [--label <name>]
+npm run lab -- compare <run A> <run B>
+npm run lab -- list
+npm run lab -- mark <run> [--star] [--unstar] [--note <text>]
+```
+
+A run is named by its id or any unique part of it (`kush` for
+`2026-12-10-0915-kush`).
+
+**Slices** narrow what the annals tell, cut once at stage 1 so every later
+stage sees the same cut. Several narrow together.
+
+| Slice | Tells |
+| --- | --- |
+| `empire:e69` | the events of one empire |
+| `kind:battle` | one kind of event (the kinds are listed in `1-story/events.md`) |
+| `turns:2-4` | a range of turns |
+| `events:75,76,79` | chosen events |
+
+A sliced turn's brief and checks cover its events only (annalsBrief and
+parseAnnalsReply with `only`), arc entries included.
+
+**Writers.** `api` calls Claude the way the game's `chronicle-ai` Edge
+Function does (streamed, adaptive thinking, the stage's effort, refusal
+fallback, one fix round) and records tokens, dollars and time. `manual`
+writes the brief and stops: paste the reply (from Claude Code or claude.ai)
+into the step's `reply.md` and `resume`. `replay` reuses the replies of the
+run named by `--from`.
+
+**Edit and re-run.** `fork` a run, edit any step's `reply.md` (or put a
+`brief.override.md` beside its `brief.md` to send a different brief), and
+`resume` the fork. Steps whose brief and reply are unchanged are kept; the
+edited step and every step after it whose brief changed are written again.
+
+## A run on disk
+
+```
+<runs>/2026-12-10-0915-kush/
+  run.json            what was asked: game, slice, writer, model, parent, code commit
+  summary.md/.json    metrics per step and totals, checks failed, names reused from earlier runs
+  annals.md           the annals the run wrote, whole
+  ledger.md           its ledger
+  0-game/             game.json (a copy of the export), slice.json
+  1-story/            events.jsonl, events.md (every told event, ● in the slice)
+  2-annals/turn-04/   system.md, brief.md, reply.md, result.md, parsed.json, checks.json, metrics.json, step.json
+<runs>/index.jsonl    one line per run (the history)
+<runs>/compares/      side-by-side comparisons
+```
+
+## Metrics (always recorded)
+
+- **Cost and time:** tokens in (with cache reads and writes) and out as the
+  API reports them, dollars from the price table in `src/metrics.ts`, wall
+  time, time to the first word, fix rounds. A pasted reply's tokens are
+  counted from its text and marked `~`.
+- **Checks, per step:** the parser's errors and problems, entries with game
+  words, events told of the events in the step, words per entry, repeated
+  6-word runs, duplicate lines, new names in the ledger (and, in the summary,
+  names minted in earlier runs of the same game).
+- **Brief:** tokens per section, so a long brief shows where its weight is.

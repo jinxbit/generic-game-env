@@ -8,7 +8,8 @@
     "./rules": "./src/rules.ts",
     "./view": "./src/view.ts",
     "./testing": "./src/testing.ts",
-    "./chronicle": "./src/chronicle.ts"
+    "./chronicle": "./src/chronicle.ts",
+    "./lab": "./src/lab.ts"
   },
   "peerDependencies": {
     "@game-platform/sdk": "*",

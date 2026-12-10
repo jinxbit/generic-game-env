@@ -1,0 +1,17 @@
+{
+  "name": "@game-platform/chronicle-lab",
+  "version": "0.1.0",
+  "description": "The chronicle lab: runs the 7 Ages chronicle pipeline locally from a game export, isolated from the game, with every stage's prompt, reply, checks and metrics kept as readable files.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "chronicle-lab": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0"
+  },
+  "peerDependencies": {
+    "@game-platform/sdk": "*",
+    "@game-platform/seven-ages": "*"
+  }
+}

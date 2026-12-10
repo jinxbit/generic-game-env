@@ -1,0 +1,168 @@
+// Recipes: a stage's chain of steps as a file (design doc, "Recipes", Lior
+// 10 Dec 2026). The game's chronicle is a fixed chain hidden in code: for
+// the annals, build the brief, call Claude, parse and keep the reply. A
+// recipe writes that chain down so the lab can run another one:
+//
+//   input -llm-> output -code-> transformed output -llm-> output -code-> result
+//
+// A step is either
+// - `llm`: one call to Claude. Its prompt and system prompt are templates:
+//   `{{brief}}` is the output of the step named brief, `{{brief.system}}`
+//   its system prompt. Without a prompt it sends the output of the step it
+//   reads; without a system prompt, that step's system prompt. Effort and
+//   max tokens come from the step, else from the step it reads (the
+//   engine's brief says what the game uses), else medium and 32k.
+// - `code`: one transform from the registry (transforms.ts), called by name.
+//   A recipe cannot carry its own code, so every run can be replayed.
+//
+// A stage runs its recipe once per pass (for the annals, once per turn),
+// carrying what passes share (the annals and ledger so far) from one to the
+// next. The last step must be a transform that keeps the pass's result.
+//
+// Built-in recipes are in packages/chronicle-lab/recipes/; your own go in
+// <runs>/recipes/ and win over a built-in of the same name. A prompt or
+// system value ending in `.md` is read from a file beside the recipe. A run
+// keeps a copy of its recipe, with those files read in (recipe.json), so it
+// still shows what it ran after the file changes.
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { TRANSFORMS } from './transforms.ts'
+
+export interface StepDef {
+  /** Lowercase letters, digits and dashes; names the step's folder (`2-write`) and its output in templates. */
+  name: string
+  kind: 'llm' | 'code'
+  /** What the step does, in a line (shown on the Run page). */
+  note?: string
+  /** Earlier steps whose outputs it reads; the step before it when left out. */
+  reads?: string[]
+  /** code: the transform's name. */
+  use?: string
+  /** code: the transform's options. */
+  options?: Record<string, unknown>
+  /** llm: the prompt template, or a .md file beside the recipe. */
+  prompt?: string
+  /** llm: the system prompt template, or a .md file beside the recipe. */
+  system?: string
+  model?: string
+  effort?: string
+  maxTokens?: number
+  /** llm: a transform whose check the reply must pass; when it fails, Claude is asked to fix it in the same conversation (api writer), as the game does. */
+  fixWith?: string
+}
+
+export interface Recipe {
+  name: string
+  description: string
+  stage: 'annals'
+  /** What one pass covers. */
+  each: 'turn'
+  /** What one pass hands to the next (for the record: today the transforms carry it). */
+  carry: string[]
+  steps: StepDef[]
+}
+
+/** The recipe the game runs today; a run without one (made before recipes) ran this. */
+export const GAME_RECIPE = 'game'
+
+const BUILT_IN = join(import.meta.dirname, '..', 'recipes')
+const own = (runs: string) => join(runs, 'recipes')
+
+/** Where a recipe's file is: the runs folder's own first, then the built-in ones. */
+function recipeFile(runs: string, name: string): string | null {
+  for (const dir of [own(runs), BUILT_IN]) {
+    const file = join(dir, `${name}.json`)
+    if (existsSync(file)) return file
+  }
+  return null
+}
+
+export interface RecipeListing { name: string; description: string; builtIn: boolean; steps: string[] }
+
+/** Every recipe the lab can run, own ones first. */
+export function listRecipes(runs: string): RecipeListing[] {
+  const seen = new Set<string>()
+  const out: RecipeListing[] = []
+  for (const [dir, builtIn] of [[own(runs), false], [BUILT_IN, true]] as const) {
+    if (!existsSync(dir)) continue
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+      const name = f.slice(0, -5)
+      if (seen.has(name)) continue
+      seen.add(name)
+      try {
+        const r = loadRecipe(runs, name)
+        out.push({ name, description: r.description, builtIn, steps: r.steps.map((s) => `${s.name} (${s.kind === 'code' ? s.use : 'llm'})`) })
+      } catch (e) {
+        out.push({ name, description: `Can't be run: ${e instanceof Error ? e.message : String(e)}`, builtIn, steps: [] })
+      }
+    }
+  }
+  return out
+}
+
+/** A recipe by name, its .md files read in, checked. */
+export function loadRecipe(runs: string, name: string): Recipe {
+  const file = recipeFile(runs, name)
+  if (!file) throw new Error(`No recipe "${name}" (looked in ${own(runs)} and ${BUILT_IN}).`)
+  const recipe = JSON.parse(readFileSync(file, 'utf8')) as Recipe
+  const read = (v: string | undefined) => {
+    if (v === undefined || !/\.md$/.test(v.trim())) return v
+    const path = join(dirname(file), v.trim())
+    if (!existsSync(path)) throw new Error(`The recipe "${name}" names ${v}, which isn't beside it.`)
+    return readFileSync(path, 'utf8')
+  }
+  const full: Recipe = { ...recipe, name, steps: (recipe.steps ?? []).map((s) => ({ ...s, ...(s.prompt !== undefined ? { prompt: read(s.prompt) } : {}), ...(s.system !== undefined ? { system: read(s.system) } : {}) })) }
+  checkRecipe(full)
+  return full
+}
+
+/** The slots of a template: `{{name}}` and `{{name.system}}`. */
+export function slotsOf(template: string): { step: string; part: 'text' | 'system' }[] {
+  return [...template.matchAll(/\{\{\s*([a-z][a-z0-9-]*)(\.system)?\s*\}\}/g)].map((m) => ({ step: m[1], part: m[2] ? 'system' : 'text' }))
+}
+
+/** The steps a step reads: its own list, the steps its templates name, or the one before it. */
+export function readsOf(recipe: Recipe, index: number): string[] {
+  const s = recipe.steps[index]
+  const named = [...(s.reads ?? []), ...slotsOf(`${s.prompt ?? ''}\n${s.system ?? ''}`).map((x) => x.step)]
+  if (named.length) return [...new Set(named)]
+  return index > 0 ? [recipe.steps[index - 1].name] : []
+}
+
+/** Throws with every mistake in a recipe, so a bad one never starts a run. */
+export function checkRecipe(recipe: Recipe): void {
+  const problems: string[] = []
+  if (recipe.stage !== 'annals') problems.push(`stage "${recipe.stage}": only "annals" can be run so far`)
+  if (recipe.each !== 'turn') problems.push(`each "${recipe.each}": annals passes are by "turn"`)
+  if (!recipe.steps?.length) problems.push('it has no steps')
+  const names = new Set<string>()
+  recipe.steps?.forEach((s, i) => {
+    const at = `step ${i + 1} (${s.name ?? '?'})`
+    if (!/^[a-z][a-z0-9-]*$/.test(s.name ?? '')) problems.push(`${at}: a name is lowercase letters, digits and dashes`)
+    if (names.has(s.name)) problems.push(`${at}: the name is used twice`)
+    for (const r of readsOf(recipe, i)) if (!names.has(r)) problems.push(`${at}: reads "${r}", which is not an earlier step`)
+    names.add(s.name)
+    if (s.kind === 'code') {
+      if (!s.use || !TRANSFORMS[s.use]) problems.push(`${at}: no transform "${s.use ?? ''}" (there are: ${Object.keys(TRANSFORMS).join(', ')})`)
+      if (s.prompt !== undefined || s.system !== undefined) problems.push(`${at}: a code step has no prompt`)
+    } else if (s.kind === 'llm') {
+      if (s.use) problems.push(`${at}: an llm step uses no transform (did you mean "fixWith"?)`)
+      if (s.fixWith && !TRANSFORMS[s.fixWith]?.check) problems.push(`${at}: "${s.fixWith}" has no check to fix against`)
+      if (i === 0 && s.prompt === undefined) problems.push(`${at}: the first step needs a prompt`)
+    } else problems.push(`${at}: kind is "llm" or "code"`)
+  })
+  const last = recipe.steps?.at(-1)
+  if (last && !(last.kind === 'code' && last.use && TRANSFORMS[last.use]?.keeps)) problems.push(`the last step must keep the pass (a code step using ${Object.values(TRANSFORMS).filter((t) => t.keeps).map((t) => t.name).join(' or ')})`)
+  if (problems.length) throw new Error(`The recipe "${recipe.name}" can't be run: ${problems.join('; ')}.`)
+}
+
+/** A step's folder in its pass: `2-write` for the second step, named write. */
+export const stepFolder = (recipe: Recipe, index: number) => `${index + 1}-${recipe.steps[index].name}`
+
+/** Fills a template's slots from earlier outputs. */
+export function fill(template: string, outputs: Map<string, { text: string; system?: string }>): string {
+  return template.replace(/\{\{\s*([a-z][a-z0-9-]*)(\.system)?\s*\}\}/g, (_, step: string, system?: string) => {
+    const o = outputs.get(step)
+    return (system ? o?.system : o?.text) ?? ''
+  })
+}

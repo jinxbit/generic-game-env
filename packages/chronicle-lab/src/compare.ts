@@ -11,6 +11,7 @@
 //   texts whole for the page's side by side);
 // - the annals aligned by entry id, A's text then B's.
 import { join } from 'node:path'
+import { passLayout } from './layout.ts'
 import { briefSections, sectionTexts } from './metrics.ts'
 import { readJson, readText, runConfig, writeText } from './store.ts'
 import type { RunSummary, StepRecord } from './run.ts'
@@ -69,8 +70,11 @@ export interface CompareData {
 }
 
 function entriesOf(runs: string, id: string, steps: StepRecord[]): CompareEntry[] {
-  return steps.flatMap((s) => readJson<{ entries: CompareEntry[] }>(join(runs, id, s.step, 'parsed.json'))?.entries ?? [])
+  return steps.flatMap((s) => readJson<{ entries: CompareEntry[] }>(join(runs, id, passLayout(join(runs, id), s.step).keep, 'parsed.json'))?.entries ?? [])
 }
+
+/** A pass's chain of steps, `brief → write → keep` (an old run's: the game's). */
+const chainOf = (s: StepRecord | undefined) => (!s ? '–' : s.chain ? s.chain.map((c) => c.name).join(' → ') : 'brief → write → keep')
 
 const money = (n: number | null | undefined) => (n == null ? '–' : `$${n.toFixed(4)}`)
 const row = (name: string, x: unknown, y: unknown): CompareRow => ({ name, a: String(x), b: String(y), differs: String(x) !== String(y) })
@@ -85,6 +89,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     row('Run', a, b),
     row('Game', ca.gameHash, cb.gameHash),
     row('Slice', sa.slice, sb.slice),
+    row('Recipe', ca.recipe ?? 'game', cb.recipe ?? 'game'),
     row('Writer', ca.writer.name, cb.writer.name),
     row('Model', ca.model, cb.model),
     row('Code', ca.commit, cb.commit),
@@ -129,6 +134,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     const x = sa.steps.find((s) => s.step === step)
     const y = sb.steps.find((s) => s.step === step)
     const rows = [
+      row('Steps', chainOf(x), chainOf(y)),
       row('Status', x?.status ?? 'absent', y?.status ?? 'absent'),
       row('Entries', x?.checks?.entries ?? '–', y?.checks?.entries ?? '–'),
       row('Words per entry', x?.checks?.wordsPerEntry ?? '–', y?.checks?.wordsPerEntry ?? '–'),
@@ -137,12 +143,13 @@ export function compareData(runs: string, a: string, b: string): CompareData {
       row('Cost', money(x?.metrics?.usd), money(y?.metrics?.usd)),
       row('Brief tokens', x?.briefTokens ?? '–', y?.briefTokens ?? '–'),
     ]
-    // The brief that was sent: an edited one (brief.override.md) when there is one.
-    const edited = (run: string) => readText(join(runs, run, step, 'brief.override.md'))
-    const sent = (run: string) => edited(run) ?? readText(join(runs, run, step, 'brief.md'))
-    const source = (run: string) => (edited(run) !== null ? 'edited by hand' : readText(join(runs, run, step, 'brief.md')) !== null ? "the engine's" : '–')
+    // The brief that was sent to the first llm step: an edited one (brief.override.md) when there is one.
+    const at = (run: string, f: string) => join(runs, run, passLayout(join(runs, run), step).write, f)
+    const edited = (run: string) => readText(at(run, 'brief.override.md'))
+    const sent = (run: string) => edited(run) ?? readText(at(run, 'brief.md'))
+    const source = (run: string) => (edited(run) !== null ? 'edited by hand' : readText(at(run, 'brief.md')) !== null ? "the engine's" : '–')
     rows.unshift(row('Brief sent', source(a), source(b)))
-    const system = text(readText(join(runs, a, step, 'system.md')), readText(join(runs, b, step, 'system.md')))
+    const system = text(readText(at(a, 'system.md')), readText(at(b, 'system.md')))
     const ba = sent(a)
     const bb = sent(b)
     if (ba === null || bb === null) return { step, rows, briefsSame: null, sections: [], system }

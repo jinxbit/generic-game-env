@@ -1,0 +1,12 @@
+{
+  "description": "Two calls: Claude drafts the annals from the engine's brief, then rereads the brief and the draft and revises it before it is kept.",
+  "stage": "annals",
+  "each": "turn",
+  "carry": ["annals", "ledger"],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "annalsBrief", "note": "The engine builds the turn's brief." },
+    { "name": "draft", "kind": "llm", "note": "Claude drafts the turn's annals from the brief." },
+    { "name": "revise", "kind": "llm", "reads": ["brief", "draft"], "system": "{{brief.system}}", "prompt": "draft-then-revise.revise.md", "fixWith": "keepAnnals", "note": "Claude checks the draft against the brief and returns the revised reply." },
+    { "name": "keep", "kind": "code", "use": "keepAnnals", "reads": ["revise"], "note": "The revised reply is parsed, checked and kept." }
+  ]
+}

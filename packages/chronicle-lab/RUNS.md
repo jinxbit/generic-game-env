@@ -17,6 +17,7 @@ can be copied, zipped, deleted or opened in any editor.
 chronicle-runs/
   README.md                     this file (rewritten by the lab, don't edit it)
   index.jsonl                   the history: one line per run
+  recipes/                      your own recipes (optional): <name>.json, and .md templates beside them
   compares/                     side-by-side comparisons, from `npm run lab -- compare`
     <run A>--<run B>.md
   2026-12-10-0915-kush/         one folder per run (below)
@@ -46,6 +47,7 @@ game words) and its star and note.
   summary.json      the same as data
   annals.md         every annal entry the run kept, in order
   ledger.md         the ledger after the last step (names, calendar, threads...)
+  recipe.json       the recipe each turn ran (its templates read in), so the run still shows it after the file changes
   0-game/           stage 0: game logs
   1-story/          stage 1: engine story
   2-annals/         stage 2: base annals, one folder per turn
@@ -59,7 +61,8 @@ game words) and its star and note.
 | `id`, `label`, `createdAt` | the run's name and when it started |
 | `gameFile`, `gameHash` | the export it was cut from, and a hash of its text (runs on the same game share it) |
 | `slices` | the slices asked for (`empire:e69`, `turns:4-5`, ...); empty = the whole game |
-| `writer` | `api`, `manual` or `replay` (with `from`: the run whose replies it reuses) |
+| `recipe` | the recipe each annals turn runs (absent = `game`, what the game runs) |
+| `writer` | `api`, `manual` or `replay` (with `from`: the run whose replies it replays); `reuse` for a rerun: the run whose reply a step gets back when its prompt is unchanged |
 | `model` | the model the api writer calls |
 | `maxSteps` | stop after this many annals turns (optional) |
 | `parent` | for a fork: the run it was copied from |
@@ -67,7 +70,7 @@ game words) and its star and note.
 
 **summary.json / summary.md** are rewritten at the end of every run or
 resume. They hold the status (`done`, `waiting` or `failed`), the annals
-guide version, each step's record (as in `step.json`), totals, and the names
+guide version, the recipe, each turn's record (as in `pass.json`), totals, and the names
 this run's ledger reuses from earlier runs on the same game.
 
 ### 0-game: the game logs
@@ -85,44 +88,73 @@ this run's ledger reuses from earlier runs on the same game.
 | `events.md` | every event the chronicle tells, turn by turn, as the engine passes it on to the annals: de-gamed, so no players, unit names, rule numbers or ages (the same line the annals brief gives); ● marks events in the slice, ○ those outside it |
 | `events.jsonl` | the same, one JSON line per event: seq, turn, kind, `text` (the engine's line), `record` (the game log's line), empires, areas, entities, inSlice |
 
-### 2-annals/turn-NN: one annals step
+### 2-annals/turn-NN: one annals turn
 
 One folder per turn the run wrote (`turn-04`, `turn-05`, ...). A sliced run
-has folders only for the turns its slice touches.
+has folders only for the turns its slice touches. A turn runs the run's
+recipe: a chain of steps, each with its own folder named by its place and
+name (`1-brief`, `2-write`, `3-keep` for the `game` recipe).
+
+```
+turn-04/
+  pass.json      the turn: status, the chain of steps with each one's status and cost, metrics summed, the kept result's checks
+  1-brief/       code step: the engine's brief (annalsBrief)
+  2-write/       llm step: one call to Claude
+  3-keep/        code step: the reply checked and kept (keepAnnals)
+```
+
+**A code step** writes what its transform gives, and `step.json` (its name,
+transform, `done` or `failed`, why). It runs again on every resume (it is
+the engine's, and free).
+
+| File | Step | What it is |
+| --- | --- | --- |
+| `output.md` | annalsBrief | the brief the engine built for this turn |
+| `system.md` | annalsBrief | the system prompt that goes with it |
+| `rolls.json` | annalsBrief | every seeded roll that put words in the brief: what was rolled (lens, edge, outside, form, venture, origin, closing, span, custom, names), the words chosen, the options and weights, the seed |
+| `parsed.json` | keepAnnals | the entries and ledger changes read from the reply |
+| `result.md` | keepAnnals | the entries as text, with the new names and any problems |
+| `checks.json` | keepAnnals | the deterministic checks (below) |
+
+**An llm step** writes:
 
 | File | Written by | What it is |
 | --- | --- | --- |
-| `system.md` | the lab | the system prompt sent with the brief |
-| `brief.md` | the lab | the brief the engine built for this turn |
-| `brief.override.md` | you | an edited brief; when it exists it is sent in place of `brief.md` |
-| `reply.md` | the writer, or you | the reply: from the API, pasted by hand, or replayed from another run |
-| `fix.md` | the lab | the fix request, when the first reply failed its checks (api writer) |
-| `reply.fixed.md` | the writer | the reply to the fix request |
-| `rolls.json` | the lab | every seeded roll that put words in the brief: what was rolled (lens, edge, outside, form, venture, origin, closing, span, custom, names), the words chosen, the options and weights, the seed |
-| `parsed.json` | the lab | the entries and ledger changes read from the reply |
-| `result.md` | the lab | the entries as text, with the new names and any problems |
-| `checks.json` | the lab | the deterministic checks (below) |
+| `system.md` | the lab | the system prompt sent (the recipe's template filled in, or the system prompt of the step it reads) |
+| `brief.md` | the lab | the prompt the recipe built (the recipe's template filled in, or the output of the step it reads) |
+| `brief.override.md` | you | an edited prompt; when it exists it is sent in place of `brief.md` |
+| `reply.md` | the writer, or you | the reply: from the API, pasted by hand, replayed or reused from another run |
+| `fix.md` | the lab | the fix request, when the reply failed the check the recipe names (`fixWith`; api writer) |
+| `reply.fixed.md` | the writer | the reply to the fix request; this is the reply the next step reads |
 | `metrics.json` | the lab | tokens, dollars and time for this step (below) |
-| `step.json` | the lab | the step's record: status, hashes, brief tokens, metrics, checks, when |
+| `step.json` | the lab | the step's record: status, `inputHash` (the prompt sent), `replyHash` (the reply kept), metrics, why |
 
-The two files you edit are `reply.md` and `brief.override.md`. Everything
-else is written again when the step runs.
+The two files you edit are an llm step's `reply.md` and `brief.override.md`.
+Everything else is written again when the step runs.
 
-**step.json** decides what a resume does. It keeps the hash of the brief
-that was sent (`briefHash`) and of the reply that was kept (`replyHash`):
+**step.json** of an llm step decides what a resume does:
 
 | `status` | Meaning |
 | --- | --- |
 | `new` | the writer wrote a fresh reply this time |
-| `cached` | same brief, same reply: kept as it was |
-| `edited` | same brief, but `reply.md` was changed by hand |
+| `cached` | same prompt, same reply: kept as it was |
+| `edited` | same prompt, but `reply.md` was changed by hand |
 | `pasted` | a manual reply was pasted in, then resumed |
-| `waiting` | the brief is written and the step waits for `reply.md` (manual writer, or nothing to replay) |
-| `failed` | the reply could not be kept, even after the fix round; `why` says what failed |
+| `reused` | a rerun: the old run's step had the same prompt, so its reply came back |
+| `waiting` | the prompt is written and the step waits for `reply.md` (manual writer, or nothing to replay); `why` says what sending it would cost |
+| `failed` | the turn could not be kept; `why` says what failed |
 
-When an earlier step changes, the brief of every later step changes too
-(the ledger and the annals so far are part of it). Those steps' old replies
-go stale, and the writer is asked again.
+`pass.json` shows the most telling of its llm steps' statuses, and `failed`
+when a code step failed. Steps after the one a turn stopped at have no
+folder.
+
+When an earlier step or turn changes, the prompt of every later step
+changes too (the ledger and the annals so far are part of the brief). Those
+steps' old replies go stale, and the writer is asked again.
+
+A run made before recipes kept all of a turn's files in its folder, with a
+`step.json` for the turn. The page and compare still read it; resuming it
+moves the files into the `game` recipe's step folders, its replies kept.
 
 **checks.json**: `errors` (the reply can't be kept) and `problems` (kept, but
 worth a look); `entries`, `words`, `wordsPerEntry`; `eventsInStep`,
@@ -142,7 +174,9 @@ then empty.
 | To... | Do |
 | --- | --- |
 | try a different reply | fork the run, edit the step's `reply.md`, resume the fork |
-| try a different brief | fork, add `brief.override.md` beside `brief.md`, resume |
-| see what a change to the code did | `run` again (or `resume --writer replay --from <old run>`, at no cost), then `compare` |
+| try a different brief | fork, add `brief.override.md` beside the llm step's `brief.md`, resume |
+| see what new code does to the briefs | `npm run lab -- rerun <run>` (or "Rerun on the code as it is now"): unchanged steps reuse the old replies, it stops at the first changed one; resume with `--writer api` to have Claude write from there, then `compare` |
+| try another chain of steps | `run ... --recipe draft-then-revise`, or copy a recipe into `recipes/` here and change it |
+| re-test a parser or check on the same replies | `run ... --writer replay --from <old run>` (at no cost), then `compare` |
 | find a run again | `npm run lab -- list`, or filter on the workbench page; star it or add a note |
 | clean up | delete run folders you no longer want; the index rebuilds itself |

@@ -15,7 +15,11 @@
 // Inside the engine's lines, the words a seeded roll chose (rolls.json, kept
 // when the step's brief was built) are marked where they appear, each with
 // the options it was rolled from (Lior, 10 Dec 2026).
+//
+// `step` is a pass (`2-annals/turn-05`); the brief traced is the one its
+// first llm step sent (layout.ts).
 import { join } from 'node:path'
+import { passLayout } from './layout.ts'
 import { readJson, readText } from './store.ts'
 
 import type { Roll } from '@game-platform/seven-ages/lab'
@@ -38,18 +42,19 @@ const turnOf = (step: string) => Number(/turn-(\d+)/.exec(step)?.[1] ?? 0)
 
 export function briefOrigins(runs: string, run: string, step: string, steps: string[]): BriefOrigins {
   const dir = join(runs, run)
-  const engine = readText(join(dir, step, 'brief.md')) ?? ''
-  const override = readText(join(dir, step, 'brief.override.md'))
+  const layout = passLayout(dir, step)
+  const engine = readText(join(dir, layout.write, 'brief.md')) ?? ''
+  const override = readText(join(dir, layout.write, 'brief.override.md'))
   const sent = override ?? engine
   const engineLines = new Set(engine.split('\n'))
   const ledgerFrom = new Map<string, string>()
   const entryFrom = new Map<string, string>()
   for (const earlier of steps.filter((s) => s < step).sort()) {
-    const parsed = readJson<Parsed>(join(dir, earlier, 'parsed.json'))
+    const parsed = readJson<Parsed>(join(dir, passLayout(dir, earlier).keep, 'parsed.json'))
     for (const line of (parsed?.ledger ?? '').split('\n')) if (line.trim().startsWith('- ') && !ledgerFrom.has(line)) ledgerFrom.set(line, earlier)
     for (const e of parsed?.entries ?? []) if (!entryFrom.has(e.id)) entryFrom.set(e.id, earlier)
   }
-  const rolls = readJson<Roll[]>(join(dir, step, 'rolls.json')) ?? []
+  const rolls = readJson<Roll[]>(join(dir, layout.brief, 'rolls.json')) ?? []
   const shown = new Set<number>()
   const marks = (text: string) => {
     const out: { roll: number; start: number; end: number }[] = []

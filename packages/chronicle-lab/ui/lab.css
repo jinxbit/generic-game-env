@@ -23,7 +23,7 @@ tr.picked { background: #fff6d8; }
 tr.differs td:first-child::after { content: ' ≠'; color: #b3261e; }
 tr.differs { background: #fff3f0; }
 .status { font-size: 12px; padding: 1px 6px; border-radius: 8px; background: #e6e4de; }
-.status.done, .status.cached { background: #dff0dc; }
+.status.done, .status.cached, .status.reused { background: #dff0dc; }
 .status.new, .status.pasted, .status.edited { background: #dce8f7; }
 .status.waiting { background: #fff0c2; }
 .status.failed { background: #f9d7d3; }
@@ -71,3 +71,8 @@ h3 { font-size: 14px; margin: 10px 0 4px; }
 .rolled:hover .roll-pop, .rolled:focus .roll-pop { display: block; }
 .roll-pop ul { margin: 4px 0; padding-left: 18px; }
 .roll-pop li.chosen { font-weight: 600; background: #fff1c2; }
+.chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px; margin: 6px 0 10px; }
+.chain-step { display: flex; align-items: center; gap: 4px; }
+.chain .arrow { color: #8a877f; font-size: 16px; }
+.cli { margin: -4px 0 8px; }
+.cli code { background: #f1efe9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }

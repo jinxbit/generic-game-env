@@ -4,21 +4,30 @@
 import { join } from 'node:path'
 import { compareRuns } from './compare.ts'
 import { loadEnv, runsDir } from './env.ts'
-import { createRun, writerFor } from './lab.ts'
+import { createRun, rerunRun, writerForRun } from './lab.ts'
+import { listRecipes } from './recipe.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
 import { findRun, forkRun, readJson, rebuildIndex, runConfig, writeJson } from './store.ts'
 import type { Writer, WriterName } from './writers.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--writer api|manual|replay] [--from <run>] [--steps <n>]
       Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
+      --recipe the chain of steps each turn runs (default: game, what the game runs); see "recipes"
       --slice  empire:<id> | kind:<event kind> | turns:<a>-<b> | events:<n>,<n>   (several narrow together)
       --writer api (Claude through the API; needs ANTHROPIC_API_KEY), manual (default: write the brief, wait
                for a pasted reply.md), replay (reuse the replies of the run named by --from)
       --steps  stop after this many turns (0 = the engine story only)
   npm run lab -- resume <run> [--writer ...] [--from <run>]
       Continue a run: after pasting a reply, editing a reply.md, or adding a brief.override.md.
+  npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--label <name>]
+      Run the same game and slices again on the code as it is now (game log, engine story, every brief).
+      A step whose brief comes out the same gets that run's reply back, free. From the first brief that
+      changed, the writer writes: manual (default) stops there and says what it would cost; resume with
+      --writer api to have Claude write it and everything after it. Then compare the two runs.
+  npm run lab -- recipes
+      The recipes you can run: the built-in ones, and your own in <runs>/recipes/.
   npm run lab -- fork <run> [--label <name>]
       Copy a run to edit it; resume the copy to re-run what follows your edit.
   npm run lab -- compare <run A> <run B>
@@ -58,16 +67,28 @@ async function main(): Promise<void> {
   if (command === 'run') {
     if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), or "sample".')
     const steps = one('steps')
-    const config = createRun(runs, { file: rest[0], label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), ...(steps !== undefined ? { steps: Number(steps) } : {}) })
+    const config = createRun(runs, { file: rest[0], label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), ...(steps !== undefined ? { steps: Number(steps) } : {}) })
     console.log(`Run ${config.id} in ${runs}`)
-    await report(runs, config.id, writerFor(config.writer.name, config.writer.from, runs))
+    await report(runs, config.id, writerForRun(runs, config))
     return
   }
   if (command === 'resume') {
     const id = findRun(runs, rest[0] ?? '')
     const c = runConfig(runs, id)
     const name = (one('writer') ?? c.writer.name) as WriterName
-    await report(runs, id, writerFor(name, one('from') ?? c.writer.from, runs))
+    await report(runs, id, writerForRun(runs, c, name, one('from')))
+    return
+  }
+  if (command === 'rerun') {
+    const id = findRun(runs, rest[0] ?? '')
+    const config = rerunRun(runs, id, { recipe: one('recipe'), label: one('label'), writer: one('writer') === 'api' ? 'api' : 'manual' })
+    console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
+    await report(runs, config.id, writerForRun(runs, config))
+    console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)
+    return
+  }
+  if (command === 'recipes') {
+    for (const r of listRecipes(runs)) console.log(`${r.name}${r.builtIn ? '' : ' (yours)'}: ${r.description}\n    ${r.steps.join(' → ')}`)
     return
   }
   if (command === 'fork') {

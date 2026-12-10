@@ -1,14 +1,18 @@
 // The chronicle lab's workbench page: the runs folder made browsable.
 // Three screens, by the address's hash:
 // - #/            every run (history), filter, star, note, start a run, pick two to compare;
-// - #/run/<id>    one run as the pipeline's five stages, each step's files in tabs, edit and re-run;
+// - #/run/<id>    one run as the pipeline's five stages; each annals turn as its recipe's chain of
+//                  steps, each step's files in tabs; edit, re-run, rerun on the code as it is now;
 // - #/compare/<a>/<b>  two runs side by side, aligned by brief section and annal entry.
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
-// page keeps no state of its own.
+// page keeps no state of its own. Beside each action the page shows the
+// command line that does the same (commands.ts).
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
+import { commandFor } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
+import type { RecipeListing } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
 import type { WriterName } from '../src/writers.ts'
@@ -54,6 +58,47 @@ export function App() {
       </header>
       {route[0] === 'run' && route[1] ? <RunScreen key={route[1]} id={route[1]} settings={settings} /> : route[0] === 'compare' && route[1] && route[2] ? <CompareScreen a={route[1]} b={route[2]} /> : <RunsScreen settings={settings} />}
     </div>
+  )
+}
+
+/** The command line that does what the button next to it does. */
+function Cli({ command }: { command: string }) {
+  return (
+    <div className="cli muted small">
+      <span>Command line:</span> <code>{command}</code>{' '}
+      <button className="link" onClick={() => void navigator.clipboard?.writeText(command)}>
+        copy
+      </button>
+    </div>
+  )
+}
+
+function useRecipes(): RecipeListing[] {
+  const [recipes, setRecipes] = useState<RecipeListing[]>([])
+  useEffect(() => {
+    call<RecipeListing[]>('GET', '/api/recipes').then(setRecipes, () => setRecipes([]))
+  }, [])
+  return recipes
+}
+
+function RecipePick({ value, onChange, recipes }: { value: string; onChange: (r: string) => void; recipes: RecipeListing[] }) {
+  const picked = recipes.find((r) => r.name === value)
+  return (
+    <>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {recipes.map((r) => (
+          <option key={r.name} value={r.name} disabled={!r.steps.length}>
+            {r.name}
+            {r.builtIn ? '' : ' (yours)'}
+          </option>
+        ))}
+      </select>
+      {picked && (
+        <span className="muted small">
+          {picked.steps.join(' → ')}: {picked.description}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -164,10 +209,13 @@ function NewRunForm({ settings, runs }: { settings: Settings | null; runs: Index
   const [writer, setWriter] = useState<WriterName>(settings?.hasKey ? 'api' : 'manual')
   const [from, setFrom] = useState('')
   const [steps, setSteps] = useState('')
+  const [recipe, setRecipe] = useState('game')
+  const recipes = useRecipes()
   const [error, setError] = useState<string | null>(null)
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}) }
   const submit = () => {
     setError(null)
-    call<{ config: { id: string }; job: Job }>('POST', '/api/runs', { file, label, slices: slices.split(/\s+/).filter(Boolean), writer, from: from || undefined, ...(steps ? { steps: Number(steps) } : {}) }).then(
+    call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
       (r) => (location.hash = `#/run/${enc(r.config.id)}`),
       (e: Error) => setError(e.message),
     )
@@ -184,6 +232,9 @@ function NewRunForm({ settings, runs }: { settings: Settings | null; runs: Index
       <label>
         Slices <input value={slices} onChange={(e) => setSlices(e.target.value)} placeholder="empire:e69 turns:4-5 kind:battle events:59,60" />
         <span className="muted small">Space-separated; all must match. Empty = the whole game.</span>
+      </label>
+      <label>
+        Recipe <RecipePick value={recipe} onChange={setRecipe} recipes={recipes} />
       </label>
       <label>
         Writer{' '}
@@ -207,6 +258,7 @@ function NewRunForm({ settings, runs }: { settings: Settings | null; runs: Index
         <span className="muted small">Empty = all; 0 = the engine story only.</span>
       </label>
       <button onClick={submit}>Start the run</button>
+      <Cli command={commandFor({ kind: 'run', ...asked })} />
       <ErrorLine error={error} />
     </div>
   )
@@ -235,6 +287,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
   const [job, setJob] = useState<Job | null>(null)
   const [writer, setWriter] = useState<WriterName>('manual')
   const [from, setFrom] = useState('')
+  const [rerunWriter, setRerunWriter] = useState<'manual' | 'api'>('manual')
   const load = useCallback(() => {
     call<RunView>('GET', `/api/runs/${enc(id)}`).then(
       (v) => {
@@ -261,6 +314,10 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
   const resume = () => {
     setError(null)
     call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined }).then(setJob, (e: Error) => setError(e.message))
+  }
+  const rerun = () => {
+    setError(null)
+    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
   }
   const fork = () => {
     const label = prompt('Label for the fork', `${config.label} (fork)`)
@@ -295,6 +352,13 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       <div className="bar">
         <span className={`status ${summary?.status ?? 'not run'}`}>{summary?.status ?? 'not run'}</span>
         <span>{config.slices.join(' ') || 'whole game'}</span>
+        <span>recipe {config.recipe ?? 'game'}</span>
+        {config.writer.reuse && (
+          <span>
+            rerun of <a href={`#/run/${enc(config.writer.reuse)}`}>{config.writer.reuse}</a> ·{' '}
+            <a href={`#/compare/${enc(config.writer.reuse)}/${enc(id)}`}>compare</a>
+          </span>
+        )}
         <span>{config.model}</span>
         <span>code {config.commit}</span>
         {summary && (
@@ -323,6 +387,18 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         </button>
         <button onClick={fork}>Fork</button>
       </div>
+      <Cli command={commandFor({ kind: 'resume', run: id, writer, from: writer === 'replay' ? from : undefined })} />
+      <div className="bar">
+        <button onClick={rerun}>Rerun on the code as it is now</button>
+        <span className="muted small">A new run of the same game and slices: game log, engine story and every brief built again. Where a brief comes out the same, this run's reply is reused for free; from the first brief that changed, it is written by</span>
+        <select value={rerunWriter} onChange={(e) => setRerunWriter(e.target.value as 'manual' | 'api')}>
+          <option value="manual">nobody yet: stop there and show what it would cost</option>
+          <option value="api" disabled={!settings?.hasKey}>
+            Claude through the API{settings?.hasKey ? '' : ' (needs ANTHROPIC_API_KEY)'}
+          </option>
+        </select>
+      </div>
+      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'api' ? 'api' : undefined })} />
       <ErrorLine error={error} />
       {job && (
         <details className="panel" open={running}>
@@ -409,31 +485,63 @@ function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string 
   )
 }
 
-const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'result.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'step.json']
+const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'output.md', 'result.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
 
+/** One annals turn: its recipe's chain of steps, then the picked step's files. */
 function StepPanel({ id, step, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
-  const tabs = STEP_TABS.filter((t) => step.files.includes(t) || t === 'reply.md')
-  const [tab, setTab] = useState(step.status === 'waiting' ? 'reply.md' : 'result.md')
-  const path = (f: string) => `${step.step}/${f}`
-  const [text, reload] = useFile(id, path(tab))
-  const [override] = useFile(id, path('brief.override.md'))
+  const firstLlm = step.chain.find((c) => c.kind === 'llm')
+  const stopped = step.chain.find((c) => c.status === 'waiting' || c.status === 'failed')
+  const [pick, setPick] = useState((stopped ?? firstLlm ?? step.chain[0]).folder)
+  const current = step.chain.find((c) => c.folder === pick) ?? step.chain[0]
   return (
     <div className="panel">
       <div className="bar">
         <strong>Turn {step.turn}</strong>
         <span className={`status ${step.status}`}>{step.status}</span>
         {step.why && <span className="muted">{step.why}</span>}
-        {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
       </div>
-      <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
-      {tab === 'brief.md' && text !== null && <Brief id={id} step={step.step} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
-      {tab === 'reply.md' && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (child ? onSaved(child) : (reload(), onSaved()))} />}
-      {tab !== 'brief.md' && tab !== 'reply.md' && <pre className="text">{text ?? ''}</pre>}
+      {step.chain.length > 1 && (
+        <div className="chain">
+          {step.chain.map((c, k) => (
+            <span key={c.folder} className="chain-step">
+              {k > 0 && <span className="arrow">→</span>}
+              <button className={`step ${c.folder === pick ? 'active' : ''}`} onClick={() => setPick(c.folder)}>
+                <span>
+                  {c.name} <span className="muted small">{c.kind === 'code' ? c.use : 'llm'}</span>
+                </span>
+                <span className={`status ${c.status}`}>{c.status}</span>
+                {c.metrics?.usd != null && <span className="muted small">{money(c.metrics.usd)}</span>}
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <StepFiles key={`${current.folder}-${step.at}`} id={id} pass={step.step} step={current} onSaved={onSaved} onOpenStep={onOpenStep} />
     </div>
   )
 }
 
-function Brief({ id, step, brief, override, onSaved, onOpenStep }: { id: string; step: string; brief: string; override: string | null; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
+function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: string; step: RunView['steps'][number]['chain'][number]; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
+  const llm = step.kind === 'llm'
+  const tabs = STEP_TABS.filter((t) => step.files.includes(t) || (llm && t === 'reply.md'))
+  const [tab, setTab] = useState(llm ? (step.status === 'waiting' ? 'reply.md' : 'brief.md') : step.files.includes('result.md') ? 'result.md' : (tabs[0] ?? 'step.json'))
+  const dir = step.folder ? `${pass}/${step.folder}` : pass
+  const path = (f: string) => `${dir}/${f}`
+  const [text, reload] = useFile(id, path(tab))
+  const [override] = useFile(id, llm ? path('brief.override.md') : null)
+  return (
+    <>
+      {step.why && step.why !== '' && <p className="muted small">{step.why}</p>}
+      {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
+      <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
+      {tab === 'brief.md' && text !== null && <Brief id={id} pass={pass} dir={dir} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
+      {tab === 'reply.md' && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (child ? onSaved(child) : (reload(), onSaved()))} />}
+      {tab !== 'brief.md' && tab !== 'reply.md' && <pre className="text">{text ?? ''}</pre>}
+    </>
+  )
+}
+
+function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: string; pass: string; dir: string; brief: string; override: string | null; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const [editing, setEditing] = useState(false)
   const [tracing, setTracing] = useState(false)
   const shown = override ?? brief
@@ -442,7 +550,7 @@ function Brief({ id, step, brief, override, onSaved, onOpenStep }: { id: string;
     return (
       <>
         <p className="muted small">The edited brief is saved as brief.override.md and sent in place of the engine's brief. Save it empty to go back to the engine's brief.</p>
-        <Editor id={id} path={`${step}/brief.override.md`} initial={shown} what="brief" onSaved={(child) => (setEditing(false), onSaved(child))} />
+        <Editor id={id} path={`${dir}/brief.override.md`} initial={shown} what="brief" onSaved={(child) => (setEditing(false), onSaved(child))} />
       </>
     )
   return (
@@ -454,7 +562,7 @@ function Brief({ id, step, brief, override, onSaved, onOpenStep }: { id: string;
         <button onClick={() => setTracing((t) => !t)}>{tracing ? 'By section' : 'Where each line and word comes from'}</button>
         <button onClick={() => setEditing(true)}>Edit the brief</button>
       </div>
-      {tracing ? <Origins id={id} step={step} onOpenStep={onOpenStep} /> : parts.map((p, i) => (
+      {tracing ? <Origins id={id} step={pass} onOpenStep={onOpenStep} /> : parts.map((p, i) => (
         <details key={i} className="section">
           <summary>
             <span>{p.title}</span>

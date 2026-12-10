@@ -18,7 +18,7 @@
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { registerGame } from '@game-platform/sdk'
-import { gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
+import { eventText, gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
 
 let registered = false
 
@@ -93,7 +93,10 @@ export interface StoryEvent {
   seq: number
   turn: number
   kind: string
+  /** The engine's line, de-gamed as the annals brief gives it (chronicleHappenings eventText): no players, unit names, rule numbers or ages. */
   text: string
+  /** The game record's own line (stage 0, the game logs), unit names and all. Never sent to the annals. */
+  record: string
   empires: { id: string; name: string }[]
   areas: string[]
   entities: string[]
@@ -116,7 +119,8 @@ export function engineStory(state: GameState, feed: NarrativeFeed, slice: number
     seq: e.seq,
     turn: e.turn,
     kind: e.kind,
-    text: e.text,
+    text: eventText(e, state),
+    record: e.text,
     empires: (e.empires ?? []).map((id) => ({ id, name: feed.empireNames[id] ?? id })),
     areas: e.areas ?? [],
     entities: [...(entities.get(e.seq) ?? [])].sort(),
@@ -124,8 +128,20 @@ export function engineStory(state: GameState, feed: NarrativeFeed, slice: number
   }))
 }
 
-export function storyMarkdown(events: StoryEvent[], label: string): string {
-  const out = [`# Engine story`, '', `Slice: ${label}. ${events.filter((e) => e.inSlice).length} of ${events.length} told events are in it (marked ●).`, '']
+/**
+ * Stage 1 as Markdown: the engine's de-gamed lines (what the annals brief
+ * says of each event). With `record`, stage 0's game log instead: the same
+ * events in the game record's own words.
+ */
+export function storyMarkdown(events: StoryEvent[], label: string, record = false): string {
+  const out = [
+    record ? '# Game log' : '# Engine story',
+    '',
+    record ? 'The game record\'s own words for every told event, unit names and all. The annals never see these lines: they get the engine story (1-story/events.md).' : 'Each told event as the engine passes it on to the annals: no players, unit names, rule numbers or ages. The game log, in the game\'s own words, is 0-game/record.md.',
+    '',
+    `Slice: ${label}. ${events.filter((e) => e.inSlice).length} of ${events.length} told events are in it (marked ●).`,
+    '',
+  ]
   const kinds = new Map<string, number>()
   for (const e of events) kinds.set(e.kind, (kinds.get(e.kind) ?? 0) + 1)
   out.push(`Event kinds: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`, '')
@@ -136,7 +152,7 @@ export function storyMarkdown(events: StoryEvent[], label: string): string {
       out.push(`## Turn ${turn}`, '')
     }
     const who = e.empires.map((x) => `${x.name} (${x.id})`).join(', ')
-    out.push(`- ${e.inSlice ? '●' : '○'} #${e.seq} **${e.kind}**${who ? ` · ${who}` : ''}: ${e.text}`)
+    out.push(`- ${e.inSlice ? '●' : '○'} #${e.seq} **${e.kind}**${who ? ` · ${who}` : ''}: ${record ? e.record : e.text}`)
   }
   return out.join('\n') + '\n'
 }

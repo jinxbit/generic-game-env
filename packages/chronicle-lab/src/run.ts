@@ -18,7 +18,7 @@ import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { applyAction } from '@game-platform/sdk'
 import { ANNALS_GUIDE_VERSION, annalsAction, annalsFixRequest, annalsLedger, annalsRequest, annalsThrough, gameWords, type AnnalEntry, type GameAction, type GameState, type ParsedAnnals } from '@game-platform/seven-ages/lab'
-import { engineStory, hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
+import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
 import { duplicateLines, ledgerNames, repeated6gramPct, wordCount, type CallMetrics } from './metrics.ts'
 import { listRuns, readJson, readText, runConfig, writeJson, writeText } from './store.ts'
 import { addMetrics, type Writer } from './writers.ts'
@@ -124,7 +124,8 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   const { feed, slice } = prepared
   writeJson(join(dir, '0-game', 'slice.json'), { slices: config.slices, events: slice })
   writeText(join(dir, '1-story', 'events.jsonl'), prepared.story.map((e) => JSON.stringify(e)).join('\n') + '\n')
-  writeText(join(dir, '1-story', 'events.md'), storyMarkdown(engineStory(prepared.state, feed, slice), sliceLabel(slices)))
+  writeText(join(dir, '0-game', 'record.md'), storyMarkdown(prepared.story, sliceLabel(slices), true))
+  writeText(join(dir, '1-story', 'events.md'), storyMarkdown(prepared.story, sliceLabel(slices)))
 
   let state = prepared.state
   const playerId = state.players[0].id

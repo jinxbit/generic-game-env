@@ -6,9 +6,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { UNIT_TYPES } from '../../../seven-ages/src/data/units.ts'
 import { createApi, type Job, type RunView } from '../api.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
-import { hashOf, parseSlice } from '../game.ts'
+import { hashOf, parseSlice, prepare } from '../game.ts'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
 import { executeRun, type RunSummary } from '../run.ts'
 import { forkRun, newRunId, readJson, rebuildIndex, writeJson, writeText, type RunConfig } from '../store.ts'
@@ -55,6 +56,15 @@ describe('chronicle lab', () => {
     expect(parseSlice('turns:4-5')).toEqual({ kind: 'turns', from: 4, to: 5 })
     expect(parseSlice('events:75,79')).toEqual({ kind: 'events', seqs: [75, 79] })
     expect(() => parseSlice('people:x')).toThrow(/Unknown slice/)
+  })
+
+  it('tells the engine story without unit names; the game log keeps them', () => {
+    const { story } = prepare(GAME, [])
+    const units = new RegExp(`\\b(${UNIT_TYPES.map((u) => u.name).join('|')})s?\\b`, 'i')
+    const march = story.find((e) => e.seq === 59)!
+    expect(march.record).toMatch(/Spears/)
+    expect(march.text).toBe('The Kingdom of Kush march from Nubia into Egypt, to face the Minoans.')
+    expect(story.filter((e) => units.test(e.text)).map((e) => `#${e.seq} ${e.text}`)).toEqual([])
   })
 
   it('measures briefs and text', () => {
@@ -143,12 +153,18 @@ describe('chronicle lab', () => {
     await ask('POST', `/api/runs/${child}/marks`, { starred: true, note: 'brief edited' })
     const index = (await ask('GET', '/api/runs')) as { id: string; starred?: boolean; note?: string; parent: string | null }[]
     expect(index.find((l) => l.id === child)).toMatchObject({ starred: true, note: 'brief edited', parent: id })
+    expect(readFileSync(join(runs, 'README.md'), 'utf8')).toBe(readFileSync(resolve(process.cwd(), 'packages/chronicle-lab/RUNS.md'), 'utf8'))
 
     const d = compareData(runs, id, child)
     const first = d.steps.find((s) => s.step === '2-annals/turn-04')!
     expect(first.briefsSame).toBe(false)
     expect(first.sections.filter((s) => s.differs).flatMap((s) => s.diff).some((l) => l.startsWith('+') && l.includes('KUSH'))).toBe(true)
     expect(d.entries.length).toBeGreaterThan(0)
+    expect(first.rows[0]).toEqual({ name: 'Brief sent', a: "the engine's", b: 'edited by hand', differs: true })
+    expect(first.system).toEqual({ same: true, diff: [] })
+    expect(first.sections.find((x) => x.differs)?.textB).toContain('KUSH')
+    expect(d.inputs.story).toEqual({ same: true, diff: [] })
+    expect(d.inputs.rows.find((r) => r.name === 'Events told')).toMatchObject({ a: '#59, #60, #75, #77, #79', differs: false })
     expect(await ask('GET', `/api/compare?a=${id}&b=${child}`)).toEqual(d)
   }, 60_000)
 })

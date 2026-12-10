@@ -4,6 +4,7 @@
 
 import type { EmpirePeek } from './EmpireTip.tsx'
 import type { CardPeek } from './CardTip.tsx'
+import type { AmbitionPeek } from './AmbitionTip.tsx'
 import type { SeatInfo } from '@game-platform/sdk/ui'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { Ctx } from '../../engine/context.ts'
@@ -80,6 +81,9 @@ export interface Table {
   /** The card under the pointer, for its tooltip (./CardTip.tsx). */
   cardPeek: CardPeek | null
   setCardPeek: (peek: CardPeek | null) => void
+  /** An ambition hovered on an empire card: its category's standings at the last Harvest (./AmbitionTip.tsx). */
+  ambitionPeek: AmbitionPeek | null
+  setAmbitionPeek: (peek: AmbitionPeek | null) => void
   /** A named leader picked in Civilise, waiting for its area (./leaderPlacing.ts). */
   placing: Placing | null
   setPlacing: (p: Placing | null) => void

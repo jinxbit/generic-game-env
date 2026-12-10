@@ -76,13 +76,14 @@ this run's ledger reuses from earlier runs on the same game.
 | --- | --- |
 | `game.json` | a copy of the game export, so the run doesn't depend on the original file |
 | `slice.json` | the slices and the event numbers they kept (`null` events = the whole game) |
+| `record.md` | the game log: every told event in the game record's own words, unit names and all (never sent to the annals) |
 
 ### 1-story: the engine story
 
 | File | What it is |
 | --- | --- |
-| `events.md` | every event the chronicle tells, turn by turn, in the engine's own words; ● marks events in the slice, ○ those outside it |
-| `events.jsonl` | the same, one JSON line per event (seq, turn, kind, text, empires, areas, entities, inSlice) |
+| `events.md` | every event the chronicle tells, turn by turn, as the engine passes it on to the annals: de-gamed, so no players, unit names, rule numbers or ages (the same line the annals brief gives); ● marks events in the slice, ○ those outside it |
+| `events.jsonl` | the same, one JSON line per event: seq, turn, kind, `text` (the engine's line), `record` (the game log's line), empires, areas, entities, inSlice |
 
 ### 2-annals/turn-NN: one annals step
 

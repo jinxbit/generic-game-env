@@ -6,9 +6,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { UNIT_TYPES } from '../../../seven-ages/src/data/units.ts'
 import { createApi, type Job, type RunView } from '../api.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
-import { hashOf, parseSlice } from '../game.ts'
+import { hashOf, parseSlice, prepare } from '../game.ts'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
 import { executeRun, type RunSummary } from '../run.ts'
 import { forkRun, newRunId, readJson, rebuildIndex, writeJson, writeText, type RunConfig } from '../store.ts'
@@ -55,6 +56,15 @@ describe('chronicle lab', () => {
     expect(parseSlice('turns:4-5')).toEqual({ kind: 'turns', from: 4, to: 5 })
     expect(parseSlice('events:75,79')).toEqual({ kind: 'events', seqs: [75, 79] })
     expect(() => parseSlice('people:x')).toThrow(/Unknown slice/)
+  })
+
+  it('tells the engine story without unit names; the game log keeps them', () => {
+    const { story } = prepare(GAME, [])
+    const units = new RegExp(`\\b(${UNIT_TYPES.map((u) => u.name).join('|')})s?\\b`, 'i')
+    const march = story.find((e) => e.seq === 59)!
+    expect(march.record).toMatch(/Spears/)
+    expect(march.text).toBe('The Kingdom of Kush march from Nubia into Egypt, to face the Minoans.')
+    expect(story.filter((e) => units.test(e.text)).map((e) => `#${e.seq} ${e.text}`)).toEqual([])
   })
 
   it('measures briefs and text', () => {

@@ -116,6 +116,8 @@ export function eventText(ev: ChronicleEvent, state: GameState): string {
   if (ev.kind === 'empireFalls') t = t.replace(/\s*\([^()]*\)\.$/, '.')
   // Rule references ("(06.031)") and a unit lost to a rule ("losing an Archer to the policing") are game words.
   t = t.replace(/\s*\(\d{2}\.\d{3}\)/g, '').replace(/, losing an? [A-Z][\w-]* to [^.,]*/, ', at some cost')
+  // A sea crossing names its cargo and ships outside brackets ("ship a Spear from Crete to Egypt, carried by a Galley"): only the crossing stays.
+  t = t.replace(/\bship (?:.+?) from (.+?) to (.+?), carried by [^,.;()]+(?: \(staying aboard at sea\))?/g, 'send forces by sea from $1 to $2')
   t = t.replace(/, in age \d+\./, '.').replace(/^The (.+?) in (.+)\.$/, ev.kind === 'empireRises' ? 'The $1 rise in $2.' : '$&')
   return untracked(t.replace(UNIT_WORDS, ''))
 }

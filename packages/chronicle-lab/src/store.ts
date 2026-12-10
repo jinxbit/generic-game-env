@@ -106,7 +106,7 @@ export function listRuns(runs: string): string[] {
 export function forkRun(runs: string, id: string, label: string): string {
   const parent = runConfig(runs, id)
   const child = newRunId(runs, label)
-  cpSync(join(runs, id), join(runs, child), { recursive: true })
+  cpSync(join(runs, id), join(runs, child), { recursive: true, preserveTimestamps: true })
   for (const f of ['summary.md', 'summary.json']) rmSync(join(runs, child, f), { force: true })
   writeJson(join(runs, child, 'run.json'), { ...parent, id: child, label, createdAt: new Date().toISOString(), parent: { id } } satisfies RunConfig)
   return child

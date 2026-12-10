@@ -109,7 +109,8 @@ the engine's, and free).
 
 | File | Step | What it is |
 | --- | --- | --- |
-| `output.md` | annalsBrief | the brief the engine built for this turn |
+| `output.md` | annalsBrief, annalsChecks | what the step hands to the next ones: the brief the engine built for this turn; what the checks found in a draft |
+| `output.override.md` | you | an edited output, handed on in place of `output.md` (any code step but the one that keeps the turn); the step's status is then `edited` |
 | `system.md` | annalsBrief | the system prompt that goes with it |
 | `rolls.json` | annalsBrief | every seeded roll that put words in the brief: what was rolled (lens, edge, outside, form, venture, origin, closing, span, custom, names), the words chosen, the options and weights, the seed |
 | `parsed.json` | keepAnnals | the entries and ledger changes read from the reply |
@@ -129,8 +130,12 @@ the engine's, and free).
 | `metrics.json` | the lab | tokens, dollars and time for this step (below) |
 | `step.json` | the lab | the step's record: status, `inputHash` (the prompt sent), `replyHash` (the reply kept), metrics, why |
 
-The two files you edit are an llm step's `reply.md` and `brief.override.md`.
-Everything else is written again when the step runs.
+The files you edit are an llm step's `reply.md` and `brief.override.md`, a
+code step's `output.override.md`, and the run's `recipe.json` (this run's
+templates and settings; checked before the page saves it). Everything else
+is written again when the step runs. The page marks a step whose file was
+saved after it last ran, and every step after it, as stale: the next Run
+redoes them.
 
 **step.json** of an llm step decides what a resume does:
 

@@ -102,10 +102,17 @@ transforms are in `src/transforms.ts`: `annalsBrief`, `annalsChecks`,
 chain of steps, with each step's templates and transform, and copies and
 edits one into your own (checked before it is saved).
 
-**Edit and re-run.** `fork` a run, edit any llm step's `reply.md` (or put a
-`brief.override.md` beside its `brief.md` to send a different prompt), and
-`resume` the fork. Steps whose prompt and reply are unchanged are kept; the
-edited step and every step after it whose prompt changed are written again.
+**Edit and re-run, at any arrow.** `fork` a run and edit what any step
+hands on: an llm step's `reply.md` (or a `brief.override.md` beside its
+`brief.md` to send a different prompt), a code step's output (an
+`output.override.md` beside its `output.md`, handed to the next steps in
+place of what the engine made; not the step that keeps the turn), or the
+run's own `recipe.json` (other templates or settings for this run alone,
+checked before it is saved). Then `resume` the fork. Steps whose prompt and
+reply are unchanged are kept; the edited step and every step after it whose
+prompt changed are written again. The page marks a step saved since it ran
+"edited since it ran", and it and every step after it "stale: Run redoes
+it".
 
 ## The workbench page
 
@@ -128,6 +135,8 @@ folder, and everything it does the commands above also do.
   and the fix round. Paste or edit a reply, or edit the brief, and save it
   in a fork (the default, so the run stays as it was) or in this run; then
   Run, with any writer, and the edited step and the ones after it run again.
+  A code step's output ("Edit the output") and the run's own recipe (under
+  "The whole annals, ledger, summary and recipe") can be edited the same way.
   "Rerun on the code as it is now" starts the rerun described above. Beside
   each action is the command line that does the same, to copy.
   "Where each line comes from" shows the brief line by line, each marked as

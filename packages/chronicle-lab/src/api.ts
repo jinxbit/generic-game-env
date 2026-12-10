@@ -4,9 +4,10 @@
 // and reads and saves a run's files, so everything the page shows is still
 // a file you can open in an editor, and the page adds nothing a run needs.
 //
-// Only two kinds of file can be written through it, both inside a step
-// folder of a run: reply.md (a pasted or edited reply) and brief.override.md
-// (an edited brief); and your own recipes, into <runs>/recipes, each
+// Only these files can be written through it: inside a step folder of a
+// run, reply.md (a pasted or edited reply), brief.override.md (an edited
+// prompt) and output.override.md (an edited code step output); a run's own
+// recipe.json (checked first); and your own recipes, into <runs>/recipes, each
 // checked first the way a run would check it. Every path is resolved inside the run's folder first.
 // Runs that call a writer go to a job: the page polls the job for its log
 // lines until it ends.
@@ -17,7 +18,7 @@ import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
 import { briefOrigins } from './origins.ts'
 import { createRun, rerunRun, SAMPLE_GAME, writerForRun, type NewRun } from './lab.ts'
-import { listRecipes, recipeView, saveRecipe, type Recipe } from './recipe.ts'
+import { checkRecipe, listRecipes, recipeView, saveRecipe, type Recipe } from './recipe.ts'
 import { TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readText, rebuildIndex, runConfig, writeJson, writeText } from './store.ts'
@@ -30,11 +31,12 @@ export interface RunView {
   summary: RunSummary | null
   marks: { starred?: boolean; note?: string }
   /** The passes (one per turn), each with its chain of steps and their files. */
-  steps: (Omit<StepRecord, 'chain'> & { files: string[]; chain: (ChainStep & { files: string[] })[] })[]
+  /** `changed`: saved since it ran (Run redoes it); `stale`: changed, or after a changed step. */
+  steps: (Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] })[]
   files: string[]
 }
 
-const EDITABLE = new Set(['reply.md', 'brief.override.md'])
+const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md'])
 
 /** A path inside the run's folder, or an error. */
 export function inside(runs: string, id: string, path: string): string {
@@ -63,14 +65,27 @@ export function runView(runs: string, id: string): RunView {
   const marks = readJson<{ starred?: boolean; note?: string }>(join(runs, id, 'marks.json')) ?? {}
   const dir = join(runs, id, '2-annals')
   const recorded = new Map((summary?.steps ?? []).map((s) => [s.step, s]))
+  // What Run would redo: a step whose reply or override was saved after it last ran is `changed`;
+  // it and every step after it (in its turn and the later ones) are `stale`. An edited run recipe
+  // makes every step stale.
+  const ranAt = (file: string) => Date.parse(readJson<{ at?: string }>(file)?.at ?? '') || 0
+  const newer = (file: string, than: number) => existsSync(file) && statSync(file).mtimeMs > than + 500
+  let stale = newer(join(runs, id, 'recipe.json'), Date.parse(summary?.steps.at(-1)?.at ?? '') || Infinity)
   const steps = subfolders(dir).map((name) => {
     const step = `2-annals/${name}`
     const pdir = join(dir, name)
     const record = readJson<StepRecord>(join(pdir, 'pass.json')) ?? recorded.get(step) ?? readJson<StepRecord>(join(pdir, 'step.json'))
     const base: StepRecord = record ?? { step, turn: Number(name.replace(/\D/g, '')) || 0, through: 0, status: 'waiting', briefHash: '', briefTokens: 0, metrics: null, checks: null, at: '' }
     // A run made before recipes kept a pass in one folder: shown as one step.
-    const chain = base.chain?.length ? base.chain.map((c) => ({ ...c, files: filesOf(join(pdir, c.folder)) })) : [{ name: 'turn', kind: 'llm' as const, folder: '', status: base.status, files: filesOf(pdir) }]
-    return { ...base, files: filesOf(pdir), chain }
+    const raw = base.chain?.length ? base.chain : [{ name: 'turn', kind: 'llm' as const, folder: '', status: base.status }]
+    const chain = raw.map((c) => {
+      const sdir = join(pdir, c.folder)
+      const at = ranAt(join(sdir, c.folder ? 'step.json' : 'pass.json'))
+      const changed = c.status !== 'not run' && ['reply.md', 'brief.override.md', 'output.override.md'].some((f) => newer(join(sdir, f), at))
+      if (changed) stale = true
+      return { ...c, files: filesOf(sdir), ...(changed ? { changed: true } : {}), ...(stale ? { stale: true } : {}) }
+    })
+    return { ...base, files: filesOf(pdir), chain, ...(chain.some((c) => c.stale) ? { stale: true } : {}) }
   })
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
   return { config, summary, marks, steps, files }
@@ -89,12 +104,27 @@ export function setMarks(runs: string, id: string, change: { starred?: boolean; 
   rebuildIndex(runs)
 }
 
-/** Saves an edited reply or brief; an empty brief override is removed (back to the engine's brief). */
+/**
+ * Saves an edited reply, prompt or code step output (an empty override is
+ * removed: back to what the engine made), or the run's own recipe.json,
+ * checked the way a run checks a recipe.
+ */
 export function saveFile(runs: string, id: string, path: string, text: string): void {
   const file = inside(runs, id, path)
+  if (path === 'recipe.json') {
+    let recipe: Recipe
+    try {
+      recipe = JSON.parse(text) as Recipe
+      checkRecipe(recipe)
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : String(e))
+    }
+    writeJson(file, recipe)
+    return
+  }
   const name = path.split('/').pop() ?? ''
-  if (!EDITABLE.has(name) || !path.startsWith('2-annals/')) throw new HttpError(400, 'Only a step\'s reply.md or brief.override.md can be edited here.')
-  if (name === 'brief.override.md' && !text.trim()) rmSync(file, { force: true })
+  if (!EDITABLE.has(name) || !path.startsWith('2-annals/')) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json, can be edited here.")
+  if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
 }
 

@@ -433,6 +433,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
             <button key={s.step} className={`step ${pick.stage === 2 && pick.step === s.step ? 'active' : ''}`} onClick={() => setPick({ stage: 2, step: s.step })}>
               <span>Turn {s.turn}</span>
               <span className={`status ${s.status}`}>{s.status}</span>
+              {s.stale && <span className="tag stale">stale</span>}
               <span className="muted small">
                 {s.checks ? `${s.checks.entries} entries · ${s.checks.errors.length + s.checks.problems.length} issues` : (s.why ?? '')} · {s.briefTokens} brief tokens{s.metrics?.usd != null ? ` · ${money(s.metrics.usd)}` : ''}
               </span>
@@ -440,7 +441,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           ))}
           {!view.steps.length && <p className="muted small">No steps yet: run it.</p>}
           <button className={`step ${pick.stage === 'run' ? 'active' : ''}`} onClick={() => setPick({ stage: 'run' })}>
-            The whole annals, ledger and summary
+            The whole annals, ledger, summary and recipe
           </button>
         </div>
         <Stage n={3} title="Invented annals" note="Sources and the judge: not built yet" disabled />
@@ -449,6 +450,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
       {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} onOpenStep={(s) => setPick({ stage: 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
     </main>
   )
@@ -526,6 +528,7 @@ function StepPanel({ id, step, onSaved, onOpenStep }: { id: string; step: RunVie
                   {c.name} <span className="muted small">{c.kind === 'code' ? c.use : 'llm'}</span>
                 </span>
                 <span className={`status ${c.status}`}>{c.status}</span>
+                {c.changed ? <span className="tag">edited since it ran</span> : c.stale && <span className="tag stale">stale: Run redoes it</span>}
                 {c.metrics?.usd != null && <span className="muted small">{money(c.metrics.usd)}</span>}
               </button>
             </span>
@@ -545,15 +548,53 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
   const path = (f: string) => `${dir}/${f}`
   const [text, reload] = useFile(id, path(tab))
   const [override] = useFile(id, llm ? path('brief.override.md') : null)
+  const transforms = useTransforms()
+  // A code step's output can be edited (output.override.md), except the step that keeps the turn: its output is the result.
+  const editable = !llm && step.files.includes('output.md') && !transforms.find((t) => t.name === step.use)?.keeps
+  const [outputOverride, reloadOverride] = useFile(id, editable ? path('output.override.md') : null)
+  const [editingOutput, setEditingOutput] = useState(false)
   return (
     <>
       {step.why && step.why !== '' && <p className="muted small">{step.why}</p>}
       {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
+      {step.files.includes('output.override.md') && <span className="tag">output edited</span>}
       <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
       {tab === 'brief.md' && text !== null && <Brief id={id} pass={pass} dir={dir} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
       {tab === 'reply.md' && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (child ? onSaved(child) : (reload(), onSaved()))} />}
-      {tab !== 'brief.md' && tab !== 'reply.md' && <pre className="text">{text ?? ''}</pre>}
+      {tab === 'output.md' && editable && editingOutput && (
+        <>
+          <p className="muted small">The edited output is saved as output.override.md and handed to the next steps in place of what the engine made. Save it empty to go back to the engine&apos;s.</p>
+          <Editor id={id} path={path('output.override.md')} initial={outputOverride ?? text ?? ''} what="output" onSaved={(child) => (setEditingOutput(false), child ? onSaved(child) : (reloadOverride(), onSaved()))} />
+        </>
+      )}
+      {tab === 'output.md' && editable && !editingOutput && (
+        <>
+          <div className="bar">
+            <span className="muted">{outputOverride !== null ? 'This is the edited output, handed on in place of the engine’s.' : 'What this step hands to the next ones.'}</span>
+            <button onClick={() => setEditingOutput(true)}>Edit the output</button>
+          </div>
+          <pre className="text">{outputOverride ?? text ?? ''}</pre>
+        </>
+      )}
+      {tab !== 'brief.md' && tab !== 'reply.md' && !(tab === 'output.md' && editable) && <pre className="text">{text ?? ''}</pre>}
     </>
+  )
+}
+
+/** The run's own recipe (recipe.json): read, or edited for this run (a fork by default), checked before it is saved. */
+function RunRecipe({ id, onSaved }: { id: string; onSaved: (child?: string) => void }) {
+  const [text] = useFile(id, 'recipe.json')
+  const [editing, setEditing] = useState(false)
+  if (text === null) return <p className="muted">This run has no recipe yet: run it (it takes the one it was started with).</p>
+  return (
+    <div className="panel">
+      <div className="bar">
+        <strong>This run&apos;s recipe</strong>
+        <span className="muted small">A copy taken when the run first ran. Edit it here to try other templates or settings on this run alone (the recipe file stays as it is); then Run, and the steps whose prompts change run again.</span>
+        {!editing && <button onClick={() => setEditing(true)}>Edit this run&apos;s recipe</button>}
+      </div>
+      {editing ? <Editor id={id} path="recipe.json" initial={text} what="recipe" onSaved={(child) => (setEditing(false), onSaved(child))} /> : <pre className="text">{text}</pre>}
+    </div>
   )
 }
 

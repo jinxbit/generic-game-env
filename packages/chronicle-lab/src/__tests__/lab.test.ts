@@ -321,4 +321,39 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
     expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals'])
   })
+
+  it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-arrow-'))
+    const api = createApi({ runs })
+    const ask = (method: string, path: string, body?: unknown) => api.route(method, new URL(path, 'http://localhost'), async () => body ?? null)
+    const id = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, id, fromFixture, quiet)
+    expect(((await ask('GET', `/api/runs/${id}`)) as RunView).steps.some((s) => s.stale)).toBe(false)
+
+    // The engine's brief, edited as the brief step's output: handed to write in place of the engine's.
+    const child = forkRun(runs, id, 'kush, edited brief')
+    expect(((await ask('GET', `/api/runs/${child}`)) as RunView).steps.some((s) => s.stale)).toBe(false)
+    const brief = readFileSync(join(runs, child, '2-annals/turn-04/1-brief/output.md'), 'utf8')
+    await new Promise((r) => setTimeout(r, 600))
+    await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/1-brief/output.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })
+    const before = (await ask('GET', `/api/runs/${child}`)) as RunView
+    expect(before.steps[0].chain.map((c) => [c.name, Boolean(c.changed), Boolean(c.stale)])).toEqual([['brief', true, true], ['write', false, true], ['keep', false, true]])
+    expect(before.steps[1].stale).toBe(true)
+    const resumed = await executeRun(runs, child, replayWriter(join(runs, id)), quiet)
+    expect(resumed.steps[0].chain!.map((c) => c.status)).toEqual(['edited', 'new', 'done'])
+    expect(readFileSync(join(runs, child, '2-annals/turn-04/2-write/brief.md'), 'utf8')).toContain('Kingdom of KUSH')
+    expect(readFileSync(join(runs, child, '2-annals/turn-04/1-brief/output.md'), 'utf8')).toBe(brief)
+    expect(((await ask('GET', `/api/runs/${child}`)) as RunView).steps.some((s) => s.stale)).toBe(false)
+
+    // The run's own recipe: checked before it is saved; a saved edit makes every step stale.
+    const recipe = readJson<{ steps: Record<string, unknown>[] }>(join(runs, child, 'recipe.json'))!
+    await expect(ask('PUT', `/api/runs/${child}/file?path=recipe.json`, { text: JSON.stringify({ ...recipe, steps: recipe.steps.slice(0, 2) }) })).rejects.toThrow(/last step must keep/)
+    await new Promise((r) => setTimeout(r, 600))
+    recipe.steps[1] = { ...recipe.steps[1], effort: 'high' }
+    await ask('PUT', `/api/runs/${child}/file?path=recipe.json`, { text: JSON.stringify(recipe) })
+    expect(((await ask('GET', `/api/runs/${child}`)) as RunView).steps.every((s) => s.stale)).toBe(true)
+    // An empty override goes back to the engine's output.
+    await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/1-brief/output.override.md`, { text: '' })
+    expect(existsSync(join(runs, child, '2-annals/turn-04/1-brief/output.override.md'))).toBe(false)
+  }, 60_000)
 })

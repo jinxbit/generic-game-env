@@ -78,3 +78,4 @@ h3 { font-size: 14px; margin: 10px 0 4px; }
 .cli code { background: #f1efe9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 a.step { border: 1px solid #d8d5cc; border-radius: 6px; padding: 4px 8px; background: #fff; text-decoration: none; color: inherit; }
 .editor label { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.tag.stale { background: #fff0c2; }

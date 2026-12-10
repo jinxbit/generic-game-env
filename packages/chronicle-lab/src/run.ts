@@ -18,8 +18,12 @@
 // - the prompt changed (an earlier step or pass was edited, the code
 //   changed, or a brief.override.md was added): the old reply is stale and
 //   the writer is asked again.
-// Edit a step's reply.md, resume, and only what follows it changes. A run
-// stops at the first step that waits for a pasted reply or can't be kept.
+// Edit a step's reply.md, resume, and only what follows it changes. A code
+// step's output can be edited too (output.override.md beside its
+// output.md: handed on in place of what the transform made), and so can the
+// run's own recipe.json (its templates and settings), so any arrow of the
+// chain can be forked. A run stops at the first step that waits for a
+// pasted reply or can't be kept.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, recordRolls, type GameState } from '@game-platform/seven-ages/lab'
@@ -255,11 +259,16 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
       }
       const t = TRANSFORMS[def.use!]
       const result = t.run(ctx, inputs, def.options ?? {})
-      // A code step's folder holds only what it wrote this time.
+      // An edited output (output.override.md) is handed on in place of the transform's; a keeping step's output is its result, never edited.
+      const override = t.keeps ? null : readText(join(sdir, 'output.override.md'))
+      if (override !== null && !result.failed) result.output = { ...result.output, text: override }
+      // A code step's folder holds only what it wrote this time, and your edit.
       rmSync(sdir, { recursive: true, force: true })
       for (const [f, text] of Object.entries(result.files)) writeText(join(sdir, f), text)
-      writeJson(join(sdir, 'step.json'), { name: def.name, kind: 'code', use: def.use, status: result.failed ? 'failed' : 'done', ...(result.failed ? { why: result.failed } : {}), at: new Date().toISOString() })
-      Object.assign(chain[k], { status: result.failed ? 'failed' : 'done', ...(result.failed ? { why: result.failed } : {}) })
+      if (override !== null) writeText(join(sdir, 'output.override.md'), override)
+      const done = result.failed ? 'failed' : override !== null ? 'edited' : 'done'
+      writeJson(join(sdir, 'step.json'), { name: def.name, kind: 'code', use: def.use, status: done, ...(result.failed ? { why: result.failed } : {}), at: new Date().toISOString() })
+      Object.assign(chain[k], { status: done, ...(result.failed ? { why: result.failed } : {}) })
       if (result.checks) checks = result.checks
       if (result.state) ctx.state = state = result.state
       if (result.failed) {

@@ -42,6 +42,7 @@ npm run test         # vitest run (app + packages) — ~60 files / ~600 tests, ~
 npm run test:watch   # vitest watch
 npm run test:smoke   # smoke-test a LIVE Supabase project (needs SMOKE_* env vars)
 npm run seed:preview # put one finished game into a LIVE project and LEAVE it there
+npm run lab -- help  # the chronicle lab: run the 7 Ages chronicle pipeline locally from a game export
 npm run lint         # oxlint (not eslint) — sub-second
 npm run build        # tsc -b (3 projects) + vite build
 ```
@@ -371,6 +372,7 @@ than that user may see.
 | `packages/sdk/README.md` | The framework package: entry points and how the registry fits together. |
 | `CHAT_PLAN.md` | Site-wide + in-game chat design record. |
 | `DELIVERY_PIPELINE_PLAN.md` | How a change reaches production: the pre-production environment, branch topology, what auto-merges and what never does. |
+| `packages/chronicle-lab/README.md` | The chronicle lab: the 7 Ages chronicle pipeline run locally from a game export, isolated from the game, every stage's prompt, reply, checks and metrics kept as files; slices, forks, comparisons. |
 | `PRODUCTION_DEPLOYMENT.md` | The production deployment runbook: preconditions, how to promote, what to watch afterwards, how to recover, and hotfixes. |
 
 ## Working conventions

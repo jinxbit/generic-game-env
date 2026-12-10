@@ -13,7 +13,8 @@
     "test:seven-ages": "vitest run packages/seven-ages",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "generate:pwa-icons": "node scripts/generate-pwa-icons.mjs",
-    "seed:preview": "vitest run --config vitest.seed.config.ts"
+    "seed:preview": "vitest run --config vitest.seed.config.ts",
+    "lab": "node --experimental-strip-types --no-warnings=ExperimentalWarning packages/chronicle-lab/src/cli.ts"
   },
   "dependencies": {
     "@game-platform/bauernschlau": "*",

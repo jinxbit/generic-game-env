@@ -292,9 +292,12 @@ export interface AnnalsBriefExtras {
   /** Stop at this event (annalsEnd); the next untold turn by default. */
   through?: number
   /**
-   * Only these events (a test brief, scripts/annals-brief.ts): the brief tells
-   * just the happenings that carry them, wherever the annals stand. Events the
-   * annals never tell (a turn beginning, the harvest) are dropped.
+   * Only these events (a test brief, or a slice of the chronicle lab,
+   * packages/chronicle-lab): the brief tells just the happenings that carry
+   * them, wherever the annals stand, with the arc entries they call for.
+   * Events the annals never tell (a turn beginning, the harvest) are dropped.
+   * Pass the same events to `parseAnnalsReply`/`annalsAction` to check the
+   * reply against them alone.
    */
   only?: number[]
 }
@@ -376,7 +379,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
     reach: (turn) => reachLines(records.filter((r) => r.turn === turn), empireName).slice(1).filter((l) => [...touched].some((id) => id.startsWith('empire:') && l.includes(`(\`${id}\`) could reach`))),
     notes: (turn) => g.journal.filter((n) => n.turn === turn).map((n) => `  - ${n.empireId ? `the ${empireName(n.empireId)}’s ruler` : 'a ruler'}${n.private ? ' [private]' : ''}: ${n.text}`),
   }))
-  if (!only) out.push(...arcsSection(state, [...tell, ...context]))
+  out.push(...arcsSection(state, [...tell, ...context]))
   out.push('## Ids in play')
   out.push(...idsInPlay(state, feed, touched, through))
   return { prompt: out.join('\n'), through }
@@ -568,7 +571,7 @@ export function mergeLedger(ledger: string, changes: Record<string, unknown>): s
  * Errors block storing (a fix is asked for); a game word is an error too,
  * because the annals must read as history (Lior, 8 Dec 2026).
  */
-export function parseAnnalsReply(reply: string, state: GameState, through: number, feed?: NarrativeFeed): ParsedAnnals {
+export function parseAnnalsReply(reply: string, state: GameState, through: number, feed?: NarrativeFeed, only?: number[]): ParsedAnnals {
   let data: Record<string, unknown>
   try {
     const parsed = jsonOf(reply)
@@ -582,7 +585,8 @@ export function parseAnnalsReply(reply: string, state: GameState, through: numbe
   // The ledger comes as its changes by section (merged here, so the action still carries the whole ledger), or whole (older briefs and pastes).
   const ledger = (data.ledger && typeof data.ledger === 'object' && !Array.isArray(data.ledger) ? mergeLedger(annalsLedger(state), data.ledger as Record<string, unknown>) : str(data.ledger, MAX_LEDGER)).slice(0, MAX_LEDGER) || null
   if (!ledger) errors.push('The reply has no `ledger`.')
-  const { tell, context } = eventsToTell(state, through)
+  // A brief for chosen events only (annalsBrief's `only`, the chronicle lab's slices) is checked against those events alone.
+  const { tell, context } = only ? { tell: state.game.chronicle.filter((e) => only.includes(e.seq) && !UNTOLD_KINDS.has(e.kind)), context: [] as ChronicleEvent[] } : eventsToTell(state, through)
   const inStretch = new Map([...tell, ...context].map((e) => [e.seq, e]))
   const turnOf = (seq: number) => inStretch.get(seq)?.turn ?? state.game.turn
   const known = new Set(listEntities(state, (feed ?? { leaders: {} }).leaders as never).map((e) => e.id))
@@ -667,8 +671,8 @@ export function parseAnnalsReply(reply: string, state: GameState, through: numbe
 }
 
 /** An annals reply as a CHRONICLE_ANNALS action, or why it can't be one. */
-export function annalsAction(reply: string, state: GameState, through: number, playerId: string, feed?: NarrativeFeed, auto = false): { ok: true; action: GameAction; parsed: ParsedAnnals } | { ok: false; error: string; parsed: ParsedAnnals } {
-  const parsed = parseAnnalsReply(reply, state, through, feed)
+export function annalsAction(reply: string, state: GameState, through: number, playerId: string, feed?: NarrativeFeed, auto = false, only?: number[]): { ok: true; action: GameAction; parsed: ParsedAnnals } | { ok: false; error: string; parsed: ParsedAnnals } {
+  const parsed = parseAnnalsReply(reply, state, through, feed, only)
   if (parsed.errors.length) return { ok: false, error: parsed.errors.join(' '), parsed }
   return { ok: true, parsed, action: { type: 'CHRONICLE_ANNALS', playerId, entries: parsed.entries, coversThroughEvent: through, ...(parsed.ledger ? { ledger: parsed.ledger } : {}), ...(auto ? { auto: true } : {}) } }
 }

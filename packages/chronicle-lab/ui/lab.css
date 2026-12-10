@@ -65,3 +65,9 @@ h3 { font-size: 14px; margin: 10px 0 4px; }
 .origin.engine { background: #efede8; }
 .origin.ledger, .origin.entry { background: #dce8f7; }
 .origin.hand { background: #efe3ff; }
+.rolled { position: relative; background: #fff1c2; border-bottom: 1px dotted #a07b00; cursor: help; }
+.rolled-legend { background: #fff1c2; border-bottom: 1px dotted #a07b00; padding: 0 4px; }
+.roll-pop { display: none; position: absolute; left: 0; top: 1.5em; z-index: 10; width: 420px; max-height: 360px; overflow: auto; background: #fff; border: 1px solid #c8c6c0; border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.15); font-family: system-ui, sans-serif; font-size: 12.5px; white-space: normal; color: #1d1d1f; }
+.rolled:hover .roll-pop, .rolled:focus .roll-pop { display: block; }
+.roll-pop ul { margin: 4px 0; padding-left: 18px; }
+.roll-pop li.chosen { font-weight: 600; background: #fff1c2; }

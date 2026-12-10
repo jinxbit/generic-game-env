@@ -98,6 +98,7 @@ has folders only for the turns its slice touches.
 | `reply.md` | the writer, or you | the reply: from the API, pasted by hand, or replayed from another run |
 | `fix.md` | the lab | the fix request, when the first reply failed its checks (api writer) |
 | `reply.fixed.md` | the writer | the reply to the fix request |
+| `rolls.json` | the lab | every seeded roll that put words in the brief: what was rolled (lens, edge, outside, form, venture, origin, closing, span, custom, names), the words chosen, the options and weights, the seed |
 | `parsed.json` | the lab | the entries and ledger changes read from the reply |
 | `result.md` | the lab | the entries as text, with the new names and any problems |
 | `checks.json` | the lab | the deterministic checks (below) |

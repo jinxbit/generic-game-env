@@ -99,6 +99,9 @@ folder, and everything it does the commands above also do.
   "Where each line comes from" shows the brief line by line, each marked as
   the engine's, carried from an earlier reply (ledger lines and annal
   entries, linked to the step that wrote them), or written by hand.
+  Words the engine rolled (a lens, the edge in arms, a span of years, a
+  venture, an origin, customs, name sounds) are marked; hover one to see the
+  options it was rolled from, their odds and the seed.
 - **Compare**: the two runs' settings and totals; their inputs (export,
   slices, events told, writer, model, code, guide, and a diff of the engine
   story); each step's metrics, whether its brief was the engine's or edited

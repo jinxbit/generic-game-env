@@ -157,6 +157,15 @@ describe('chronicle lab', () => {
     expect(origins.lines.find((l) => l.text.startsWith('- `char:abrimu`'))?.from).toEqual({ kind: 'ledger', step: '2-annals/turn-04', turn: 4 })
     expect(origins.lines.find((l) => l.text.startsWith('# This stretch'))?.from).toEqual({ kind: 'engine' })
     expect(origins.carried['2-annals/turn-04']).toBeGreaterThan(0)
+    // The engine's rolled words are marked where they appear, with what they were rolled from.
+    const span = origins.rolls.findIndex((r) => r.what === 'span' && r.shown)
+    expect(span).toBeGreaterThanOrEqual(0)
+    const marked = origins.lines.find((l) => l.rolls.some((m) => m.roll === span))!
+    const m = marked.rolls.find((x) => x.roll === span)!
+    expect(marked.text.slice(m.start, m.end)).toBe(origins.rolls[span].chosen)
+    const lens = origins.rolls.find((r) => r.what === 'lens' && r.shown)!
+    expect(lens.options.map((o) => o.item)).toContain('war')
+    expect(lens.options.map((o) => o.item)).toContain(lens.chosen)
 
     const child = ((await ask('POST', `/api/runs/${id}/fork`, { label: 'kush, KUSH' })) as { id: string }).id
     await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/brief.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })

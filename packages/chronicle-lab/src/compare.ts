@@ -9,12 +9,17 @@
 //   by hand), the system prompt if it differs, then the brief by section
 //   (tokens in each, a line diff of each section that changed, and both
 //   texts whole for the page's side by side);
+// - per pass, its recipe steps lined up by name (Lior's recipes, 10 Dec:
+//   "Compare lines up two runs by step name"): a step only one run has, and
+//   each matching step's status, cost, time, input and output;
+// - the blind judge's verdict, once it has been run (judge.ts);
 // - the annals aligned by entry id, A's text then B's.
 import { join } from 'node:path'
+import { judgePlan, readJudge, winnerText, type JudgeReport } from './judge.ts'
 import { passLayout } from './layout.ts'
 import { briefSections, sectionTexts } from './metrics.ts'
 import { readJson, readText, runConfig, writeText } from './store.ts'
-import type { RunSummary, StepRecord } from './run.ts'
+import type { ChainStep, RunSummary, StepRecord } from './run.ts'
 
 /** A short line diff (longest common subsequence), `-` for A only, `+` for B only, with a line of context. */
 export function lineDiff(a: string, b: string, max = 60): string[] {
@@ -56,7 +61,25 @@ export interface CompareRow { name: string; a: string; b: string; differs: boole
 export interface CompareSection { title: string; a: number | null; b: number | null; differs: boolean; diff: string[]; textA: string | null; textB: string | null }
 /** A text both runs had as input (the system prompt, the engine story): the same, or a diff. */
 export interface CompareText { same: boolean; diff: string[] }
-export interface CompareStep { step: string; rows: CompareRow[]; briefsSame: boolean | null; sections: CompareSection[]; system: CompareText | null }
+/**
+ * One recipe step of a pass, lined up by name across the two runs (the
+ * recipes may differ: a step only one run has is `only` A or B): its status,
+ * cost and time, and its input (an llm step's brief as sent) and output (an
+ * llm step's kept reply, a code step's output as handed on) in both runs.
+ */
+export interface CompareChainStep {
+  name: string
+  kind: string
+  only?: 'A' | 'B'
+  rows: CompareRow[]
+  input: CompareText | null
+  output: CompareText | null
+  inputA: string | null
+  inputB: string | null
+  outputA: string | null
+  outputB: string | null
+}
+export interface CompareStep { step: string; rows: CompareRow[]; briefsSame: boolean | null; sections: CompareSection[]; system: CompareText | null; chain: CompareChainStep[] }
 /** What went in before any step: the export, the slice, and the engine story the annals were told from. */
 export interface CompareInputs { rows: CompareRow[]; onlyA: number[]; onlyB: number[]; story: CompareText | null }
 /** Everything a side-by-side needs, for the Markdown file and the workbench page alike. */
@@ -67,6 +90,10 @@ export interface CompareData {
   inputs: CompareInputs
   steps: CompareStep[]
   entries: { id: string; a: CompareEntry | null; b: CompareEntry | null; differs: boolean }[]
+  /** The blind judge's verdict on these two runs, once it has been run (judge.ts). */
+  judge: JudgeReport | null
+  /** What judging them would send, for the cost shown before running it. */
+  judgePlan: ReturnType<typeof judgePlan>
 }
 
 function entriesOf(runs: string, id: string, steps: StepRecord[]): CompareEntry[] {
@@ -75,6 +102,45 @@ function entriesOf(runs: string, id: string, steps: StepRecord[]): CompareEntry[
 
 /** A pass's chain of steps, `brief → write → keep` (an old run's: the game's). */
 const chainOf = (s: StepRecord | undefined) => (!s ? '–' : s.chain ? s.chain.map((c) => c.name).join(' → ') : 'brief → write → keep')
+
+/** A step's input and output as files: an llm step's brief as sent and kept reply; a code step's output as handed on (a keeping step's: its result). */
+function stepTexts(dir: string, c: ChainStep): { input: string | null; output: string | null } {
+  if (c.kind === 'llm') return { input: readText(join(dir, 'brief.override.md')) ?? readText(join(dir, 'brief.md')), output: readText(join(dir, 'reply.fixed.md')) ?? readText(join(dir, 'reply.md')) }
+  return { input: null, output: readText(join(dir, 'output.override.md')) ?? readText(join(dir, 'output.md')) ?? readText(join(dir, 'result.md')) }
+}
+
+/** The pass's steps lined up by name: A's order, with B's own steps where B has them. */
+function chainCompare(runs: string, a: string, b: string, x: StepRecord | undefined, y: StepRecord | undefined): CompareChainStep[] {
+  const ca = x?.chain ?? []
+  const cb = y?.chain ?? []
+  // A's steps in order, each of B's own steps put before the next step the two share (brief, write, draft, check, revise, keep).
+  const names = ca.map((c) => c.name)
+  cb.forEach((c, i) => {
+    if (names.includes(c.name)) return
+    const next = cb.slice(i + 1).find((n) => names.includes(n.name))
+    names.splice(next ? names.indexOf(next.name) : names.length, 0, c.name)
+  })
+  const secs = (c?: ChainStep) => (c?.metrics?.ms != null ? (c.metrics.ms / 1000).toFixed(1) : '–')
+  return names.map((name) => {
+    const sa = ca.find((c) => c.name === name)
+    const sb = cb.find((c) => c.name === name)
+    const ta = sa && x ? stepTexts(join(runs, a, x.step, sa.folder), sa) : { input: null, output: null }
+    const tb = sb && y ? stepTexts(join(runs, b, y.step, sb.folder), sb) : { input: null, output: null }
+    const both = (p: string | null, q: string | null) => (p === null || q === null ? null : { same: p === q, diff: p === q ? [] : lineDiff(p, q, 200) })
+    return {
+      name,
+      kind: (sa ?? sb)!.kind === 'code' ? ((sa ?? sb)!.use ?? 'code') : 'llm',
+      ...(!sb ? { only: 'A' as const } : !sa ? { only: 'B' as const } : {}),
+      rows: [row('Status', sa?.status ?? 'absent', sb?.status ?? 'absent'), row('Cost', money(sa?.metrics?.usd), money(sb?.metrics?.usd)), row('Seconds', secs(sa), secs(sb))],
+      input: both(ta.input, tb.input),
+      output: both(ta.output, tb.output),
+      inputA: ta.input,
+      inputB: tb.input,
+      outputA: ta.output,
+      outputB: tb.output,
+    }
+  })
+}
 
 const money = (n: number | null | undefined) => (n == null ? '–' : `$${n.toFixed(4)}`)
 const row = (name: string, x: unknown, y: unknown): CompareRow => ({ name, a: String(x), b: String(y), differs: String(x) !== String(y) })
@@ -141,6 +207,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
       row('Repeated 6-grams', x?.checks ? `${x.checks.repeated6gramPct}%` : '–', y?.checks ? `${y.checks.repeated6gramPct}%` : '–'),
       row('Problems', x?.checks?.problems.length ?? '–', y?.checks?.problems.length ?? '–'),
       row('Cost', money(x?.metrics?.usd), money(y?.metrics?.usd)),
+      row('Seconds', x?.metrics?.ms != null ? (x.metrics.ms / 1000).toFixed(1) : '–', y?.metrics?.ms != null ? (y.metrics.ms / 1000).toFixed(1) : '–'),
       row('Brief tokens', x?.briefTokens ?? '–', y?.briefTokens ?? '–'),
     ]
     // The brief that was sent to the first llm step: an edited one (brief.override.md) when there is one.
@@ -152,7 +219,8 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     const system = text(readText(at(a, 'system.md')), readText(at(b, 'system.md')))
     const ba = sent(a)
     const bb = sent(b)
-    if (ba === null || bb === null) return { step, rows, briefsSame: null, sections: [], system }
+    const chain = chainCompare(runs, a, b, x, y)
+    if (ba === null || bb === null) return { step, rows, briefsSame: null, sections: [], system, chain }
     const ta = sectionTexts(ba)
     const tb = sectionTexts(bb)
     const tokA = new Map(briefSections(ba).map((s) => [s.title, s.tokens]))
@@ -161,7 +229,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
       const differs = ta.get(title) !== tb.get(title)
       return { title, a: tokA.get(title) ?? null, b: tokB.get(title) ?? null, differs, diff: differs ? lineDiff(ta.get(title) ?? '', tb.get(title) ?? '', 200) : [], textA: ta.get(title) ?? null, textB: tb.get(title) ?? null }
     })
-    return { step, rows, briefsSame: ba === bb, sections, system }
+    return { step, rows, briefsSame: ba === bb, sections, system, chain }
   })
   const ea = entriesOf(runs, a, sa.steps)
   const eb = entriesOf(runs, b, sb.steps)
@@ -171,7 +239,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     const y = eb.find((e) => e.id === id) ?? null
     return { id, a: x, b: y, differs: x?.text !== y?.text }
   })
-  return { a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, settings, inputs, steps, entries }
+  return { a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, settings, inputs, steps, entries, judge: readJudge(runs, a, b), judgePlan: judgePlan(runs, a, b) }
 }
 
 export function compareMarkdown(d: CompareData): string {
@@ -186,9 +254,24 @@ export function compareMarkdown(d: CompareData): string {
   table(d.inputs.rows)
   if (d.inputs.onlyA.length || d.inputs.onlyB.length) out.push(`Events told only in A: ${d.inputs.onlyA.map((n) => `#${n}`).join(', ') || 'none'}. Only in B: ${d.inputs.onlyB.map((n) => `#${n}`).join(', ') || 'none'}.`, '')
   if (d.inputs.story) out.push(d.inputs.story.same ? 'The engine story is the same.' : ['<details><summary>The engine story differs</summary>', '', '```diff', ...d.inputs.story.diff, '```', '', '</details>'].join('\n'), '')
+  if (d.judge) {
+    const j = d.judge
+    out.push('## The judge', '', `Blind, both orders: A better in ${j.totals.a} turns, B better in ${j.totals.b}; noise ${j.totals.noise}, split ${j.totals.split}, the same text ${j.totals.same}, not judged ${j.totals.pending}. Noise band ±${j.noise.band} of 50.${j.agreement.turns ? ` It agreed with your marks on ${j.agreement.agreed} of ${j.agreement.turns} turns.` : ''} In full: \`judge/judge.md\` beside this file.`, '')
+    out.push('| Turn | A /50 | B /50 | B − A | Verdict |', '| --- | --- | --- | --- | --- |')
+    for (const t of j.turns) out.push(`| ${t.turn} | ${t.totalA ?? '–'} | ${t.totalB ?? '–'} | ${t.gap === undefined ? '–' : (t.gap > 0 ? '+' : '') + t.gap} | ${winnerText(t)} |`)
+    out.push('')
+  }
   for (const s of d.steps) {
     out.push(`## ${s.step}`, '')
     table(s.rows)
+    for (const c of s.chain) {
+      out.push(`### Step ${c.name} (${c.kind})${c.only ? `: only in ${c.only}` : ''}`, '')
+      table(c.rows)
+      for (const [what, t] of [['input', c.input], ['output', c.output]] as const) {
+        if (!t) continue
+        out.push(t.same ? `The ${what} is the same.` : ['<details><summary>The ' + what + ' differs</summary>', '', '```diff', ...t.diff, '```', '', '</details>'].join('\n'), '')
+      }
+    }
     if (s.system && !s.system.same) out.push('<details><summary>The system prompt differs</summary>', '', '```diff', ...s.system.diff, '```', '', '</details>', '')
     if (s.briefsSame) out.push('The briefs are the same.', '')
     else if (s.briefsSame === false) {

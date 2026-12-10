@@ -112,6 +112,46 @@ export function forkRun(runs: string, id: string, label: string): string {
   return child
 }
 
+/**
+ * What you said about a run (marks.json): a star, a note, and a mark from 1
+ * to 5 with a note for any turn (`turn-04`), the ground truth the judge is
+ * held to (judge.ts).
+ */
+export interface Marks { starred?: boolean; note?: string; turns?: Record<string, { mark: number; note?: string }> }
+
+/** `turn-04` from `4`, `04` or `turn-04`. */
+export const turnKey = (turn: string | number) => `turn-${String(turn).replace(/^turn-/, '').padStart(2, '0')}`
+
+export function readMarks(runs: string, id: string): Marks {
+  return readJson<Marks>(join(runs, id, 'marks.json')) ?? {}
+}
+
+/** Changes a run's marks: `turn` with `mark` (0 removes it) and `note` marks a turn; without `turn`, `note` is the run's. */
+export function setMarks(runs: string, id: string, change: { starred?: boolean; note?: string; turn?: string | number; mark?: number }): Marks {
+  const file = join(runs, id, 'marks.json')
+  const marks = readMarks(runs, id)
+  if (change.starred === true) marks.starred = true
+  if (change.starred === false) delete marks.starred
+  if (change.turn !== undefined) {
+    const key = turnKey(change.turn)
+    const turns = { ...(marks.turns ?? {}) }
+    const was = turns[key]
+    const mark = change.mark ?? was?.mark
+    if (mark !== undefined && (!Number.isInteger(mark) || mark < 0 || mark > 5)) throw new Error('A mark is a whole number from 1 to 5 (0 removes it).')
+    const note = change.note !== undefined ? change.note.trim() : was?.note
+    if (!mark) delete turns[key]
+    else turns[key] = { mark, ...(note ? { note } : {}) }
+    if (Object.keys(turns).length) marks.turns = turns
+    else delete marks.turns
+  } else if (change.note !== undefined) {
+    if (change.note.trim()) marks.note = change.note
+    else delete marks.note
+  }
+  writeJson(file, marks)
+  rebuildIndex(runs)
+  return marks
+}
+
 export interface IndexLine {
   id: string
   label: string
@@ -145,7 +185,8 @@ export function rebuildIndex(runs: string): IndexLine[] {
   for (const id of listRuns(runs)) {
     const c = runConfig(runs, id)
     const s = readJson<{ status: string; guide: string | null; totals: { steps: number; entries: number; usd: number | null; seconds: number | null; errors: number; problems: number; gameWords: number } }>(join(runs, id, 'summary.json'))
-    const marks = readJson<{ starred?: boolean; note?: string }>(join(runs, id, 'marks.json')) ?? {}
+    const m = readMarks(runs, id)
+    const marks = { ...(m.starred ? { starred: true } : {}), ...(m.note ? { note: m.note } : {}) }
     lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks })
   }
   writeText(join(runs, 'index.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''))

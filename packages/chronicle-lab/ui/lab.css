@@ -79,3 +79,8 @@ h3 { font-size: 14px; margin: 10px 0 4px; }
 a.step { border: 1px solid #d8d5cc; border-radius: 6px; padding: 4px 8px; background: #fff; text-decoration: none; color: inherit; }
 .editor label { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .tag.stale { background: #fff0c2; }
+.tag.mark { background: #dff3e4; }
+.turn-mark { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; }
+.turn-mark .mark-n { min-width: 22px; padding: 0 4px; }
+.turn-mark .mark-n.active { background: #2f6f3e; color: #fff; }
+.chain .step.only { border-style: dashed; }

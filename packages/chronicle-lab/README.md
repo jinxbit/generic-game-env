@@ -41,8 +41,10 @@ npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--label <nam
 npm run lab -- recipes
 npm run lab -- fork <run> [--label <name>]
 npm run lab -- compare <run A> <run B>
+npm run lab -- judge <run A> <run B> [--writer api|manual] [--turn <n>]... [--model <model>]
 npm run lab -- list
 npm run lab -- mark <run> [--star] [--unstar] [--note <text>]
+npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
 ```
 
 `sample` in place of the export path uses the recorded Ancient Citadel game
@@ -151,12 +153,17 @@ folder, and everything it does the commands above also do.
   "Copy and edit" (or "Edit" on one of yours) saves it into the runs
   folder's `recipes/`, checked the way a run checks it; "Start a run with
   it" opens New run with it picked.
-- **Compare**: the two runs' settings and totals; their inputs (export,
-  slices, events told, writer, model, code, guide, and a diff of the engine
-  story); each step's metrics, whether its brief was the engine's or edited
-  by hand, the system prompt if it differs, and the brief sent, section by
-  section, as a diff or both texts side by side; and the annals side by side
-  by entry id (only those that differ, or all).
+- **Compare**: the two runs' settings and totals; the blind judge (below);
+  their inputs (export, slices, events told, writer, model, code, guide, and
+  a diff of the engine story); per turn, its metrics, its recipe steps lined
+  up by name (a step only one run has, and each matching step's status,
+  cost, time, input and output, as a diff), whether its brief was the
+  engine's or edited by hand, the system prompt if it differs, and the brief
+  sent, section by section, as a diff or both texts side by side; and the
+  annals side by side by entry id (only those that differ, or all).
+- **Your marks**: on a run's turn, and beside each turn of the judge's
+  table, a mark from 1 to 5 and a note. They are the ground truth the judge
+  is held to.
 
 The page's server loads the lab's and the stages' code afresh when it
 changes, so an edit to `chronicleAnnals.ts` is used by the next Run without
@@ -178,7 +185,7 @@ restarting the page.
     2-write/          (llm)  system.md, brief.md, reply.md, metrics.json, step.json (+ brief.override.md, fix.md, reply.fixed.md)
     3-keep/           (code) parsed.json, result.md, checks.json, step.json
 <runs>/index.jsonl    one line per run (the history)
-<runs>/compares/      side-by-side comparisons
+<runs>/compares/      side-by-side comparisons, and the judge's verdicts (<A>--<B>/judge/)
 ```
 
 Every file in a run, and what each field and status means, is explained in
@@ -186,6 +193,35 @@ Every file in a run, and what each field and status means, is explained in
 A run made before recipes kept a turn's files in one folder; the page and
 compare still read it, and resuming it moves its files into the `game`
 recipe's step folders, its replies kept.
+
+## The judge
+
+Which of two runs told a turn's annals better, judged blind
+(`src/judge.ts`): the judge sees the turn's two kept accounts as X and Y,
+with the engine's brief they were told from, and never which run, recipe or
+model wrote them. It scores each on the annals rubric (grounded in the
+record, annals register, causes through material detail, fresh, readable by
+someone who knows nothing of the game: 1 to 10 each, of 50) and says which
+it prefers.
+
+- **Both orders.** Each turn is judged twice, A shown first, then B. A
+  winner is named only when both orders prefer the same run and the score
+  gap is wider than the noise band. Otherwise the turn is *noise* (the
+  orders lean the same way, by less) or *split* (they disagree).
+- **The noise band** is measured in every comparison: each account is
+  scored twice, so the difference between its two totals is the judge's own
+  noise. Until four accounts have been measured the band is at least the ±2
+  of 50 measured on 9 Dec 2026.
+- **Your marks** (1 to 5 per turn of a run) are the ground truth: the report
+  says on how many of the turns you marked differently the judge agreed.
+- **Cost.** One call per turn and order, only for turns whose text differs.
+  The page shows the calls and prompt tokens before it runs; a verdict is
+  kept while its brief is unchanged, so judging again costs only what
+  changed. With `--writer manual` (the default) each brief is written and
+  waits for a pasted `reply.md`; judging again reads it.
+- **On disk:** `<runs>/compares/<A>--<B>/judge/`: `judge.md` and
+  `judge.json`, and per turn and order (`turn-04/a-first/`) `system.md`,
+  `brief.md`, `reply.md`, `verdict.json`, `metrics.json`, `step.json`.
 
 ## Metrics (always recorded)
 

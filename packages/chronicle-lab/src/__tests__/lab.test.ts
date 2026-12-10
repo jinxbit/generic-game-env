@@ -17,7 +17,8 @@ import { commandFor } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
 import { listRecipes, loadRecipe } from '../recipe.ts'
 import { executeRun, lensMismatches, type RunSummary, type StepRecord } from '../run.ts'
-import { forkRun, newRunId, readJson, rebuildIndex, writeJson, writeText, type RunConfig } from '../store.ts'
+import { forkRun, newRunId, readJson, readMarks, rebuildIndex, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
+import { judgeDir, judgePlan, parseJudgeReply, runJudge } from '../judge.ts'
 import { manualWriter, replayWriter, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
@@ -355,5 +356,81 @@ describe('chronicle lab', () => {
     // An empty override goes back to the engine's output.
     await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/1-brief/output.override.md`, { text: '' })
     expect(existsSync(join(runs, child, '2-annals/turn-04/1-brief/output.override.md'))).toBe(false)
+  }, 60_000)
+  it('lines up two recipes step by step, and judges them blind in both orders against your marks', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-judge-'))
+    const a = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, a, fromFixture, quiet)
+    // B: the draft-check-revise recipe, whose every entry opens with "Then,".
+    const b = newRun(runs, 'kush, then', ['empire:e69', 'turns:4-5'])
+    writeJson(join(runs, b, 'run.json'), { ...readJson<RunConfig>(join(runs, b, 'run.json'))!, recipe: 'draft-check-revise' })
+    const then: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        const r = await fromFixture.write(ask, step)
+        return r.kind === 'reply' ? { ...r, reply: r.reply.replace(/"text": "/g, '"text": "Then, ') } : r
+      },
+    }
+    expect((await executeRun(runs, b, then, quiet)).status).toBe('done')
+
+    // Compare lines the steps up by name: A's three, B's five, B's own put before the step they share.
+    const d = compareData(runs, a, b)
+    expect(d.steps[0].chain.map((c) => [c.name, c.only ?? ''])).toEqual([['brief', ''], ['write', 'A'], ['draft', 'B'], ['check', 'B'], ['revise', 'B'], ['keep', '']])
+    expect(d.steps[0].chain.find((c) => c.name === 'brief')!.output!.same).toBe(true)
+    expect(d.steps[0].chain.find((c) => c.name === 'keep')!.output!.same).toBe(false)
+    expect(d.steps[0].chain.find((c) => c.name === 'write')!.only).toBe('A')
+    expect(d.judge).toBeNull()
+    expect(d.judgePlan).toMatchObject({ turns: 2, calls: 4, todo: 4 })
+
+    // The judge: scores A's plain entries 8s, B's "Then," entries 6s, and one point more for whichever it was shown first.
+    let calls = 0
+    const verdict = (prompt: string) => {
+      const x = prompt.slice(prompt.indexOf('# Account X'), prompt.indexOf('# Account Y'))
+      const y = prompt.slice(prompt.indexOf('# Account Y'))
+      const score = (t: string, first: boolean) => ({ grounded: t.includes('Then,') ? 6 : 8, register: 7, causes: 7, fresh: 7, readable: first ? 8 : 7, stockDevices: [], canonBreaches: t.includes('Then,') ? ['opens every entry the same way'] : [] })
+      const X = score(x, true)
+      const Y = score(y, false)
+      return '```json\n' + JSON.stringify({ X, Y, prefers: X.grounded > Y.grounded ? 'X' : 'Y', margin: 'clear', why: 'One opens every entry with "Then,".' }) + '\n```'
+    }
+    const judgeWriter: Writer = { name: 'api', write: async (ask) => (calls++, { kind: 'reply', reply: verdict(ask.prompt), metrics: { model: ask.model, effort: ask.effort, input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, usd: 0.0075, ms: 10, firstTokenMs: 1, fixRounds: 0, estimated: false } }) }
+
+    // By hand first: each brief written, waiting for a pasted reply; it is blind (no run, recipe or label in it).
+    let report = await runJudge(runs, a, b, manualWriter(), {}, quiet)
+    expect(report.totals.pending).toBe(2)
+    const dir = judgeDir(runs, a, b)
+    const brief = readFileSync(join(dir, 'turn-04/a-first/brief.md'), 'utf8')
+    expect(brief).toContain('# The brief both writers were given')
+    expect(brief).not.toMatch(new RegExp(`${a}|${b}|draft-check-revise|kush, then`))
+    writeFileSync(join(dir, 'turn-04/a-first/reply.md'), verdict(brief))
+    writeFileSync(join(dir, 'turn-04/b-first/reply.md'), 'No JSON here.')
+    report = await runJudge(runs, a, b, manualWriter(), {}, quiet)
+    expect(report.turns[0].orders.map((o) => o.status)).toEqual(['judged', 'failed'])
+    expect(report.turns[0].orders[1].why).toMatch(/no JSON object.*Edit .*reply\.md/)
+    rmSync(join(dir, 'turn-04/b-first/reply.md'))
+
+    // Your marks for turn 4: A 4, B 2.
+    setMarks(runs, a, { turn: 4, mark: 4, note: 'plain and dry' })
+    setMarks(runs, b, { turn: '04', mark: 2 })
+    expect(readMarks(runs, a).turns).toEqual({ 'turn-04': { mark: 4, note: 'plain and dry' } })
+    expect(() => setMarks(runs, a, { turn: 4, mark: 7 })).toThrow(/1 to 5/)
+
+    // Through the API: only the three calls not judged yet.
+    report = await runJudge(runs, a, b, judgeWriter, {}, quiet)
+    expect(calls).toBe(3)
+    expect(report.turns.map((t) => [t.turn, t.totalA, t.totalB, t.gap, t.winner])).toEqual([[4, 36.5, 34.5, -2, 'A'], [5, 36.5, 34.5, -2, 'A']])
+    // Each account scored twice, one point apart: the band is measured at ±1.
+    expect(report.noise).toEqual({ band: 1, measured: 1, samples: 4, prior: false })
+    expect(report.agreement).toEqual({ turns: 1, agreed: 1 })
+    expect(report.criteria.find((c) => c.key === 'grounded')).toMatchObject({ a: 8, b: 6 })
+    expect(readFileSync(join(dir, 'judge.md'), 'utf8')).toContain('**A better in 2 turns, B better in 0.**')
+
+    // Judging again sends nothing: every brief is unchanged.
+    await runJudge(runs, a, b, judgeWriter, {}, quiet)
+    expect(calls).toBe(3)
+    expect(judgePlan(runs, a, b).todo).toBe(0)
+    expect(compareRuns(runs, a, b).text).toContain('## The judge')
+    expect(parseJudgeReply('{"X":{"grounded":1,"register":1,"causes":1,"fresh":1,"readable":1},"Y":{"grounded":2,"register":2,"causes":2,"fresh":2,"readable":2},"prefers":"Y"}').prefers).toBe('Y')
+    expect(() => parseJudgeReply('{"X":{"grounded":11},"Y":{}}')).toThrow(/X.grounded/)
+    expect(commandFor({ kind: 'judge', a, b, writer: 'api' })).toBe(`npm run lab -- judge ${a} ${b} --writer api`)
   }, 60_000)
 })

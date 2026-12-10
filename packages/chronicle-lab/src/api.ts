@@ -1,6 +1,6 @@
 // The workbench page's server side: a small JSON API over the runs folder,
 // served by the page's Vite dev server on localhost only (vite.config.ts).
-// It does what the command line does (start, resume, fork, mark, compare)
+// It does what the command line does (start, resume, fork, mark, compare, judge)
 // and reads and saves a run's files, so everything the page shows is still
 // a file you can open in an editor, and the page adds nothing a run needs.
 //
@@ -17,19 +17,21 @@ import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
 import { briefOrigins } from './origins.ts'
-import { createRun, rerunRun, SAMPLE_GAME, writerForRun, type NewRun } from './lab.ts'
+import { runJudge } from './judge.ts'
+import { createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
 import { checkRecipe, listRecipes, recipeView, saveRecipe, type Recipe } from './recipe.ts'
 import { TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
-import { findRun, forkRun, readJson, readText, rebuildIndex, runConfig, writeJson, writeText } from './store.ts'
+import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
 import type { WriterName } from './writers.ts'
 
+/** A run going (or the judge: `run` is `<a>--<b>`). */
 export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status'] }
 
 export interface RunView {
   config: ReturnType<typeof runConfig>
   summary: RunSummary | null
-  marks: { starred?: boolean; note?: string }
+  marks: Marks
   /** The passes (one per turn), each with its chain of steps and their files. */
   /** `changed`: saved since it ran (Run redoes it); `stale`: changed, or after a changed step. */
   steps: (Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] })[]
@@ -62,7 +64,7 @@ function filesOf(dir: string): string[] {
 export function runView(runs: string, id: string): RunView {
   const config = runConfig(runs, id)
   const summary = readJson<RunSummary>(join(runs, id, 'summary.json'))
-  const marks = readJson<{ starred?: boolean; note?: string }>(join(runs, id, 'marks.json')) ?? {}
+  const marks = readMarks(runs, id)
   const dir = join(runs, id, '2-annals')
   const recorded = new Map((summary?.steps ?? []).map((s) => [s.step, s]))
   // What Run would redo: a step whose reply or override was saved after it last ran is `changed`;
@@ -89,19 +91,6 @@ export function runView(runs: string, id: string): RunView {
   })
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
   return { config, summary, marks, steps, files }
-}
-
-export function setMarks(runs: string, id: string, change: { starred?: boolean; note?: string }): void {
-  const file = join(runs, id, 'marks.json')
-  const marks = readJson<{ starred?: boolean; note?: string }>(file) ?? {}
-  if (change.starred === true) marks.starred = true
-  if (change.starred === false) delete marks.starred
-  if (change.note !== undefined) {
-    if (change.note.trim()) marks.note = change.note
-    else delete marks.note
-  }
-  writeJson(file, marks)
-  rebuildIndex(runs)
 }
 
 /**
@@ -157,6 +146,25 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     return job
   }
 
+  function judge(a: string, b: string, writer: 'api' | 'manual', only?: string[]): Job {
+    const key = `${a}--${b}`
+    const running = [...jobs.values()].find((j) => j.run === key && !j.done)
+    if (running) return running
+    const job: Job = { id: String(jobs.size + 1), run: key, lines: [], done: false }
+    jobs.set(job.id, job)
+    void (async () => {
+      try {
+        const report = await runJudge(runs, a, b, writerFor(writer, undefined, runs), { ...(only?.length ? { only } : {}) }, (line) => job.lines.push(line))
+        job.status = report.turns.some((t) => t.orders.some((o) => o.status === 'waiting')) ? 'waiting' : report.turns.some((t) => t.orders.some((o) => o.status === 'failed')) ? 'failed' : 'done'
+      } catch (e) {
+        job.error = e instanceof Error ? e.message : String(e)
+      } finally {
+        job.done = true
+      }
+    })()
+    return job
+  }
+
   async function route(method: string, url: URL, body: () => Promise<unknown>): Promise<unknown> {
     const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
     const [head, id, sub] = parts
@@ -176,6 +184,10 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       const job = jobs.get(id)
       if (!job) throw new HttpError(404, 'No such job.')
       return job
+    }
+    if (head === 'judge' && method === 'POST') {
+      const { a, b, writer, turns } = (await body()) as { a: string; b: string; writer?: 'api' | 'manual'; turns?: string[] }
+      return judge(findRun(runs, a), findRun(runs, b), writer === 'api' ? 'api' : 'manual', turns?.map(turnKey))
     }
     if (head === 'compare') {
       const a = url.searchParams.get('a')
@@ -222,8 +234,11 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { config, job: start(config.id) }
     }
     if (sub === 'marks' && method === 'POST') {
-      setMarks(runs, run, (await body()) as { starred?: boolean; note?: string })
-      return { ok: true }
+      try {
+        return setMarks(runs, run, (await body()) as Parameters<typeof setMarks>[2])
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
     }
     if (sub === 'resume' && method === 'POST') {
       const { writer, from } = ((await body()) ?? {}) as { writer?: WriterName; from?: string }

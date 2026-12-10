@@ -15,8 +15,9 @@ import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
 import { briefOrigins } from './origins.ts'
-import { createRun, SAMPLE_GAME, writerFor, type NewRun } from './lab.ts'
-import { executeRun, type RunSummary, type StepRecord } from './run.ts'
+import { createRun, rerunRun, SAMPLE_GAME, writerForRun, type NewRun } from './lab.ts'
+import { listRecipes } from './recipe.ts'
+import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readText, rebuildIndex, runConfig, writeJson, writeText } from './store.ts'
 import type { WriterName } from './writers.ts'
 
@@ -26,7 +27,8 @@ export interface RunView {
   config: ReturnType<typeof runConfig>
   summary: RunSummary | null
   marks: { starred?: boolean; note?: string }
-  steps: (StepRecord & { files: string[] })[]
+  /** The passes (one per turn), each with its chain of steps and their files. */
+  steps: (Omit<StepRecord, 'chain'> & { files: string[]; chain: (ChainStep & { files: string[] })[] })[]
   files: string[]
 }
 
@@ -59,12 +61,14 @@ export function runView(runs: string, id: string): RunView {
   const marks = readJson<{ starred?: boolean; note?: string }>(join(runs, id, 'marks.json')) ?? {}
   const dir = join(runs, id, '2-annals')
   const recorded = new Map((summary?.steps ?? []).map((s) => [s.step, s]))
-  const folders = existsSync(dir) ? readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()).sort() : []
-  const steps = folders.map((name) => {
+  const steps = subfolders(dir).map((name) => {
     const step = `2-annals/${name}`
-    const record = recorded.get(step) ?? readJson<StepRecord>(join(dir, name, 'step.json'))
+    const pdir = join(dir, name)
+    const record = readJson<StepRecord>(join(pdir, 'pass.json')) ?? recorded.get(step) ?? readJson<StepRecord>(join(pdir, 'step.json'))
     const base: StepRecord = record ?? { step, turn: Number(name.replace(/\D/g, '')) || 0, through: 0, status: 'waiting', briefHash: '', briefTokens: 0, metrics: null, checks: null, at: '' }
-    return { ...base, files: filesOf(join(dir, name)) }
+    // A run made before recipes kept a pass in one folder: shown as one step.
+    const chain = base.chain?.length ? base.chain.map((c) => ({ ...c, files: filesOf(join(pdir, c.folder)) })) : [{ name: 'turn', kind: 'llm' as const, folder: '', status: base.status, files: filesOf(pdir) }]
+    return { ...base, files: filesOf(pdir), chain }
   })
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
   return { config, summary, marks, steps, files }
@@ -102,14 +106,14 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
   const runs = options.runs ?? runsDir()
   const jobs = options.jobs ?? new Map<string, Job>()
 
-  function start(run: string, writer: WriterName, from?: string): Job {
+  function start(run: string, writer?: WriterName, from?: string): Job {
     const running = [...jobs.values()].find((j) => j.run === run && !j.done)
     if (running) return running
     const job: Job = { id: String(jobs.size + 1), run, lines: [], done: false }
     jobs.set(job.id, job)
     void (async () => {
       try {
-        const summary = await executeRun(runs, run, writerFor(writer, from, runs), (line) => job.lines.push(line))
+        const summary = await executeRun(runs, run, writerForRun(runs, runConfig(runs, run), writer, from), (line) => job.lines.push(line))
         job.status = summary.status
       } catch (e) {
         job.error = e instanceof Error ? e.message : String(e)
@@ -124,6 +128,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
   async function route(method: string, url: URL, body: () => Promise<unknown>): Promise<unknown> {
     const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
     const [head, id, sub] = parts
+    if (head === 'recipes') return listRecipes(runs)
     if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
     if (head === 'jobs' && id) {
       const job = jobs.get(id)
@@ -143,7 +148,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
         const r = (await body()) as NewRun
         const config = createRun(runs, r)
         rebuildIndex(runs)
-        return { config, job: start(config.id, config.writer.name, config.writer.from) }
+        return { config, job: start(config.id) }
       }
     }
     const run = findRun(runs, id)
@@ -168,14 +173,19 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       rebuildIndex(runs)
       return { id: child }
     }
+    if (sub === 'rerun' && method === 'POST') {
+      const { recipe, label, writer } = ((await body()) ?? {}) as { recipe?: string; label?: string; writer?: 'api' | 'manual' }
+      const config = rerunRun(runs, run, { recipe, label, writer })
+      rebuildIndex(runs)
+      return { config, job: start(config.id) }
+    }
     if (sub === 'marks' && method === 'POST') {
       setMarks(runs, run, (await body()) as { starred?: boolean; note?: string })
       return { ok: true }
     }
     if (sub === 'resume' && method === 'POST') {
-      const c = runConfig(runs, run)
       const { writer, from } = ((await body()) ?? {}) as { writer?: WriterName; from?: string }
-      return start(run, writer ?? c.writer.name, from ?? c.writer.from)
+      return start(run, writer, from)
     }
     throw new HttpError(404, 'Unknown address.')
   }

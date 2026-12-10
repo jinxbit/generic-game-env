@@ -23,8 +23,11 @@ export interface RunConfig {
   gameFile: string
   gameHash: string
   slices: string[]
-  writer: { name: 'api' | 'manual' | 'replay'; from?: string }
+  /** `reuse`: a run whose replies are reused where a step's prompt is unchanged (a rerun); the writer writes the rest. */
+  writer: { name: 'api' | 'manual' | 'replay'; from?: string; reuse?: string }
   model: string
+  /** The recipe the annals run (recipe.ts); the game's when left out. */
+  recipe?: string
   /** Stop after this many annals steps (turns); all by default. */
   maxSteps?: number
   parent?: { id: string }

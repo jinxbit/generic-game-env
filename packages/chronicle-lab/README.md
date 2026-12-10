@@ -5,8 +5,8 @@ file, with no room, no Supabase and no game UI. Every stage's prompt, reply,
 checks and metrics are kept as plain files you can read without the lab.
 
 Design: [7 Ages chronicle pipeline and workbench](https://claude.ai/artifact/MPiK7xgj7xV7JBsaGRjtBt).
-This package is step 1 of it: the runner, through the base annals. The
-workbench page, sources, stories, podcasts and the judge come next.
+Built so far: the runner and the workbench page through the base annals,
+each turn run by a recipe. Sources, stories, podcasts and the judge come next.
 
 ```
 game export ─▶ 0 game log ─▶ 1 engine story ─▶ 2 base annals ─▶ (3 invented annals ─▶ 4 formats: next steps)
@@ -35,8 +35,10 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ## Commands
 
 ```bash
-npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--writer api|manual|replay] [--from <run>] [--steps <n>]
 npm run lab -- resume <run> [--writer ...] [--from <run>]
+npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--label <name>]
+npm run lab -- recipes
 npm run lab -- fork <run> [--label <name>]
 npm run lab -- compare <run A> <run B>
 npm run lab -- list
@@ -68,13 +70,37 @@ parseAnnalsReply with `only`), arc entries included.
 Function does (streamed, adaptive thinking, the stage's effort, refusal
 fallback, one fix round) and records tokens, dollars and time. `manual`
 writes the brief and stops: paste the reply (from Claude Code or claude.ai)
-into the step's `reply.md` and `resume`. `replay` reuses the replies of the
-run named by `--from`.
+into the step's `reply.md` and `resume`. `replay` reuses the replies the
+run named by `--from` kept (its fixed reply where it had a fix round).
 
-**Edit and re-run.** `fork` a run, edit any step's `reply.md` (or put a
-`brief.override.md` beside its `brief.md` to send a different brief), and
-`resume` the fork. Steps whose brief and reply are unchanged are kept; the
-edited step and every step after it whose brief changed are written again.
+**Rerun on new code.** `rerun <run>` (or "Rerun on the code as it is now"
+on a run's page) starts a new run of the same game, slices and recipe and
+builds everything again: game log, engine story, every brief. A step whose
+prompt comes out exactly the same as in the old run gets the old reply back,
+free (status `reused`). From the first step whose prompt changed, the writer
+writes, because everything after a changed brief may change too: `manual`
+(the default) stops there and says what the prompt would cost; resume with
+`api` and Claude writes it and every later step that changed. Then compare
+the two runs.
+
+**Recipes.** A recipe is the chain of steps each annals turn runs: `llm`
+steps (one call to Claude, with a prompt template) and `code` steps (a
+transform the lab knows, called by name). `game` is what the game runs:
+`brief` (annalsBrief) → `write` (llm, one fix round) → `keep` (keepAnnals).
+`draft-then-revise` adds a second call that rereads the brief and the
+draft. Recipes are JSON files in `recipes/` here; your own go in
+`<runs>/recipes/` (a file there wins over a built-in one of the same name),
+and `recipes` lists them all. In a template, `{{brief}}` is the output of
+the step named brief and `{{brief.system}}` its system prompt; a prompt or
+system value ending in `.md` is read from a file beside the recipe. A
+recipe is checked before a run starts (names, what each step reads, that
+the transform exists, that it ends with a step that keeps the turn). The
+transforms are in `src/transforms.ts`: `annalsBrief`, `keepAnnals`.
+
+**Edit and re-run.** `fork` a run, edit any llm step's `reply.md` (or put a
+`brief.override.md` beside its `brief.md` to send a different prompt), and
+`resume` the fork. Steps whose prompt and reply are unchanged are kept; the
+edited step and every step after it whose prompt changed are written again.
 
 ## The workbench page
 
@@ -91,11 +117,14 @@ folder, and everything it does the commands above also do.
   star a run, add a note, start a new run, pick two runs and compare them.
 - **A run**: the pipeline's five stages side by side (game logs, engine
   story, base annals turn by turn; invented annals and formats are not
-  built yet). A step opens in tabs: its brief, folded by section with the
+  built yet). A turn shows its recipe's steps as a chain (brief → write →
+  keep), each with its status and cost; pick one and its files open in tabs: its brief, folded by section with the
   tokens in each, the system prompt, the reply, the result, checks, metrics
   and the fix round. Paste or edit a reply, or edit the brief, and save it
   in a fork (the default, so the run stays as it was) or in this run; then
   Run, with any writer, and the edited step and the ones after it run again.
+  "Rerun on the code as it is now" starts the rerun described above. Beside
+  each action is the command line that does the same, to copy.
   "Where each line comes from" shows the brief line by line, each marked as
   the engine's, carried from an earlier reply (ledger lines and annal
   entries, linked to the step that wrote them), or written by hand.
@@ -117,19 +146,26 @@ restarting the page.
 
 ```
 <runs>/2026-12-10-0915-kush/
-  run.json            what was asked: game, slice, writer, model, parent, code commit
+  run.json            what was asked: game, slice, recipe, writer, model, parent, code commit
   summary.md/.json    metrics per step and totals, checks failed, names reused from earlier runs
   annals.md           the annals the run wrote, whole
   ledger.md           its ledger
   0-game/             game.json (a copy of the export), slice.json
   1-story/            events.jsonl, events.md (every told event, ● in the slice)
-  2-annals/turn-04/   system.md, brief.md, reply.md, result.md, parsed.json, checks.json, metrics.json, step.json
+  recipe.json         the recipe the run ran, its templates read in
+  2-annals/turn-04/   pass.json (the turn: status, chain of steps, metrics, checks), then a folder per step:
+    1-brief/          (code) output.md, system.md, rolls.json, step.json
+    2-write/          (llm)  system.md, brief.md, reply.md, metrics.json, step.json (+ brief.override.md, fix.md, reply.fixed.md)
+    3-keep/           (code) parsed.json, result.md, checks.json, step.json
 <runs>/index.jsonl    one line per run (the history)
 <runs>/compares/      side-by-side comparisons
 ```
 
 Every file in a run, and what each field and status means, is explained in
 [RUNS.md](RUNS.md). The lab copies it into the runs folder as `README.md`.
+A run made before recipes kept a turn's files in one folder; the page and
+compare still read it, and resuming it moves its files into the `game`
+recipe's step folders, its replies kept.
 
 ## Metrics (always recorded)
 

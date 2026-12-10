@@ -1,0 +1,11 @@
+{
+  "description": "What the game runs today: the engine's brief, one call to Claude, then the reply is checked and kept (with one fix round when it can't be kept).",
+  "stage": "annals",
+  "each": "turn",
+  "carry": ["annals", "ledger"],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "annalsBrief", "note": "The engine builds the turn's brief." },
+    { "name": "write", "kind": "llm", "fixWith": "keepAnnals", "note": "Claude writes the turn's annals from the brief." },
+    { "name": "keep", "kind": "code", "use": "keepAnnals", "note": "The reply is parsed, checked and kept." }
+  ]
+}

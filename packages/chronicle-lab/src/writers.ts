@@ -8,10 +8,18 @@
 //   pays. Needs ANTHROPIC_API_KEY.
 // - `manual`: writes the brief and waits. Paste the reply into the step's
 //   reply.md (from Claude Code or a claude.ai chat) and resume the run.
-// - `replay`: reuses the reply the same step got in an earlier run, so a
-//   change to a parser or a check is re-tested at no cost.
+// - `replay`: reuses the reply the same step kept in an earlier run (its
+//   fixed reply when it had a fix round), so a change to a parser or a
+//   check is re-tested at no cost.
+// Any of them can be wrapped by `reuseWriter`: a step whose prompt is the
+// same as in an earlier run gets that run's reply back; the first step whose
+// prompt changed, and every later one that changed too, goes to the wrapped
+// writer (a rerun on new code: Lior, 10 Dec 2026, "when creating a different
+// log, the rest of the results should be different").
 import type Anthropic from '@anthropic-ai/sdk'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { hashOf } from './game.ts'
 import { estimateTokens, usd, type CallMetrics, type Usage } from './metrics.ts'
 
 export type WriterName = 'api' | 'manual' | 'replay'
@@ -24,7 +32,7 @@ export interface Ask {
   model: string
 }
 
-export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; fix?: (message: string) => Promise<{ reply: string; metrics: CallMetrics }> } | { kind: 'waiting'; why: string }
+export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; fix?: (message: string) => Promise<{ reply: string; metrics: CallMetrics }>; reusedFrom?: string } | { kind: 'waiting'; why: string }
 
 export interface Writer {
   name: WriterName
@@ -40,14 +48,57 @@ export function manualWriter(): Writer {
   return { name: 'manual', write: async () => ({ kind: 'waiting', why: 'Paste the reply into reply.md, then resume the run.' }) }
 }
 
+/**
+ * Where the run at `from` keeps the reply for `step` (`2-annals/turn-04/2-write`):
+ * the same folder, else the step of the same name in that pass (the recipes
+ * differ in their other steps), else, for the game recipe's `write`, the
+ * pass folder itself (a run made before recipes).
+ */
+export function replyFile(from: string, step: string): string | null {
+  const pass = dirname(step)
+  const name = basename(step).replace(/^\d+-/, '')
+  const candidates = [join(from, step, 'reply.md')]
+  if (existsSync(join(from, pass))) for (const d of readdirSync(join(from, pass)).sort()) if (d.replace(/^\d+-/, '') === name) candidates.push(join(from, pass, d, 'reply.md'))
+  if (name === 'write') candidates.push(join(from, pass, 'reply.md'))
+  return candidates.find((f) => existsSync(f)) ?? null
+}
+
+/**
+ * Reuses the reply of the run at `from` (its folder) for a step whose prompt
+ * hashes the same as that run's (its step.json `inputHash`, or `briefHash`
+ * in a run made before recipes); asks `then` otherwise. The reply reused is
+ * the one that run kept (its fixed reply when it had one).
+ */
+export function reuseWriter(from: string, then: Writer): Writer {
+  return {
+    name: then.name,
+    write: async (ask, step) => {
+      const file = replyFile(from, step)
+      if (file) {
+        const dir = dirname(file)
+        const record = JSON.parse(existsSync(join(dir, 'step.json')) ? readFileSync(join(dir, 'step.json'), 'utf8') : '{}') as { inputHash?: string; briefHash?: string }
+        const hash = record.inputHash ?? record.briefHash
+        if (hash && hash === hashOf(ask.system + '\n' + ask.prompt)) {
+          const reply = readFileSync(existsSync(join(dir, 'reply.fixed.md')) ? join(dir, 'reply.fixed.md') : file, 'utf8')
+          return { kind: 'reply', reply, metrics: pasted(ask, reply), reusedFrom: basename(from) }
+        }
+      }
+      return then.write(ask, step)
+    },
+  }
+}
+
 /** Replays the replies of the run at `from` (its folder), step by step. */
 export function replayWriter(from: string): Writer {
   return {
     name: 'replay',
     write: async (ask, step) => {
-      const file = `${from}/${step}/reply.md`
-      if (!existsSync(file)) return { kind: 'waiting', why: `The run being replayed has no reply for ${step}. Paste one into reply.md, then resume.` }
-      return { kind: 'reply', reply: readFileSync(file, 'utf8'), metrics: pasted(ask, readFileSync(file, 'utf8')) }
+      const file = replyFile(from, step)
+      if (!file) return { kind: 'waiting', why: `The run being replayed has no reply for ${step}. Paste one into reply.md, then resume.` }
+      // The reply that run kept: the fixed one when its first reply needed a fix round.
+      const fixed = join(dirname(file), 'reply.fixed.md')
+      const reply = readFileSync(existsSync(fixed) ? fixed : file, 'utf8')
+      return { kind: 'reply', reply, metrics: pasted(ask, reply) }
     },
   }
 }

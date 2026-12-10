@@ -2,7 +2,7 @@
 // replies are made from the annals that game was given (fixtures/annals-full)
 // or pasted by hand, so CI keeps the runner, the run folder, resuming,
 // forking and comparing working without an API key.
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -12,7 +12,11 @@ import type { BriefOrigins } from '../origins.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { hashOf, parseSlice, prepare } from '../game.ts'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
-import { executeRun, lensMismatches, type RunSummary } from '../run.ts'
+import { annalsRequest } from '@game-platform/seven-ages/lab'
+import { commandFor } from '../commands.ts'
+import { createRun, rerunRun, writerForRun } from '../lab.ts'
+import { listRecipes, loadRecipe } from '../recipe.ts'
+import { executeRun, lensMismatches, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, rebuildIndex, writeJson, writeText, type RunConfig } from '../store.ts'
 import { manualWriter, replayWriter, type Writer } from '../writers.ts'
 
@@ -93,12 +97,12 @@ describe('chronicle lab', () => {
     let summary: RunSummary = await executeRun(runs, id, manualWriter(), quiet)
     expect(summary.status).toBe('waiting')
     expect(summary.steps.map((s) => s.step)).toEqual(['2-annals/turn-04'])
-    const brief = readFileSync(join(runs, id, '2-annals/turn-04/brief.md'), 'utf8')
+    const brief = readFileSync(join(runs, id, '2-annals/turn-04/2-write/brief.md'), 'utf8')
     expect(brief).toContain('This stretch: only events #59, #60')
     expect(readFileSync(join(runs, id, '1-story/events.md'), 'utf8')).toContain('● #75 **')
 
     // Paste the reply, resume: kept as pasted; the next turn is written by the fixture writer.
-    writeFileSync(join(runs, id, '2-annals/turn-04/reply.md'), replyTo(brief))
+    writeFileSync(join(runs, id, '2-annals/turn-04/2-write/reply.md'), replyTo(brief))
     summary = await executeRun(runs, id, fromFixture, quiet)
     expect(summary.status).toBe('done')
     expect(summary.steps.map((s) => [s.step, s.status])).toEqual([['2-annals/turn-04', 'pasted'], ['2-annals/turn-05', 'new']])
@@ -113,7 +117,7 @@ describe('chronicle lab', () => {
 
     // A fork with turn 4's reply edited: turn 4 is "edited", turn 5's brief changes (the ledger), so it is written again.
     const child = forkRun(runs, id, 'kush late, other calendar')
-    const file = join(runs, child, '2-annals/turn-04/reply.md')
+    const file = join(runs, child, '2-annals/turn-04/2-write/reply.md')
     writeFileSync(file, readFileSync(file, 'utf8').replace('c. 1700 BC"\n', 'c. 1650 BC, the year of the low river"\n'))
     const replayed = await executeRun(runs, child, replayWriter(join(runs, id)), quiet)
     expect(replayed.steps.map((s) => s.status)).toEqual(['edited', 'new'])
@@ -138,19 +142,20 @@ describe('chronicle lab', () => {
     const id = started.config.id
     expect((await finished(api.jobs.get(started.job.id)!)).status).toBe('waiting')
 
-    const brief = ((await ask('GET', `/api/runs/${id}/file?path=2-annals/turn-04/brief.md`)) as { text: string }).text
-    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/reply.md`, { text: replyTo(brief) })
-    await expect(ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/brief.md`, { text: 'x' })).rejects.toThrow(/Only a step/)
+    const brief = ((await ask('GET', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/brief.md`)) as { text: string }).text
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/reply.md`, { text: replyTo(brief) })
+    await expect(ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/brief.md`, { text: 'x' })).rejects.toThrow(/Only a step/)
     await expect(ask('GET', `/api/runs/${id}/file?path=../index.jsonl`)).rejects.toThrow(/outside the run/)
 
     const resumed = (await ask('POST', `/api/runs/${id}/resume`, {})) as Job
     await finished(api.jobs.get(resumed.id)!)
-    const turn5 = ((await ask('GET', `/api/runs/${id}/file?path=2-annals/turn-05/brief.md`)) as { text: string }).text
-    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-05/reply.md`, { text: replyTo(turn5) })
+    const turn5 = ((await ask('GET', `/api/runs/${id}/file?path=2-annals/turn-05/2-write/brief.md`)) as { text: string }).text
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-05/2-write/reply.md`, { text: replyTo(turn5) })
     expect((await finished(api.jobs.get(((await ask('POST', `/api/runs/${id}/resume`, {})) as Job).id)!)).status).toBe('done')
     const view = (await ask('GET', `/api/runs/${id}`)) as RunView
     expect(view.steps.map((s) => [s.step, s.status])).toEqual([['2-annals/turn-04', 'cached'], ['2-annals/turn-05', 'pasted']])
-    expect(view.steps[0].files).toContain('result.md')
+    expect(view.steps[0].chain.map((c) => [c.folder, c.status])).toEqual([['1-brief', 'done'], ['2-write', 'cached'], ['3-keep', 'done']])
+    expect(view.steps[0].chain[2].files).toContain('result.md')
     expect(view.files).toContain('annals.md')
 
     const origins = (await ask('GET', `/api/runs/${id}/origins?step=2-annals/turn-05`)) as BriefOrigins
@@ -168,7 +173,7 @@ describe('chronicle lab', () => {
     expect(lens.options.map((o) => o.item)).toContain(lens.chosen)
 
     const child = ((await ask('POST', `/api/runs/${id}/fork`, { label: 'kush, KUSH' })) as { id: string }).id
-    await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/brief.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })
+    await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/2-write/brief.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })
     expect((await finished(api.jobs.get(((await ask('POST', `/api/runs/${child}/resume`, { writer: 'replay', from: id })) as Job).id)!)).status).toBe('done')
     const forked = (await ask('GET', `/api/runs/${child}`)) as RunView
     // The edited brief asks the writer again; turn 5's brief comes out the same, so it is kept.
@@ -190,5 +195,94 @@ describe('chronicle lab', () => {
     expect(d.inputs.story).toEqual({ same: true, diff: [] })
     expect(d.inputs.rows.find((r) => r.name === 'Events told')).toMatchObject({ a: '#59, #60, #75, #77, #79', differs: false })
     expect(await ask('GET', `/api/compare?a=${id}&b=${child}`)).toEqual(d)
+  }, 60_000)
+
+  it('runs the game recipe: the brief is the game\'s, byte for byte', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-recipe-'))
+    const id = newRun(runs, 'whole', [])
+    const summary = await executeRun(runs, id, manualWriter(), quiet)
+    expect(summary.recipe).toBe('game')
+    const { state, feed } = prepare(GAME, [])
+    const game = annalsRequest(state, { feed })!
+    const pass = join(runs, id, '2-annals', readdirSync(join(runs, id, '2-annals'))[0])
+    expect(readFileSync(join(pass, '2-write', 'brief.md'), 'utf8')).toBe(game.prompt)
+    expect(readFileSync(join(pass, '2-write', 'system.md'), 'utf8')).toBe(game.system)
+    expect(readFileSync(join(pass, '1-brief', 'output.md'), 'utf8')).toBe(game.prompt)
+    expect(readJson<StepRecord>(join(pass, 'pass.json'))!.chain!.map((c) => [c.name, c.status])).toEqual([['brief', 'done'], ['write', 'waiting'], ['keep', 'not run']])
+    expect(existsSync(join(pass, '3-keep'))).toBe(false)
+    expect(readJson(join(runs, id, 'recipe.json'))).toEqual(loadRecipe(runs, 'game'))
+  }, 60_000)
+
+  it('opens and resumes a run made before recipes, its replies kept', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-legacy-'))
+    const id = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, id, fromFixture, quiet)
+    // Back to the old layout: every file of a turn in its folder, step.json, no recipe.json.
+    rmSync(join(runs, id, 'recipe.json'))
+    for (const turn of ['turn-04', 'turn-05']) {
+      const pdir = join(runs, id, '2-annals', turn)
+      for (const sub of ['1-brief', '2-write', '3-keep']) for (const f of readdirSync(join(pdir, sub))) if (f !== 'step.json' && f !== 'output.md') cpSync(join(pdir, sub, f), join(pdir, f))
+      const { chain: _, ...record } = readJson<StepRecord>(join(pdir, 'pass.json'))!
+      writeJson(join(pdir, 'step.json'), record)
+      for (const f of ['1-brief', '2-write', '3-keep', 'pass.json']) rmSync(join(pdir, f), { recursive: true })
+    }
+    const before = compareData(runs, id, id)
+    expect(before.steps.map((s) => s.briefsSame)).toEqual([true, true])
+    const resumed = await executeRun(runs, id, manualWriter(), quiet)
+    expect(resumed.steps.map((s) => s.status)).toEqual(['cached', 'cached'])
+    expect(readdirSync(join(runs, id, '2-annals', 'turn-04')).sort()).toEqual(['1-brief', '2-write', '3-keep', 'pass.json'])
+  }, 60_000)
+
+  it('runs a two-call recipe, reruns a run on the code as it is, and checks recipes', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-two-'))
+    const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'], recipe: 'draft-then-revise' })
+    expect(config).toMatchObject({ recipe: 'draft-then-revise', label: 'empire:e69 turns:4-5, draft-then-revise' })
+    const summary = await executeRun(runs, config.id, fromFixture, quiet)
+    expect(summary.status).toBe('done')
+    const pass = summary.steps[0]
+    expect(pass.chain!.map((c) => `${c.folder} ${c.status}`)).toEqual(['1-brief done', '2-draft new', '3-revise new', '4-keep done'])
+    expect(pass.metrics!.input).toBe(200)
+    const revise = readFileSync(join(runs, config.id, pass.step, '3-revise', 'brief.md'), 'utf8')
+    expect(revise).toContain('# Your draft')
+    expect(revise).toContain(readFileSync(join(runs, config.id, pass.step, '2-draft', 'reply.md'), 'utf8'))
+    expect(readFileSync(join(runs, config.id, pass.step, '3-revise', 'system.md'), 'utf8')).toBe(readFileSync(join(runs, config.id, pass.step, '1-brief', 'system.md'), 'utf8'))
+
+    // Rerun: same game, slices and recipe on the code as it is; a step whose prompt is unchanged gets the reply back.
+    const again = rerunRun(runs, config.id)
+    expect(again).toMatchObject({ recipe: 'draft-then-revise', writer: { name: 'manual', reuse: config.id }, slices: config.slices })
+    const rerun = await executeRun(runs, again.id, writerForRun(runs, again), quiet)
+    expect(rerun.steps.map((s) => s.chain!.map((c) => c.status).join(' '))).toEqual(['done reused reused done', 'done reused reused done'])
+    expect(compareData(runs, config.id, again.id).steps.map((s) => s.briefsSame)).toEqual([true, true])
+    // A changed prompt (here: turn 5's draft looks different in the old run) is written afresh: the manual writer waits there, with its cost.
+    const old = join(runs, config.id, summary.steps[1].step, '2-draft', 'step.json')
+    writeJson(old, { ...readJson<object>(old), inputHash: 'changed' })
+    const third = rerunRun(runs, config.id)
+    const stopped = await executeRun(runs, third.id, writerForRun(runs, third), quiet)
+    expect(stopped.status).toBe('waiting')
+    expect(stopped.steps.map((s) => s.chain!.map((c) => c.status).join(' '))).toEqual(['done reused reused done', 'done waiting not run not run'])
+    expect(stopped.steps[1].why).toMatch(/about [\d,]+ tokens, about \$[\d.]+ to send/)
+
+    // Your own recipes live in <runs>/recipes and are checked before a run starts.
+    writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
+    expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-then-revise', true], ['game', true]])
+  }, 60_000)
+
+  it('shows the command line for what the page does', () => {
+    expect(commandFor({ kind: 'run', file: 'sample', slices: ['empire:e69'], recipe: 'draft-then-revise', writer: 'manual' })).toBe('npm run lab -- run sample --slice empire:e69 --recipe draft-then-revise --writer manual')
+    expect(commandFor({ kind: 'rerun', run: '2026-12-10-0915-kush' })).toBe('npm run lab -- rerun 2026-12-10-0915-kush')
+    expect(commandFor({ kind: 'run', file: 'C:\\dev\\my game.json', label: 'kush late' })).toBe('npm run lab -- run "C:\\dev\\my game.json" --label "kush late"')
+  })
+
+  it('replays the reply a run kept: the fixed one after a fix round', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-fixed-'))
+    const id = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, id, fromFixture, quiet)
+    // As if turn 4's first reply had failed its checks and the fix round had written the kept one.
+    const write = join(runs, id, '2-annals', 'turn-04', '2-write')
+    cpSync(join(write, 'reply.md'), join(write, 'reply.fixed.md'))
+    writeFileSync(join(write, 'reply.md'), 'not a reply')
+    const replay = newRun(runs, 'kush replayed', ['empire:e69', 'turns:4-5'])
+    expect((await executeRun(runs, replay, replayWriter(join(runs, id)), quiet)).status).toBe('done')
   }, 60_000)
 })

@@ -131,8 +131,13 @@ export interface IndexLine {
   note?: string
 }
 
-/** Rewrites index.jsonl from the run folders. */
+/** RUNS.md, which explains the runs folder; copied into it as README.md. */
+const RUNS_README = join(import.meta.dirname, '..', 'RUNS.md')
+
+/** Rewrites index.jsonl from the run folders, and the folder's README.md from RUNS.md when they differ. */
 export function rebuildIndex(runs: string): IndexLine[] {
+  const readme = readText(RUNS_README)
+  if (readme !== null && readText(join(runs, 'README.md')) !== readme) writeText(join(runs, 'README.md'), readme)
   const lines: IndexLine[] = []
   for (const id of listRuns(runs)) {
     const c = runConfig(runs, id)

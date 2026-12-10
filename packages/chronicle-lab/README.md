@@ -119,6 +119,9 @@ restarting the page.
 <runs>/compares/      side-by-side comparisons
 ```
 
+Every file in a run, and what each field and status means, is explained in
+[RUNS.md](RUNS.md). The lab copies it into the runs folder as `README.md`.
+
 ## Metrics (always recorded)
 
 - **Cost and time:** tokens in (with cache reads and writes) and out as the

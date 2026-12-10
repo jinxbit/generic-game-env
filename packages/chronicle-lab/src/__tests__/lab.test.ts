@@ -143,6 +143,7 @@ describe('chronicle lab', () => {
     await ask('POST', `/api/runs/${child}/marks`, { starred: true, note: 'brief edited' })
     const index = (await ask('GET', '/api/runs')) as { id: string; starred?: boolean; note?: string; parent: string | null }[]
     expect(index.find((l) => l.id === child)).toMatchObject({ starred: true, note: 'brief edited', parent: id })
+    expect(readFileSync(join(runs, 'README.md'), 'utf8')).toBe(readFileSync(resolve(process.cwd(), 'packages/chronicle-lab/RUNS.md'), 'utf8'))
 
     const d = compareData(runs, id, child)
     const first = d.steps.find((s) => s.step === '2-annals/turn-04')!

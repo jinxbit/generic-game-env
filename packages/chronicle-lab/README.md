@@ -43,6 +43,11 @@ npm run lab -- list
 npm run lab -- mark <run> [--star] [--unstar] [--note <text>]
 ```
 
+`sample` in place of the export path uses the recorded Ancient Citadel game
+(5 turns), so `npm run lab -- run sample --slice empire:e69` works as is.
+On Windows, give a real path: `<export.json>` is a placeholder, and `<` in
+cmd means "read a file".
+
 A run is named by its id or any unique part of it (`kush` for
 `2026-12-10-0915-kush`).
 
@@ -70,6 +75,34 @@ run named by `--from`.
 `brief.override.md` beside its `brief.md` to send a different brief), and
 `resume` the fork. Steps whose brief and reply are unchanged are kept; the
 edited step and every step after it whose brief changed are written again.
+
+## The workbench page
+
+```bash
+npm run lab:ui
+```
+
+opens http://127.0.0.1:5190, a local page over the same runs folder (it
+listens on this computer only). Everything it shows is a file in a run's
+folder, and everything it does the commands above also do.
+
+- **Runs**: every run, newest first, with its slice, writer, entries, cost,
+  time, errors and problems. Filter by any word (`star` for starred runs),
+  star a run, add a note, start a new run, pick two runs and compare them.
+- **A run**: the pipeline's five stages side by side (game logs, engine
+  story, base annals turn by turn; invented annals and formats are not
+  built yet). A step opens in tabs: its brief, folded by section with the
+  tokens in each, the system prompt, the reply, the result, checks, metrics
+  and the fix round. Paste or edit a reply, or edit the brief, and save it
+  in a fork (the default, so the run stays as it was) or in this run; then
+  Run, with any writer, and the edited step and the ones after it run again.
+- **Compare**: the two runs' settings and totals, each step's metrics, its
+  brief section by section with a diff of what changed, and the annals
+  side by side by entry id (only those that differ, or all).
+
+The page's server loads the lab's and the stages' code afresh when it
+changes, so an edit to `chronicleAnnals.ts` is used by the next Run without
+restarting the page.
 
 ## A run on disk
 

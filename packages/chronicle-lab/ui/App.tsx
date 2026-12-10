@@ -1,0 +1,608 @@
+// The chronicle lab's workbench page: the runs folder made browsable.
+// Three screens, by the address's hash:
+// - #/            every run (history), filter, star, note, start a run, pick two to compare;
+// - #/run/<id>    one run as the pipeline's five stages, each step's files in tabs, edit and re-run;
+// - #/compare/<a>/<b>  two runs side by side, aligned by brief section and annal entry.
+// Everything shown is a file in the run's folder (src/api.ts reads them); the
+// page keeps no state of its own.
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { Job, RunView } from '../src/api.ts'
+import type { CompareData } from '../src/compare.ts'
+import { briefParts } from '../src/metrics.ts'
+import type { IndexLine } from '../src/store.ts'
+import type { WriterName } from '../src/writers.ts'
+
+interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string }
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? res.statusText)
+  return data as T
+}
+
+const enc = encodeURIComponent
+const money = (n: number | null | undefined) => (n == null ? '–' : `$${n.toFixed(4)}`)
+const when = (iso: string) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '')
+
+function useHash(): string[] {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const on = () => setHash(location.hash)
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  return hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
+}
+
+export function App() {
+  const route = useHash()
+  const [settings, setSettings] = useState<Settings | null>(null)
+  useEffect(() => {
+    call<Settings>('GET', '/api/settings').then(setSettings, () => setSettings(null))
+  }, [])
+  return (
+    <div className="lab">
+      <header>
+        <a href="#/">Chronicle lab</a>
+        {settings && (
+          <span className="muted">
+            Runs in {settings.runsDir} · {settings.model} · {settings.hasKey ? 'API key found' : 'no API key (manual and replay only)'}
+          </span>
+        )}
+      </header>
+      {route[0] === 'run' && route[1] ? <RunScreen key={route[1]} id={route[1]} settings={settings} /> : route[0] === 'compare' && route[1] && route[2] ? <CompareScreen a={route[1]} b={route[2]} /> : <RunsScreen settings={settings} />}
+    </div>
+  )
+}
+
+function ErrorLine({ error }: { error: string | null }) {
+  return error ? <p className="error">{error}</p> : null
+}
+
+// ---------------------------------------------------------------- runs
+
+function RunsScreen({ settings }: { settings: Settings | null }) {
+  const [runs, setRuns] = useState<IndexLine[]>([])
+  const [filter, setFilter] = useState('')
+  const [picked, setPicked] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [showNew, setShowNew] = useState(false)
+  const load = useCallback(() => {
+    call<IndexLine[]>('GET', '/api/runs').then(setRuns, (e: Error) => setError(e.message))
+  }, [])
+  useEffect(load, [load])
+  const shown = useMemo(() => {
+    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+    return [...runs].reverse().filter((r) => words.every((w) => (w === 'star' ? r.starred : JSON.stringify(r).toLowerCase().includes(w))))
+  }, [runs, filter])
+  const star = (r: IndexLine) => call('POST', `/api/runs/${enc(r.id)}/marks`, { starred: !r.starred }).then(load, (e: Error) => setError(e.message))
+  const note = (r: IndexLine) => {
+    const text = prompt('Note for this run (empty removes it)', r.note ?? '')
+    if (text !== null) call('POST', `/api/runs/${enc(r.id)}/marks`, { note: text }).then(load, (e: Error) => setError(e.message))
+  }
+  const pick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)))
+  return (
+    <main>
+      <div className="bar">
+        <input placeholder="Filter: words in any column, or 'star'" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <button disabled={picked.length !== 2} onClick={() => (location.hash = `#/compare/${enc(picked[0])}/${enc(picked[1])}`)}>
+          Compare the two picked
+        </button>
+        <button onClick={() => setShowNew((s) => !s)}>{showNew ? 'Close' : 'New run'}</button>
+      </div>
+      <ErrorLine error={error} />
+      {showNew && <NewRunForm settings={settings} runs={runs} />}
+      <table className="runs">
+        <thead>
+          <tr>
+            <th />
+            <th>★</th>
+            <th>Run</th>
+            <th>When</th>
+            <th>Status</th>
+            <th>Slice</th>
+            <th>Writer</th>
+            <th>Steps</th>
+            <th>Entries</th>
+            <th>Cost</th>
+            <th>Seconds</th>
+            <th>Errors / problems</th>
+            <th>Game words</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => (
+            <tr key={r.id} className={picked.includes(r.id) ? 'picked' : ''}>
+              <td>
+                <input type="checkbox" checked={picked.includes(r.id)} onChange={() => pick(r.id)} title="Pick for a comparison" />
+              </td>
+              <td>
+                <button className="link" onClick={() => star(r)} title="Star">
+                  {r.starred ? '★' : '☆'}
+                </button>
+              </td>
+              <td>
+                <a href={`#/run/${enc(r.id)}`}>{r.label}</a>
+                <div className="muted small">
+                  {r.id}
+                  {r.parent && <> · fork of {r.parent}</>}
+                </div>
+              </td>
+              <td>{when(r.createdAt)}</td>
+              <td className={`status ${r.status}`}>{r.status}</td>
+              <td>{r.slices.join(' ') || 'whole game'}</td>
+              <td>{r.writer}</td>
+              <td>{r.steps}</td>
+              <td>{r.entries}</td>
+              <td>{money(r.usd)}</td>
+              <td>{r.seconds ?? '–'}</td>
+              <td>
+                {r.errors} / {r.problems}
+              </td>
+              <td>{r.gameWords}</td>
+              <td>
+                <button className="link" onClick={() => note(r)}>
+                  {r.note || 'add'}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!runs.length && <p className="muted">No runs yet. Start one with New run (the export "sample" is a recorded 5-turn game).</p>}
+    </main>
+  )
+}
+
+function NewRunForm({ settings, runs }: { settings: Settings | null; runs: IndexLine[] }) {
+  const [file, setFile] = useState('sample')
+  const [label, setLabel] = useState('')
+  const [slices, setSlices] = useState('')
+  const [writer, setWriter] = useState<WriterName>(settings?.hasKey ? 'api' : 'manual')
+  const [from, setFrom] = useState('')
+  const [steps, setSteps] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const submit = () => {
+    setError(null)
+    call<{ config: { id: string }; job: Job }>('POST', '/api/runs', { file, label, slices: slices.split(/\s+/).filter(Boolean), writer, from: from || undefined, ...(steps ? { steps: Number(steps) } : {}) }).then(
+      (r) => (location.hash = `#/run/${enc(r.config.id)}`),
+      (e: Error) => setError(e.message),
+    )
+  }
+  return (
+    <div className="panel form">
+      <label>
+        Game export <input value={file} onChange={(e) => setFile(e.target.value)} />
+        <span className="muted small">A path to a "Copy game export" file, or sample</span>
+      </label>
+      <label>
+        Label <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="what this run tries" />
+      </label>
+      <label>
+        Slices <input value={slices} onChange={(e) => setSlices(e.target.value)} placeholder="empire:e69 turns:4-5 kind:battle events:59,60" />
+        <span className="muted small">Space-separated; all must match. Empty = the whole game.</span>
+      </label>
+      <label>
+        Writer{' '}
+        <WriterPick value={writer} onChange={setWriter} hasKey={settings?.hasKey ?? false} />
+      </label>
+      {writer === 'replay' && (
+        <label>
+          Replay replies from{' '}
+          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+            <option value="">choose a run</option>
+            {runs.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label} ({r.id})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Stop after <input value={steps} onChange={(e) => setSteps(e.target.value.replace(/\D/g, ''))} size={3} /> annals turns
+        <span className="muted small">Empty = all; 0 = the engine story only.</span>
+      </label>
+      <button onClick={submit}>Start the run</button>
+      <ErrorLine error={error} />
+    </div>
+  )
+}
+
+function WriterPick({ value, onChange, hasKey }: { value: WriterName; onChange: (w: WriterName) => void; hasKey: boolean }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as WriterName)}>
+      <option value="api" disabled={!hasKey}>
+        api: Claude through the API{hasKey ? '' : ' (needs ANTHROPIC_API_KEY in .env.local)'}
+      </option>
+      <option value="manual">manual: stop at each brief, paste the reply</option>
+      <option value="replay">replay: reuse another run's replies</option>
+    </select>
+  )
+}
+
+// ---------------------------------------------------------------- one run
+
+type Pick = { stage: 0 | 1 } | { stage: 2; step: string } | { stage: 'run' }
+
+function RunScreen({ id, settings }: { id: string; settings: Settings | null }) {
+  const [view, setView] = useState<RunView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pick, setPick] = useState<Pick>({ stage: 'run' })
+  const [job, setJob] = useState<Job | null>(null)
+  const [writer, setWriter] = useState<WriterName>('manual')
+  const [from, setFrom] = useState('')
+  const load = useCallback(() => {
+    call<RunView>('GET', `/api/runs/${enc(id)}`).then(
+      (v) => {
+        setView(v)
+        setWriter((w) => (w === 'manual' ? v.config.writer.name : w))
+        setFrom((f) => f || v.config.writer.from || v.config.parent?.id || '')
+      },
+      (e: Error) => setError(e.message),
+    )
+  }, [id])
+  useEffect(load, [load])
+  useEffect(() => {
+    if (!job || job.done) return
+    const t = setTimeout(() => {
+      call<Job>('GET', `/api/jobs/${job.id}`).then((j) => {
+        setJob(j)
+        load()
+      })
+    }, 1000)
+    return () => clearTimeout(t)
+  }, [job, load])
+  if (!view) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
+  const { config, summary, marks } = view
+  const resume = () => {
+    setError(null)
+    call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined }).then(setJob, (e: Error) => setError(e.message))
+  }
+  const fork = () => {
+    const label = prompt('Label for the fork', `${config.label} (fork)`)
+    if (label !== null) call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label }).then((r) => (location.hash = `#/run/${enc(r.id)}`), (e: Error) => setError(e.message))
+  }
+  const star = () => call('POST', `/api/runs/${enc(id)}/marks`, { starred: !marks.starred }).then(load)
+  const note = () => {
+    const text = prompt('Note for this run (empty removes it)', marks.note ?? '')
+    if (text !== null) call('POST', `/api/runs/${enc(id)}/marks`, { note: text }).then(load)
+  }
+  const running = job !== null && !job.done
+  const step = pick.stage === 2 ? view.steps.find((s) => s.step === pick.step) : undefined
+  return (
+    <main>
+      <div className="bar">
+        <h1>
+          <button className="link" onClick={star}>
+            {marks.starred ? '★' : '☆'}
+          </button>{' '}
+          {config.label}
+        </h1>
+        <span className="muted">
+          {config.id}
+          {config.parent && (
+            <>
+              {' '}
+              · fork of <a href={`#/run/${enc(config.parent.id)}`}>{config.parent.id}</a>
+            </>
+          )}
+        </span>
+      </div>
+      <div className="bar">
+        <span className={`status ${summary?.status ?? 'not run'}`}>{summary?.status ?? 'not run'}</span>
+        <span>{config.slices.join(' ') || 'whole game'}</span>
+        <span>{config.model}</span>
+        <span>code {config.commit}</span>
+        {summary && (
+          <>
+            <span>{summary.totals.entries} entries</span>
+            <span>{money(summary.totals.usd)}</span>
+            <span>{summary.totals.seconds ?? '–'} s</span>
+            <span>
+              {summary.totals.input} in / {summary.totals.output} out tokens
+            </span>
+            <span>
+              {summary.totals.errors} errors / {summary.totals.problems} problems
+            </span>
+          </>
+        )}
+        <button className="link" onClick={note}>
+          {marks.note ? `Note: ${marks.note}` : 'Add a note'}
+        </button>
+      </div>
+      <div className="bar">
+        <span>Run the steps that changed, and every step after them, with</span>
+        <WriterPick value={writer} onChange={setWriter} hasKey={settings?.hasKey ?? false} />
+        {writer === 'replay' && <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="run to replay" />}
+        <button disabled={running} onClick={resume}>
+          {running ? 'Running…' : 'Run'}
+        </button>
+        <button onClick={fork}>Fork</button>
+      </div>
+      <ErrorLine error={error} />
+      {job && (
+        <details className="panel" open={running}>
+          <summary>
+            {running ? 'Running' : job.error ? `Failed: ${job.error}` : `Finished: ${job.status}`} ({job.lines.length} lines)
+          </summary>
+          <pre className="log">{job.lines.join('\n')}</pre>
+        </details>
+      )}
+      <div className="stages">
+        <Stage n={0} title="Game logs" note="The export, and the slice cut from it" active={pick.stage === 0} onClick={() => setPick({ stage: 0 })} />
+        <Stage n={1} title="Engine story" note="What the engine says happened" active={pick.stage === 1} onClick={() => setPick({ stage: 1 })} />
+        <div className="stage">
+          <div className="stage-title">2 · Base annals</div>
+          {view.steps.map((s) => (
+            <button key={s.step} className={`step ${pick.stage === 2 && pick.step === s.step ? 'active' : ''}`} onClick={() => setPick({ stage: 2, step: s.step })}>
+              <span>Turn {s.turn}</span>
+              <span className={`status ${s.status}`}>{s.status}</span>
+              <span className="muted small">
+                {s.checks ? `${s.checks.entries} entries · ${s.checks.errors.length + s.checks.problems.length} issues` : (s.why ?? '')} · {s.briefTokens} brief tokens{s.metrics?.usd != null ? ` · ${money(s.metrics.usd)}` : ''}
+              </span>
+            </button>
+          ))}
+          {!view.steps.length && <p className="muted small">No steps yet: run it.</p>}
+          <button className={`step ${pick.stage === 'run' ? 'active' : ''}`} onClick={() => setPick({ stage: 'run' })}>
+            The whole annals, ledger and summary
+          </button>
+        </div>
+        <Stage n={3} title="Invented annals" note="Sources and the judge: not built yet" disabled />
+        <Stage n={4} title="Formats" note="Stories, articles, podcasts: not built yet" disabled />
+      </div>
+      {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
+      {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
+      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md'].filter((f) => view.files.includes(f))} />}
+      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+    </main>
+  )
+}
+
+function Stage({ n, title, note, active, disabled, onClick }: { n: number; title: string; note: string; active?: boolean; disabled?: boolean; onClick?: () => void }) {
+  return (
+    <div className={`stage ${disabled ? 'disabled' : ''}`}>
+      <div className="stage-title">
+        {n} · {title}
+      </div>
+      <button className={`step ${active ? 'active' : ''}`} disabled={disabled} onClick={onClick}>
+        <span className="muted small">{note}</span>
+      </button>
+    </div>
+  )
+}
+
+function useFile(id: string, path: string | null): [string | null, () => void] {
+  const [text, setText] = useState<string | null>(null)
+  const load = useCallback(() => {
+    if (!path) return
+    call<{ text: string | null }>('GET', `/api/runs/${enc(id)}/file?path=${enc(path)}`).then((r) => setText(r.text), () => setText(null))
+  }, [id, path])
+  useEffect(load, [load])
+  return [text, load]
+}
+
+function Files({ id, paths }: { id: string; paths: string[] }) {
+  const [tab, setTab] = useState(paths[0] ?? null)
+  const [text] = useFile(id, tab)
+  if (!paths.length) return <p className="muted">Nothing here yet: run it.</p>
+  return (
+    <div className="panel">
+      <Tabs tabs={paths} active={tab} onPick={setTab} />
+      <pre className="text">{text ?? ''}</pre>
+    </div>
+  )
+}
+
+function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string | null; onPick: (t: string) => void; label?: (t: string) => ReactNode }) {
+  return (
+    <div className="tabs">
+      {tabs.map((t) => (
+        <button key={t} className={t === active ? 'active' : ''} onClick={() => onPick(t)}>
+          {label ? label(t) : t}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'result.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'step.json']
+
+function StepPanel({ id, step, onSaved }: { id: string; step: RunView['steps'][number]; onSaved: (child?: string) => void }) {
+  const tabs = STEP_TABS.filter((t) => step.files.includes(t) || t === 'reply.md')
+  const [tab, setTab] = useState(step.status === 'waiting' ? 'reply.md' : 'result.md')
+  const path = (f: string) => `${step.step}/${f}`
+  const [text, reload] = useFile(id, path(tab))
+  const [override] = useFile(id, path('brief.override.md'))
+  return (
+    <div className="panel">
+      <div className="bar">
+        <strong>Turn {step.turn}</strong>
+        <span className={`status ${step.status}`}>{step.status}</span>
+        {step.why && <span className="muted">{step.why}</span>}
+        {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
+      </div>
+      <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
+      {tab === 'brief.md' && text !== null && <Brief id={id} step={step.step} brief={text} override={override} onSaved={onSaved} />}
+      {tab === 'reply.md' && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (child ? onSaved(child) : (reload(), onSaved()))} />}
+      {tab !== 'brief.md' && tab !== 'reply.md' && <pre className="text">{text ?? ''}</pre>}
+    </div>
+  )
+}
+
+function Brief({ id, step, brief, override, onSaved }: { id: string; step: string; brief: string; override: string | null; onSaved: (child?: string) => void }) {
+  const [editing, setEditing] = useState(false)
+  const shown = override ?? brief
+  const parts = briefParts(shown)
+  if (editing)
+    return (
+      <>
+        <p className="muted small">The edited brief is saved as brief.override.md and sent in place of the engine's brief. Save it empty to go back to the engine's brief.</p>
+        <Editor id={id} path={`${step}/brief.override.md`} initial={shown} what="brief" onSaved={(child) => (setEditing(false), onSaved(child))} />
+      </>
+    )
+  return (
+    <>
+      <div className="bar">
+        <span className="muted">
+          {parts.reduce((n, p) => n + p.tokens, 0)} tokens in {parts.length} sections{override !== null && ' · this is the edited brief'}
+        </span>
+        <button onClick={() => setEditing(true)}>Edit the brief</button>
+      </div>
+      {parts.map((p, i) => (
+        <details key={i} className="section">
+          <summary>
+            <span>{p.title}</span>
+            <span className="muted small">{p.tokens} tokens</span>
+          </summary>
+          <pre className="text">{p.text}</pre>
+        </details>
+      ))}
+    </>
+  )
+}
+
+function Editor({ id, path, initial, what, onSaved }: { id: string; path: string; initial: string; what: string; onSaved: (child?: string) => void }) {
+  const [text, setText] = useState(initial)
+  const [inFork, setInFork] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    setError(null)
+    try {
+      let target = id
+      if (inFork) target = (await call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label: `${id.slice(16)}: ${what} edited` })).id
+      await call('PUT', `/api/runs/${enc(target)}/file?path=${enc(path)}`, { text })
+      onSaved(inFork ? target : undefined)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <div className="editor">
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={24} spellCheck={false} />
+      <div className="bar">
+        <label>
+          <input type="checkbox" checked={inFork} onChange={(e) => setInFork(e.target.checked)} /> Save in a fork (keeps this run as it is)
+        </label>
+        <button onClick={save} disabled={text === initial && what === 'reply'}>
+          Save the {what}
+        </button>
+        <span className="muted small">Then Run: this step and the ones after it run again.</span>
+      </div>
+      <ErrorLine error={error} />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- compare
+
+function CompareScreen({ a, b }: { a: string; b: string }) {
+  const [data, setData] = useState<CompareData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [onlyDiff, setOnlyDiff] = useState(true)
+  useEffect(() => {
+    call<CompareData>('GET', `/api/compare?a=${enc(a)}&b=${enc(b)}`).then(setData, (e: Error) => setError(e.message))
+  }, [a, b])
+  if (!data) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
+  const rows = (r: CompareData['settings']) => (
+    <table className="compare">
+      <thead>
+        <tr>
+          <th />
+          <th>A</th>
+          <th>B</th>
+        </tr>
+      </thead>
+      <tbody>
+        {r.map((x) => (
+          <tr key={x.name} className={x.differs ? 'differs' : ''}>
+            <td>{x.name}</td>
+            <td>{x.a}</td>
+            <td>{x.b}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+  const entries = onlyDiff ? data.entries.filter((e) => e.differs) : data.entries
+  return (
+    <main>
+      <div className="bar">
+        <h1>
+          <a href={`#/run/${enc(data.a.id)}`}>{data.a.label}</a> (A) vs <a href={`#/run/${enc(data.b.id)}`}>{data.b.label}</a> (B)
+        </h1>
+        <a href={`#/compare/${enc(b)}/${enc(a)}`}>swap</a>
+      </div>
+      {rows(data.settings)}
+      {data.steps.map((s) => (
+        <details key={s.step} className="panel" open={s.briefsSame === false}>
+          <summary>
+            {s.step} {s.briefsSame === true ? '· same brief' : s.briefsSame === false ? `· brief differs in ${s.sections.filter((x) => x.differs).length} sections` : ''}
+          </summary>
+          {rows(s.rows)}
+          {s.sections.length > 0 && (
+            <table className="compare">
+              <thead>
+                <tr>
+                  <th>Brief section</th>
+                  <th>A tokens</th>
+                  <th>B tokens</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.sections.map((x) => (
+                  <tr key={x.title} className={x.differs ? 'differs' : ''}>
+                    <td>{x.title}</td>
+                    <td>{x.a ?? '–'}</td>
+                    <td>{x.b ?? '–'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {s.sections
+            .filter((x) => x.differs)
+            .map((x) => (
+              <details key={x.title} className="section">
+                <summary>Changed: {x.title}</summary>
+                <pre className="text diff">
+                  {x.diff.map((l, i) => (
+                    <div key={i} className={l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}>
+                      {l}
+                    </div>
+                  ))}
+                </pre>
+              </details>
+            ))}
+        </details>
+      ))}
+      <div className="bar">
+        <h2>The annals, entry by entry</h2>
+        <label>
+          <input type="checkbox" checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)} /> Only entries that differ ({data.entries.filter((e) => e.differs).length} of {data.entries.length})
+        </label>
+      </div>
+      <div className="entries">
+        {entries.map((e) => (
+          <div key={e.id} className="entry-row">
+            <div className="entry-id">{e.id}</div>
+            {[e.a, e.b].map((x, i) => (
+              <div key={i} className="entry">
+                {x ? (
+                  <>
+                    <div className="muted small">{[x.year, x.place].filter(Boolean).join(' · ')}</div>
+                    {x.text}
+                  </>
+                ) : (
+                  <span className="muted">Not in {i ? 'B' : 'A'}.</span>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </main>
+  )
+}

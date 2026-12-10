@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { compareRuns, lineDiff } from '../compare.ts'
+import { createApi, type Job, type RunView } from '../api.ts'
+import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { hashOf, parseSlice } from '../game.ts'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
 import { executeRun, type RunSummary } from '../run.ts'
@@ -103,5 +104,51 @@ describe('chronicle lab', () => {
     expect(text).toContain('+ - c. 1650 BC, the year of the low river')
     expect(text).toContain('### annal:75')
     expect(rebuildIndex(runs).map((l) => [l.label, l.status, l.parent])).toEqual([['kush late', 'done', null], ['kush late, other calendar', 'done', id]])
+  }, 60_000)
+
+  it('serves the workbench page: start, paste, resume, fork with an edited brief, compare, and stays inside the run', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-api-'))
+    const api = createApi({ runs })
+    const ask = (method: string, path: string, body?: unknown) => api.route(method, new URL(path, 'http://localhost'), async () => body ?? null)
+    const finished = async (job: Job) => {
+      while (!job.done) await new Promise((r) => setTimeout(r, 20))
+      return job
+    }
+    const started = (await ask('POST', '/api/runs', { file: resolve(FIX, 'annals-game.json'), label: 'kush', slices: ['empire:e69', 'turns:4-5'], writer: 'manual' })) as { config: RunConfig; job: Job }
+    const id = started.config.id
+    expect((await finished(api.jobs.get(started.job.id)!)).status).toBe('waiting')
+
+    const brief = ((await ask('GET', `/api/runs/${id}/file?path=2-annals/turn-04/brief.md`)) as { text: string }).text
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/reply.md`, { text: replyTo(brief) })
+    await expect(ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/brief.md`, { text: 'x' })).rejects.toThrow(/Only a step/)
+    await expect(ask('GET', `/api/runs/${id}/file?path=../index.jsonl`)).rejects.toThrow(/outside the run/)
+
+    const resumed = (await ask('POST', `/api/runs/${id}/resume`, {})) as Job
+    await finished(api.jobs.get(resumed.id)!)
+    const turn5 = ((await ask('GET', `/api/runs/${id}/file?path=2-annals/turn-05/brief.md`)) as { text: string }).text
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-05/reply.md`, { text: replyTo(turn5) })
+    expect((await finished(api.jobs.get(((await ask('POST', `/api/runs/${id}/resume`, {})) as Job).id)!)).status).toBe('done')
+    const view = (await ask('GET', `/api/runs/${id}`)) as RunView
+    expect(view.steps.map((s) => [s.step, s.status])).toEqual([['2-annals/turn-04', 'cached'], ['2-annals/turn-05', 'pasted']])
+    expect(view.steps[0].files).toContain('result.md')
+    expect(view.files).toContain('annals.md')
+
+    const child = ((await ask('POST', `/api/runs/${id}/fork`, { label: 'kush, KUSH' })) as { id: string }).id
+    await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/brief.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })
+    expect((await finished(api.jobs.get(((await ask('POST', `/api/runs/${child}/resume`, { writer: 'replay', from: id })) as Job).id)!)).status).toBe('done')
+    const forked = (await ask('GET', `/api/runs/${child}`)) as RunView
+    // The edited brief asks the writer again; turn 5's brief comes out the same, so it is kept.
+    expect(forked.steps.map((s) => s.status)).toEqual(['new', 'cached'])
+
+    await ask('POST', `/api/runs/${child}/marks`, { starred: true, note: 'brief edited' })
+    const index = (await ask('GET', '/api/runs')) as { id: string; starred?: boolean; note?: string; parent: string | null }[]
+    expect(index.find((l) => l.id === child)).toMatchObject({ starred: true, note: 'brief edited', parent: id })
+
+    const d = compareData(runs, id, child)
+    const first = d.steps.find((s) => s.step === '2-annals/turn-04')!
+    expect(first.briefsSame).toBe(false)
+    expect(first.sections.filter((s) => s.differs).flatMap((s) => s.diff).some((l) => l.startsWith('+') && l.includes('KUSH'))).toBe(true)
+    expect(d.entries.length).toBeGreaterThan(0)
+    expect(await ask('GET', `/api/compare?a=${id}&b=${child}`)).toEqual(d)
   }, 60_000)
 })

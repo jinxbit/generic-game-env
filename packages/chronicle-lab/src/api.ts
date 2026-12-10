@@ -1,0 +1,203 @@
+// The workbench page's server side: a small JSON API over the runs folder,
+// served by the page's Vite dev server on localhost only (vite.config.ts).
+// It does what the command line does (start, resume, fork, mark, compare)
+// and reads and saves a run's files, so everything the page shows is still
+// a file you can open in an editor, and the page adds nothing a run needs.
+//
+// Only two kinds of file can be written through it, both inside a step
+// folder of a run: reply.md (a pasted or edited reply) and brief.override.md
+// (an edited brief). Every path is resolved inside the run's folder first.
+// Runs that call a writer go to a job: the page polls the job for its log
+// lines until it ends.
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { join, resolve, sep } from 'node:path'
+import { compareData } from './compare.ts'
+import { loadEnv, model, runsDir } from './env.ts'
+import { createRun, SAMPLE_GAME, writerFor, type NewRun } from './lab.ts'
+import { executeRun, type RunSummary, type StepRecord } from './run.ts'
+import { findRun, forkRun, readJson, readText, rebuildIndex, runConfig, writeJson, writeText } from './store.ts'
+import type { WriterName } from './writers.ts'
+
+export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status'] }
+
+export interface RunView {
+  config: ReturnType<typeof runConfig>
+  summary: RunSummary | null
+  marks: { starred?: boolean; note?: string }
+  steps: (StepRecord & { files: string[] })[]
+  files: string[]
+}
+
+const EDITABLE = new Set(['reply.md', 'brief.override.md'])
+
+/** A path inside the run's folder, or an error. */
+export function inside(runs: string, id: string, path: string): string {
+  const root = resolve(runs, id)
+  const file = resolve(root, path)
+  if (file !== root && !file.startsWith(root + sep)) throw new HttpError(400, 'That path is outside the run.')
+  return file
+}
+
+class HttpError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+function filesOf(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir).filter((f) => statSync(join(dir, f)).isFile()).sort()
+}
+
+export function runView(runs: string, id: string): RunView {
+  const config = runConfig(runs, id)
+  const summary = readJson<RunSummary>(join(runs, id, 'summary.json'))
+  const marks = readJson<{ starred?: boolean; note?: string }>(join(runs, id, 'marks.json')) ?? {}
+  const dir = join(runs, id, '2-annals')
+  const recorded = new Map((summary?.steps ?? []).map((s) => [s.step, s]))
+  const folders = existsSync(dir) ? readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()).sort() : []
+  const steps = folders.map((name) => {
+    const step = `2-annals/${name}`
+    const record = recorded.get(step) ?? readJson<StepRecord>(join(dir, name, 'step.json'))
+    const base: StepRecord = record ?? { step, turn: Number(name.replace(/\D/g, '')) || 0, through: 0, status: 'waiting', briefHash: '', briefTokens: 0, metrics: null, checks: null, at: '' }
+    return { ...base, files: filesOf(join(dir, name)) }
+  })
+  const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
+  return { config, summary, marks, steps, files }
+}
+
+export function setMarks(runs: string, id: string, change: { starred?: boolean; note?: string }): void {
+  const file = join(runs, id, 'marks.json')
+  const marks = readJson<{ starred?: boolean; note?: string }>(file) ?? {}
+  if (change.starred === true) marks.starred = true
+  if (change.starred === false) delete marks.starred
+  if (change.note !== undefined) {
+    if (change.note.trim()) marks.note = change.note
+    else delete marks.note
+  }
+  writeJson(file, marks)
+  rebuildIndex(runs)
+}
+
+/** Saves an edited reply or brief; an empty brief override is removed (back to the engine's brief). */
+export function saveFile(runs: string, id: string, path: string, text: string): void {
+  const file = inside(runs, id, path)
+  const name = path.split('/').pop() ?? ''
+  if (!EDITABLE.has(name) || !path.startsWith('2-annals/')) throw new HttpError(400, 'Only a step\'s reply.md or brief.override.md can be edited here.')
+  if (name === 'brief.override.md' && !text.trim()) rmSync(file, { force: true })
+  else writeText(file, text)
+}
+
+/**
+ * The API. The page's server loads this module afresh whenever the lab's or
+ * the stages' code changes (so a run always uses the code on disk) and
+ * passes the same `jobs` map each time, so running jobs survive a reload.
+ */
+export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = {}) {
+  loadEnv()
+  const runs = options.runs ?? runsDir()
+  const jobs = options.jobs ?? new Map<string, Job>()
+
+  function start(run: string, writer: WriterName, from?: string): Job {
+    const running = [...jobs.values()].find((j) => j.run === run && !j.done)
+    if (running) return running
+    const job: Job = { id: String(jobs.size + 1), run, lines: [], done: false }
+    jobs.set(job.id, job)
+    void (async () => {
+      try {
+        const summary = await executeRun(runs, run, writerFor(writer, from, runs), (line) => job.lines.push(line))
+        job.status = summary.status
+      } catch (e) {
+        job.error = e instanceof Error ? e.message : String(e)
+      } finally {
+        rebuildIndex(runs)
+        job.done = true
+      }
+    })()
+    return job
+  }
+
+  async function route(method: string, url: URL, body: () => Promise<unknown>): Promise<unknown> {
+    const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
+    const [head, id, sub] = parts
+    if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
+    if (head === 'jobs' && id) {
+      const job = jobs.get(id)
+      if (!job) throw new HttpError(404, 'No such job.')
+      return job
+    }
+    if (head === 'compare') {
+      const a = url.searchParams.get('a')
+      const b = url.searchParams.get('b')
+      if (!a || !b) throw new HttpError(400, 'Compare needs two runs.')
+      return compareData(runs, findRun(runs, a), findRun(runs, b))
+    }
+    if (head !== 'runs') throw new HttpError(404, 'Unknown address.')
+    if (!id) {
+      if (method === 'GET') return rebuildIndex(runs)
+      if (method === 'POST') {
+        const r = (await body()) as NewRun
+        const config = createRun(runs, r)
+        rebuildIndex(runs)
+        return { config, job: start(config.id, config.writer.name, config.writer.from) }
+      }
+    }
+    const run = findRun(runs, id)
+    if (!sub && method === 'GET') return runView(runs, run)
+    if (sub === 'file') {
+      const path = url.searchParams.get('path') ?? ''
+      if (method === 'GET') return { path, text: readText(inside(runs, run, path)) }
+      if (method === 'PUT') {
+        const { text } = (await body()) as { text: string }
+        saveFile(runs, run, path, text)
+        return { ok: true }
+      }
+    }
+    if (sub === 'fork' && method === 'POST') {
+      const { label } = ((await body()) ?? {}) as { label?: string }
+      const child = forkRun(runs, run, label?.trim() || `${runConfig(runs, run).label} (fork)`)
+      rebuildIndex(runs)
+      return { id: child }
+    }
+    if (sub === 'marks' && method === 'POST') {
+      setMarks(runs, run, (await body()) as { starred?: boolean; note?: string })
+      return { ok: true }
+    }
+    if (sub === 'resume' && method === 'POST') {
+      const c = runConfig(runs, run)
+      const { writer, from } = ((await body()) ?? {}) as { writer?: WriterName; from?: string }
+      return start(run, writer ?? c.writer.name, from ?? c.writer.from)
+    }
+    throw new HttpError(404, 'Unknown address.')
+  }
+
+  /** Connect-style middleware: answers /api/*, passes everything else on. */
+  async function handle(req: IncomingMessage, res: ServerResponse, next?: () => void): Promise<void> {
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    if (!url.pathname.startsWith('/api/')) {
+      next?.()
+      return
+    }
+    const body = async () => {
+      const chunks: Buffer[] = []
+      for await (const c of req) chunks.push(c as Buffer)
+      const text = Buffer.concat(chunks).toString('utf8')
+      return text ? JSON.parse(text) : null
+    }
+    try {
+      const result = await route(req.method ?? 'GET', url, body)
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify(result))
+    } catch (e) {
+      res.statusCode = e instanceof HttpError ? e.status : 500
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }))
+    }
+  }
+
+  return { runs, jobs, route, handle }
+}
+

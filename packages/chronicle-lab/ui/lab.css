@@ -55,3 +55,13 @@ details.section > summary { cursor: pointer; display: flex; gap: 10px; justify-c
 .side pre { background: #faf9f6; padding: 6px; border-radius: 4px; }
 .changed { color: #b3261e; }
 h3 { font-size: 14px; margin: 10px 0 4px; }
+.trace { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.45; }
+.trace-line { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.trace-line.ledger, .trace-line.entry { background: #eef4ff; }
+.trace-line.hand { background: #f6ecff; }
+.trace-from { color: #6b6b70; font-size: 11.5px; text-align: right; }
+.trace-text { white-space: pre-wrap; word-break: break-word; }
+.origin { padding: 0 5px; border-radius: 6px; font-size: 12px; }
+.origin.engine { background: #efede8; }
+.origin.ledger, .origin.entry { background: #dce8f7; }
+.origin.hand { background: #efe3ff; }

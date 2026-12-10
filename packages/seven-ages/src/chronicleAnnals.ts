@@ -231,16 +231,33 @@ const REPLY_SHAPE = `\`\`\`json
 }
 \`\`\``
 
-/** The arc entries due in a stretch, and each people's ambition so far (for `serves`). */
+/**
+ * The arc entries due in a stretch, and the standing ambitions (for `serves`).
+ * A people in the stretch that rose earlier gets its ambition spelled out, the
+ * engine's words under its id (Lior, 10 Dec 2026: "I don't see Kush's
+ * ambitions in the brief": an id alone gave no way to tell which deeds served
+ * it). An ambition not in the annals (a brief cut from a later turn, as the
+ * lab's slices are) is shown as context only; `serves` may name only written ones.
+ */
 function arcsSection(state: GameState, events: ChronicleEvent[]): string[] {
   const cues = arcCues(state, events)
   const ambitions = ambitionsByPeople(state.game.annals ?? [])
-  if (!cues.length && !ambitions.size) return []
+  const first = Math.min(...events.map((e) => e.seq))
+  const inStretch = new Set(events.flatMap((e) => e.empires ?? []))
+  const risen = state.game.chronicle.filter((e) => e.kind === 'empireRises' && e.seq < first && (e.empires ?? []).some((id) => inStretch.has(id)))
+  const standing = arcCues(state, risen).filter((c) => c.kind === 'ambition')
+  if (!cues.length && !ambitions.size && !standing.length) return []
   const name = (ref: string) => state.game.empires[ref.slice(7)]?.name ?? state.game.fallen.find((e) => `empire:${e.id}` === ref)?.name ?? ref
   const out = ['# Ambitions, customs and results', '', '_The engine’s reading: write one entry for each arc id below (with `arc`, no `events`), every clause from its cue. Entries whose deeds served an ambition name it in `serves`._', '']
-  if (ambitions.size) out.push('Ambitions already in the annals: ' + [...ambitions].map(([p, id]) => `the ${name(p)} \`${id}\``).join('; ') + '.', '')
   for (const c of cues) out.push(`- \`${c.id}\` (${c.kind}, the ${c.name}, turn ${c.turn}): ${c.lines.join('; ') || 'nothing reached or lost'}`)
-  out.push('')
+  if (cues.length) out.push('')
+  if (standing.length) {
+    out.push('What the peoples of this stretch strove for since their rise (told then: context for `serves`, not entries to write):')
+    for (const c of standing) out.push(`- the ${c.name}, since turn ${c.turn}, ${ambitions.get(c.people) === c.id ? `ambition \`${c.id}\`` : 'an ambition not in these annals (not for `serves`)'}: ${c.lines.join('; ')}`)
+    out.push('')
+  }
+  const others = [...ambitions].filter(([p]) => !standing.some((c) => c.people === p))
+  if (others.length) out.push((standing.length ? 'Other ambitions already in the annals: ' : 'Ambitions already in the annals: ') + others.map(([p, id]) => `the ${name(p)} \`${id}\``).join('; ') + '.', '')
   return out
 }
 

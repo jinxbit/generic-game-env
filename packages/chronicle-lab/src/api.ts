@@ -14,6 +14,7 @@ import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
+import { briefOrigins } from './origins.ts'
 import { createRun, SAMPLE_GAME, writerFor, type NewRun } from './lab.ts'
 import { executeRun, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readText, rebuildIndex, runConfig, writeJson, writeText } from './store.ts'
@@ -155,6 +156,11 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
         saveFile(runs, run, path, text)
         return { ok: true }
       }
+    }
+    if (sub === 'origins' && method === 'GET') {
+      const step = url.searchParams.get('step') ?? ''
+      inside(runs, run, step)
+      return briefOrigins(runs, run, step, runView(runs, run).steps.map((s) => s.step))
     }
     if (sub === 'fork' && method === 'POST') {
       const { label } = ((await body()) ?? {}) as { label?: string }

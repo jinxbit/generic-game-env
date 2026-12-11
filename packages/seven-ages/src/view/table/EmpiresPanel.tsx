@@ -1,6 +1,7 @@
 // The Empires dock: every player with their empires. Your own empires are
 // cards — name in its counter colour, age and level, trade value, the treasury (the
-// biggest number), its ambitions (what it scores glory for, ../Ambitions.tsx;
+// biggest number), whether it is Barbarian and what it can't build
+// (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
 // hovering one shows how its category stood at the last Harvest, ./AmbitionTip.tsx), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit. While you
 // plan, your cards show the empire as the plan leaves it (treasury, level,
@@ -24,6 +25,7 @@ import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query
 import { tradeValue } from '../../engine/trade.ts'
 import { gloryCategoriesOf } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
+import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -189,6 +191,7 @@ function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; a
           </div>
         </div>
       </div>
+      <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
         <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} />
       </div>

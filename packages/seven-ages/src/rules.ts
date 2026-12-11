@@ -28,6 +28,7 @@
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
 import { askReaction, react } from './engine/reactions.ts'
+import { answerNineLives, placeReserve } from './engine/cardEventsReact.ts'
 import { passWindow } from './engine/windows.ts'
 import { cardById, cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
@@ -207,6 +208,7 @@ export function pendingOf(g: GameData): PlayerId[] {
   // A card waiting for someone outside the step: a reaction (hotseat), Plague's next area.
   if (g.reaction) return g.reaction.asked.slice(0, 1)
   if (g.plague) return [g.plague.chooser]
+  if (g.nineLives) return [g.nineLives.player]
   if (g.window) return g.window.asked.slice(0, 1)
   const s = g.step
   switch (s.kind) {
@@ -403,16 +405,17 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
 }
 
 /** What may be sent while a card waits for someone (a reaction, Plague's next area): their answer, and the story actions that never touch the rules. */
-const WHILE_WAITING = new Set<string>(['REACT', 'PLAGUE_AREA', 'ASK_REACTION', 'NOTE', 'STANCE', 'NOTEBOOK'])
+const WHILE_WAITING = new Set<string>(['REACT', 'PLAGUE_AREA', 'NINE_LIVES', 'ASK_REACTION', 'NOTE', 'STANCE', 'NOTEBOOK'])
 
 function dispatch(ctx: Ctx, a: GameAction): void {
   const p = a.playerId
   const g = ctx.g
   // A window (rules version 12): the asked player may play events, or pass.
-  if (g.window && !g.reaction && !g.plague && !WHILE_WAITING.has(a.type) && a.type !== 'PLAY_EVENT' && a.type !== 'PASS_WINDOW' && !a.type.startsWith('CHRONICLE')) {
+  if (g.window && !g.reaction && !g.plague && !g.nineLives && !WHILE_WAITING.has(a.type) && a.type !== 'PLAY_EVENT' && a.type !== 'PASS_WINDOW' && a.type !== 'PLACE_RESERVE' && !a.type.startsWith('CHRONICLE')) {
     fail(`Waiting for ${ctx.names[g.window.asked[0]] ?? g.window.asked[0]} to play a card or pass.`)
   }
-  if ((g.reaction || g.plague) && !WHILE_WAITING.has(a.type) && !a.type.startsWith('CHRONICLE')) {
+  if ((g.reaction || g.plague || g.nineLives) && !WHILE_WAITING.has(a.type) && !a.type.startsWith('CHRONICLE')) {
+    if (g.nineLives && !g.reaction && !g.plague) fail(`Waiting for ${ctx.names[g.nineLives.player] ?? g.nineLives.player} to keep or throw back their card (Nine Lives).`)
     fail(g.reaction ? `Waiting for ${ctx.names[g.reaction.asked[0]] ?? g.reaction.asked[0]} to answer ${cardById(g.reaction.plays[g.reaction.plays.length - 1].cardId).event.name}.` : `Waiting for ${ctx.names[g.plague!.chooser] ?? g.plague!.chooser} to choose where the plague goes.`)
   }
   switch (a.type) {
@@ -534,7 +537,11 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAY_EVENT':
       return g.step.kind === 'civilise' && !g.window ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
     case 'REACT':
-      return answerReaction(ctx, p, a.cardId ?? undefined)
+      return answerReaction(ctx, p, a.cardId ?? undefined, a.target, a.choice)
+    case 'PLACE_RESERVE':
+      return placeReserve(ctx, p, a.empireId, a.area)
+    case 'NINE_LIVES':
+      return answerNineLives(ctx, p, a.redraw)
     case 'PLAGUE_AREA':
       return choosePlagueArea(ctx, p, a.area)
     case 'PASS_WINDOW':
@@ -602,13 +609,13 @@ function dispatch(ctx: Ctx, a: GameAction): void {
 }
 
 /** REACT (rules version 11): cancel the play on top of the reaction window, or pass; once it closes, the play at the bottom runs or is dropped (an event, or from version 12 an artefact). */
-export function answerReaction(ctx: Ctx, p: PlayerId, cardId: number | undefined): void {
-  react(ctx, p, cardId, (c, base, stands) => (base.artefact ? artefactAfterReaction(c, base, stands) : runEventPlay(c, base, stands)))
+export function answerReaction(ctx: Ctx, p: PlayerId, cardId: number | undefined, target?: string, choice?: string): void {
+  react(ctx, p, cardId, (c, base, stands) => (base.artefact ? artefactAfterReaction(c, base, stands) : runEventPlay(c, base, stands)), target, choice)
 }
 
 /** A card waits for another player's answer (a reaction, Plague's next area): the plan stops there. */
 function waitingOnOthers(g: GameData): boolean {
-  return Boolean(g.reaction || g.plague || g.window)
+  return Boolean(g.reaction || g.plague || g.window || g.nineLives)
 }
 
 /** A Civilise planned on the table: every part in order, as if each were sent alone, then (optionally) the end of Civilise. */
@@ -1296,13 +1303,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * mode), and in a hotseat room the players an event involves may cancel it
  * before it takes effect (`GameData.reactions`, engine/reactions.ts).
  * Version 12 asks the rest of the reactions in hotseat rooms (Strange Omen on
- * an artefact being played, …; `GameData.moreReactions`). All run from this
- * one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V11`), so a game replays exactly as it was played.
+ * an artefact being played, …; `GameData.moreReactions`). Version 13 adds the
+ * deep ones (Blowback, Intervention, Infiltration, …; `GameData.deepReactions`).
+ * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V12`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 12,
+  rulesVersion: 13,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1332,6 +1340,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
       if (lobby.playMode === 'hotseat') game.reactions = true
     }
     if (lobby.rulesVersion >= 12 && lobby.playMode === 'hotseat') game.moreReactions = true
+    if (lobby.rulesVersion >= 13 && lobby.playMode === 'hotseat') game.deepReactions = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1421,3 +1430,6 @@ export const gameDefinitionV10: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 11 — only event cancels were asked for as reactions; Strange Omen and the other reactions were text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV11: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 11 }
+
+/** Rules version 12 — Blowback, Intervention, Infiltration, Nine Lives, Miracle Cure's leader part, Secret Mobilisation and La Belle Alliance were text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV12: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 12 }

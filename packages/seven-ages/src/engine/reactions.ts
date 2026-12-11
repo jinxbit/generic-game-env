@@ -25,7 +25,8 @@
 // have answered it.
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import { CE_EVENT_FAMILY_V12 } from '../data/cards/ce/events.ts'
+import { ceEventEffect } from './events.ts'
+import { CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V13 } from '../data/cards/ce/events.ts'
 import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
@@ -74,6 +75,40 @@ export function cancelsPlay(cardId: number, play: ReactionPlay): boolean {
   return cancels(cardId, play.cardId)
 }
 
+/** The parts of the game the reaction checks read (a plan's preview passes its own). */
+type LooseGame = { reactions?: boolean; cardEvents?: boolean; moreCardEvents?: boolean; moreReactions?: boolean; deepReactions?: boolean; players: Ctx['g']['players'] }
+
+const BLOWBACK = eventKey('Blowback')
+const INTERVENTION = eventKey('Intervention')
+
+/**
+ * The cards that answer the event at the bottom of the window by changing it
+ * rather than cancelling it (rules version 12, RULES.md AMBIG-22): Blowback
+ * (c28, "play any time an event card is played: you control its play") and
+ * Intervention (c138, "play whenever an event requires a pick from the
+ * deck: substitute a card"). Only the event itself, not an artefact or a
+ * cancel, can be answered this way.
+ */
+export function modifierOf(cardId: number): 'blowback' | 'intervention' | null {
+  if (cardId < CE_ID_BASE) return null
+  const k = eventKey(cardById(cardId).event.name)
+  return k === BLOWBACK ? 'blowback' : k === INTERVENTION ? 'intervention' : null
+}
+
+/** Whether `cardId` may change the play `base` (the event at the bottom of the window). Intervention only an event that picks from the deck. */
+export function modifiesPlay(g: LooseGame, cardId: number, base: ReactionPlay): boolean {
+  if (!g.deepReactions || base.artefact || base.kind) return false
+  const m = modifierOf(cardId)
+  if (m === 'blowback') return true
+  if (m === 'intervention') return Boolean(ceEventEffect(g, base.cardId)?.random)
+  return false
+}
+
+/** The cards in a player's hand that would change the event at the bottom (`asking`: only those whose 'effect' part they still want to be asked about). */
+export function modifiers(ctx: Ctx, player: PlayerId, base: ReactionPlay, asking = false): number[] {
+  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && modifiesPlay(ctx.g, id, base) && !(asking && muted(ctx.g, player, id, 'effect')))
+}
+
 /** The cards in a player's hand that would cancel the play (`asking`: only those whose cancel part they still want to be asked about). */
 export function cancellers(ctx: Ctx, player: PlayerId, play: ReactionPlay, asking = false): number[] {
   return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && cancelsPlay(id, play) && !(asking && muted(ctx.g, player, id, 'cancel')))
@@ -90,14 +125,17 @@ export function reactionParts(cardId: number): ReactionPart[] {
   const ev = cardById(cardId).event
   const out: ReactionPart[] = eventKey(ev.name) === BAD_AUGURY || eventKey(ev.name) === STRANGE_OMEN || cancelClause(ev.text).length ? ['cancel'] : []
   // Its event played at another player's moment (rules version 12, ./windows.ts).
-  const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE]
+  const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE] ?? CE_EVENT_FAMILY_V13[cardId - CE_ID_BASE]
   if (family && CE_EVENT_EFFECTS_V12[family]?.at.some((m) => WINDOW_MOMENTS.includes(m as WindowMoment))) out.push('effect')
+  else if (modifierOf(cardId)) out.push('effect')
   return out
 }
 
 /** In words, when a card's 'effect' part is asked: the window moments its event is played at. */
 export function effectText(cardId: number): string {
-  const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE]
+  const m = modifierOf(cardId)
+  if (m) return m === 'blowback' ? 'an event being played' : 'an event that picks a card from the deck'
+  const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE] ?? CE_EVENT_FAMILY_V13[cardId - CE_ID_BASE]
   const at = (family ? CE_EVENT_EFFECTS_V12[family]?.at ?? [] : []).filter((m) => WINDOW_MOMENTS.includes(m as WindowMoment))
   return at.map((m) => MOMENT_WORDS[m as WindowMoment]).join(', ')
 }
@@ -156,15 +194,16 @@ export function involvedIn(ctx: Ctx, play: ReactionPlay): PlayerId[] {
 }
 
 /** Who is asked about the top play: the involved players, but not the one who made it, holding a card that cancels it. */
-function askFor(ctx: Ctx, involved: PlayerId[], top: ReactionPlay): PlayerId[] {
-  return involved.filter((p) => p !== top.player && cancellers(ctx, p, top, true).length > 0)
+function askFor(ctx: Ctx, involved: PlayerId[], plays: ReactionPlay[]): PlayerId[] {
+  const top = plays[plays.length - 1]
+  return involved.filter((p) => p !== top.player && (cancellers(ctx, p, top, true).length > 0 || (plays.length === 1 && modifiers(ctx, p, top, true).length > 0)))
 }
 
 /** Whether any other player holds a card that could cancel this card's event: a plan sends an event like that rather than planning past it (hotseat, where every hand is on the table anyway). */
-export function reactionPossible(g: { reactions?: boolean; players: Ctx['g']['players'] }, player: PlayerId, cardId: number, artefact = false): boolean {
+export function reactionPossible(g: LooseGame, player: PlayerId, cardId: number, artefact = false): boolean {
   if (!g.reactions || cardId < CE_ID_BASE) return false
   const play = { cardId, ...(artefact ? { artefact: { empireId: '' } } : {}) } as ReactionPlay
-  return Object.values(g.players).some((p) => p.id !== player && p.hand.some((id) => id != null && cancelsPlay(id, play)))
+  return Object.values(g.players).some((p) => p.id !== player && p.hand.some((id) => id != null && (cancelsPlay(id, play) || modifiesPlay(g, id, play))))
 }
 
 const tryRng = { next: () => 0, int: (min: number) => min, pick: <T>(items: readonly T[]) => items[0], shuffle: <T>(items: readonly T[]) => [...items] }
@@ -187,7 +226,7 @@ export function openReaction(ctx: Ctx, play: ReactionPlay, trial: (ctx: Ctx) => 
   const g = ctx.g
   if (!g.reactions || play.cardId < CE_ID_BASE) return false
   const involved = involvedIn(ctx, play)
-  const asked = askFor(ctx, involved, play)
+  const asked = askFor(ctx, involved, [play])
   if (!asked.length) return false
   // Try the play first on a copy, so one the rules refuse fails now.
   try {
@@ -200,8 +239,12 @@ export function openReaction(ctx: Ctx, play: ReactionPlay, trial: (ctx: Ctx) => 
   return true
 }
 
-/** REACT: the asked player cancels the top play with a card from their hand, or passes (no card). */
-export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, run: ReactionRun): void {
+/**
+ * REACT: the asked player cancels the top play with a card from their hand,
+ * changes the event at the bottom (Blowback with a new `target`/`choice`,
+ * Intervention with the card to substitute as `choice`), or passes (no card).
+ */
+export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, run: ReactionRun, target?: string, choice?: string): void {
   const g = ctx.g
   const r = g.reaction
   if (!r) fail('There is nothing to react to.')
@@ -213,32 +256,80 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
   } else {
     const hand = g.players[player].hand
     if (!hand.includes(cardId)) fail('That card is not in your hand.')
-    if (!cancelsPlay(cardId, top)) fail(`${cardById(cardId).event.name} can’t cancel ${playName(top)}.`)
+    const modify = !cancelsPlay(cardId, top) && r.plays.length === 1 && modifiesPlay(g, cardId, top) ? modifierOf(cardId) : null
+    if (!modify && !cancelsPlay(cardId, top)) fail(`${cardById(cardId).event.name} can’t ${r.plays.length === 1 && modifierOf(cardId) ? 'answer' : 'cancel'} ${playName(top)}.`)
+    let play: ReactionPlay
+    if (modify === 'blowback') {
+      if (!target) fail('Blowback: choose the new target.')
+      const changed: ReactionPlay = { ...top, target, ...(choice ? { choice } : {}) }
+      if (!choice) delete changed.choice
+      tryPlay(ctx, run, changed)
+      play = { player, cardId, target, ...(choice ? { choice } : {}), moment: top.moment, acting: top.acting, marker: top.marker, kind: 'blowback' }
+    } else if (modify === 'intervention') {
+      const sub = choice ? Number(choice) : cardId
+      if (sub !== cardId && (!hand.includes(sub) || !Number.isFinite(sub))) fail('Intervention: substitute a card from your hand, or this one.')
+      play = { player, cardId, choice: String(sub), moment: top.moment, acting: top.acting, marker: top.marker, kind: 'intervention' }
+    } else play = { player, cardId, target: undefined, moment: top.moment, acting: top.acting, marker: top.marker, ...(g.moreReactions ? { kind: 'cancel' as const } : {}) }
     hand.splice(hand.indexOf(cardId), 1)
     g.discard.push(cardId)
-    const play: ReactionPlay = { player, cardId, target: undefined, moment: top.moment, acting: top.acting, marker: top.marker }
+    const aim = play.target ? (g.empires[play.target]?.name ?? (g.players[play.target] ? playerName(ctx, play.target) : play.target)) : null
     chronicle(ctx, {
       kind: 'event',
-      text: `${playerName(ctx, player)} play ${cardById(cardId).event.name} to cancel ${playName(top)}.`,
+      text:
+        modify === 'blowback'
+          ? `${playerName(ctx, player)} play Blowback to take over ${playName(top)}${aim ? ` and turn it on ${aim}` : ''}.`
+          : modify === 'intervention'
+            ? `${playerName(ctx, player)} play Intervention to put ${Number(play.choice) === cardId ? 'it' : 'a card of their own'} in place of the card ${playName(top)} picks.`
+            : `${playerName(ctx, player)} play ${cardById(cardId).event.name} to cancel ${playName(top)}.`,
       players: [player],
-      data: { cardId, event: cardById(cardId).event.name, cancels: top.cardId, implemented: true },
+      data: { cardId, event: cardById(cardId).event.name, ...(modify ? { changes: top.cardId } : { cancels: top.cardId }), implemented: true },
     })
     r.plays.push(play)
-    r.asked = askFor(ctx, r.involved, play)
+    r.asked = askFor(ctx, r.involved, r.plays)
   }
   if (r.asked.length) return
   resolve(ctx, run)
 }
 
-/** Everyone asked has passed: each standing cancel stops the play below it, from the top; the event runs if it still stands. */
+/** Try a changed play on a copy of the game, so one the rules refuse fails now. */
+function tryPlay(ctx: Ctx, run: ReactionRun, play: ReactionPlay): void {
+  try {
+    run({ ...ctx, g: clone(ctx.g), rng: tryRng as unknown as Ctx['rng'] }, play, true)
+  } catch (err) {
+    if (err instanceof RuleError) throw err
+  }
+}
+
+/**
+ * Everyone asked has passed: from the top, each standing cancel stops the
+ * play below it (a Blowback or Intervention changes the event rather than
+ * stopping it); the event runs if it still stands, changed by the answers
+ * to it that stand.
+ */
 function resolve(ctx: Ctx, run: ReactionRun): void {
   const g = ctx.g
   const plays = g.reaction!.plays
   delete g.reaction
-  let stands = true
+  const stands = plays.map(() => true)
   for (let i = plays.length - 1; i > 0; i--) {
-    if (stands) say(ctx, `${cardById(plays[i].cardId).event.name} cancels ${playName(plays[i - 1])}.`)
-    stands = !stands
+    const cancel = !plays[i].kind || plays[i].kind === 'cancel'
+    if (cancel && stands[i]) say(ctx, `${cardById(plays[i].cardId).event.name} cancels ${playName(plays[i - 1])}.`)
+    stands[i - 1] = cancel ? !stands[i] : true
   }
-  run(ctx, plays[0], stands)
+  let base = plays[0]
+  for (let i = 1; i < plays.length; i++) {
+    const p = plays[i]
+    if (!stands[i] || !stands[0]) continue
+    if (p.kind === 'blowback') {
+      base = { ...base, target: p.target }
+      if (p.choice) base.choice = p.choice
+      else delete base.choice
+    }
+    if (p.kind === 'intervention') g.intervention = { cardId: Number(p.choice), player: p.player }
+  }
+  try {
+    run(ctx, base, stands[0])
+  } finally {
+    delete g.intervention
+  }
 }

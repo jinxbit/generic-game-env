@@ -445,6 +445,8 @@ export interface ReactionPlay {
   marker: string | null
   /** The play is an artefact being put into play (rules version 12, Strange Omen), not an event: where it goes. */
   artefact?: { empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId }
+  /** How a card played in answer works (rules version 12; absent before): it cancels the play below it, or changes the event at the bottom — Blowback (c28) gives it a new `target`/`choice`, Intervention (c138) puts `choice` (a card id from hand, or its own) in place of the card the event picks. */
+  kind?: 'cancel' | 'blowback' | 'intervention'
 }
 
 export interface EventSide {
@@ -595,6 +597,8 @@ export interface StartRule {
 
 export interface Empire {
   id: EmpireId
+  /** Units built under Secret Mobilisation (c79, rules version 13), kept off the map on the empire's card until placed together in one of its areas during a Manoeuvre. */
+  reserve?: Unit[]
   cardId: number
   owner: PlayerId
   counterSet: string
@@ -1190,15 +1194,25 @@ export interface GameData {
   /** Cards played around marker placement this turn (rules version 12): Vibrant Dynasty's extra loose markers, Slept in, Time Wrinkle, Bribed Minister. */
   /** Golden Age (c161, rules version 12): its marker's area and empire, for this turn. */
   goldenAge?: { area: AreaId; empireId: EmpireId; turn: number }
-  turnCards?: { turn: number; /** Cards on one action marker: Corrupt Administration, Shooting Star (by marker id). */ markerEffects?: { marker: string; effect: string }[]; /** Rare Conjunction / Vitesse!: the marker's empire acts again, with this action. */ again?: { marker: string; action: ActionKind }; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean }
+  turnCards?: { turn: number; /** Cards on one action marker: Corrupt Administration, Shooting Star (by marker id). */ markerEffects?: { marker: string; effect: string }[]; /** Rare Conjunction / Vitesse!: the marker's empire acts again, with this action. */ again?: { marker: string; action: ActionKind }; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean; /** La Belle Alliance (c77, rules version 13): pairs of empires allied this turn. */ alliances?: [EmpireId, EmpireId][] }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
+  /** The last card a player drew into their hand this turn (rules version 13: Nine Lives, c43, may send it back for another). */
+  drawn?: { player: PlayerId; cardId: number; turn: number }
+  /** Nine Lives played on another player: they choose whether to throw that card back and draw another (rules version 13). */
+  nineLives?: { player: PlayerId; cardId: number }
+  /** Leaders removed this turn (rules version 13): Miracle Cure (c87) may keep one on the map. `elite` = the Romans lost an elite marker with it. */
+  lostLeaders?: { leader: Leader; turn: number; elite?: boolean }[]
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */
   reactions?: boolean
   /** The reactions beyond event cancels are asked for too (rules version 12, hotseat): Strange Omen on an artefact being played, and the Production, Manoeuvre, conflict, Trade and end-of-turn reactions (engine/reactions.ts). */
   moreReactions?: boolean
+  /** The deep reaction cards (rules version 13, hotseat): Blowback, Intervention, Infiltration, Nine Lives, Miracle Cure's leader part, Secret Mobilisation, La Belle Alliance (RULES.md AMBIG-23). */
+  deepReactions?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
+  /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */
+  intervention?: { cardId: number; player: PlayerId }
   /** Tribute markers (c27, rules version 9): on the border of a neutral land area and one an empire holds; that empire earns the neutral area's income in Production while neither changes control. */
   tributes?: { held: AreaId; neutral: AreaId; empireId: EmpireId; neutralBy: 'kingdom' | null }[]
   /** A Vizier (c92, c143) picked up from the discard pile can't be played in the same action (rules version 9): the player, the card and the marker of that action. */
@@ -1398,7 +1412,7 @@ export type GameAction =
   /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards; for an event that takes several (New World's areas), their ids joined by `|`. */
   | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
   /** Answer an event others played that involves you (rules version 11, hotseat): cancel the play on top of the reaction window with a card from your hand, or pass (no card). */
-  | (Base & { type: 'REACT'; cardId?: number })
+  | (Base & { type: 'REACT'; cardId?: number; target?: string; choice?: string })
   /** Play nothing (more) at this moment (rules version 12, hotseat: engine/windows.ts). */
   | (Base & { type: 'PASS_WINDOW' })
   | (Base & { type: 'KEEP_CARDS'; cardIds: number[] })
@@ -1407,6 +1421,10 @@ export type GameAction =
   | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
   /** Carry Plague on to an area next to the one it last struck (rules version 11). */
   | (Base & { type: 'PLAGUE_AREA'; area: AreaId })
+  /** Nine Lives played on you (rules version 13): throw back the card you drew and draw another, or keep it. */
+  | (Base & { type: 'NINE_LIVES'; redraw: boolean })
+  /** Secret Mobilisation (rules version 13): put all of an empire's reserve units in one area it controls, during a Manoeuvre. */
+  | (Base & { type: 'PLACE_RESERVE'; empireId: EmpireId; area: AreaId })
   | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
   | (Base & { type: 'DRAW_LEADER' })

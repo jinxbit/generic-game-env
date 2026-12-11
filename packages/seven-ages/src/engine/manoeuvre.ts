@@ -14,7 +14,7 @@ import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, 
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
-import { actionEffect, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
+import { actionEffect, allied, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { marriageMove } from './marriage.ts'
 
@@ -223,6 +223,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     // God will protect (c113, rules version 12): no entering a co-religionist's areas this Manoeuvre.
     if (c && c !== 'kingdom' && c !== e.id && actionEffect(ctx, e, 'godWillProtect') && religionsOf(g.empires[c]).some((r) => religionsOf(e).includes(r))) fail(`God will protect: the ${g.empires[c].name} share your religion, so their areas are closed to you this Manoeuvre.`)
     if (c && c !== 'kingdom' && treaties.includes(c)) fail('A peace treaty forbids entering that empire’s areas (06.027).')
+    // La Belle Alliance (c77, rules version 13): through an ally's areas, but not stopping in them.
+    if (last && ((c && c !== 'kingdom' && allied(ctx, e.id, c)) || presentIn(ctx, to).some((x) => allied(ctx, e.id, x)))) fail(`La Belle Alliance: you may pass through your ally’s areas but not stop in ${m.area.get(to)!.name}.`)
     // Crossing arrows (06.022).
     if (border.arrow && units.some((u) => cls(u) !== 'aircraft')) {
       const contested = border.arrow.seas.map((s) => otherUnits(ctx, s, e.id) > 0 && shipsAndAir(ctx, s, e.id) < 2 * otherShipsAndAir(ctx, s, e.id))
@@ -419,8 +421,9 @@ function enterVacant(ctx: Ctx, e: Empire, area: AreaId, builder: boolean): boole
   return true
 }
 
+/** Other empires' units there; an ally's (La Belle Alliance, c77) don't count: they are passed through freely. */
 function otherUnits(ctx: Ctx, area: AreaId, me: string): number {
-  return unitsIn(ctx, area).filter((u) => u.empireId !== me).length
+  return unitsIn(ctx, area).filter((u) => u.empireId !== me && !allied(ctx, me, u.empireId)).length
 }
 
 function shipsAndAir(ctx: Ctx, area: AreaId, me: string): number {
@@ -428,7 +431,7 @@ function shipsAndAir(ctx: Ctx, area: AreaId, me: string): number {
 }
 
 function otherShipsAndAir(ctx: Ctx, area: AreaId, me: string): number {
-  return unitsIn(ctx, area).filter((u) => u.empireId !== me && ['ship', 'aircraft'].includes(UNIT_TYPE[u.type].cls)).length
+  return unitsIn(ctx, area).filter((u) => u.empireId !== me && !allied(ctx, me, u.empireId) && ['ship', 'aircraft'].includes(UNIT_TYPE[u.type].cls)).length
 }
 
 /** Units needed to remove disorder without a Populist (06.030). */

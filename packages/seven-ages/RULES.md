@@ -358,10 +358,56 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - Friendly Natives and Loyal Satrap: played at the start of a Start empire
     on an area; if it is one of the new empire's start areas, its units all
     convert (or none do).
-  - Still text only: La Belle Alliance (c77), Secret Mobilisation (c79),
-    Miracle Cure's leader part (c87), Infiltration (c104), Intervention
-    (c138), Blowback (c28), Nine Lives (c43). Proactive Panic (c18) and
-    Decisive? Not sure (c152) are out of this version by Lior's choice.
+  - Text only in version 12, done in version 13 (AMBIG-23): La Belle
+    Alliance (c77), Secret Mobilisation (c79), Miracle Cure's leader part
+    (c87), Infiltration (c104), Intervention (c138), Blowback (c28), Nine
+    Lives (c43). Proactive Panic (c18) and Decisive? Not sure (c152) are out
+    by Lior's choice.
+- **AMBIG-23 (the deep reaction cards, rules version 13).** Hotseat rooms
+  only (`GameData.deepReactions`). Readings:
+  - Blowback (c28) answers an event when it is played, like a cancel, by the
+    involved players: its player names a new target of the same kind (and
+    choice), tried on a copy first. The event's player stays its player.
+    Only the event itself can be answered so (not a cancel, not an
+    artefact), and only before anyone cancels it. Blowback can itself be
+    cancelled (Bad Augury); a cancelled Blowback leaves the first target.
+  - Intervention (c138) answers an event that picks from the deck (the
+    effects marked random) the same way: the card it names — one from its
+    player's hand, or Intervention itself — is used for the event's next
+    pick and discarded. An event that turns out not to pick uses nothing
+    (the hand card stays).
+  - Infiltration (c104): any time an event could be played (own moments and
+    every window), on the event's own target; the choice names the empire
+    whose card it plays (and that event's own choice). The empire's event
+    must have an effect at this moment and its quick-guide timing must
+    allow it. Events that take several choices at once (New World) can't be
+    infiltrated. A cancel naming the empire card's event does not cancel
+    Infiltration (only Bad Augury does).
+  - Nine Lives (c43): on a player holding the last card they drew into
+    their hand this turn (Destiny and other draws; picks for a check are not
+    "looked at" cards). On yourself it is swapped at once; on another player
+    they choose (NINE_LIVES). Playable at the end of an action, or in your
+    own Civilise, Destiny or Production.
+  - Miracle Cure's other part (c87): a leader removed this turn (any way)
+    comes back, in its own area if its empire still has units there, else in
+    any area holding that empire's units. Played at the next window (end of
+    the action, the next round of conflict, Harvest) or own moment. A Roman
+    elite lost with it comes back; Just rule and Defender of the faith lost
+    with an empire's last leader do not.
+  - Secret Mobilisation (c79): played at the start of an empire's
+    Production; everything it builds in that action goes into reserve on its
+    card (counted for the per-area build limits, not on the map, no upkeep).
+    The owner places all of them in one area the empire controls at the
+    start of any Manoeuvre (every player with a reserve is asked then) or
+    during its own movement (PLACE_RESERVE); placed in its own movement, they
+    may still move.
+  - La Belle Alliance (c77): at the start of a Manoeuvre, on two empires.
+    Their face-down markers are named in the log (face-up). For the rest of
+    the turn each may pass through the other's areas (its units don't count
+    for 06.017's two-to-one) but not end a move in an area the other
+    controls or has units in, so they never fight each other. Not done: the
+    two moving in one go, and combined conflicts (who runs them, control
+    when both survive); each still manoeuvres on its own marker.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

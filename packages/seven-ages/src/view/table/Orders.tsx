@@ -48,8 +48,9 @@ import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
-import { cancelsPlay, playName } from '../../engine/reactions.ts'
+import { cancelsPlay, modifierOf, modifiesPlay, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
+import { reserveAreas } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
 
 // ------------------------------------------------------------------ pieces
@@ -250,6 +251,7 @@ function OrdersFlow({ t }: { t: Table }) {
   // A card waiting for this player's answer, whatever the step (rules version 11).
   if (t.g.reaction) return <ReactionFlow t={t} />
   if (t.g.plague) return <PlagueFlow t={t} />
+  if (t.g.nineLives) return <NineLivesFlow t={t} />
   if (t.g.window) return <WindowFlow t={t} />
   switch (s.kind) {
     case 'flip':
@@ -318,7 +320,7 @@ function ReactionFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : cardById(top.cardId).event.text}>
-        {t.name(top.player)} {r.plays.length > 1 ? 'cancel with' : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
+        {t.name(top.player)} {r.plays.length > 1 ? (top.kind === 'blowback' || top.kind === 'intervention' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -331,6 +333,57 @@ function ReactionFlow({ t }: { t: Table }) {
           Let it happen
         </Act>
       </div>
+      {r.plays.length === 1 && <ChangeEvent t={t} />}
+    </div>
+  )
+}
+
+/** Blowback (c28) and Intervention (c138), rules version 13: change the event rather than cancel it. */
+function ChangeEvent({ t }: { t: Table }) {
+  const base = t.g.reaction!.plays[0]
+  const hand = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null) : []
+  const cards = hand.filter((id) => !cancelsPlay(id, base) && modifiesPlay(t.g, id, base))
+  const blowback = cards.find((id) => modifierOf(id) === 'blowback')
+  // Blowback: the targets of the same kind the rules would take instead.
+  const targets = useMemo(() => {
+    if (blowback == null || !t.me) return []
+    const g = t.g
+    const kind = base.target ? (g.empires[base.target] ? 'empire' : g.players[base.target] ? 'player' : 'area') : null
+    const pool = kind === 'empire' ? Object.keys(g.empires) : kind === 'player' ? Object.keys(g.players) : kind === 'area' ? Object.keys(g.areas).filter((a) => g.areas[a].heldBy) : []
+    return pool.filter((x) => x !== base.target && !problem(t.state, { type: 'REACT', playerId: t.me!, cardId: blowback, target: x } as GameAction))
+  }, [t.state, t.me, blowback, base.target, t.g])
+  if (!cards.length) return null
+  const label = (x: string) => (t.g.empires[x] ? t.empireName(x) : t.g.players[x] ? t.name(x) : t.areaName(x))
+  return (
+    <div className="mt-3 space-y-2">
+      {blowback != null && (
+        <div>
+          <p className="mb-1 text-xs text-neutral-400">
+            <span {...cardHover(t, blowback)}>Blowback</span>: you control this event. Turn it on:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {targets.length ? targets.map((x) => (
+              <Act key={x} t={t} kind="chip" {...(t.g.areas[x] ? { area: x } : {})} action={{ type: 'REACT', cardId: blowback, target: x }}>
+                {label(x)}
+              </Act>
+            )) : <span className="text-xs text-neutral-500">No other target would take it.</span>}
+          </div>
+        </div>
+      )}
+      {cards.filter((id) => modifierOf(id) === 'intervention').map((iv) => (
+        <div key={iv}>
+          <p className="mb-1 text-xs text-neutral-400">
+            <span {...cardHover(t, iv)}>Intervention</span>: put a card in place of the one this event picks from the deck.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[iv, ...hand.filter((id) => id !== iv)].map((id) => (
+              <Act key={id} t={t} kind="chip" action={{ type: 'REACT', cardId: iv, choice: String(id) }}>
+                <span {...cardHover(t, id)}>{id === iv ? 'Intervention itself' : cardById(id).event.name} ({cardById(id).value})</span>
+              </Act>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -348,9 +401,56 @@ function WindowFlow({ t }: { t: Table }) {
         {w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} />
+      <ReserveButtons t={t} />
       <div className="mt-2">
         <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
           Pass
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+/** Secret Mobilisation (rules version 13): your empires' reserve units, put all together in one area they control. */
+function ReserveButtons({ t }: { t: Table }) {
+  if (!t.me) return null
+  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me && e.reserve?.length)
+  const rows = mine.map((e) => ({ e, ...reserveAreas(t.ctx, t.me!, e.id) })).filter((r) => r.areas.length)
+  if (!rows.length) return null
+  return (
+    <div className="my-2 space-y-1">
+      {rows.map(({ e, areas }) => (
+        <div key={e.id}>
+          <p className="mb-1 text-xs text-neutral-400">
+            {t.empireName(e.id)}: {e.reserve!.length} unit{e.reserve!.length === 1 ? '' : 's'} in reserve (Secret Mobilisation). Place them all in:
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {areas.map((a) => (
+              <Act key={a} t={t} kind="chip" area={a} action={{ type: 'PLACE_RESERVE', empireId: e.id, area: a }}>
+                {t.areaName(a)}
+              </Act>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Nine Lives was played on you (rules version 13): keep the card you drew, or throw it back for another. */
+function NineLivesFlow({ t }: { t: Table }) {
+  const n = t.g.nineLives!
+  return (
+    <div>
+      <Question sub="If you throw it back, it goes to the discard pile and you draw another from the deck.">
+        Nine Lives: keep <span {...cardHover(t, n.cardId)}>{cardById(n.cardId).event.name}</span>, the card you drew?
+      </Question>
+      <div className="flex flex-wrap gap-2">
+        <Act t={t} kind="primary" action={{ type: 'NINE_LIVES', redraw: true }}>
+          Throw it back, draw another
+        </Act>
+        <Act t={t} action={{ type: 'NINE_LIVES', redraw: false }}>
+          Keep it
         </Act>
       </div>
     </div>
@@ -1334,6 +1434,7 @@ function MoveFlow({ t }: { t: Table }) {
       <div>
         <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over: remove disorder in more areas, or end the manoeuvre.' : undefined}>Manoeuvre</Question>
         <DisorderButtons t={t} />
+        <ReserveButtons t={t} />
         {s.kind === 'move' && (
           <div className="mb-2">
             <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>

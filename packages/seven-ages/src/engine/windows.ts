@@ -22,6 +22,7 @@ import { ceEventEffect } from './events.ts'
 import { fail, playerName, playerOrder, say, type Ctx } from './context.ts'
 import { inRangeOfEmpire } from './query.ts'
 import { muted } from './reactions.ts'
+import { reserveHolders } from './cardEventsReact.ts'
 
 /** The players a window at the start of an empire's action involves: its owner, and the owners of empires within its Range. */
 export function involvedInAction(ctx: Ctx, e: Empire): PlayerId[] {
@@ -32,7 +33,11 @@ export function involvedInAction(ctx: Ctx, e: Empire): PlayerId[] {
 
 /** The cards in a player's hand that could be played at this moment (and that they still want to be asked about). */
 export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment): number[] {
-  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && id >= CE_ID_BASE && Boolean(ceEventEffect(ctx.g, id)?.at.includes(moment)) && !muted(ctx.g, player, id, 'effect'))
+  return (ctx.g.players[player]?.hand ?? []).filter((id) => {
+    if (id == null || id < CE_ID_BASE || muted(ctx.g, player, id, 'effect')) return false
+    const effect = ceEventEffect(ctx.g, id)
+    return Boolean(effect?.at.includes(moment)) && (!effect!.can || effect!.can(ctx, player, moment))
+  })
 }
 
 /**
@@ -43,7 +48,10 @@ export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment): n
 export function openWindow(ctx: Ctx, moment: WindowMoment, marker: ActionMarker | null, e: Empire | null, involved: PlayerId[]): boolean {
   const g = ctx.g
   if (!g.moreReactions) return false
-  const asked = involved.filter((p) => windowCards(ctx, p, moment).length > 0)
+  // Secret Mobilisation (rules version 13): whoever has units in reserve is asked at the start of every Manoeuvre.
+  const holders = moment === 'manoeuvreStart' && g.deepReactions ? reserveHolders(ctx) : []
+  const everyone = holders.length ? playerOrder(ctx).filter((p) => involved.includes(p) || holders.includes(p)) : involved
+  const asked = everyone.filter((p) => windowCards(ctx, p, moment).length > 0 || holders.includes(p))
   if (!asked.length) return false
   g.window = { moment, marker: marker?.id ?? null, empireId: e?.id ?? null, asked, played: [] }
   say(ctx, `${asked.map((p) => playerName(ctx, p)).join(', ')} may play a card now.`)
@@ -57,7 +65,8 @@ export function passWindow(ctx: Ctx, player: PlayerId, resume: (ctx: Ctx, w: Non
   if (w.asked[0] !== player) fail(`Waiting for ${playerName(ctx, w.asked[0])}.`)
   w.asked.shift()
   // Someone may have gained or lost cards meanwhile: drop those with nothing left to play.
-  w.asked = w.asked.filter((p) => windowCards(ctx, p, w.moment).length > 0)
+  const holders = w.moment === 'manoeuvreStart' && ctx.g.deepReactions ? reserveHolders(ctx) : []
+  w.asked = w.asked.filter((p) => windowCards(ctx, p, w.moment).length > 0 || holders.includes(p))
   if (w.asked.length) return
   delete ctx.g.window
   resume(ctx, w)

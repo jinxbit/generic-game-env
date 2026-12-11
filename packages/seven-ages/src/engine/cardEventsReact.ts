@@ -6,13 +6,16 @@
 import type { Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
-import { chronicle, fail, playerName, type Ctx } from './context.ts'
-import { addMoney, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
+import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
+import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
+import type { Leader, PlayerId } from '../types.ts'
 import { startUprising } from './assassination.ts'
 import { cardById } from '../data/cards/index.ts'
 import { tradePartners } from './trade.ts'
 import { isLand } from './map.ts'
 import { incomeOf, isWaterArea } from './production.ts'
+import { ceEventEffect, MOMENT_TIMING } from './events.ts'
+import type { EventMoment } from './cardEvents.ts'
 
 /** The empire whose action the window is at: an event "played on an empire during Production" names that one. */
 function actingTarget(ctx: Ctx, play: CeEventPlay): Empire {
@@ -243,6 +246,111 @@ function isLandArea(ctx: Ctx, area: string): boolean {
 
 function areaLabel(ctx: Ctx, area: string): string {
   return ix(ctx).area.get(area)?.name ?? area
+}
+
+
+// ---- Infiltration (c104): another empire's card event, played as if it were in hand.
+
+const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'actionEnd', 'discard']
+
+/** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. */
+function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
+  return Object.values(ctx.g.empires).filter((e) => {
+    const card = cardById(e.cardId)
+    if (card.event.name === 'Infiltration') return false
+    const effect = ceEventEffect(ctx.g, e.cardId)
+    if (!effect || effect.pick || !effect.at.includes(moment)) return false
+    return card.event.timing.includes(MOMENT_TIMING[moment] as never) || card.event.timing.includes('any')
+  })
+}
+
+/** An Infiltration choice: the empire whose card it plays, and that event's own choice after a '>'. */
+function infiltrationParts(choice: string | undefined): [string, string | undefined] {
+  const [empire, ...rest] = (choice ?? '').split('>')
+  return [empire, rest.length ? rest.join('>') : undefined]
+}
+
+
+// ---- Nine Lives (c43): the last card a player drew this turn, thrown back for another.
+
+/** The card Nine Lives could send back for this player: the last one they drew into their hand this turn, if they still hold it. */
+function nineLivesCard(ctx: Ctx, player: PlayerId): number | null {
+  const d = ctx.g.drawn
+  if (!d || d.player !== player || d.turn !== ctx.g.turn || !ctx.g.players[player]?.hand.includes(d.cardId)) return null
+  return d.cardId
+}
+
+function redraw(ctx: Ctx, player: PlayerId, cardId: number): void {
+  const hand = ctx.g.players[player].hand
+  hand.splice(hand.indexOf(cardId), 1)
+  ctx.g.discard.push(cardId)
+  const next = drawCard(ctx)
+  if (next !== null) {
+    hand.push(next)
+    ctx.g.drawn = { player, cardId: next, turn: ctx.g.turn }
+  }
+  chronicle(ctx, { kind: 'event', text: `Nine Lives: ${playerName(ctx, player)} throw back a card and draw another.`, players: [player] })
+}
+
+/** NINE_LIVES: the player Nine Lives was played on keeps their card, or throws it back for another. */
+export function answerNineLives(ctx: Ctx, player: PlayerId, again: boolean): void {
+  const n = ctx.g.nineLives
+  if (!n) fail('Nothing to answer.')
+  if (n.player !== player) fail(`Waiting for ${playerName(ctx, n.player)}.`)
+  delete ctx.g.nineLives
+  if (again && ctx.g.players[player].hand.includes(n.cardId)) redraw(ctx, player, n.cardId)
+  else announce(ctx, `${playerName(ctx, player)} keep the card they drew.`)
+}
+
+
+// ---- Miracle Cure (c87), its other part: a leader removed this turn stays on the map.
+
+/** Where a leader removed this turn may stay: its own area if its empire still has units there, else any area holding that empire's units. */
+function cureAreas(ctx: Ctx, l: Leader): string[] {
+  const units = Object.values(ctx.g.units).filter((u) => u.empireId === l.empireId)
+  if (units.some((u) => u.area === l.area)) return [l.area]
+  return [...new Set(units.map((u) => u.area))].sort()
+}
+
+function curable(ctx: Ctx, empireId?: string): NonNullable<Ctx['g']['lostLeaders']> {
+  return (ctx.g.lostLeaders ?? []).filter((x) => x.turn === ctx.g.turn && !ctx.g.leaders[x.leader.id] && ctx.g.empires[x.leader.empireId] && (!empireId || x.leader.empireId === empireId) && cureAreas(ctx, x.leader).length > 0)
+}
+
+
+// ---- Secret Mobilisation (c79): units built kept in reserve, placed in one area during any Manoeuvre.
+
+/** The players with units in reserve (rules version 13): asked at the start of every Manoeuvre, whoever's it is. */
+export function reserveHolders(ctx: Ctx): PlayerId[] {
+  return [...new Set(Object.values(ctx.g.empires).filter((e) => e.reserve?.length).map((e) => e.owner))]
+}
+
+/** Where an empire may put its reserve now, or why it can't (empty list + reason). */
+export function reserveAreas(ctx: Ctx, player: PlayerId, empireId: string): { areas: string[]; why: string | null } {
+  const g = ctx.g
+  const e = g.empires[empireId]
+  if (!e || e.owner !== player) return { areas: [], why: 'Not your empire.' }
+  if (!e.reserve?.length) return { areas: [], why: `The ${e.name} have no units in reserve.` }
+  const st = g.step
+  const ownMove = !g.window && st.kind === 'move' && st.player === player
+  const atStart = g.window?.moment === 'manoeuvreStart' && g.window.asked[0] === player
+  if (!ownMove && !atStart) return { areas: [], why: 'Reserves are placed during a Manoeuvre: at its start, or in your own movement.' }
+  const areas = Object.keys(g.areas).filter((a) => g.areas[a].heldBy === e.id && controllerOf(ctx, a) === e.id).sort()
+  return { areas, why: areas.length ? null : `The ${e.name} control no area.` }
+}
+
+/** PLACE_RESERVE: all of the empire's reserve units go into one area it controls (they may still move if it is its own movement). */
+export function placeReserve(ctx: Ctx, player: PlayerId, empireId: string, area: string): void {
+  const { areas, why } = reserveAreas(ctx, player, empireId)
+  if (why) fail(why)
+  if (!areas.includes(area)) fail('Place the reserve in an area this empire controls.')
+  const e = ctx.g.empires[empireId]
+  const units = e.reserve ?? []
+  delete e.reserve
+  for (const u of units) {
+    ctx.g.units[u.id] = { ...u, area, mp: 0 }
+    arrived(ctx.g, u.id)
+  }
+  chronicle(ctx, { kind: 'event', text: `Secret Mobilisation: ${units.length} ${units.length === 1 ? 'unit appears' : 'units appear'} for the ${e.name} in ${areaLabel(ctx, area)}.`, players: [e.owner], empires: [e.id], areas: [area] })
 }
 
 export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
@@ -766,6 +874,101 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       if (extra <= 0) fail(`${e.name} earn nothing from the sea this Production.`)
       addMoney(e, extra)
       chronicle(ctx, { kind: 'eventMoney', text: `${e.name} gain ${extra} money: fruits de mer.`, players: [e.owner], empires: [e.id], data: { amount: extra, why: 'fruits de mer' } })
+    },
+  },
+  // c104 Infiltration: any time, the event on an empire's card in play, if it could be played now; the card stays.
+  infiltration: {
+    at: ALL_MOMENTS,
+    can: (ctx, _player, moment) => infiltrable(ctx, moment).length > 0,
+    choices(ctx, play) {
+      const out: { id: string; label: string }[] = []
+      for (const e of infiltrable(ctx, play.moment)) {
+        const name = `${cardById(e.cardId).event.name} (the ${e.name}’ card)`
+        const inner = ceEventEffect(ctx.g, e.cardId)!
+        let own: { id: string; label: string }[] = []
+        try {
+          own = inner.choices?.(ctx, { ...play, cardId: e.cardId }) ?? []
+        } catch (err) {
+          if (!(err instanceof RuleError)) throw err
+          continue
+        }
+        if (own.length) for (const o of own) out.push({ id: `${e.id}>${o.id}`, label: `${name}: ${o.label}` })
+        else out.push({ id: e.id, label: name })
+      }
+      return out
+    },
+    run(ctx, play) {
+      const [empireId, choice] = infiltrationParts(play.choice)
+      const e = ctx.g.empires[empireId]
+      if (!e || !infiltrable(ctx, play.moment).some((x) => x.id === e.id)) fail('Infiltration: choose an empire whose card’s event could be played now.')
+      const inner = ceEventEffect(ctx.g, e.cardId)!
+      const name = cardById(e.cardId).event.name
+      announce(ctx, `Infiltration: ${playerName(ctx, play.player)} play ${name} from the ${e.name}’ card.`, e)
+      inner.run(ctx, { ...play, cardId: e.cardId, ...(choice ? { choice } : { choice: undefined }) })
+    },
+  },
+  // c28 Blowback, c138 Intervention: played only in answer to another event being played (engine/reactions.ts).
+  blowback: {
+    at: [],
+    run: () => fail('Blowback is played when another player plays an event: in answer to it.'),
+  },
+  intervention: {
+    at: [],
+    run: () => fail('Intervention is played when an event is played that picks a card from the deck: in answer to it.'),
+  },
+  // c43 Nine Lives: on a player who drew a card into their hand this turn; they may throw it back and draw another.
+  nineLives: {
+    at: ['actionEnd', 'destiny', 'civilise', 'production'],
+    can: (ctx) => Object.keys(ctx.g.players).some((p) => nineLivesCard(ctx, p) !== null),
+    run(ctx, play) {
+      const p = targetPlayer(ctx, play)
+      const c = nineLivesCard(ctx, p)
+      if (c === null) fail(`${playerName(ctx, p)} hold no card drawn this turn.`)
+      if (p === play.player) redraw(ctx, p, c)
+      else {
+        ctx.g.nineLives = { player: p, cardId: c }
+        announce(ctx, `Nine Lives: ${playerName(ctx, p)} may throw back the card they drew and draw another.`)
+      }
+    },
+  },
+  // c87 Miracle Cure (its alternative to cancelling Plague): a leader removed this turn stays on the map, with its empire's units.
+  miracleCure: {
+    at: ['conflict', 'actionEnd', 'civilise', 'destiny', 'production', 'harvest'],
+    can: (ctx) => curable(ctx).length > 0,
+    choices(ctx, play) {
+      return curable(ctx, play.target).flatMap((x) => cureAreas(ctx, x.leader).map((a) => ({ id: `${x.leader.id}@${a}`, label: `${x.leader.name} in ${areaLabel(ctx, a)}` })))
+    },
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const [id, area] = (play.choice ?? '').split('@')
+      const x = curable(ctx, e.id).find((c) => c.leader.id === id)
+      if (!x || !cureAreas(ctx, x.leader).includes(area)) fail('Miracle Cure: choose a leader of this empire removed this turn, and where it stays.')
+      ctx.g.leaders[id] = { ...x.leader, area }
+      if (x.elite) e.elites += 1
+      ctx.g.lostLeaders = (ctx.g.lostLeaders ?? []).filter((c) => c !== x)
+      announce(ctx, `Miracle Cure: ${x.leader.name} of the ${e.name} lives, in ${areaLabel(ctx, area)}.`, e)
+    },
+  },
+  // c79 Secret Mobilisation: on an empire starting Production; what it builds this action is kept in reserve on its card.
+  secretMobilisation: {
+    at: ['productionStart'],
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      addActionEffect(e, 'secretMobilisation', play.marker)
+      announce(ctx, `Secret Mobilisation: the ${e.name} build in secret this Production.`, e)
+    },
+  },
+  // c77 La Belle Alliance: on 2 empires at the start of a Manoeuvre; their markers shown, and this turn they pass through each other's areas but don't stop in them.
+  laBelleAlliance: {
+    at: ['manoeuvreStart'],
+    choices: (ctx, play) => otherEmpires(ctx, play, false),
+    run(ctx, play) {
+      const [a, b] = twoEmpires(ctx, play, false)
+      const tc = turnCards(ctx)
+      if (tc.alliances?.some(([x, y]) => [x, y].includes(a.id) && [x, y].includes(b.id))) fail('They are already allied this turn.')
+      tc.alliances = [...(tc.alliances ?? []), [a.id, b.id]]
+      const faces = ctx.g.markers.filter((m) => !m.flipped && (m.empireId === a.id || m.empireId === b.id)).map((m) => `${ctx.g.empires[m.empireId!].name}: ${faceName(m.face)}`)
+      announce(ctx, `La Belle Alliance: the ${a.name} and the ${b.name} are allied this turn.${faces.length ? ` Their markers are turned face-up (${faces.join(', ')}).` : ''}`, a)
     },
   },
 }

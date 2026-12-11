@@ -517,6 +517,13 @@ export function actionEffectArg(ctx: Ctx, e: Empire, prefix: string): string | n
   return hit ? hit.effect.slice(prefix.length + 1) : null
 }
 
+/** La Belle Alliance (c77, rules version 13): the two empires are allied this turn. */
+export function allied(ctx: Ctx, a: string, b: string): boolean {
+  const tc = ctx.g.turnCards
+  if (!tc?.alliances || tc.turn !== ctx.g.turn || a === b) return false
+  return tc.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+}
+
 export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
   if (!e.eventEffects?.length) return false
   const step = ctx.g.step as { marker?: string | null }
@@ -636,6 +643,16 @@ export function disorder(ctx: Ctx, area: AreaId, why: string): boolean {
 
 /** Pick the top card of the deck for a check and discard it (08.004). Returns its value. */
 export function drawCheck(ctx: Ctx): number {
+  // Intervention (c138, rules version 12): a card put in place of the pick an event makes.
+  const sub = ctx.g.intervention
+  if (sub) {
+    delete ctx.g.intervention
+    const hand = ctx.g.players[sub.player]?.hand ?? []
+    if (hand.includes(sub.cardId)) hand.splice(hand.indexOf(sub.cardId), 1)
+    if (!ctx.g.discard.includes(sub.cardId)) ctx.g.discard.push(sub.cardId)
+    say(ctx, `Intervention: ${cardById(sub.cardId).event.name} (${cardById(sub.cardId).value}) is used in place of the card picked.`)
+    return cardById(sub.cardId).value
+  }
   const id = drawCard(ctx)
   if (id === null) return 0
   ctx.g.discard.push(id)
@@ -678,6 +695,8 @@ export function drawInto(ctx: Ctx, player: PlayerId, count: number): number[] {
     ctx.g.players[player].hand.push(c)
     drawn.push(c)
   }
+  // Nine Lives (c43, rules version 13) may send the last of them back.
+  if (ctx.g.deepReactions && drawn.length) ctx.g.drawn = { player, cardId: drawn[drawn.length - 1], turn: ctx.g.turn }
   return drawn
 }
 
@@ -714,8 +733,12 @@ export function loseLeader(ctx: Ctx, leaderId: string, why: string, died = true)
   if (!l) return
   delete ctx.g.leaders[leaderId]
   const e = ctx.g.empires[l.empireId]
+  // Miracle Cure (c87, rules version 13) may keep it on the map: kept for this turn.
+  const lost = ctx.g.deepReactions ? { leader: { ...l }, turn: ctx.g.turn } as NonNullable<GameData['lostLeaders']>[number] : null
+  if (lost) ctx.g.lostLeaders = [...(ctx.g.lostLeaders ?? []).filter((x) => x.turn === ctx.g.turn), lost]
   // Special (Romans, c12): an elite marker is lost each time a leader dies.
   if (e && died && e.elites > 0 && specialsOf(ctx, e).elitesFromLiberation) {
+    if (lost) lost.elite = true
     e.elites -= 1
     power(ctx, 'elitesFromLiberation', { text: `The ${e.name} lose an elite marker with ${l.name}.`, empires: [e.id], data: { leader: l.name } })
   }

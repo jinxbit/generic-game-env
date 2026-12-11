@@ -772,3 +772,202 @@ describe('Plague as printed (c102)', () => {
     expect(plagued(ctx)).toEqual([])
   })
 })
+
+describe('Blowback, Intervention and Infiltration (rules version 12)', () => {
+  const BLOWBACK = 28
+  const INTERVENTION = 138
+  const INFILTRATION = 104
+  const zero = card(PRINTED_CARDS.find((c) => c.value === 0 && ![BLOWBACK, INTERVENTION, PLAGUE].includes(c.no))!.no)
+
+  function plagueOnP2() {
+    const ctx = world()
+    raise(ctx, 40, 'p2', ['egypt'])
+    raise(ctx, 41, 'p1', ['nubia'])
+    civilising(ctx, PLAGUE)
+    return ctx
+  }
+
+  it('Blowback: the target’s owner turns the event on another target', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(BLOWBACK))
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(() => reactToEvent(ctx, 'p2', card(BLOWBACK))).toThrow(/new target/)
+    reactToEvent(ctx, 'p2', card(BLOWBACK), 'nubia')
+    expect(ctx.g.reaction).toBeUndefined()
+    expect(ctx.g.areas.nubia.disordered).toBe(true)
+    expect(ctx.g.areas.egypt.disordered).toBe(false)
+    expect(ctx.g.discard).toContain(card(BLOWBACK))
+  })
+
+  it('Blowback can itself be cancelled, and then the event hits its first target', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(BLOWBACK))
+    ctx.g.players.p1.hand.push(card(BAD_AUGURY))
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    reactToEvent(ctx, 'p2', card(BLOWBACK), 'nubia')
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+    reactToEvent(ctx, 'p1', card(BAD_AUGURY))
+    expect(ctx.g.areas.egypt.disordered).toBe(true)
+    expect(ctx.g.areas.nubia.disordered).toBe(false)
+  })
+
+  it('Intervention: a card from hand is used in place of the pick', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(INTERVENTION), zero)
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    reactToEvent(ctx, 'p2', card(INTERVENTION), undefined, String(zero))
+    expect(ctx.g.areas.egypt.disordered).toBe(false)
+    expect(ctx.g.players.p2.hand).toEqual([])
+    expect(ctx.g.discard).toEqual(expect.arrayContaining([card(INTERVENTION), zero]))
+    expect(ctx.g.intervention).toBeUndefined()
+  })
+
+  it('Intervention is only asked about events that pick from the deck, and never played on its own', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    ctx.g.players.p2.hand.push(card(INTERVENTION))
+    civilising(ctx, 72)
+    const st = ctx.g.step
+    if (st.kind === 'civilise') st.empireId = e.id
+    expect(reactionParts(card(INTERVENTION))).toEqual(['effect'])
+    civilising(ctx, INTERVENTION, 'p2')
+    expect(() => playEvent(ctx, 'p2', card(INTERVENTION), undefined)).toThrow()
+  })
+
+  it('Infiltration: plays the event on an empire’s card in play; the card stays', () => {
+    const ctx = world()
+    raise(ctx, PLAGUE, 'p2', ['egypt'])
+    civilising(ctx, INFILTRATION)
+    deckPicks(ctx, 7)
+    expect(() => playEvent(ctx, 'p1', card(INFILTRATION), 'egypt', 'e40')).toThrow(/Infiltration/)
+    playEvent(ctx, 'p1', card(INFILTRATION), 'egypt', `e${PLAGUE}`)
+    expect(ctx.g.areas.egypt.disordered).toBe(true)
+    expect(ctx.g.discard).toContain(card(INFILTRATION))
+    expect(ctx.g.discard).not.toContain(card(PLAGUE))
+    expect(ctx.g.empires[`e${PLAGUE}`].cardId).toBe(card(PLAGUE))
+  })
+})
+
+describe('Nine Lives and Miracle Cure (rules version 13)', () => {
+  const NINE_LIVES = 43
+
+  it('Nine Lives on yourself: the card you drew goes back and another comes', async () => {
+    const { drawInto } = await import('../engine/query.ts')
+    const ctx = world()
+    civilising(ctx, NINE_LIVES)
+    const [drawn] = drawInto(ctx, 'p1', 1)
+    expect(ctx.g.drawn).toEqual({ player: 'p1', cardId: drawn, turn: ctx.g.turn })
+    playEvent(ctx, 'p1', card(NINE_LIVES), 'p1')
+    expect(ctx.g.players.p1.hand).not.toContain(drawn)
+    expect(ctx.g.discard).toContain(drawn)
+    expect(ctx.g.players.p1.hand).toHaveLength(1)
+  })
+
+  it('Nine Lives on another player: they choose', async () => {
+    const { drawInto } = await import('../engine/query.ts')
+    const { answerNineLives } = await import('../engine/cardEventsReact.ts')
+    const ctx = world()
+    civilising(ctx, NINE_LIVES)
+    delete ctx.g.drawn
+    expect(() => playEvent(ctx, 'p1', card(NINE_LIVES), 'p2')).toThrow(/no card drawn/)
+    ctx.g.players.p1.hand.push(card(NINE_LIVES))
+    const [drawn] = drawInto(ctx, 'p2', 1)
+    playEvent(ctx, 'p1', card(NINE_LIVES), 'p2')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    answerNineLives(ctx, 'p2', false)
+    expect(ctx.g.players.p2.hand).toEqual([drawn])
+    expect(ctx.g.nineLives).toBeUndefined()
+  })
+
+  it('Miracle Cure: a leader removed this turn stays, with its empire’s units', async () => {
+    const { loseLeader } = await import('../engine/query.ts')
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'nubia'])
+    ctx.g.leaders.l1 = { id: 'l1', counter: 'x', name: 'Ramesses', empireId: e.id, area: 'egypt', types: ['tactician'], named: true }
+    for (const u of Object.values(ctx.g.units)) if (u.area === 'egypt') delete ctx.g.units[u.id]
+    loseLeader(ctx, 'l1', 'test')
+    expect(ctx.g.leaders.l1).toBeUndefined()
+    civilising(ctx, MIRACLE_CURE)
+    expect(() => playEvent(ctx, 'p1', card(MIRACLE_CURE), e.id, 'l1@egypt')).toThrow(/Miracle Cure/)
+    playEvent(ctx, 'p1', card(MIRACLE_CURE), e.id, 'l1@nubia')
+    expect(ctx.g.leaders.l1?.area).toBe('nubia')
+  })
+
+  it('version 12 games record none of it', async () => {
+    const { drawInto } = await import('../engine/query.ts')
+    const ctx = world()
+    delete ctx.g.deepReactions
+    delete ctx.g.drawn
+    drawInto(ctx, 'p1', 1)
+    expect(ctx.g.drawn).toBeUndefined()
+  })
+})
+
+describe('Secret Mobilisation (rules version 13)', () => {
+  it('units built go into reserve, and come out together at the start of any Manoeuvre', async () => {
+    const { build } = await import('../engine/production.ts')
+    const { placeReserve } = await import('../engine/cardEventsReact.ts')
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine'])
+    const x = raise(ctx, 41, 'p2', ['nubia'])
+    e.money = 40
+    const mp = { id: 'mp', owner: 'p1', face: 'production' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(mp)
+    ctx.g.players.p1.hand.push(card(79))
+    runAction(ctx, mp, 'production')
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+    playEvent(ctx, 'p1', card(79), e.id)
+    passWindow(ctx, 'p1', resumeWindow)
+    expect(ctx.g.step.kind).toBe('build')
+    const before = Object.keys(ctx.g.units).length
+    build(ctx, 'p1', 'spear', 'egypt', 1)
+    build(ctx, 'p1', 'spear', 'palestine', 1)
+    expect(Object.keys(ctx.g.units)).toHaveLength(before)
+    expect(e.reserve).toHaveLength(2)
+    // p2's Manoeuvre: p1 is asked (reserve) though holding no card.
+    const mv = { id: 'mv', owner: 'p2', face: 'manoeuvre' as const, empireId: x.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(mv)
+    ctx.g.step = { kind: 'preAction', player: 'p2', marker: 'mv' } as never
+    runAction(ctx, mv, 'manoeuvre')
+    expect(ctx.g.window?.asked).toEqual(['p1'])
+    expect(() => placeReserve(ctx, 'p1', e.id, 'nubia')).toThrow(/controls/)
+    placeReserve(ctx, 'p1', e.id, 'palestine')
+    expect(e.reserve).toBeUndefined()
+    expect(Object.values(ctx.g.units).filter((u) => u.empireId === e.id && u.area === 'palestine')).toHaveLength(4)
+    passWindow(ctx, 'p1', resumeWindow)
+    expect(ctx.g.window).toBeUndefined()
+  })
+})
+
+describe('La Belle Alliance (rules version 13)', () => {
+  it('allies pass through each other’s areas but can’t stop there; their markers are shown', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'], ['spear', 'spear', 'spear'])
+    const x = raise(ctx, 41, 'p2', ['palestine'], ['spear'])
+    const mv = { id: 'mv', owner: 'p1', face: 'manoeuvre' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(mv, { id: 'mx', owner: 'p2', face: 'trade' as const, empireId: x.id, flipped: false, usedAs: null })
+    ctx.g.players.p1.hand.push(card(77))
+    runAction(ctx, mv, 'manoeuvre')
+    playEvent(ctx, 'p1', card(77), e.id, x.id)
+    passWindow(ctx, 'p1', resumeWindow)
+    expect(ctx.g.step.kind).toBe('move')
+    expect(ctx.g.lastEvents.join(' ')).toMatch(/face-up/)
+    const ids = Object.values(ctx.g.units).filter((u) => u.empireId === e.id).map((u) => u.id)
+    expect(() => move(ctx, 'p1', [ids[0]], [], ['palestine'])).toThrow(/La Belle Alliance/)
+    const beyond = neighbours(ctx, 'palestine').find((a) => a !== 'egypt' && isLand(ix(ctx), a) && !ctx.g.areas[a].heldBy && neighbours(ctx, 'egypt').every((b) => b !== a))!
+    expect(beyond).toBeTruthy()
+    ctx.g.units[ids[0]].mp = 0
+    // Passing through needs no 2:1 (06.017) and starts no conflict.
+    try {
+      move(ctx, 'p1', [ids[0]], [], ['palestine', beyond])
+    } catch (err) {
+      expect(String(err)).not.toMatch(/twice as many|La Belle/)
+    }
+  })
+})

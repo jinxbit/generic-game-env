@@ -9,7 +9,7 @@
 // other reactions) are not offered yet (RULES.md AMBIG-15).
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
+import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V13, CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
 import type { Empire, GameData, PlayerId, ReactionPlay } from '../types.ts'
@@ -59,18 +59,19 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
   return null
 }
 
-const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start', productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any', discard: 'discard' }
+/** The quick-guide letter (08.002) each moment counts as. */
+export const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start', productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any', discard: 'discard' }
 const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire', productionStart: 'the start of Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade', freeProgress: 'Free progress', harvest: 'the start of Harvest glory', conflict: 'conflict resolution', turnStart: 'the start of the turn', markersPlaced: 'the end of marker placement', destinyStart: 'the start of a Destiny', startStart: 'the start of a Start empire', actionEnd: 'the end of an action', discard: 'Discard empire' }
 
 /** The CE effect a card's event runs in this game, if any (rules version 7; the cards that needed more engine work from version 9). */
-export function ceEventEffect(g: { cardEvents?: boolean; moreCardEvents?: boolean; moreReactions?: boolean }, cardId: number): CeEventEffect | null {
+export function ceEventEffect(g: { cardEvents?: boolean; moreCardEvents?: boolean; moreReactions?: boolean; deepReactions?: boolean }, cardId: number): CeEventEffect | null {
   if (!g.cardEvents || cardId < CE_ID_BASE || cardId > CE_ID_BASE + 999) return null
   const no = cardId - CE_ID_BASE
   const family = CE_EVENT_FAMILY[no]
   if (family) return CE_EVENT_EFFECTS[family] ?? null
   const more = g.moreCardEvents ? CE_EVENT_FAMILY_V9[no] : undefined
   if (more) return CE_EVENT_EFFECTS_V9[more] ?? null
-  const react = g.moreReactions ? CE_EVENT_FAMILY_V12[no] : undefined
+  const react = g.moreReactions ? (CE_EVENT_FAMILY_V12[no] ?? (g.deepReactions ? CE_EVENT_FAMILY_V13[no] : undefined)) : undefined
   return react ? (CE_EVENT_EFFECTS_V12[react] ?? null) : null
 }
 
@@ -85,7 +86,7 @@ export function choiceIds(choice: string | undefined): string[] {
  * Confucianism may check a card), and every sample-set hook (Gold mine,
  * Kismet!, Plague). An event with no effect yet is just discarded.
  */
-export function eventIsRandom(g: { cardEvents?: boolean; moreCardEvents?: boolean; reactions?: boolean; players: GameData['players'] }, cardId: number, player?: PlayerId): boolean {
+export function eventIsRandom(g: { cardEvents?: boolean; moreCardEvents?: boolean; reactions?: boolean; moreReactions?: boolean; deepReactions?: boolean; players: GameData['players'] }, cardId: number, player?: PlayerId): boolean {
   const effect = ceEventEffect(g, cardId)
   if (effect) return Boolean(effect.random || effect.sends || (player && reactionPossible(g, player, cardId)))
   return Boolean(cardById(cardId).event.hook)

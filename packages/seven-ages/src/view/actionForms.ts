@@ -48,7 +48,8 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
   const s = g.step
   const out: ActionSpec[] = []
   // A card waiting for an answer comes before the step (rules version 11).
-  if (g.reaction) return [{ type: 'REACT', label: 'Cancel the event, or leave the card empty to let it happen', fields: [{ key: 'cardId', label: 'Cancel with', kind: 'card', optional: true }] }]
+  if (g.reaction) return [{ type: 'REACT', label: 'Cancel the event, or leave the card empty to let it happen', fields: [{ key: 'cardId', label: 'Cancel (or change) with', kind: 'card', optional: true }, { key: 'target', label: 'Blowback: new target', kind: 'text', optional: true }, { key: 'choice', label: 'Intervention: card id to use', kind: 'text', optional: true }] }]
+  if (g.nineLives) return [{ type: 'NINE_LIVES', label: 'Nine Lives: draw another card?', fields: [{ key: 'redraw', label: 'Throw it back and draw another', kind: 'bool' }] }]
   if (g.plague) return [{ type: 'PLAGUE_AREA', label: 'Carry the plague on', fields: [{ key: 'area', label: 'Area', kind: 'area' }] }]
   switch (s.kind) {
     case 'subdeck':

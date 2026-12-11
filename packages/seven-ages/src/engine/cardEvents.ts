@@ -82,6 +82,8 @@ export interface CeEventEffect {
   /** The player takes up to this many of the choices at once (New World's areas): `choice` is their ids joined by `|`. Absent = exactly one. */
   pick?: number
   run: (ctx: Ctx, play: CeEventPlay) => void
+  /** Whether the player could play it at this window at all (rules version 12): a card that needs something to have happened (a leader lost, a card drawn) isn't asked about otherwise. Absent = always. */
+  can?: (ctx: Ctx, player: PlayerId, moment: EventMoment) => boolean
 }
 
 // ---------------------------------------------------------------- helpers

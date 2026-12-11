@@ -16,7 +16,9 @@
 //   time; until four have been measured it is at least the ±2 of 50 measured
 //   on 9 Dec 2026.
 // - One rubric for the annals, the same every time so scores stay
-//   comparable: five criteria scored 1 to 10, 50 in all.
+//   comparable: five criteria scored 1 to 10, 50 in all. A sources pass is
+//   scored on the sources rubric, and a format (stage 4: a story, an
+//   episode, an article) on the formats rubric, with the brief its run sent.
 // - Lior's own marks (1 to 5 per turn of a run, marks.json) are the ground
 //   truth: the report says how often the judge agreed with them.
 //
@@ -30,6 +32,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { CACHE_MARK, type AnnalEntry, type AnnalSource } from '@game-platform/seven-ages/lab'
+import { formatAccount } from './formats.ts'
 import { hashOf } from './game.ts'
 import { itemKey, itemLabel, pairKey, stageOf, type Stage } from './items.ts'
 import { passLayout } from './layout.ts'
@@ -59,10 +62,19 @@ export const SOURCES_CRITERIA = [
   { key: 'opens', label: 'Opens questions', about: 'Opens questions a later layer can take up (a person named, a cause that needs its own cause), built from this people\'s own material, with no stock devices.' },
 ] as const
 
-export type Criterion = (typeof CRITERIA)[number]['key'] | (typeof SOURCES_CRITERIA)[number]['key']
+/** The formats' rubric (stage 4: a short story, a podcast episode, an encyclopedia article): five criteria, 1 to 10 each. */
+export const FORMATS_CRITERIA = [
+  { key: 'faithful', label: 'Faithful', about: "Faithful to the annals: every fact the material gives is kept (who, where, when, how many, who won, lost and held what); nothing told changes that history or adds an event; what is invented stays small (no ruler, captain or deed the annals would have recorded)." },
+  { key: 'form', label: 'The form', about: "The form done well: a story stays inside one event and one person's place in it, opens in a moment and ends on an image, not a moral; an episode is a real conversation between its hosts that explains, argues and keeps a listener; an article is dry, neutral and built like a Wikipedia history article." },
+  { key: 'voice', label: 'Voice', about: "The voice the brief asks for (a story's style and narrator, the hosts, the encyclopedia's register), held throughout and its own, not a generic historical voice." },
+  { key: 'material', label: 'Material', about: "Uses its material: draws on the entries (and sources, where it has them) that matter, makes causes and people of them, neither restating a few lines nor padding." },
+  { key: 'reader', label: 'For the reader', about: "For a reader who knows nothing of the game: no game words, nothing that needs the board; fresh, with no stock devices (omens, last words, a dawn of hope); worth reading to the end." },
+] as const
+
+export type Criterion = (typeof CRITERIA)[number]['key'] | (typeof SOURCES_CRITERIA)[number]['key'] | (typeof FORMATS_CRITERIA)[number]['key']
 export type Scores = Partial<Record<Criterion, number>>
 
-export const criteriaOf = (stage: Stage) => (stage === 'sources' ? SOURCES_CRITERIA : CRITERIA)
+export const criteriaOf = (stage: Stage) => (stage === 'sources' ? SOURCES_CRITERIA : stage === 'formats' ? FORMATS_CRITERIA : CRITERIA)
 
 
 
@@ -72,9 +84,14 @@ const MIN_SAMPLES = 4
 
 function judgeSystem(stage: Stage): string {
   const crit = criteriaOf(stage)
-  return `${stage === 'sources' ? "You judge two sets of sources written for the same meta-annal of a people's annals (oral traditions, inscriptions, later historians, rivals' versions that came to light about it), each by a different writer from the same brief. The annals are fixed; sources only explain them." : "You judge two accounts of the same stretch of a people's annals, written from the same brief by two different writers."} You do not know which writer is which, and the order they are shown in means nothing.
+  const intro = stage === 'sources'
+    ? "You judge two sets of sources written for the same meta-annal of a people's annals (oral traditions, inscriptions, later historians, rivals' versions that came to light about it), each by a different writer from the same brief. The annals are fixed; sources only explain them."
+    : stage === 'formats'
+      ? "You judge two pieces of the same kind (a short story, a podcast episode's script, or an encyclopedia article) written for the players of a game from its world's annals, each by a different writer from its brief. The annals are fixed history; a piece tells them in its own form."
+      : "You judge two accounts of the same stretch of a people's annals, written from the same brief by two different writers."
+  return `${intro} You do not know which writer is which, and the order they are shown in means nothing.
 
-Score each on five criteria, 1 to 10 each (10 = as good as such ${stage === 'sources' ? 'sources' : 'annals'} get; 5 = adequate; 1 = fails it):
+Score each on five criteria, 1 to 10 each (10 = as good as such ${stage === 'sources' ? 'sources' : stage === 'formats' ? 'pieces' : 'annals'} get; 5 = adequate; 1 = fails it):
 
 ${crit.map((c) => `- ${c.key}: ${c.about}`).join('\n')}
 
@@ -98,7 +115,8 @@ canonBreaches: anything an account tells that the brief contradicts or does not 
 /** The judge's system prompt for the annals (and `judgeSystem('sources')` for a sources pass). */
 export const JUDGE_SYSTEM = judgeSystem('annals')
 export const SOURCES_JUDGE_SYSTEM = judgeSystem('sources')
-const systemOf = (stage: Stage) => (stage === 'sources' ? SOURCES_JUDGE_SYSTEM : JUDGE_SYSTEM)
+export const FORMATS_JUDGE_SYSTEM = judgeSystem('formats')
+const systemOf = (stage: Stage) => (stage === 'sources' ? SOURCES_JUDGE_SYSTEM : stage === 'formats' ? FORMATS_JUDGE_SYSTEM : JUDGE_SYSTEM)
 
 /**
  * The brief for one turn in one order. `material` is the brief the writers
@@ -107,7 +125,7 @@ const systemOf = (stage: Stage) => (stage === 'sources' ? SOURCES_JUDGE_SYSTEM :
  * each account is held to its own brief.
  */
 export function judgeBrief(material: string, x: string, y: string, stage: Stage = 'annals', materialY?: string): string {
-  const [what, account] = stage === 'sources' ? ['The meta-annal', 'Sources'] : ['The brief', 'Account']
+  const [what, account] = stage === 'sources' ? ['The meta-annal', 'Sources'] : stage === 'formats' ? ['The brief', 'Piece'] : ['The brief', 'Account']
   const told = stage === 'sources' ? 'wrote sources for' : 'were given'
   // The shared brief first and marked for caching, so the second order reads it from the cache.
   if (materialY === undefined || materialY.trim() === material.trim()) return `# ${what} both writers ${told}\n\n${material.trim()}\n\n${CACHE_MARK}# ${account} X\n\n${x.trim()}\n\n# ${account} Y\n\n${y.trim()}\n`
@@ -208,13 +226,13 @@ export function turnMarks(runs: string, id: string): Record<string, { mark: numb
   return readJson<{ turns?: Record<string, { mark: number; note?: string }> }>(join(runs, id, 'marks.json'))?.turns ?? {}
 }
 
-/** A run's pass folders: its annals turns (or actions), then its sources passes. */
+/** A run's pass folders: its annals turns (or actions), then its sources passes, then its formats. */
 function foldersOf(runs: string, id: string): string[] {
   const dir = join(runs, id, '2-annals')
   const annals = existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith('turn-')).sort().map((n) => `2-annals/${n}`) : []
-  const sdir = join(runs, id, '3-sources')
   const sub = (d: string) => (existsSync(d) ? readdirSync(d).filter((n) => !n.includes('.')).sort() : [])
-  return [...annals, ...sub(sdir).flatMap((t) => sub(join(sdir, t)).map((x) => `3-sources/${t}/${x}`))]
+  const nested = (stage: string) => sub(join(runs, id, stage)).flatMap((t) => sub(join(runs, id, stage, t)).map((x) => `${stage}/${t}/${x}`))
+  return [...annals, ...nested('3-sources'), ...nested('4-formats')]
 }
 
 /** A run's passes as the judge lines them up: a run by empire action's only pass in a turn as that turn (pairKey). */
@@ -233,6 +251,12 @@ export function passIn(runs: string, id: string, pass: string): string {
 /** A turn's kept annals as the judge reads them: the entries' dates, places and text, nothing about how they were made. */
 export function keptAccount(runs: string, id: string, named: string): string | null {
   const pass = passIn(runs, id, named)
+  if (stageOf(pass) === 'formats') {
+    // A format as the judge reads it: the kept piece as a reader sees it, without the checks or how it was made.
+    if (!existsSync(join(runs, id, passLayout(join(runs, id), pass).keep, 'parsed.json'))) return null
+    const result = readText(join(runs, id, passLayout(join(runs, id), pass).keep, 'result.md'))
+    return result ? formatAccount(result) + '\n' : null
+  }
   if (stageOf(pass) === 'sources') {
     // A sources pass as the judge reads it: each kept source's kind, keeper, confidence and text, nothing about how it was made.
     const kept = readJson<{ sources: AnnalSource[] }>(join(runs, id, passLayout(join(runs, id), pass).keep, 'parsed.json'))
@@ -271,7 +295,7 @@ export function sentBrief(runs: string, id: string, named: string): string | nul
   const told = enrichedWrite(join(runs, id), pass)
   const enriched = told ? (at(told, 'brief.override.md') ?? at(told, 'brief.md')) : null
   const brief = enriched?.replace(CACHE_MARK, '') ?? at(l.write, 'brief.override.md') ?? at(l.brief, 'output.override.md') ?? at(l.brief, 'output.md') ?? at(l.write, 'brief.md')
-  if (brief === null || stageOf(pass) === 'annals') return brief
+  if (brief === null || stageOf(pass) !== 'sources') return brief
   // A sources pass: the meta-annal both recipes' briefs share (the two-call critique brief and the one-call brief differ only in their task).
   const from = brief.indexOf('# The meta-annal of')
   if (from < 0) return brief
@@ -353,7 +377,11 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
     const name = itemKey(pass)
     const stage = stageOf(pass)
     const turn = Number(/turn-(\d+)/.exec(pass)?.[1] ?? 0)
-    const subject = stage === 'sources' ? readJson<{ subject?: string }>(join(runs, a, pass, 'pass.json'))?.subject ?? readJson<{ subject?: string }>(join(runs, b, pass, 'pass.json'))?.subject : undefined
+    const subjectIn = (id: string) => {
+      const r = readJson<{ subject?: string; format?: { about: string } | null }>(join(runs, id, pass, 'pass.json'))
+      return stage === 'formats' ? r?.format?.about : r?.subject
+    }
+    const subject = stage === 'annals' ? undefined : subjectIn(a) ?? subjectIn(b)
     const item = { pass, turn, stage, ...(subject ? { subject } : {}) }
     const m = { ...(marksA[name] ? { a: marksA[name].mark } : {}), ...(marksB[name] ? { b: marksB[name].mark } : {}) }
     const marks = Object.keys(m).length ? { marks: m } : {}
@@ -466,7 +494,7 @@ export function scoreReport(r: { a: JudgeReport['a']; b: JudgeReport['b']; model
     noise: { band, measured, samples: diffs.length, prior },
     totals: { a: count('A'), b: count('B'), noise: count('noise'), split: count('split'), same: count('same'), pending: r.turns.length - count('A') - count('B') - count('noise') - count('split') - count('same'), usd: usdSum, input: cost.reduce((n, m) => n + m.input, 0), output: cost.reduce((n, m) => n + m.output, 0), estimated: cost.some((m) => m.estimated) },
     agreement: { turns: marked.length, agreed },
-    criteria: (['annals', 'sources'] as const).flatMap((stage) => {
+    criteria: (['annals', 'sources', 'formats'] as const).flatMap((stage) => {
       const these = judged.filter((t) => t.stage === stage)
       return these.length ? criteriaOf(stage).map((c) => ({ stage, key: c.key, label: c.label, a: mean(these.flatMap((t) => t.orders.map((o) => o.a![c.key] ?? 0))), b: mean(these.flatMap((t) => t.orders.map((o) => o.b![c.key] ?? 0))) })) : []
     }),
@@ -493,7 +521,7 @@ export function judgeMarkdown(r: JudgeReport): string {
   out.push('| Pass | A /50 | B /50 | B − A | Verdict | Your marks A / B |', '| --- | --- | --- | --- | --- | --- |')
   for (const t of r.turns) out.push(`| ${itemLabel(t)} | ${t.totalA ?? '–'} | ${t.totalB ?? '–'} | ${t.gap === undefined ? '–' : (t.gap > 0 ? '+' : '') + t.gap} | ${winnerText(t)}${t.briefsDiffer ? ' (briefs differ: each judged against its own)' : ''} | ${t.marks?.a ?? '–'} / ${t.marks?.b ?? '–'} |`)
   out.push('', '| Criterion | A | B |', '| --- | --- | --- |')
-  for (const c of r.criteria) out.push(`| ${c.stage === 'sources' ? 'Sources: ' : ''}${c.label} | ${c.a} | ${c.b} |`)
+  for (const c of r.criteria) out.push(`| ${c.stage === 'sources' ? 'Sources: ' : c.stage === 'formats' ? 'Formats: ' : ''}${c.label} | ${c.a} | ${c.b} |`)
   out.push('')
   for (const t of r.turns.filter((t) => t.orders.length)) {
     out.push(`## ${itemLabel(t)}`, '')

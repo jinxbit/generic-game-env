@@ -1,0 +1,12 @@
+{
+  "description": "The game's story, then a second call that rereads the brief and the draft as an editor and writes it again: tighter, truer to the annals and to the style.",
+  "stage": "formats",
+  "each": "story",
+  "carry": [],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "storyBrief", "options": { "roll": 0 }, "note": "The engine's story brief." },
+    { "name": "draft", "kind": "llm", "note": "Claude writes a first draft." },
+    { "name": "revise", "kind": "llm", "reads": ["brief", "draft"], "system": "{{brief.system}}", "prompt": "story-draft-then-revise.revise.md", "fixWith": "keepFormat", "note": "Claude rereads the brief and the draft, and writes the story again." },
+    { "name": "keep", "kind": "code", "use": "keepFormat", "note": "The revised story is checked and kept." }
+  ]
+}

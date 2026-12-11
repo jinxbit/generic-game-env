@@ -9,11 +9,14 @@
 //     0-game/game.json    the game export the run read (a copy)
 //     1-story/            events.jsonl, events.md
 //     2-annals/turn-NN/   system.md, brief.md, reply.md, result.md, parsed.json, checks.json, metrics.json, step.json
-//     annals.md, ledger.md   the annals and ledger the run wrote, whole
+//     3-sources/turn-NN/<subject>/   a sources pass (stage 3), when the run has them
+//     4-formats/<kind>/<what>/       a format (stage 4): a story, a podcast episode, an article
+//     annals.md, ledger.md   the annals and ledger the run wrote, whole (sources.md, formats.md)
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { execSync } from 'node:child_process'
 import { REPO_ROOT } from './env.ts'
+import type { FormatAsk } from './formats.ts'
 
 export interface RunConfig {
   id: string
@@ -30,6 +33,8 @@ export interface RunConfig {
   recipe?: string
   /** The sources recipe (stage 3, after each turn's annals); no sources when left out. */
   sources?: string
+  /** The formats (stage 4) made after all the annals: each a formats recipe and what it is about (the engine picks when left out). */
+  formats?: FormatAsk[]
   /** Stop after this many annals steps (turns); all by default. */
   maxSteps?: number
   parent?: { id: string }

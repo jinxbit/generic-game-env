@@ -17,8 +17,10 @@
 //
 // A stage runs its recipe once per pass (for the annals, once per turn; for
 // the sources, once per subject whose meta-annal is due after a turn's
-// annals, as the game does), carrying what passes share (the annals, ledger
-// and sources so far) from one to the next. The last step must be a
+// annals, as the game does; for a format, once per format the run asks for,
+// after all the annals: `"each"` is its kind, story, podcast or article),
+// carrying what passes share (the annals, ledger and sources so far) from
+// one to the next; formats carry nothing. The last step must be a
 // transform of that stage that keeps the pass's result.
 //
 // Built-in recipes are in packages/chronicle-lab/recipes/; your own go in
@@ -28,6 +30,7 @@
 // still shows what it ran after the file changes.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { FORMAT_KINDS, type FormatKind } from './formats.ts'
 import { TRANSFORMS } from './transforms.ts'
 
 export interface StepDef {
@@ -56,15 +59,16 @@ export interface StepDef {
 export interface Recipe {
   name: string
   description: string
-  /** The stage it runs: the base annals (stage 2) or the sources (stage 3, the invented annals). */
-  stage: 'annals' | 'sources'
+  /** The stage it runs: the base annals (stage 2), the sources (stage 3, the invented annals) or a format players read (stage 4). */
+  stage: 'annals' | 'sources' | 'formats'
   /**
    * What one pass covers: an annals turn, or one empire's action in a turn
    * (`action`: Translate's split, chronicleFrame.ts, a pass per action, its
    * folder `turn-05-e27`); for the sources, one subject whose meta-annal is due
-   * after a turn's annals.
+   * after a turn's annals; for a format, its kind (one pass per format the
+   * run asks for, after all the annals).
    */
-  each: 'turn' | 'action' | 'subject'
+  each: 'turn' | 'action' | 'subject' | FormatKind
   /** What one pass hands to the next (for the record: today the transforms carry it). */
   carry: string[]
   steps: StepDef[]
@@ -142,8 +146,8 @@ export function readsOf(recipe: Recipe, index: number): string[] {
 /** Throws with every mistake in a recipe, so a bad one never starts a run. */
 export function checkRecipe(recipe: Recipe): void {
   const problems: string[] = []
-  if (recipe.stage !== 'annals' && recipe.stage !== 'sources') problems.push(`stage "${recipe.stage}": "annals" or "sources"`)
-  const each = recipe.stage === 'sources' ? ['subject'] : ['turn', 'action']
+  if (recipe.stage !== 'annals' && recipe.stage !== 'sources' && recipe.stage !== 'formats') problems.push(`stage "${recipe.stage}": "annals", "sources" or "formats"`)
+  const each: string[] = recipe.stage === 'sources' ? ['subject'] : recipe.stage === 'formats' ? [...FORMAT_KINDS] : ['turn', 'action']
   if (!each.includes(recipe.each)) problems.push(`each "${recipe.each}": ${recipe.stage} passes are by ${each.map((e) => `"${e}"`).join(' or ')}`)
   const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage)
   if (!recipe.steps?.length) problems.push('it has no steps')

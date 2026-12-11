@@ -10,6 +10,7 @@
 import { applyAction } from '@game-platform/sdk'
 import { actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, withIntentions as withIntentionsOf, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
+import { FORMAT_TRANSFORMS, type FormatChecks, type FormatContext } from './formats.ts'
 
 /** What a step hands on: its text (a brief, a reply, a result), the system prompt that goes with it, and data. */
 export interface Output {
@@ -39,6 +40,10 @@ export interface PassContext {
   rolls: Roll[]
   /** The pass's events that the story tells. */
   events: number[]
+  /** A formats pass (stage 4): its kind and what it is about. */
+  format?: FormatContext
+  /** The empires an empire slice narrows the run to (`empire:e69`). */
+  sliceEmpires?: string[]
 }
 
 export interface TransformResult {
@@ -52,12 +57,16 @@ export interface TransformResult {
   sourcesChecks?: SourcesChecks
   /** The state carried to the next pass (a step that keeps the annals). */
   state?: GameState
+  /** A kept format's checks. */
+  formatChecks?: FormatChecks
+  /** The engine's request this step built (a format's brief): later steps' checks read its context. */
+  request?: AIRequest
 }
 
 export interface Transform {
   name: string
-  /** The stage whose recipes may use it (`any`: both). */
-  stage: 'annals' | 'sources' | 'any'
+  /** The stage whose recipes may use it (`any`: every stage). */
+  stage: 'annals' | 'sources' | 'formats' | 'any'
   description: string
   /** Keeps a pass's result: a recipe ends with one. */
   keeps?: boolean
@@ -415,4 +424,4 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, withIntentions: withIntentionsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, withIntentions: withIntentionsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }

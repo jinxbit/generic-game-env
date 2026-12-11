@@ -1465,7 +1465,8 @@ function TradeOrders({ t }: { t: Table }) {
 function MoveFlow({ t }: { t: Table }) {
   const p = t.moving
   const s = t.g.step
-  // "From an area" (pick a start, its units, then where) or "To an area" (./MoveTo.tsx); one plan either way.
+  // "From an area" (pick a start, then where, then which of its units can get there) or "To an area" (./MoveTo.tsx, which serves both); one plan either way.
+  // Units picked in the map's ring (or a clicked arrow) show as before: those units, then where they can go (MoveSteps).
   const [mode, setMode] = useState<'from' | 'to'>('from')
   if (!p) {
     return (
@@ -1545,7 +1546,7 @@ function MoveFlow({ t }: { t: Table }) {
           !p.origin
             ? 'Pick where to move from — below, or an outlined area on the map. On the map an arrow can be clicked to pick its units again, or its head dragged elsewhere. Nothing is final until you submit.'
             : !p.units.length
-              ? `Pick the units to move from ${name(p.origin)} — below, or in the ring on the map.`
+              ? `Pick where to move from ${name(p.origin)}, then which units go — or pick units in the ring on the map.`
               : p.targets.size
                 ? 'Pick where to send them — below, or an outlined area on the map.'
                 : 'These units can’t go anywhere together.'
@@ -1567,7 +1568,7 @@ function MoveFlow({ t }: { t: Table }) {
       ) : (
         <>
       <MoveStarts t={t} p={p} />
-      {p.origin && <MoveSteps t={t} p={p} />}
+      {p.origin && (p.units.length > 0 || s.kind !== 'move' ? <MoveSteps t={t} p={p} /> : <MoveTo key={p.origin} t={t} p={p} from={p.origin} />)}
         </>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -1643,7 +1644,10 @@ function DisorderButtons({ t }: { t: Table }) {
 }
 
 /**
- * The Manoeuvre without the map, steps 2 and 3: the picked area's units
+ * Units first, then where: for units already picked in the map's ring (or a
+ * clicked arrow), for moving the starting units at setup, and for
+ * Christianity's conversion. (A Manoeuvre from the panel picks where first:
+ * ./MoveTo.tsx with `from`.) The picked area's units
  * (grouped as the map's ring groups them, a click for one more of a kind) and
  * leaders, then where the picked units can go — `p.targets`, the same engine
  * dry runs the map outlines — nearest first, a ⚔ where another empire stands.

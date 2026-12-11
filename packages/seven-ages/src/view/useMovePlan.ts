@@ -93,8 +93,8 @@ export interface MovePlan {
   retarget: (index: number, area: AreaId) => boolean
   cancel: () => void
   clear: () => void
-  /** Put a whole new plan in place ("To an area" sends several moves at once). */
-  replacePlan: (plan: PlannedMove[]) => void
+  /** Put a whole new plan in place ("To an area" sends several moves at once); `origin` keeps an area open ("From an area"). */
+  replacePlan: (plan: PlannedMove[], origin?: AreaId | null) => void
 }
 
 
@@ -238,6 +238,6 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
     },
     cancel: () => update({ origin: null, units: [], leaders: [] }),
     clear: () => update({ plan: [], origin: null, units: [], leaders: [] }),
-    replacePlan: (plan) => update({ plan, origin: null, units: [], leaders: [] }),
+    replacePlan: (plan, origin = null) => update({ plan, origin, units: [], leaders: [] }),
   }
 }

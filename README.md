@@ -680,6 +680,19 @@ stack's `supabase/config.toml` turns it on). For a project without it, set
 `src/lib/auth.ts`). Consider enabling CAPTCHA / keeping the
 `anonymous_users` rate limit on, since anyone can mint a guest session.
 
+## Test accounts (test builds only)
+
+A non-production build can offer one-click **Tester 1 … Tester N** buttons on
+the home page: persistent email/password accounts (`tester1@example.com`, …)
+that are created on the first click and simply signed into afterwards, so
+nobody registers anything and their games survive restarts, browsers and
+machines that share a Supabase project. Turn it on with
+`VITE_TEST_ACCOUNTS=<count>` (1–8); it is ignored unless `VITE_ENVIRONMENT`
+names a non-production environment. The password (`VITE_TEST_ACCOUNT_PASSWORD`,
+default fixed) ships in the bundle, so never enable it where real players sign
+in. Auto-creation needs "Confirm email" off for the project — the local
+stack's `supabase/config.toml` already has it off. See `src/lib/testAccounts.ts`.
+
 ## Hotseat identity — how it works
 
 **One signed-in host seats several named local players under their own

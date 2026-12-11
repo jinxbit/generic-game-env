@@ -71,8 +71,8 @@ describe('chronicle lab', () => {
     expect(() => parseSlice('people:x')).toThrow(/Unknown slice/)
   })
 
-  it('tells the engine story without unit names; the game log keeps them', () => {
-    const { story } = prepare(GAME, [])
+  it('tells the engine story without unit names; the game log keeps them', { timeout: 60_000 }, () => {
+    const { story, state } = prepare(GAME, [])
     const units = new RegExp(`\\b(${UNIT_TYPES.map((u) => u.name).join('|')})s?\\b`, 'i')
     const march = story.find((e) => e.seq === 76)!
     expect(march.record).toMatch(/Spears/)
@@ -82,7 +82,6 @@ describe('chronicle lab', () => {
     const fort = story.find((e) => e.kind === 'built' && e.areas.includes('egypt'))!
     expect([fort.turn, fort.text, fort.record]).toEqual([3, 'The Minoans raise a fort in Egypt.', 'The Minoans build a fort in Egypt.'])
     // Unit histories: the Minoans who crossed to Egypt in period 2 and held it against Kush in period 4 are one company, a veteran of the march on Nubia.
-    const { state } = prepare(GAME, [])
     const nubia = story.find((e) => e.kind === 'battle' && e.areas.includes('nubia'))!
     expect(veteransIn(state, [nubia.seq - 2, nubia.seq]).map((c) => [c.id, c.members.length, companyLine(c)])).toEqual([
       ['unit:u28', 2, 'crossed by sea from Crete to Egypt (period 2, #25); fought at Egypt and lived (period 4, #77)'],

@@ -103,7 +103,7 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null, upload
     </li>
   )
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 p-0 sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 p-0 sm:p-4" data-keys-pause onClick={onClose}>
       <div className="flex w-full max-w-7xl flex-col overflow-hidden bg-white text-[#202122] shadow-2xl sm:rounded" style={{ fontFamily: SANS }} onClick={(e) => e.stopPropagation()}>
         <header className={`flex flex-wrap items-center gap-3 border-b ${RULE} px-4 py-2`}>
           <button type="button" className="text-left" onClick={() => setHistory((h) => (h.length ? [h[0]] : h))} title="Main page">

@@ -505,7 +505,7 @@ export function HarvestOverlay({ t }: { t: Table }) {
   if (i < 0) return null
   const btn = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
   return (
-    <div role="dialog" aria-label="Harvest report" className="fixed inset-0 z-50 flex flex-col bg-neutral-950 min-[900px]:absolute">
+    <div role="dialog" aria-label="Harvest report" data-keys-pause className="fixed inset-0 z-50 flex flex-col bg-neutral-950 min-[900px]:absolute">
       <div className="flex shrink-0 items-center gap-1 border-b border-neutral-800 px-2 py-1.5">
         <button type="button" className={btn} disabled={i <= 0} onClick={() => show(events[i - 1].seq)} aria-label="Earlier harvest">
           ◀

@@ -105,6 +105,68 @@ export const START_AREA_AGES: Record<number, NonNullable<EmpireSide['startAreaAg
 }
 
 /**
+ * The printed "& N if <empire> in play" extra start ages, and "only if
+ * <empire> not in play" limits, by printed card number (rules version 10,
+ * `EmpireSide.startConditions`; RULES.md AMBIG-17). Start-area conditions
+ * (United States, Brazil, India…) are `START_AREA_AGES` above.
+ */
+export const START_CONDITIONS: Record<number, NonNullable<EmpireSide['startConditions']>> = {
+  4: { extra: [{ ages: [2], when: { notOnMap: [108, 100] } }] }, // Shang
+  8: { extra: [{ ages: [2], when: { areas: { ids: ['cappadocia'], state: 'neutral' } } }] }, // Hittites
+  12: { extra: [{ ages: [1], when: { onMap: [52] } }] }, // Romans
+  13: { extra: [{ ages: [3], when: { notOnMap: [24, 105] } }] }, // Classical Persia
+  15: { extra: [{ ages: [1], when: { onMap: [5] } }] }, // Macedonians
+  18: { extra: [{ ages: [7], when: { notOnMap: [151] } }] }, // Marathas
+  20: { extra: [{ ages: [3], when: { notOnMap: [124, 125] } }] }, // Goths
+  21: { extra: [{ ages: [2], when: { onMap: [12] } }], onlyIf: { notOnMap: [32] } }, // Franks
+  22: { extra: [{ ages: [6], when: { notOnMap: [96] } }] }, // Shogunate
+  24: { extra: [{ ages: [2], when: { onMap: [12, 13] } }] }, // Umayyad
+  31: { extra: [{ ages: [2], when: { areas: { ids: ['mali'], state: 'notNeutral' } } }] }, // Ghana, Mali
+  32: { extra: [{ ages: [3], when: { onMap: [21] } }] }, // French
+  33: { extra: [{ ages: [2], when: { onMap: [12] } }] }, // Germans
+  34: { extra: [{ ages: [3], when: { onMap: [26] } }] }, // Russians
+  37: { extra: [{ ages: [3], when: { heldBy: { area: 'england', cards: [23, 36, 30] } } }] }, // English
+  38: { extra: [{ ages: [7], when: { notOnMap: [29] } }] }, // Manchu
+  40: { extra: [{ ages: [3], when: { onMap: [35] } }] }, // Portuguese
+  43: { onlyIf: { notOnMap: [44] } }, // Venetians
+  47: { extra: [{ ages: [3], when: { notOnMap: [93] } }] }, // Ottomans
+  52: { extra: [{ ages: [1], when: { areas: { ids: ['cisalpine'], state: 'vacant' } } }] }, // Etruscans
+  55: { extra: [{ ages: [4], when: { notOnMap: [41] } }] }, // Jurchens
+  56: { extra: [{ ages: [1], when: { onMap: [5] } }] }, // Syracusans
+  57: { extra: [{ ages: [3], when: { notOnMap: [58] } }] }, // Olmec
+  58: { extra: [{ ages: [2], when: { onMap: [57] } }] }, // Mayans
+  59: { extra: [{ ages: [1], when: { lands: { region: 'europe', state: 'anyOccupied' } } }] }, // Cimmerians
+  62: { extra: [{ ages: [2], when: { notOnMap: [5] } }] }, // Minoans
+  70: { extra: [{ ages: [3], when: { onMap: [30] } }] }, // Norwegians
+  89: { onlyIf: { notOnMap: [44] } }, // Papal States
+  90: { extra: [{ ages: [2], when: { notOnMap: [6] } }] }, // Mitanni
+  92: { extra: [{ ages: [1], when: { onMap: [9] } }] }, // Carthaginians
+  93: { extra: [{ ages: [4], when: { notOnMap: [47] } }] }, // Seljuks
+  96: { extra: [{ ages: [5], when: { notOnMap: [22] } }] }, // Modern Japan
+  101: { extra: [{ ages: [3], when: { notOnMap: [102] } }] }, // Han
+  102: { extra: [{ ages: [2], when: { notOnMap: [101] } }] }, // Tang
+  103: { extra: [{ ages: [4], when: { notOnMap: [104] } }] }, // Song
+  104: { extra: [{ ages: [3], when: { onMap: [41] } }] }, // Ming
+  105: { extra: [{ ages: [2], when: { onMap: [24] } }] }, // Abbasid
+  112: { extra: [{ ages: [1], when: { onMap: [5] } }] }, // Spartans
+  116: { extra: [{ ages: [1], when: { areas: { ids: ['dacia', 'thracia'], state: 'vacant' } } }] }, // Thracians
+  117: { extra: [{ ages: [1], when: { lands: { terrain: 'steppe', state: 'allVacant' } } }] }, // Scythians
+  120: { extra: [{ ages: [2], when: { notOnMap: [13] } }] }, // Elamites
+  122: { extra: [{ ages: [6], when: { notOnMap: [50] } }] }, // Iroquois
+  123: { extra: [{ ages: [4], when: { notOnMap: [75] } }] }, // Pueblo
+  124: { extra: [{ ages: [2], when: { onMap: [20] } }] }, // Ostrogoths
+  125: { extra: [{ ages: [2], when: { onMap: [20] } }] }, // Visigoths
+  126: { extra: [{ ages: [3], when: { onMap: [41] } }] }, // Timurids
+  133: { extra: [{ ages: [6], when: { onMap: [47] } }] }, // Turkey
+  134: { extra: [{ ages: [6], when: { onMap: [34] } }] }, // Soviet Union
+  150: { extra: [{ ages: [1], when: { onMap: [108] } }] }, // Chu
+  155: { onlyIf: { notOnMap: [44] } }, // Naples
+  156: { onlyIf: { notOnMap: [35] } }, // Aragonese
+  157: { onlyIf: { notOnMap: [35] } }, // Castile & Leon
+  158: { extra: [{ ages: [1], when: { onMap: [8] } }] }, // Lydians
+}
+
+/**
  * Start rules for the cards whose printed start is a description, not named
  * areas (03.009), by printed card number. The readings are in RULES.md
  * (AMBIG-18).
@@ -275,6 +337,7 @@ export function toCard(p: PrintedCard): Card {
     starts: parseStarts(p.starts),
     ...(START_RULES[p.no] ? { startRule: START_RULES[p.no] } : {}),
     ...(START_AREA_AGES[p.no] ? { startAreaAges: START_AREA_AGES[p.no] } : {}),
+    ...(START_CONDITIONS[p.no] ? { startConditions: START_CONDITIONS[p.no] } : {}),
     ...parseMoney(p.money),
     ...parseTrade(p.trade),
     ...parseLeaders(p.leaders),

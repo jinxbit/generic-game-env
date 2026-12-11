@@ -11,7 +11,7 @@ import { cardById } from '../data/cards/index.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId } from '../types.ts'
+import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId, StartCondition } from '../types.ts'
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { adoptableAtSetup, adoptAtSetup, cupContents, startWithArtefact } from './civilise.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
@@ -52,9 +52,45 @@ export function startAge(ctx: Ctx, card: Card, ripple = ctx.g.step.kind === 'sta
   const conditional = (e.conditionalAges ?? []).some((c) => c.ages.includes(age) && (c.ifEmpireOnMap ?? []).every((n) => names.includes(n)) && (c.ifEmpireNotOnMap ?? []).every((n) => !names.includes(n)))
   const rippled = ripple && e.ages.some((a) => Math.abs(a - age) === 1)
   const byAreas = byStartAreaAge(ctx, card) && startOptions(ctx, card).length > 0
-  if (!e.ages.includes(age) && !conditional && !rippled && !byAreas) return { problem: `${e.name} can't start in age ${age} (ages ${e.ages.join(', ')}).` }
+  // CE "& N if <empire> in play" and "only if <empire> not in play" (rules version 10).
+  const sc = g.lateSpecials ? e.startConditions : undefined
+  if (sc?.onlyIf && !startConditionHolds(ctx, sc.onlyIf)) return { problem: `${e.name} can't start while ${cardNames(sc.onlyIf.notOnMap ?? [])} ${(sc.onlyIf.notOnMap ?? []).length > 1 ? 'are' : 'is'} on the map.` }
+  const printedExtra = (sc?.extra ?? []).some((x) => x.ages.includes(age) && startConditionHolds(ctx, x.when))
+  if (!e.ages.includes(age) && !conditional && !printedExtra && !rippled && !byAreas) return { problem: `${e.name} can't start in age ${age} (ages ${e.ages.join(', ')}).` }
   const level = Math.max(1, top + e.setup)
   return { age: ageOf(level), level }
+}
+
+/** Whether a CE start condition holds on the map now (`StartCondition`, rules version 10). */
+export function startConditionHolds(ctx: Ctx, c: StartCondition): boolean {
+  const g = ctx.g
+  const onMap = (no: number) => Object.values(g.empires).some((x) => x.cardId === CE_ID_BASE + no)
+  if (c.onMap && !c.onMap.every(onMap)) return false
+  if (c.notOnMap && c.notOnMap.some(onMap)) return false
+  if (c.heldBy) {
+    const by = controller(ctx, c.heldBy.area)
+    if (!by || by === 'kingdom' || !c.heldBy.cards.some((no) => g.empires[by]?.cardId === CE_ID_BASE + no)) return false
+  }
+  const vacant = (a: AreaId) => presentIn(ctx, a).length === 0
+  const neutral = (a: AreaId) => presentIn(ctx, a).every((x) => x === 'kingdom')
+  if (c.areas) {
+    const m = ix(ctx)
+    const ids = c.areas.ids.filter((a) => m.area.has(a))
+    if (!ids.length) return false
+    const ok = c.areas.state === 'vacant' ? vacant : c.areas.state === 'neutral' ? neutral : (a: AreaId) => !neutral(a)
+    if (!ids.every(ok)) return false
+  }
+  if (c.lands) {
+    const m = ix(ctx)
+    const lands = m.map.areas.filter((a) => a.kind === 'land' && (!c.lands!.region || inRegion(m, a.id, c.lands!.region)) && (!c.lands!.terrain || a.terrain === c.lands!.terrain)).map((a) => a.id)
+    if (c.lands.state === 'allVacant' ? !lands.every(vacant) : lands.every(vacant)) return false
+  }
+  return true
+}
+
+function cardNames(nos: number[]): string {
+  const names = nos.map((no) => cardById(CE_ID_BASE + no)?.empire.name ?? `card ${no}`)
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0] ?? ''
 }
 
 /** Counter sets not used by an empire in play (03.002). */

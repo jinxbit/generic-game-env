@@ -8,7 +8,7 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
-import { effectiveTerrain, GRAIN_INCOME, OIL_INCOME, terrainRow } from '../data/terrain.ts'
+import { effectiveTerrain, GRAIN_INCOME, OCEAN_INCOME, OIL_INCOME, SEA_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
 import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType } from '../types.ts'
 import { chronicle, fail, halve, newId, say, unitsLost, type Ctx } from './context.ts'
@@ -86,6 +86,14 @@ export function areaIncome(ctx: Ctx, e: Empire, id: AreaId, opts: { ignoreLeader
   return v
 }
 
+/** A sea or ocean area's income to the empire controlling it (rules version 10): sea 3, ocean 2 (New Zealand 3, c140), plus oil in age 7. */
+export function waterIncome(ctx: Ctx, e: Empire, id: AreaId): number {
+  const def = ix(ctx).area.get(id)!
+  let v = def.kind === 'ocean' ? specialsOf(ctx, e).oceanIncome ?? OCEAN_INCOME : SEA_INCOME
+  if (!ctx.g.climateCollapsed && def.resources?.includes('oil') && ageOfEmpire(e) >= 7) v += OIL_INCOME
+  return v
+}
+
 export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
   const g = ctx.g
   const m = ix(ctx)
@@ -93,7 +101,11 @@ export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
   const areas: { area: AreaId; value: number }[] = []
   for (const id of areasOf(ctx, e.id)) {
     const def = m.area.get(id)!
-    if (def.kind !== 'land') continue
+    if (def.kind !== 'land') {
+      // Sea and ocean areas pay the map's chart income from rules version 10 (RULES.md AMBIG-17).
+      if (g.lateSpecials) areas.push({ area: id, value: waterIncome(ctx, e, id) })
+      continue
+    }
     const st = g.areas[id]
     if (st.disordered && !(diana && hasEffect(ctx, e.id, 'templeOfDiana') && inRangeFrom(ctx, e, diana, [id]))) continue
     areas.push({ area: id, value: areaIncome(ctx, e, id, { production: true }) })

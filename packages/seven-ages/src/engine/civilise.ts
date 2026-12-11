@@ -76,6 +76,7 @@ function enter(ctx: Ctx, player: PlayerId, stage: Stage, needsEmpire = true): { 
   const n = STAGES.indexOf(stage)
   if (n < step.stage) fail(`Too late to ${stage} — Civilise goes cards, leaders, adopt, discard, modernise, disorder, urbanise, temples, homeland.`)
   if (step.drawnLeader && stage !== 'leaders') fail('Keep or return the leader you drew first.')
+  if (step.assassination) fail('Finish the assassination first.')
   const e = step.empireId ? ctx.g.empires[step.empireId] : null
   if (needsEmpire && !e) fail('This Civilise marker is not on an empire: it can only play cards (02.003).')
   step.stage = n

@@ -206,7 +206,7 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Mines, Colonial Taxes) come after income is paid, before anything is
     built, and add the extra income through the empire's halvings. Militia
     refunds the maintenance just paid (or skips it if unpaid). Something's
-    Fishy and Fruits de Mer don't run: sea income isn't modelled.
+    Fishy and Fruits de Mer don't run yet: sea income only exists from rules version 10 (`waterIncome`).
   - New Administrator raises this Destiny's hand limit by 3.
   - Time Ripple widens the age range only for this Start empire action.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
@@ -310,9 +310,27 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
       one; Israel, India, Pakistan, Saudi Arabia (age 6) the same without
       "neutral". Neutral means no one's units are there; a kingdom counts as
       having no capital. Only start areas that qualify are offered then.
-  - Text only — the players apply them, the cards show them unmarked:
-    c109 assassination (and its 2 glory per leader: the Assassin events'
-    rules aren't in the repository); c140 ocean income (sea and ocean income
-    isn't modelled). The "& N if <empire> in play" conditional ages (about
-    50 cards) aren't read either.
+    - *"& N if <empire> in play"* (56 cards, `START_CONDITIONS` in
+      data/cards/ce/index.ts): "in play" means on the map (03.004). "Only if
+      <empire> not in play" (Franks, Venetians, Papal States, Naples,
+      Aragonese, Castile & Leon) bars the card in every age. Area
+      conditions: neutral = vacant or only kingdom units; "unoccupied" and
+      "vacant" = no units; "any European land area occupied" (Cimmerians) =
+      at least one has units; "all Steppe areas" (Scythians) = every steppe
+      land area on the map; "in England" (English) = one of those empires
+      controls England.
+    - *Assassins* (c109) and "6, Assassin events": `ASSASSINATE` once each
+      Civilise, in its cards stage, at a leader on the map of another empire
+      in Range. The assassin picks from the deck up to 3 cards, keeping one
+      (`ASSASSIN_PICK`); then the target's player picks up to that empire's
+      Leader number (at least 1). Values stay hidden from the other player
+      until both have kept one. A higher assassin card kills the leader (2
+      immediate glory); a tie fails. Both kept cards, and every card put back,
+      go to the discard pile.
+    - *Sea and ocean income*: from the map's Terrain Effects Chart, a sea
+      area pays 3 and an ocean area 2 to the empire controlling it (units
+      there), plus oil in age 7, halved with the rest; New Zealand (c140)
+      gets 3 per ocean. Earlier versions paid nothing at sea. Colonial Taxes
+      counts sea areas as outside every continent.
+  - Nothing of the CE specials is text only any more in rules version 10.
 

@@ -5,7 +5,8 @@
 // same way ./areaHover.ts does for areas.
 //
 // The card: who owns the empire, level, age and treasury, its areas, cities
-// and leaders, religion and government, its ambitions (what it scores glory
+// and leaders, religion and government, whether it is Barbarian and what it
+// can't build (../Limits.tsx), its ambitions (what it scores glory
 // for at Harvest, ../Ambitions.tsx), its action token, and its trade value
 // with where it comes from (engine/trade.ts tradeValue — the very sum a
 // Trade's reveal adds the played cards to, so the two can't disagree). With
@@ -25,6 +26,7 @@ import { leaderOutlook } from '../../engine/civilise.ts'
 import { tradeValue } from '../../engine/trade.ts'
 import { gloryCategoriesOf } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
+import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
 import type { ActionMarker, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
@@ -89,6 +91,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
         {areas.length} area{areas.length === 1 ? '' : 's'} · {cities} cit{cities === 1 ? 'y' : 'ies'} · {leaders.have}/{leaders.number} leaders
         {cards.length ? ` · ${cards.join(' · ')}` : ''}
       </div>
+      <LimitsLine limits={empireLimits(ctx, e)} />
       {e.cardId && hasCard(e.cardId) && (
         <div className="text-neutral-400">
           Card: {cardById(e.cardId).empire.name} #{e.cardId} · value {cardById(e.cardId).value} · artefact {ARTEFACT_BY_ID[cardById(e.cardId).artefact]?.name ?? cardById(e.cardId).artefact} · event {cardById(e.cardId).event.name}

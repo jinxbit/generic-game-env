@@ -6,7 +6,8 @@
 //  - MovePanel: what you're doing, the planned moves (each can be dropped),
 //    and Submit, which sends them all as one action.
 // The Orders panel (./table/Orders.tsx MoveFlow) offers the same steps as
-// buttons — area, units (pickable), destination — so no map click is needed.
+// buttons — area, destination, then the units that can get there
+// (./table/MoveTo.tsx) — so no map click is needed.
 // The map does the rest — arrows for the plan, outlines for where the picked
 // units can go.
 

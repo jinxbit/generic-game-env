@@ -15,23 +15,37 @@
 //
 // The plan, its arrows and Submit are shared with "From an area" (Orders.tsx
 // MoveFlow); a send just replaces the plan.
+//
+// "From an area" uses the same steps once its start area is picked (`from`):
+// the targets are only where units of that area can go, the units only that
+// area's that can reach the chosen target, and a send goes back to the
+// targets for the rest.
 
 import { useMemo, useState } from 'react'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, LeaderId, UnitId } from '../../types.ts'
-import { movesLeft, movesTo, reachers, type Pick } from '../movePlanner.ts'
+import { movesLeft, movesTo, reachers, type Pick, type Reacher } from '../movePlanner.ts'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
 import { LoadButtons } from './LoadButtons.tsx'
 
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
 
-export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving']>; from?: AreaId }) {
   const me = t.me!
-  const reach = useMemo(() => reachers(t.state, me, p.plan), [t.state, me, p.plan])
+  const reach = useMemo(() => {
+    const all = reachers(t.state, me, p.plan)
+    if (!from) return all
+    const out = new Map<AreaId, Reacher[]>()
+    for (const [to, rs] of all) {
+      const here = rs.filter((r) => r.start === from)
+      if (here.length) out.set(to, here)
+    }
+    return out
+  }, [t.state, me, p.plan, from])
   const g = p.preview
   const mover = t.g.step.kind === 'move' ? t.g.step.empireId : ''
-  const [target, setTarget] = useState<AreaId | null>(() => (t.selected && reach.has(t.selected) ? t.selected : null))
+  const [target, setTarget] = useState<AreaId | null>(() => (!from && t.selected && reach.has(t.selected) ? t.selected : null))
   const [units, setUnits] = useState<UnitId[]>([])
   const [leaders, setLeaders] = useState<LeaderId[]>([])
   const conflictAt = (a: AreaId) => Object.values(g.units).some((u) => u.area === a && !u.aboard && u.empireId !== mover)
@@ -51,8 +65,8 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
       ['Elsewhere', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy !== mover)],
     ]
     return (
-      <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label="Move to">
-        {!all.length && <span className="text-xs text-neutral-500">Nothing left can move.</span>}
+      <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label={from ? `Move from ${t.areaName(from)} to` : 'Move to'}>
+        {!all.length && <span className="text-xs text-neutral-500">{from ? 'Nothing here can move anywhere.' : 'Nothing left can move.'}</span>}
         {sections
           .filter(([, areas]) => areas.length)
           .map(([title, areas]) => (
@@ -60,7 +74,7 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
               <div className="mb-1 text-[11px] text-neutral-400">{title}</div>
               <div className="flex flex-wrap gap-1.5">
                 {areas.map((a) => (
-                  <button key={a} type="button" {...areaHover(t, a)} className={chip(false)} onClick={() => pickTarget(a)} aria-label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it`}>
+                  <button key={a} type="button" {...areaHover(t, a)} className={chip(false)} onClick={() => pickTarget(a)} aria-label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'}${from ? ` from ${t.areaName(from)}` : ''} can reach it`}>
                     {t.areaName(a)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
                   </button>
                 ))}
@@ -155,9 +169,11 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
           disabled={!total || blocked}
           onClick={() => {
             if (!result) return
-            p.replacePlan(result.plan)
+            p.replacePlan(result.plan, from ?? null)
             setUnits([])
             setLeaders([])
+            // From an area: back to where else its units can go.
+            if (from) setTarget(null)
           }}
         >
           Send {total || ''} to {t.areaName(target)}

@@ -10,4 +10,8 @@ export const SITE = {
   shortName: 'Game Night',
   /** One line for the home page and the PWA manifest. */
   tagline: 'Turn-based games with your friends — live, by turn, or on one device.',
+  /** The game the create-room form starts on (a registered game id; the first registered one if it isn't). */
+  defaultGame: 'seven-ages',
+  /** The play mode the create-room form starts on. */
+  defaultPlayMode: 'hotseat' as 'live' | 'async' | 'hotseat',
 }

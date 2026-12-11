@@ -16,6 +16,7 @@ import { gameAge } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { Card, EmpireSide, MapData } from '../types.ts'
 import { agesText } from './agesText.ts'
+import { conditionalStarts, extraAges, onlyIfText, startAgesTitle } from './startConditionsText.ts'
 import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
 
@@ -30,14 +31,25 @@ const AGE_COLOURS: Record<number, string> = {
   7: 'bg-teal-700 text-teal-50',
 }
 
-export function AgeBadge({ ages, large }: { ages: number[]; large?: boolean }) {
+/**
+ * A card's starting ages. Given the empire, ages it may start in only on a
+ * condition are added with a "?" ("2 (1?)") and the hover lists the
+ * conditions (./startConditionsText.ts); an "only if" limit adds a "!".
+ */
+export function AgeBadge({ ages, empire, large }: { ages: number[]; empire?: EmpireSide; large?: boolean }) {
   const first = Math.min(...ages)
   const colour = AGE_COLOURS[first] ?? 'bg-neutral-700 text-neutral-100'
   const text = agesText(ages)
+  const extra = empire ? extraAges(empire) : []
+  const limited = Boolean(empire && onlyIfText(empire))
   return (
-    <span className={`inline-flex shrink-0 flex-col items-center justify-center rounded ${colour} ${large ? 'min-w-14 px-2 py-1' : 'min-w-11 px-1.5 py-0.5'}`} title={`Starts in age ${text}`}>
-      <span className="text-[9px] uppercase leading-none tracking-wide opacity-80">{text === 'any' ? 'any' : ages.length > 1 ? 'ages' : 'age'}</span>
-      <span className={`font-bold leading-tight ${large ? 'text-lg' : 'text-base'}`}>{text === 'any' ? '1–7' : text}</span>
+    <span className={`inline-flex shrink-0 flex-col items-center justify-center rounded ${colour} ${large ? 'min-w-14 px-2 py-1' : 'min-w-11 px-1.5 py-0.5'}`} title={empire ? startAgesTitle(empire) : `Starts in age ${text}`}>
+      <span className="text-[9px] uppercase leading-none tracking-wide opacity-80">{text === 'any' ? 'any' : ages.length > 1 || extra.length ? 'ages' : 'age'}</span>
+      <span className={`whitespace-nowrap font-bold leading-tight ${large ? 'text-lg' : 'text-base'}`}>
+        {text === 'any' ? '1–7' : text}
+        {extra.length > 0 && <span className={`ml-0.5 font-semibold opacity-90 ${large ? 'text-sm' : 'text-xs'}`}>({agesText(extra)}?)</span>}
+        {limited && <span className={`ml-0.5 font-semibold opacity-90 ${large ? 'text-sm' : 'text-xs'}`}>!</span>}
+      </span>
     </span>
   )
 }
@@ -68,13 +80,12 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
   const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
   return (
     <div className="flex flex-col gap-0.5">
-      {e.conditionalAges?.map((c, i) => (
+      {conditionalStarts(e, (id) => areaName(map, id)).map((c, i) => (
         <Row key={i} label="Also ages">
-          {agesText(c.ages)}
-          {c.ifEmpireOnMap?.length ? ` if ${c.ifEmpireOnMap.join(', ')} on the map` : ''}
-          {c.ifEmpireNotOnMap?.length ? ` if ${c.ifEmpireNotOnMap.join(', ')} not on the map` : ''}
+          {agesText(c.ages)} {c.when}
         </Row>
       ))}
+      {onlyIfText(e, (id) => areaName(map, id)) && <Row label="Starts">{onlyIfText(e, (id) => areaName(map, id))}</Row>}
       <Row label="Set-up">{e.setup === 0 ? 'level with the most advanced empire' : `${signed(e.setup)} from the most advanced empire`}</Row>
       <Row label="Starts in">{e.starts.length ? e.starts.map((s) => areaName(map, s)).join(', ') : <span className="text-amber-300">{printedStarts(e) ?? 'no fixed area'}</span>}</Row>
       <Row label="Money">
@@ -134,7 +145,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
         }}
         aria-expanded={open}
       >
-        <AgeBadge ages={e.ages} large={defaultOpen} />
+        <AgeBadge ages={e.ages} empire={e} large={defaultOpen} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-1">
             <strong className="truncate text-sm text-neutral-100">{e.name}</strong>

@@ -378,6 +378,12 @@ export interface GameOptions {
   endAfterTurn: number
   endAtGlory: number
   endAtAge: number
+  /**
+   * The most empires a player may hold at once (01.002), set for the room.
+   * 0 = the rulebook's number: empires in the game ÷ players, rounded up.
+   * A player at the cap places markers only on their empires (01.003).
+   */
+  maxEmpires: number
   /** Built-in map to play on (data/maps); a map asset chosen for the room replaces it. */
   map: string
   /** Card sets in the deck (data/cards). */

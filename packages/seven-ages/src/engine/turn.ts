@@ -39,8 +39,9 @@ export const ACTION_LABEL: Record<ActionKind, string> = {
   discard: 'Discard empire',
 }
 
-/** Your maximum empires: empires in the game ÷ players, rounded up (01.002). */
+/** Your maximum empires: the room's own cap if it set one, else empires in the game ÷ players, rounded up (01.002). */
 export function maxEmpires(ctx: Ctx): number {
+  if (ctx.opts.maxEmpires > 0) return ctx.opts.maxEmpires
   return Math.ceil((ctx.opts.colours * 3) / Math.max(1, ctx.seats.length))
 }
 

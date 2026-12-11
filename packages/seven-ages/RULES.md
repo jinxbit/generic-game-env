@@ -296,6 +296,60 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     the card doesn't beat the leaders or no such area is left. The owner still
     loses its cheapest unit automatically (AMBIG-20). Version 9-10 games keep
     the engine's pick.
+- **AMBIG-22 (the rest of the reactions, rules version 12).** Hotseat rooms
+  only (`GameData.moreReactions`), as for version 11. Effects are in
+  `engine/cardEventsReact.ts`; the windows in `engine/windows.ts`. Readings:
+  - Windows. A card timed for another player's moment is played at a
+    window: the start of Production, Manoeuvre, Trade, Destiny and Start
+    empire, the end of an action, before each round of conflict, Free
+    progress, Harvest glory, the start of a turn, and once all action
+    markers are placed. Asked: the players involved who hold such a card and
+    haven't muted its effect part. At an action's start or end that is the
+    acting empire's owner and the owners of empires within its Range (Lior:
+    "those cards can be played by one player on another player's turn").
+    Turn start, marker placement, Free progress, Harvest and a Start empire
+    with no empire ask every player; a conflict asks both sides.
+  - Cards timed "during" a phase are played at its start and last for the
+    whole action: Drought, Something's Fishy, Lost!, Shortcut, Forced March,
+    Blitzkrieg, Mass Migration, Breakthrough! (on one other empire, chosen),
+    Veni! Vidi! Vici!, Guerillas, Ships in the Night, Conservator, the Trade
+    cards. "This trade" cards hold for both trades of an empire that trades
+    twice.
+  - Cards timed for a later moment are armed at the window before it: Rout
+    (before a round, used if that side retreats later in the conflict), God
+    will protect (closes co-religionists' areas for the Manoeuvre instead of
+    stopping the first stack that enters one), Grifter and Multilateralism
+    (the change is offered once the cards are down, before the result),
+    Rare Commodity (decided when settling; no card money if not swapped),
+    Blind Alley (its player chooses at play who goes back the extra level),
+    Cyberthief (steals the highest card that empire took), Reserves Forward!
+    (played before the next round, restores the units lost in the last one;
+    a conflict that has ended can't be helped).
+  - Stolen March: played at the start of the Manoeuvre on an area of the
+    holder's own empire; its units but one move to an adjacent land area of
+    either empire, and the manoeuvring empire's units there can't move this
+    Manoeuvre.
+  - Conflict: Outflank, Kamikaze, Sun of Austerlitz and Reinforcements are
+    choices on the commit (battle board). Deserter and Sun of Austerlitz make
+    that side commit first. I Spy! shows the other side's card on the board.
+    Treason! adds the first lost type the pool still has. Scorched Earth is
+    played on the defender (the defender's player need not agree), halves
+    both sides (weakest first) and ends the conflict.
+  - Marker phase: Slept in and Time Wrinkle name a face-down marker (an
+    empire's or a player's loose one). Bribed Minister shows the other
+    player's markers on the placement panel, then the player places all
+    theirs again. Partner in Crime: the card's player names the partner (not
+    the target's owner). Bless the meek, Side Kick, Partner in Crime apply
+    after the other Harvest glory modifiers, in that order.
+  - Assassination cards (c9, c19, c116) are played in the player's own
+    Civilise, on themselves; c116's two attempts are made one after another.
+    Counterspy takes a card the player chooses from the target's hand.
+  - Still text only: La Belle Alliance (c77), Kismet (c7), Uprising (c45,
+    c65), Lateral Thought (c124), Phoenix (c78), Loyal Satrap and Friendly
+    Natives (c140, c141), Miracle Cure's leader part (c87), Infiltration
+    (c104), Intervention (c138), Golden Age (c161), Eavesdropper (c164),
+    Blowback (c28), Nine Lives (c43). Proactive Panic (c18) and Decisive? Not
+    sure (c152) are out of this version by Lior's choice.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

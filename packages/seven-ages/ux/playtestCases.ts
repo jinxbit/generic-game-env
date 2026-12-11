@@ -1127,6 +1127,12 @@ export const CASES: Case[] = [
     steps: ['Flip the Egyptians’ Production.', 'As the Phoenicians’ player (asked “Play a card?”), right-click Drought.', 'Undo twice (back to the question).'],
     expected: ['“Pharaonic Egyptians start their Production. Play a card?” offers Drought.', 'Drought was the only card offered, so the window passes at once and the Production goes on with the usual income.', 'The question is back with Drought not struck through. Had the mute stayed, the Phoenicians would not be asked about Drought at the next Production.'],
   },
+  {
+    id: 'R10', section: 'Reactions', title: 'Rout is offered only when a side retreats', tag: 'R', rules: 'AMBIG-24',
+    setup: { scenario: 'conflict-ce', options: { pursuit: true }, markers: [{ empire: 'Romans', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Romans' }, arrange: (g) => { give(g, 0, [48]); give(g, 1, [62]) }, then: attack('cisalpine', 'alps', 'Romans') },
+    steps: ['The Romans attack the Alps (the Romans’ player holds Rout, c48). Look at who is asked before round 1.', 'As the Celts’ player, play Treachery (c62) on the Alps choosing the Romans as winners.', 'As the Romans’ player, play Rout on the Celts and Pass.'],
+    expected: ['Only the Celts’ player is asked “A round of conflict in the Alps starts. Play a card?” (for Treachery). The Romans’ player is not asked about Rout: nobody is retreating.', 'Before the Celts move, the Romans’ player is asked “The Celts, Gauls retreat from the Alps. Play a card?” with Rout offered.', 'The log says “Rout: the Celts, Gauls lose …” (a card pick plus leaders, at least 1); the rest retreat. Games started before rules version 15 still offer Rout before every round.'],
+  },
   // S. Story stances, room options and the platform (11 Dec)
   {
     id: 'S1', section: 'Stances', title: 'Set stances with the keyboard when an action ends', tag: 'R',

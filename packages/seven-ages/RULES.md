@@ -316,7 +316,8 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     cards. "This trade" cards hold for both trades of an empire that trades
     twice.
   - Cards timed for a later moment are armed at the window before it: Rout
-    (before a round, used if that side retreats later in the conflict), God
+    (before a round, used if that side retreats later in the conflict; from
+    version 15 played as the side retreats, AMBIG-24), God
     will protect (closes co-religionists' areas for the Manoeuvre instead of
     stopping the first stack that enters one), Grifter and Multilateralism
     (the change is offered once the cards are down, before the result),
@@ -408,6 +409,23 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     controls or has units in, so they never fight each other. Not done: the
     two moving in one go, and combined conflicts (who runs them, control
     when both survive); each still manoeuvres on its own marker.
+- **AMBIG-24 (asked only when the card could matter, rules version 15).**
+  Lior 2026-12-11: Rout was offered when a battle started though nobody
+  was retreating. From version 15 (`GameData.tighterAsks`):
+  - Rout (c48) is played as a side retreats with pursuit (a retreat chosen
+    before a round, the loser of a quick conflict, an elephant lost,
+    Treachery's loser): the retreat waits while both sides' players holding
+    a card for that moment are asked (window 'retreat'), then goes ahead
+    with the Rout losses. It is not offered, and can't be played, before a
+    round. Retreats without pursuit (bribe, evasion, Scorched Earth) open no
+    window.
+  - Before a round, Reserves Forward! (c20) is asked only when a side lost
+    units in the last round, Second Wind (c114) only when a side has
+    conflict disorder, Scorched Earth (c160) only when the defender could
+    retreat. Treachery and the cards that last the whole conflict are asked
+    as before.
+  - Games started under versions 12-14 keep the old asks; a player there can
+    still mute Rout (right-click, "don't ask me").
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

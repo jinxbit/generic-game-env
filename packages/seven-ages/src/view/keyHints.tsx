@@ -57,6 +57,9 @@ export const KEY_ORDER = KEY_ROWS.flat()
 export const INFO_KEYS = ['BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period']
 const US: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.' }
 
+/** The characters that zoom the map (../Board.tsx); no button key types one. */
+export const MAP_ZOOM_CHARS = ['+', '=', '-', '_']
+
 export type KeyRole = 'main' | 'info' | 'none'
 
 // ---------------------------------------------------------------- the switch
@@ -218,8 +221,10 @@ export function keyedButtons(root: HTMLElement): { code: string; el: HTMLElement
     const k = free.shift()
     if (k) code.set(el, k)
   }
+  // Not a key that types + or − on this keyboard (German: the ] key is +): those zoom the map (../Board.tsx).
+  const infoKeys = INFO_KEYS.filter((k) => !MAP_ZOOM_CHARS.includes(keyLabel(k)))
   info.forEach((el, i) => {
-    if (INFO_KEYS[i]) code.set(el, INFO_KEYS[i])
+    if (infoKeys[i]) code.set(el, infoKeys[i])
   })
   return all.flatMap(({ el, role }) => (code.has(el) ? [{ code: code.get(el)!, el, role }] : []))
 }
@@ -319,6 +324,12 @@ function label(region: Region) {
 function paused(doc: Document): boolean {
   const modal = '[aria-modal="true"], [data-keys-pause]'
   return Boolean(doc.querySelector(modal) ?? document.querySelector(modal))
+}
+
+/** Whether a key is not for the table's own keys: already handled, typing, with Ctrl/Alt/Meta, or under a modal window. */
+export function keyBlocked(e: KeyboardEvent): boolean {
+  const doc = (e.target as Node | null)?.ownerDocument ?? document
+  return e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || typing(e.target) || paused(doc)
 }
 
 /**

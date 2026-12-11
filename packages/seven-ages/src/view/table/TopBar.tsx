@@ -41,6 +41,8 @@ function tableHotkeys(t: Table): Hotkey[] {
     { key: 'h', label: 'Go to your empire’s homeland (the one acting)', scope: 'Map', run: () => t.showAreas(homelandAreas(t)) },
     { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },
     { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },
+    { key: 'Arrows', keyLabel: '← ↑ → ↓', label: 'Pan the map (hold to keep moving; two at once go diagonally)', scope: 'Map' },
+    { key: '+ -', keyLabel: '+ −', label: 'Zoom the map in or out', scope: 'Map' },
     { key: 'Right-click', keyLabel: 'Right-click', label: 'On a button naming an area: centre the map on it', scope: 'Map' },
     { key: 'Right-click empire', keyLabel: 'Right-click', label: 'On an empire card or chip: centre the map on its oldest area', scope: 'Map' },
     { key: 'Escape', keyLabel: 'Esc', label: 'Minimise the battle board (close a finished battle’s result)', scope: 'Battle', run: () => (t.battleResult !== null ? t.setBattleResult(null) : t.setCombatOpen(false)) },

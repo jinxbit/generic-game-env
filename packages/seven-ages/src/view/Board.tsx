@@ -16,7 +16,10 @@
 // An outlined map is big and dense, so it sits in a scrollable viewport:
 // zoom continuously with the wheel or a trackpad pinch (around the pointer)
 // or the buttons, pan by dragging, a sideways swipe or the scrollbars (a drag
-// never counts as a click on an area). The zoom is remembered per browser.
+// never counts as a click on an area). From the keyboard, the arrow keys pan
+// (held, the map keeps gliding; two at once go diagonally) and + / − zoom
+// around the middle — not while typing or under a modal window
+// (./keyHints.tsx keyBlocked). The zoom is remembered per browser.
 //
 // On the map table (MapTable.tsx) the map fills its container (`fill`) and
 // takes overlays from the table's map modes: `tint`
@@ -30,6 +33,7 @@ import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactP
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
+import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
@@ -266,6 +270,63 @@ function ScrollableMap(props: MapProps) {
     },
     [],
   )
+  // The keyboard: arrows held pan (a glide per frame, about a screen width a
+  // second), + / − zoom. Only a map on screen listens.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const held = new Set<string>()
+    let frame: number | null = null
+    let last = 0
+    const shown = () => {
+      const check = (el as HTMLElement & { checkVisibility?: () => boolean }).checkVisibility
+      return el.clientWidth > 0 && (typeof check !== 'function' || check.call(el))
+    }
+    const step = (now: number) => {
+      const dt = Math.min(50, now - last)
+      last = now
+      const dx = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0)
+      const dy = (held.has('ArrowDown') ? 1 : 0) - (held.has('ArrowUp') ? 1 : 0)
+      if (!dx && !dy) {
+        frame = null
+        return
+      }
+      const speed = Math.max(500, el.clientWidth) / 1000
+      el.scrollLeft += dx * speed * dt
+      el.scrollTop += dy * speed * dt
+      frame = requestAnimationFrame(step)
+    }
+    const down = (e: KeyboardEvent) => {
+      if (keyBlocked(e) || !shown()) return
+      if (e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        held.add(e.key)
+        if (frame === null) {
+          last = performance.now() - 16
+          frame = requestAnimationFrame(step)
+        }
+      } else if ((e.key === '+' || e.key === '=') && !e.repeat) {
+        e.preventDefault()
+        animateTo(live.current * STEP)
+      } else if ((e.key === '-' || e.key === '_') && !e.repeat) {
+        e.preventDefault()
+        animateTo(live.current / STEP)
+      }
+    }
+    const up = (e: KeyboardEvent) => {
+      held.delete(e.key)
+    }
+    const stop = () => held.clear()
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', stop)
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [])
   const panTo = (fx: number, fy: number) => {
     const el = box.current
     const inn = inner.current

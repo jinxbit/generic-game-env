@@ -334,6 +334,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   log(`Stage 1: replaying the game for the engine story (${sliceLabel(slices)})…`)
   const prepared = prepare(exportText, slices)
   const { feed, slice } = prepared
+  log(prepared.replay ? `The export's moves could not be replayed on today's engine (${prepared.replay}); using the export's chronicle as it is.` : 'The export\'s moves replayed on today\'s engine: its chronicle is what the engine records now.')
   writeJson(join(dir, '0-game', 'slice.json'), { slices: config.slices, events: slice })
   writeText(join(dir, '1-story', 'events.jsonl'), prepared.story.map((e) => JSON.stringify(e)).join('\n') + '\n')
   writeText(join(dir, '0-game', 'record.md'), storyMarkdown(prepared.story, sliceLabel(slices), true))

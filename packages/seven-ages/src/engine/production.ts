@@ -170,6 +170,7 @@ function payTithes(ctx: Ctx, e: Empire): void {
   for (const other of tithesOwed(ctx, e, e.money)) {
     addMoney(e, -1)
     addMoney(other, 1)
+    chronicle(ctx, { kind: 'tithe', text: `The ${e.name} pay a tithe to the ${other.name}.`, empires: [e.id, other.id], data: { money: 1 } })
     say(ctx, `${e.name} pay 1 money to the ${other.name}.`)
   }
 }
@@ -430,7 +431,50 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
       if (common) step.commonBuilt += 1
     }
   }
+  if (step.kind === 'build') noteBuilt(step, type.id, area, count)
   say(ctx, `${e.name} build ${count} ${type.name}${count === 1 ? '' : 's'} in ${ix(ctx).area.get(area)!.name} for ${spent} (treasury ${e.money}).`)
+}
+
+type BuildStep = Extract<Ctx['g']['step'], { kind: 'build' }>
+
+function noteBuilt(step: BuildStep, type: string, area: AreaId, count: number): void {
+  const built = [...(step.built ?? [])]
+  const same = built.findIndex((b) => b.type === type && b.area === area)
+  if (same >= 0) built[same] = { ...built[same], count: built[same].count + count }
+  else built.push({ type, area, count })
+  step.built = built
+}
+
+/**
+ * What a Production raised (units, forts, an elite), as one chronicle event
+ * when it ends: before this a build was only a log line, so the annals never
+ * saw the fort an army later held behind (Lior, 11 Dec 2026). Told for every
+ * rules version; it adds events (and so renumbers later ones) in a replayed
+ * older game.
+ */
+function chronicleBuilt(ctx: Ctx, step: BuildStep): void {
+  const built = step.built ?? []
+  const forts = step.forts ?? []
+  if (!built.length && !forts.length && !step.eliteBuilt) return
+  const e = ctx.g.empires[step.empireId]
+  if (!e) return
+  const where = (a: AreaId) => ix(ctx).area.get(a)?.name ?? a
+  const areas = [...new Set([...forts, ...built.map((b) => b.area)])]
+  const parts: string[] = []
+  for (const a of forts) parts.push(`a fort in ${where(a)}`)
+  for (const a of [...new Set(built.map((b) => b.area))]) {
+    const here = built.filter((b) => b.area === a).map((b) => `${b.count} ${unitType(b.type).name.toLowerCase()}${b.count === 1 ? '' : 's'}`)
+    parts.push(`${here.join(', ')} in ${where(a)}`)
+  }
+  if (step.eliteBuilt) parts.push('an elite marker')
+  chronicle(ctx, {
+    kind: 'built',
+    text: `The ${e.name} build ${parts.join('; ')}.`,
+    players: [step.player],
+    empires: [e.id],
+    areas,
+    data: { units: built.map((b) => ({ type: b.type, name: unitType(b.type).name, area: b.area, count: b.count })), forts, elite: step.eliteBuilt },
+  })
 }
 
 /** Whether the empire building now could fortify `area`, and the cost. */
@@ -465,6 +509,7 @@ export function buildFort(ctx: Ctx, player: PlayerId, area: AreaId): void {
   if ('problem' in next) fail(next.problem)
   addMoney(e, -next.cost)
   g.areas[area].fort = true
+  if (step.kind === 'build') step.forts = [...(step.forts ?? []), area]
   say(ctx, `${e.name} fortify ${ix(ctx).area.get(area)!.name} for ${next.cost} (treasury ${e.money}).`)
 }
 
@@ -492,6 +537,7 @@ export function buildElite(ctx: Ctx, player: PlayerId): void {
 export function endProduction(ctx: Ctx, player: PlayerId): void {
   const step = ctx.g.step
   if (step.kind !== 'build' || step.player !== player) fail('You are not producing.')
+  chronicleBuilt(ctx, step)
   finishMarker(ctx, ctx.g.markers.find((m) => m.id === step.marker)!)
 }
 

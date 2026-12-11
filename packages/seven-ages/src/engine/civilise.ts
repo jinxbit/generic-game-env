@@ -499,6 +499,7 @@ export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: Area
   const c = LEADER_CUP.find((x) => x.id === step.drawnLeader)!
   if (!keep) {
     step.drawnLeader = null
+    chronicle(ctx, { kind: 'leaderDeclined', text: c.types.length ? `The ${e.name} pass over ${article(c.name)}: no leader rises.` : `The ${e.name} find no leader.`, empires: [e.id], data: { leader: c.types.length ? c.name : null } })
     say(ctx, `The ${e.name} return the ${c.types.length ? c.name : '“no leader”'} to the cup.`)
     return
   }
@@ -516,6 +517,7 @@ function keepNamed(ctx: Ctx, step: CiviliseStep, e: Empire, name: string, keep: 
   const g = ctx.g
   if (!keep) {
     step.drawnLeader = null
+    chronicle(ctx, { kind: 'leaderDeclined', text: `The ${e.name} let ${name} go: no leader rises.`, empires: [e.id], data: { leader: name, named: true } })
     say(ctx, `The ${e.name} let ${name} go.`)
     return
   }
@@ -681,6 +683,7 @@ export function modernise(ctx: Ctx, player: PlayerId, unitIds: string[], toType:
     if (problem) fail(problem)
   }
   for (const id of unitIds) g.units[id].type = toType
+  chronicleRearmed(ctx, e, unitIds, to.name, 'modernise')
   say(ctx, `The ${e.name} modernise ${unitIds.length} unit${unitIds.length === 1 ? '' : 's'} to ${to.name}.`)
 }
 
@@ -702,6 +705,7 @@ export function payDisorder(ctx: Ctx, player: PlayerId, areas: AreaId[]): void {
   if (cost > e.money) fail(`Removing that disorder costs ${cost}; the ${e.name} have ${e.money}.`)
   addMoney(e, -cost)
   for (const a of areas) g.areas[a].disordered = false
+  chronicle(ctx, { kind: 'orderRestored', text: `The ${e.name} pay ${cost} to restore order in ${areas.map((a) => areaName(ctx, a)).join(', ')}.`, empires: [e.id], areas, data: { paid: cost } })
   say(ctx, `The ${e.name} pay ${cost} to restore order in ${areas.map((a) => areaName(ctx, a)).join(', ')}.`)
 }
 
@@ -785,6 +789,7 @@ function ensureCapital(ctx: Ctx, e: Empire): void {
   if (!best) return
   e.capital = best
   ctx.g.areas[best].capitalOf = e.id
+  chronicle(ctx, { kind: 'capitalMoved', text: `${areaName(ctx, best)} becomes the capital of the ${e.name}.`, empires: [e.id], areas: [best] })
   say(ctx, `${areaName(ctx, best)} becomes the capital of the ${e.name} (08.045).`)
 }
 
@@ -900,7 +905,15 @@ export function reform(ctx: Ctx, player: PlayerId, unitIds: string[], toType: st
     g.units[id].type = toType
     step.used.push('reform')
   }
+  chronicleRearmed(ctx, e, unitIds, to.name, 'reform')
   say(ctx, `The ${e.name} reform ${unitIds.length} unit${unitIds.length === 1 ? '' : 's'} as ${to.name} (Reform the Army).`)
+}
+
+/** Units modernised or reformed, as a chronicle event (`rearmed`; Lior, 11 Dec 2026: every rules version). */
+function chronicleRearmed(ctx: Ctx, e: Empire, unitIds: string[], to: string, how: 'modernise' | 'reform'): void {
+  const areas = [...new Set(unitIds.map((id) => ctx.g.units[id]?.area).filter(Boolean))] as AreaId[]
+  const n = unitIds.length
+  chronicle(ctx, { kind: 'rearmed', text: `The ${e.name} ${how === 'modernise' ? 'modernise' : 'reform'} ${n} unit${n === 1 ? '' : 's'} as ${to.toLowerCase()}${n === 1 ? '' : 's'}${areas.length ? ` in ${areas.map((a) => areaName(ctx, a)).join(', ')}` : ''}.`, empires: [e.id], areas, data: { how, to, count: n } })
 }
 
 /** For the UI: artefacts the player could play from hand on an empire. */

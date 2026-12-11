@@ -115,6 +115,7 @@ export function redeem(ctx: Ctx, player: PlayerId, discard: number[]): void {
   const target = ctx.opts.enhancedStart ? 8 : 6
   const hand = ctx.g.players[player].hand
   if (discard.length > 0) drawInto(ctx, player, Math.max(0, target - hand.length))
+  if (discard.length) chronicle(ctx, { kind: 'redeemed', text: `${playerName(ctx, player)} redeems ${discard.length} card${discard.length === 1 ? '' : 's'}.`, players: [player], data: { count: discard.length } })
   say(ctx, `${playerName(ctx, player)} redeems ${discard.length} card${discard.length === 1 ? '' : 's'}.`)
   const i = ctx.seats.indexOf(player)
   if (i + 1 < ctx.seats.length) ctx.g.step = { kind: 'redemption', player: ctx.seats[i + 1] }

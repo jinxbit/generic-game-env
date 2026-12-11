@@ -3,7 +3,7 @@
 // discarded again after looking. Option 7 (Technology) changes the limit.
 
 import type { ActionMarker, PlayerId } from '../types.ts'
-import { fail, halve, say, type Ctx } from './context.ts'
+import { chronicle, fail, halve, say, type Ctx } from './context.ts'
 import { addMoney, areasOf, drawCard, drawInto, leaderTypeCount, specialsOf, takeFromHand } from './query.ts'
 import { finishMarker } from './turn.ts'
 
@@ -40,6 +40,7 @@ export function beginDestiny(ctx: Ctx, marker: ActionMarker): void {
     const money = areasOf(ctx, e.id).reduce((n, a) => n + (ctx.g.areas[a].disordered ? 0 : halve(ctx.g.areas[a].city)), 0)
     if (money > 0) {
       addMoney(e, money)
+      chronicle(ctx, { kind: 'income', text: `The ${e.name} take ${money} from their cities.`, empires: [e.id], data: { money } })
       say(ctx, `${e.name} receive ${money} money from their cities.`)
     }
   }

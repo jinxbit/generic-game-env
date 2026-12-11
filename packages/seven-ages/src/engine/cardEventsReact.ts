@@ -7,7 +7,7 @@ import type { Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, type Ctx } from './context.ts'
-import { addMoney, drawCard, inRangeOfEmpire, ix } from './query.ts'
+import { addMoney, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
 import { startUprising } from './assassination.ts'
 import { cardById } from '../data/cards/index.ts'
 import { tradePartners } from './trade.ts'
@@ -641,6 +641,54 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       if (keep === cards.length) ctx.g.players[play.player].hand.push(...cards)
       else st.lateral = { cards, keep }
       announce(ctx, `Lateral Thought: ${playerName(ctx, play.player)} draws ${cards.length} and keeps ${keep}.`)
+    },
+  },
+  // c7 Kismet: on the player drawing in Destiny; one card at a time, up to 3 thrown back (engine/destiny.ts).
+  kismet: {
+    at: ['destinyStart'],
+    run(ctx, play) {
+      const p = markerOwnerTarget(ctx, play, 'Kismet')
+      markerEffect(ctx, play, 'kismet')
+      announce(ctx, `Kismet: ${playerName(ctx, p)} draws one card at a time this Destiny.`)
+    },
+  },
+  // c78 Phoenix: on an empire being discarded; its owner may start another empire at once.
+  phoenix: {
+    at: ['discard'],
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      markerEffect(ctx, play, 'phoenix')
+      announce(ctx, `Phoenix: from the ashes of the ${e.name}, a new empire may rise.`, e)
+    },
+  },
+  // c161 Golden Age: on a land area of an empire with no disorder; an artist, builder, philosopher and scientist there this turn.
+  goldenAge: {
+    at: ['civilise', 'destiny', 'production', 'productionStart', 'manoeuvreStart', 'tradeStart', 'destinyStart', 'actionEnd', 'freeProgress', 'harvest', 'turnStart', 'markersPlaced'],
+    run(ctx, play) {
+      const area = play.target
+      if (!area || !ctx.g.areas[area] || !isLandArea(ctx, area)) fail('Put the Golden Age marker on a land area.')
+      const holder = ctx.g.areas[area].heldBy
+      const e = holder ? ctx.g.empires[holder] : null
+      if (!e) fail('Put it in an empire’s area.')
+      if (Object.values(ctx.g.areas).some((a) => a.heldBy === e.id && a.disordered)) fail(`The ${e.name} have disorder: no Golden Age for them.`)
+      if (ctx.g.goldenAge?.turn === ctx.g.turn && controllerOf(ctx, ctx.g.goldenAge.area) === ctx.g.goldenAge.empireId) fail('The Golden Age marker is already on the map.')
+      ctx.g.goldenAge = { area, empireId: e.id, turn: ctx.g.turn }
+      announce(ctx, `A Golden Age dawns in ${areaLabel(ctx, area)} for the ${e.name}.`, e)
+    },
+  },
+  // c164 Eavesdropper: on an empire; its player sees that empire's units and its owner's cards (in the choices).
+  eavesdropper: {
+    at: ['civilise', 'destiny', 'production', 'productionStart', 'manoeuvreStart', 'tradeStart', 'destinyStart', 'actionEnd', 'freeProgress', 'harvest', 'turnStart', 'markersPlaced', 'conflict'],
+    choices(ctx, play) {
+      const e = play.target ? ctx.g.empires[play.target] : null
+      if (!e || e.owner === play.player) return []
+      const hand = ctx.g.players[e.owner].hand.map((c) => `${cardById(c).empire.name} (${cardById(c).value})`)
+      return [{ id: 'seen', label: `their cards: ${hand.join(', ') || 'none'}` }]
+    },
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      if (e.owner === play.player) fail('Listen in on another player’s empire.')
+      announce(ctx, `Eavesdropper: ${playerName(ctx, play.player)} listens in on the ${e.name}.`)
     },
   },
   // c22 Counterspy: in your Civilise, on another player; you see their hand and take a card.

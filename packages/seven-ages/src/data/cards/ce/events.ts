@@ -169,6 +169,10 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   45: 'uprising4',
   65: 'uprising3',
   124: 'lateralThought',
+  7: 'kismet',
+  78: 'phoenix',
+  161: 'goldenAge',
+  164: 'eavesdropper',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

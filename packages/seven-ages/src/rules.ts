@@ -36,7 +36,7 @@ import { adopt, artefactAfterReaction, builder, reform, buildTemple, civiliseEve
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { bribeDecision, resumeConflict, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
-import { destiny, destinyDiscard } from './engine/destiny.ts'
+import { destiny, destinyDiscard, kismet } from './engine/destiny.ts'
 import { playEvent, runEventPlay } from './engine/events.ts'
 import { choosePlagueArea, sweepTributes } from './engine/cardEventsMore.ts'
 import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
@@ -555,6 +555,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return assassinPick(ctx, p, a.keep)
     case 'KEEP_CARDS':
       return keepLateral(ctx, p, a.cardIds)
+    case 'KISMET':
+      return kismet(ctx, p, a.keep)
     case 'ADOPT':
       return adopt(ctx, p, a.artefact, a.fromEmpireId, a.order)
     case 'PLACE_HOLY_WAR':

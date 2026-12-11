@@ -279,11 +279,24 @@ export function isBarbarian(ctx: Ctx, e: Empire): boolean {
 export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType): number {
   const areas = new Set<AreaId>()
   for (const l of leadersOf(ctx, empireId)) if (l.types.includes(type) || (type === 'philosopher' && l.types.includes('religious') && hasEffect(ctx, empireId, 'judaism'))) areas.add(l.area)
+  const golden = goldenAgeArea(ctx, empireId)
+  if (golden && GOLDEN_AGE_TYPES.includes(type)) areas.add(golden)
   return areas.size
 }
 
 export function hasLeaderIn(ctx: Ctx, empireId: EmpireId, type: LeaderType, area: AreaId): boolean {
+  if (GOLDEN_AGE_TYPES.includes(type) && goldenAgeArea(ctx, empireId) === area) return true
   return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type) || (blitzkrieg(ctx, empireId) && (type === 'tactician' || type === 'strategist')))
+}
+
+/** Golden Age (c161, rules version 12): an artist, builder, philosopher and scientist in its area, not a leader. */
+const GOLDEN_AGE_TYPES: LeaderType[] = ['artist', 'builder', 'philosopher', 'scientist']
+
+/** The area of the empire's Golden Age marker, while it lasts: this turn, and while the empire holds the area. */
+export function goldenAgeArea(ctx: Ctx, empireId: EmpireId): AreaId | null {
+  const ga = ctx.g.goldenAge
+  if (!ga || ga.empireId !== empireId || ga.turn !== ctx.g.turn) return null
+  return controller(ctx, ga.area) === empireId ? ga.area : null
 }
 
 /** Blitzkrieg (c70, rules version 12): every leader of the empire is a Tactician and a Strategist this action. */

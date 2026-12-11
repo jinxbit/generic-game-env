@@ -335,8 +335,8 @@ function ReactionFlow({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', actionEnd: 'The end of the action' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any', discard: 'discard' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {
@@ -1631,6 +1631,22 @@ function DestinyFlow({ t }: { t: Table }) {
   if (s.kind !== 'destiny' && s.kind !== 'destinyDiscard') return null
   const hand = t.g.players[me]?.hand ?? []
   const picked = t.handPick.filter((id) => hand.includes(id))
+  // Kismet (c7): the card just drawn, kept or thrown back for another.
+  if (s.kind === 'destiny' && s.kismet) {
+    const c = cardById(s.kismet.card)
+    return (
+      <div className="flex flex-col gap-2">
+        <Question sub={`${s.kismet.want} card${s.kismet.want === 1 ? '' : 's'} still to draw; ${s.kismet.left} discard${s.kismet.left === 1 ? '' : 's'} left.`}>Kismet: keep this card?</Question>
+        <p className="text-sm">
+          <strong>{c.empire.name}</strong> ({c.value}){c.event.name ? ` · ${c.event.name}` : ''}
+        </p>
+        <div className="flex gap-1">
+          <Act t={t} kind="chip" action={{ type: 'KISMET', keep: true }}>Keep it</Act>
+          <Act t={t} kind="chip" action={{ type: 'KISMET', keep: false }}>Discard it and draw another</Act>
+        </div>
+      </div>
+    )
+  }
   if (s.kind === 'destinyDiscard') {
     const need = Math.max(0, hand.length - s.limit)
     const action: ActionBody = { type: 'DESTINY_DISCARD', discard: picked }

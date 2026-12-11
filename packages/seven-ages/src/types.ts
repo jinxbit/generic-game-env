@@ -431,7 +431,7 @@ export interface EmpireSpecials {
 export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
 
 /** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'actionEnd'
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'actionEnd' | 'discard'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
@@ -811,7 +811,7 @@ export type Step =
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
   | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; censured: boolean }
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
-  | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
+  | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number; /** Kismet (c7, rules version 12): drawing one by one — the card drawn, cards still to draw, discards left. */ kismet?: { card: number; want: number; left: number } }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
   /** `favour`: Gods' Favourite (c108) — a Destiny playing cards as if Civilising; ending it goes back to that Destiny. `drawnLeader` may be `named:<name>` (Maestro, c53). */
   | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination; /** Assassination cards (c9, c19, c116; rules version 12): attempts left, with this many picks. */ assassins?: { picks: number; left: number }; /** Lateral Thought (c124, rules version 12): cards drawn, of which the player keeps `keep` (KEEP_CARDS). */ lateral?: { cards: number[]; keep: number } }
@@ -1188,6 +1188,8 @@ export interface GameData {
   /** Card effects on glory this turn (rules version 12, engine/cardEventsReact.ts): Glory? Humbug!, Glorious Glory!, La Gloire pour moi!, Glory Plus / Wilt (+/- per numbered category), Glory?, Bargain Glory, Ride to Glory, Glory Now!. */
   gloryMods?: { turn: number; humbug?: boolean; glorious?: boolean; gloire?: EmpireId[]; plus?: number; halve?: boolean; bargain?: EmpireId[]; ride?: boolean; now?: EmpireId[]; /** Side Kick (c49): pairs that score each other's glory. */ sideKick?: [EmpireId, EmpireId][]; /** Partner in Crime (c121): pairs that each add half the other's glory. */ partners?: [EmpireId, EmpireId][]; /** Bless the meek (c5): players owed 1 glory by every empire scoring more than their best. */ meek?: PlayerId[] }
   /** Cards played around marker placement this turn (rules version 12): Vibrant Dynasty's extra loose markers, Slept in, Time Wrinkle, Bribed Minister. */
+  /** Golden Age (c161, rules version 12): its marker's area and empire, for this turn. */
+  goldenAge?: { area: AreaId; empireId: EmpireId; turn: number }
   turnCards?: { turn: number; /** Cards on one action marker: Corrupt Administration, Shooting Star (by marker id). */ markerEffects?: { marker: string; effect: string }[]; /** Rare Conjunction / Vitesse!: the marker's empire acts again, with this action. */ again?: { marker: string; action: ActionKind }; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
@@ -1400,6 +1402,7 @@ export type GameAction =
   /** Play nothing (more) at this moment (rules version 12, hotseat: engine/windows.ts). */
   | (Base & { type: 'PASS_WINDOW' })
   | (Base & { type: 'KEEP_CARDS'; cardIds: number[] })
+  | (Base & { type: 'KISMET'; keep: boolean })
   /** Be asked, or not, about reacting with a part of a card (rules version 11, hotseat): kept per player and card part. */
   | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
   /** Carry Plague on to an area next to the one it last struck (rules version 11). */

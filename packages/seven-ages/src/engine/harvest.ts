@@ -8,7 +8,7 @@ import type { AreaId, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, Pl
 import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
-import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
+import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
 export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
@@ -75,6 +75,8 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
         else if (def?.colour === 'green') v += 1
       }
       v += leadersOf(ctx, e.id).filter((l) => l.types.includes('artist')).length
+      // Golden Age (c161, rules version 12): an artist too.
+      if (goldenAgeArea(ctx, e.id)) v += 1
       return v
     }
     case 'progress':
@@ -170,6 +172,7 @@ export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[]
         else if (def?.colour === 'green') out.push({ what: `${def.name} (green)`, n: 1 })
       }
       for (const l of leadersOf(ctx, e.id)) if (l.types.includes('artist')) out.push({ what: `Artist ${l.name}`, n: 1 })
+      if (goldenAgeArea(ctx, e.id)) out.push({ what: 'Golden Age', n: 1 })
       return out
     }
     case 'religion': {

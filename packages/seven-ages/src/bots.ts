@@ -217,6 +217,10 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       break
     }
     case 'destiny':
+      if (s.kismet) {
+        add({ type: 'KISMET', keep: true })
+        break
+      }
       add({ type: 'DESTINY', discard: hand.length > 4 ? [hand[0]] : [] })
       add({ type: 'DESTINY', discard: [] })
       break

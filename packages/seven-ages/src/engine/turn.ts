@@ -382,16 +382,24 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind, wi
       return beginDestiny(ctx, marker)
     case 'civilise':
       return beginCivilise(ctx, marker, e)
-    case 'discard':
+    case 'discard': {
       if (e) {
         adjacentDiscardGlory(ctx, e)
         discardEmpire(ctx, e, 'discarded by its player')
       }
+      // Phoenix (c78, rules version 12): the owner may start another empire at once.
+      const tc = g.turnCards?.turn === g.turn ? g.turnCards : null
+      const phoenix = tc?.markerEffects?.find((x) => x.marker === marker.id && x.effect === 'phoenix')
+      if (phoenix) {
+        tc!.markerEffects = tc!.markerEffects!.filter((x) => x !== phoenix)
+        return beginStart(ctx, marker)
+      }
       return finishMarker(ctx, marker)
+    }
   }
 }
 
-const START_WINDOW: Partial<Record<ActionKind, WindowMoment>> = { production: 'productionStart', manoeuvre: 'manoeuvreStart', trade: 'tradeStart', destiny: 'destinyStart', start: 'startStart' }
+const START_WINDOW: Partial<Record<ActionKind, WindowMoment>> = { production: 'productionStart', manoeuvre: 'manoeuvreStart', trade: 'tradeStart', destiny: 'destinyStart', start: 'startStart', discard: 'discard' }
 
 /** A window has closed (everyone passed): carry on with what it interrupted. */
 export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void {

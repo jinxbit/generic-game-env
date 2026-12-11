@@ -14,7 +14,7 @@ import { playEvent } from '../engine/events.ts'
 import { playArtefact } from '../engine/civilise.ts'
 import { incomeOf, maintenanceCost } from '../engine/production.ts'
 import { afterMarkers, beginTurn, finishMarker, resumeWindow, runAction } from '../engine/turn.ts'
-import { destiny } from '../engine/destiny.ts'
+import { destiny, kismet } from '../engine/destiny.ts'
 import { assassinationTargets, assassinPick } from '../engine/assassination.ts'
 import { keepLateral } from '../engine/cardEventsReact.ts'
 import { passWindow } from '../engine/windows.ts'
@@ -23,7 +23,7 @@ import { tradeCard, tradeWith } from '../engine/trade.ts'
 import { harvestScoring } from '../engine/harvest.ts'
 import { commit, commitChoices, commitPending, previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
 import { gloryPrice } from '../engine/turn.ts'
-import { empireGlory } from '../engine/query.ts'
+import { empireGlory, leaderTypeCount } from '../engine/query.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
 import { neighbours } from '../engine/cardEvents.ts'
 import { isLand } from '../engine/map.ts'
@@ -688,6 +688,53 @@ describe('Uprising and Lateral Thought (rules version 12)', () => {
     expect(() => keepLateral(ctx, 'p1', st.lateral!.cards.slice(0, 1))).toThrow()
     keepLateral(ctx, 'p1', keep)
     expect(ctx.g.players.p1.hand).toEqual(expect.arrayContaining(keep))
+  })
+})
+
+describe('Kismet, Phoenix and Golden Age (rules version 12)', () => {
+  it('Kismet: cards come one at a time; a discarded one is replaced', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const marker = { id: 'md', owner: 'p1', face: 'destiny' as const, empireId: e.id, flipped: true, usedAs: 'destiny' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p1.hand.push(card(7))
+    runAction(ctx, marker, 'destiny')
+    playEvent(ctx, 'p1', card(7), 'p1')
+    passWindow(ctx, 'p1', (c, w) => resumeWindow(c, w))
+    destiny(ctx, 'p1', [])
+    const st = ctx.g.step
+    if (st.kind !== 'destiny' || !st.kismet) throw new Error('no Kismet draw')
+    const first = st.kismet.card
+    const want = st.kismet.want
+    kismet(ctx, 'p1', false)
+    expect(ctx.g.discard).toContain(first)
+    for (let i = 0; i < 20 && ctx.g.step.kind === 'destiny' && ctx.g.step.kismet; i++) kismet(ctx, 'p1', true)
+    expect(ctx.g.players.p1.hand.length).toBe(want)
+  })
+
+  it('Phoenix: the owner of the discarded empire may start another', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'mx', owner: 'p1', face: 'discard' as const, empireId: e.id, flipped: true, usedAs: 'discard' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p2.hand.push(card(78))
+    runAction(ctx, marker, 'discard')
+    expect(ctx.g.window?.moment).toBe('discard')
+    playEvent(ctx, 'p2', card(78), e.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind).toBe('startEmpire')
+  })
+
+  it('Golden Age: a philosopher and a scientist in the area this turn', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const before = leaderTypeCount(ctx, e.id, 'scientist')
+    civilising(ctx, 161)
+    playEvent(ctx, 'p1', card(161), 'egypt')
+    expect(leaderTypeCount(ctx, e.id, 'scientist')).toBe(before + 1)
+    ctx.g.turn += 1
+    expect(leaderTypeCount(ctx, e.id, 'scientist')).toBe(before)
   })
 })
 

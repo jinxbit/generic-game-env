@@ -228,9 +228,10 @@ export interface ChronicleAI<S = GameState> {
    * What to keep of Claude's reply to a request of `kind`, built against
    * `state` (the latest): an action to submit for `playerId`, or null when the
    * answer is only shown, and the text to show. `fix`, on an error, is a
-   * follow-up to send Claude once for a corrected reply.
+   * follow-up to send Claude once for a corrected reply. `fixed`: this reply
+   * is that corrected one (a check that only asks for better can let it pass).
    */
-  keep(kind: string, reply: string, state: S, context: unknown, playerId: string): { ok: true; action: GameActionBase | null; text: string } | { ok: false; error: string; fix?: string }
+  keep(kind: string, reply: string, state: S, context: unknown, playerId: string, fixed?: boolean): { ok: true; action: GameActionBase | null; text: string } | { ok: false; error: string; fix?: string }
   /**
    * Tools over the chronicle for the room's MCP connector (`chronicle-mcp`),
    * so a player can ask their own Claude about the story. Each reads the

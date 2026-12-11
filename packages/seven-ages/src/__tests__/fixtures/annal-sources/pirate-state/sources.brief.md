@@ -98,12 +98,12 @@ _Follows from: annal:57, annal:59. Known to: empire:e27, empire:e80, empire:e69.
 _Rolled when each people entered play; they never change. The annals never use them; sources may, for motives and texture._
 
 ## Babylonians (`empire:e14`)
-- What it prizes: holding asia; its homeland: the land it came from, held at any cost; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
+- What it prizes: holding asia (land); its homeland: the land it came from, held at any cost; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
 - **The City of Foreigners**: Built by captives and run by translators. _Nobody born there is in charge, and everyone longs to be elsewhere._
 - **The Gardeners**: Plenty is wrung from the desert, terrace by terrace. _Water decides everything, and whoever holds it rules._
 
 ## Phoenicians (`empire:e21`)
-- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (land)
+- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (sea)
 - **The Island-Holders**: Cities sit on rocks and headlands, one wall from the mainland. _They only feel safe with water between them and the world._
 - **The Bargainers with Gods**: Even heaven can be negotiated, and the price is always something dear. _Outsiders call them cruel; they call themselves exact._
 
@@ -118,7 +118,7 @@ _Rolled when each people entered play; they never change. The annals never use t
 - **The Feathered Helmets**: Egyptian walls show them in headdresses of reeds or feathers. _Known to us only through their enemies’ art._
 
 ## Kingdom of Kush (`empire:e69`)
-- What it prizes: its homeland: the land it came from, held at any cost; holding africa; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
+- What it prizes: its homeland: the land it came from, held at any cost; holding africa (land); its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
 - **The Black Pharaohs**: They conquer Egypt and rule it as its pharaohs. _They revived Egypt’s old ways better than Egypt did._
 - **The Archers of the Bow-Land**: Their bowmen are famous; their land is called the Land of the Bow. _Feared archers who also built pyramids._
 

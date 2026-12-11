@@ -1,8 +1,8 @@
 {
   "twoCall": {
     "calls": 2,
-    "promptTokens": 17445,
-    "replyTokens": 3186,
+    "promptTokens": 17482,
+    "replyTokens": 3215,
     "points": 8,
     "pointsByKind": {
       "gap": 1,
@@ -44,8 +44,8 @@
   },
   "oneCall": {
     "calls": 1,
-    "promptTokens": 9190,
-    "replyTokens": 2261,
+    "promptTokens": 9209,
+    "replyTokens": 2283,
     "points": 7,
     "pointsByKind": {
       "gap": 4,

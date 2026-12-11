@@ -19,6 +19,7 @@ import type { ActionKind, Card, EmpireSide, EventSide, StartRule } from '../../.
 import { parseGlory } from '../notation.ts'
 import { PRINTED_CARDS, type PrintedCard } from './printed.ts'
 import { CE_SPECIALS } from './specials.ts'
+import { CE_GLORY_BEFORE_V14 } from './gloryBeforeV14.ts'
 
 export const CE_SET = 'ce'
 
@@ -342,6 +343,7 @@ export function toCard(p: PrintedCard): Card {
     ...parseTrade(p.trade),
     ...parseLeaders(p.leaders),
     glory,
+    ...(CE_GLORY_BEFORE_V14[p.no] ? { gloryBeforeV14: parseGlory(gloryNotation(CE_GLORY_BEFORE_V14[p.no])).glory } : {}),
     ...(immediate.length ? { immediateGlory: immediate } : {}),
     ...(barbarianAges.length ? { barbarianAges } : {}),
     ...(throughout ? { barbarianThroughout: true } : {}),

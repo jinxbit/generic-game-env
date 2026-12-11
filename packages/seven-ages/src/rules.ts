@@ -1305,12 +1305,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 12 asks the rest of the reactions in hotseat rooms (Strange Omen on
  * an artefact being played, …; `GameData.moreReactions`). Version 13 adds the
  * deep ones (Blowback, Intervention, Infiltration, …; `GameData.deepReactions`).
- * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V12`), so a game replays exactly as it was played.
+ * Version 14 scores the cards' area glory icons as printed — the first
+ * transcription had land and total areas swapped on most cards
+ * (`GameData.printedAreaIcons`, data/cards/ce/gloryBeforeV14.ts). All run
+ * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V13`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 13,
+  rulesVersion: 14,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1341,6 +1344,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     }
     if (lobby.rulesVersion >= 12 && lobby.playMode === 'hotseat') game.moreReactions = true
     if (lobby.rulesVersion >= 13 && lobby.playMode === 'hotseat') game.deepReactions = true
+    if (lobby.rulesVersion >= 14) game.printedAreaIcons = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1431,5 +1435,8 @@ export const gameDefinitionV10: GameDefinition<GameData, GameOptions, GameAction
 /** Rules version 11 — only event cancels were asked for as reactions; Strange Omen and the other reactions were text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV11: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 11 }
 
-/** Rules version 12 — Blowback, Intervention, Infiltration, Nine Lives, Miracle Cure's leader part, Secret Mobilisation and La Belle Alliance were text only. Kept registered so games started under it still replay. */
+/** Rules version 12 — Blowback, Intervention, Infiltration, Nine Lives, Miracle Cure's leader part, Secret Mobilisation and La Belle Alliance were text only, and the cards' area glory icons were scored as first transcribed. Kept registered so games started under it still replay. */
 export const gameDefinitionV12: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 12 }
+
+/** Rules version 13 — the cards' area glory icons were scored as first transcribed (land and total areas swapped). Kept registered so games started under it still replay. */
+export const gameDefinitionV13: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 13 }

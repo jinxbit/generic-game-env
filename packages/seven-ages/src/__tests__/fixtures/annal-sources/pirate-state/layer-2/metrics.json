@@ -1,7 +1,7 @@
 {
   "calls": 2,
-  "promptTokens": 14146,
-  "replyTokens": 2661,
+  "promptTokens": 14172,
+  "replyTokens": 2687,
   "points": 8,
   "pointsByKind": {
     "gap": 3,

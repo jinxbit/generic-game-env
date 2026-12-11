@@ -180,7 +180,7 @@ _Follows from: annal:57, annal:59. Known to: empire:e27, empire:e80, empire:e69.
 _Rolled when each people entered play; they never change. The annals never use them; sources may, for motives and texture._
 
 ## Phoenicians (`empire:e21`)
-- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (land)
+- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (sea)
 - **The Island-Holders**: Cities sit on rocks and headlands, one wall from the mainland. _They only feel safe with water between them and the world._
 - **The Bargainers with Gods**: Even heaven can be negotiated, and the price is always something dear. _Outsiders call them cruel; they call themselves exact._
 
@@ -195,7 +195,7 @@ _Rolled when each people entered play; they never change. The annals never use t
 - **The Ancestor-Listeners**: The dead guide the living through dreams and diviners. _Ancestors give wisdom, and sometimes demand sacrifice._
 
 ## Kingdom of Kush (`empire:e69`)
-- What it prizes: its homeland: the land it came from, held at any cost; holding africa; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
+- What it prizes: its homeland: the land it came from, held at any cost; holding africa (land); its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
 - **The Black Pharaohs**: They conquer Egypt and rule it as its pharaohs. _They revived Egypt’s old ways better than Egypt did._
 - **The Archers of the Bow-Land**: Their bowmen are famous; their land is called the Land of the Bow. _Feared archers who also built pyramids._
 

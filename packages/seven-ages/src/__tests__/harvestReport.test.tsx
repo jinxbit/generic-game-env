@@ -59,11 +59,14 @@ function raise(ctx: Ctx, no: number, owner: string, areas: string[], set: string
  * Romans (c12: homeland, European land, 3 places, artefacts, grain) with 3
  * European areas; Celts (c14: European areas 2 places, pantheism) with 1 — or
  * as many as `celtAreas`. p2 starts on 5 glory; the Romans gained 2 earlier
- * in the turn.
+ * in the turn. Scored with the icons as first transcribed (a game started
+ * before rules version 14), where the Romans' Europe icon is land and the
+ * Celts' total — as printed it's the other way round (gloryIcons.test.ts).
  */
 function scored(celtAreas = 1) {
   const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
   const ctx = contextFor(s, null)
+  ctx.g.printedAreaIcons = false
   const europe = ctx.g.map.areas.filter((a) => a.kind === 'land' && a.regions.includes('europe') && !a.resources?.length && a.terrain !== 'desert' && a.terrain !== 'tundra').map((a) => a.id)
   const rome = raise(ctx, 12, 'p1', europe.slice(0, 3), 'red-dark')
   raise(ctx, 14, 'p2', europe.slice(3, 3 + celtAreas), 'blue-dark')

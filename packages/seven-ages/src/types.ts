@@ -275,6 +275,8 @@ export interface EmpireSide {
   /** Named leaders available by age (03.011, 08.026). */
   namedLeaders?: { age: number; name: string; types: LeaderType[] }[]
   glory: GloryCategory[]
+  /** The area icons as first transcribed, land and total swapped (data/cards/ce/gloryBeforeV14.ts): what a game started under rules versions 1-13 scores instead of `glory`. Only on cards whose areas changed. */
+  gloryBeforeV14?: GloryCategory[]
   immediateGlory?: ImmediateGlory[]
   /** Ages in which the empire is Barbarian (the 'no cities' icon, 13.009). */
   barbarianAges?: number[]
@@ -1209,6 +1211,8 @@ export interface GameData {
   moreReactions?: boolean
   /** The deep reaction cards (rules version 13, hotseat): Blowback, Intervention, Infiltration, Nine Lives, Miracle Cure's leader part, Secret Mobilisation, La Belle Alliance (RULES.md AMBIG-23). */
   deepReactions?: boolean
+  /** The cards' area glory icons as printed (rules version 14): green on yellow-green is land areas, green on light blue is total areas, blue is sea. Under 1-13 a card scores its first transcription (`EmpireSide.gloryBeforeV14`), which had land and total swapped. */
+  printedAreaIcons?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

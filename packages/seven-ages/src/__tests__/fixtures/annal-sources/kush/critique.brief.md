@@ -123,7 +123,7 @@ _Rolled when each people entered play; they never change. The annals never use t
 - **The Ancestor-Listeners**: The dead guide the living through dreams and diviners. _Ancestors give wisdom, and sometimes demand sacrifice._
 
 ## Kingdom of Kush (`empire:e69`)
-- What it prizes: its homeland: the land it came from, held at any cost; holding africa; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
+- What it prizes: its homeland: the land it came from, held at any cost; holding africa (land); its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
 - **The Black Pharaohs**: They conquer Egypt and rule it as its pharaohs. _They revived Egypt’s old ways better than Egypt did._
 - **The Archers of the Bow-Land**: Their bowmen are famous; their land is called the Land of the Bow. _Feared archers who also built pyramids._
 

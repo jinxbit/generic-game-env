@@ -344,12 +344,24 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - Assassination cards (c9, c19, c116) are played in the player's own
     Civilise, on themselves; c116's two attempts are made one after another.
     Counterspy takes a card the player chooses from the target's hand.
-  - Still text only: La Belle Alliance (c77), Kismet (c7), Uprising (c45,
-    c65), Lateral Thought (c124), Phoenix (c78), Loyal Satrap and Friendly
-    Natives (c140, c141), Miracle Cure's leader part (c87), Infiltration
-    (c104), Intervention (c138), Golden Age (c161), Eavesdropper (c164),
-    Blowback (c28), Nine Lives (c43). Proactive Panic (c18) and Decisive? Not
-    sure (c152) are out of this version by Lior's choice.
+  - Uprising (c45, c65): in the player's own Civilise, on another player's
+    empire within Range, with the assassination picks; the disordered areas
+    are the empire's richest (highest city) first. Lateral Thought: on
+    yourself in your Civilise; the cards are drawn, then kept (KEEP_CARDS).
+  - Kismet: played at the start of the Destiny on its player; cards come one
+    at a time (KISMET keep/discard) until the hand is full, up to 3 thrown
+    back. Phoenix: at the Discard empire action; its owner goes straight to a
+    Start empire with the same marker. Golden Age: an artist, builder,
+    philosopher and scientist in its area (not a leader) for the rest of the
+    turn, while the empire holds the area; playable at any window or own
+    moment. Eavesdropper shows the owner's cards in its choice list.
+  - Friendly Natives and Loyal Satrap: played at the start of a Start empire
+    on an area; if it is one of the new empire's start areas, its units all
+    convert (or none do).
+  - Still text only: La Belle Alliance (c77), Secret Mobilisation (c79),
+    Miracle Cure's leader part (c87), Infiltration (c104), Intervention
+    (c138), Blowback (c28), Nine Lives (c43). Proactive Panic (c18) and
+    Decisive? Not sure (c152) are out of this version by Lior's choice.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

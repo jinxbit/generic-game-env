@@ -173,6 +173,8 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   78: 'phoenix',
   161: 'goldenAge',
   164: 'eavesdropper',
+  140: 'loyalSatrap',
+  141: 'friendlyNatives',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

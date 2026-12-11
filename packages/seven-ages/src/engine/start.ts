@@ -328,7 +328,12 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   g.empires[id] = e
   chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${chosen.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: chosen, data: { card: cardId, level: when.level } })
   if (firstEmpireOfGame && ctx.opts.artefactEffects) placeLateStartBlueMarkers(ctx, when.age)
-  if (sp.convert) convertStartAreas(ctx, e, sp.convert)
+  // Friendly Natives / Loyal Satrap (c141, c140; rules version 12): areas whose units it may, or may not, convert.
+  const cards = g.turnCards?.turn === g.turn ? (g.turnCards.markerEffects ?? []).filter((x) => x.marker === step.marker) : []
+  const areasFor = (name: string) => cards.filter((x) => x.effect.startsWith(`${name}:`)).map((x) => x.effect.slice(name.length + 1))
+  const friendly = areasFor('friendlyNatives')
+  const loyal = areasFor('loyalSatrap')
+  if (sp.convert || friendly.length) convertStartAreas(ctx, e, sp.convert || null, friendly, loyal)
   if (inherits) power(ctx, 'inherits', { text: `The ${c.name} take after the ${from!.name}: their special${sp.inherit?.trade ? ', trade' : ''}${sp.inherit?.glory ? ', glory' : ''} and restrictions.`, empires: [id, from!.id], data: { card: inherits } })
   for (const artefact of sp.startsWith ?? []) startWithArtefact(ctx, e, artefact)
   if (startsWith) startWithArtefact(ctx, e, startsWith)
@@ -371,10 +376,12 @@ export function convertible(ctx: Ctx, rule: true | ConvertRule, area: AreaId, ow
  * those the special names (`convertible`). Where nobody else is left, the
  * area's fort, city, artefacts, temple and unnamed leaders go with them.
  */
-function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void {
+function convertStartAreas(ctx: Ctx, e: Empire, special: true | ConvertRule | null, friendly: AreaId[] = [], loyal: AreaId[] = []): void {
   const g = ctx.g
   const barbarian = isBarbarian(ctx, e)
   for (const area of startsOf(e)) {
+    const rule = friendly.includes(area) ? true : special
+    if (!rule || loyal.includes(area)) continue
     const others = unitsIn(ctx, area).filter((u) => u.empireId !== e.id && convertible(ctx, rule, area, u.empireId))
     if (!others.length) continue
     const from = new Set<string>(others.map((u) => u.empireId))

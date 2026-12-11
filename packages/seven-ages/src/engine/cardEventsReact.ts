@@ -691,6 +691,27 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       announce(ctx, `Eavesdropper: ${playerName(ctx, play.player)} listens in on the ${e.name}.`)
     },
   },
+  // c141 Friendly Natives: on a leaderless non-capital area at the start of a Start empire; if it is a start area, its units all convert.
+  friendlyNatives: {
+    at: ['startStart'],
+    run(ctx, play) {
+      const area = play.target
+      if (!area || !ctx.g.areas[area] || !isLandArea(ctx, area)) fail('Play Friendly Natives on a land area.')
+      if (ctx.g.areas[area].capitalOf || Object.values(ctx.g.leaders).some((l) => l.area === area)) fail('Play Friendly Natives on a leaderless area that is no capital.')
+      markerEffect(ctx, play, `friendlyNatives:${area}`)
+      announce(ctx, `Friendly Natives: the people of ${areaLabel(ctx, area)} will welcome a new empire.`)
+    },
+  },
+  // c140 Loyal Satrap: on an area during Start empire; its units can't be converted this action.
+  loyalSatrap: {
+    at: ['startStart'],
+    run(ctx, play) {
+      const area = play.target
+      if (!area || !ctx.g.areas[area]) fail('Play Loyal Satrap on an area.')
+      markerEffect(ctx, play, `loyalSatrap:${area}`)
+      announce(ctx, `Loyal Satrap: ${areaLabel(ctx, area)} stays loyal.`)
+    },
+  },
   // c22 Counterspy: in your Civilise, on another player; you see their hand and take a card.
   counterspy: {
     at: ['civilise'],

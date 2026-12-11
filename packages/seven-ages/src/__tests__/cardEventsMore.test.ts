@@ -202,6 +202,7 @@ describe('Flood (c63)', () => {
 describe('Plague (c102)', () => {
   it('spreads while the card beats the leaders, each next player choosing an area not their own', () => {
     const ctx = world()
+    ctx.g.cardAsks = false // version 9-10: the engine picks the next area (version 11 asks: reactions.test.ts)
     const a = raise(ctx, 40, { owner: 'p2', areas: ['egypt'], units: { egypt: ['spear', 'chariot'] } })
     const b = raise(ctx, 1, { owner: 'p3', areas: ['nubia'], units: { nubia: ['spear', 'spear'] } })
     raise(ctx, 2, { owner: 'p2', areas: ['palestine'], units: { palestine: ['spear', 'spear'] } })

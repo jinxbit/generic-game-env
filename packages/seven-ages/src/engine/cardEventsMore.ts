@@ -255,6 +255,55 @@ function plagueNext(ctx: Ctx, chooser: PlayerId, chosen: AreaId[]): AreaId | nul
   return [...options].sort((a, b) => Number(own(a)) - Number(own(b)) || unitsIn(ctx, b).length - unitsIn(ctx, a).length || a.localeCompare(b))[0] ?? null
 }
 
+/** Plague strikes an area if the card picked beats its empire's leaders: the owner loses a unit and the area is disordered. Returns whether it struck. */
+function plagueStrikes(ctx: Ctx, area: AreaId): boolean {
+  const e = areaEmpire(ctx, area)
+  const pick = drawCheck(ctx)
+  const leaders = leadersOf(ctx, e.id).length
+  if (pick <= leaders) {
+    say(ctx, `Plague spares ${name(ctx, area)} of the ${e.name}: picked ${pick}, not more than their ${leaders} leader(s).`)
+    return false
+  }
+  // The owner removes one unit: the one it can best spare (AMBIG-20).
+  const u = harshest(unitsIn(ctx, area, e.id)).at(-1)
+  if (u) lose(ctx, [u], 'plague')
+  disorder(ctx, area, 'plague')
+  say(ctx, `Plague in ${name(ctx, area)} of the ${e.name}: picked ${pick}, more than their ${leaders} leader(s).`)
+  return true
+}
+
+/** The areas the next player may carry the plague to (rules version 11): adjacent to the area it just struck, not chosen before, held by an empire. */
+export function plagueOptions(ctx: Ctx, from: AreaId, chosen: AreaId[]): AreaId[] {
+  return neighbours(ctx, from).filter((n) => !chosen.includes(n) && nonNeutral(ctx, n)).sort()
+}
+
+/**
+ * Plague as printed (rules version 11, Lior 2026-12-11 "implement as the
+ * rules say"): it strikes the area; if it did, the player to the left of
+ * the last chooser chooses the next adjacent unchosen non-neutral area
+ * (GameData.plague, PLAGUE_AREA), and so on clockwise until it spares an
+ * area or no such area is left.
+ */
+function plagueIn(ctx: Ctx, area: AreaId, before: AreaId[], chooser: PlayerId): void {
+  const chosen = [...before, area]
+  if (!plagueStrikes(ctx, area)) return
+  if (!plagueOptions(ctx, area, chosen).length) return say(ctx, 'The plague has nowhere left to go.')
+  const next = nextPlayer(ctx, chooser)
+  ctx.g.plague = { chosen, last: area, chooser: next }
+  say(ctx, `${playerName(ctx, next)} choose where the plague goes next.`)
+}
+
+/** PLAGUE_AREA: the asked player carries the plague on to an area next to the last one. */
+export function choosePlagueArea(ctx: Ctx, player: PlayerId, area: AreaId): void {
+  const p = ctx.g.plague
+  if (!p) fail('There is no plague to carry on.')
+  if (p.chooser !== player) fail(`${playerName(ctx, p.chooser)} choose where the plague goes.`)
+  if (!plagueOptions(ctx, p.last, p.chosen).includes(area)) fail('Plague: choose an unchosen area an empire holds, next to the last one.')
+  delete ctx.g.plague
+  say(ctx, `${playerName(ctx, player)} carry the plague on to ${name(ctx, area)}.`)
+  plagueIn(ctx, area, p.chosen, player)
+}
+
 // ---------------------------------------------------------------- Defector!
 
 function defectors(ctx: Ctx, play: CeEventPlay): { e: Empire; leaders: string[] } | null {
@@ -433,22 +482,12 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
     run(ctx, play) {
       let area: AreaId | null = targetArea(ctx, play)
       if (!nonNeutral(ctx, area)) fail('Plague: play on an area an empire holds.')
+      if (ctx.g.cardAsks) return plagueIn(ctx, area, [], play.player)
       const chosen: AreaId[] = []
       let chooser = play.player
       while (area) {
         chosen.push(area)
-        const e = areaEmpire(ctx, area)
-        const pick = drawCheck(ctx)
-        const leaders = leadersOf(ctx, e.id).length
-        if (pick <= leaders) {
-          say(ctx, `Plague spares ${name(ctx, area)} of the ${e.name}: picked ${pick}, not more than their ${leaders} leader(s).`)
-          break
-        }
-        // The owner removes one unit: the one it can best spare (AMBIG-20).
-        const u = harshest(unitsIn(ctx, area, e.id)).at(-1)
-        if (u) lose(ctx, [u], 'plague')
-        disorder(ctx, area, 'plague')
-        say(ctx, `Plague in ${name(ctx, area)} of the ${e.name}: picked ${pick}, more than their ${leaders} leader(s).`)
+        if (!plagueStrikes(ctx, area)) break
         chooser = nextPlayer(ctx, chooser)
         area = plagueNext(ctx, chooser, chosen)
         if (area) say(ctx, `${playerName(ctx, chooser)} carries the plague on to ${name(ctx, area)}.`)

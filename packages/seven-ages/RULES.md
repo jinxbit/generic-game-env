@@ -127,9 +127,10 @@ are structured data from rules version 2, and more of them run from version 8
 - **AMBIG-15 (event timing).** Events are played only at the player's own
   moments (rules version 9 adds the events of AMBIG-20): their Civilise and Destiny, and from rules version 7 their own
   Start empire (before choosing a card, and in the set-up build) and
-  Production (in the build step). The user chose this on 2026-12-06. Not
-  offered yet: cancels ("Cancel X. Alternatively …" plays only the
-  alternative), reactions to another player's play, ∞ events during another
+  Production (in the build step). The user chose this on 2026-12-06. From
+  rules version 11, in hotseat rooms, the players involved in an event may
+  cancel it (AMBIG-21). Not offered yet: cancels outside hotseat, the other
+  reactions to another player's play, ∞ events during another
   player's action, and events timed for Harvest glory, Free progress, marker
   placement, Trade and conflict. `data/cards/ce/events.ts` lists every
   deferred card and why.
@@ -266,6 +267,35 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - Vizier (c92, c143): at any own moment, takes the card under it on the
     discard pile. A Vizier picked up can't be played in the same action. "Or
     when discarded" (a reaction) isn't offered.
+- **AMBIG-21 (reactions and Plague, rules version 11).** Lior 2026-12-11:
+  start with hotseat rooms; ask only the players involved in the action, and
+  only those holding a card that could react now. Readings:
+  - "Involved" = the player who played the event, the owner of the acting
+    empire, and the owner of its target (the empire, the holder of the area,
+    or the player). An event with no target involves only its player, so
+    nobody is asked.
+  - Cancels: Bad Augury (8 cards) cancels any event, including a cancel; the
+    ~40 cards that open "Cancel X, Y or Z" cancel those events whatever their
+    own timing letter says (the cancel is played when X is played). A
+    cancelled event is discarded with no effect; the cancel card is
+    discarded too and its "Alternatively" effect does not happen.
+  - Order: the involved players (but not the one who played the top card)
+    who hold a cancel for it are asked in seat order from the First player
+    (02.002). A cancel starts a new round of asks against it; when everyone
+    asked has passed, the chain resolves from the top. A player who passed is
+    not asked again about the same play.
+  - A player may switch off asks per card and per part ("Don't ask me about
+    this", kept until switched back on). The cancel part is the only part
+    asked so far; a card's other reaction gets its own switch when it is
+    asked.
+  - A plan (Civilise or build) sends itself up to an event another player
+    could cancel, as it does for a random event.
+  - Plague (c102), every room: "the player to your left chooses any adjacent
+    unchosen non-neutral area" = an area next to the one just struck, held by
+    an empire, not chosen before; each next player to the left chooses, until
+    the card doesn't beat the leaders or no such area is left. The owner still
+    loses its cheapest unit automatically (AMBIG-20). Version 9-10 games keep
+    the engine's pick.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

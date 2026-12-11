@@ -49,9 +49,9 @@ export function eventImplemented(state: GameState, cardId: number): boolean {
   return Boolean(ceEventEffect(state.game, cardId) || cardById(cardId).event.hook)
 }
 
-/** Whether the event's effect is random, so a plan sends it rather than previewing past it (engine/events.ts). */
-export function eventRandom(state: GameState, cardId: number): boolean {
-  return eventIsRandom(state.game, cardId)
+/** Whether the event's effect is random (or, in a hotseat room from rules version 11, another player could cancel it), so a plan sends it rather than previewing past it (engine/events.ts). */
+export function eventRandom(state: GameState, cardId: number, me?: PlayerId): boolean {
+  return eventIsRandom(state.game, cardId, me)
 }
 
 /** The second choices for an event on a target (Land Reforms: which artefact or the disorder; Freikorps: the unit type), each one the rules accept. */

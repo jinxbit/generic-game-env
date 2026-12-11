@@ -22,7 +22,7 @@ import { pickable } from '../MovePanel.tsx'
 import { groupUnits } from '../groupUnits.ts'
 import { allowedCounterSets, startAge, startOptions } from '../../engine/start.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
-import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
+import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
@@ -373,6 +373,9 @@ function MarkersFlow({ t }: { t: Table }) {
               ✕
             </button>,
           ),
+        )}
+        {allowance === 0 && (
+          <p className="text-xs text-neutral-400">You hold your maximum of {maxEmpires(t.ctx)} empire{maxEmpires(t.ctx) === 1 ? '' : 's'}, so your markers go on them only (01.003).</p>
         )}
         {loose.length < allowance && (
           <button type="button" className={secondary} onClick={() => setLoose([...loose, null])}>

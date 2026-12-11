@@ -315,9 +315,15 @@ function completeTrade(ctx: Ctx): void {
     g.discard.push(...mine)
     g.players[e.owner].hand.push(...theirs)
   }
+  // Levels before the trade's progress: "a more advanced empire" is judged as the trade is made (AMBIG-17).
+  const levelsBefore = new Map([e, partner].filter((x): x is Empire => Boolean(x)).map((x) => [x.id, x.level]))
   for (const [id, n] of Object.entries(r.advanced)) {
     const x = g.empires[id]
-    if (x && n > 0) setLevel(ctx, x, x.level + n, 'trade')
+    if (x && n > 0) {
+      setLevel(ctx, x, x.level + n, 'trade')
+      // Benin (c67, rules version 8): 1 glory per progress gained during trade.
+      immediateGlory(ctx, x, 'tradeProgress', n)
+    }
   }
   for (const [id, inc] of Object.entries(r.income)) {
     const x = g.empires[id]
@@ -351,6 +357,9 @@ function completeTrade(ctx: Ctx): void {
     x.tradedTurn = g.turn
     if (r.winner === x.id) {
       immediateGlory(ctx, x, 'winTrade')
+      // Ghana, Mali (c31, rules version 8): 1 glory per trade won with a more advanced empire.
+      const other = x === e ? partner : e
+      if (other && (levelsBefore.get(other.id) ?? 0) > (levelsBefore.get(x.id) ?? 0)) immediateGlory(ctx, x, 'winTradeAdvanced')
       if (hasEffect(ctx, x.id, 'capitalism')) empireGlory(ctx, x, 1, 'Capitalism wins a trade')
     }
     if (r.winner === null) immediateGlory(ctx, x, 'tieTrade')

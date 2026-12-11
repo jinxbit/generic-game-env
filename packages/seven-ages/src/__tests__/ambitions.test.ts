@@ -28,8 +28,10 @@ describe('empire ambitions', () => {
     const all = Array.from({ length: 200 }, (_, i) => CE_ID_BASE + i + 1).filter(hasCard).map((id) => cardById(id))
     const trade = all.find((c) => c.empire.immediateGlory?.some((x) => x.on === 'winTrade'))!
     expect(immediateAmbitions(trade)[0]).toMatch(/^\+\d per trade won$/)
-    const printed = all.find((c) => /Immediate glory: 1 per land liberated/.test(c.empire.specialText ?? ''))!
-    expect(immediateAmbitions(printed)).toContain('1 per land liberated from a more advanced empire')
+    const liberation = all.find((c) => c.empire.immediateGlory?.some((x) => x.on === 'liberateLandAdvanced'))!
+    expect(immediateAmbitions(liberation)).toContain('+1 per land liberated from a more advanced empire')
+    // Every CE box is in the engine's vocabulary now (rules version 8): none is left as printed text.
+    expect(all.filter((c) => /Immediate glory:/.test(c.empire.specialText ?? '')).map((c) => c.empire.name)).toEqual([])
   })
 
   it('shows for an empire on the map the categories its Harvest scores', () => {

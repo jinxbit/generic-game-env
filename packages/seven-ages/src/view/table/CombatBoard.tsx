@@ -17,7 +17,7 @@
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
-import { bestFront, commitChoices, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
+import { bestFront, commitChoices, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ConflictSide, Unit, UnitId } from '../../types.ts'
 import { CombatRounds } from '../CombatLog.tsx'
@@ -48,6 +48,8 @@ export function CombatBoard({ t }: { t: Table }) {
   const at = t.state.actionHistory.length
   // The plan for this commit: units committed, and the front line if you set one.
   const [plan, setPlan] = useState<{ at: number; committed: UnitId[]; front: UnitId[] | null; tactician: boolean }>({ at, committed: [], front: null, tactician: false })
+  // Pirate State (c98): take a lost ship or 3 money if this sea battle is won.
+  const [prize, setPrize] = useState<'ship' | 'money'>('ship')
   // After an Undo of this commit (or retreat), start from what was undone.
   const again = undone(t.state, t.me, 'COMMIT')
   const againRetreat = undone(t.state, t.me, 'RETREAT')
@@ -73,7 +75,7 @@ export function CombatBoard({ t }: { t: Table }) {
     } else if (z === 'front') setPlan({ ...draft, front: front.filter((x) => x !== u.id) })
     else setPlan({ ...draft, committed: draft.committed.filter((x) => x !== u.id), front: draft.front ? draft.front.filter((x) => x !== u.id) : front.filter((x) => x !== u.id) })
   }
-  const commit: ActionBody = { type: 'COMMIT', prompt: c.prompt, unitIds: draft.committed, tactician: draft.tactician, ...(draft.front ? { front: draft.front } : {}) }
+  const commit: ActionBody = { type: 'COMMIT', prompt: c.prompt, unitIds: draft.committed, tactician: draft.tactician, ...(draft.front ? { front: draft.front } : {}), ...(choices?.prize ? { prize } : {}) }
   const commitWhy = t.me && committing ? problem(t.state, { ...commit, playerId: t.me } as never) : null
   const last = c.log[c.log.length - 1]
   const retreatSide = pendingRetreatSide(c)
@@ -83,6 +85,8 @@ export function CombatBoard({ t }: { t: Table }) {
   const destOf = (g: { units: Unit[]; options: AreaId[] }) => retreatTo[g.units[0].id] ?? g.options[0]
   const to: Record<UnitId, AreaId> = {}
   for (const g of retreatGroups) if (destOf(g)) for (const u of g.units) to[u.id] = destOf(g)
+  const bribe = pendingBribe(t.ctx, c)
+  const myBribe = bribe && c[bribe.side].player === t.me
   const redrawSide = pendingRedrawSide(c)
   const myRedraw = redrawSide && c[redrawSide].player === t.me
   const name = (side: ConflictSide) => t.empireName(side.empireId)
@@ -193,6 +197,11 @@ export function CombatBoard({ t }: { t: Table }) {
                 Best front line
               </button>
             )}
+            {choices?.prize && (
+              <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" onClick={() => setPrize(prize === 'ship' ? 'money' : 'ship')} title="Pirate State: if you win this battle at sea, take one of their lost ships or 3 money">
+                Prize if we win: {prize === 'ship' ? 'a lost ship' : '3 money'}
+              </button>
+            )}
             {choices?.tactician && (
               <button type="button" className={`rounded border px-2 py-1 text-xs ${draft.tactician ? 'border-amber-400 bg-amber-900/60' : 'border-neutral-600'}`} onClick={() => setPlan({ ...draft, tactician: !draft.tactician })} aria-pressed={draft.tactician}>
                 Use Tactician
@@ -242,6 +251,19 @@ export function CombatBoard({ t }: { t: Table }) {
             </button>
           </div>
         )}
+        {myBribe && bribe && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm">
+              Pay the {name(c[bribe.side === 'active' ? 'defender' : 'active'])} {bribe.price} money (1 per unit) to retreat before the battle?
+            </span>
+            <button type="button" className="ml-auto rounded border border-neutral-600 px-3 py-1 text-sm" disabled={t.submitting} onClick={() => t.act({ type: 'BRIBE', pay: true })}>
+              Pay {bribe.price}
+            </button>
+            <button type="button" className="rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white" disabled={t.submitting} onClick={() => t.act({ type: 'BRIBE', pay: false })}>
+              Fight
+            </button>
+          </div>
+        )}
         {myRedraw && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm">Your Tactician may pick the card again.</span>
@@ -253,7 +275,7 @@ export function CombatBoard({ t }: { t: Table }) {
             </button>
           </div>
         )}
-        {!committing && !myRetreat && !myRedraw && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
+        {!committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
       </div>
       {c.log.length > 0 && (
         <details className="border-t border-neutral-800 px-3 py-2 text-xs">

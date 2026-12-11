@@ -13,12 +13,13 @@ import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../d
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId } from '../types.ts'
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
-import { startWithArtefact } from './civilise.ts'
+import { cupContents, startWithArtefact } from './civilise.ts'
+import { LEADER_CUP } from '../data/leaders.ts'
 import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
 import { inRegion, isOcean } from './map.ts'
-import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
+import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -168,7 +169,7 @@ function isStartOption(ctx: Ctx, card: Card, starts: AreaId[]): boolean {
   return startOptions(ctx, card).some((o) => [...o].sort().join('|') === want)
 }
 
-export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterSet: string, starts?: AreaId[]): void {
+export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterSet: string, starts?: AreaId[], startsWith?: string): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'startEmpire' || step.player !== player) fail('You are not starting an empire now.')
@@ -181,11 +182,25 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
   if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)
   const chosen = rule ? [...new Set(starts!)] : card.empire.starts
+  const c = card.empire
+  const sp = specialsOfCard(g, card)
+  // Hellenes, Novgorod (c5, c159; rules version 8): may start with democracy, with its glory.
+  if (startsWith !== undefined && (sp.mayStartWith?.artefact !== startsWith || (sp.mayStartWith.ages && !sp.mayStartWith.ages.includes(when.age)))) fail(`The ${c.name} can't start with that${sp.mayStartWith ? ` (only ${artefactLabel(sp.mayStartWith.artefact)}${sp.mayStartWith.ages ? ` in age ${sp.mayStartWith.ages.join(' or ')}` : ''})` : ''}.`)
+  // Free State, Successor State (c99, c162; rules version 8): the empire controlling the start area(s) is the
+  // one it takes after — its special and restrictions, and (per the card) its set-up and trade numbers and glory.
+  const parent = sp.inherit ? controller(ctx, chosen[0]) : null
+  const from = parent && parent !== 'kingdom' ? g.empires[parent] : null
+  const inherits = from ? (from.inherits ?? from.cardId) : undefined
+  const model = inherits ? cardById(inherits).empire : c
+  if (inherits && sp.inherit?.setup) {
+    const top = mostAdvancedLevel(ctx) ?? from!.level
+    const level = Math.max(1, top + model.setup)
+    when.level = level
+    when.age = ageOf(level)
+  }
   const firstEmpireOfGame = Object.keys(g.empires).length === 0
   takeFromHand(ctx, player, cardId)
   const id = newId(ctx, 'e')
-  const c = card.empire
-  const sp = specialsOfCard(g, card)
   const e: Empire = {
     id,
     cardId,
@@ -201,8 +216,8 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     cardArtefacts: [],
     plusGo: 0,
     plusGoUsedTurn: 0,
-    noCavalry: Boolean(c.noCavalry),
-    noShips: Boolean(c.noShips),
+    noCavalry: Boolean(model.noCavalry),
+    noShips: Boolean(model.noShips),
     usedWildTurn: 0,
     tradedTurn: 0,
     startedTurn: g.turn,
@@ -212,12 +227,15 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     renouncedReligions: [],
     passed49At: null,
     ...(rule ? { starts: chosen } : {}),
+    ...(inherits ? { inherits } : {}),
   }
   g.empires[id] = e
   chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${chosen.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: chosen, data: { card: cardId, level: when.level } })
   if (firstEmpireOfGame && ctx.opts.artefactEffects) placeLateStartBlueMarkers(ctx, when.age)
   if (sp.convert) convertStartAreas(ctx, e, sp.convert)
+  if (inherits) power(ctx, 'inherits', { text: `The ${c.name} take after the ${from!.name}: their special${sp.inherit?.trade ? ', trade' : ''}${sp.inherit?.glory ? ', glory' : ''} and restrictions.`, empires: [id, from!.id], data: { card: inherits } })
   for (const artefact of sp.startsWith ?? []) startWithArtefact(ctx, e, artefact)
+  if (startsWith) startWithArtefact(ctx, e, startsWith)
   g.step = { kind: 'setup', marker: step.marker, player, empireId: id, stage: 'build' }
 }
 
@@ -393,10 +411,29 @@ function afterCapital(ctx: Ctx, markerId: string, player: PlayerId, e: Empire): 
       free--
     }
   }
+  // Free State (c99, rules version 8): an initial leader promotion — a leader drawn from the cup, placed in the
+  // capital (or a held start area with units); a "no leader" draw is returned (AMBIG-17).
+  if (sp.initialPromotion) initialPromotion(ctx, e)
   // Free Manoeuvres (03.021): the special's, by starting age where it says so.
   const manoeuvres = sp.manoeuvresByAge?.[e.startAge] ?? sp.manoeuvres ?? 0
   if (manoeuvres > 0) return startSpecialManoeuvre(ctx, markerId, player, e, manoeuvres)
   finishMarker(ctx, g.markers.find((m) => m.id === markerId)!)
+}
+
+function initialPromotion(ctx: Ctx, e: Empire): void {
+  const g = ctx.g
+  const at = [e.capital, ...startsOf(e)].find((a) => a && controller(ctx, a) === e.id && unitsIn(ctx, a, e.id).length > 0)
+  if (!at || leadersOf(ctx, e.id).length >= leaderNumber(ctx, e)) return
+  const cup = cupContents(ctx)
+  if (!cup.length) return
+  const drawn = LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))!
+  if (!drawn.types.length) {
+    say(ctx, `The ${e.name} draw “no leader” for their initial promotion.`)
+    return
+  }
+  const id = newId(ctx, 'l')
+  g.leaders[id] = { id, counter: drawn.id, name: drawn.name, types: drawn.types, named: false, empireId: e.id, area: at }
+  chronicle(ctx, { kind: 'leaderRises', text: `A ${drawn.name} rises among the ${e.name} in ${ix(ctx).area.get(at)!.name}.`, empires: [e.id], areas: [at], data: { leader: drawn.name, types: drawn.types, named: false } })
 }
 
 export function artefactLabel(id: string): string {

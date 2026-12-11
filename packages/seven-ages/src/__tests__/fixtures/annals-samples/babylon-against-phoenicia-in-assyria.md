@@ -164,7 +164,6 @@ _Every unwritten period at once, periods 2 to 4: tell them in order, and every e
   - the Babylonians abroad this period, as the engine reads it: into Alamut (lands outside any tracked state); the kind of venture (rolled): settlement: families looking for land or water; reach: overland; next door to its own lands; a single move: a deliberate venture; sent its ordinary strength; a part of its strength; those who lead and those who sustain them together: a whole community that can last
 - #21 The Phoenicians march from Syria into Assyria, to face the Babylonians. [weight: minor]
   - the Phoenicians sent forces from Syria to Assyria
-- #22 Assyria of the Phoenicians falls into disorder: the fighting. [weight: notable]
 - #23 Battle of Assyria: Phoenicians against Babylonians — Phoenicians hold the field. [weight: notable]
   - Contest at Assyria (fertile) (event #23), lens: migration
     - The Phoenicians pressed: about twice the other side, more lightly armed, a thin spearhead with much behind it.
@@ -175,8 +174,9 @@ _Every unwritten period at once, periods 2 to 4: tell them in order, and every e
     - The Babylonians put everything in from the start.
     - The Babylonians spent themselves and rallied for another effort before the end.
     - Losses: the Phoenicians, significant losses, a part of their strength broken; the Babylonians, everything they brought, destroyed or scattered. The Phoenicians came out on top.
+- #22 Assyria of the Phoenicians falls into disorder: the fighting. [weight: notable]
   - the Phoenicians took hold of Assyria (from the Babylonians)
-  - Assyria slipped out of anyone’s hand (the fighting)
+  - Assyria slipped out of anyone’s hand (the battle of Assyria)
 
 ## Period 4: c. 1680 BC to c. 1640 BC, about 40 years
 - #57 The Phoenicians restore order in Assyria, at some cost. [weight: minor]

@@ -191,11 +191,12 @@ export function replayedSeqs(exportText: string): Map<number, number> {
   const replayed = replayExport(exported)
   const out = new Map<number, number>()
   const fresh = 'state' in replayed ? replayed.state.game.chronicle : exported.game.chronicle
-  let j = 0
+  const used = new Set<number>()
+  const same = (a: string[] | undefined, b: string[] | undefined) => (a ?? []).join() === (b ?? []).join()
   for (const e of exported.game.chronicle) {
-    while (j < fresh.length && !(fresh[j].kind === e.kind && fresh[j].turn === e.turn && fresh[j].text.startsWith(e.text))) j++
-    out.set(e.seq, j < fresh.length ? fresh[j].seq : e.seq)
-    j++
+    const r = fresh.find((x) => !used.has(x.seq) && x.kind === e.kind && x.turn === e.turn && x.text.startsWith(e.text)) ?? fresh.find((x) => !used.has(x.seq) && x.kind === e.kind && x.turn === e.turn && same(x.empires, e.empires) && same(x.areas, e.areas))
+    if (r) used.add(r.seq)
+    out.set(e.seq, r ? r.seq : e.seq)
   }
   return out
 }

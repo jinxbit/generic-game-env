@@ -22,8 +22,8 @@ describe('turn by turn', () => {
 
   it('gives area disorder with its cause, in the diff and the digest', () => {
     const d = feed.records.flatMap((r) => r.diff.areaDisorder ?? []).find((x) => x.now)
-    expect(d?.why).toBe('the fighting')
-    expect(text).toMatch(/Area disorder: \S.* fell into disorder \(the fighting\)/)
+    expect(d?.why).toMatch(/^the battle of /)
+    expect(text).toMatch(/Area disorder: \S.* fell into disorder \(the battle of [^)]+\)/)
   })
 
   it('ranks every harvest category with all its competitors, non-scorers too', () => {

@@ -1005,12 +1005,14 @@ function startWalk(state: GameState, given: GameState | undefined) {
  */
 function alignChronicle(replayed: GameData['chronicle'], own: GameData['chronicle']): Map<number, number> | null {
   const seqs = new Map<number, number>()
-  let j = 0
+  const used = new Set<number>()
+  const same = (a: string[] | undefined, b: string[] | undefined) => (a ?? []).join() === (b ?? []).join()
   for (const e of own) {
-    while (j < replayed.length && !(replayed[j].kind === e.kind && replayed[j].turn === e.turn && replayed[j].text.startsWith(e.text))) j++
-    if (j >= replayed.length) return null
-    seqs.set(replayed[j].seq, e.seq)
-    j++
+    // The same text (the replay's perhaps longer), else the same kind of event for the same peoples and lands in the same turn: the engine may since tell it in other words or another order (a battle before the disorder it left).
+    const r = replayed.find((x) => !used.has(x.seq) && x.kind === e.kind && x.turn === e.turn && x.text.startsWith(e.text)) ?? replayed.find((x) => !used.has(x.seq) && x.kind === e.kind && x.turn === e.turn && same(x.empires, e.empires) && same(x.areas, e.areas))
+    if (!r) return null
+    used.add(r.seq)
+    seqs.set(r.seq, e.seq)
   }
   return seqs
 }

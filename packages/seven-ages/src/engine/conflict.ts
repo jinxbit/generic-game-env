@@ -1081,7 +1081,6 @@ function endConflict(ctx: Ctx): void {
   else if (aLeft && dLeft) after = before ?? c.defender.empireId
   // Veni! Vidi! Vici! (c130, rules version 12): cities the empire liberates this action are neither reduced nor disordered.
   const veni = after && after !== 'kingdom' && after !== before && g.areas[c.area].city > 0 && actionEffect(ctx, g.empires[after], 'veniVidiVici')
-  if (c.active.lost > 0 && c.defender.lost > 0 && after && !veni) disorder(ctx, c.area, 'the fighting')
   const winnerName = after ? (after === 'kingdom' ? 'the kingdom' : g.empires[after]?.name) : null
   chronicle(ctx, {
     kind: 'battle',
@@ -1090,6 +1089,8 @@ function endConflict(ctx: Ctx): void {
     areas: [c.area],
     data: { rounds: c.log, ...(c.startUnits ? { units: unitFates(ctx, c.startUnits) } : {}), losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
   })
+  // The disorder the fighting leaves comes after the battle, and names it (Lior, 11 Dec 2026: the battle is its cause).
+  if (c.active.lost > 0 && c.defender.lost > 0 && after && !veni) disorder(ctx, c.area, `the battle of ${name}`)
   const liberated = after && after !== before ? changeControl(ctx, c, before, after) : null
   g.areas[c.area].heldBy = after
   if (liberated) liberationGlory(ctx, liberated)

@@ -90,6 +90,7 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
     case 'TRADE_WITH':
       return `${who} proposed trade with ${a.partner === 'deck' ? 'the deck' : g.empires[a.partner]?.name ?? 'an empire'}, then withdrew`
     case 'NOTE':
+    case 'STANCE':
     case 'CHRONICLE':
     case 'NOTEBOOK':
     case 'CHRONICLE_ARTICLE':

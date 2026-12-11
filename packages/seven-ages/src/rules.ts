@@ -49,12 +49,13 @@ import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
 import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
+import { isStance, MAX_BELIEF, nextStanceSeq, STANCE_WORDS } from './stances.ts'
 import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals.ts'
 import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SOURCE_TEXT } from './chronicleSources.ts'
 import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
-import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, Step, StoryNarrator } from './types.ts'
+import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
 export type * from './types.ts'
@@ -388,6 +389,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
   switch (a.type) {
     case 'NOTE':
       return note(ctx, p, a.text, a.private, a.empireId ?? null)
+    case 'STANCE':
+      return setStances(ctx, p, a.empireId, a.set, a.private)
     case 'CHRONICLE':
       return writeChronicle(ctx, p, a.title, a.text, a.coversThroughEvent, a.notebook, a)
     case 'CHRONICLE_CLEAR':
@@ -615,6 +618,32 @@ function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empi
   const seq = (g.journal[g.journal.length - 1]?.seq ?? 0) + 1
   g.journal.push({ seq, turn: g.turn, author: player, text: body, private: isPrivate, empireId })
   g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
+}
+
+/** Stances toward other empires (stances.ts): story only, never read by the rules. */
+function setStances(ctx: Ctx, player: PlayerId, holder: string, set: unknown, isPrivate: boolean): void {
+  const g = ctx.g
+  const own = g.empires[String(holder ?? '')]
+  if (!own || own.owner !== player) fail('Set stances only for your own empires.')
+  if (!Array.isArray(set) || !set.length) fail('Set a stance first.')
+  if (isPrivate && !ctx.opts.privateNotes) fail('Private notes are switched off in this game.')
+  const at = g.chronicle[g.chronicle.length - 1]?.seq ?? 0
+  const entries: StanceEntry[] = []
+  for (const raw of set as { target?: unknown; stance?: unknown; belief?: unknown }[]) {
+    const target = String(raw?.target ?? '')
+    const e = g.empires[target]
+    if (!e) fail('That empire is not in play.')
+    if (e.owner === player) fail('Set stances only toward other players\' empires.')
+    if (entries.some((x) => x.target === target)) fail('One stance per empire at a time.')
+    if (!isStance(raw.stance)) fail('That is not a stance.')
+    const belief = typeof raw.belief === 'string' ? raw.belief.trim() : ''
+    if (belief.length > MAX_BELIEF) fail(`A stance's belief is limited to ${MAX_BELIEF} characters.`)
+    entries.push({ seq: 0, turn: g.turn, at, author: player, holder: own.id, target, stance: raw.stance, ...(belief ? { belief } : {}), private: Boolean(isPrivate) })
+  }
+  g.stances ??= []
+  for (const e of entries) g.stances.push({ ...e, seq: nextStanceSeq(g) })
+  const who = ctx.names[player] ?? player
+  g.lastEvents.push(isPrivate ? `${who} set the ${own.name}' stances in private.` : `The ${own.name} of ${who} regard ${entries.map((e) => `the ${g.empires[e.target].name} as ${STANCE_WORDS[e.stance]}`).join(', ')}.`)
 }
 
 function writeChronicle(ctx: Ctx, player: PlayerId, title: string, text: string, through: number, notebook: string | undefined, parts: { summary?: unknown; segments?: unknown; imagePrompts?: unknown; auto?: unknown } = {}): void {
@@ -1059,6 +1088,7 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
   }
   g.peeks = g.peeks.filter((pk) => pk.player === viewer)
   g.journal = g.journal.filter((n) => !n.private || n.author === viewer)
+  if (g.stances) g.stances = g.stances.filter((x) => !x.private || x.author === viewer)
   if (g.gloryBank !== null) g.lastHarvest = null
   const s = g.step
   if (s.kind === 'trade') {
@@ -1103,7 +1133,7 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   if (state.status === 'completed') return false
   const a = entry.action as GameAction
   if (a.playerId === viewer) return false
-  if (a.type === 'NOTE' && a.private) return true
+  if ((a.type === 'NOTE' || a.type === 'STANCE') && a.private) return true
   // What a player builds or modernises goes into a stack the others see only the top of.
   if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE')) return true
   if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE')) return true
@@ -1143,6 +1173,8 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
           ? `${who} built ${action.parts.reduce((n, x) => n + (x.type === 'BUILD' ? (x.count ?? 1) : 0), 0)} unit(s) in ${[...new Set(action.parts.filter((x) => x.type === 'BUILD').map((x) => area(x.area)))].join(', ')}.`
         : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE')
           ? `${who} civilised, modernising ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' ? x.unitIds.length : 0), 0)} unit(s).`
+          : action.type === 'STANCE' && action.private
+          ? `${who} set their stances in private.`
           : actionPrompt(action) !== null || (action.type === 'NOTE' && action.private)
           ? `${who} made a secret choice.`
           : undefined

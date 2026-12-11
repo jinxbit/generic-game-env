@@ -959,6 +959,35 @@ export interface JournalNote {
   empireId: EmpireId | null
 }
 
+/**
+ * An empire's stance toward another empire (story only: the rules never read
+ * it). A threat and an existential threat exclude each other; shared
+ * interests can stand alone or go with either.
+ */
+export type Stance = 'none' | 'threat' | 'existential' | 'shared' | 'shared-threat' | 'shared-existential'
+
+/**
+ * One stance a player set for one of their empires (`GameData.stances`,
+ * append-only): the latest per empire and target counts, and only while both
+ * still stand (stances.ts). Read by the chronicle's Frame as a belief of
+ * that empire.
+ */
+export interface StanceEntry {
+  seq: number
+  turn: number
+  /** The last chronicle event when it was set: a stance counts for actions told after it. */
+  at: number
+  author: PlayerId
+  /** The empire that holds the stance (the author's). */
+  holder: EmpireId
+  target: EmpireId
+  stance: Stance
+  /** The player's reason, in their words: what the holder's people believe about the target. */
+  belief?: string
+  /** Hidden from the other players until the game ends (when the game allows private notes). */
+  private: boolean
+}
+
 export interface GameData {
   map: MapData
   /** Empire specials are in force (rules version 2, data/cards/ce/specials.ts). Absent on games started under version 1. */
@@ -1083,6 +1112,8 @@ export interface GameData {
   /** Per meta-annal (its subject's id): the last turn its critique and sources have covered. */
   annalsSourcedThrough?: Record<string, number>
   journal: JournalNote[]
+  /** Every stance the players set toward other empires, oldest first (stances.ts). Story only. Absent until the first. */
+  stances?: StanceEntry[]
   /** One-shot narration of what the last action did, for describeAction. */
   lastEvents: string[]
   /** Glory scored last Harvest, per player (for the view/chronicle). */
@@ -1201,6 +1232,8 @@ export type GameAction =
   | (Base & { type: 'HOCK'; sales: Record<EmpireId, number> })
   // narrative (never affects the rules)
   | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
+  /** Set one of your empires' stances toward other empires (story only, stances.ts); several at once, one log entry. */
+  | (Base & { type: 'STANCE'; empireId: EmpireId; set: { target: EmpireId; stance: Stance; belief?: string }[]; private: boolean })
   /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */
   | (Base & { type: 'CHRONICLE'; title: string; text: string; coversThroughEvent: number; notebook?: string; summary?: string; segments?: ChronicleSegment[]; imagePrompts?: string[]; auto?: boolean })
   /** Keep an encyclopedia article (ChronicleArticle); it replaces the entity's earlier one. */

@@ -55,7 +55,8 @@ import type { NarrativeFeed, TurnStart } from './chronicleFeed.ts'
 import { eventText } from './chronicleHappenings.ts'
 import { stroveFor } from './chronicleReasons.ts'
 import type { GameState } from './rules.ts'
-import type { AnnalEntry, ChronicleEvent } from './types.ts'
+import { stancesOf, STANCE_WORDS } from './stances.ts'
+import type { AnnalEntry, ChronicleEvent, Stance } from './types.ts'
 
 /**
  * Where a prompt's fixed part ends: the lab's writer splits the prompt here
@@ -207,7 +208,7 @@ export function scopeOf(state: GameState, actor: string | null, g: EventGroup, t
   return { event: g.events[0], peoples, past }
 }
 
-const KINDS = ['grievance', 'debt', 'alliance', 'victory', 'defeat', 'opportunity', 'threat'] as const
+const KINDS = ['grievance', 'debt', 'alliance', 'victory', 'defeat', 'opportunity', 'threat', 'shared interest'] as const
 const COMMITMENTS = ['continues', 'turns', 'new'] as const
 
 /** The ledger section where each people's intention is carried from one Frame to the next. */
@@ -243,8 +244,9 @@ You frame **one people's action** before its annals are written, so that each to
 ### Beliefs: what each people involved thinks is true right now
 
 - Write from **each people's own side**. The same event is believed differently: a siege faced down by one is a humiliation to the other.
-- A short list per people, each belief tagged with a kind: grievance, debt, alliance, victory, defeat, opportunity, threat.
-- **Beliefs come only from the events in the event's scope.** Invent no event. Each belief names the scope events it rests on (\`from\`, their numbers). Where the annals already told one of them, believe it as the annals tell it: their names, places and people. With nothing in scope, a people believes nothing of the other yet: give it no beliefs.
+- A short list per people, each belief tagged with a kind: grievance, debt, alliance, victory, defeat, opportunity, threat, shared interest.
+- **A ruler's stance is a belief.** Where the scope lists a ruler's stance toward the other people (a threat, an existential threat, shared interests, or shared interests with a threat), that people holds it: give it as one of its beliefs, tagged threat (say whether existential) or shared interest, with \`from: ["stance"]\`, in the ruler's own words where they gave them. Like any belief, it can be mistaken.
+- **Beliefs come only from the events in the event's scope** (and the rulers' stances). Invent no event. Each belief names the scope events it rests on (\`from\`, their numbers). Where the annals already told one of them, believe it as the annals tell it: their names, places and people. With nothing in scope and no stance, a people believes nothing of the other yet: give it no beliefs.
 - **A belief can be wrong or partial**: a people can think a rival weak when it is not, or take a withdrawal for a rout. Where the record (the stakes, what followed) shows it was wrong, say how in \`mistaken\`; otherwise leave it empty.
 - Choose the beliefs that help explain **this** action, not everything a people might think.
 
@@ -305,7 +307,7 @@ const SHAPE = `\`\`\`json
 \`\`\`
 
 - \`event\`: the event's number, as its heading gives it. One entry per event.
-- \`beliefs\` and \`desires\`: one list per people of the event (its \`empire:\` id). \`kind\`: ${KINDS.join(', ')}. \`from\`: scope event numbers.
+- \`beliefs\` and \`desires\`: one list per people of the event (its \`empire:\` id). \`kind\`: ${KINDS.join(', ')}. \`from\`: scope event numbers, or \`"stance"\` for a ruler's stance.
 - \`commitment\`: ${COMMITMENTS.join(', ')}; \`new\` only when the people that acted has no standing intention, and \`turns\` with its \`turn\`.
 - \`lens\`: only for an event whose lens is yours to decide; leave it out otherwise.
 - \`after\`: every people of the action.`
@@ -403,6 +405,7 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
   const notes = state.game.journal.filter((n) => n.turn === action.turn && (n.empireId ? peoples.includes(n.empireId) : lands.some((l) => n.text.toLowerCase().includes(l))))
   out.push('# The rulers\' notes this period', '')
   out.push(...(notes.length ? notes.map((n) => `- ${n.empireId ? `${the(state, n.empireId)}'s ruler` : 'a ruler'}: ${n.text}`) : ['- none']), '')
+  out.push(...stancesText(state, action, peoples))
   out.push('# What each people strives for (the engine\'s reading, first above all)', '')
   for (const p of peoples) {
     const s = stroveFor(state, p)
@@ -419,6 +422,33 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
   return out.join('\n')
 }
 
+/**
+ * Each people's stance toward the other peoples of the action, as it stood
+ * when the action began (stances.ts: set by its player, story only). Empty
+ * when none was set.
+ */
+export function stancesFor(state: GameState, action: EmpireAction, peoples: string[]): { people: string; toward: string; stance: Stance; belief?: string }[] {
+  const out: { people: string; toward: string; stance: Stance; belief?: string }[] = []
+  for (const p of peoples) {
+    const held = stancesOf(state.game, p, action.events[0])
+    for (const q of peoples) {
+      const s = q !== p ? held.get(q) : undefined
+      if (s && (s.stance !== 'none' || s.belief)) out.push({ people: p, toward: q, stance: s.stance, ...(s.belief ? { belief: s.belief } : {}) })
+    }
+  }
+  return out
+}
+
+/** The scope's stances section (Frame reads them as beliefs). */
+function stancesText(state: GameState, action: EmpireAction, peoples: string[]): string[] {
+  const list = stancesFor(state, action, peoples)
+  if (!list.length) return []
+  const out = ['# The rulers\' stances (what each ruler holds the other people to be: a belief of that people, possibly wrong)', '']
+  for (const s of list) out.push(`- ${the(state, s.people)} (\`empire:${s.people}\`) hold ${the(state, s.toward)} ${STANCE_WORDS[s.stance]}${s.belief ? `; in the ruler's words: "${s.belief}"` : ''}`)
+  out.push('')
+  return out
+}
+
 /** The frame brief for one pass (one action's events in `only`), or null when it has nothing to frame. */
 export function frameBrief(state: GameState, o: FrameBriefOptions): FrameBrief | null {
   const found = actionFor(state, o.only)
@@ -430,7 +460,8 @@ export function frameBrief(state: GameState, o: FrameBriefOptions): FrameBrief |
   return { prompt: out.join('\n'), action, told, scopes }
 }
 
-export interface Belief { kind: (typeof KINDS)[number]; belief: string; from: number[]; mistaken: string }
+/** `from`: the scope events it rests on, and 'stance' where it is its ruler's stance (stances.ts). */
+export interface Belief { kind: (typeof KINDS)[number]; belief: string; from: (number | 'stance')[]; mistaken: string }
 export interface Intention { main: string; commitment: (typeof COMMITMENTS)[number]; turn: string; secondary: string[]; risk: string; tension: string; link: string }
 export interface Frame {
   event: number
@@ -472,6 +503,7 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
   const lenses: ParsedFrame['lenses'] = {}
   const actor = brief.action.actor ? `empire:${brief.action.actor}` : null
   const peoplesOf = (s: Scope) => s.peoples.map((p) => `empire:${p}`)
+  const stances = stancesFor(state, brief.action, [...new Set(brief.scopes.flatMap((s) => s.peoples))])
   const byPeople = (raw: unknown, s: Scope, at: string, what: string): [string, unknown][] => {
     const given = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>
     return Object.entries(given).filter(([people]) => {
@@ -494,10 +526,14 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
       beliefs[people] = []
       for (const x of Array.isArray(list) ? (list as Record<string, unknown>[]) : []) {
         const kind = str(x.kind) as Belief['kind']
-        const from = (Array.isArray(x.from) ? x.from : []).map(Number).filter(Number.isInteger)
+        const raw = Array.isArray(x.from) ? x.from : []
+        const onStance = raw.some((f) => f === 'stance')
+        const from: Belief['from'] = [...raw.filter((f) => f !== 'stance').map(Number).filter(Number.isInteger), ...(onStance ? (['stance'] as const) : [])]
+        const hasStance = stances.some((st) => `empire:${st.people}` === people && scope.peoples.includes(st.toward))
+        const grounds = [...scope.past.map((p) => `#${p.seq}`), ...(hasStance ? ['"stance"'] : [])]
         if (!KINDS.includes(kind)) errors.push(`${at}, ${people}: kind "${x.kind}" is not one of ${KINDS.join(', ')}.`)
         else if (!str(x.belief)) errors.push(`${at}, ${people}: a ${kind} with no belief.`)
-        else if (!from.length || from.some((f) => !scope.past.some((p) => p.seq === f))) errors.push(`${at}, ${people}: a belief must rest on the scope's events (${scope.past.map((p) => `#${p.seq}`).join(', ') || 'none: then give no beliefs'}); it names ${from.map((f) => `#${f}`).join(', ') || 'none'}.`)
+        else if (!from.length || from.some((f) => (f === 'stance' ? !hasStance : !scope.past.some((p) => p.seq === f)))) errors.push(`${at}, ${people}: a belief must rest on the scope's events${hasStance ? " or its ruler's stance" : ''} (${grounds.join(', ') || 'none: then give no beliefs'}); it names ${from.map((f) => (f === 'stance' ? '"stance"' : `#${f}`)).join(', ') || 'none'}.`)
         else beliefs[people].push({ kind, belief: str(x.belief), from, mistaken: str(x.mistaken) })
       }
     }

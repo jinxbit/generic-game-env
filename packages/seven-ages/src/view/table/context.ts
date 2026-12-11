@@ -15,6 +15,7 @@ import type { CivilisePlan } from './useCivilisePlan.ts'
 import type { BuildPlan } from './useBuildPlan.ts'
 import type { Placing } from './leaderPlacing.ts'
 import type { TurnNote } from './TurnNote.tsx'
+import type { Stances } from './Stances.tsx'
 
 export type MapMode = 'terrain' | 'political' | 'range' | 'religion'
 
@@ -45,6 +46,8 @@ export interface Table {
   act: Act
   /** The note box under the Orders (./TurnNote.tsx). */
   turnNote: TurnNote
+  /** The acting empire's stances toward the others, under the Orders (./Stances.tsx). */
+  stances: Stances
   players: SeatInfo[]
   selected: AreaId | null
   setSelected: (a: AreaId | null) => void

@@ -440,7 +440,7 @@ export function HarvestPreview({ t, event, onExpand }: { t: Table; event: Chroni
   const lines = d.lines ?? []
   const mine = [...new Set(lines.map((l) => l.empireId))].filter((id) => t.me && ownerOf(t, d, id) === t.me)
   return (
-    <section className="flex flex-col gap-1.5 text-xs text-neutral-200" aria-label={`Harvest of turn ${event.turn} preview`}>
+    <section className="flex flex-col gap-1.5 text-xs text-neutral-200" aria-label={`Harvest of turn ${event.turn} preview`} data-key-role="info">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-semibold text-neutral-50">{heading(event, d)}</h3>
         <button type="button" className="ml-auto shrink-0 rounded border border-amber-700 bg-amber-900/40 px-2 py-0.5 text-amber-100 hover:bg-amber-900/70" onClick={onExpand} aria-label="Expand the Harvest report">

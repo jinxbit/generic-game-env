@@ -1,39 +1,62 @@
-// Keyboard play, part one: every enabled, visible button in a keyed region
-// (the Orders panel first) shows a small key badge, and pressing that key
-// presses the button. The keys follow the buttons' layout on screen, like the
-// keyboard: the first row of buttons gets 1 2 3…, the second Q W E…, the third
-// A S D…, the fourth Z X C… (keyedButtons). Nothing is declared per button:
-// the region is scanned whenever its content or size changes, so a
-// new flow in Orders gets keys without touching it, and the badge on screen
-// is always the key that works (the rules already hide or disable what they
-// would refuse, so only legal choices ever get a key).
+// Keyboard play: every button in a keyed region (the Orders panel first) that
+// changes your plan shows a small key badge, and pressing that key presses the
+// button. Nothing is declared per button: the region is scanned whenever its
+// content or size changes, so a new flow in Orders gets keys without touching
+// it, and the badge on screen is always the key that works (the rules already
+// hide or disable what they would refuse, so only legal choices get a key).
 //
-// The badge is drawn by CSS from a `data-key` attribute on the button (a
-// ::before inside it, so a scrolling panel never clips it); React does not own
-// that attribute, so setting it from here is safe, and a re-rendered button is
-// re-keyed on the next scan. Hidden on touch-only screens (no keyboard).
+// The keys follow the buttons' layout on screen, like the keyboard: the first
+// row of buttons gets 1 2 3…, the second Q W E…, the third A S D…, the fourth
+// Z X C… (keyedButtons). They are physical keys (KeyboardEvent.code), so the
+// grid holds on any layout, and each badge shows what your keyboard prints on
+// that key where the browser can tell (navigator.keyboard's layout map: Z on
+// the German key Y, say), else the US letter.
 //
-// A button that has a natural key (a marker face: S, P, T…) asks for it with
-// `data-key-prefer`, so the badge and the letter on the button agree.
+// Buttons have a role (`data-key-role` on the button or an ancestor):
+//  - main: changes the plan (an action, a face, Lock in) — the grid keys;
+//  - info: only shows something (the Harvest standings, a tab) — keys of their
+//    own, the punctuation keys [ ] ; ' , . , on a dimmer badge;
+//  - none: opens or folds a section (a <summary>, anything with
+//    aria-expanded) — no key.
+// Unmarked, a button is main, a fold is none, a tab is info. A button with a
+// natural key (a marker face: S, P, T…) asks for it with `data-key-prefer`.
+//
+// Enter presses the button that sends the plan: the first one inside a
+// `data-key-submit` area (the plan dock's send row, ./table/PlanDock.tsx), or
+// a button marked so itself. Its badge adds ↵.
+//
+// Shift + a button's key shows that button's tooltip instead of pressing it
+// (its hover card and its title), for as long as Shift is held — and lifts
+// the rule that Shift keeps tooltips shut (../tooltip.tsx) for that one.
 //
 // Keys are ignored while typing (notes, chat, any input), with Ctrl, Alt or
-// Meta held, and while a modal window is open (aria-modal, such as the stance
-// window, which catches its own 0–5 first anyway, or anything marked
-// `data-keys-pause`, such as the full Harvest report). H stays the table's
-// homeland key (../hotkeys.tsx) and K turns the badges and keys on and off
-// (also the ⌨ switch in the top bar; remembered in this browser), so letters
-// skip both. Only one region is keyed
-// at a time: the last one mounted, so a window that opens over another takes
-// the keys and the one under it loses its badges until it closes.
+// Meta held (browser and platform shortcuts keep working), and while a modal
+// window is open (aria-modal, such as the stance window, which catches its own
+// 0–5 first anyway, or anything marked `data-keys-pause`, such as the full
+// Harvest report). H stays the table's homeland key (../hotkeys.tsx) and K
+// turns the badges and keys on and off (also the ⌨ switch in the top bar;
+// remembered in this browser), so the grid skips both. Only one region is
+// keyed at a time: the last one mounted, so a window that opens over another
+// takes the keys and the one under it loses its badges until it closes.
+//
+// The badge is drawn by CSS from `data-key` (its label; `data-key-code` holds
+// the physical key) as a ::before inside the button, so a scrolling panel
+// never clips it. React does not own those attributes, so setting them from
+// here is safe. Hidden on touch-only screens (no keyboard).
 
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
+import { holdTooltipsOpen } from './tooltip.tsx'
 
-/** Keys never handed to a button: H is the table's (Go to homeland), K the switch. */
-const RESERVED = ['h', 'k']
-/** The keyboard's rows, as handed to the rows of buttons on screen. */
-export const KEY_ROWS = ['1234567890', 'qwertyuiop', 'asdfgjl', 'zxcvbnm']
-/** Every key handed out, in keyboard order. */
-export const KEY_ORDER = KEY_ROWS.flatMap((row) => [...row])
+const letters = (s: string) => [...s].map((c) => (/\d/.test(c) ? `Digit${c}` : `Key${c.toUpperCase()}`))
+/** The keyboard's rows (physical keys), as handed to the rows of main buttons on screen. H (homeland) and K (the switch) are left out. */
+export const KEY_ROWS = [letters('1234567890'), letters('qwertyuiop'), letters('asdfgjl'), letters('zxcvbnm')]
+/** Every main key, in keyboard order. */
+export const KEY_ORDER = KEY_ROWS.flat()
+/** The information buttons' keys, in reading order. Not Minus or Slash: Shift on those is ? on US and German keyboards (the shortcut list). */
+export const INFO_KEYS = ['BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period']
+const US: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.' }
+
+export type KeyRole = 'main' | 'info' | 'none'
 
 // ---------------------------------------------------------------- the switch
 
@@ -71,6 +94,54 @@ export function useKeyHintsSetting(): [boolean, (on: boolean) => void] {
   return [useSyncExternalStore(subscribe, read), setKeyHintsOn]
 }
 
+// ---------------------------------------------------------------- the keyboard's own labels
+
+let layout: Map<string, string> | null = null
+let layoutAsked = false
+function askLayout() {
+  if (layoutAsked) return
+  layoutAsked = true
+  const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }).keyboard
+  kb?.getLayoutMap?.()
+    .then((m) => {
+      layout = m
+      rescanAll()
+    })
+    .catch(() => {})
+}
+
+/** What the badge shows for a physical key: the keyboard's own character where known and plain, else the US one. */
+export function keyLabel(code: string): string {
+  const own = layout?.get(code)
+  const fallback = code.startsWith('Digit') ? code.slice(5) : code.startsWith('Key') ? code.slice(3) : (US[code] ?? code)
+  if (!own || own.length !== 1 || /\s/.test(own)) return fallback
+  // Letters and digits only from the Latin set (a Hebrew layout map would relabel them all); punctuation as printed.
+  if (code.startsWith('Key') || code.startsWith('Digit')) return /^[a-z0-9]$/i.test(own) ? own.toUpperCase() : fallback
+  return own.toUpperCase()
+}
+
+/** The physical key that prints this character (a preferred letter), on this keyboard. */
+function codeFor(char: string): string | null {
+  const c = char.toLowerCase()
+  for (const [code, own] of layout ?? []) if (own.toLowerCase() === c && KEY_ORDER.includes(code)) return code
+  const us = /\d/.test(c) ? `Digit${c}` : /[a-z]/.test(c) ? `Key${c.toUpperCase()}` : null
+  return us && KEY_ORDER.includes(us) ? us : null
+}
+
+/** The physical key of an event (number-pad digits as the top row's); from its character when the event carries no code (synthetic events). */
+function codeOf(e: KeyboardEvent): string {
+  // The number pad's digits count as the top row's.
+  if (/^Numpad\d$/.test(e.code)) return `Digit${e.code.slice(6)}`
+  if (e.code) return e.code
+  if (e.key === 'Enter') return 'Enter'
+  const k = e.key.toLowerCase()
+  if (/^[0-9]$/.test(k)) return `Digit${k}`
+  if (/^[a-z]$/.test(k)) return `Key${k.toUpperCase()}`
+  return Object.keys(US).find((c) => US[c] === k) ?? ''
+}
+
+// ---------------------------------------------------------------- which buttons, which keys
+
 const CLICKABLE = 'button, summary, [role="button"]'
 
 function typing(target: EventTarget | null): boolean {
@@ -92,30 +163,45 @@ function usable(el: HTMLElement): boolean {
   return !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true' && visible(el)
 }
 
+const asRole = (x: string | null | undefined): KeyRole | null => (x === 'main' || x === 'info' || x === 'none' ? x : null)
+
+/** A button's role: its own mark; else a fold has none; else its section's mark; else a tab is info and the rest main. */
+export function keyRole(el: HTMLElement): KeyRole {
+  const own = asRole(el.getAttribute('data-key-role'))
+  if (own) return own
+  if (el.tagName === 'SUMMARY' || el.hasAttribute('aria-expanded')) return 'none'
+  const section = asRole(el.parentElement?.closest('[data-key-role]')?.getAttribute('data-key-role'))
+  if (section) return section
+  return el.getAttribute('role') === 'tab' ? 'info' : 'main'
+}
+
 /**
- * The region's pressable elements, each with its key, laid out like the
- * keyboard: the buttons are grouped into the rows they form on screen, and
- * the first row takes 1 2 3…, the next Q W E…, then A S D…, then Z X C…, left
- * to right. A button may ask for a key of its own with `data-key-prefer` (a
- * marker face its letter); it gets it when no other button took it first, and
- * the row keys skip it. A row longer than its keyboard row, and every row past
- * the fourth, takes the keys still free, in reading order; past the last key,
- * buttons go unkeyed.
+ * The region's keyed buttons, each with its physical key (`code`) and role.
+ * Main buttons are laid out like the keyboard: grouped into the rows they form
+ * on screen, the first row takes 1 2 3…, the next Q W E…, then A S D…, then
+ * Z X C…, left to right. One with `data-key-prefer` gets that letter when no
+ * other took it first, and the row keys skip it. A row longer than its
+ * keyboard row, and every row past the fourth, takes the keys still free, in
+ * reading order. Information buttons take INFO_KEYS in reading order. Past
+ * the last key, buttons go unkeyed.
  */
-export function keyedButtons(root: HTMLElement): { key: string; el: HTMLElement }[] {
-  const els = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].filter(usable)
+export function keyedButtons(root: HTMLElement): { code: string; el: HTMLElement; role: KeyRole }[] {
+  const all = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].filter(usable).map((el) => ({ el, role: keyRole(el) }))
+  const main = all.filter((x) => x.role === 'main').map((x) => x.el)
+  const info = all.filter((x) => x.role === 'info').map((x) => x.el)
   const taken = new Set<string>()
-  const key = new Map<HTMLElement, string>()
-  for (const el of els) {
-    const want = el.getAttribute('data-key-prefer')?.toLowerCase()
-    if (!want || want.length !== 1 || RESERVED.includes(want) || taken.has(want)) continue
-    taken.add(want)
-    key.set(el, want)
+  const code = new Map<HTMLElement, string>()
+  for (const el of main) {
+    const want = el.getAttribute('data-key-prefer')
+    const c = want && want.length === 1 ? codeFor(want) : null
+    if (!c || taken.has(c)) continue
+    taken.add(c)
+    code.set(el, c)
   }
   const overflow: HTMLElement[] = []
   let r = 0
-  for (const row of screenRows(els.filter((el) => !key.has(el)))) {
-    const keys = (KEY_ROWS[r++] ?? '').split('').filter((k) => !taken.has(k))
+  for (const row of screenRows(main.filter((el) => !code.has(el)))) {
+    const keys = (KEY_ROWS[r++] ?? []).filter((k) => !taken.has(k))
     for (const el of row) {
       const k = keys.shift()
       if (!k) {
@@ -123,15 +209,18 @@ export function keyedButtons(root: HTMLElement): { key: string; el: HTMLElement 
         continue
       }
       taken.add(k)
-      key.set(el, k)
+      code.set(el, k)
     }
   }
   const free = KEY_ORDER.filter((k) => !taken.has(k))
-  for (const el of els.filter((x) => overflow.includes(x))) {
+  for (const el of main.filter((x) => overflow.includes(x))) {
     const k = free.shift()
-    if (k) key.set(el, k)
+    if (k) code.set(el, k)
   }
-  return els.flatMap((el) => (key.has(el) ? [{ key: key.get(el)!, el }] : []))
+  info.forEach((el, i) => {
+    if (INFO_KEYS[i]) code.set(el, INFO_KEYS[i])
+  })
+  return all.flatMap(({ el, role }) => (code.has(el) ? [{ code: code.get(el)!, el, role }] : []))
 }
 
 /** Elements grouped into the rows they form on screen, top to bottom, each left to right: one joins a row when its middle lies within that row's height. */
@@ -150,6 +239,40 @@ export function screenRows(els: HTMLElement[]): HTMLElement[][] {
   return rows.map((row) => row.items.sort((a, b) => a.r.left - b.r.left || a.i - b.i).map((b) => b.el))
 }
 
+// ---------------------------------------------------------------- Shift + key: the button's tooltip
+
+let peeked: { el: HTMLElement; bubble: HTMLElement | null; release: () => void } | null = null
+
+/** Shows a button's tooltip as if hovered: its hover card (the panels open theirs on mousemove), and its title (which the browser shows only to a mouse) in a small bubble under it. */
+function peek(el: HTMLElement) {
+  endPeek()
+  const doc = el.ownerDocument
+  const view = doc.defaultView ?? window
+  const r = el.getBoundingClientRect()
+  const release = holdTooltipsOpen()
+  el.dispatchEvent(new view.MouseEvent('mousemove', { bubbles: true, clientX: r.left + Math.min(24, r.width / 2), clientY: r.bottom - 4 }))
+  let bubble: HTMLElement | null = null
+  const text = el.getAttribute('title')
+  if (text && text !== el.textContent?.trim()) {
+    bubble = doc.createElement('div')
+    bubble.setAttribute('role', 'tooltip')
+    bubble.textContent = text
+    bubble.style.cssText = `position:fixed;z-index:120;left:${Math.max(4, r.left)}px;top:${r.bottom + 6}px;max-width:20rem;padding:4px 8px;border-radius:6px;border:1px solid rgb(82 82 82);background:rgb(10 10 10 / .95);color:rgb(229 229 229);font-size:12px;pointer-events:none`
+    doc.body.appendChild(bubble)
+  }
+  peeked = { el, bubble, release }
+}
+
+function endPeek() {
+  if (!peeked) return
+  const { el, bubble, release } = peeked
+  peeked = null
+  const view = el.ownerDocument.defaultView ?? window
+  el.dispatchEvent(new view.MouseEvent('mouseout', { bubbles: true, relatedTarget: el.ownerDocument.body }))
+  bubble?.remove()
+  release()
+}
+
 // ---------------------------------------------------------------- regions
 
 interface Region {
@@ -161,7 +284,18 @@ const top = () => regions[regions.length - 1]
 const rescanAll = () => regions.forEach((r) => r.rescan())
 
 function clear(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>('[data-key]').forEach((el) => el.removeAttribute('data-key'))
+  root.querySelectorAll<HTMLElement>('[data-key], [data-key-enter]').forEach((el) => {
+    el.removeAttribute('data-key')
+    el.removeAttribute('data-key-code')
+    el.removeAttribute('data-key-kind')
+    el.removeAttribute('data-key-enter')
+  })
+}
+
+/** The button Enter presses: the first usable main button in a `data-key-submit` area (or marked so itself). */
+export function submitButton(root: HTMLElement): HTMLElement | null {
+  const els = [...root.querySelectorAll<HTMLElement>('[data-key-submit] button, button[data-key-submit]')]
+  return els.find((el) => usable(el) && keyRole(el) === 'main') ?? null
 }
 
 function label(region: Region) {
@@ -169,7 +303,16 @@ function label(region: Region) {
   if (!root) return
   clear(root)
   if (region !== top()) return
-  for (const { key, el } of keyedButtons(root)) el.setAttribute('data-key', key.toUpperCase())
+  for (const { code, el, role } of keyedButtons(root)) {
+    el.setAttribute('data-key', keyLabel(code))
+    el.setAttribute('data-key-code', code)
+    el.setAttribute('data-key-kind', role)
+  }
+  const submit = submitButton(root)
+  if (submit) {
+    submit.setAttribute('data-key-enter', '')
+    if (!submit.hasAttribute('data-key')) submit.setAttribute('data-key', '')
+  }
 }
 
 function paused(doc: Document): boolean {
@@ -189,6 +332,7 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
     if (!on || !enabled || !root) return
     const doc = root.ownerDocument
     injectStyle(doc)
+    askLayout()
     let frame = 0
     const region: Region = {
       root: () => ref.current,
@@ -198,28 +342,49 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
       },
     }
     const onKey = (e: KeyboardEvent) => {
-      if (region !== top() || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || typing(e.target) || paused(doc)) return
-      // The button wearing that badge: what you see is what you press.
-      const hit = [...root.querySelectorAll<HTMLElement>('[data-key]')].find((el) => el.getAttribute('data-key') === e.key.toUpperCase() && usable(el))
+      if (e.key === 'Escape') endPeek()
+      if (region !== top() || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey || typing(e.target) || paused(doc)) return
+      const code = codeOf(e)
+      if (!code) return
+      // The button wearing that badge: what you see is what you press. Enter: the one wearing ↵.
+      const enter = code === 'Enter' || code === 'NumpadEnter'
+      const hit = enter ? [...root.querySelectorAll<HTMLElement>('[data-key-enter]')].find(usable) : [...root.querySelectorAll<HTMLElement>('[data-key-code]')].find((el) => el.getAttribute('data-key-code') === code && usable(el))
       if (!hit) return
       e.preventDefault()
-      hit.click()
+      if (e.shiftKey) peek(hit)
+      else {
+        endPeek()
+        hit.click()
+      }
+    }
+    // Shift let go (or the window left): the tooltip it held goes.
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') endPeek()
     }
     regions.push(region)
     rescanAll()
-    // Content, a button enabled or disabled, a <details> opened: re-key. Our own data-key is not watched.
+    // Content, a button enabled or disabled, a <details> opened: re-key. Our own attributes are not watched.
     const observer = new MutationObserver(region.rescan)
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'open', 'hidden', 'class', 'style'] })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'open', 'hidden', 'class', 'style', 'data-key-role', 'data-key-prefer', 'data-key-submit'] })
     // The panel resized (rows rewrap): re-key, since keys follow the rows on screen.
     const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(region.rescan) : null
     resized?.observe(root)
     const views = [...new Set([window, doc.defaultView ?? window])]
-    views.forEach((v) => v.addEventListener('keydown', onKey))
+    views.forEach((v) => {
+      v.addEventListener('keydown', onKey)
+      v.addEventListener('keyup', onUp)
+      v.addEventListener('blur', endPeek)
+    })
     return () => {
       observer.disconnect()
       resized?.disconnect()
       cancelAnimationFrame(frame)
-      views.forEach((v) => v.removeEventListener('keydown', onKey))
+      views.forEach((v) => {
+        v.removeEventListener('keydown', onKey)
+        v.removeEventListener('keyup', onUp)
+        v.removeEventListener('blur', endPeek)
+      })
+      if (peeked && root.contains(peeked.el)) endPeek()
       regions.splice(regions.indexOf(region), 1)
       clear(root)
       rescanAll()
@@ -247,6 +412,19 @@ const CSS = `
   vertical-align: 0.15em;
   text-decoration: none;
   pointer-events: none;
+}
+[data-key-enter]::before {
+  content: attr(data-key) " ↵";
+}
+[data-key-enter][data-key=""]::before {
+  content: "↵";
+}
+[data-key-kind="info"]::before {
+  border-style: dashed;
+  border-bottom-width: 1px;
+  background: transparent;
+  color: rgb(140 140 140);
+  font-weight: 500;
 }
 @media (hover: none) and (pointer: coarse) {
   [data-key]::before { display: none; }

@@ -4,7 +4,9 @@
 //    the other side and clamped when that would leave the window, so they
 //    never cover the pointer or run off-screen (Tooltip);
 //  - holding Shift keeps them shut, and hides any that is open (useShiftHeld):
-//    for looking at the map without anything in the way.
+//    for looking at the map without anything in the way — except a tooltip
+//    asked for with Shift + a button's key (./keyHints.tsx), which holds them
+//    open while it shows (holdTooltipsOpen).
 // A popup pinned by a click (an own stack fanned out) is not a tooltip and
 // stays.
 
@@ -48,9 +50,23 @@ function onBlur() {
   setShift(false)
 }
 
-/** True while Shift is held: tooltips stay shut. */
+let holds = 0
+/** Lets tooltips show while Shift is held (a keyboard peek), until the returned release is called. */
+export function holdTooltipsOpen(): () => void {
+  holds++
+  for (const l of listeners) l()
+  let done = false
+  return () => {
+    if (done) return
+    done = true
+    holds--
+    for (const l of listeners) l()
+  }
+}
+
+/** True while Shift is held (and no keyboard peek holds tooltips open): tooltips stay shut. */
 export function useShiftHeld(): boolean {
-  return useSyncExternalStore(subscribe, () => shift, () => false)
+  return useSyncExternalStore(subscribe, () => shift && holds === 0, () => false)
 }
 
 // ---------------------------------------------------------------- Tooltip

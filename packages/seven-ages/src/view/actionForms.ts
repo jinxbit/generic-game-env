@@ -5,7 +5,7 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
-import { UNIT_TYPES } from '../data/units.ts'
+import { COLOURS, UNIT_TYPES } from '../data/units.ts'
 import { agesText } from './agesText.ts'
 import { pendingRedrawSide, pendingRetreatSide } from '../engine/conflict.ts'
 import type { GameData, GameAction, PlayerId, Religion } from '../types.ts'
@@ -62,7 +62,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       out.push({ type: 'BID', label: 'Bid a card', help: 'The highest card wins first move (00.008).', fixed: { prompt: s.prompt }, fields: [{ key: 'cardId', label: 'Card', kind: 'card' }] })
       break
     case 'colour':
-      out.push({ type: 'CHOOSE_COLOUR', label: 'Choose your colour', fields: [{ key: 'colour', label: 'Colour', kind: 'select', options: opt(['red', 'blue', 'green', 'yellow', 'purple', 'brown', 'white']) }] })
+      out.push({ type: 'CHOOSE_COLOUR', label: 'Choose your colour', fields: [{ key: 'colour', label: 'Colour', kind: 'select', options: opt([...COLOURS]) }] })
       break
     case 'enhancedDiscard':
       out.push({ type: 'DISCARD_TO_LIMIT', label: 'Discard down to 6', fields: [{ key: 'discard', label: 'Discard', kind: 'cards' }] })

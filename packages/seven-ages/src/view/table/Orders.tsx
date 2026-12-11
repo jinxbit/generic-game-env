@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
+import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
@@ -1886,7 +1887,8 @@ function GlorySheet({ t }: { t: Table }) {
 }
 
 function ColourFlow({ t }: { t: Table }) {
-  const colours = ['red', 'blue', 'green', 'yellow', 'purple', 'brown', 'white']
+  // The engine's own list (data/units.ts), so every colour in play is offered; the rules decide which are still free.
+  const colours = COLOURS
   return (
     <div>
       <Question>Choose your colour</Question>

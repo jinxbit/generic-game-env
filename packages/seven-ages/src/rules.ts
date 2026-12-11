@@ -517,7 +517,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'REDRAW':
       return redraw(ctx, p, a.redraw)
     case 'COMMIT':
-      return commit(ctx, p, a.prompt, a.unitIds, a.tactician, Boolean(a.destroyNuke), a.front, a.prize)
+      return commit(ctx, p, a.prompt, a.unitIds, a.tactician, Boolean(a.destroyNuke), a.front, a.prize, { kamikaze: a.kamikaze, outflank: a.outflank, force: a.force, reinforce: a.reinforce })
     case 'BRIBE':
       return bribeDecision(ctx, p, a.pay)
     case 'PURSUIT_LOSSES':

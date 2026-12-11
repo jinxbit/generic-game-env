@@ -690,6 +690,14 @@ export interface ConflictSide {
   /** Submitted for this round. */
   ready: boolean
   /** Quick conflict reserves (Option 13) — derived from committed. */
+  /** Kamikaze (c150, rules version 12): this round's committed units fight doubled and are lost whatever the result. */
+  kamikaze?: boolean
+  /** Outflank (c64, rules version 12): uncommitted units sent to outflank this round (secret until it resolves). */
+  outflank?: UnitId[]
+  /** Units fighting with doubled front and support this round (Outflank survivors). */
+  doubled?: UnitId[]
+  /** Sun of Austerlitz (c67, rules version 12): opponent units this side named, that must be committed this round. */
+  force?: UnitId[]
 }
 
 export interface Conflict {
@@ -714,6 +722,8 @@ export interface Conflict {
   log: ConflictRound[]
   /** Cards played on this conflict (rules version 12, engine/cardEventsReact.ts): each effect, and the side it is for (absent = the area). */
   cards?: { effect: string; side?: 'active' | 'defender' }[]
+  /** Unit types each side lost in the last round (Reserves Forward!, c20, rules version 12). */
+  lastLost?: { active: string[]; defender: string[] }
   /** The round a card window was last offered at (rules version 12), so it is offered once a round. */
   offered?: number
   duringStart: boolean
@@ -1366,7 +1376,7 @@ export type GameAction =
   | (Base & { type: 'RETREAT'; retreat: boolean; to?: Record<UnitId, AreaId> })
   | (Base & { type: 'REDRAW'; redraw: boolean })
   /** `front`: which of `unitIds` fight in the front line — half of them, rounded up (06.036); absent = the engine picks the best line. */
-  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[]; /** Pirate State (c98): its prize if it wins this conflict at sea — a lost ship or 3 money. */ prize?: 'ship' | 'money' })
+  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[]; /** Pirate State (c98): its prize if it wins this conflict at sea — a lost ship or 3 money. */ prize?: 'ship' | 'money'; /** Kamikaze (c150). */ kamikaze?: boolean; /** Outflank (c64): uncommitted units sent round the flank. */ outflank?: UnitId[]; /** Sun of Austerlitz (c67): 1-3 opponent units that must be committed. */ force?: UnitId[]; /** Reinforcements (c90): units (bar the last) moved in from one adjacent area held only by this side. */ reinforce?: { from: AreaId; unitIds: UnitId[] } })
   | (Base & { type: 'BRIBE'; /** Phoenicians (c9): pay the other side 1 money per unit to make it retreat before the conflict is resolved, or not. */ pay: boolean })
   | (Base & { type: 'PURSUIT_LOSSES'; unitIds: UnitId[] })
   | (Base & { type: 'CENSURE'; call: boolean })

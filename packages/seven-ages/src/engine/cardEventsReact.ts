@@ -4,7 +4,7 @@
 // AMBIG-22. Card numbers are the printed ones.
 
 import type { Conflict, Empire } from '../types.ts'
-import { treachery } from './conflict.ts'
+import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, type Ctx } from './context.ts'
 import { addMoney } from './query.ts'
@@ -104,6 +104,34 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   trainedBands: sideCard('trainedBands', 'Trained Bands', '+1 front and support for the infantry'),
   backbone: sideCard('backbone', 'Backbone', '+1 front for every unit'),
   sauveQuiPeut: sideCard('sauveQuiPeut', 'Sauve Qui Peut!', 'free retreat at any time, with no further loss'),
+  rout: sideCard('rout', 'Rout', 'a card pick of extra losses if they retreat'),
+  outflank: sideCard('outflank', 'Outflank', 'uncommitted units may go round the flank each round'),
+  austerlitz: sideCard('austerlitz', 'Sun of Austerlitz', 'they name 1-3 enemy units that must be committed each round'),
+  deserter: sideCard('deserter', 'Deserter', 'the committed units are shown before the other side commits'),
+  spy: sideCard('spy', 'I Spy!', 'they see the other side’s conflict card before committing'),
+  reinforcements: sideCard('reinforcements', 'Reinforcements', 'units may join from one adjacent area each round after the first'),
+  treason: sideCard('treason', 'Treason!', 'each round won adds a unit like one the enemy lost'),
+  kamikaze: sideCard('kamikaze', 'Kamikaze', 'committed units may fight doubled and be lost'),
+  // c20 Reserves Forward!: on a side that lost units last round; they are committed rather than lost.
+  reservesForward: {
+    at: ['conflict'],
+    run(ctx, play) {
+      const key = onSide(ctx, play)
+      const n = reservesForward(ctx, key)
+      announce(ctx, `Reserves Forward!: ${n} unit${n === 1 ? '' : 's'} lost last round stand${n === 1 ? 's' : ''} again.`)
+    },
+  },
+  // c160 Scorched Earth: on the defender, if it can retreat; it burns the area and retreats instead of fighting.
+  scorchedEarth: {
+    at: ['conflict'],
+    run(ctx, play) {
+      const c = conflictNow(ctx)
+      if (play.target !== c.defender.empireId) fail('Play Scorched Earth on the defending empire.')
+      if (!defenderCanRetreat(ctx, c)) fail('The defender can’t retreat from there.')
+      announce(ctx, 'Scorched Earth: the defenders burn what they leave behind and fall back.')
+      scorchedEarth(ctx)
+    },
+  },
   amphibiousTraining: areaCard('amphibiousTraining', 'Amphibious Training', 'no river, crossing or invasion defence'),
   sappers: areaCard('sappers', 'Sappers', 'any city and fort there are ignored'),
   wrongHill: areaCard('wrongHill', 'Wrong Hill!', 'the terrain’s defence is doubled'),

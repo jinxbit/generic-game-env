@@ -16,7 +16,7 @@ import { incomeOf, maintenanceCost } from '../engine/production.ts'
 import { resumeWindow, runAction } from '../engine/turn.ts'
 import { passWindow } from '../engine/windows.ts'
 import { harvestScoring } from '../engine/harvest.ts'
-import { previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
+import { commit, commitChoices, commitPending, previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
 import { gloryPrice } from '../engine/turn.ts'
 import { empireGlory } from '../engine/query.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
@@ -376,6 +376,88 @@ describe('conflict cards (rules version 12)', () => {
     expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === e.id)).toEqual([])
     expect(ctx.g.window).toBeUndefined()
     void x
+  })
+})
+
+describe('more conflict cards (rules version 12)', () => {
+  function fightWith(cardNo: number, holder = 'p2') {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['palestine'])
+    const x = raise(ctx, 41, 'p2', ['egypt'], ['spear', 'spear'])
+    for (const id of ['a1', 'a2']) ctx.g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area: 'egypt', mp: 0 }
+    ctx.g.markers.push({ id: 'mm', owner: 'p1', face: 'manoeuvre', empireId: e.id, flipped: true, usedAs: null })
+    ctx.g.players[holder].hand.push(card(cardNo))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    const c = () => {
+      const st = ctx.g.step
+      if (st.kind !== 'conflicts' || !st.conflict) throw new Error('no conflict')
+      return st.conflict
+    }
+    const defenders = Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id).map((u) => u.id)
+    return { ctx, e, x, c, defenders }
+  }
+
+  it('Deserter: that side commits first, and its units are shown', () => {
+    const { ctx, e, x, c, defenders } = fightWith(69)
+    playEvent(ctx, 'p2', card(69), e.id)
+    passWindow(ctx, 'p2', (cx) => resumeConflict(cx))
+    expect(ctx.g.window).toBeUndefined()
+    expect(c().sub).toBe('commit')
+    expect(commitPending(c())).toEqual(['p1'])
+    expect(() => commit(ctx, 'p2', c().prompt, defenders, false, false)).toThrow(/commits first/)
+    commit(ctx, 'p1', c().prompt, ['a1'], false, false)
+    expect(commitPending(c())).toEqual(['p2'])
+    void x
+  })
+
+  it('Sun of Austerlitz: the named enemy units must be committed', () => {
+    const { ctx, x, c, defenders } = fightWith(67, 'p1')
+    ctx.g.window = undefined
+    // p1 is not asked (the window asks both sides; p1 holds it): play it on the attacker.
+    const st = ctx.g.step
+    if (st.kind === 'conflicts' && st.conflict) st.conflict.cards = [{ effect: 'austerlitz', side: 'active' }]
+    resumeConflict(ctx)
+    commit(ctx, 'p1', c().prompt, ['a1'], false, false, undefined, undefined, { force: [defenders[0]] })
+    expect(() => commit(ctx, 'p2', c().prompt, [defenders[1]], false, false)).toThrow(/Sun of Austerlitz/)
+    commit(ctx, 'p2', c().prompt, [defenders[0]], false, false)
+    void x
+  })
+
+  it('Kamikaze: doubled values, and the units are lost whatever the result', () => {
+    const { ctx, x, c, defenders } = fightWith(150)
+    playEvent(ctx, 'p2', card(150), x.id)
+    passWindow(ctx, 'p2', (cx) => resumeConflict(cx))
+    const plain = previewCommit(ctx, 'p2', [defenders[0]])!
+    expect(commitChoices(ctx, 'p2')?.kamikaze).toBe(true)
+    commit(ctx, 'p1', c().prompt, ['a1'], false, false)
+    commit(ctx, 'p2', c().prompt, [defenders[0]], false, false, undefined, undefined, { kamikaze: true })
+    const round = c().log[0]
+    expect(round.defender.detail?.unitTotal).toBe(plain.unitTotal * 2)
+    expect(ctx.g.units[defenders[0]]).toBeUndefined()
+  })
+
+  it('Scorched Earth: the defender burns the area and falls back; the attacker loses half', () => {
+    const { ctx, x } = fightWith(160)
+    ctx.g.areas.egypt.city = 3
+    ctx.g.areas.egypt.fort = true
+    const back = (ix(ctx).neighbours.get('egypt') ?? []).find((a) => isLand(ix(ctx), a) && a !== 'palestine' && !ctx.g.areas[a].heldBy)!
+    ctx.g.areas[back].heldBy = x.id
+    ctx.g.units.back = { id: 'back', empireId: x.id, type: 'spear', set: x.counterSet, area: back, mp: 0 }
+    playEvent(ctx, 'p2', card(160), x.id)
+    expect(ctx.g.areas.egypt.city).toBe(0)
+    expect(ctx.g.areas.egypt.fort).toBe(false)
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id)).toEqual([])
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === 'e40')).toHaveLength(1)
+  })
+
+  it('Reserves Forward!: last round’s lost units stand again, set aside', () => {
+    const { ctx, x, c, defenders } = fightWith(20)
+    passWindow(ctx, 'p2', (cx) => resumeConflict(cx))
+    c().lastLost = { active: [], defender: ['spear'] }
+    ctx.g.window = { moment: 'conflict', marker: 'mm', empireId: 'e40', asked: ['p2'], played: [] } as never
+    playEvent(ctx, 'p2', card(20), x.id)
+    expect(c().defender.setAside).toHaveLength(1)
+    void defenders
   })
 })
 

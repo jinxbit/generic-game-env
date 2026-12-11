@@ -119,6 +119,16 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   139: 'enlightenment',
   142: 'fundamentalism',
   158: 'fruitsDeMer',
+  20: 'reservesForward',
+  48: 'rout',
+  64: 'outflank',
+  67: 'austerlitz',
+  69: 'deserter',
+  81: 'spy',
+  90: 'reinforcements',
+  118: 'treason',
+  150: 'kamikaze',
+  160: 'scorchedEarth',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

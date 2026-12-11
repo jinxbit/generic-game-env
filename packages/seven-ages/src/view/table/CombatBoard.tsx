@@ -50,6 +50,8 @@ export function CombatBoard({ t }: { t: Table }) {
   const [plan, setPlan] = useState<{ at: number; committed: UnitId[]; front: UnitId[] | null; tactician: boolean }>({ at, committed: [], front: null, tactician: false })
   // Pirate State (c98): take a lost ship or 3 money if this sea battle is won.
   const [prize, setPrize] = useState<'ship' | 'money'>('ship')
+  // Conflict cards in play for your side (rules version 12): Kamikaze, Outflank, Sun of Austerlitz, Reinforcements.
+  const [cardPlan, setCardPlan] = useState<{ at: number; kamikaze: boolean; outflank: boolean; force: UnitId[]; reinforce: AreaId | null }>({ at, kamikaze: false, outflank: false, force: [], reinforce: null })
   // After an Undo of this commit (or retreat), start from what was undone.
   const again = undone(t.state, t.me, 'COMMIT')
   const againRetreat = undone(t.state, t.me, 'RETREAT')
@@ -75,7 +77,21 @@ export function CombatBoard({ t }: { t: Table }) {
     } else if (z === 'front') setPlan({ ...draft, front: front.filter((x) => x !== u.id) })
     else setPlan({ ...draft, committed: draft.committed.filter((x) => x !== u.id), front: draft.front ? draft.front.filter((x) => x !== u.id) : front.filter((x) => x !== u.id) })
   }
-  const commit: ActionBody = { type: 'COMMIT', prompt: c.prompt, unitIds: draft.committed, tactician: draft.tactician, ...(draft.front ? { front: draft.front } : {}), ...(choices?.prize ? { prize } : {}) }
+  const cp = cardPlan.at === at ? cardPlan : { at, kamikaze: false, outflank: false, force: [], reinforce: null }
+  const reinforce = cp.reinforce ? (choices?.reinforce.find((r) => r.from === cp.reinforce) ?? null) : null
+  const outflank = cp.outflank ? free.filter((u) => !draft.committed.includes(u.id)).map((u) => u.id) : []
+  const commit: ActionBody = {
+    type: 'COMMIT',
+    prompt: c.prompt,
+    unitIds: [...draft.committed, ...(reinforce?.unitIds ?? [])],
+    tactician: draft.tactician,
+    ...(draft.front && !reinforce ? { front: draft.front } : {}),
+    ...(choices?.prize ? { prize } : {}),
+    ...(cp.kamikaze ? { kamikaze: true } : {}),
+    ...(outflank.length ? { outflank } : {}),
+    ...(cp.force.length ? { force: cp.force } : {}),
+    ...(reinforce ? { reinforce } : {}),
+  }
   const commitWhy = t.me && committing ? problem(t.state, { ...commit, playerId: t.me } as never) : null
   const last = c.log[c.log.length - 1]
   const retreatSide = pendingRetreatSide(c)
@@ -112,7 +128,9 @@ export function CombatBoard({ t }: { t: Table }) {
   }
   const column = (side: ConflictSide, role: string) => {
     const me = side.player === t.me
-    const card = me && side.card ? cardById(side.card) : null
+    // I Spy! (c81): the side holding it sees this card before committing.
+    const spied = !me && choices?.spyCard === side.card
+    const card = (me || spied) && side.card ? cardById(side.card) : null
     const troops = Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === side.empireId && !u.aboard)
     const leaders = Object.values(t.g.leaders).filter((l) => l.area === c.area && l.empireId === side.empireId)
     return (
@@ -148,12 +166,29 @@ export function CombatBoard({ t }: { t: Table }) {
           </>
         ) : (
           <div className="flex flex-wrap gap-1">
-            {groups(troops.filter((u) => !side.setAside.includes(u.id))).map((g) => (
-              <span key={g[0].id} className="relative">
-                <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} small />
-                {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-[10px] font-bold text-white">{g.length}×</span>}
-              </span>
-            ))}
+            {groups(troops.filter((u) => !side.setAside.includes(u.id))).map((g) => {
+              // Sun of Austerlitz (c67): click an enemy unit to name it (up to 3).
+              const forcing = !me && choices?.force && committing
+              const named = g.filter((u) => cp.force.includes(u.id)).length
+              const toggle = () => {
+                const next = g.find((u) => !cp.force.includes(u.id))
+                const force = next && cp.force.length < 3 ? [...cp.force, next.id] : cp.force.filter((id) => !g.some((u) => u.id === id))
+                setCardPlan({ ...cp, force })
+              }
+              return (
+                <span key={g[0].id} className="relative">
+                  {forcing ? (
+                    <button type="button" onClick={toggle} title="Sun of Austerlitz: they must commit this unit" className={named ? 'rounded ring-2 ring-amber-400' : 'rounded'}>
+                      <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} small />
+                    </button>
+                  ) : (
+                    <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} small />
+                  )}
+                  {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-[10px] font-bold text-white">{g.length}×</span>}
+                  {named > 0 && <span className="absolute -right-1 -bottom-1 rounded-full bg-amber-500 px-1 text-[10px] font-bold text-neutral-950">{named}</span>}
+                </span>
+              )
+            })}
             {side.setAside.length > 0 && <span className="text-xs text-neutral-500">+{side.setAside.length} set aside</span>}
           </div>
         )}
@@ -207,6 +242,23 @@ export function CombatBoard({ t }: { t: Table }) {
                 Use Tactician
               </button>
             )}
+            {choices?.kamikaze && (
+              <button type="button" className={`rounded border px-2 py-1 text-xs ${cp.kamikaze ? 'border-amber-400 bg-amber-900/60' : 'border-neutral-600'}`} onClick={() => setCardPlan({ ...cp, kamikaze: !cp.kamikaze })} aria-pressed={cp.kamikaze} title="Kamikaze: double the committed units’ front and support; they are lost whatever the result">
+                Kamikaze
+              </button>
+            )}
+            {choices?.outflank && (
+              <button type="button" className={`rounded border px-2 py-1 text-xs ${cp.outflank ? 'border-amber-400 bg-amber-900/60' : 'border-neutral-600'}`} onClick={() => setCardPlan({ ...cp, outflank: !cp.outflank })} aria-pressed={cp.outflank} title="Outflank: send the held-back units round the flank; pick a card (+1 Tactician, +1 Strategist): units beyond it are lost, the rest fight doubled">
+                Outflank with held-back units
+              </button>
+            )}
+            {choices?.force && <span className="text-xs text-amber-200">Sun of Austerlitz: click 1-3 enemy units they must commit ({cp.force.length} named).</span>}
+            {choices && choices.mustCommit.length > 0 && <span className="text-xs text-rose-300">Sun of Austerlitz: you must commit the {choices.mustCommit.length} named unit{choices.mustCommit.length > 1 ? 's' : ''}.</span>}
+            {choices?.reinforce.map((r) => (
+              <button key={r.from} type="button" {...areaHover(t, r.from)} className={`rounded border px-2 py-1 text-xs ${cp.reinforce === r.from ? 'border-amber-400 bg-amber-900/60' : 'border-neutral-600'}`} onClick={() => setCardPlan({ ...cp, reinforce: cp.reinforce === r.from ? null : r.from })} title="Reinforcements: these units move in and are committed">
+                Reinforce from {t.areaName(r.from)} ({r.unitIds.length})
+              </button>
+            ))}
             {choices?.destroyNuke && (
               <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" disabled={t.submitting} onClick={() => t.act({ type: 'COMMIT', prompt: c.prompt, unitIds: [], tactician: false, destroyNuke: true })}>
                 Destroy the nuke

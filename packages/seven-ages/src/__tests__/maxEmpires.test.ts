@@ -3,10 +3,15 @@
 // means a player holding that many empires gets no marker in front of them,
 // so they can only act with the empires they have (01.003).
 
-import { describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { newGame, play, rejection, simplestMove } from '../testing.ts'
-import { normalizeGameOptions, type GameState } from '../rules.ts'
+import { NEW_ROOM_OPTIONS, normalizeGameOptions, type GameState } from '../rules.ts'
 import type { GameOptions } from '../types.ts'
+import { OptionsEditor } from '../view/OptionsEditor.tsx'
+
+afterEach(cleanup)
 
 /** The first marker placement where a waiting player owns an empire. */
 function markersWithEmpire(options: Partial<GameOptions>): { s: GameState; me: string; empire: string } {
@@ -40,5 +45,19 @@ describe('maximum empires per player', () => {
     const { s, me, empire } = markersWithEmpire({})
     const prompt = (s.game.step as { prompt: number }).prompt
     expect(rejection(s, { type: 'PLACE_MARKERS', playerId: me, prompt, placements: [{ empireId: empire, face: 'production' }, { empireId: null, face: 'manoeuvre' }] })).toBeNull()
+  })
+
+  it('the room form sets the cap with a button and shows only that one chosen', () => {
+    const changes: GameOptions[] = []
+    const { rerender } = render(createElement(OptionsEditor, { value: NEW_ROOM_OPTIONS, onChange: (o: GameOptions) => changes.push(o) }))
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    expect(changes.at(-1)!.maxEmpires).toBe(2)
+    rerender(createElement(OptionsEditor, { value: changes.at(-1)!, onChange: (o: GameOptions) => changes.push(o) }))
+    const two = screen.getByRole('button', { name: '2' })
+    expect(two.getAttribute('aria-pressed')).toBe('true')
+    // The chosen look must not sit beside the plain one's colours: Tailwind's stylesheet order, not class order, would pick neutral.
+    expect(two.className).toContain('border-amber-500')
+    expect(two.className).not.toContain('border-neutral-700')
+    expect(screen.getByRole('button', { name: 'Rulebook' }).getAttribute('aria-pressed')).toBe('false')
   })
 })

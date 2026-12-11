@@ -18,14 +18,52 @@
 // Meta held, and while a modal window is open (aria-modal) or anything marked
 // `data-keys-pause` shows (the full Harvest report; the stance window in the
 // plan, which catches its own 0–5 first anyway). H stays the table's
-// homeland key (../hotkeys.tsx), so letters skip it. Only one region is keyed
+// homeland key (../hotkeys.tsx) and K turns the badges and keys on and off
+// (also the ⌨ switch in the top bar; remembered in this browser), so letters
+// skip both. Only one region is keyed
 // at a time: the last one mounted, so a window that opens over another takes
 // the keys and the one under it loses its badges until it closes.
 
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 
-/** The keys handed out, in order. H is the table's (Go to homeland). */
-export const KEY_ORDER = [...'1234567890', ...'qwertyuiopasdfgjklzxcvbnm']
+/** The keys handed out, in order. H is the table's (Go to homeland), K the switch. */
+export const KEY_ORDER = [...'1234567890', ...'qwertyuiopasdfgjlzxcvbnm']
+
+// ---------------------------------------------------------------- the switch
+
+const SETTING_KEY = 'seven-ages:keyHints'
+const listeners = new Set<() => void>()
+let memo: boolean | null = null
+
+/** Whether key badges (and their keys) are on in this browser; on unless switched off. */
+export function keyHintsOn(): boolean {
+  try {
+    return localStorage.getItem(SETTING_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+export function setKeyHintsOn(on: boolean): void {
+  try {
+    localStorage.setItem(SETTING_KEY, on ? '1' : '0')
+  } catch {
+    // Storage blocked: the switch still holds for this page.
+  }
+  memo = on
+  listeners.forEach((l) => l())
+}
+
+const read = () => (memo ??= keyHintsOn())
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+/** The switch, re-rendering when it flips. */
+export function useKeyHintsSetting(): [boolean, (on: boolean) => void] {
+  return [useSyncExternalStore(subscribe, read), setKeyHintsOn]
+}
 
 const CLICKABLE = 'button, summary, [role="button"]'
 
@@ -103,9 +141,10 @@ function paused(doc: Document): boolean {
  * `on: false` to stand the region down.
  */
 export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void {
+  const [enabled] = useKeyHintsSetting()
   useEffect(() => {
     const root = ref.current
-    if (!on || !root) return
+    if (!on || !enabled || !root) return
     const doc = root.ownerDocument
     injectStyle(doc)
     let frame = 0
@@ -138,7 +177,7 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
       clear(root)
       rescanAll()
     }
-  }, [ref, on])
+  }, [ref, on, enabled])
 }
 
 // ---------------------------------------------------------------- badge

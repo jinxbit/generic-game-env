@@ -1,7 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { KEY_ORDER, useKeyHints } from '../view/keyHints.tsx'
+import { KEY_ORDER, keyHintsOn, setKeyHintsOn, useKeyHints } from '../view/keyHints.tsx'
 
 function Keyed({ children, on = true }: { children: React.ReactNode; on?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -12,7 +12,10 @@ function Keyed({ children, on = true }: { children: React.ReactNode; on?: boolea
 const flush = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => r())))
 const key = (k: string, target: Element | Window = window, init: KeyboardEventInit = {}) => fireEvent.keyDown(target, { key: k, ...init })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  setKeyHintsOn(true)
+})
 
 describe('key hints', () => {
   it('badges the enabled buttons in reading order and presses one by its key', async () => {
@@ -37,6 +40,7 @@ describe('key hints', () => {
   it('goes on to letters after 0, skipping H (the homeland key)', () => {
     expect(KEY_ORDER.slice(0, 11)).toEqual([...'1234567890q'])
     expect(KEY_ORDER).not.toContain('h')
+    expect(KEY_ORDER).not.toContain('k')
     expect(new Set(KEY_ORDER).size).toBe(KEY_ORDER.length)
   })
 
@@ -54,6 +58,29 @@ describe('key hints', () => {
     expect(['Plain', 'Start', 'Second S', 'Wants H'].map((x) => getByText(x).getAttribute('data-key'))).toEqual(['1', 'S', '2', '3'])
     key('s')
     expect(s).toHaveBeenCalledTimes(1)
+  })
+
+  it('switched off, shows no badges and presses nothing; remembered in this browser', async () => {
+    const a = vi.fn()
+    const { getByText } = render(
+      <Keyed>
+        <button onClick={a}>A</button>
+      </Keyed>,
+    )
+    await flush()
+    expect(getByText('A').getAttribute('data-key')).toBe('1')
+    act(() => setKeyHintsOn(false))
+    await flush()
+    expect(getByText('A').hasAttribute('data-key')).toBe(false)
+    key('1')
+    expect(a).not.toHaveBeenCalled()
+    expect(localStorage.getItem('seven-ages:keyHints')).toBe('0')
+    expect(keyHintsOn()).toBe(false)
+    act(() => setKeyHintsOn(true))
+    await flush()
+    expect(getByText('A').getAttribute('data-key')).toBe('1')
+    key('1')
+    expect(a).toHaveBeenCalledTimes(1)
   })
 
   it('ignores keys while typing, with modifiers, and under a modal window', async () => {

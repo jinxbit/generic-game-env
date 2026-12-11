@@ -37,7 +37,7 @@ export function CardChoices({ t, many, why, label = 'Your hand' }: { t: Table; m
                 {...cardHover(t, c.id)}
                 className={`flex items-center gap-2 rounded border px-1.5 py-1 text-left text-xs disabled:cursor-not-allowed disabled:opacity-45 ${on ? 'border-amber-400 bg-amber-900/50' : 'border-neutral-700 hover:bg-neutral-800'}`}
               >
-                <AgeBadge ages={c.empire.ages} />
+                <AgeBadge ages={c.empire.ages} empire={c.empire} />
                 <span className="rounded bg-neutral-800 px-1.5 font-bold text-amber-200" title="Card value">
                   {c.value}
                 </span>

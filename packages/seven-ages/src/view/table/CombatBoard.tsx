@@ -13,13 +13,14 @@
 // Combat tab. Retreat, when the rules offer it, is a plan too: the areas
 // units may fall back to are lit, each kind of unit has its destination
 // (the first one by default) as buttons, and Retreat sends them all. Minimise (or Esc) to look at the map; the Orders panel
-// brings the board back.
+// brings the board back. When the battle ends, the board stays up with its
+// result (BattleResult: winner, losses, every round) until Close or Esc.
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { bestFront, commitChoices, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
-import type { AreaId, ConflictSide, Unit, UnitId } from '../../types.ts'
+import type { AreaId, ChronicleEvent, ConflictRound, ConflictSide, Unit, UnitId } from '../../types.ts'
 import { CombatRounds } from '../CombatLog.tsx'
 import { problem } from '../probe.ts'
 import { LeaderChip } from '../LeaderTags.tsx'
@@ -62,6 +63,9 @@ export function CombatBoard({ t }: { t: Table }) {
   // Esc minimises the board: the table's hotkey registry (TopBar.tsx).
   const mine = c ? ([c.active, c.defender].find((x) => x.player === t.me && !x.ready) ?? null) : null
   const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id) && !u.aboard) : []), [c, mine, t.g.units])
+  // A battle just fought: its result stays up until closed (before any next battle's board).
+  const result = t.battleResult !== null ? t.g.chronicle.find((e) => e.seq === t.battleResult && e.kind === 'battle') : undefined
+  if (result) return <BattleResult t={t} event={result} />
   if (!c) return null
   const committing = c.sub === 'commit' && mine !== null
   const autoFront = bestFront(draft.committed.map((id) => ({ id, ...statsOf(t.g.units[id]) })))
@@ -335,6 +339,28 @@ export function CombatBoard({ t }: { t: Table }) {
           <CombatRounds rounds={c.log} names={{ active: name(c.active), defender: name(c.defender) }} />
         </details>
       )}
+    </div>
+  )
+}
+
+/** A finished battle, from its 'battle' chronicle event: who holds the field, the losses, and every round. */
+function BattleResult({ t, event }: { t: Table; event: ChronicleEvent }) {
+  const d = (event.data ?? {}) as { rounds?: ConflictRound[]; sides?: { active: string; defender: string }; losses?: { active: number; defender: number }; winner?: 'active' | 'defender' | null }
+  const names = d.sides ?? { active: 'Attacker', defender: 'Defender' }
+  const area = event.areas?.[0]
+  return (
+    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Result of the battle${area ? ` of ${t.areaName(area)}` : ''}`}>
+      <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 px-3 py-2">
+        <strong className="text-base">⚔ Battle of {area ? t.areaName(area) : '?'} — over</strong>
+        <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-200">
+          {d.winner === null ? 'Both armies destroyed' : d.winner ? `${d.winner === 'active' ? names.active : names.defender} hold the field` : event.text}
+          {d.losses ? ` · losses ${names.active} ${d.losses.active}, ${names.defender} ${d.losses.defender}` : ''}
+        </span>
+        <button type="button" className="ml-auto rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600" onClick={() => t.setBattleResult(null)} title="Close (Esc)">
+          Close
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">{d.rounds?.length ? <CombatRounds rounds={d.rounds} names={names} /> : <p className="text-neutral-400">{event.text}</p>}</div>
     </div>
   )
 }

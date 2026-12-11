@@ -89,6 +89,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
   const [ambitionPeek, setAmbitionPeek] = useState<{ at: number; p: AmbitionPeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
+  const [battleResult, setBattleResult] = useState<number | null>(null)
   const [harvestView, setHarvestView] = useState<number | null>(null)
   const q = useMemo(() => makeQueries(state, players), [state, players])
   const moving = useMovePlan(state, myPlayerId, converting.at === at && converting.on ? 'christianity' : 'manoeuvre')
@@ -104,6 +105,16 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   useEffect(() => {
     if (conflictKey) setCombatOpen(true)
   }, [conflictKey])
+  // A battle that ends while the table is open keeps the board up with its
+  // result until it is closed (Lior, 11 Dec 2026: inspect the result in
+  // hotseat). Only battles fought from now on: loading the game, or an Undo
+  // taking the battle back, shows nothing.
+  const lastBattle = useMemo(() => g.chronicle.reduce((m, e) => (e.kind === 'battle' ? Math.max(m, e.seq) : m), -1), [g.chronicle])
+  const seenBattle = useRef(lastBattle)
+  useEffect(() => {
+    if (lastBattle > seenBattle.current) setBattleResult(lastBattle)
+    seenBattle.current = lastBattle
+  }, [lastBattle])
   // The map mode follows the question: markers are placed on the political map, trade partners are found by range.
   const stepKind = g.step.kind
   useEffect(() => {
@@ -174,6 +185,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setPlacing: (p) => setPlacing({ at, p }),
     combatOpen,
     setCombatOpen,
+    battleResult,
+    setBattleResult,
     harvestView,
     setHarvestView,
     name: q.name,

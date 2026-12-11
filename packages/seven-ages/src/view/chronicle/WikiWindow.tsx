@@ -24,6 +24,7 @@ import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
+import { copyText } from './copyText.ts'
 
 const GROUPS: { id: IndexGroup; label: string; category: string }[] = [
   { id: 'empires', label: 'Empires', category: 'Empires' },
@@ -243,7 +244,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
   const [promptCopied, setPromptCopied] = useState(false)
   const copyPrompt = (request?: string) => {
     const req = articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id), request })
-    void navigator.clipboard?.writeText(`${req.system}\n\n${req.prompt}`).then(() => {
+    void copyText(`${req.system}\n\n${req.prompt}`).then(() => {
       setPromptCopied(true)
       setTimeout(() => setPromptCopied(false), 2500)
     })
@@ -291,7 +292,7 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
     <ImageFrame caption={m.caption} image={m.image ?? null} onCopy={() => copy(i, m.prompt)} copied={copied === i} canPut={canPut} chosen={chosen === i} onChoose={() => setChosen(i)} putting={putting === i} onFile={(f) => put(i, f)} />
   )
   const copy = (i: number, prompt: string) => {
-    void navigator.clipboard?.writeText(prompt).then(() => setCopied(i))
+    void copyText(prompt).then(() => setCopied(i))
   }
   const tabs = (
     <div className={`mb-1 flex items-end justify-between border-b ${RULE} text-[13px]`}>

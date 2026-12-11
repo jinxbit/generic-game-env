@@ -48,7 +48,7 @@ import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
-import { cancelsPlay, playName } from '../../engine/reactions.ts'
+import { cancelsPlay, modifierOf, modifiesPlay, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
 import { cardHover } from './CardTip.tsx'
 
@@ -318,7 +318,7 @@ function ReactionFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : cardById(top.cardId).event.text}>
-        {t.name(top.player)} {r.plays.length > 1 ? 'cancel with' : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
+        {t.name(top.player)} {r.plays.length > 1 ? (top.kind === 'blowback' || top.kind === 'intervention' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -331,6 +331,57 @@ function ReactionFlow({ t }: { t: Table }) {
           Let it happen
         </Act>
       </div>
+      {r.plays.length === 1 && <ChangeEvent t={t} />}
+    </div>
+  )
+}
+
+/** Blowback (c28) and Intervention (c138), rules version 13: change the event rather than cancel it. */
+function ChangeEvent({ t }: { t: Table }) {
+  const base = t.g.reaction!.plays[0]
+  const hand = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null) : []
+  const cards = hand.filter((id) => !cancelsPlay(id, base) && modifiesPlay(t.g, id, base))
+  const blowback = cards.find((id) => modifierOf(id) === 'blowback')
+  // Blowback: the targets of the same kind the rules would take instead.
+  const targets = useMemo(() => {
+    if (blowback == null || !t.me) return []
+    const g = t.g
+    const kind = base.target ? (g.empires[base.target] ? 'empire' : g.players[base.target] ? 'player' : 'area') : null
+    const pool = kind === 'empire' ? Object.keys(g.empires) : kind === 'player' ? Object.keys(g.players) : kind === 'area' ? Object.keys(g.areas).filter((a) => g.areas[a].heldBy) : []
+    return pool.filter((x) => x !== base.target && !problem(t.state, { type: 'REACT', playerId: t.me!, cardId: blowback, target: x } as GameAction))
+  }, [t.state, t.me, blowback, base.target, t.g])
+  if (!cards.length) return null
+  const label = (x: string) => (t.g.empires[x] ? t.empireName(x) : t.g.players[x] ? t.name(x) : t.areaName(x))
+  return (
+    <div className="mt-3 space-y-2">
+      {blowback != null && (
+        <div>
+          <p className="mb-1 text-xs text-neutral-400">
+            <span {...cardHover(t, blowback)}>Blowback</span>: you control this event. Turn it on:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {targets.length ? targets.map((x) => (
+              <Act key={x} t={t} kind="chip" {...(t.g.areas[x] ? { area: x } : {})} action={{ type: 'REACT', cardId: blowback, target: x }}>
+                {label(x)}
+              </Act>
+            )) : <span className="text-xs text-neutral-500">No other target would take it.</span>}
+          </div>
+        </div>
+      )}
+      {cards.filter((id) => modifierOf(id) === 'intervention').map((iv) => (
+        <div key={iv}>
+          <p className="mb-1 text-xs text-neutral-400">
+            <span {...cardHover(t, iv)}>Intervention</span>: put a card in place of the one this event picks from the deck.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[iv, ...hand.filter((id) => id !== iv)].map((id) => (
+              <Act key={id} t={t} kind="chip" action={{ type: 'REACT', cardId: iv, choice: String(id) }}>
+                <span {...cardHover(t, id)}>{id === iv ? 'Intervention itself' : cardById(id).event.name} ({cardById(id).value})</span>
+              </Act>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

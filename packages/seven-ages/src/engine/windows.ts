@@ -32,7 +32,11 @@ export function involvedInAction(ctx: Ctx, e: Empire): PlayerId[] {
 
 /** The cards in a player's hand that could be played at this moment (and that they still want to be asked about). */
 export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment): number[] {
-  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && id >= CE_ID_BASE && Boolean(ceEventEffect(ctx.g, id)?.at.includes(moment)) && !muted(ctx.g, player, id, 'effect'))
+  return (ctx.g.players[player]?.hand ?? []).filter((id) => {
+    if (id == null || id < CE_ID_BASE || muted(ctx.g, player, id, 'effect')) return false
+    const effect = ceEventEffect(ctx.g, id)
+    return Boolean(effect?.at.includes(moment)) && (!effect!.can || effect!.can(ctx, player, moment))
+  })
 }
 
 /**

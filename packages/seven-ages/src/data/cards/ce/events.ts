@@ -177,6 +177,13 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   141: 'friendlyNatives',
 }
 
+/** Rules version 13 (hotseat, GameData.deepReactions): the deep reaction cards, effects in engine/cardEventsReact.ts (RULES.md AMBIG-23). */
+export const CE_EVENT_FAMILY_V13: Record<number, string> = {
+  104: 'infiltration',
+  28: 'blowback',
+  138: 'intervention',
+}
+
 /** Why the other events still have no effect (todo.md "Card events still to do"). */
 export const DEFERRED_EVENTS: Record<string, number[]> = {
   /** Timed for another player's action, a shared moment or a reaction — the user chose own moments only for now (2026-12-06). */

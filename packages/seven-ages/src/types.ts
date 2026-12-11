@@ -445,6 +445,8 @@ export interface ReactionPlay {
   marker: string | null
   /** The play is an artefact being put into play (rules version 12, Strange Omen), not an event: where it goes. */
   artefact?: { empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId }
+  /** How a card played in answer works (rules version 12; absent before): it cancels the play below it, or changes the event at the bottom — Blowback (c28) gives it a new `target`/`choice`, Intervention (c138) puts `choice` (a card id from hand, or its own) in place of the card the event picks. */
+  kind?: 'cancel' | 'blowback' | 'intervention'
 }
 
 export interface EventSide {
@@ -1197,8 +1199,12 @@ export interface GameData {
   reactions?: boolean
   /** The reactions beyond event cancels are asked for too (rules version 12, hotseat): Strange Omen on an artefact being played, and the Production, Manoeuvre, conflict, Trade and end-of-turn reactions (engine/reactions.ts). */
   moreReactions?: boolean
+  /** The deep reaction cards (rules version 13, hotseat): Blowback, Intervention, Infiltration, Nine Lives, Miracle Cure's leader part, Secret Mobilisation, La Belle Alliance (RULES.md AMBIG-23). */
+  deepReactions?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
+  /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */
+  intervention?: { cardId: number; player: PlayerId }
   /** Tribute markers (c27, rules version 9): on the border of a neutral land area and one an empire holds; that empire earns the neutral area's income in Production while neither changes control. */
   tributes?: { held: AreaId; neutral: AreaId; empireId: EmpireId; neutralBy: 'kingdom' | null }[]
   /** A Vizier (c92, c143) picked up from the discard pile can't be played in the same action (rules version 9): the player, the card and the marker of that action. */
@@ -1398,7 +1404,7 @@ export type GameAction =
   /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards; for an event that takes several (New World's areas), their ids joined by `|`. */
   | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
   /** Answer an event others played that involves you (rules version 11, hotseat): cancel the play on top of the reaction window with a card from your hand, or pass (no card). */
-  | (Base & { type: 'REACT'; cardId?: number })
+  | (Base & { type: 'REACT'; cardId?: number; target?: string; choice?: string })
   /** Play nothing (more) at this moment (rules version 12, hotseat: engine/windows.ts). */
   | (Base & { type: 'PASS_WINDOW' })
   | (Base & { type: 'KEEP_CARDS'; cardIds: number[] })

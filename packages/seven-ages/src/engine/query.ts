@@ -636,6 +636,16 @@ export function disorder(ctx: Ctx, area: AreaId, why: string): boolean {
 
 /** Pick the top card of the deck for a check and discard it (08.004). Returns its value. */
 export function drawCheck(ctx: Ctx): number {
+  // Intervention (c138, rules version 12): a card put in place of the pick an event makes.
+  const sub = ctx.g.intervention
+  if (sub) {
+    delete ctx.g.intervention
+    const hand = ctx.g.players[sub.player]?.hand ?? []
+    if (hand.includes(sub.cardId)) hand.splice(hand.indexOf(sub.cardId), 1)
+    if (!ctx.g.discard.includes(sub.cardId)) ctx.g.discard.push(sub.cardId)
+    say(ctx, `Intervention: ${cardById(sub.cardId).event.name} (${cardById(sub.cardId).value}) is used in place of the card picked.`)
+    return cardById(sub.cardId).value
+  }
   const id = drawCard(ctx)
   if (id === null) return 0
   ctx.g.discard.push(id)

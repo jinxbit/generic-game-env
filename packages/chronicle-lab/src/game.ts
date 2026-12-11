@@ -18,13 +18,13 @@
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { findGameDefinition, registerGame } from '@game-platform/sdk'
-import { eventText, gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, gameDefinitionV7, gameDefinitionV8, gameDefinitionV9, gameDefinitionV10, gameDefinitionV11, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
+import { eventText, gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, gameDefinitionV7, gameDefinitionV8, gameDefinitionV9, gameDefinitionV10, gameDefinitionV11, gameDefinitionV12, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
 
 let registered = false
 /** Registers 7 Ages (every rules version a recorded game may use), once: a version already registered (the workbench's server can load this module twice) is left as it is. */
 export function registerSevenAges(): void {
   if (registered) return
-  for (const d of [gameDefinition, gameDefinitionV11, gameDefinitionV10, gameDefinitionV9, gameDefinitionV8, gameDefinitionV7, gameDefinitionV6, gameDefinitionV4, gameDefinitionV3, gameDefinitionV2, gameDefinitionV1]) if (!findGameDefinition(d.id, d.rulesVersion)) registerGame(d)
+  for (const d of [gameDefinition, gameDefinitionV12, gameDefinitionV11, gameDefinitionV10, gameDefinitionV9, gameDefinitionV8, gameDefinitionV7, gameDefinitionV6, gameDefinitionV4, gameDefinitionV3, gameDefinitionV2, gameDefinitionV1]) if (!findGameDefinition(d.id, d.rulesVersion)) registerGame(d)
   registered = true
 }
 

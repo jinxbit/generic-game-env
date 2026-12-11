@@ -534,7 +534,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAY_EVENT':
       return g.step.kind === 'civilise' && !g.window ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
     case 'REACT':
-      return answerReaction(ctx, p, a.cardId ?? undefined)
+      return answerReaction(ctx, p, a.cardId ?? undefined, a.target, a.choice)
     case 'PLAGUE_AREA':
       return choosePlagueArea(ctx, p, a.area)
     case 'PASS_WINDOW':
@@ -602,8 +602,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
 }
 
 /** REACT (rules version 11): cancel the play on top of the reaction window, or pass; once it closes, the play at the bottom runs or is dropped (an event, or from version 12 an artefact). */
-export function answerReaction(ctx: Ctx, p: PlayerId, cardId: number | undefined): void {
-  react(ctx, p, cardId, (c, base, stands) => (base.artefact ? artefactAfterReaction(c, base, stands) : runEventPlay(c, base, stands)))
+export function answerReaction(ctx: Ctx, p: PlayerId, cardId: number | undefined, target?: string, choice?: string): void {
+  react(ctx, p, cardId, (c, base, stands) => (base.artefact ? artefactAfterReaction(c, base, stands) : runEventPlay(c, base, stands)), target, choice)
 }
 
 /** A card waits for another player's answer (a reaction, Plague's next area): the plan stops there. */
@@ -1296,13 +1296,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * mode), and in a hotseat room the players an event involves may cancel it
  * before it takes effect (`GameData.reactions`, engine/reactions.ts).
  * Version 12 asks the rest of the reactions in hotseat rooms (Strange Omen on
- * an artefact being played, …; `GameData.moreReactions`). All run from this
- * one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V11`), so a game replays exactly as it was played.
+ * an artefact being played, …; `GameData.moreReactions`). Version 13 adds the
+ * deep ones (Blowback, Intervention, Infiltration, …; `GameData.deepReactions`).
+ * All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V12`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 12,
+  rulesVersion: 13,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1332,6 +1333,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
       if (lobby.playMode === 'hotseat') game.reactions = true
     }
     if (lobby.rulesVersion >= 12 && lobby.playMode === 'hotseat') game.moreReactions = true
+    if (lobby.rulesVersion >= 13 && lobby.playMode === 'hotseat') game.deepReactions = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1421,3 +1423,6 @@ export const gameDefinitionV10: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 11 — only event cancels were asked for as reactions; Strange Omen and the other reactions were text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV11: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 11 }
+
+/** Rules version 12 — Blowback, Intervention, Infiltration, Nine Lives, Miracle Cure's leader part, Secret Mobilisation and La Belle Alliance were text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV12: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 12 }

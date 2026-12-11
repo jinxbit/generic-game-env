@@ -772,3 +772,84 @@ describe('Plague as printed (c102)', () => {
     expect(plagued(ctx)).toEqual([])
   })
 })
+
+describe('Blowback, Intervention and Infiltration (rules version 12)', () => {
+  const BLOWBACK = 28
+  const INTERVENTION = 138
+  const INFILTRATION = 104
+  const zero = card(PRINTED_CARDS.find((c) => c.value === 0 && ![BLOWBACK, INTERVENTION, PLAGUE].includes(c.no))!.no)
+
+  function plagueOnP2() {
+    const ctx = world()
+    raise(ctx, 40, 'p2', ['egypt'])
+    raise(ctx, 41, 'p1', ['nubia'])
+    civilising(ctx, PLAGUE)
+    return ctx
+  }
+
+  it('Blowback: the target’s owner turns the event on another target', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(BLOWBACK))
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(() => reactToEvent(ctx, 'p2', card(BLOWBACK))).toThrow(/new target/)
+    reactToEvent(ctx, 'p2', card(BLOWBACK), 'nubia')
+    expect(ctx.g.reaction).toBeUndefined()
+    expect(ctx.g.areas.nubia.disordered).toBe(true)
+    expect(ctx.g.areas.egypt.disordered).toBe(false)
+    expect(ctx.g.discard).toContain(card(BLOWBACK))
+  })
+
+  it('Blowback can itself be cancelled, and then the event hits its first target', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(BLOWBACK))
+    ctx.g.players.p1.hand.push(card(BAD_AUGURY))
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    reactToEvent(ctx, 'p2', card(BLOWBACK), 'nubia')
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+    reactToEvent(ctx, 'p1', card(BAD_AUGURY))
+    expect(ctx.g.areas.egypt.disordered).toBe(true)
+    expect(ctx.g.areas.nubia.disordered).toBe(false)
+  })
+
+  it('Intervention: a card from hand is used in place of the pick', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(INTERVENTION), zero)
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    reactToEvent(ctx, 'p2', card(INTERVENTION), undefined, String(zero))
+    expect(ctx.g.areas.egypt.disordered).toBe(false)
+    expect(ctx.g.players.p2.hand).toEqual([])
+    expect(ctx.g.discard).toEqual(expect.arrayContaining([card(INTERVENTION), zero]))
+    expect(ctx.g.intervention).toBeUndefined()
+  })
+
+  it('Intervention is only asked about events that pick from the deck, and never played on its own', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    ctx.g.players.p2.hand.push(card(INTERVENTION))
+    civilising(ctx, 72)
+    const st = ctx.g.step
+    if (st.kind === 'civilise') st.empireId = e.id
+    expect(reactionParts(card(INTERVENTION))).toEqual(['effect'])
+    civilising(ctx, INTERVENTION, 'p2')
+    expect(() => playEvent(ctx, 'p2', card(INTERVENTION), undefined)).toThrow()
+  })
+
+  it('Infiltration: plays the event on an empire’s card in play; the card stays', () => {
+    const ctx = world()
+    raise(ctx, PLAGUE, 'p2', ['egypt'])
+    civilising(ctx, INFILTRATION)
+    deckPicks(ctx, 7)
+    expect(() => playEvent(ctx, 'p1', card(INFILTRATION), 'egypt', 'e40')).toThrow(/Infiltration/)
+    playEvent(ctx, 'p1', card(INFILTRATION), 'egypt', `e${PLAGUE}`)
+    expect(ctx.g.areas.egypt.disordered).toBe(true)
+    expect(ctx.g.discard).toContain(card(INFILTRATION))
+    expect(ctx.g.discard).not.toContain(card(PLAGUE))
+    expect(ctx.g.empires[`e${PLAGUE}`].cardId).toBe(card(PLAGUE))
+  })
+})

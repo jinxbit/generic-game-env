@@ -6,13 +6,15 @@
 import type { Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
-import { chronicle, fail, playerName, type Ctx } from './context.ts'
+import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
 import { addMoney, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
 import { startUprising } from './assassination.ts'
 import { cardById } from '../data/cards/index.ts'
 import { tradePartners } from './trade.ts'
 import { isLand } from './map.ts'
 import { incomeOf, isWaterArea } from './production.ts'
+import { ceEventEffect, MOMENT_TIMING } from './events.ts'
+import type { EventMoment } from './cardEvents.ts'
 
 /** The empire whose action the window is at: an event "played on an empire during Production" names that one. */
 function actingTarget(ctx: Ctx, play: CeEventPlay): Empire {
@@ -243,6 +245,28 @@ function isLandArea(ctx: Ctx, area: string): boolean {
 
 function areaLabel(ctx: Ctx, area: string): string {
   return ix(ctx).area.get(area)?.name ?? area
+}
+
+
+// ---- Infiltration (c104): another empire's card event, played as if it were in hand.
+
+const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'actionEnd', 'discard']
+
+/** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. */
+function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
+  return Object.values(ctx.g.empires).filter((e) => {
+    const card = cardById(e.cardId)
+    if (card.event.name === 'Infiltration') return false
+    const effect = ceEventEffect(ctx.g, e.cardId)
+    if (!effect || effect.pick || !effect.at.includes(moment)) return false
+    return card.event.timing.includes(MOMENT_TIMING[moment] as never) || card.event.timing.includes('any')
+  })
+}
+
+/** An Infiltration choice: the empire whose card it plays, and that event's own choice after a '>'. */
+function infiltrationParts(choice: string | undefined): [string, string | undefined] {
+  const [empire, ...rest] = (choice ?? '').split('>')
+  return [empire, rest.length ? rest.join('>') : undefined]
 }
 
 export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
@@ -767,5 +791,45 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       addMoney(e, extra)
       chronicle(ctx, { kind: 'eventMoney', text: `${e.name} gain ${extra} money: fruits de mer.`, players: [e.owner], empires: [e.id], data: { amount: extra, why: 'fruits de mer' } })
     },
+  },
+  // c104 Infiltration: any time, the event on an empire's card in play, if it could be played now; the card stays.
+  infiltration: {
+    at: ALL_MOMENTS,
+    can: (ctx, _player, moment) => infiltrable(ctx, moment).length > 0,
+    choices(ctx, play) {
+      const out: { id: string; label: string }[] = []
+      for (const e of infiltrable(ctx, play.moment)) {
+        const name = `${cardById(e.cardId).event.name} (the ${e.name}’ card)`
+        const inner = ceEventEffect(ctx.g, e.cardId)!
+        let own: { id: string; label: string }[] = []
+        try {
+          own = inner.choices?.(ctx, { ...play, cardId: e.cardId }) ?? []
+        } catch (err) {
+          if (!(err instanceof RuleError)) throw err
+          continue
+        }
+        if (own.length) for (const o of own) out.push({ id: `${e.id}>${o.id}`, label: `${name}: ${o.label}` })
+        else out.push({ id: e.id, label: name })
+      }
+      return out
+    },
+    run(ctx, play) {
+      const [empireId, choice] = infiltrationParts(play.choice)
+      const e = ctx.g.empires[empireId]
+      if (!e || !infiltrable(ctx, play.moment).some((x) => x.id === e.id)) fail('Infiltration: choose an empire whose card’s event could be played now.')
+      const inner = ceEventEffect(ctx.g, e.cardId)!
+      const name = cardById(e.cardId).event.name
+      announce(ctx, `Infiltration: ${playerName(ctx, play.player)} play ${name} from the ${e.name}’ card.`, e)
+      inner.run(ctx, { ...play, cardId: e.cardId, ...(choice ? { choice } : { choice: undefined }) })
+    },
+  },
+  // c28 Blowback, c138 Intervention: played only in answer to another event being played (engine/reactions.ts).
+  blowback: {
+    at: [],
+    run: () => fail('Blowback is played when another player plays an event: in answer to it.'),
+  },
+  intervention: {
+    at: [],
+    run: () => fail('Intervention is played when an event is played that picks a card from the deck: in answer to it.'),
   },
 }

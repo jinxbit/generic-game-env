@@ -246,8 +246,11 @@ function OrdersFlow({ t }: { t: Table }) {
   const s = t.g.step
   if (t.state.status !== 'active' || s.kind === 'gameOver') return <GameOverOrders t={t} />
   if (!t.me) return <Waiting t={t} />
-  // Simultaneous steps say who is done even while you are.
-  if (s.kind === 'markers') return <MarkersFlow t={t} />
+  // A card waiting for someone (a reaction, Plague, Nine Lives, a window to play a card) comes before the step it stops.
+  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.window)
+  // Simultaneous steps say who is done even while you are. A window at the start of a turn or once
+  // every marker is down leaves the step at markers with nobody placing: that is the window's, not this.
+  if (s.kind === 'markers' && !interrupted) return <MarkersFlow t={t} />
   if (!t.myTurn) return <Waiting t={t} />
   // A card waiting for this player's answer, whatever the step (rules version 11).
   if (t.g.reaction) return <ReactionFlow t={t} />

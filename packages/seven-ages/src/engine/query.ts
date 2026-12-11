@@ -383,6 +383,7 @@ export function tradeNumberParts(ctx: Ctx, e: Empire): NumberPart[] {
   if (religionPenalty(ctx, e.id, 'confucianism')) parts.push({ label: 'Confucianism', amount: -1 })
   if (hasEffect(ctx, e.id, 'pharos')) parts.push({ label: 'Pharos lighthouse', amount: 1 })
   if (hasEffect(ctx, e.id, 'printing')) parts.push({ label: 'Printing', amount: 1 })
+  if (actionEffect(ctx, e, 'sweetDeal')) parts.push({ label: 'Sweet Deal', amount: 1 })
   const unis = universities(ctx, e.id)
   if (unis) parts.push({ label: `Great Universit${unis === 1 ? 'y' : 'ies'}${unis > 1 ? ` ×${unis}` : ''}`, amount: unis })
   // Special: a fort in the homeland (Zimbabweans, c42).
@@ -410,7 +411,7 @@ export function leaderNumber(ctx: Ctx, e: Empire): number {
 /** Range in areas (05.002): the empire's age, +1 Judaism, +1 Railways. Satellites: everything (05.033). */
 export function rangeOf(ctx: Ctx, e: Empire): number {
   if (hasEffect(ctx, e.id, 'satellites')) return 999
-  return ageOfEmpire(e) + (hasEffect(ctx, e.id, 'judaism') ? 1 : 0) + (hasEffect(ctx, e.id, 'railways') ? 1 : 0) + (specialsOf(ctx, e).range ?? 0)
+  return ageOfEmpire(e) + (hasEffect(ctx, e.id, 'judaism') ? 1 : 0) + (hasEffect(ctx, e.id, 'railways') ? 1 : 0) + (specialsOf(ctx, e).range ?? 0) + (actionEffect(ctx, e, 'sweetDeal') ? 1 : 0)
 }
 
 export function canCountIntoOcean(ctx: Ctx, e: Empire): boolean {
@@ -495,6 +496,14 @@ export function buildLevel(ctx: Ctx, e: Empire): number {
  * Miraculum, Mass Mobilisation, Patrie en Danger. It lasts while the step is
  * the action of the marker it was played in.
  */
+/** The argument of a card effect named `<prefix>:<arg>` in force this action (Breakthrough's empire, Cyberthief's thief...), or null. */
+export function actionEffectArg(ctx: Ctx, e: Empire, prefix: string): string | null {
+  const step = ctx.g.step as { marker?: string | null }
+  if (!step.marker || !e.eventEffects?.length) return null
+  const hit = e.eventEffects.find((x) => x.marker === step.marker && x.effect.startsWith(`${prefix}:`))
+  return hit ? hit.effect.slice(prefix.length + 1) : null
+}
+
 export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
   if (!e.eventEffects?.length) return false
   const step = ctx.g.step as { marker?: string | null }

@@ -764,8 +764,12 @@ export interface TradeState {
   cards: Record<string, number[]>
   /** Players who still must play a card (both sides play in secret). */
   waiting: PlayerId[]
-  /** Renaissance second card round. */
-  round: 1 | 2
+  /** Renaissance second card round; 3 = a card may be changed (Grifter c36, Multilateralism c125, rules version 12). */
+  round: 1 | 2 | 3
+  /** Round 3: the cards each waiting player may change theirs for (absent = any in hand). */
+  swapFrom?: Record<PlayerId, number[] | null>
+  /** Rare Commodity (c42, rules version 12): the cards are not swapped (nobody earns card money). */
+  noSwap?: boolean
   /** Scientist draw: cards to choose one from. */
   scientistDraw: number[] | null
   result: TradeResult | null
@@ -1365,7 +1369,7 @@ export type GameAction =
   // 3 trade
   | (Base & { type: 'TRADE_WITH'; partner: EmpireId | 'deck' })
   | (Base & { type: 'TRADE_CARD'; prompt: number; cardId: number | 'deck' | 'none' })
-  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
+  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Rare Commodity (c42): this side decides the cards are not swapped. */ noSwap?: boolean; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
   // 4 manoeuvre
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
   /** Several MOVEs submitted together, applied in order (all or none). */

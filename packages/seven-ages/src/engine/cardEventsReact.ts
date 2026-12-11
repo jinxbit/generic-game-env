@@ -8,6 +8,7 @@ import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from '.
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, type Ctx } from './context.ts'
 import { addMoney, ix } from './query.ts'
+import { tradePartners } from './trade.ts'
 import { isLand } from './map.ts'
 import { incomeOf, isWaterArea } from './production.ts'
 
@@ -93,6 +94,27 @@ function areaCard(effect: string, name: string, what: string): CeEventEffect {
     run(ctx, play) {
       conflictEffect(onConflictArea(ctx, play), effect)
       announce(ctx, `${name}: ${what} for the rest of this conflict.`)
+    },
+  }
+}
+
+/** The empire a trade card is played on: the one trading, or (not for the whole-trade cards) any empire in its Range that it may trade with. */
+function tradingEmpire(ctx: Ctx, play: CeEventPlay, actingOnly = false): Empire {
+  const e = targetEmpire(ctx, play)
+  if (!play.acting) fail('Play this at the start of a Trade.')
+  if (e.id === play.acting.id) return e
+  if (actingOnly || !tradePartners(ctx, play.acting).includes(e.id)) fail(`Play this on the ${play.acting.name}${actingOnly ? '' : ' or an empire it may trade with'}.`)
+  return e
+}
+
+/** A trade card for the rest of the Trade action. Whole-trade cards (`acting`) go on the trading empire. */
+function tradeCard(effect: string, name: string, what: string, acting = false): CeEventEffect {
+  return {
+    at: ['tradeStart'],
+    run(ctx, play) {
+      const e = tradingEmpire(ctx, play, acting)
+      addActionEffect(e, effect, play.marker)
+      announce(ctx, `${name}: ${what}${acting ? ' in this Trade' : ` for the ${e.name} if they trade now`}.`, e)
     },
   }
 }
@@ -315,6 +337,36 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       for (const u of units.slice(1)) u.area = dest
       if (Object.values(ctx.g.units).some((u) => u.area === dest && u.empireId === e.id)) addActionEffect(e, `stolenMarch:${dest}`, play.marker)
       announce(ctx, `Stolen March: the ${mine.name} march ${units.length - 1} unit${units.length > 2 ? 's' : ''} from ${areaLabel(ctx, area)} to ${areaLabel(ctx, dest)}.`, mine)
+    },
+  },
+
+  // ---- Trade (rules version 12): played at the start of the Trade, for the whole action (AMBIG-22).
+  sweetDeal: tradeCard('sweetDeal', 'Sweet Deal', 'trade number and Range +1', true),
+  crackTrader: tradeCard('crackTrader', 'Crack Trader', 'the winner doubles its progress (+3 at most)', true),
+  jointVenture: tradeCard('jointVenture', 'Joint Venture', 'each empire progressing less than 3 levels progresses 1 more', true),
+  grifter: tradeCard('grifter', 'Grifter', 'it may change its card once the cards are shown'),
+  multilateralism: tradeCard('multilateralism', 'Multilateralism', 'it draws a card it may trade instead (1 glory if it wins)'),
+  rareCommodity: tradeCard('rareCommodity', 'Rare Commodity', 'it decides whether the cards change hands'),
+  gazumped: tradeCard('gazumped', 'Gazumped!', 'its first trade card counts double'),
+  // c17 Blind Alley: on an empire that may win; the player chooses who goes back the extra level.
+  blindAlley: {
+    at: ['tradeStart'],
+    choices: () => [{ id: 'winner', label: 'the winner goes back the extra level' }, { id: 'partner', label: 'its partner goes back the extra level' }],
+    run(ctx, play) {
+      const e = tradingEmpire(ctx, play)
+      const how = play.choice === 'partner' ? 'partner' : 'winner'
+      addActionEffect(e, `blindAlley:${how}`, play.marker)
+      announce(ctx, `Blind Alley: if the ${e.name} win this trade, they may go back a level.`, e)
+    },
+  },
+  // c10 Cyberthief: on an empire trading; its player steals the best card that empire takes in the trade.
+  cyberthief: {
+    at: ['tradeStart'],
+    run(ctx, play) {
+      const e = tradingEmpire(ctx, play)
+      if (e.owner === play.player) fail('Steal from another player’s empire.')
+      addActionEffect(e, `cyberthief:${play.player}`, play.marker)
+      announce(ctx, `Cyberthief: someone is after the ${e.name}’s trade.`, e)
     },
   },
 

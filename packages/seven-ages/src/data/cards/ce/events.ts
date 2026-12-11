@@ -140,6 +140,15 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   130: 'veniVidiVici',
   149: 'guerillas',
   165: 'shipsInTheNight',
+  10: 'cyberthief',
+  17: 'blindAlley',
+  36: 'grifter',
+  42: 'rareCommodity',
+  85: 'jointVenture',
+  98: 'crackTrader',
+  119: 'sweetDeal',
+  125: 'multilateralism',
+  132: 'gazumped',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

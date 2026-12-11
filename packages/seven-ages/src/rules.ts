@@ -500,7 +500,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'TRADE_CARD':
       return tradeCard(ctx, p, a.prompt, a.cardId)
     case 'TRADE_SETTLE':
-      return tradeSettle(ctx, p, a.gift, a.keep, a.advance, a.cavalrySwap)
+      return tradeSettle(ctx, p, a.gift, a.keep, a.advance, a.cavalrySwap, a.noSwap)
     case 'MOVE':
       return chronicleMoves(ctx, [move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)])
     case 'MOVES':

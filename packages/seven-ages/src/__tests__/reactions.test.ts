@@ -16,6 +16,7 @@ import { incomeOf, maintenanceCost } from '../engine/production.ts'
 import { resumeWindow, runAction } from '../engine/turn.ts'
 import { passWindow } from '../engine/windows.ts'
 import { move } from '../engine/manoeuvre.ts'
+import { tradeCard, tradeWith } from '../engine/trade.ts'
 import { harvestScoring } from '../engine/harvest.ts'
 import { commit, commitChoices, commitPending, previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
 import { gloryPrice } from '../engine/turn.ts'
@@ -499,6 +500,57 @@ describe('Manoeuvre cards (rules version 12)', () => {
     expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id)).toHaveLength(2)
     passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
     expect(() => move(ctx, 'p1', [spearIn(ctx, e, 'egypt')], [], ['palestine'])).toThrow(/Stolen March/)
+  })
+})
+
+describe('Trade cards (rules version 12)', () => {
+  function trading(cardNo: number, holder = 'p2') {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'mt', owner: 'p1', face: 'trade' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(marker)
+    ctx.g.players[holder].hand.push(card(cardNo))
+    ctx.g.players.p1.hand.push(card(1), card(2))
+    ctx.g.players.p2.hand.push(card(3), card(4))
+    runAction(ctx, marker, 'trade')
+    return { ctx, e, x }
+  }
+  const result = (ctx: Ctx) => {
+    const st = ctx.g.step
+    if (st.kind !== 'trade') throw new Error('no trade')
+    return st.trade
+  }
+
+  it('Joint Venture: both empires progress one more level', () => {
+    const { ctx, e, x } = trading(85)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    playEvent(ctx, 'p2', card(85), e.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    tradeWith(ctx, 'p1', x.id)
+    const t = result(ctx)
+    tradeCard(ctx, 'p1', t.prompt, card(1))
+    tradeCard(ctx, 'p2', t.prompt, card(3))
+    const r = result(ctx).result!
+    expect(r.advanced[e.id]).toBeGreaterThanOrEqual(1)
+    expect(r.advanced[x.id]).toBeGreaterThanOrEqual(1)
+  })
+
+  it('Grifter: the empire may change its card once the cards are shown', () => {
+    const { ctx, e, x } = trading(36)
+    playEvent(ctx, 'p2', card(36), x.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    tradeWith(ctx, 'p1', x.id)
+    const t = result(ctx)
+    tradeCard(ctx, 'p1', t.prompt, card(1))
+    tradeCard(ctx, 'p2', t.prompt, card(3))
+    expect(result(ctx).round).toBe(3)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    tradeCard(ctx, 'p2', t.prompt, card(4))
+    expect(result(ctx).cards.p2).toEqual([card(4)])
+    expect(ctx.g.players.p2.hand).toContain(card(3))
+    expect(result(ctx).result).not.toBeNull()
+    void e
   })
 })
 

@@ -17,10 +17,12 @@
 
 import { createRandom } from '@game-platform/sdk'
 import { simplestMove } from '../src/bots.ts'
+import { CE_CARDS } from '../src/data/cards/ce/index.ts'
+import { firstLevelOf } from '../src/data/progress.ts'
 import { candidates, markerFaces } from '../src/engine/turn.ts'
 import { contextFor, gameDefinition, withEnvelope, type GameState } from '../src/rules.ts'
 import { newGame, play } from '../src/testing.ts'
-import type { ActionKind, AreaId, GameAction, GameData, GameOptions, MarkerFace, Step } from '../src/types.ts'
+import type { ActionKind, AreaId, GameAction, GameData, GameOptions, Leader, MarkerFace, Step } from '../src/types.ts'
 
 export interface Want {
   /** An empire by name, or a seat's marker in front of them (0 = first seat). */
@@ -226,6 +228,39 @@ function addUnits(g: GameData, empire: string, area: AreaId, type: string, n: nu
     const id = `pt-${area}-${type}-${i}`
     g.units[id] = { id, empireId: e.id, type, set: e.counterSet, area, mp: 0 }
   }
+}
+
+/** A CE card's empire name, by printed number. */
+function cardName(no: number): string {
+  return CE_CARDS.find((c) => c.id === 1000 + no)!.empire.name
+}
+
+/** Turns a scenario's empire into another CE card's empire (same areas, units and leaders), optionally at the first level of `age`. */
+function recard(g: GameData, name: string, no: number, age?: number): void {
+  const e = Object.values(g.empires).find((x) => x.name === name)!
+  e.cardId = 1000 + no
+  e.name = cardName(no)
+  if (age) {
+    e.level = firstLevelOf(age)
+    e.startAge = age
+  }
+}
+
+/** Gives an empire an area: control plus `units` there. */
+function holdArea(g: GameData, empire: string, area: AreaId, units: string[]): void {
+  const e = Object.values(g.empires).find((x) => x.name === empire)!
+  g.areas[area].heldBy = e.id
+  units.forEach((type, i) => {
+    const id = `pt-${area}-${type}-h${i}`
+    g.units[id] = { id, empireId: e.id, type, set: e.counterSet, area, mp: 0 }
+  })
+}
+
+/** A leader (named or not) for an empire. */
+function addLeader(g: GameData, empire: string, area: AreaId, name: string, types: Leader['types'] = [], named = true): void {
+  const e = Object.values(g.empires).find((x) => x.name === empire)!
+  const id = `pt-leader-${name.replace(/\W/g, '')}`
+  g.leaders[id] = { id, counter: name, name, types, named, empireId: e.id, area }
 }
 
 /** Into battle: the move, then the conflict chosen. */
@@ -835,8 +870,311 @@ export const CASES: Case[] = [
   },
   {
     id: 'O9', section: 'Card events', title: 'Events not built yet, and other players’ moments', tag: 'E',
-    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [102, 22]) },
-    steps: ['Pick Plague (c102) and Counterspy (c22) in the event list.', 'As another seat, look for event buttons while the Egyptians civilise.'],
-    expected: ['Both say “no effect in this version yet” and can still be played and discarded.', 'Nobody else gets event buttons: events are only played at your own moment.'],
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [79]) },
+    steps: ['Flip and act. Pick Secret Mobilisation (c79) in the Production event list.', 'As another seat, look for event buttons while the Egyptians produce (after any card window at the start has been passed).'],
+    expected: ['It says “no effect in this version yet” and can still be played and discarded. (Still text only under rules version 12: La Belle Alliance, Secret Mobilisation, Miracle Cure’s leader part, Infiltration, Intervention, Blowback, Nine Lives.)', 'Outside a card window (section R) nobody else gets event buttons.'],
+  },
+  // P. Empire specials (rules versions 8-10)
+  {
+    id: 'P1', section: 'Empire specials', title: 'Pirate State: prize and glory for a win at sea', tag: 'R', rules: 'c98',
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Pharaonic Egyptians' },
+      arrange: (g) => { recard(g, 'Phoenicians', 98); addUnits(g, 'Pirate State', 'easternMediterranean', 'galley', 1); addUnits(g, 'Pharaonic Egyptians', 'egypt', 'galley', 2) },
+      // Egypt holds spear, spear, archer, then the two galleys: only the galleys sail.
+      then: attack('egypt', 'easternMediterranean', 'Pharaonic Egyptians', 3),
+    },
+    steps: ['Two Egyptian galleys have sailed into the Eastern Mediterranean against the Pirate State’s two. As the Pirates (the view follows), find the prize toggle next to Commit.', 'Toggle it to 3 money and back to a lost ship; commit and fight until someone wins.', 'Undo to the start, set the prize to 3 money and win again.'],
+    expected: ['Only the Pirate State’s side shows “Prize if we win: a lost ship / 3 money”; the default is a lost ship.', 'A Pirate win: +1 glory for that player and one of the Egyptians’ lost galleys becomes a Pirate galley there (with money: +3 money, no ship). The log says so.', 'An Egyptian win gives the Pirates nothing.'],
+  },
+  {
+    id: 'P2', section: 'Empire specials', title: 'Phoenicians bribe an invader out', tag: 'R', rules: 'c9',
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ empire: 'Sumerians', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Sumerians' },
+      arrange: (g) => addUnits(g, 'Sumerians', 'assyria', 'spear', 2),
+      then: attack('assyria', 'syria', 'Sumerians'),
+    },
+    steps: ['The Sumerians have moved into Syria, which the Phoenicians control. As the Phoenicians’ player (the view follows), read the bribe question.', 'Pay; then Undo and choose Fight instead.'],
+    expected: ['“Pay the Sumerians N money (1 per unit) to retreat before the battle?” with Pay N and Fight; N is the number of Sumerian units in Syria.', 'Pay: the Phoenicians lose N money, the Sumerians gain N, the Sumerian units go back out of Syria with no pursuit, and Syria stays Phoenician. Fight: the battle board opens as usual.'],
+  },
+  {
+    id: 'P3', section: 'Empire specials', title: 'Celts: a spear or archer rides with a chariot', tag: 'E', rules: 'c14',
+    setup: { scenario: 'conflict-ce', markers: [{ empire: 'Celts, Gauls', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Celts, Gauls' } },
+    steps: ['Select the archer alone in the Alps: Illyria (via Austria) is out of reach.', 'Select the chariot and the archer together and move them Alps → Austria → Illyria.', 'Try to move the chariot on again.'],
+    expected: ['Together they reach the chariot’s areas, further than the archer alone.', 'The archer arrives with the chariot; both have ended their move (the chariot can’t go on).', 'Only one foot unit per Manoeuvre rides: a second spear can’t join another chariot ride.'],
+  },
+  {
+    id: 'P4', section: 'Empire specials', title: 'Immediate glory: land from a more advanced empire', tag: 'R', rules: '13.001',
+    setup: { scenario: 'conflict-ce', markers: [{ empire: 'Celts, Gauls', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Celts, Gauls' }, then: attack('alps', 'cisalpine', 'Celts, Gauls') },
+    steps: ['The Celts (level 10) attack the Romans (level 12) in Cisalpine. Fight it out; Undo and replay until the Celts win once.'],
+    expected: ['When the Celts take Cisalpine their player gets +1 glory (“land liberated from a more advanced empire”), named in the log. A Roman win gives the Celts nothing.'],
+  },
+  {
+    id: 'P5', section: 'Empire specials', title: 'Hellenes start with Democracy', tag: 'R', rules: 'c5',
+    setup: { scenario: 'conflict-ce', markers: [{ seat: 2, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 2 }, arrange: (g) => give(g, 2, [5, 159]) },
+    steps: ['Flip the Start marker in front of you and pick the Hellenes (age 2 game).', 'Start with Democracy.', 'Undo; pick Novgorod.'],
+    expected: ['Two buttons: Start Hellenes and Start with Democracy.', 'The Hellenes hold the Democracy artefact and the player gets its glory at once; the log says so.', 'Novgorod (ages 3-4) can’t start in age 2: no buttons, the reason shown.'],
+  },
+  {
+    id: 'P6', section: 'Empire specials', title: 'Free State and Successor State take a parent’s special', tag: 'E', rules: 'c99, c162, AMBIG-18',
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ seat: 1, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 1 },
+      arrange: (g) => { give(g, 1, [99, 162]); holdArea(g, 'Shang (Yin)', 'greece', ['spear']); g.areas.greece.disordered = true; g.areas.shansi.disordered = true },
+    },
+    steps: ['Flip Start. Pick the Free State: look at the areas it may start in, start in Greece (held by the Shang from China, disordered, no leader).', 'Hover the new empire: its special, trade number and restrictions.', 'Undo. Pick the Successor State: start it on the Shang (no leader, Shansi disordered).'],
+    expected: ['The Free State is offered only leaderless, disordered areas whose ruler’s capital is on another continent; after set-up it draws one leader from the cup.', 'It shows the Shang’s special, set-up and trade numbers, without the Shang’s initial benefits.', 'The Successor State takes Greece and Shansi and the Shang’s special and glory icons. If the Shang are discarded later, it takes over the Shang card.'],
+  },
+  {
+    id: 'P7', section: 'Empire specials', title: 'Saxons: two land units on one ship in age 2', tag: 'E', rules: 'c23',
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ empire: 'Saxons', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Saxons' },
+      arrange: (g) => { recard(g, 'Phoenicians', 23, 2); addUnits(g, 'Saxons', 'syria', 'spear', 2); addUnits(g, 'Saxons', 'syria', 'galley', 1) },
+    },
+    steps: ['Select the galley and two spears in Syria and move them over the Eastern Mediterranean to Cyprus.', 'Undo; try three spears with the one galley.'],
+    expected: ['Accepted: one galley carries both spears (age 2); one spear stays in Syria.', 'Three are refused: a ship carries two land units for the Saxons in age 2 (one for everyone else, and for the Saxons from age 3).'],
+  },
+  {
+    id: 'P8', section: 'Empire specials', title: 'Numidians send cavalry to a trade partner', tag: 'E', rules: 'c114',
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ empire: 'Numidians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Numidians' },
+      arrange: (g) => { recard(g, 'Pharaonic Egyptians', 114, 2); addUnits(g, 'Numidians', 'egypt', 'ltHorse', 2) },
+    },
+    steps: ['Flip and trade with the Phoenicians; play the trade through to the settlement.', 'In the settlement, pick the two light horse under Cavalry swap and settle.'],
+    expected: ['The settlement shows a Cavalry swap row: pick 2 for +1 glory, or none.', 'The two horsemen leave Egypt and stand in Syria (the Phoenician capital) as Phoenician units; +1 glory; the log says so.'],
+  },
+  {
+    id: 'P9', section: 'Empire specials', title: 'Tibet: the Dalai Lama once per age', tag: 'E', rules: 'c148, c89',
+    setup: {
+      scenario: 'artefacts-ce', options: { artefactEffects: true }, markers: [{ empire: 'Tibet', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Tibet' },
+      arrange: (g) => { recard(g, 'Ming', 148); g.namedUsed.push('Dalai Lama') },
+    },
+    steps: ['Flip and act. In the Civilise planner, promote the Dalai Lama (he has appeared before in this game).', 'Remove him again (or Undo the plan) and try to promote him a second time in this age.'],
+    expected: ['Promotion is offered and works although he appeared before.', 'A second promotion in the same age is refused (“once per age”). Il Papa (Papal States, c89) works the same way.'],
+  },
+  {
+    id: 'P10', section: 'Empire specials', title: 'Vietnamese evade before the battle', tag: 'R', rules: 'c84',
+    setup: {
+      scenario: 'conflict-ce', markers: [{ empire: 'Macedonians', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Macedonians' },
+      arrange: (g) => recard(g, 'Hittites', 84),
+      then: attack('thracia', 'asiaMinor', 'Macedonians'),
+    },
+    steps: ['The Macedonians cross into Asia Minor. As the Vietnamese player, look at the question before the first round.', 'Retreat (evade) to Cappadocia. Then Undo and fight instead.'],
+    expected: ['Before round 1 the Vietnamese may retreat; only adjacent areas every unit there may retreat to are offered.', 'All their units go to one area, no battle, no pursuit; the Macedonians take Asia Minor. Only once per enemy action.'],
+  },
+  {
+    id: 'P11', section: 'Empire specials', title: 'Visigoths start where Alaric stands', tag: 'E', rules: 'c125',
+    setup: {
+      scenario: 'deus-vult-ce', options: { deusVult: true, artefactEffects: true }, markers: [{ seat: 1, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 1 },
+      arrange: (g) => { recard(g, 'Franks', 20); addLeader(g, 'Goths', 'lowCountries', 'Alaric'); give(g, 1, [125]) },
+    },
+    steps: ['Flip Start; pick the Visigoths (age 3 game). Look at the start areas.', 'Start them.'],
+    expected: ['Alaric’s area (the Low Countries, with the Goths) is one of the start areas.', 'Alaric and the units with him join the Visigoths. (At sea he would land in Dacia.)'],
+  },
+  {
+    id: 'P12', section: 'Empire specials', title: 'Hapsburg marriage costs 3 glory', tag: 'R', rules: 'c46',
+    setup: {
+      scenario: 'artefacts-ce', options: { artefactEffects: true }, markers: [{ empire: 'Hapsburgs', face: 'production' }, { empire: 'French', face: 'manoeuvre' }], stop: { step: 'flip', action: 'production', empire: 'Hapsburgs' },
+      arrange: (g) => { recard(g, 'Spanish', 46); holdArea(g, 'Hapsburgs', 'gascony', ['spear']) },
+    },
+    steps: ['Flip the Hapsburgs’ Production. Open Marriage marker in Orders and marry the French; finish.', 'Play on to the French Manoeuvre and move a unit from Normandy into Gascony (Hapsburg).', 'Undo to before the marriage; play the French Manoeuvre without moving into Hapsburg land.'],
+    expected: ['The marker goes on the French (shown in the row’s title); a second one in the same action is refused.', 'The French player loses 3 glory as they enter Gascony; the marker comes off.', 'Without moving in, no glory is lost and the marker comes off after the French action.'],
+  },
+  {
+    id: 'P13', section: 'Empire specials', title: 'India disorders a neighbour; Iran adopts a religion', tag: 'E', rules: 'c151, c154',
+    setup: {
+      scenario: 'endgame-ce', options: { hocking: true }, markers: [{ seat: 2, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 2 },
+      arrange: (g) => { give(g, 2, [151, 154]); holdArea(g, 'Modern Chinese', 'tibet', ['rifle']); const ch = Object.values(g.empires).find((e) => e.name === 'Modern Chinese')!; ch.cardArtefacts.push('buddhism') },
+    },
+    steps: ['Flip Start; start India in Bengal (or Bengal and a neighbour). Finish the set-up build.', 'At “a last set-up choice”, try to finish without choosing, then disorder Tibet.', 'Undo to the Start; start Iran instead and finish its set-up.'],
+    expected: ['After the build India gets “Disorder one neighbouring area” listing only non-neutral areas next to its start areas (Tibet).', 'It can’t finish without one; Tibet becomes disordered.', 'Iran gets “Adopt a religion” with what empires in its Range hold (optional).'],
+  },
+  {
+    id: 'P14', section: 'Empire specials', title: 'Start ages that depend on who is in play', tag: 'E', rules: 'c43, c44, AMBIG-17',
+    setup: {
+      scenario: 'artefacts-ce', options: { artefactEffects: true }, markers: [{ seat: 0, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 0 },
+      arrange: (g) => { recard(g, 'Spanish', 44); give(g, 0, [43]) },
+    },
+    steps: ['Flip Start and pick the Venetians (ages 3-5; this is age 4).', 'Undo the case, and with the Italians gone (or in a room without them) pick the Venetians again.'],
+    expected: ['Refused with the reason: Venetians can’t start while Italians is on the map.', 'Without the Italians they start normally. (Other cards: Spartans start in age 1 while the Hellenes are in play; the United States in age 5 when an empire ruled from outside North America holds its start areas.)'],
+  },
+  {
+    id: 'P15', section: 'Empire specials', title: 'Assassins attempt an assassination', tag: 'R', rules: 'c109',
+    setup: {
+      scenario: 'artefacts-ce', options: { artefactEffects: true }, markers: [{ empire: 'Assassins', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Assassins' },
+      arrange: (g) => recard(g, 'Ottomans', 109),
+    },
+    steps: ['Flip and act. Open “Attempt an assassination” in Orders and pick a leader.', 'Keep a card or discard and pick another (up to 3); then as the target’s player pick (up to its Leader number).', 'Try a second attempt in the same Civilise.'],
+    expected: ['Only leaders of empires in Range are listed.', 'Each side sees only its own card. A higher assassin card removes the leader and gives 2 glory; a tie or lower fails.', 'Only one attempt per Civilise.'],
+  },
+  {
+    id: 'P16', section: 'Empire specials', title: 'Sea and ocean income', tag: 'R', rules: '04.003',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Phoenicians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Phoenicians' } },
+    steps: ['Flip and act; read the income breakdown.'],
+    expected: ['The Eastern Mediterranean (held by the galley) pays 3; an ocean area would pay 2 (3 for New Zealand), oil in age 7.'],
+  },
+  // Q. More card events (rules version 9, own moments)
+  {
+    id: 'Q1', section: 'Card events', title: 'Vizier, Currency Crisis, Tribute', tag: 'R', rules: 'AMBIG-20',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [92, 74, 27]); g.discard.push(1010) } },
+    steps: ['Flip and act. Vizier (c92): play it.', 'Currency Crisis (c74) on the Egyptians: look at the choices, take half from the Phoenicians.', 'Tribute (c27) on Egypt: pick Cyrenaica. Send the plan, then look at the next Production income (or the income preview).'],
+    expected: ['Vizier takes the top card of the discard pile into your hand (a Vizier picked up can’t be played in the same action).', 'Only your own empires are offered; choices are “take N” (up to half, rounded up) or 0 from each other empire; the Phoenicians lose what the Egyptians gain.', 'Cyrenaica’s income is added to the Egyptians’ income while it stays neutral; an empire that later takes it ends the tribute and loses 1 glory.'],
+  },
+  {
+    id: 'Q2', section: 'Card events', title: 'New World, Union, Anschluss!, Flood', tag: 'R', rules: 'AMBIG-20',
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' },
+      arrange: (g) => { give(g, 0, [16, 154, 112, 63]); holdArea(g, 'Pharaonic Egyptians', 'greece', ['spear', 'spear', 'spear']); holdArea(g, 'Phoenicians', 'palestine', ['spear']); g.areas.palestine.disordered = true },
+    },
+    steps: ['Flip and act. New World (c16) on Greece (Egyptian, across the sea from their capital): tick two neighbouring neutral areas and play.', 'Union (c154) on Egypt: look at the choices.', 'Anschluss! (c112) on the Egyptians: Palestine (Phoenician, disordered, no leader).', 'Flood (c63) on Nubia.'],
+    expected: ['New World is offered only on areas on another continent than the capital; it ticks up to 4 neutral land areas, each gets a land unit moved in, and never leaves an area empty (too many ticks are refused).', 'Union puts a unit in each adjacent vacant land area (with Option 10, or converts an adjacent kingdom).', 'Palestine and its units become Egyptian.', 'Flood disorders Nubia and a chain of held areas along the river towards the sea, as long as the card picked allows.'],
+  },
+  {
+    id: 'Q3', section: 'Card events', title: 'Leaders: Official Enquiry, Cabinet Reshuffle, Maestro, Defector!', tag: 'R', rules: 'AMBIG-20',
+    setup: {
+      scenario: 'artefacts-ce', options: { artefactEffects: true }, markers: [{ empire: 'French', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'French' },
+      arrange: (g) => { give(g, 0, [4, 148, 53, 103]); Object.values(g.empires).find((e) => e.name === 'French')!.cardArtefacts.push('autocracy') },
+    },
+    steps: ['Flip and act. Official Enquiry (c4) on the French (they hold Autocracy): pick the Scientist.', 'Cabinet Reshuffle (c148) on the French, then promote.', 'Maestro (c53) on the French: look at the leaders offered, pick one and place it.', 'Defector! (c103) on Castile (the Spanish Artist).'],
+    expected: ['Official Enquiry is only offered on your own empire with a government; the leader goes and you may promote once more this Civilise.', 'Cabinet Reshuffle: Leader number +1; remove any leaders and promote up to it.', 'Maestro offers named leaders of the age before or after (and the cup); the chosen one is placed as a kept leader.', 'Defector!: if the card picked beats the Artist’s abilities, the Artist joins the French in their capital.'],
+  },
+  {
+    id: 'Q4', section: 'Card events', title: 'The king is dead…, Reform the Army, Hidden Treasure, Exotic Artefact', tag: 'R', rules: 'AMBIG-20',
+    setup: {
+      scenario: 'artefacts-ce', options: { artefactEffects: true }, markers: [{ empire: 'French', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'French' },
+      arrange: (g) => { give(g, 0, [159, 146, 133, 6]); Object.values(g.empires).find((e) => e.name === 'French')!.cardArtefacts.push('autocracy') },
+    },
+    steps: ['Flip and act. The king is dead… (c159) on the French: tick Autocracy and Christianity.', 'Reform the Army (c146): in its picker turn two spears into knights.', 'Hidden Treasure (c133) on the Ottomans, then play their card’s artefact from the artefact picker.', 'Exotic Artefact (c6), then a green artefact one age early.'],
+    expected: ['Both artefacts are discarded with no disorder.', 'Up to 5 units are replaced free, by types the French may build where they stand (no land units at sea).', 'The Ottomans’ artefact shows in the picker and is played as if from your hand; their card stays theirs.', 'Exotic Artefact allows one green artefact an age early; refused without a green artefact in hand.'],
+  },
+  {
+    id: 'Q5', section: 'Card events', title: 'New Dynasty takes a troubled empire', tag: 'E', rules: 'AMBIG-20',
+    setup: {
+      scenario: 'production-trade-ce', markers: [{ empire: 'Sumerians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Sumerians' },
+      arrange: (g) => { give(g, 1, [1]); for (const a of ['honan', 'shantung', 'mongolia']) holdArea(g, 'Shang (Yin)', a, ['spear']); for (const a of ['shansi', 'honan', 'shantung', 'mongolia']) g.areas[a].disordered = true },
+    },
+    steps: ['Flip and act. New Dynasty (c1) on the Shang (4 disordered areas, no leader). Undo and replay a few times.'],
+    expected: ['When the card picked plus the Shang’s leaders is less than 4, the Sumerians’ player takes the Shang (units recoloured, unflipped Shang markers pass over) and Hopeh, the capital, is disordered; otherwise nothing happens. The log shows the card.'],
+  },
+  {
+    id: 'Q6', section: 'Card events', title: 'Gods’ Favourite turns Destiny into Civilise', tag: 'E', rules: 'AMBIG-20',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'destiny' }], stop: { step: 'flip', action: 'destiny', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [108, 93]) },
+    steps: ['Flip and act. Play Gods’ Favourite (c108) on the Egyptians.', 'Play Gold Mine (c93); try to promote a leader; end the Civilise.'],
+    expected: ['A Civilise for cards only opens (events and artefacts).', 'Gold Mine pays 30 (as in Civilise); leader moves are refused; ending it returns to the Destiny with the same hand limit.'],
+  },
+  {
+    id: 'Q7', section: 'Card events', title: 'Near Enough: set up next to a start area', tag: 'E', rules: 'AMBIG-20',
+    setup: { scenario: 'opening-ce', markers: [{ seat: 0, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 0 }, arrange: (g) => give(g, 0, [23]) },
+    steps: ['Flip and start the Egyptians; in the set-up build play Near Enough (c23).'],
+    expected: ['It offers land areas next to a start area (“Egypt > Cyrenaica”…); the empire sets up there instead.'],
+  },
+  // R. Card reactions (hotseat, rules versions 11-12)
+  {
+    id: 'R1', section: 'Reactions', title: 'Cancel an event with a card', tag: 'R', rules: 'AMBIG-21',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [102]); give(g, 1, [87, 15]); give(g, 2, [15]) } },
+    steps: ['Flip and act. Play Plague (c102) on Mesopotamia (Sumerian) and send the plan.', 'The view moves to the Sumerians’ player: read the question; Cancel it with Miracle Cure.', 'Undo; play it again and cancel with Bad Augury instead.'],
+    expected: ['Only the players involved (the Sumerians’ owner) are asked; the Phoenicians’ player holds Bad Augury too but is not asked. The hotseat gate hands the device over.', '“… play Plague on Mesopotamia. Answer it?” with Cancel it with Miracle Cure, Cancel it with Bad Augury and Let it happen.', 'Cancelled: both cards are discarded, nothing happens to Mesopotamia, and the view returns to the Egyptians’ Civilise.'],
+  },
+  {
+    id: 'R2', section: 'Reactions', title: 'Cancel the cancel; Plague as printed', tag: 'R', rules: 'AMBIG-21',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [102, 113]); give(g, 1, [15]) } },
+    steps: ['Flip and act. Play Plague on Mesopotamia; as the Sumerians, cancel with Bad Augury.', 'As the Egyptians (asked now), cancel the Bad Augury with God will protect (c113).', 'Plague strikes: as the next player, choose where it goes next. Undo and let the Sumerians simply let it happen.'],
+    expected: ['After Bad Augury the Egyptians are asked about it (“cancel with … It was played against Plague on Mesopotamia”).', 'The cancelled cancel lets Plague through.', 'If the card picked beats the leaders, Mesopotamia loses its cheapest unit and is disordered; the player to the left of the one who played it picks the next area: only held areas next to the last one, not chosen before. It goes on while the card beats the leaders.'],
+  },
+  {
+    id: 'R3', section: 'Reactions', title: 'The ↯ badge and “Don’t ask me about this”', tag: 'E', rules: 'AMBIG-21',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [102]); give(g, 1, [87, 100]) } },
+    steps: ['View as the Sumerians’ player and open the hand: look at Miracle Cure and Drought.', 'On Miracle Cure press “Don’t ask me about this”. Back as the Egyptians, flip and play Plague on Mesopotamia.', 'Undo past the mute; press “Ask me again” instead, and play Plague again.'],
+    expected: ['Cards that can react carry ↯ reaction; the card panel shows each part (“↯ Reaction: cancels Plague”) with its own button. Drought has two parts (cancel, and its own effect).', 'Muted: Plague goes ahead without asking the Sumerians (the mute is a logged action, Undo removes it).', 'Unmuted: they are asked again.'],
+  },
+  {
+    id: 'R4', section: 'Reactions', title: 'A window at the start of Production: Drought', tag: 'R', rules: 'AMBIG-22',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 2, [100]); give(g, 3, [100]) } },
+    steps: ['Flip the Egyptians’ Production.', 'As whoever is asked, play Drought on the Egyptians, then Pass.', 'Undo; pass without playing.'],
+    expected: ['Before income, “Pharaonic Egyptians start their Production. Play a card?” goes to the players in the Egyptians’ Range holding a playable card (the Phoenicians); the Shang hold Drought too but are out of Range and not asked. Only the cards playable now are shown.', 'The land income is halved; Drought only goes on the empire producing.', 'Passing: income as usual.'],
+  },
+  {
+    id: 'R5', section: 'Reactions', title: 'Conflict cards: Trained Bands, Treachery', tag: 'R', rules: 'AMBIG-22',
+    setup: { scenario: 'conflict-ce', options: { pursuit: true }, markers: [{ empire: 'Romans', face: 'manoeuvre' }], stop: { step: 'move', empire: 'Romans' }, arrange: (g) => give(g, 1, [106, 62]), then: attack('cisalpine', 'alps', 'Romans') },
+    steps: ['The Romans attack the Alps. Before round 1, as the Celts’ player, play Trained Bands (c106) on your side and Pass; fight a round.', 'Undo; play Treachery (c62) on the Alps instead, choosing the Celts as winners.'],
+    expected: ['“A round of conflict in the Alps starts. Play a card?” for the Celts’ player; Trained Bands gives their infantry +1 front and support for the rest of the conflict (the battle board shows it).', 'Treachery ends the conflict: the Romans retreat at once (with pursuit losses, Option 6).'],
+  },
+  {
+    id: 'R6', section: 'Reactions', title: 'Manoeuvre cards: Lost!', tag: 'R', rules: 'AMBIG-22',
+    setup: { scenario: 'conflict-ce', options: { pursuit: true }, markers: [{ empire: 'Romans', face: 'manoeuvre' }], stop: { step: 'flip', action: 'manoeuvre', empire: 'Romans' }, arrange: (g) => give(g, 1, [120]) },
+    steps: ['Flip the Romans’ Manoeuvre. If the Romans’ own player is asked first, Pass. As the Celts’ player, play Lost! (c120) on the Romans and Pass.', 'As the Romans, look at how far a unit can move.'],
+    expected: ['The window opens at the start of the Manoeuvre for the involved players holding a playable card, in seat order from the First player: the Celts (in Range) get Lost!.', 'Each area costs the Romans one more movement point to enter for this action.'],
+  },
+  {
+    id: 'R7', section: 'Reactions', title: 'Trade cards: Joint Venture, Grifter', tag: 'E', rules: 'AMBIG-22',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 2, [85, 36]) },
+    steps: ['Flip and trade with the Phoenicians. After both cards are played, as the Phoenicians, play Joint Venture (c85).', 'Undo; play Grifter (c36) on the Phoenicians instead, and change your card once the cards are shown.'],
+    expected: ['Joint Venture: both empires progress one level more than the trade gives.', 'Grifter: after the reveal the Phoenicians may swap their trade card before the result is worked out.'],
+  },
+  // S. Story stances, room options and the platform (11 Dec)
+  {
+    id: 'S1', section: 'Stances', title: 'Set stances with the keyboard when an action ends', tag: 'R',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'destiny' }], stop: { step: 'flip', action: 'destiny', empire: 'Pharaonic Egyptians' } },
+    steps: ['Flip and act; press the button that ends the Destiny.', 'Without clicking: 1, Tab, 3, Shift+Tab, B, type a belief, Enter, then Enter.', 'Next Egyptian action: end it, press Esc; end it again and Enter with nothing changed.'],
+    expected: ['The move is held and a stance window opens over the table listing every other player’s empire, the first highlighted.', 'The number sets the highlighted stance and moves on (0 none … 5 shared + existential); Tab skips; Shift+Tab goes back; B opens the belief line, Enter closes it; after the last empire Enter sends the stances, then the Destiny. One STANCE entry in the log, then the move.', 'Esc returns to the plan with nothing sent; the stances set before are shown again (they persist); with nothing changed Enter sends only the move.'],
+  },
+  {
+    id: 'S2', section: 'Room', title: 'Maximum empires per player', tag: 'E', rules: '01.002-01.003',
+    setup: { scenario: 'production-trade-ce', options: { maxEmpires: 1 }, stop: { step: 'markers' } },
+    steps: ['Place markers for the first seat (cap 1, they hold one empire).', 'Real room: in the create-room form click each “Maximum empires per player” button (Rulebook, 1 … 6); create a room with 2.'],
+    expected: ['No marker can go in front of you; Orders says “You hold your maximum of 1 empire, so your markers go on them only (01.003).” A Start marker in front is refused.', 'Only the clicked button is highlighted (amber); the room summary shows “max 2 empires each”; Rulebook = empires in the game ÷ players.'],
+  },
+  {
+    id: 'S3', section: 'Room', title: 'The room form starts on 7 Ages in hotseat', tag: 'R', room: true,
+    steps: ['Open Create room.'],
+    expected: ['7 Ages and Hotseat are already chosen; other games and modes can still be picked.'],
+  },
+  {
+    id: 'S4', section: 'Room', title: 'One-click test logins (local build)', tag: 'R', room: true,
+    steps: ['Local build with VITE_TEST_ACCOUNTS=4 and a non-production VITE_ENVIRONMENT, signed out: open the home page; click Tester 2.', 'Sit Tester 2 in a room, sign out, sign in as Tester 2 again (another browser too).', 'Production build (or the hosted site).'],
+    expected: ['Tester 1 … Tester 4 buttons; the first click creates the account and signs in, later clicks just sign in.', 'The seat and the games are still Tester 2’s.', 'No tester buttons.'],
+  },
+  {
+    id: 'S5', section: 'Room', title: 'Hotseat reads fetch only new entries', tag: 'E', room: true,
+    steps: ['A hotseat room well into a game: DevTools → Network; reload the page.', 'Make a move; switch to another tab and back.'],
+    expected: ['Reads go to get-game-state with a sinceActionIndex cursor (a few KB), not the whole game_state row; a reload starts from the cache.', 'Returning to the tab fetches only the new entries; the board is the same as after a full reload.'],
+  },
+  {
+    id: 'N17', section: 'Chronicle', title: 'No automatic narrative', tag: 'R', room: true,
+    steps: ['Room with Claude connected: play to the end of a round; wait a minute.', 'Open an encyclopedia entry that has no article.', 'Look at the room options; then press Write next missing action.'],
+    expected: ['Nothing is written on its own: no annals at round end, no sources after annals, no article on open.', 'The entry offers “Write this article”.', 'The option “Claude writes the chronicle after every round” is hidden; every button still writes when clicked.'],
+  },
+  // T. Notes, ambitions and the Harvest report (7-10 Dec)
+  {
+    id: 'T1', section: 'Notes & ambitions', title: 'Turn note under the Orders', tag: 'R',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'destiny' }], stop: { step: 'flip', action: 'destiny', empire: 'Pharaonic Egyptians' } },
+    steps: ['Write a thought in the turn-note box under the Orders; reload the page (or switch seat and back).', 'Flip and act (the next move).', 'Write another and press Ctrl+Enter.'],
+    expected: ['The draft survives the reload and the seat change.', 'The note goes into the log as a note just before the move; the box empties.', 'Ctrl+Enter (or Save now) sends the note alone. An empty box changes nothing.'],
+  },
+  {
+    id: 'T2', section: 'Notes & ambitions', title: 'A plan note per empire when placing markers', tag: 'R',
+    setup: { scenario: 'conflict-ce', stop: { step: 'markers' } },
+    steps: ['While placing markers, write “Why this action for Celts, Gauls?” for an empire; lock in.', 'Play on until that empire’s marker comes up, then act.', 'Undo the markers; lock in again without touching the note.'],
+    expected: ['The note is sent before the markers.', 'At the flip it shows under the marker beside Flip and act; while the empire acts, “✎ Your plan for …” sits above the Orders question.', 'An unchanged note isn’t sent again.'],
+  },
+  {
+    id: 'T3', section: 'Notes & ambitions', title: 'Ambitions on the empire tooltip, card and hand', tag: 'R',
+    setup: { scenario: 'endgame-ce', options: { hocking: true }, stop: { step: 'buyGlory' } },
+    steps: ['Hover an empire on the map; look at its card in the Empires dock; hover a card in the hand.', 'Hover an ambition chip on an empire card (a Harvest has just happened).'],
+    expected: ['“Ambitions · glory at Harvest”: one row per category with how it pays (1st +2 · 2nd +1, +1 held / −1 lost, +1 each); chips with one dot per scoring place on the card; the hand card shows its printed ambitions.', 'The chip’s tooltip lists that category’s standings at the last Harvest: every empire by place with its value, this one highlighted, the glory taken.'],
+  },
+  {
+    id: 'T4', section: 'Notes & ambitions', title: 'The Harvest report', tag: 'R',
+    setup: { scenario: 'endgame-ce', options: { hocking: true }, stop: { step: 'buyGlory' } },
+    steps: ['Read the Harvest preview in Orders (and on the Harvest pill of the action track).', 'Expand ⤢; open Standings, Empires and Categories; press Esc.'],
+    expected: ['Preview: standings with place change and start → after glory, earlier glory this turn marked ◆, your empires’ reasons.', 'Standings split each change into earlier glory, bought glory and Harvest scoring; Categories show how each value was made and who took what; Esc closes.'],
+  },
+  {
+    id: 'T5', section: 'Real room', title: 'Hotseat pass-the-device toggle', tag: 'E', room: true,
+    steps: ['Hotseat room as its owner: room menu → Show “pass the device”; make a move; then Stop showing it.', 'As a non-owner (or an imported game): look at the menu and the gate.'],
+    expected: ['Turning it on lets the current player finish; the gate appears from the next hand-off; turning it off removes it at once. No config bump, the game goes on.', 'Only the owner sees the item; imported games start with the prompt off.'],
+  },
+  {
+    id: 'T6', section: 'Real room', title: 'Other players’ moves arrive by push (hidden information)', tag: 'E', room: true,
+    steps: ['Live room with hidden information, 2 browsers, DevTools → Network in B. A moves.', 'In B, block the realtime socket (or go offline briefly), let A move, restore.'],
+    expected: ['B updates without a get-game-state call (the push carried B’s own patch); B never sees A’s secrets.', 'A missed push falls back to a get-game-state fetch after a short grace; B ends on the same state.'],
   },
 ]

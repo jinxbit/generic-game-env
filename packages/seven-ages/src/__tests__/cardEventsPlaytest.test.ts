@@ -6,9 +6,11 @@
 import { describe, expect, it } from 'vitest'
 import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import type { GameState } from '../rules.ts'
-import { play } from '../testing.ts'
+import { play, simplestMove } from '../testing.ts'
 import type { GameAction } from '../types.ts'
-import { eventChoices, eventTargets } from '../view/eventTargets.ts'
+import { allowedCounterSets } from '../engine/start.ts'
+import { contextFor } from '../rules.ts'
+import { eventCards, eventChoices, eventImplemented, eventTargets } from '../view/eventTargets.ts'
 
 function flipped(id: string): { s: GameState; me: string } {
   const c = CASES.find((x) => x.id === id)!
@@ -22,6 +24,8 @@ function flipped(id: string): { s: GameState; me: string } {
   s = play(s, { type: 'FLIP', playerId: me, markerId: marker.id } as GameAction)
   // Powers before the action (the French's Oracle, …): go straight on.
   if (s.game.step.kind === 'preAction') s = play(s, { type: 'PRE_ACTION', playerId: me, power: 'none' } as GameAction)
+  // Card windows other players are asked in (rules version 12, hotseat): they pass.
+  for (let i = 0; i < 20 && (s.game.window || s.game.reaction); i++) s = play(s, simplestMove(s, i))
   return { s, me }
 }
 
@@ -78,5 +82,71 @@ describe('card event play-test cases', () => {
     const { s, me } = flipped('O7')
     expect(s.game.step.kind).toBe('startEmpire')
     expect(eventTargets(s, me, 1024).players).toEqual([me])
+  })
+})
+
+describe('more card event play-test cases (rules version 9)', () => {
+  it('O9 Secret Mobilisation is offered in Production and still has no effect', () => {
+    const { s, me } = flipped('O9')
+    expect(eventCards(s, me, 'production')).toContain(1079)
+    expect(eventImplemented(s, 1079)).toBe(false)
+  })
+
+  it('Q1 Vizier, Currency Crisis and Tribute are offered', () => {
+    const { s, me } = flipped('Q1')
+    const eg = empire(s, 'Pharaonic Egyptians')
+    expect(eventTargets(s, me, 1092).why).toBeNull()
+    expect(eventTargets(s, me, 1074).empires).toEqual([eg.id])
+    expect(eventChoices(s, me, 1074, eg.id).map((c) => c.id)).toContain(`${empire(s, 'Phoenicians').id}:8`)
+    expect(eventChoices(s, me, 1027, 'egypt').map((c) => c.id)).toContain('cyrenaica')
+  })
+
+  it('Q2 New World on Greece, Union on Egypt, Anschluss! on Palestine, Flood on Nubia', () => {
+    const { s, me } = flipped('Q2')
+    const eg = empire(s, 'Pharaonic Egyptians')
+    expect(eventTargets(s, me, 1016).areas).toEqual(['greece'])
+    expect(eventChoices(s, me, 1016, 'greece').length).toBeGreaterThanOrEqual(2)
+    expect(eventTargets(s, me, 1154).areas).toContain('egypt')
+    expect(eventChoices(s, me, 1112, eg.id).map((c) => c.id)).toEqual(['palestine'])
+    expect(eventTargets(s, me, 1063).areas).toContain('nubia')
+  })
+
+  it('Q3 the leader events are offered on the French and Castile', () => {
+    const { s, me } = flipped('Q3')
+    const fr = empire(s, 'French')
+    expect(eventChoices(s, me, 1004, fr.id).length).toBeGreaterThan(0)
+    expect(eventTargets(s, me, 1148).empires).toContain(fr.id)
+    expect(eventChoices(s, me, 1053, fr.id).some((c) => c.id.startsWith('named:'))).toBe(true)
+    expect(eventTargets(s, me, 1103).areas).toContain('castile')
+  })
+
+  it('Q4 the king is dead, Reform the Army, Hidden Treasure, Exotic Artefact', () => {
+    const { s, me } = flipped('Q4')
+    const fr = empire(s, 'French')
+    expect(eventChoices(s, me, 1159, fr.id).map((c) => c.id)).toEqual(expect.arrayContaining(['autocracy', 'christianity']))
+    expect(eventTargets(s, me, 1146).empires).toContain(fr.id)
+    expect(eventTargets(s, me, 1133).empires).toContain(empire(s, 'Ottomans').id)
+    expect(eventTargets(s, me, 1006).why).toBeNull()
+  })
+
+  it('Q5 New Dynasty may target the Shang', () => {
+    const { s, me } = flipped('Q5')
+    expect(eventTargets(s, me, 1001).empires).toContain(empire(s, 'Shang (Yin)').id)
+  })
+
+  it('Q6 Gods’ Favourite opens a Civilise from the Destiny', () => {
+    const { s, me } = flipped('Q6')
+    const after = ev(s, me, 108, empire(s, 'Pharaonic Egyptians').id)
+    expect(after.game.step.kind).toBe('civilise')
+  })
+
+  it('Q7 Near Enough is offered in the set-up build', () => {
+    const { s, me } = flipped('Q7')
+    let t = play(s, { type: 'START_EMPIRE', playerId: me, cardId: 1001, counterSet: allowedCounterSets(contextFor(s, null), me)[0] } as GameAction)
+    expect(t.game.step).toMatchObject({ kind: 'setup', stage: 'build' })
+    const eg = empire(t, 'Pharaonic Egyptians')
+    expect(eventChoices(t, me, 1023, eg.id).length).toBeGreaterThan(0)
+    t = ev(t, me, 23, eg.id, eventChoices(t, me, 1023, eg.id)[0].id)
+    expect(t.game.empires[eg.id].starts?.length).toBe(1)
   })
 })

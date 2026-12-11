@@ -49,9 +49,28 @@ export interface AIRequest {
   background?: boolean
 }
 
-/** Is the automatic chronicle on in this game? Rooms from before the option read as on. */
-export function autoChronicleOn(state: GameState): boolean {
+/**
+ * The one switch for narrative Claude writes without a click (Lior, 11 Dec
+ * 2026: "For now, remove automations of narrative generation"). Off, no view
+ * asks Claude for anything on its own: no annals when a round ends, no
+ * chained backlog after annals arrive, no empire sources after annals or
+ * sources arrive (autoChapter.ts), no wiki article for an entry just opened
+ * (WikiWindow.tsx). Every button still asks (write the next round, write all
+ * missing annals, reinforce, rewrite, ask, podcast, story), every Copy prompt
+ * still copies, and the connector is untouched. Flip to true to bring the
+ * automatic chronicle back; the room option `autoChronicle` and the table's
+ * "Reinforce empires' annals" setting then decide again.
+ */
+export const AUTOMATIC_NARRATIVE = false
+
+/** Does the room's own option ask for the automatic chronicle? Rooms from before the option read as on. */
+export function autoChronicleOption(state: GameState): boolean {
   return state.options.autoChronicle !== false
+}
+
+/** Is the automatic chronicle on in this game: the switch above, then the room's option. */
+export function autoChronicleOn(state: GameState): boolean {
+  return AUTOMATIC_NARRATIVE && autoChronicleOption(state)
 }
 
 /**
@@ -62,6 +81,11 @@ export function autoChronicleOn(state: GameState): boolean {
  */
 export function autoSourcesOn(state: GameState): boolean {
   return autoChronicleOn(state) && !state.game.annalSourcesAutoOff
+}
+
+/** Did a full round end between two states? The turn counter moves on; the game's end closes the last one. */
+export function roundEnded(before: GameState, after: GameState): boolean {
+  return after.turn > before.turn || (after.status === 'completed' && before.status !== 'completed')
 }
 
 function lastEvent(state: GameState): number {
@@ -623,7 +647,7 @@ const subjectArg = { subject: { type: 'string', description: 'An empire, person 
 export const SOURCE_TOOLS: ChronicleTool<GameState>[] = [
   {
     name: 'list_subjects',
-    description: 'The subjects of the annals: every empire, person, place and record they are about, each a meta-annal (its entries and the sources found about them), with how many entries and sources each has and whether a pass is due. Empires are reinforced after each round; people, places and records when someone drills into them. Records are the annals, archives and songs themselves; their keepers are people.',
+    description: `The subjects of the annals: every empire, person, place and record they are about, each a meta-annal (its entries and the sources found about them), with how many entries and sources each has and whether a pass is due. ${AUTOMATIC_NARRATIVE ? 'Empires are reinforced after each round; people' : 'Empires, people'}, places and records are reinforced when someone drills into them. Records are the annals, archives and songs themselves; their keepers are people.`,
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['empire', 'person', 'place', 'record'] } } },
     run(state, args) {
       const subjects = annalSubjects(state).filter((x) => !args.kind || x.kind === args.kind)
@@ -1096,10 +1120,9 @@ export const chronicleAI: ChronicleAI<GameState> = {
   tools: CHRONICLE_TOOLS,
   connectorInstructions: CONNECTOR_INSTRUCTIONS,
 
-  // A full round ends when the turn counter moves on; the game's end closes the last one.
+  // Due when a full round ends, while the automatic chronicle is on.
   chapterDue(before, after) {
-    if (!autoChronicleOn(after)) return false
-    return after.turn > before.turn || (after.status === 'completed' && before.status !== 'completed')
+    return autoChronicleOn(after) && roundEnded(before, after)
   },
 
   // Other players' private notes: a redacted view drops them, and the chronicle is written from everyone's (Lior, 7 Dec 2026).

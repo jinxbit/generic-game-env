@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { articleHistory, articleRequest, articleStatus, askRequest, chapterBacklog, chapterEnd, chapterRequest, chronicleAI, latestArticles, mentionTerms, retellRequest } from '../chronicleAI.ts'
+import { AUTOMATIC_NARRATIVE, articleHistory, autoChronicleOn, autoChronicleOption, autoSourcesOn, roundEnded, articleRequest, articleStatus, askRequest, chapterBacklog, chapterEnd, chapterRequest, chronicleAI, latestArticles, mentionTerms, retellRequest } from '../chronicleAI.ts'
 import { listEntities } from '../chronicleEntities.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
@@ -39,16 +39,23 @@ const chapterReply = (s: GameState, title: string, entities: string[] = []) =>
 describe('the chapter after every round', () => {
   const { before, after } = roundEnd(newGame({ players: 3, seed: 5 }))
 
-  it('is due when a round ends, not on other moves, and not when switched off', () => {
-    expect(chronicleAI.chapterDue!(before, after)).toBe(true)
+  it('sees a round end, not other moves; the room option reads as on unless switched off', () => {
+    expect(roundEnded(before, after)).toBe(true)
     const mid = play(after, simplestMove(after, 5), 900)
     expect(mid.turn).toBe(after.turn)
-    expect(chronicleAI.chapterDue!(after, mid)).toBe(false)
-    const off = (s: GameState): GameState => ({ ...s, options: { ...s.options, autoChronicle: false } })
-    expect(chronicleAI.chapterDue!(off(before), off(after))).toBe(false)
+    expect(roundEnded(after, mid)).toBe(false)
+    expect(autoChronicleOption(after)).toBe(true)
+    expect(autoChronicleOption({ ...after, options: { ...after.options, autoChronicle: false } })).toBe(false)
     // A room from before the option reads as on.
     const { autoChronicle: _, ...legacy } = after.options
-    expect(chronicleAI.chapterDue!(before, { ...after, options: legacy as GameState['options'] })).toBe(true)
+    expect(autoChronicleOption({ ...after, options: legacy as GameState['options'] })).toBe(true)
+  })
+
+  it('is due only while the automatic narrative is on (off for now: Lior, 11 Dec 2026)', () => {
+    expect(AUTOMATIC_NARRATIVE).toBe(false)
+    expect(autoChronicleOn(after)).toBe(false)
+    expect(autoSourcesOn(after)).toBe(false)
+    expect(chronicleAI.chapterDue!(before, after)).toBe(false)
   })
 
   it('sends the brief with the chat, and keeps the reply as an auto chapter', () => {

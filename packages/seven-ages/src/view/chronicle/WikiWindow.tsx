@@ -1,7 +1,8 @@
 // The encyclopedia of the world: a wiki-style window over the chronicle.
 // The articles are the chronicle's entities (people, empires, places, items,
 // threads), listed and searchable on the left. Opening one that has no
-// article yet has Claude write it on the server, in the style of a historical
+// article yet has Claude write it on the server (while the automatic
+// narrative is on, chronicleAI.ts AUTOMATIC_NARRATIVE; else on a click), in the style of a historical
 // Wikipedia article (chronicleAI.ts articleRequest), and the game keeps it
 // (CHRONICLE_ARTICLE) so every player reads the same one and it is paid for
 // once. An article that later chapters have added to offers an update; nothing
@@ -17,7 +18,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { WikiInline, WikiMarkdown } from './WikiMarkdown.tsx'
-import { REQUEST_MAX, articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
+import { AUTOMATIC_NARRATIVE, REQUEST_MAX, articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
 import { entityDirectory, indexEntries, indexGroup, type IndexEntry, type IndexGroup } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
@@ -254,9 +255,9 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
     setWish('')
     start(() => askClaude(articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id), request })))
   }
-  // Opening an entry with no article has Claude write one.
+  // Opening an entry with no article has Claude write one, while the automatic narrative is on (chronicleAI.ts); else its "Write this article" link does.
   useEffect(() => {
-    if (!article && canWrite && !busy) write()
+    if (AUTOMATIC_NARRATIVE && !article && canWrite && !busy) write()
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Pictures: paste (anywhere in the article: into the chosen frame, else the first empty one), drop or choose a file.
   const canPut = !!uploadImage && !!onAction && !!me && !old

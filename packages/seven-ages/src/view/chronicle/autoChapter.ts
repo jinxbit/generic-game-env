@@ -17,10 +17,15 @@
 // someone drills into them (EmpireAnnalsView.tsx). Off with the automatic
 // chronicle, or with the table's "Reinforce empires' annals" setting.
 
+// All of this is off for now (Lior, 11 Dec 2026): chronicleAI.ts's
+// AUTOMATIC_NARRATIVE switch turns autoChronicleOn, and with it every
+// trigger here, off. Only "Write all missing annals" still chains, since a
+// player clicked it.
+
 import type { ChronicleAIRequest, ChronicleAIResponse, ChronicleChatLine } from '@game-platform/sdk'
 import { useEffect, useRef } from 'react'
 import { annalsBacklog, annalsEnd } from '../../chronicleAnnals.ts'
-import { annalsRequest, autoSourcesOn, chronicleAI, critiqueRequest, sourcesRequest } from '../../chronicleAI.ts'
+import { annalsRequest, autoChronicleOn, autoSourcesOn, chronicleAI, critiqueRequest, sourcesRequest } from '../../chronicleAI.ts'
 import { nextPass, sourcesDue } from '../../chronicleSources.ts'
 import type { GameState } from '../../rules.ts'
 import type { PlayerId } from '../../types.ts'
@@ -118,11 +123,12 @@ export function useAutoChapter(state: GameState, me: PlayerId | null, askClaude:
     const ask = tools.current.askClaude
     if (!before || !ask || !me || before.gameId !== state.gameId) return
     const later = (f: () => Promise<unknown>, what: string) => setTimeout(() => void f().catch((error) => console.warn(`Could not ask for ${what}:`, error)), 50)
-    // A round just ended with my move (the chronicle writes itself), or annals I asked for just arrived.
+    // A round just ended with my move (the chronicle writes itself), or annals I asked for just arrived
+    // (with more rounds untold, the automatic chronicle asks for the next; "Write all missing annals" always does).
     const roundEnded = !!chronicleAI.chapterDue?.(before, state) && lastMoveWasMine(state, me)
     const annalsArrived = lastWasMine(state, me, 'CHRONICLE_ANNALS') && (state.game.annalsThroughEvent ?? 0) > (before.game.annalsThroughEvent ?? 0)
     const wantAll = isWritingAllAnnals(state.gameId)
-    if (roundEnded || (annalsArrived && (annalsBacklog(state) || wantAll))) {
+    if (roundEnded || (annalsArrived && ((autoChronicleOn(state) && annalsBacklog(state)) || wantAll))) {
       const upTo = annalsEnd(state) ?? 0
       if (upTo && upTo > askedAnnals.current) {
         askedAnnals.current = upTo

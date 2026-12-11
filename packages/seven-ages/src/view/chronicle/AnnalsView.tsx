@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, arcsAction, arcsBackfillBrief, missingArcs, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
-import { arcsRequest } from '../../chronicleAI.ts'
+import { arcsRequest, autoChronicleOn } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
@@ -105,7 +105,7 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
           <p className="text-xs text-neutral-400">The annals are up to date (through event #{annalsThrough(state)}).</p>
         ) : (
           <p className="text-xs text-neutral-400">
-            Next: events #{annalsThrough(state) + 1} to #{next}, one round. {askClaude ? 'Claude writes them after every round on its own.' : ''}
+            Next: events #{annalsThrough(state) + 1} to #{next}, one round. {askClaude && autoChronicleOn(state) ? 'Claude writes them after every round on its own.' : ''}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">

@@ -24,7 +24,7 @@ import { empireHover } from './EmpireTip.tsx'
 import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
-import { eventCards } from '../eventTargets.ts'
+import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -57,7 +57,7 @@ function describePart(t: Table, p: CivilisePart): string {
       return 'Draw a leader'
     case 'PLAY_EVENT': {
       const target = p.target ? (t.g.empires[p.target] ? t.empireName(p.target) : t.g.players[p.target] ? (t.state.players.find((x) => x.id === p.target)?.displayName ?? p.target) : area(p.target)) : null
-      return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}${p.choice ? ` (${UNIT_TYPE[p.choice]?.name ?? ARTEFACT_BY_ID[p.choice]?.name ?? (p.choice === 'disorder' ? 'remove disorder' : p.choice)})` : ''}`
+      return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}${p.choice ? ` (${UNIT_TYPE[p.choice]?.name ?? ARTEFACT_BY_ID[p.choice]?.name ?? (p.choice === 'disorder' ? 'remove disorder' : t.me ? eventChoiceLabel(t.state, t.me, p.cardId, p.target, p.choice) : p.choice)})` : ''}`
     }
     case 'KEEP_LEADER':
       return p.keep ? `Keep the leader${p.area ? ` in ${area(p.area)}` : ''}` : 'Return the leader'
@@ -71,6 +71,8 @@ function describePart(t: Table, p: CivilisePart): string {
       return 'Vote against the Defender of the faith'
     case 'MODERNISE':
       return `Modernise ${p.unitIds.length} to ${UNIT_TYPE[p.toType]?.name ?? p.toType}`
+    case 'REFORM':
+      return `Reform ${p.unitIds.length} as ${UNIT_TYPE[p.toType]?.name ?? p.toType}`
     case 'PAY_DISORDER':
       return `Pay off disorder in ${p.areas.map(area).join(', ')}`
     case 'FREE_DISORDER':
@@ -126,7 +128,10 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
   const g = t.civilising!.preview.game
   const ctx = contextFor(t.civilising!.preview, null)
   const [pick, setPick] = useState<{ card: number | null; on: EmpireId | null; area: AreaId | null; second: EmpireId | null }>({ card: null, on: null, area: null, second: null })
-  const hand = (t.me ? g.players[t.me]?.hand ?? [] : []).filter((c) => c && ARTEFACT_BY_ID[cardById(c).artefact])
+  // Hidden Treasure (c133): another empire's card artefact, offered as if in the hand.
+  const ps = g.step
+  const borrowed = ps.kind === 'civilise' ? ps.used.filter((u) => u.startsWith('borrow:')).map((u) => Number(u.slice('borrow:'.length))) : []
+  const hand = [...(t.me ? g.players[t.me]?.hand ?? [] : []), ...borrowed].filter((c) => c && ARTEFACT_BY_ID[cardById(c).artefact])
   if (!hand.length) return <span className="text-xs text-neutral-500">No artefact in your hand.</span>
   const card = pick.card ? cardById(pick.card) : null
   const def = card ? ARTEFACT_BY_ID[card.artefact] : null
@@ -142,6 +147,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         {hand.map((c) => (
           <button key={c} type="button" className={pick.card === c ? on : btn} onClick={() => setPick({ card: pick.card === c ? null : c, on: null, area: null, second: null })}>
             {ARTEFACT_BY_ID[cardById(c).artefact]?.name}
+            {borrowed.includes(c) && <span className="text-[10px] text-neutral-400"> · from the {cardById(c).empire.name} card</span>}
           </button>
         ))}
       </div>
@@ -209,6 +215,59 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           cancel
         </button>
       )}
+    </div>
+  )
+}
+
+/**
+ * Reform the Army (c146): once played, per kind of unit in each area, how
+ * many and into what — every type the rules would take there (up to 5 in
+ * all, free).
+ */
+function ReformPicker({ t, e }: { t: Table; e: Empire }) {
+  const g = t.civilising!.preview.game
+  const s = g.step
+  const [count, setCount] = useState<Record<string, number>>({})
+  if (s.kind !== 'civilise' || !e.eventEffects?.some((x) => x.effect === 'reformArmy' && x.marker === s.marker)) return null
+  const left = 5 - s.used.filter((u) => u === 'reform').length
+  if (left <= 0) return <span className="text-xs text-neutral-500">Reform the Army: all 5 units replaced.</span>
+  const planned = new Set(t.civilising!.parts.flatMap((p) => (p.type === 'REFORM' ? p.unitIds : [])))
+  const units = Object.values(g.units).filter((u) => u.empireId === e.id && !planned.has(u.id))
+  const groups = [...new Set(units.map((u) => `${u.area}|${u.type}`))].sort()
+  const rows = groups
+    .map((key) => {
+      const [area, type] = key.split('|')
+      const of = units.filter((u) => u.area === area && u.type === type)
+      const into = UNIT_TYPES.filter((x) => x.id !== type && !['elephant', 'nuke', 'starwars'].includes(x.cls) && !t.civilising!.check({ type: 'REFORM', unitIds: [of[0].id], toType: x.id }))
+      return { key, area, type, of, into }
+    })
+    .filter((r) => r.into.length)
+  if (!rows.length) return <span className="text-xs text-neutral-500">Reform the Army: no unit can be replaced.</span>
+  return (
+    <div className="flex w-full flex-col gap-1">
+      <div className="text-[11px] text-neutral-400">Reform the Army: replace up to {left} more unit{left === 1 ? '' : 's'}, free</div>
+      {rows.map(({ key, area, type, of, into }) => {
+        const n = Math.min(count[key] ?? 1, of.length, left)
+        return (
+          <div key={key} className="flex flex-wrap items-center gap-1 text-xs">
+            <button type="button" className={btn} disabled={n <= 1} onClick={() => setCount({ ...count, [key]: n - 1 })} aria-label="One fewer">
+              −
+            </button>
+            <span className="w-40" {...areaHover(t, area)}>
+              {n} of {of.length} {UNIT_TYPE[type]?.name} in {t.areaName(area)}
+            </span>
+            <button type="button" className={btn} disabled={n >= Math.min(of.length, left)} onClick={() => setCount({ ...count, [key]: n + 1 })} aria-label="One more">
+              +
+            </button>
+            <span className="text-neutral-500">→</span>
+            {into.map((x) => (
+              <Add key={x.id} t={t} part={{ type: 'REFORM', unitIds: of.slice(0, n).map((u) => u.id), toType: x.id }}>
+                {x.name}
+              </Add>
+            ))}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -430,12 +489,14 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const e = s.empireId ? t.g.empires[s.empireId] : null
   // A leader drawn from the cup: keep it (in an area lit on the map, or a button) or put it back, before planning on.
   if (s.drawnLeader) {
-    const drawn = LEADER_CUP.find((x) => x.id === s.drawnLeader)
+    // Maestro (c53) may bring a named leader of another age: `named:<name>`.
+    const namedDrawn = s.drawnLeader.startsWith('named:') ? s.drawnLeader.slice('named:'.length) : null
+    const drawn = namedDrawn ? { name: namedDrawn, types: namedTypes(t, namedDrawn) } : LEADER_CUP.find((x) => x.id === s.drawnLeader)
     const where = placingAreas(t)
     return (
       <div>
         <h3 className="text-base font-semibold">
-          You drew {drawn?.types.length ? <><LeaderChip named={false} types={drawn.types} big /> {drawn.name}</> : '“no leader”'}
+          You {namedDrawn ? 'chose' : 'drew'} {drawn?.types.length ? <><LeaderChip named={false} types={drawn.types} big /> {drawn.name}</> : '“no leader”'}
         </h3>
         <p className="mb-2 text-xs text-neutral-400">{drawn?.types.length ? 'Keep it in an area with your units (lit on the map: click one), or return it to the cup.' : 'A “no leader” marker goes back to the cup.'}</p>
         <div className="flex flex-wrap gap-1">
@@ -468,6 +529,9 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const holyWarTargets = pe?.defenderOfFaith ? Object.entries(g.areas).filter(([, a]) => a.heldBy && a.heldBy !== 'kingdom' && a.heldBy !== pe.id && religionsOf(g.empires[a.heldBy] ?? ({ cardArtefacts: [] } as unknown as Empire))[0] && religionsOf(g.empires[a.heldBy])[0] !== pe.defenderOfFaith).map(([id]) => id) : []
   const handCards = t.me ? (g.players[t.me]?.hand ?? []) : []
   const submit = plan.action(true)
+  // Gods' Favourite (c108): a Destiny playing cards as if Civilising — only the cards part, then back to the Destiny.
+  const favour = ps.kind === 'civilise' && Boolean(ps.favour)
+  const endLabel = favour ? 'go on to fill your hand' : 'end Civilise'
   const dock = (
     <PlanDock
       t={t}
@@ -490,7 +554,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
       error={plan.error}
       actions={
         <button type="button" className="rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-40" disabled={t.submitting || Boolean(plan.error)} onClick={() => t.onAction(submit)}>
-          {plan.parts.length ? `Do ${plan.parts.length} thing${plan.parts.length === 1 ? '' : 's'} and end Civilise` : 'End Civilise'}
+          {plan.parts.length ? `Do ${plan.parts.length} thing${plan.parts.length === 1 ? '' : 's'} and ${endLabel}` : endLabel.charAt(0).toUpperCase() + endLabel.slice(1)}
         </button>
       }
     >
@@ -507,7 +571,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
     <PlanFlow dock={dock}>
       <div className="flex flex-col gap-2">
         <div>
-          <h3 className="text-base font-semibold">Civilise{e ? ` ${e.name}` : ''}</h3>
+          <h3 className="text-base font-semibold">{favour ? 'Gods’ Favourite' : 'Civilise'}{e ? ` ${e.name}` : ''}</h3>
           <p className="text-xs text-neutral-400">Plan what to do — add, drop, change — then send it all at once. The map shows the plan’s result.</p>
         </div>
         {/* Events (08.001), always open, only those playable now: they join the plan, first with the cards; one a card pick decides is sent with the plan so far. */}
@@ -520,9 +584,10 @@ export function CivilisePlanner({ t }: { t: Table }) {
           </div>
         )}
         <Section n={0} now={now}>
+          {pe && <ReformPicker t={t} e={pe} />}
           {pe ? <ArtefactPicker t={t} e={pe} /> : <span className="text-xs text-neutral-500">This marker isn’t on an empire: cards only.</span>}
         </Section>
-        {pe && (
+        {pe && !favour && (
           <>
             <Section n={1} now={now}>
             <LeaderPicker t={t} leaders={leaders} named={named} />

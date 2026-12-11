@@ -5,7 +5,8 @@
 // later: cancels ("Cancel X. Alternatively, …" — only the alternative is
 // played here), reactions to other players' plays, and events timed for
 // Harvest glory, Free progress, marker placement, Trade or conflict. The
-// deferred cards and why are listed in data/cards/ce/events.ts and todo.md.
+// deferred cards and why are listed in data/cards/ce/events.ts. The events
+// that needed more engine work (rules version 9) are in ./cardEventsMore.ts.
 //
 // Each event is one entry of CE_EVENT_EFFECTS, keyed by the family id the
 // card table (data/cards/ce/events.ts) gives each card. An entry says at
@@ -76,56 +77,60 @@ export interface CeEventEffect {
   random?: boolean
   /** The choices the player has for this target; empty or absent = none to make. */
   choices?: (ctx: Ctx, play: CeEventPlay) => EventChoice[]
+  /** Playing it opens a step of its own (Maestro's leader to place, Gods' Favourite's cards): a plan sends what it has so far with it, as with `random`. */
+  sends?: boolean
+  /** The player takes up to this many of the choices at once (New World's areas): `choice` is their ids joined by `|`. Absent = exactly one. */
+  pick?: number
   run: (ctx: Ctx, play: CeEventPlay) => void
 }
 
 // ---------------------------------------------------------------- helpers
 
-function targetEmpire(ctx: Ctx, play: CeEventPlay): Empire {
+export function targetEmpire(ctx: Ctx, play: CeEventPlay): Empire {
   const e = ctx.g.empires[play.target ?? '']
   if (!e) fail('Play this event on an empire.')
   return e
 }
 
-function targetPlayer(ctx: Ctx, play: CeEventPlay): PlayerId {
+export function targetPlayer(ctx: Ctx, play: CeEventPlay): PlayerId {
   const p = play.target ?? ''
   if (!ctx.g.players[p]) fail('Play this event on a player.')
   return p
 }
 
 /** The empire controlling an area (not neutral), or a failure. */
-function areaEmpire(ctx: Ctx, area: AreaId): Empire {
+export function areaEmpire(ctx: Ctx, area: AreaId): Empire {
   const c = controller(ctx, area)
   if (c === null || c === 'kingdom') fail('Play this event on an area an empire controls.')
   return ctx.g.empires[c]
 }
 
-function targetArea(ctx: Ctx, play: CeEventPlay): AreaId {
+export function targetArea(ctx: Ctx, play: CeEventPlay): AreaId {
   const a = play.target ?? ''
   if (!ix(ctx).area.has(a)) fail('Play this event on an area.')
   return a
 }
 
 /** Only on the empire whose action it is (Production / Start empire events in your own action). */
-function ownActing(play: CeEventPlay, e: Empire): void {
+export function ownActing(play: CeEventPlay, e: Empire): void {
   if (!play.acting || play.acting.id !== e.id) fail('Play this on the empire taking this action.')
 }
 
 /** Only on one of the player's own empires (events whose benefit the empire's owner decides, AMBIG-19). */
-function ownEmpire(ctx: Ctx, play: CeEventPlay, e: Empire): void {
+export function ownEmpire(ctx: Ctx, play: CeEventPlay, e: Empire): void {
   if (e.owner !== play.player) fail(`Play this on one of your own empires (${ctx.names[e.owner] ?? e.owner} would decide for theirs).`)
 }
 
 /** "Pick a card and subtract the number of leaders that empire has" (08.004). */
-function pickLessLeaders(ctx: Ctx, e: Empire, min: number | null): { pick: number; total: number } {
+export function pickLessLeaders(ctx: Ctx, e: Empire, min: number | null): { pick: number; total: number } {
   const pick = drawCheck(ctx)
   const raw = pick - leadersOf(ctx, e.id).length
   return { pick, total: min === null ? raw : Math.max(min, raw) }
 }
 
-const cost = (u: Unit) => UNIT_COST[UNIT_TYPE[u.type]?.cls ?? 'infantry'] ?? 0
+export const cost = (u: Unit) => UNIT_COST[UNIT_TYPE[u.type]?.cls ?? 'infantry'] ?? 0
 /** Costliest first; `airFirst` puts aircraft ahead (Tsunami, Hurricane at sea). */
-function harshest(units: Unit[], airFirst = false): Unit[] {
+export function harshest(units: Unit[], airFirst = false): Unit[] {
   return [...units].sort((a, b) => {
     if (airFirst) {
       const d = Number(UNIT_TYPE[b.type]?.cls === 'aircraft') - Number(UNIT_TYPE[a.type]?.cls === 'aircraft')
@@ -135,7 +140,7 @@ function harshest(units: Unit[], airFirst = false): Unit[] {
   })
 }
 
-function lose(ctx: Ctx, units: Unit[], why: string): void {
+export function lose(ctx: Ctx, units: Unit[], why: string): void {
   const byEmpire = new Map<EmpireId | 'kingdom', Unit[]>()
   for (const u of units) byEmpire.set(u.empireId, [...(byEmpire.get(u.empireId) ?? []), u])
   for (const [empireId, list] of byEmpire) {
@@ -144,17 +149,17 @@ function lose(ctx: Ctx, units: Unit[], why: string): void {
   }
 }
 
-function terrainOf(ctx: Ctx, area: AreaId): string | undefined {
+export function terrainOf(ctx: Ctx, area: AreaId): string | undefined {
   return ix(ctx).area.get(area)?.terrain
 }
 
-function nonNeutral(ctx: Ctx, area: AreaId): boolean {
+export function nonNeutral(ctx: Ctx, area: AreaId): boolean {
   const c = controller(ctx, area)
   return c !== null && c !== 'kingdom'
 }
 
 /** Areas next to `area` (sorted by id, so the engine's choice is stable). */
-function neighbours(ctx: Ctx, area: AreaId): AreaId[] {
+export function neighbours(ctx: Ctx, area: AreaId): AreaId[] {
   return [...(ix(ctx).neighbours.get(area) ?? [])].sort()
 }
 
@@ -179,7 +184,7 @@ function homeRegion(ctx: Ctx, area: AreaId): string | null {
 }
 
 /** Card effects in force for one action (`Empire.eventEffects`). */
-function addActionEffect(e: Empire, effect: string, marker: string | null): void {
+export function addActionEffect(e: Empire, effect: string, marker: string | null): void {
   if (!marker) return
   e.eventEffects = [...(e.eventEffects ?? []).filter((x) => x.marker === marker), { effect, marker }]
 }
@@ -208,7 +213,7 @@ function landOnlyIncome(ctx: Ctx, e: Empire, area: AreaId, value: number): numbe
 }
 
 /** Land unit types the empire may build now (Freikorps). */
-function buildableLand(ctx: Ctx, e: Empire): string[] {
+export function buildableLand(ctx: Ctx, e: Empire): string[] {
   return UNIT_TYPES.filter((t) => ['infantry', 'cavalry', 'missile'].includes(t.cls) && mayBuildType(ctx, e, t) === null).map((t) => t.id)
 }
 

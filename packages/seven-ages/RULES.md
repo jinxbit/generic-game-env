@@ -125,7 +125,7 @@ are structured data from rules version 2, and more of them run from version 8
   "takers" for the technology limit. A Wild card used as Destiny isn't known
   in advance, so it doesn't count.
 - **AMBIG-15 (event timing).** Events are played only at the player's own
-  moments: their Civilise and Destiny, and from rules version 7 their own
+  moments (rules version 9 adds the events of AMBIG-20): their Civilise and Destiny, and from rules version 7 their own
   Start empire (before choosing a card, and in the set-up build) and
   Production (in the build step). The user chose this on 2026-12-06. Not
   offered yet: cancels ("Cancel X. Alternatively …" plays only the
@@ -209,6 +209,63 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     Fishy and Fruits de Mer don't run yet: sea income only exists from rules version 10 (`waterIncome`).
   - New Administrator raises this Destiny's hand limit by 3.
   - Time Ripple widens the age range only for this Start empire action.
+- **AMBIG-20 (more card events, rules version 9).** Nineteen own-moment
+  events that needed new engine work, and Exotic Artefact, take effect
+  (engine/cardEventsMore.ts). Readings the engine chose:
+  - An event whose choice belongs to the target empire's owner is played only
+    on your own empires (as AMBIG-19): Currency Crisis (c74), Anschluss!
+    (c112), Union (c154), New World (c16), Official Enquiry (c4), Reform the
+    Army (c146). Official Enquiry's "immediate leader promotion" is one more
+    promotion in the same Civilise's leaders part. Cabinet Reshuffle (c148),
+    Maestro (c53), The king is dead… (c159) and Reform the Army apply to the
+    empire whose Civilise it is.
+  - Currency Crisis offers two amounts per empire: half (rounded up, as
+    everywhere) or nothing (the other empire is left with nothing).
+  - Convert (Anschluss!, Union, New World): every unit in the area becomes
+    the empire's, with the area, its artefacts, temple and unnamed leaders; an
+    empire left with no units passes from history. Union's other Option 10
+    alternatives (kingdom units, modernising kingdoms) aren't offered. Union
+    places one unit type, chosen once, in every adjacent area with no units.
+  - New World: an area isn't held without a unit (vacant areas are cleared
+    at the end of each action, 02.014), so each vacant area takes a land unit;
+    the engine sends the cheapest land unit from the empire's fullest area,
+    never emptying one. A neutral kingdom is converted and counts as 2.
+  - Tribute (c27) may be placed for any empire. The tribute area's income is
+    counted as if the empire held it. It ends after any action in which either
+    area changes control; the empire now controlling the area that changed, if
+    any, loses 1 glory.
+  - Flood (c63): rivers have no direction on the map, so "towards the sea" is
+    along river banks (areas touching a river border, next to each other)
+    never moving to a bank farther from the coast, nearest first; neutral
+    areas are skipped.
+  - Plague (c102): the owner removes its cheapest unit there. Each next
+    player's area is picked by the engine for them: an adjacent unchosen
+    non-neutral area not of their own empires if there is one, then the one
+    with most units, then by id.
+  - Defector! (c103): "you" is the empire whose Civilise it is; the leader
+    goes to the nearest area of that empire with its units.
+  - New Dynasty (c1): the capital is disordered only if the dynasty takes
+    over. The player's free counter set replaces the empire's units, and the
+    old owner's unflipped action markers on that empire become the new
+    owner's.
+  - Maestro: the chosen unnamed leader or named leader of the age before or
+    after is then placed as a drawn leader is (kept, or let go).
+  - The king is dead…: discarding a religion with Option 12 still renounces
+    it (only disorder is waived); with Option 12 it also gives one more temple
+    built and one more destroyed this Civilise.
+  - Hidden Treasure (c133): the artefact is then played as from the hand, on
+    any empire the usual rules allow; that empire's card isn't discarded.
+  - Exotic Artefact (c6): played first, it lets the next green artefact of
+    this Civilise come one age early or late; one played late already passes
+    into history when its empire leaves the age (08.020).
+  - Gods' Favourite (c108): the Destiny becomes a Civilise of the cards part
+    only, then returns to the Destiny to fill the hand.
+  - Near Enough (c23): one start area is swapped for an adjacent land area
+    before anything is set up there; the capital (so the homeland) goes there
+    as usual.
+  - Vizier (c92, c143): at any own moment, takes the card under it on the
+    discard pile. A Vizier picked up can't be played in the same action. "Or
+    when discarded" (a reaction) isn't offered.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

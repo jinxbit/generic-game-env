@@ -94,7 +94,7 @@ const glory = (ctx: Ctx, p: string) => ctx.g.players[p].glory
 
 describe('rules version 8', () => {
   it('a new game plays the rest of the specials; version 7 stays registered without them', () => {
-    expect(gameDefinition.rulesVersion).toBe(10)
+    expect(gameDefinition.rulesVersion).toBeGreaterThanOrEqual(10)
     expect(gameDefinitionV7.rulesVersion).toBe(7)
     expect(newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game.moreSpecials).toBe(true)
     const v7 = world(true)

@@ -6,6 +6,7 @@
 // Environmental sustainability, climate collapse) are applied to the total;
 // one rounding at the very end, .5 up.
 
+import { tributeIncome } from './cardEventsMore.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
 import { effectiveTerrain, GRAIN_INCOME, OCEAN_INCOME, OIL_INCOME, SEA_INCOME, terrainRow } from '../data/terrain.ts'
@@ -110,6 +111,8 @@ export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
     if (st.disordered && !(diana && hasEffect(ctx, e.id, 'templeOfDiana') && inRangeFrom(ctx, e, diana, [id]))) continue
     areas.push({ area: id, value: areaIncome(ctx, e, id, { production: true }) })
   }
+  // Tribute (c27, rules version 9): neutral areas paying the empire tribute.
+  if (g.tributes?.length) areas.push(...tributeIncome(ctx, e))
   const halvings: string[] = []
   if (!e.capital) halvings.push('no capital')
   if (hasEffect(ctx, e.id, 'autocracy')) halvings.push('Autocracy')

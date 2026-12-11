@@ -18,8 +18,9 @@
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
+import { ceEventEffect } from '../../engine/events.ts'
 import type { ActionBody, Table } from './context.ts'
-import { eventChoices, eventImplemented, eventRandom, eventTargets, playableEventCards, type EventPlay, type EventProbe } from '../eventTargets.ts'
+import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, type EventPlay, type EventProbe } from '../eventTargets.ts'
 import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -47,10 +48,16 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
   const cards = useMemo(() => (me ? playableEventCards(state, me, timing, probe) : []), [state, me, timing])
   const [card, setCard] = useState<number | null>(null)
   const [aim, setAim] = useState<string | null>(null)
+  // An event that takes several choices at once (New World's areas): the ones ticked so far.
+  const [ticked, setTicked] = useState<string[]>([])
   const chosen = card !== null && cards.includes(card) ? card : null
   const targets = useMemo(() => (chosen !== null && me ? eventTargets(state, me, chosen, probe) : null), [state, me, chosen, probe])
   const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(state, me, chosen, aim, undefined, probe) : []), [state, me, chosen, aim, probe])
   const random = chosen !== null && eventRandom(state, chosen)
+  const opens = chosen !== null && Boolean(ceEventEffect(state.game, chosen)?.sends)
+  const pickCount = chosen !== null ? eventPickCount(state, chosen) : 1
+  const tickedNow = ticked.filter((id) => choices.some((c) => c.id === id))
+  const tickedProblem = chosen !== null && me && aim !== null && tickedNow.length ? eventPlayProblem(state, me, { type: 'PLAY_EVENT', cardId: chosen, target: aim, choice: tickedNow.join('|') }, probe) : null
   if (!me) return null
   if (!cards.length) return <span className="text-xs text-neutral-500">No {TIMING_LABEL[timing]}event in your hand can be played now.</span>
   const send = (target?: string, choice?: string) => {
@@ -61,11 +68,14 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
     else plan.add(action)
     setCard(null)
     setAim(null)
+    setTicked([])
   }
   const play = (target?: string) => {
+    setTicked([])
     if (chosen !== null && me && target && eventChoices(state, me, chosen, target, undefined, probe).length) setAim(target)
     else send(target)
   }
+  const tick = (id: string) => setTicked(tickedNow.includes(id) ? tickedNow.filter((x) => x !== id) : tickedNow.length < pickCount ? [...tickedNow, id] : tickedNow)
   const ev = chosen !== null ? cardById(chosen).event : null
   const on = (label: string, ids: string[], name: (id: string) => string, hover: (id: string) => object) =>
     ids.length > 0 && (
@@ -89,6 +99,7 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
             <button key={id} type="button" className={chip(chosen === id)} aria-pressed={chosen === id} onClick={() => {
               setCard(chosen === id ? null : id)
               setAim(null)
+              setTicked([])
             }} {...cardHover(t, id)} aria-label={`${c.event.name} (the ${c.empire.name} card)`}>
               {c.event.name} <span className="text-[10px] text-neutral-400">· {c.empire.name}</span>
             </button>
@@ -100,7 +111,7 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
           <p className="text-xs text-neutral-300">
             <strong>{ev.name}</strong>: {ev.text}
             {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
-            {plan && <span className="ml-1 text-neutral-500">{random ? '(a card decides it: playing it sends your plan so far with it)' : '(joins your plan)'}</span>}
+            {plan && <span className="ml-1 text-neutral-500">{random ? (opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
           </p>
           {targets.free && (
             <button type="button" className={`${chip(false)} self-start`} disabled={t.submitting} onClick={() => play()}>
@@ -111,7 +122,7 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
           {on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id))}
           {on('On an area', targets.areas, t.areaName, (id) => areaHover(t, id))}
           {on('On a player', targets.players, (id) => t.state.players.find((p) => p.id === id)?.displayName ?? id, () => ({}))}
-          {aim !== null && choices.length > 0 && (
+          {aim !== null && choices.length > 0 && pickCount === 1 && (
             <div>
               <div className="mb-1 text-[11px] text-neutral-400">Then</div>
               <div className="flex flex-wrap gap-1.5">
@@ -120,6 +131,24 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
                     {c.label}
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+          {aim !== null && choices.length > 0 && pickCount > 1 && (
+            <div>
+              <div className="mb-1 text-[11px] text-neutral-400">Then choose up to {pickCount}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {choices.map((c) => (
+                  <button key={c.id} type="button" className={chip(tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <button type="button" className={chip(false)} disabled={t.submitting || !tickedNow.length || Boolean(tickedProblem)} onClick={() => send(aim, tickedNow.join('|'))}>
+                  {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}{tickedNow.length ? ` (${tickedNow.length})` : ''}
+                </button>
+                {tickedProblem && <span className="text-xs text-rose-300">{tickedProblem}</span>}
               </div>
             </div>
           )}

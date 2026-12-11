@@ -24,6 +24,7 @@ import type { CivilisePart, GameAction, PlayerId } from '../../types.ts'
 export const PART_STAGE: Record<CivilisePart['type'], number> = {
   PLAY_EVENT: 0,
   PLAY_ARTEFACT: 0,
+  REFORM: 0,
   REMOVE_LEADER: 1,
   PROMOTE_NAMED: 1,
   DRAW_LEADER: 1,

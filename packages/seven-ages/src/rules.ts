@@ -30,12 +30,13 @@ import type { ActionDescription, ActionResult, GameDefinition, GameState as Plat
 import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
-import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
+import { adopt, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { bribeDecision, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
 import { playEvent } from './engine/events.ts'
+import { sweepTributes } from './engine/cardEventsMore.ts'
 import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
 import { normalizeMap } from './engine/map.ts'
 import { preAction } from './engine/powers.ts'
@@ -389,6 +390,7 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   g.lastEvents = []
   if (!state.turnOrder.includes(action.playerId)) fail('You are not playing in this game.')
   dispatch(ctx, action)
+  sweepTributes(ctx)
   settleStackTops(g)
   return withEnvelope(state, g)
 }
@@ -534,6 +536,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return discardFaith(ctx, p, a.artefact, a.cardId)
     case 'VOTE_DEFENDER':
       return voteDefender(ctx, p)
+    case 'REFORM':
+      return reform(ctx, p, a.unitIds, a.toType)
     case 'MODERNISE':
       return modernise(ctx, p, a.unitIds, a.toType)
     case 'PAY_DISORDER':
@@ -1166,8 +1170,8 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   if (a.playerId === viewer) return false
   if ((a.type === 'NOTE' || a.type === 'STANCE') && a.private) return true
   // What a player builds or modernises goes into a stack the others see only the top of.
-  if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE')) return true
-  if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE')) return true
+  if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE' || a.type === 'REFORM')) return true
+  if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')) return true
   if (state.hiddenInformationEnabled && a.type === 'BUILD_PLAN' && a.parts.some((x) => x.type === 'BUILD')) return true
   const prompt = actionPrompt(a)
   return prompt !== null && state.game.openPrompts.includes(prompt)
@@ -1198,12 +1202,12 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
   const redacted =
     action.type === 'BUILD'
       ? `${who} built ${action.count ?? 1} unit${(action.count ?? 1) === 1 ? '' : 's'} in ${area(action.area)}.`
-      : action.type === 'MODERNISE'
-        ? `${who} modernised ${action.unitIds.length} unit${action.unitIds.length === 1 ? '' : 's'}.`
+      : action.type === 'MODERNISE' || action.type === 'REFORM'
+        ? `${who} ${action.type === 'REFORM' ? 'reformed' : 'modernised'} ${action.unitIds.length} unit${action.unitIds.length === 1 ? '' : 's'}.`
         : action.type === 'BUILD_PLAN' && action.parts.some((x) => x.type === 'BUILD')
           ? `${who} built ${action.parts.reduce((n, x) => n + (x.type === 'BUILD' ? (x.count ?? 1) : 0), 0)} unit(s) in ${[...new Set(action.parts.filter((x) => x.type === 'BUILD').map((x) => area(x.area)))].join(', ')}.`
-        : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE')
-          ? `${who} civilised, modernising ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' ? x.unitIds.length : 0), 0)} unit(s).`
+        : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')
+          ? `${who} civilised, modernising or reforming ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' || x.type === 'REFORM' ? x.unitIds.length : 0), 0)} unit(s).`
           : action.type === 'STANCE' && action.private
           ? `${who} set their stances in private.`
           : actionPrompt(action) !== null || (action.type === 'NOTE' && action.private)
@@ -1238,13 +1242,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * empire specials and every immediate-glory box in force — Pirate State's
  * prize ships, Free / Successor State inheritance, Phoenician bribes, Celtic
  * chariot riders, democracy at start (RULES.md AMBIG-17) —
- * `GameData.moreSpecials`; under 1-7 they are text only. Version 9 is the
- * card events' (another change). Version 10 puts the age 2-7 specials in
+ * `GameData.moreSpecials`; under 1-7 they are text only. Version 9 adds the
+ * own-moment events that needed new engine work (New Dynasty, Flood, Plague,
+ * Union, Vizier, …; engine/cardEventsMore.ts) — `GameData.moreCardEvents`;
+ * under 7-8 those stay text only. Version 10 puts the age 2-7 specials in
  * force — Saxon ships, Numidian cavalry swap, repeat Dalai Lama / Il Papa,
  * Vietnamese evasion, Alaric, Hapsburg marriage, the India / Pakistan / Iran
  * set-up choices, early starts by start area — `GameData.lateSpecials`. All
  * run from this one code path and all stay registered (`gameDefinitionV1`-
- * `V4`, `V6`-`V8`), so a game replays exactly as it was played.
+ * `V4`, `V6`-`V9`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
@@ -1270,6 +1276,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 6) game.leaveBehind = true
     if (lobby.rulesVersion >= 7) game.cardEvents = true
     if (lobby.rulesVersion >= 8) game.moreSpecials = true
+    if (lobby.rulesVersion >= 9) game.moreCardEvents = true
     if (lobby.rulesVersion >= 10) game.lateSpecials = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
@@ -1349,5 +1356,8 @@ export const gameDefinitionV6: GameDefinition<GameData, GameOptions, GameAction>
 /** Rules version 7 — the specials RULES.md AMBIG-17 listed as text only, and every immediate-glory box but "N per trade won", did nothing. Kept registered so games started under it still replay. */
 export const gameDefinitionV7: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 7 }
 
-/** Rules version 8 — the age 2-7 specials (Saxon ships, Hapsburg marriage, India's set-up disorder…) were text only. Kept registered so games started under it still replay. */
+/** Rules version 8 — the own-moment events that needed more engine work (New Dynasty, Flood, Plague, Union, Vizier…) and the age 2-7 specials (Saxon ships, Hapsburg marriage, India's set-up disorder…) were text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV8: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 8 }
+
+/** Rules version 9 — the age 2-7 specials (Saxon ships, Hapsburg marriage, India's set-up disorder…) were text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV9: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 9 }

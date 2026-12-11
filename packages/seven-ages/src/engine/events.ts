@@ -7,11 +7,12 @@
 // reactions, cancels) are not offered yet (RULES.md AMBIG-15).
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import { CE_EVENT_FAMILY } from '../data/cards/ce/events.ts'
+import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
 import type { Empire, PlayerId } from '../types.ts'
 import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
+import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
 import { addMoney, areasOf, disorder, drawCheck, drawInto, inRangeOfEmpire, ix } from './query.ts'
 
@@ -55,11 +56,19 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
 const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start' }
 const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire' }
 
-/** The CE effect a card's event runs in this game, if any (rules version 7). */
-export function ceEventEffect(g: { cardEvents?: boolean }, cardId: number): CeEventEffect | null {
+/** The CE effect a card's event runs in this game, if any (rules version 7; the cards that needed more engine work from version 9). */
+export function ceEventEffect(g: { cardEvents?: boolean; moreCardEvents?: boolean }, cardId: number): CeEventEffect | null {
   if (!g.cardEvents || cardId < CE_ID_BASE || cardId > CE_ID_BASE + 999) return null
-  const family = CE_EVENT_FAMILY[cardId - CE_ID_BASE]
-  return family ? (CE_EVENT_EFFECTS[family] ?? null) : null
+  const no = cardId - CE_ID_BASE
+  const family = CE_EVENT_FAMILY[no]
+  if (family) return CE_EVENT_EFFECTS[family] ?? null
+  const more = g.moreCardEvents ? CE_EVENT_FAMILY_V9[no] : undefined
+  return more ? (CE_EVENT_EFFECTS_V9[more] ?? null) : null
+}
+
+/** The ids a PLAY_EVENT's `choice` names: one, or several joined by `|` for an event that takes several (`CeEventEffect.pick`). */
+export function choiceIds(choice: string | undefined): string[] {
+  return choice ? choice.split('|') : []
 }
 
 /**
@@ -70,7 +79,7 @@ export function ceEventEffect(g: { cardEvents?: boolean }, cardId: number): CeEv
  */
 export function eventIsRandom(g: { cardEvents?: boolean }, cardId: number): boolean {
   const effect = ceEventEffect(g, cardId)
-  if (effect) return Boolean(effect.random)
+  if (effect) return Boolean(effect.random || effect.sends)
   return Boolean(cardById(cardId).event.hook)
 }
 
@@ -100,8 +109,13 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   const play = { player, cardId, target, choice, moment: at.moment, acting: at.acting, marker: at.marker }
   if (effect) {
     const options = effect.choices?.(ctx, play) ?? []
-    if (options.length && !options.some((o) => o.id === choice)) fail(`${card.event.name}: choose ${options.map((o) => o.label).join(' or ')}.`)
+    if (effect.pick && options.length) {
+      // Several at once: each one of the choices, none twice, at most `pick`.
+      const ids = choiceIds(choice)
+      if (!ids.length || ids.length > effect.pick || new Set(ids).size !== ids.length || ids.some((id) => !options.some((o) => o.id === id))) fail(`${card.event.name}: choose up to ${effect.pick} of ${options.map((o) => o.label).join(', ')}.`)
+    } else if (options.length && !options.some((o) => o.id === choice)) fail(`${card.event.name}: choose ${options.map((o) => o.label).join(' or ')}.`)
   }
+  if (viziersLocked(ctx, player, cardId, at.marker)) fail(`${card.event.name} was picked up in this action: it can’t be played until a later one.`)
   const hand = g.players[player].hand
   hand.splice(hand.indexOf(cardId), 1)
   g.discard.push(cardId)

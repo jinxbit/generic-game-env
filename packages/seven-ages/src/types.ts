@@ -768,7 +768,8 @@ export type Step =
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
-  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination }
+  /** `favour`: Gods' Favourite (c108) — a Destiny playing cards as if Civilising; ending it goes back to that Destiny. `drawnLeader` may be `named:<name>` (Maestro, c53). */
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination }
   | { kind: 'cadenceChoice'; player: PlayerId }
   | { kind: 'buyGlory'; player: PlayerId }
   | { kind: 'hocking'; player: PlayerId }
@@ -1131,6 +1132,12 @@ export interface GameData {
   leaveBehind?: boolean
   /** CE card events take effect when played at the player's own moments (rules version 7, engine/cardEvents.ts). Absent on games started under 1-6: their events stay text only. */
   cardEvents?: boolean
+  /** The own-moment CE events that needed new engine work (New Dynasty, Flood, Plague, Union, Vizier, …) take effect too (rules version 9, engine/cardEventsMore.ts). Absent on games started under 1-8. */
+  moreCardEvents?: boolean
+  /** Tribute markers (c27, rules version 9): on the border of a neutral land area and one an empire holds; that empire earns the neutral area's income in Production while neither changes control. */
+  tributes?: { held: AreaId; neutral: AreaId; empireId: EmpireId; neutralBy: 'kingdom' | null }[]
+  /** A Vizier (c92, c143) picked up from the discard pile can't be played in the same action (rules version 9): the player, the card and the marker of that action. */
+  pickedUp?: { player: PlayerId; cardId: number; marker: string | null }[]
   /** The rest of the CE empire specials and every immediate-glory box (rules version 8, RULES.md AMBIG-17): Pirate State's prize ships, Free / Successor State inheritance, Phoenician bribes, Celtic chariot riders, democracy at start. Absent on games started under 1-7. */
   moreSpecials?: boolean
   /** The age 2-7 specials of the second batch (rules version 10, RULES.md AMBIG-17): Saxon ships, the Numidian cavalry swap, repeat promotions of Il Papa and the Dalai Lama, … Absent on games started under 1-9. */
@@ -1323,7 +1330,7 @@ export type GameAction =
   | (Base & { type: 'DESTINY_DISCARD'; discard: number[] })
   // 6 civilise
   | (Base & { type: 'PLAY_ARTEFACT'; cardId: number; empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId })
-  /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards. */
+  /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards; for an event that takes several (New World's areas), their ids joined by `|`. */
   | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
   | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
@@ -1338,6 +1345,8 @@ export type GameAction =
   | (Base & { type: 'DISCARD_FAITH'; artefact: string; cardId?: number })
   | (Base & { type: 'VOTE_DEFENDER' })
   | (Base & { type: 'MODERNISE'; unitIds: UnitId[]; toType: string })
+  /** Reform the Army (c146, rules version 9): replace these units with this type, free. */
+  | (Base & { type: 'REFORM'; unitIds: UnitId[]; toType: string })
   | (Base & { type: 'PAY_DISORDER'; areas: AreaId[] })
   | (Base & { type: 'FREE_DISORDER'; via: 'greatPyramid' | 'summerPalace'; area: AreaId })
   | (Base & { type: 'URBANISE'; areas: AreaId[] })
@@ -1399,7 +1408,7 @@ export type GameAction =
   | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; /** 1 (default): a new window; 2+: a deeper layer over the turns already reinforced. */ layer?: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean; /** A player's question or instruction this pass answers: kept beside the windows, moving none. */ asked?: string })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
-export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const
+export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REFORM', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const
 type CivilisePartAction = Extract<GameAction, { type: (typeof CIVILISE_PARTS)[number] }>
 export type CivilisePart = CivilisePartAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
 

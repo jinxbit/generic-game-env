@@ -18,14 +18,14 @@
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { registerGame } from '@game-platform/sdk'
-import { eventText, gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
+import { eventText, gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, gameDefinitionV7, gameDefinitionV8, gameDefinitionV9, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
 
 let registered = false
 
 /** Registers 7 Ages (every rules version a recorded game may use), once. */
 export function registerSevenAges(): void {
   if (registered) return
-  for (const d of [gameDefinition, gameDefinitionV6, gameDefinitionV4, gameDefinitionV3, gameDefinitionV2, gameDefinitionV1]) registerGame(d)
+  for (const d of [gameDefinition, gameDefinitionV9, gameDefinitionV8, gameDefinitionV7, gameDefinitionV6, gameDefinitionV4, gameDefinitionV3, gameDefinitionV2, gameDefinitionV1]) registerGame(d)
   registered = true
 }
 

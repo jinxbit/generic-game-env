@@ -1133,10 +1133,11 @@ export async function getViewLogHistory(gameId: string): Promise<ViewLogHistory 
  * `get-game-state` Edge Function instead of the raw `game_state` row, so a
  * still-secret pick never reaches this browser's network stack in the first
  * place — see that function's own doc comment for exactly which callers get
- * masked. Only ever called for a game with both
- * GameSettings.ruleEnforcementEnabled and hiddenInformationEnabled true (see
- * GamePage.tsx's callers below); every other game keeps calling getGameState
- * above, completely unaffected by this function's existence. `null` covers
+ * masked. Called for every GameSettings.ruleEnforcementEnabled game
+ * (GamePage.tsx's usesEdgeReads): one without hidden information, or in
+ * hotseat, gets the whole unmasked view, and reads here for the cursor below
+ * rather than for any secrecy. A client-trusted game keeps calling
+ * getGameState above. `null` covers
  * both "no game_state row yet" (404) and any other non-2xx response, mirroring
  * getGameState's own "no row" contract rather than surfacing transient errors
  * differently from that path.
@@ -1395,9 +1396,9 @@ export async function redoActionEnforced(gameId: string, previous?: EngineGameSt
  * RLS or writes.
  *
  * `redacted` (default false) swaps the refetch onto getGameStateRedacted
- * instead of getGameState — pass true for a game with both
- * ruleEnforcementEnabled and hiddenInformationEnabled on (GamePage.tsx),
- * same condition as every other read-path choice in this file.
+ * instead of getGameState — GamePage.tsx passes true for every
+ * ruleEnforcementEnabled game (its usesEdgeReads), hidden information or not,
+ * since that read is the one that takes a cursor.
  *
  * `getAppliedVersion`, when given, is consulted before paying for that HTTP
  * round trip: `game_state_meta`'s row (kept in sync with `game_state` by the

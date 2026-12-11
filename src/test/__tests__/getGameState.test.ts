@@ -4,8 +4,8 @@
 // production-simulating Supabase stack (src/test/supabaseStack/) — see
 // supabaseStack.test.ts's own doc comment for what "production-simulating"
 // means here. gameApi.ts's getGameStateRedacted is the app's only caller
-// (GamePage.tsx, for a game with both ruleEnforcementEnabled and
-// hiddenInformationEnabled on), so this is where its authorization/
+// (GamePage.tsx, for every ruleEnforcementEnabled game — hidden information
+// or not, hotseat included, for the cursor), so this is where its authorization/
 // redaction/opt-in-gating behavior runs against the real canReadGameState()/
 // redactStateForPlayer() code paths, rather than just the engine-level
 // redaction unit tests.
@@ -18,6 +18,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildGameLogFrom, applyRedactedGameStateDelta, toClientGameState, applyInFlightOverlay, extendReplay, replayActions, type RedactedLoggedAction, type InFlightOverlay, type LoggedAction, type GameState } from '@game-platform/sdk'
 import { hashGameStateView } from '../../lib/gameStateHash.ts'
+import { applyReplayDelta } from '../../lib/replayDelta.ts'
 import { buildGenesisState } from '../../lib/gameGenesis.ts'
 import type { GameRow, GameSettings } from '../../lib/dbTypes.ts'
 import { createProductionStack, type ProductionStack } from '../supabaseStack/index.ts'
@@ -270,6 +271,27 @@ describe('get-game-state Edge Function', () => {
       expect(rebuilt).toEqual(toClientGameState((await fullRead(ALICE)).state))
       // Alice still cannot see what Bob picked — rebuilding is not a way around redaction.
       expect(gameData(rebuilt).picks['seat-bob']).toBeNull()
+    })
+
+    it('gives a hotseat device a delta of the unmasked state, which the client rebuilds with applyReplayDelta', async () => {
+      // GamePage.tsx's usesEdgeReads sends every rule-enforced game here, so a
+      // hotseat device returning to its tab or opening the room cold names its
+      // cursor and gets the new entries, not the whole row.
+      const genesis = await seedRoundOne({ hiddenInformationEnabled: false }, 'hotseat')
+      const base = await baseFor(ALICE, genesis)
+      await bobPicks()
+
+      const delta = await stack.getGameState(ALICE, GAME_ID, base.actionHistory.length, 2)
+      if (!delta.ok) throw new Error(delta.error)
+      if (!('stateHash' in delta)) throw new Error('expected a protocol-2 delta')
+      expect(delta).not.toHaveProperty('state')
+      expect(delta.actionHistoryAppend).toHaveLength(1)
+
+      const rebuilt = applyReplayDelta(base, { genesis }, delta)
+      if (!rebuilt.ok) throw new Error(rebuilt.reason)
+      expect(rebuilt.state).toEqual(toClientGameState((await fullRead(ALICE)).state))
+      // Nothing masked: the one device plays every seat.
+      expect(gameData(rebuilt.state).picks['seat-bob']).toBe(BOB_PICK)
     })
 
     it("carries an overlay while a pick is pending, because the viewer's own replay cannot reach it", async () => {

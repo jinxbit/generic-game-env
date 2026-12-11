@@ -15,9 +15,9 @@
 // `data-key-prefer`, so the badge and the letter on the button agree.
 //
 // Keys are ignored while typing (notes, chat, any input), with Ctrl, Alt or
-// Meta held, and while a modal window is open (aria-modal, such as the stance
-// window, which catches its own 0–5 first anyway, or anything marked
-// `data-keys-pause`, such as the full Harvest report). H stays the table's
+// Meta held, and while a modal window is open (aria-modal) or anything marked
+// `data-keys-pause` shows (the full Harvest report; the stance window in the
+// plan, which catches its own 0–5 first anyway). H stays the table's
 // homeland key (../hotkeys.tsx) and K turns the badges and keys on and off
 // (also the ⌨ switch in the top bar; remembered in this browser), so letters
 // skip both. Only one region is keyed

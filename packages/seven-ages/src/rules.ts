@@ -718,7 +718,7 @@ function setStances(ctx: Ctx, player: PlayerId, holder: string, set: unknown, is
     const target = String(raw?.target ?? '')
     const e = g.empires[target]
     if (!e) fail('That empire is not in play.')
-    if (e.owner === player) fail('Set stances only toward other players\' empires.')
+    if (target === own.id) fail('An empire holds no stance toward itself.')
     if (entries.some((x) => x.target === target)) fail('One stance per empire at a time.')
     if (!isStance(raw.stance)) fail('That is not a stance.')
     const belief = typeof raw.belief === 'string' ? raw.belief.trim() : ''

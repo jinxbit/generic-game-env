@@ -4,6 +4,8 @@
 //
 //   empire:<EmpireId>     an empire, living or fallen ('empire:kingdom' for the neutral kingdoms)
 //   leader:<LeaderId>     a leader on the map (its id stays valid after it dies)
+//   unit:<UnitId>         a unit, or the company it was raised with (chronicleUnits.ts;
+//                         its id stays valid after it falls)
 //   area:<AreaId>         a map area (and the city in it)
 //   artefact:<id>         an artefact, religion or government (data/artefacts.ts)
 //   card:<id>             a card of the game's deck
@@ -23,9 +25,9 @@ import { cardById, cardsInSets, hasCard } from './data/cards/index.ts'
 import type { GameState } from './rules.ts'
 import type { ChronicleEvent } from './types.ts'
 
-export type EntityKind = 'empire' | 'leader' | 'area' | 'artefact' | 'card' | 'player' | 'char' | 'thread' | 'event'
+export type EntityKind = 'empire' | 'leader' | 'unit' | 'area' | 'artefact' | 'card' | 'player' | 'char' | 'thread' | 'event'
 
-export const ENTITY_KINDS: EntityKind[] = ['empire', 'leader', 'area', 'artefact', 'card', 'player', 'char', 'thread', 'event']
+export const ENTITY_KINDS: EntityKind[] = ['empire', 'leader', 'unit', 'area', 'artefact', 'card', 'player', 'char', 'thread', 'event']
 
 export interface ChronicleEntity {
   id: string
@@ -38,6 +40,7 @@ export interface ChronicleEntity {
 export const entityId = {
   empire: (id: string) => `empire:${id}`,
   leader: (id: string) => `leader:${id}`,
+  unit: (id: string) => `unit:${id}`,
   area: (id: string) => `area:${id}`,
   artefact: (id: string) => `artefact:${id}`,
   card: (id: number | string) => `card:${id}`,
@@ -125,6 +128,10 @@ export function entityExists(state: GameState, id: string, known: Set<string>, e
   if (!p) return false
   if (p.kind === 'leader') {
     const m = /^l(\d+)$/.exec(p.local)
+    return !!m && Number(m[1]) <= state.game.nextId
+  }
+  if (p.kind === 'unit') {
+    const m = /^u(\d+)$/.exec(p.local)
     return !!m && Number(m[1]) <= state.game.nextId
   }
   if (p.kind === 'char' || p.kind === 'thread' || p.kind === 'event') return isCharSlug(p.local) && inventedEntities(extraNotebook, []).some((e) => e.id === id)

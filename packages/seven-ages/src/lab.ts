@@ -13,6 +13,7 @@ export { grudgeProblems, grudgesBetween, grudgesFed, grudgesText, toldGrudges, G
 export { actionFor, CACHE_MARK, empireActions, frameBrief, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, stakesText, withFrame, type EmpireAction, type EventGroup, type Frame, type ParsedFrame, type Scope } from './chronicleFrame.ts'
 export { narrativeFeed, type NarrativeFeed } from './chronicleFeed.ts'
 export { eventText } from './chronicleHappenings.ts'
+export { companies, companyLine, veteransIn, type Company } from './chronicleUnits.ts'
 export { recordRolls, type Roll } from './chronicleRolls.ts'
 export type { AnnalCritiquePoint, AnnalEntry, AnnalSource, ChronicleEvent, GameAction, GameData } from './types.ts'
 // Stage 4 of the lab, the formats players read: short stories, podcast episodes and encyclopedia articles.

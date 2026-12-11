@@ -49,6 +49,7 @@
 //
 // Pure, no I/O.
 
+import { companyLine, veteransIn, type Company } from './chronicleUnits.ts'
 import { annalsLedger, UNTOLD_KINDS } from './chronicleAnnals.ts'
 import type { NarrativeFeed, TurnStart } from './chronicleFeed.ts'
 import { eventText } from './chronicleHappenings.ts'
@@ -279,6 +280,8 @@ export interface Scope {
    * soldiers raised where they fought (Lior, 11 Dec 2026). Builds are here only, never in `past`.
    */
   built?: { seq: number; turn: number; text: string; fortStands: boolean; annal?: AnnalEntry }[]
+  /** Companies in this event with a history worth telling (chronicleUnits.ts): the same soldiers as before (Lior, 11 Dec 2026). */
+  veterans?: Company[]
 }
 
 /** Scope: last turn's events this event touches, by peoples or by territory, with the annals already written about them. */
@@ -305,7 +308,8 @@ export function scopeOf(state: GameState, actor: string | null, g: EventGroup, t
     const annal = (state.game.annals ?? []).find((a) => a.events.includes(e.seq))
     built.push({ seq: e.seq, turn: e.turn, text: eventText(e, state), fortStands: forts.some((a) => state.game.areas[a]?.fort), ...(annal ? { annal } : {}) })
   }
-  return { event: g.events[0], peoples, past, ...(built.length ? { built: built.slice(-4) } : {}) }
+  const veterans = veteransIn(state, g.events)
+  return { event: g.events[0], peoples, past, ...(built.length ? { built: built.slice(-4) } : {}), ...(veterans.length ? { veterans } : {}) }
 }
 
 const KINDS = ['grievance', 'debt', 'alliance', 'victory', 'defeat', 'opportunity', 'threat', 'shared interest'] as const
@@ -449,6 +453,10 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
       out.push(`- #${p.seq} (period ${p.turn}, ${p.why.map((w) => (w === 'peoples' ? 'the same peoples' : 'the same lands')).join(' and ')}): ${p.text}`)
       if (p.annal) out.push(`  - as the annals told it (\`${p.annal.id}\`, ${p.annal.year}, ${p.annal.place}): ${p.annal.text}`)
     }
+    if (s.veterans?.length) {
+      out.push('', '### Veterans here (the same soldiers as before: `unit:` ids, what they went through)')
+      for (const v of s.veterans) out.push(`- \`${v.id}\` (${v.empire ? the(state, v.empire) : 'a people'}, ${v.members.length === 1 ? 'one body of troops' : `${v.members.length} bodies of troops`}): ${companyLine(v)}`)
+    }
     if (s.built?.length) {
       out.push('', `### Built earlier in these lands (what stood there when this happened)`)
       for (const b of s.built) {
@@ -577,7 +585,7 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
     }
     const beliefs: Record<string, Belief[]> = {}
     // What a belief may rest on: last period's events in scope, and the grievances of the grudges between the event's peoples.
-    const known = [...new Set([...scope.past.map((p) => p.seq), ...(scope.built ?? []).map((b) => b.seq), ...brief.grudges.filter((g) => scope.peoples.includes(g.holder) && scope.peoples.includes(g.culprit)).flatMap((g) => g.grievances.map((x) => x.seq))])]
+    const known = [...new Set([...scope.past.map((p) => p.seq), ...(scope.built ?? []).map((b) => b.seq), ...(scope.veterans ?? []).flatMap((v) => v.steps.map((x) => x.seq)), ...brief.grudges.filter((g) => scope.peoples.includes(g.holder) && scope.peoples.includes(g.culprit)).flatMap((g) => g.grievances.map((x) => x.seq))])]
     for (const [people, list] of byPeople(r.beliefs, scope, at, 'beliefs')) {
       beliefs[people] = []
       for (const x of Array.isArray(list) ? (list as Record<string, unknown>[]) : []) {

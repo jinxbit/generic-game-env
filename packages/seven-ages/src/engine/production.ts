@@ -420,12 +420,14 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
   if (!Number.isInteger(count) || count < 1 || count > 50) fail('Build between 1 and 50 units at a time.')
   const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
   let spent = 0
+  const made: string[] = []
   for (let i = 0; i < count; i++) {
     const next = nextBuild(ctx, typeId, area)
     if ('problem' in next) fail(next.problem)
     addMoney(e, -next.cost)
     spent += next.cost
     const id = newId(ctx, 'u')
+    made.push(id)
     g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }
     // Secret Mobilisation (c79, rules version 13): kept in reserve on the empire's card.
     if (g.deepReactions && step.kind === 'build' && actionEffect(ctx, e, 'secretMobilisation')) {
@@ -442,17 +444,17 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
       if (common) step.commonBuilt += 1
     }
   }
-  if (step.kind === 'build') noteBuilt(step, type.id, area, count)
+  if (step.kind === 'build') noteBuilt(step, type.id, area, count, made)
   say(ctx, `${e.name} build ${count} ${type.name}${count === 1 ? '' : 's'} in ${ix(ctx).area.get(area)!.name} for ${spent} (treasury ${e.money}).`)
 }
 
 type BuildStep = Extract<Ctx['g']['step'], { kind: 'build' }>
 
-function noteBuilt(step: BuildStep, type: string, area: AreaId, count: number): void {
+function noteBuilt(step: BuildStep, type: string, area: AreaId, count: number, ids: string[]): void {
   const built = [...(step.built ?? [])]
   const same = built.findIndex((b) => b.type === type && b.area === area)
-  if (same >= 0) built[same] = { ...built[same], count: built[same].count + count }
-  else built.push({ type, area, count })
+  if (same >= 0) built[same] = { ...built[same], count: built[same].count + count, ids: [...(built[same].ids ?? []), ...ids] }
+  else built.push({ type, area, count, ids })
   step.built = built
 }
 
@@ -484,7 +486,7 @@ function chronicleBuilt(ctx: Ctx, step: BuildStep): void {
     players: [step.player],
     empires: [e.id],
     areas,
-    data: { units: built.map((b) => ({ type: b.type, name: unitType(b.type).name, area: b.area, count: b.count })), forts, elite: step.eliteBuilt },
+    data: { units: built.map((b) => ({ type: b.type, name: unitType(b.type).name, area: b.area, count: b.count, ids: b.ids ?? [] })), forts, elite: step.eliteBuilt },
   })
 }
 

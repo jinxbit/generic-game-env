@@ -127,6 +127,7 @@ function beginConflict(ctx: Ctx, area: AreaId): void {
     log: [],
     duringStart: step.after === 'setup',
     controllerBefore: controller(ctx, area) ?? held,
+    startUnits: { active: unitsIn(ctx, area, e.id).map((u) => u.id), defender: unitsIn(ctx, area, defender).map((u) => u.id) },
   }
   step.conflict = conflict
   if (defender !== 'kingdom') {
@@ -1087,7 +1088,7 @@ function endConflict(ctx: Ctx): void {
     text: `Battle of ${name}: ${sideName(ctx, c.active)} against ${sideName(ctx, c.defender).replace('The kingdom', 'a neutral kingdom')} — ${after === null ? 'both armies destroyed' : `${winnerName} hold the field`} (losses ${c.active.lost} and ${c.defender.lost}).`,
     empires: [c.active.empireId, c.defender.empireId].filter((x) => x !== 'kingdom') as EmpireId[],
     areas: [c.area],
-    data: { rounds: c.log, losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
+    data: { rounds: c.log, ...(c.startUnits ? { units: unitFates(ctx, c.startUnits) } : {}), losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
   })
   const liberated = after && after !== before ? changeControl(ctx, c, before, after) : null
   g.areas[c.area].heldBy = after
@@ -1345,4 +1346,10 @@ function nextConflict(ctx: Ctx): void {
   // All resolved.
   if (step.after === 'setup') return afterStartConflicts(ctx, step.marker, step.player, step.empireId)
   afterConflicts(ctx, step.marker, step.player, step.empireId)
+}
+
+/** Each side's units in a battle: who lived (still on the map, wherever they retreated to) and who fell (unit histories). */
+function unitFates(ctx: Ctx, start: { active: string[]; defender: string[] }): Record<'active' | 'defender', { lived: string[]; fell: string[] }> {
+  const fate = (ids: string[]) => ({ lived: ids.filter((id) => ctx.g.units[id]), fell: ids.filter((id) => !ctx.g.units[id]) })
+  return { active: fate(start.active), defender: fate(start.defender) }
 }

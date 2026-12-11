@@ -20,6 +20,7 @@
 
 import type { ChronicleAI, ChronicleTool, ChronicleToolResult } from '@game-platform/sdk'
 import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
+import { planOccasion } from './notePlan.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, arcsAction, arcsBackfillBrief, storyAnnals } from './chronicleAnnals.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
@@ -1070,7 +1071,7 @@ export const CHRONICLE_TOOLS: ChronicleTool<GameState>[] = [
     run(state) {
       const name = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
       const notes = state.game.journal
-      return notes.length ? clip(notes.map((n) => `- Turn ${n.turn}, ${name(n.author)}${n.empireId ? ` (as the ${state.game.empires[n.empireId]?.name ?? 'an empire'})` : ''}${n.private ? ' [private]' : ''}: ${n.text}`).join('\n')) : 'No notes yet.'
+      return notes.length ? clip(notes.map((n) => `- Turn ${n.turn}, ${name(n.author)}${n.empireId ? ` (as the ${state.game.empires[n.empireId]?.name ?? 'an empire'}${planOccasion(n)})` : ''}${n.private ? ' [private]' : ''}: ${n.text}`).join('\n')) : 'No notes yet.'
     },
   },
   ...SOURCE_TOOLS,
@@ -1104,7 +1105,7 @@ export const chronicleAI: ChronicleAI<GameState> = {
     const hidden = state.game.journal.filter((n) => n.private && n.author !== viewer)
     if (!hidden.length) return ''
     const name = (p: string) => state.players.find((x) => x.id === p)?.displayName ?? p
-    const lines = hidden.map((n) => `- ${name(n.author)}${n.empireId ? ` (as the ${state.game.empires[n.empireId]?.name ?? 'an empire'})` : ''} [private], turn ${n.turn}: ${n.text}`)
+    const lines = hidden.map((n) => `- ${name(n.author)}${n.empireId ? ` (as the ${state.game.empires[n.empireId]?.name ?? 'an empire'}${planOccasion(n)})` : ''} [private], turn ${n.turn}: ${n.text}`)
     return ['## The other rulers’ private notes', '', 'Written privately by the other players (the brief above could not show them). Use them like the other notes: as the inner life of their rulers.', '', ...lines].join('\n')
   },
 

@@ -20,7 +20,8 @@ export type MapMode = 'terrain' | 'political' | 'range' | 'religion'
 
 /** An action without its playerId — Table.act fills it in. */
 export type ActionBody = GameAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
-export type Act = (action: ActionBody) => void
+/** `before`: notes to send ahead of the action (./TurnNote.tsx `send`). */
+export type Act = (action: ActionBody, before?: GameAction[]) => void
 
 export interface Table {
   state: GameState
@@ -40,7 +41,7 @@ export interface Table {
   myTurn: boolean
   submitting: boolean
   /** Submit an action (sends the turn note first when one is written, ./TurnNote.tsx). */
-  onAction: (a: GameAction) => void
+  onAction: (a: GameAction, before?: GameAction[]) => void
   /** Submit as the viewer (fills in playerId). */
   act: Act
   /** The note box under the Orders (./TurnNote.tsx). */

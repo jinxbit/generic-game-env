@@ -55,6 +55,7 @@ import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
+import { useStances } from './Stances.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -110,8 +111,9 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   }, [stepKind])
   const me = myPlayerId
   const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))
-  // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx).
-  const turnNote = useTurnNote(state, me, onAction)
+  // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
+  const stances = useStances(state, me, onAction)
+  const turnNote = useTurnNote(state, me, stances.send)
   const act = (a: ActionBody, before?: GameAction[]) => {
     if (!me) return
     turnNote.send({ ...a, playerId: me } as GameAction, before)
@@ -131,6 +133,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     onAction: turnNote.send,
     act,
     turnNote,
+    stances,
     players,
     selected,
     setSelected,

@@ -447,10 +447,12 @@ const SHORTEN: Record<string, (a: Record<string, unknown>) => Record<string, unk
   CHRONICLE_ARCS: (a) => ({ type: a.type, playerId: a.playerId, entries: Array.isArray(a.entries) ? a.entries.length : 0 }),
 }
 
-/** The action for the feed: narrative ones shortened, a private note without its text (kept apart as `privateText`, see recordsForViewer). */
+/** The action for the feed: narrative ones shortened, a private note without its text, private stances without what they set (kept apart as `privateText`, see recordsForViewer). */
 function actionForFeed(action: GameAction): Record<string, unknown> {
   const a = action as unknown as Record<string, unknown>
   if (a.type === 'NOTE' && a.private) return { type: 'NOTE', playerId: a.playerId, private: true, ...(a.empireId ? { empireId: a.empireId } : {}), ...(a.plan ? { plan: a.plan } : {}) }
+  // Private stances (stances.ts) go nowhere in the feed: Frame reads them from the state.
+  if (a.type === 'STANCE' && a.private) return { type: 'STANCE', playerId: a.playerId, private: true }
   return SHORTEN[String(a.type)]?.(a) ?? a
 }
 

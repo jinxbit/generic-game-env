@@ -69,6 +69,8 @@ describe('map table', () => {
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
     expect(screen.getByRole('region', { name: 'Your plan' })).toBeTruthy()
     fireEvent.click(screen.getByText('End Civilise'))
+    // The empire's last move opens the stance window (Stances.tsx); Enter sends it unchanged.
+    if (screen.queryByRole('dialog')) fireEvent.keyDown(window, { key: 'Enter' })
     expect(sent[0]).toMatchObject({ type: 'CIVILISE', parts: [], end: true })
   })
 
@@ -133,6 +135,7 @@ describe('map table', () => {
     expect(plan.textContent).toContain(`Promote ${named.name}`)
     expect(plan.textContent).toContain(`→ ${areaName}`)
     fireEvent.click(screen.getByText(/and end Civilise/))
+    if (screen.queryByRole('dialog')) fireEvent.keyDown(window, { key: 'Enter' })
     expect(sent[0]).toMatchObject({ type: 'CIVILISE', parts: [{ type: 'PROMOTE_NAMED', name: named.name }], end: true })
   })
 

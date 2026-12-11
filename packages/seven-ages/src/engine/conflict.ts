@@ -46,6 +46,7 @@ import {
   ix,
   leadersIn,
   leadersOf,
+  blitzkrieg,
   loseLeader,
   drawCheck,
   poolLeft,
@@ -956,7 +957,7 @@ function resolveRound(ctx: Ctx): void {
       loseUnit(ctx, side, id)
     }
     if (side.tactician && side.empireId !== 'kingdom') {
-      const t = leadersIn(ctx, c.area, side.empireId).find((l) => l.types.includes('tactician'))
+      const t = leadersIn(ctx, c.area, side.empireId).find((l) => l.types.includes('tactician')) ?? (blitzkrieg(ctx, side.empireId) ? leadersIn(ctx, c.area, side.empireId)[0] : undefined)
       if (t) loseLeader(ctx, t.id, 'fell leading the charge')
     }
     side.committed = []
@@ -1077,7 +1078,9 @@ function endConflict(ctx: Ctx): void {
   if (aLeft && !dLeft) after = c.active.empireId
   else if (dLeft && !aLeft) after = c.defender.empireId
   else if (aLeft && dLeft) after = before ?? c.defender.empireId
-  if (c.active.lost > 0 && c.defender.lost > 0 && after) disorder(ctx, c.area, 'the fighting')
+  // Veni! Vidi! Vici! (c130, rules version 12): cities the empire liberates this action are neither reduced nor disordered.
+  const veni = after && after !== 'kingdom' && after !== before && g.areas[c.area].city > 0 && actionEffect(ctx, g.empires[after], 'veniVidiVici')
+  if (c.active.lost > 0 && c.defender.lost > 0 && after && !veni) disorder(ctx, c.area, 'the fighting')
   const winnerName = after ? (after === 'kingdom' ? 'the kingdom' : g.empires[after]?.name) : null
   chronicle(ctx, {
     kind: 'battle',
@@ -1257,7 +1260,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
     chronicle(ctx, { kind: 'capitalFalls', text: `${m.area.get(area)!.name}, capital of the ${loser.name}, falls${winner ? ` to the ${winner.name}` : ''}; its treasury is plundered.`, empires: [loser.id, ...(winner ? [winner.id] : [])], areas: [area] })
   }
   if (st.capitalOf) st.capitalOf = null
-  const builder = winner ? hasLeaderIn(ctx, winner.id, 'builder', area) : false
+  const builder = winner ? hasLeaderIn(ctx, winner.id, 'builder', area) || actionEffect(ctx, winner, 'veniVidiVici') : false
   if (winner && isBarbarian(ctx, winner) && st.city > 0 && c.duringStart) st.city = 0
   else if (!builder) st.city = previousCityValue(st.city)
   // Artefacts and fort go (06.061); a Great Temple and a canal stay (option 16).
@@ -1269,6 +1272,14 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
     return false
   })
   st.fort = false
+  // Guerillas (c149, rules version 12): the winner removes one of its units in each area it liberates this action.
+  if (winner && loser && winner.id !== loser.id && actionEffect(ctx, winner, 'guerillas')) {
+    const weakest = unitsIn(ctx, area, winner.id).sort((x, y) => statsOf(x).front - statsOf(y).front)[0]
+    if (weakest) {
+      removeUnit(ctx, weakest.id)
+      say(ctx, `Guerillas: the ${winner.name} lose a ${UNIT_TYPE[weakest.type].name} in ${m.area.get(area)!.name}.`)
+    }
+  }
   if (loser) loser.lostAreaTurn = winner && winner.owner !== loser.owner ? g.turn : loser.lostAreaTurn
   if (winner && loser && winner.id !== loser.id) liberationSpecials(ctx, c, winner, loser, land, hadCity)
   if (!winner || !land) return liberation

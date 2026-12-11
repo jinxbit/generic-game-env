@@ -129,6 +129,17 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   118: 'treason',
   150: 'kamikaze',
   160: 'scorchedEarth',
+  40: 'breakthrough',
+  70: 'blitzkrieg',
+  75: 'shortcut',
+  76: 'forcedMarch',
+  109: 'massMigration',
+  113: 'godWillProtect',
+  120: 'lost',
+  129: 'stolenMarch',
+  130: 'veniVidiVici',
+  149: 'guerillas',
+  165: 'shipsInTheNight',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

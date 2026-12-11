@@ -14,7 +14,7 @@ import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, 
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
-import { ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
+import { actionEffect, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { marriageMove } from './marriage.ts'
 
@@ -33,6 +33,12 @@ export function startSpecialManoeuvre(ctx: Ctx, markerId: string, player: Player
   for (const u of Object.values(ctx.g.units)) if (u.empireId === e.id) u.mp = 0
   ctx.g.step = { kind: 'move', marker: markerId, player, empireId: e.id, pass: 1, strategistOnly: false, specialLeft: count, startControl: areasOf(ctx, e.id), invaded: [], crossed: [], censured: false }
   ctx.g.disorderRemovedThisPass = false
+}
+
+/** Breakthrough (c40, rules version 12): the area is held by the other empire the card named. */
+function breakthroughOn(ctx: Ctx, e: Empire, area: AreaId): boolean {
+  const c = controller(ctx, area)
+  return Boolean(c && c !== 'kingdom' && c !== e.id && actionEffect(ctx, e, `breakthrough:${c}`))
 }
 
 function isCargo(u: Unit): boolean {
@@ -67,6 +73,8 @@ function canalOpen(ctx: Ctx, e: Empire, canal: string): boolean {
 
 /** Whether the empire may leave its land areas empty (06.021): a special in some ages, or while it doesn't hold its homeland. */
 export function mayVacate(ctx: Ctx, e: Empire): boolean {
+  // Mass Migration (c109, rules version 12): any and all areas this action.
+  if (actionEffect(ctx, e, 'massMigration')) return true
   if (!ctx.g.specials) return Boolean(cardOf(e).empire.specialText?.includes('may vacate'))
   const v = specialsOf(ctx, e).vacate
   if (!v) return false
@@ -152,17 +160,20 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   if (new Set(unitIds).size !== unitIds.length) fail('A unit is listed twice.')
   const from = units[0].area
   if (units.some((u) => u.area !== from)) fail('A stack must start in one area.')
+  if (actionEffect(ctx, e, `stolenMarch:${from}`)) fail('Stolen March: the units here must stop moving this Manoeuvre.')
   if (units.some((u) => u.landed)) fail('Units that landed from ships can’t move again this action (06.010).')
   // Rules version 4: a stack that moved into another empire's units this pass stays to fight; it moves on only as it could have passed through (06.017).
   if (g.stopAtConflict && isLand(m, from) && units.some((u) => u.mp > 0)) {
     const theirs = otherUnits(ctx, from, e.id)
-    if (theirs > 0 && unitsIn(ctx, from, e.id).length < 2 * theirs) fail(`These units moved into ${m.area.get(from)!.name}, where another empire stands: they stay to fight (they could go on only with twice as many units there, 06.017).`)
+    // Breakthrough (c40, rules version 12): it moves on if it leaves a unit behind.
+    const breakthrough = breakthroughOn(ctx, e, from) && unitsIn(ctx, from, e.id).some((u) => !unitIds.includes(u.id))
+    if (theirs > 0 && !breakthrough && unitsIn(ctx, from, e.id).length < 2 * theirs) fail(`These units moved into ${m.area.get(from)!.name}, where another empire stands: they stay to fight (they could go on only with twice as many units there, 06.017).`)
   }
   const leaders = leaderIds.map((id) => g.leaders[id])
   if (leaders.some((l) => !l || l.empireId !== e.id || l.area !== from)) fail('Leaders move only with units from their own area (06.008).')
   const explorer = leaders.some((l) => l.types.includes('explorer'))
   const builder = leaders.some((l) => l.types.includes('builder'))
-  if (step.strategistOnly && !leaders.some((l) => l.types.includes('strategist'))) fail('Only units stacked with a Strategist may move again (06.074).')
+  if (step.strategistOnly && !leaders.some((l) => l.types.includes('strategist') || blitzkrieg(ctx, e.id))) fail('Only units stacked with a Strategist may move again (06.074).')
   const cls = (u: Unit) => UNIT_TYPE[u.type].cls
   const starwars = units.filter((u) => cls(u) === 'starwars')
   if (starwars.length && starwars.length !== units.length) fail('Star Wars units move on their own.')
@@ -209,6 +220,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       if (ships.some((u) => UNIT_TYPE[u.type].galley) && !specialsOf(ctx, e).galleysInOcean) fail('Galleys can’t enter ocean areas (06.014).')
     }
     const c = controller(ctx, to)
+    // God will protect (c113, rules version 12): no entering a co-religionist's areas this Manoeuvre.
+    if (c && c !== 'kingdom' && c !== e.id && actionEffect(ctx, e, 'godWillProtect') && religionsOf(g.empires[c]).some((r) => religionsOf(e).includes(r))) fail(`God will protect: the ${g.empires[c].name} share your religion, so their areas are closed to you this Manoeuvre.`)
     if (c && c !== 'kingdom' && treaties.includes(c)) fail('A peace treaty forbids entering that empire’s areas (06.027).')
     // Crossing arrows (06.022).
     if (border.arrow && units.some((u) => cls(u) !== 'aircraft')) {
@@ -222,8 +235,10 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       if (theirs > 0) {
         through.push(to)
         if (isLand(m, to)) {
-          if (unitsIn(ctx, to, e.id).length < 2 * theirs) fail(`You need twice as many units already in ${m.area.get(to)!.name} to move through it (06.017).`)
-        } else if (shipsAndAir(ctx, to, e.id) < 2 * otherShipsAndAir(ctx, to, e.id)) {
+          // Breakthrough (c40, rules version 12): through the chosen empire's areas where a unit of its own was left behind.
+          const breakthrough = breakthroughOn(ctx, e, to) && unitsIn(ctx, to, e.id).length > 0
+          if (!breakthrough && unitsIn(ctx, to, e.id).length < 2 * theirs) fail(`You need twice as many units already in ${m.area.get(to)!.name} to move through it (06.017).`)
+        } else if (!(actionEffect(ctx, e, 'shipsInTheNight') && units.every((u) => cls(u) === 'ship' || isCargo(u))) && shipsAndAir(ctx, to, e.id) < 2 * otherShipsAndAir(ctx, to, e.id)) {
           const endsInTheirArea = controller(ctx, path[path.length - 1])
           const blockers = presentIn(ctx, to).filter((x) => x !== e.id)
           if (blockers.includes(endsInTheirArea as string)) fail(`Another empire’s fleet blocks ${m.area.get(to)!.name} (06.018).`)
@@ -235,8 +250,12 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     for (const u of units) {
       const k = cls(u)
       const transported = isCargo(u) && touchesWater
-      const c2 = k === 'ship' || k === 'aircraft' || k === 'nuke' ? 1 : transported ? 0 : landCost(ctx, e, to, explorer)
-      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (explorer ? 1 : 0)
+      // Shortcut (c75): every area costs 1; Lost! (c120): +1 to enter each area (rules version 12).
+      const base = k === 'ship' || k === 'aircraft' || k === 'nuke' ? 1 : transported ? 0 : actionEffect(ctx, e, 'shortcut') ? 1 : landCost(ctx, e, to, explorer)
+      const c2 = base + (actionEffect(ctx, e, 'lost') && !transported ? 1 : 0)
+      // Forced March (c76): +2 movement for cavalry, ships and aircraft, +1 for the rest.
+      const forced = actionEffect(ctx, e, 'forcedMarch') ? (k === 'cavalry' || k === 'ship' || k === 'aircraft' ? 2 : 1) : 0
+      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (explorer ? 1 : 0) + forced
       const total = (used.get(u.id) ?? 0) + c2
       if (total > allowance) fail(`${UNIT_TYPE[u.type].name} hasn't the movement points to enter ${m.area.get(to)!.name}.`)
       used.set(u.id, total)
@@ -263,7 +282,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   // Apply. Who held each area entered, before this move changes it (the Hapsburg marriage, c46).
   const heldBefore = path.map((a) => controller(ctx, a))
   const reduced: AreaId[] = []
-  for (const { area } of entered) if (enterVacant(ctx, e, area, builder)) reduced.push(area)
+  for (const { area } of entered) if (enterVacant(ctx, e, area, builder || actionEffect(ctx, e, 'veniVidiVici'))) reduced.push(area)
   const to = path[path.length - 1]
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
@@ -488,7 +507,7 @@ export function afterConflicts(ctx: Ctx, markerId: string, player: PlayerId, emp
   const mem = g.moveMemory ?? { pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [], startControl: [] }
   const marker = g.markers.find((mk) => mk.id === markerId)!
   if (!e) return wrapUp(ctx, marker)
-  const strategists = Object.values(g.leaders).some((l) => l.empireId === e.id && l.types.includes('strategist'))
+  const strategists = Object.values(g.leaders).some((l) => l.empireId === e.id && (l.types.includes('strategist') || blitzkrieg(ctx, e.id)))
   const base = { kind: 'move' as const, marker: markerId, player, empireId, invaded: [] as AreaId[], crossed: [] as AreaId[], censured: false, startControl: areasOf(ctx, e.id) }
   g.disorderRemovedThisPass = false
   if (mem.specialLeft > 1) {

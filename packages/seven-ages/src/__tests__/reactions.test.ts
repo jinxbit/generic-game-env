@@ -15,6 +15,7 @@ import { playArtefact } from '../engine/civilise.ts'
 import { incomeOf, maintenanceCost } from '../engine/production.ts'
 import { resumeWindow, runAction } from '../engine/turn.ts'
 import { passWindow } from '../engine/windows.ts'
+import { move } from '../engine/manoeuvre.ts'
 import { harvestScoring } from '../engine/harvest.ts'
 import { commit, commitChoices, commitPending, previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
 import { gloryPrice } from '../engine/turn.ts'
@@ -458,6 +459,46 @@ describe('more conflict cards (rules version 12)', () => {
     playEvent(ctx, 'p2', card(20), x.id)
     expect(c().defender.setAside).toHaveLength(1)
     void defenders
+  })
+})
+
+describe('Manoeuvre cards (rules version 12)', () => {
+  function manoeuvring(cardNo: number, holder = 'p2') {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine'], ['spear', 'spear', 'spear'])
+    const x = raise(ctx, 41, 'p2', ['nubia'], ['spear', 'spear', 'spear'])
+    const marker = { id: 'mv', owner: 'p1', face: 'manoeuvre' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(marker)
+    ctx.g.players[holder].hand.push(card(cardNo))
+    runAction(ctx, marker, 'manoeuvre')
+    return { ctx, e, x, marker }
+  }
+  const spearIn = (ctx: Ctx, e: Empire, area: string) => Object.values(ctx.g.units).find((u) => u.area === area && u.empireId === e.id)!.id
+  const mpAfterMove = (ctx: Ctx, e: Empire) => {
+    const id = spearIn(ctx, e, 'egypt')
+    move(ctx, 'p1', [id], [], ['palestine'])
+    return ctx.g.units[id].mp
+  }
+
+  it('Lost!: the manoeuvring empire pays one more to enter each area', () => {
+    const plain = manoeuvring(120, 'p3')
+    plain.ctx.g.window = undefined
+    resumeWindow(plain.ctx, { moment: 'manoeuvreStart', marker: 'mv', empireId: plain.e.id, asked: [], played: [] } as never)
+    const base = mpAfterMove(plain.ctx, plain.e)
+    const { ctx, e } = manoeuvring(120)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    playEvent(ctx, 'p2', card(120), e.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind).toBe('move')
+    expect(mpAfterMove(ctx, e)).toBe(base + 1)
+  })
+
+  it('Stolen March: the holder’s units (bar the last) march next door, and the manoeuvring units there stay put', () => {
+    const { ctx, e, x } = manoeuvring(129)
+    playEvent(ctx, 'p2', card(129), 'nubia', 'egypt')
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id)).toHaveLength(2)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(() => move(ctx, 'p1', [spearIn(ctx, e, 'egypt')], [], ['palestine'])).toThrow(/Stolen March/)
   })
 })
 

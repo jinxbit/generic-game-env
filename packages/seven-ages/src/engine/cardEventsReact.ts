@@ -7,7 +7,8 @@ import type { Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, type Ctx } from './context.ts'
-import { addMoney } from './query.ts'
+import { addMoney, ix } from './query.ts'
+import { isLand } from './map.ts'
 import { incomeOf, isWaterArea } from './production.ts'
 
 /** The empire whose action the window is at: an event "played on an empire during Production" names that one. */
@@ -94,6 +95,30 @@ function areaCard(effect: string, name: string, what: string): CeEventEffect {
       announce(ctx, `${name}: ${what} for the rest of this conflict.`)
     },
   }
+}
+
+/** A card on the empire starting its Manoeuvre, for the rest of that action. */
+function manoeuvreCard(effect: string, name: string, what: string): CeEventEffect {
+  return {
+    at: ['manoeuvreStart'],
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      addActionEffect(e, effect, play.marker)
+      announce(ctx, `${name}: this Manoeuvre ${what} for the ${e.name}.`, e)
+    },
+  }
+}
+
+function neighboursOf(ctx: Ctx, area: string): string[] {
+  return ix(ctx).neighbours.get(area) ?? []
+}
+
+function isLandArea(ctx: Ctx, area: string): boolean {
+  return isLand(ix(ctx), area)
+}
+
+function areaLabel(ctx: Ctx, area: string): string {
+  return ix(ctx).area.get(area)?.name ?? area
 }
 
 export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
@@ -236,6 +261,60 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       const m = progressMods(ctx)
       m.eureka = [...(m.eureka ?? []).filter((x) => x !== e.id), e.id]
       announce(ctx, `Eureka!: the ${e.name} ignore dark ages and wild cards this turn.`, e)
+    },
+  },
+
+  // ---- Manoeuvre (rules version 12): played at the start of the empire's Manoeuvre, on it (AMBIG-22).
+  breakthrough: {
+    at: ['manoeuvreStart'],
+    choices(ctx, play) {
+      const e = play.acting
+      if (!e || play.target !== e.id) return []
+      return Object.values(ctx.g.empires).filter((x) => x.id !== e.id && Object.values(ctx.g.areas).some((a) => a.heldBy === x.id)).map((x) => ({ id: x.id, label: `through the ${x.name}` }))
+    },
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      const other = play.choice ? ctx.g.empires[play.choice] : null
+      if (!other || other.id === e.id) fail('Choose the empire whose areas it breaks through.')
+      addActionEffect(e, `breakthrough:${other.id}`, play.marker)
+      announce(ctx, `Breakthrough!: the ${e.name} may move through the ${other.name}’s areas, leaving a unit in each, this Manoeuvre.`, e)
+    },
+  },
+  blitzkrieg: manoeuvreCard('blitzkrieg', 'Blitzkrieg', 'every leader is a Tactician and a Strategist'),
+  shortcut: manoeuvreCard('shortcut', 'Shortcut', 'every area costs 1 movement point'),
+  forcedMarch: manoeuvreCard('forcedMarch', 'Forced March', '+2 movement for cavalry, ships and aircraft and +1 for the rest'),
+  massMigration: manoeuvreCard('massMigration', 'Mass Migration', 'its units and leaders may leave any area empty'),
+  godWillProtect: manoeuvreCard('godWillProtect', 'God will protect', 'the areas of empires of its religion are closed to it'),
+  lost: manoeuvreCard('lost', 'Lost!', 'every area costs +1 movement point to enter'),
+  veniVidiVici: manoeuvreCard('veniVidiVici', 'Veni! Vidi! Vici!', 'the cities it liberates are neither reduced nor disordered'),
+  guerillas: manoeuvreCard('guerillas', 'Guerillas', 'it loses a unit in each area it liberates'),
+  shipsInTheNight: manoeuvreCard('shipsInTheNight', 'Ships in the Night', 'its ships and their cargo slip through seas held by others'),
+  // c129 Stolen March: on an area of the holder's own empire; its units (bar the last) move to an adjacent area of either empire. Moving units there stay put this Manoeuvre.
+  stolenMarch: {
+    at: ['manoeuvreStart'],
+    choices(ctx, play) {
+      const e = play.acting
+      const area = play.target
+      if (!e || !area || !ctx.g.areas[area]) return []
+      const own = ctx.g.areas[area].heldBy
+      if (!own || own === e.id || ctx.g.empires[own]?.owner !== play.player) return []
+      if (Object.values(ctx.g.units).filter((u) => u.area === area && u.empireId === own).length < 2) return []
+      return (neighboursOf(ctx, area)).filter((a) => isLandArea(ctx, a) && (ctx.g.areas[a]?.heldBy === own || ctx.g.areas[a]?.heldBy === e.id)).map((a) => ({ id: a, label: `to ${areaLabel(ctx, a)}` }))
+    },
+    run(ctx, play) {
+      const e = play.acting
+      const area = play.target
+      if (!e || !area || !ctx.g.areas[area]) fail('Play Stolen March on an area of yours, at the start of another empire’s Manoeuvre.')
+      const holder = ctx.g.areas[area].heldBy
+      const mine = holder ? ctx.g.empires[holder] : null
+      if (!mine || mine.id === e.id || mine.owner !== play.player) fail('Play Stolen March on an area held by your own empire.')
+      const dest = play.choice
+      if (!dest || !(neighboursOf(ctx, area)).includes(dest) || !isLandArea(ctx, dest) || ![mine.id, e.id].includes(ctx.g.areas[dest]?.heldBy ?? '')) fail('Choose an adjacent land area of either empire.')
+      const units = Object.values(ctx.g.units).filter((u) => u.area === area && u.empireId === mine.id)
+      if (units.length < 2) fail('Only units beyond the last one may march.')
+      for (const u of units.slice(1)) u.area = dest
+      if (Object.values(ctx.g.units).some((u) => u.area === dest && u.empireId === e.id)) addActionEffect(e, `stolenMarch:${dest}`, play.marker)
+      announce(ctx, `Stolen March: the ${mine.name} march ${units.length - 1} unit${units.length > 2 ? 's' : ''} from ${areaLabel(ctx, area)} to ${areaLabel(ctx, dest)}.`, mine)
     },
   },
 

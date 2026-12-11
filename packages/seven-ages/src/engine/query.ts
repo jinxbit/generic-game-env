@@ -283,7 +283,13 @@ export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType):
 }
 
 export function hasLeaderIn(ctx: Ctx, empireId: EmpireId, type: LeaderType, area: AreaId): boolean {
-  return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type))
+  return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type) || (blitzkrieg(ctx, empireId) && (type === 'tactician' || type === 'strategist')))
+}
+
+/** Blitzkrieg (c70, rules version 12): every leader of the empire is a Tactician and a Strategist this action. */
+export function blitzkrieg(ctx: Ctx, empireId: EmpireId): boolean {
+  const e = ctx.g.empires[empireId]
+  return Boolean(e?.eventEffects?.length) && actionEffect(ctx, e, 'blitzkrieg')
 }
 
 /** Leaders counted for events and common units: an Administrator counts 2 (08.008, 04.033). */

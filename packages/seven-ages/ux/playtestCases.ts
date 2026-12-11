@@ -386,6 +386,12 @@ export const CASES: Case[] = [
     steps: ['Switch the map to Political.', 'Look at each empire: Soviet Union (big, from Muscovy, plus Hungary as an enclave), United States (one thin line Chile → Mexico), Modern Chinese (a horseshoe round the Black Sea, Thracia → Caucasus), Germans (a ring round Hungary: Poland, Pripet Marshes, Ukraine, Dacia, Austria; plus the Cape, Papua and Honshu).', 'Zoom far out, then close in on each piece; pan to the map edges.', 'Hover a few areas of each empire.'],
     expected: ['Every separate piece carries its empire’s name; the big empire has one label, not one per area.', 'Labels sit on their own land: not over the Black Sea, not over Hungary (the hole), not off the map.', 'The thin US line and the rings stay readable (label fits or follows the shape); one-area pieces get a small label.', 'Hungary shows Soviet colour and its own label inside the German ring.', 'Labels scale or fade sensibly with zoom; homelands (each first area) hatched.'],
   },
+  {
+    id: 'A8', section: 'Table', title: 'Scroll the hand with the mouse wheel', tag: 'E',
+    setup: { scenario: 'opening-ce', stop: { step: 'markers' } },
+    steps: ['Narrow the window (or widen the docks) until the hand tray shows its ‹ › buttons.', 'Over the hand, turn the mouse wheel down, then up.', 'Shift + wheel, and a trackpad sideways swipe, over the hand.', 'Turn the wheel over the map beside the hand.'],
+    expected: ['Wheel down moves to later cards, up to earlier ones; the ‹ › buttons follow.', 'At either end the wheel does nothing else (no map zoom, no page scroll).', 'Sideways swipes still scroll the hand as before.', 'Over the map the wheel still zooms.'],
+  },
   // B. Markers
   {
     id: 'B1', section: 'Markers', title: 'Place, lock in, flip in order', tag: 'R', rules: '02.002',

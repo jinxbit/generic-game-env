@@ -12,7 +12,7 @@ const HIDDEN = [`${P}rules.ts`, 'packages/sdk/src/redaction.ts']
 const BUILD = [`${P}view/table/useBuildPlan.ts`, `${P}view/buildOptions.ts`, `${P}engine/production.ts`, ORDERS]
 
 export const SECTION_COVERS: Record<string, string[]> = {
-  Table: [`${P}view/GameView.tsx`, `${P}view/table/MapTable.tsx`, `${P}view/table/layout.ts`, `${P}view/table/Panels.tsx`, `${P}view/table/TopBar.tsx`, `${P}view/table/EmpiresPanel.tsx`, `${P}view/table/HoverCard.tsx`, `${P}view/MapPieces.tsx`, `${P}view/mapShapes.ts`, `${P}view/UnitShield.tsx`],
+  Table: [`${P}view/GameView.tsx`, `${P}view/table/MapTable.tsx`, `${P}view/table/layout.ts`, `${P}view/table/Panels.tsx`, `${P}view/table/TopBar.tsx`, `${P}view/table/EmpiresPanel.tsx`, `${P}view/table/HoverCard.tsx`, `${P}view/MapPieces.tsx`, `${P}view/mapShapes.ts`, `${P}view/UnitShield.tsx`, `${P}view/table/HandTray.tsx`, `${P}view/table/useWheelSideways.ts`],
   Markers: [ORDERS, `${P}engine/turn.ts`],
   'Start empire': [`${P}engine/start.ts`, ...BUILD],
   Production: [`${P}engine/upkeep.ts`, ...BUILD],

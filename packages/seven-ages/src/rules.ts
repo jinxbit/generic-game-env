@@ -30,7 +30,7 @@ import type { ActionDescription, ActionResult, GameDefinition, GameState as Plat
 import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
-import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
+import { adopt, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
@@ -519,6 +519,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return discardFaith(ctx, p, a.artefact, a.cardId)
     case 'VOTE_DEFENDER':
       return voteDefender(ctx, p)
+    case 'REFORM':
+      return reform(ctx, p, a.unitIds, a.toType)
     case 'MODERNISE':
       return modernise(ctx, p, a.unitIds, a.toType)
     case 'PAY_DISORDER':
@@ -1146,8 +1148,8 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   if (a.playerId === viewer) return false
   if ((a.type === 'NOTE' || a.type === 'STANCE') && a.private) return true
   // What a player builds or modernises goes into a stack the others see only the top of.
-  if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE')) return true
-  if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE')) return true
+  if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE' || a.type === 'REFORM')) return true
+  if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')) return true
   if (state.hiddenInformationEnabled && a.type === 'BUILD_PLAN' && a.parts.some((x) => x.type === 'BUILD')) return true
   const prompt = actionPrompt(a)
   return prompt !== null && state.game.openPrompts.includes(prompt)
@@ -1178,12 +1180,12 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
   const redacted =
     action.type === 'BUILD'
       ? `${who} built ${action.count ?? 1} unit${(action.count ?? 1) === 1 ? '' : 's'} in ${area(action.area)}.`
-      : action.type === 'MODERNISE'
-        ? `${who} modernised ${action.unitIds.length} unit${action.unitIds.length === 1 ? '' : 's'}.`
+      : action.type === 'MODERNISE' || action.type === 'REFORM'
+        ? `${who} ${action.type === 'REFORM' ? 'reformed' : 'modernised'} ${action.unitIds.length} unit${action.unitIds.length === 1 ? '' : 's'}.`
         : action.type === 'BUILD_PLAN' && action.parts.some((x) => x.type === 'BUILD')
           ? `${who} built ${action.parts.reduce((n, x) => n + (x.type === 'BUILD' ? (x.count ?? 1) : 0), 0)} unit(s) in ${[...new Set(action.parts.filter((x) => x.type === 'BUILD').map((x) => area(x.area)))].join(', ')}.`
-        : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE')
-          ? `${who} civilised, modernising ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' ? x.unitIds.length : 0), 0)} unit(s).`
+        : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')
+          ? `${who} civilised, modernising or reforming ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' || x.type === 'REFORM' ? x.unitIds.length : 0), 0)} unit(s).`
           : action.type === 'STANCE' && action.private
           ? `${who} set their stances in private.`
           : actionPrompt(action) !== null || (action.type === 'NOTE' && action.private)

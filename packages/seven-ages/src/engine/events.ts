@@ -79,7 +79,7 @@ export function choiceIds(choice: string | undefined): string[] {
  */
 export function eventIsRandom(g: { cardEvents?: boolean }, cardId: number): boolean {
   const effect = ceEventEffect(g, cardId)
-  if (effect) return Boolean(effect.random)
+  if (effect) return Boolean(effect.random || effect.sends)
   return Boolean(cardById(cardId).event.hook)
 }
 

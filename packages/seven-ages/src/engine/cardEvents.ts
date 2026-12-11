@@ -5,7 +5,8 @@
 // later: cancels ("Cancel X. Alternatively, …" — only the alternative is
 // played here), reactions to other players' plays, and events timed for
 // Harvest glory, Free progress, marker placement, Trade or conflict. The
-// deferred cards and why are listed in data/cards/ce/events.ts and todo.md.
+// deferred cards and why are listed in data/cards/ce/events.ts. The events
+// that needed more engine work (rules version 9) are in ./cardEventsMore.ts.
 //
 // Each event is one entry of CE_EVENT_EFFECTS, keyed by the family id the
 // card table (data/cards/ce/events.ts) gives each card. An entry says at
@@ -76,6 +77,8 @@ export interface CeEventEffect {
   random?: boolean
   /** The choices the player has for this target; empty or absent = none to make. */
   choices?: (ctx: Ctx, play: CeEventPlay) => EventChoice[]
+  /** Playing it opens a step of its own (Maestro's leader to place, Gods' Favourite's cards): a plan sends what it has so far with it, as with `random`. */
+  sends?: boolean
   /** The player takes up to this many of the choices at once (New World's areas): `choice` is their ids joined by `|`. Absent = exactly one. */
   pick?: number
   run: (ctx: Ctx, play: CeEventPlay) => void

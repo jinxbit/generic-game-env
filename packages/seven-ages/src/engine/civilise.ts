@@ -24,7 +24,7 @@ import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, P
 import { chronicle, fail, newId, power, say, type Ctx } from './context.ts'
 import { playEvent } from './events.ts'
 import { borderBetween, isLand, siteReligions } from './map.ts'
-import { areaIncome } from './production.ts'
+import { areaIncome, buildAreaProblem } from './production.ts'
 import {
   addMoney,
   ageOfEmpire,
@@ -50,6 +50,9 @@ import {
   leadersOf,
   loseLeader,
   mayBuildType,
+  actionEffect,
+  poolLeft,
+  UNIT_TYPE,
   religionsOf,
   specialsOf,
   takeFromHand,
@@ -75,6 +78,8 @@ function enter(ctx: Ctx, player: PlayerId, stage: Stage, needsEmpire = true): { 
   const n = STAGES.indexOf(stage)
   if (n < step.stage) fail(`Too late to ${stage} — Civilise goes cards, leaders, adopt, discard, modernise, disorder, urbanise, temples, homeland.`)
   if (step.drawnLeader && stage !== 'leaders') fail('Keep or return the leader you drew first.')
+  // Gods' Favourite (c108, rules version 9): a Destiny that plays cards as if Civilising, and only that.
+  if (step.favour && n > 0) fail('Gods’ Favourite lets you play events and artefacts only, before filling your hand.')
   const e = step.empireId ? ctx.g.empires[step.empireId] : null
   if (needsEmpire && !e) fail('This Civilise marker is not on an empire: it can only play cards (02.003).')
   step.stage = n
@@ -109,9 +114,23 @@ export function markersInPlay(ctx: Ctx, id: string): number {
 function ageAllows(ctx: Ctx, def: ArtefactDef, e: Empire): boolean {
   const age = ageOfEmpire(e)
   if (!def.ages || def.ages.includes(age)) return true
+  if (exoticAllows(ctx, def, e)) return true
   if (ctx.opts.artefactEffects && def.id === 'industrialRevolution' && age === 5 && holds(ctx, e.id, 'printing')) return true
   if (ctx.opts.artefactEffects && def.id === 'worldWar' && holds(ctx, e.id, 'industrialRevolution')) return true
   return false
+}
+
+/** Exotic Artefact (c6, rules version 9): this Civilise, a green artefact may come one age earlier or later than its range. */
+function exoticAllows(ctx: Ctx, def: ArtefactDef, e: Empire): boolean {
+  const step = ctx.g.step
+  if (step.kind !== 'civilise' || !step.used.includes('exotic') || def.colour !== 'green' || !def.ages) return false
+  const age = ageOfEmpire(e)
+  return def.ages.includes(age - 1) || def.ages.includes(age + 1)
+}
+
+/** Whether an artefact may come only by Exotic Artefact (c6): green, out of its age by one. */
+export function exoticOnly(ctx: Ctx, def: ArtefactDef, e: Empire): boolean {
+  return Boolean(def.ages) && !def.ages!.includes(ageOfEmpire(e)) && exoticAllows(ctx, def, e)
 }
 
 function religionCap(ctx: Ctx, e: Empire): number {
@@ -301,7 +320,9 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
   const g = ctx.g
   const { step } = enter(ctx, player, 'cards', false)
   const acting = step.empireId ? g.empires[step.empireId] ?? null : null
-  if (!g.players[player].hand.includes(cardId)) fail('That card is not in your hand.')
+  // Hidden Treasure (c133, rules version 9): another empire's card artefact, played as if from the hand; the card stays where it is.
+  const borrowed = step.used.includes(`borrow:${cardId}`)
+  if (!borrowed && !g.players[player].hand.includes(cardId)) fail('That card is not in your hand.')
   const card = cardById(cardId)
   const def = ARTEFACT_BY_ID[card.artefact]
   if (!def) fail('This card has no artefact.')
@@ -333,8 +354,12 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
     if (!other || other.id === e.id || !secondArea || !landAreasOf(ctx, other.id).includes(secondArea)) fail('A peace treaty needs a second empire and one of its land areas.')
     g.peaceTreaties.push({ a: e.id, b: other.id, areaA: area!, areaB: secondArea })
   }
-  takeFromHand(ctx, player, cardId)
-  g.discard.push(cardId)
+  if (exoticOnly(ctx, def, e)) step.used.splice(step.used.indexOf('exotic'), 1)
+  if (borrowed) step.used.splice(step.used.indexOf(`borrow:${cardId}`), 1)
+  else {
+    takeFromHand(ctx, player, cardId)
+    g.discard.push(cardId)
+  }
   placeArtefact(ctx, def, e, onMap ? area : undefined, 'artefact')
 }
 
@@ -349,12 +374,24 @@ export function removeLeader(ctx: Ctx, player: PlayerId, leaderId: string): void
   const { step, e } = enter(ctx, player, 'leaders')
   const l = ctx.g.leaders[leaderId]
   if (!l || l.empireId !== e.id) fail('Remove one of this empire’s leaders.')
-  once(step, 'removeLeader', 'Only one leader may be removed each Civilise (08.024).')
+  // Cabinet Reshuffle (c148, rules version 9): any number this action.
+  if (!actionEffect(ctx, e, 'cabinetReshuffle')) once(step, 'removeLeader', 'Only one leader may be removed each Civilise (08.024).')
   loseLeader(ctx, leaderId, `retired by the ${e.name}`, false)
 }
 
-function promoteRoom(ctx: Ctx, step: CiviliseStep, e: Empire): void {
-  if (step.used.includes('promote')) fail('Only one leader may be promoted each Civilise (08.025).')
+/**
+ * How many leaders the empire may promote this Civilise: one (08.025); its
+ * Leader number with Cabinet Reshuffle (c148); one more for each Official
+ * Enquiry (c4) played on it this action (rules version 9).
+ */
+export function promotionsAllowed(ctx: Ctx, step: CiviliseStep, e: Empire): number {
+  const base = actionEffect(ctx, e, 'cabinetReshuffle') ? leaderNumber(ctx, e) : 1
+  return base + step.used.filter((u) => u === 'enquiry').length
+}
+
+export function promoteRoom(ctx: Ctx, step: CiviliseStep, e: Empire): void {
+  const allowed = promotionsAllowed(ctx, step, e)
+  if (step.used.filter((u) => u === 'promote').length >= allowed) fail(allowed === 1 ? 'Only one leader may be promoted each Civilise (08.025).' : `The ${e.name} may promote ${allowed} leaders this Civilise.`)
   if (leadersOf(ctx, e.id).length >= leaderNumber(ctx, e)) fail(`${e.name} already have as many leaders as their Leader number (08.025).`)
 }
 
@@ -401,7 +438,8 @@ export function drawLeader(ctx: Ctx, player: PlayerId): void {
   const { step, e } = enter(ctx, player, 'leaders')
   if (step.drawnLeader) fail('Keep or return the leader you drew first.')
   promoteRoom(ctx, step, e)
-  if (step.leaderDraws >= leaderNumber(ctx, e)) fail(`${e.name} may draw at most ${leaderNumber(ctx, e)} times (08.027).`)
+  const draws = leaderNumber(ctx, e) * promotionsAllowed(ctx, step, e)
+  if (step.leaderDraws >= draws) fail(`${e.name} may draw at most ${draws} times (08.027).`)
   const cup = cupContents(ctx)
   if (!cup.length) fail('The Leader cup is empty.')
   step.drawnLeader = ctx.rng.pick(cup)
@@ -424,6 +462,7 @@ export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: Area
   const step = g.step
   if (step.kind !== 'civilise' || step.player !== player || !step.drawnLeader) fail('You haven’t drawn a leader.')
   const e = g.empires[step.empireId!]
+  if (step.drawnLeader.startsWith('named:')) return keepNamed(ctx, step, e, step.drawnLeader.slice('named:'.length), keep, area)
   const c = LEADER_CUP.find((x) => x.id === step.drawnLeader)!
   if (!keep) {
     step.drawnLeader = null
@@ -437,6 +476,25 @@ export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: Area
   const id = newId(ctx, 'l')
   g.leaders[id] = { id, counter: c.id, name: c.name, types: c.types, named: false, empireId: e.id, area: at }
   chronicle(ctx, { kind: 'leaderRises', text: `${capitalise(article(c.name))} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: c.name, types: c.types, named: false } })
+}
+
+/** Maestro (c53, rules version 9): a named leader of the age before or after, placed like a drawn one. */
+function keepNamed(ctx: Ctx, step: CiviliseStep, e: Empire, name: string, keep: boolean, area: AreaId | undefined): void {
+  const g = ctx.g
+  if (!keep) {
+    step.drawnLeader = null
+    say(ctx, `The ${e.name} let ${name} go.`)
+    return
+  }
+  const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name)
+  if (!named || g.namedUsed.includes(name)) fail(`${name} can’t join the ${e.name}.`)
+  const at = placeLeaderArea(ctx, e, area)
+  step.drawnLeader = null
+  step.used.push('promote')
+  const id = newId(ctx, 'l')
+  g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area: at }
+  g.namedUsed.push(name)
+  chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}, out of their time.`, empires: [e.id], areas: [at], data: { leader: name, types: named.types, named: true, maestro: true } })
 }
 
 // ---------------------------------------------------------------- adopt / holy war
@@ -703,7 +761,8 @@ export function buildTemple(ctx: Ctx, player: PlayerId, area: AreaId, religion: 
   if (g.areas[area].temple) fail('Only one temple per area (08.047).')
   const built = step.used.filter((u) => u === 'temple').length
   const religiousLeader = leadersOf(ctx, e.id).some((l) => l.types.includes('religious') && l.area !== area)
-  if (built >= 1 + (religiousLeader ? 1 : 0)) fail(`The ${e.name} may build ${religiousLeader ? 'two temples (a Religious leader elsewhere)' : 'one temple'} this Civilise (08.047).`)
+  const extra = actionEffect(ctx, e, 'kingIsDead') ? 1 : 0
+  if (built >= 1 + (religiousLeader ? 1 : 0) + extra) fail(`The ${e.name} may build ${religiousLeader ? 'two temples (a Religious leader elsewhere)' : 'one temple'} this Civilise (08.047).`)
   step.used.push('temple')
   g.areas[area].temple = { religion, empireId: e.id }
   chronicle(ctx, { kind: 'temple', text: `The ${e.name} raise a temple of ${religion} in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { religion } })
@@ -720,7 +779,7 @@ export function destroyTemple(ctx: Ctx, player: PlayerId, area: AreaId): void {
   const t = g.areas[area]?.temple
   if (!t || !areasOf(ctx, e.id).includes(area)) fail('Destroy a temple in one of the empire’s areas.')
   const done = step.used.filter((u) => u === 'destroyTemple').length
-  if (done >= 1 + (hasLeaderIn(ctx, e.id, 'religious', area) && done === 1 ? 1 : 0)) fail('Only one temple may be destroyed (a second needs a Religious leader there, 08.047).')
+  if (done >= 1 + (actionEffect(ctx, e, 'kingIsDead') ? 1 : 0) + (hasLeaderIn(ctx, e.id, 'religious', area) && done >= 1 ? 1 : 0)) fail('Only one temple may be destroyed (a second needs a Religious leader there, 08.047).')
   step.used.push('destroyTemple')
   g.areas[area].temple = null
   chronicle(ctx, { kind: 'templeDestroyed', text: `The ${e.name} tear down the temple of ${t.religion} in ${areaName(ctx, area)}.`, empires: [e.id], areas: [area], data: { religion: t.religion } })
@@ -745,7 +804,44 @@ export function endCivilise(ctx: Ctx, player: PlayerId): void {
   const step = ctx.g.step
   if (step.kind !== 'civilise' || step.player !== player) fail('You are not civilising.')
   if (step.drawnLeader) fail('Keep or return the leader you drew first.')
+  // Gods' Favourite (c108): back to the Destiny it came from, to fill the hand.
+  if (step.favour) {
+    ctx.g.step = { kind: 'destiny', marker: step.favour.marker, player, limit: step.favour.limit, extra: step.favour.extra }
+    return
+  }
   finishMarker(ctx, ctx.g.markers.find((m) => m.id === step.marker)!)
+}
+
+/**
+ * Reform the Army (c146, rules version 9): replace up to 5 of the empire's
+ * units, at no cost, with units from its pool it may build where they stand
+ * (a ship only at sea or in a port, a land unit only on land).
+ */
+export function reform(ctx: Ctx, player: PlayerId, unitIds: string[], toType: string): void {
+  const g = ctx.g
+  const { step, e } = enter(ctx, player, 'cards')
+  if (!actionEffect(ctx, e, 'reformArmy')) fail('Reform the Army isn’t in play for this empire.')
+  const done = step.used.filter((u) => u === 'reform').length
+  if (!Array.isArray(unitIds) || !unitIds.length || done + unitIds.length > 5) fail(`Reform the Army replaces at most 5 units (${5 - done} left).`)
+  const to = UNIT_TYPE[toType]
+  if (!to || ['elephant', 'nuke', 'starwars'].includes(to.cls)) fail('Choose a unit type from the empire’s pool.')
+  const problem = mayBuildType(ctx, e, to)
+  if (problem) fail(problem)
+  const sameLine = unitIds.filter((id) => g.units[id] && unitType(g.units[id].type).line === to.line).length
+  if (poolLeft(ctx, e, to.line) + sameLine < unitIds.length) fail(`Not enough ${to.name} counters left in the pool.`)
+  for (const id of unitIds) {
+    const u = g.units[id]
+    if (!u || u.empireId !== e.id) fail('Reform only this empire’s units.')
+    if (u.type === toType) fail(`That unit already is a ${to.name}.`)
+    const where = buildAreaProblem(ctx, e, to, u.area, [u.area])
+    if (where) fail(`${to.name} in ${areaName(ctx, u.area)}: ${where}`)
+    if (u.aboard || Object.values(g.units).some((x) => x.aboard === u.id)) fail('Units carried at sea, or carrying others, can’t be reformed.')
+  }
+  for (const id of unitIds) {
+    g.units[id].type = toType
+    step.used.push('reform')
+  }
+  say(ctx, `The ${e.name} reform ${unitIds.length} unit${unitIds.length === 1 ? '' : 's'} as ${to.name} (Reform the Army).`)
 }
 
 /** For the UI: artefacts the player could play from hand on an empire. */

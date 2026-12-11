@@ -10,10 +10,11 @@ import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import { sweepTributes } from '../engine/cardEventsMore.ts'
+import { endCivilise, keepLeader, playArtefact, promotionsAllowed, reform, removeLeader } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices, playEvent } from '../engine/events.ts'
 import { incomeOf } from '../engine/production.ts'
-import { controller } from '../engine/query.ts'
+import { controller, leaderNumber } from '../engine/query.ts'
 import { contextFor, gameDefinitionV7 } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, Step } from '../types.ts'
@@ -254,5 +255,157 @@ describe('New Dynasty (c1)', () => {
     deckPicks(ctx, 1)
     playEv(ctx, 1, x.id)
     expect(x.owner).toBe('p2')
+  })
+})
+
+// ---------------------------------------------------------------- Civilise, Destiny and Start empire
+
+const civ = (ctx: Ctx) => ctx.g.step as Extract<Step, { kind: 'civilise' }>
+const leader = (ctx: Ctx, id: string, empireId: string, area: string) => {
+  ctx.g.leaders[id] = { id, counter: 'St', name: 'Strategist', types: ['strategist'], named: false, empireId, area }
+}
+
+describe('Cabinet Reshuffle (c148)', () => {
+  it('removes any number of leaders, Leader number +1, and promotes up to it', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece', 'egypt'] })
+    leader(ctx, 'l1', e.id, 'greece')
+    leader(ctx, 'l2', e.id, 'egypt')
+    civilising(ctx, 148, 'p1', e.id)
+    const base = leaderNumber(ctx, e)
+    playEv(ctx, 148, e.id)
+    expect(leaderNumber(ctx, e)).toBe(base + 1)
+    removeLeader(ctx, 'p1', 'l1')
+    removeLeader(ctx, 'p1', 'l2')
+    expect(promotionsAllowed(ctx, civ(ctx), e)).toBe(base + 1)
+  })
+})
+
+describe('Official Enquiry (c4)', () => {
+  it('on an own empire with a government: a leader goes, and one more promotion this Civilise', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece'] })
+    leader(ctx, 'l1', e.id, 'greece')
+    civilising(ctx, 4, 'p1', e.id)
+    expect(eventChoices(ctx, 'p1', card(4), e.id)).toEqual([])
+    e.cardArtefacts.push('autocracy')
+    expect(eventChoices(ctx, 'p1', card(4), e.id).map((c) => c.id)).toEqual(['l1'])
+    playEv(ctx, 4, e.id, 'l1')
+    expect(ctx.g.leaders.l1).toBeUndefined()
+    expect(promotionsAllowed(ctx, civ(ctx), e)).toBe(2)
+  })
+})
+
+describe('Maestro (c53)', () => {
+  it('a named leader of the age before or after, placed as a kept leader', () => {
+    const ctx = world()
+    const e = raise(ctx, 23, { areas: ['germany'] })
+    civilising(ctx, 53, 'p1', e.id)
+    const ids = eventChoices(ctx, 'p1', card(53), e.id).map((c) => c.id)
+    expect(ids).toContain('named:Alfred')
+    expect(ids.some((id) => id.startsWith('cup:'))).toBe(true)
+    playEv(ctx, 53, e.id, 'named:Alfred')
+    expect(civ(ctx).drawnLeader).toBe('named:Alfred')
+    keepLeader(ctx, 'p1', true, 'germany')
+    expect(Object.values(ctx.g.leaders).find((l) => l.name === 'Alfred')).toMatchObject({ empireId: e.id, named: true, area: 'germany' })
+    expect(ctx.g.namedUsed).toContain('Alfred')
+  })
+})
+
+describe('The king is dead… (c159)', () => {
+  it('discards a government and a religion with no disorder', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece', 'egypt'], units: { greece: ['spear'], egypt: ['spear'] } })
+    e.cardArtefacts.push('autocracy', 'christianity')
+    ctx.g.areas.greece.city = 3
+    civilising(ctx, 159, 'p1', e.id)
+    playEv(ctx, 159, e.id, 'autocracy|christianity')
+    expect(e.cardArtefacts).toEqual([])
+    expect(ctx.g.areas.greece.disordered).toBe(false)
+  })
+})
+
+describe('Reform the Army (c146)', () => {
+  it('replaces up to 5 units free with types it may build where they stand', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece', 'easternMediterranean'], units: { greece: ['spear', 'spear', 'spear', 'spear', 'spear', 'spear'], easternMediterranean: ['galley'] } })
+    civilising(ctx, 146, 'p1', e.id)
+    const spears = Object.values(ctx.g.units).filter((u) => u.area === 'greece').map((u) => u.id)
+    const galley = Object.values(ctx.g.units).find((u) => u.area === 'easternMediterranean')!.id
+    expect(() => reform(ctx, 'p1', [spears[0]], 'archer')).toThrow(/isn’t in play/)
+    playEv(ctx, 146, e.id)
+    expect(() => reform(ctx, 'p1', [galley], 'archer')).toThrow(/Only ships may be built at sea/)
+    const money = e.money
+    reform(ctx, 'p1', spears.slice(0, 2), 'archer')
+    reform(ctx, 'p1', spears.slice(2, 4), 'chariot')
+    expect(() => reform(ctx, 'p1', spears.slice(4, 6), 'archer')).toThrow(/at most 5/)
+    expect(spears.map((id) => ctx.g.units[id].type)).toEqual(['archer', 'archer', 'chariot', 'chariot', 'spear', 'spear'])
+    expect(e.money).toBe(money)
+  })
+})
+
+describe('Hidden Treasure (c133)', () => {
+  it('plays another empire’s card artefact as if from the hand; that card stays', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece'] })
+    const x = raise(ctx, 1, { owner: 'p2', areas: ['egypt'] })
+    leader(ctx, 'l1', e.id, 'greece')
+    civilising(ctx, 133, 'p1', e.id)
+    expect(() => playArtefact(ctx, 'p1', x.cardId, e.id, undefined, undefined, undefined)).toThrow(/not in your hand/)
+    playEv(ctx, 133, x.id)
+    playArtefact(ctx, 'p1', x.cardId, e.id, undefined, undefined, undefined)
+    expect(e.cardArtefacts).toContain('justRule')
+    expect(ctx.g.discard).not.toContain(x.cardId)
+    expect(ctx.g.empires[x.id].cardId).toBe(x.cardId)
+  })
+})
+
+describe('Exotic Artefact (c6)', () => {
+  it('lets a green artefact come one age early, once', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece'] })
+    civilising(ctx, 6, 'p1', e.id)
+    expect(() => playEv(ctx, 6)).toThrow(/no green artefact/)
+    civilising(ctx, 6, 'p1', e.id)
+    const city = CE_CARDS.find((c) => c.artefact === 'forbiddenCity')!.id
+    ctx.g.players.p1.hand.push(city)
+    expect(() => playArtefact(ctx, 'p1', city, e.id, 'greece', undefined, undefined)).toThrow(/age/)
+    playEv(ctx, 6)
+    playArtefact(ctx, 'p1', city, e.id, 'greece', undefined, undefined)
+    expect(ctx.g.areas.greece.artefacts.map((m) => m.id)).toEqual(['forbiddenCity'])
+    expect(civ(ctx).used).not.toContain('exotic')
+  })
+})
+
+describe('Gods’ Favourite (c108)', () => {
+  it('turns the start of Destiny into a cards-only Civilise, then back to the Destiny', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece'] })
+    ctx.g.markers.push({ id: 'md', owner: 'p1', face: 'destiny', empireId: e.id, flipped: true, usedAs: null })
+    ctx.g.players.p1.hand.push(card(108), card(93))
+    ctx.g.step = { kind: 'destiny', marker: 'md', player: 'p1', limit: 6, extra: 1 }
+    playEv(ctx, 108, e.id)
+    expect(ctx.g.step).toMatchObject({ kind: 'civilise', empireId: e.id, favour: { marker: 'md', limit: 6, extra: 1 } })
+    // As if Civilising: a mine pays double.
+    const money = e.money
+    playEv(ctx, 93, e.id)
+    expect(e.money).toBe(money + 30)
+    expect(() => removeLeader(ctx, 'p1', 'none')).toThrow(/events and artefacts only/)
+    endCivilise(ctx, 'p1')
+    expect(ctx.g.step).toEqual({ kind: 'destiny', marker: 'md', player: 'p1', limit: 6, extra: 1 })
+  })
+})
+
+describe('Near Enough (c23)', () => {
+  it('sets up in a land area next to a start area instead', () => {
+    const ctx = world()
+    const e = raise(ctx, 23, { areas: [] })
+    ctx.g.players.p1.hand.push(card(23))
+    ctx.g.step = { kind: 'setup', marker: 'ms', player: 'p1', empireId: e.id, stage: 'build' }
+    const ids = eventChoices(ctx, 'p1', card(23), e.id).map((c) => c.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ids.every((id) => id.startsWith('germany>'))).toBe(true)
+    playEv(ctx, 23, e.id, ids[0])
+    expect(e.starts).toEqual([ids[0].split('>')[1]])
   })
 })

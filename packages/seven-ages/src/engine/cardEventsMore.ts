@@ -7,11 +7,15 @@
 // moments it may be played, lists the player's legal second choices, and runs.
 // Readings the engine chose are in RULES.md AMBIG-20.
 
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
+import { LEADER_CUP } from '../data/leaders.ts'
 import { CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../types.ts'
+import { cupContents, markersInPlay, promoteRoom } from './civilise.ts'
 import {
+  addActionEffect,
   areaEmpire,
   buildableLand,
   cost,
@@ -32,7 +36,13 @@ import { isLand, riverAreas } from './map.ts'
 import { areaIncome } from './production.ts'
 import {
   addGlory,
+  ageOfEmpire,
   areasOf,
+  cardOf,
+  discardDefender,
+  governmentOf,
+  loseLeader,
+  startsOf,
   arrived,
   controller,
   disorder,
@@ -510,6 +520,214 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
     },
   },
 }
+
+// ---------------------------------------------------------------- Civilise and Destiny (batch 2)
+
+type CivStep = Extract<Ctx['g']['step'], { kind: 'civilise' }>
+
+/** The Civilise step of the empire the event is played on, which must be the acting one (an event for "this Civilise action"). */
+function ownCivilise(ctx: Ctx, play: CeEventPlay, what: string): { step: CivStep; e: Empire } {
+  const step = ctx.g.step
+  const e = targetEmpire(ctx, play)
+  if (step.kind !== 'civilise' || play.moment !== 'civilise' || !play.acting || play.acting.id !== e.id) fail(`${what}: play it on the empire whose Civilise this is.`)
+  return { step, e }
+}
+
+/** The leaders an empire could promote with Maestro (c53): any unnamed leader in the cup, or a named leader of the age before or after. */
+function maestroChoices(ctx: Ctx, play: CeEventPlay): EventChoice[] {
+  const step = ctx.g.step
+  const e = ctx.g.empires[play.target ?? '']
+  if (!e || step.kind !== 'civilise' || play.acting?.id !== e.id || step.drawnLeader) return []
+  try {
+    promoteRoom(ctx, step, e)
+  } catch {
+    return []
+  }
+  const out: EventChoice[] = []
+  const seen = new Set<string>()
+  for (const id of cupContents(ctx)) {
+    const c = LEADER_CUP.find((x) => x.id === id)!
+    if (!c.types.length || seen.has(c.name)) continue
+    seen.add(c.name)
+    out.push({ id: `cup:${id}`, label: c.name })
+  }
+  const age = ageOfEmpire(e)
+  for (const l of cardOf(e).empire.namedLeaders ?? []) if (Math.abs(l.age - age) === 1 && !ctx.g.namedUsed.includes(l.name)) out.push({ id: `named:${l.name}`, label: `${l.name} (age ${l.age})` })
+  return out
+}
+
+/** What The king is dead… (c159) may discard: the government and each religion; with Option 12 also nothing, for its extra temple. */
+function kingChoices(ctx: Ctx, play: CeEventPlay): EventChoice[] {
+  const e = ctx.g.empires[play.target ?? '']
+  if (!e || play.acting?.id !== e.id || ctx.g.step.kind !== 'civilise') return []
+  const out: EventChoice[] = []
+  const gov = governmentOf(e)
+  if (gov) out.push({ id: gov, label: `Discard ${ARTEFACT_BY_ID[gov]?.name ?? gov}` })
+  for (const r of e.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion')) out.push({ id: r, label: `Discard ${ARTEFACT_BY_ID[r]?.name ?? r}` })
+  if (ctx.opts.deusVult) out.push({ id: 'none', label: 'Discard nothing (one more temple only)' })
+  return out
+}
+
+/** Near Enough (c23): each start area may move to an adjacent land area that isn't a start area already. */
+function nearEnoughChoices(ctx: Ctx, play: CeEventPlay): EventChoice[] {
+  const step = ctx.g.step
+  const e = ctx.g.empires[play.target ?? '']
+  if (!e || step.kind !== 'setup' || step.empireId !== e.id || e.owner !== play.player) return []
+  const starts = startsOf(e)
+  const out: EventChoice[] = []
+  for (const s of starts) {
+    if (unitsIn(ctx, s, e.id).length || leadersIn(ctx, s, e.id).length) continue
+    for (const n of neighbours(ctx, s)) if (isLand(ix(ctx), n) && !starts.includes(n)) out.push({ id: `${s}>${n}`, label: `${name(ctx, n)} instead of ${name(ctx, s)}` })
+  }
+  return out
+}
+
+const LATE_EFFECTS: Record<string, CeEventEffect> = {
+  // c148: in this Civilise remove any number of leaders; Leader number +1; promote up to it.
+  cabinetReshuffle: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const { step, e } = ownCivilise(ctx, play, 'Cabinet Reshuffle')
+      if (step.stage > 1) fail('Cabinet Reshuffle: play it before the leaders part of Civilise is over.')
+      addActionEffect(e, 'cabinetReshuffle', play.marker)
+      say(ctx, `Cabinet Reshuffle: the ${e.name} may remove any number of leaders, and promote up to ${leaderNumber(ctx, e)} this Civilise.`)
+    },
+  },
+
+  // c4: on an empire with a government: it removes a leader, then promotes one at once (only on your own empires: AMBIG-20).
+  officialEnquiry: {
+    at: ['civilise'],
+    choices(ctx, play) {
+      const e = ctx.g.empires[play.target ?? '']
+      if (!e || play.acting?.id !== e.id || !governmentOf(e)) return []
+      return leadersOf(ctx, e.id).map((l) => ({ id: l.id, label: `Remove ${l.named ? l.name : `the ${l.name}`} in ${name(ctx, l.area)}` }))
+    },
+    run(ctx, play) {
+      const { step, e } = ownCivilise(ctx, play, 'Official Enquiry')
+      if (!governmentOf(e)) fail(`Official Enquiry: the ${e.name} have no government.`)
+      if (step.stage > 1) fail('Official Enquiry: play it before the leaders part of Civilise is over.')
+      const l = play.choice ? ctx.g.leaders[play.choice] : undefined
+      if (l) {
+        if (l.empireId !== e.id) fail('Official Enquiry: remove one of this empire’s leaders.')
+        loseLeader(ctx, l.id, 'removed by an official enquiry', false)
+      }
+      step.used.push('enquiry')
+      say(ctx, `Official Enquiry: the ${e.name} may promote one more leader this Civilise.`)
+    },
+  },
+
+  // c53: promote an unnamed leader of your choice, or a named leader one age early or late.
+  maestro: {
+    at: ['civilise'],
+    sends: true,
+    choices: maestroChoices,
+    run(ctx, play) {
+      const { step, e } = ownCivilise(ctx, play, 'Maestro')
+      const choice = play.choice ?? ''
+      if (!maestroChoices(ctx, play).some((o) => o.id === choice)) fail('Maestro: choose the leader.')
+      step.drawnLeader = choice.startsWith('cup:') ? choice.slice(4) : choice
+      step.stage = Math.max(step.stage, 1)
+      say(ctx, `Maestro: the ${e.name} choose ${choice.startsWith('cup:') ? `a ${LEADER_CUP.find((x) => x.id === step.drawnLeader)?.name}` : choice.slice('named:'.length)} to lead them.`)
+    },
+  },
+
+  // c159: discard a government and/or a religion this Civilise without disorder (Option 12: one more temple built and/or destroyed).
+  kingIsDead: {
+    at: ['civilise'],
+    pick: 2,
+    choices: kingChoices,
+    run(ctx, play) {
+      const { step, e } = ownCivilise(ctx, play, 'The king is dead…')
+      if (step.stage > 0) fail('The king is dead…: play it before playing artefacts.')
+      const ids = (play.choice ?? '').split('|').filter(Boolean)
+      const religions = ids.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion')
+      if (religions.length > 1) fail('The king is dead…: one religion at most.')
+      if (ids.includes('none') && ids.length > 1) fail('The king is dead…: discard something, or nothing.')
+      for (const id of ids) {
+        if (id === 'none') continue
+        const def = ARTEFACT_BY_ID[id]
+        e.cardArtefacts = e.cardArtefacts.filter((x) => x !== id)
+        if (ctx.opts.deusVult && def?.religion) e.renouncedReligions.push(def.religion)
+        if (def?.religion && e.defenderOfFaith === def.religion) discardDefender(ctx, e)
+        chronicle(ctx, { kind: 'abandon', text: `The king is dead: the ${e.name} quietly set aside ${def?.name ?? id}.`, empires: [e.id], data: { artefact: id, withCard: false, kingIsDead: true } })
+      }
+      if (ctx.opts.deusVult) addActionEffect(e, 'kingIsDead', play.marker)
+    },
+  },
+
+  // c146: replace up to 5 units free (the REFORM parts that follow).
+  reformArmy: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const { e } = ownCivilise(ctx, play, 'Reform the Army')
+      addActionEffect(e, 'reformArmy', play.marker)
+      say(ctx, `Reform the Army: the ${e.name} may replace up to 5 of their units this Civilise, at no cost.`)
+    },
+  },
+
+  // c133: another empire's card artefact, played as if from the hand (the PLAY_ARTEFACT that follows).
+  hiddenTreasure: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const x = targetEmpire(ctx, play)
+      const step = ctx.g.step
+      if (step.kind !== 'civilise' || step.stage > 0) fail('Hidden Treasure: play it while playing cards in Civilise.')
+      const def = ARTEFACT_BY_ID[cardOf(x).artefact]
+      if (!def) fail(`The ${x.name}’ card has no artefact.`)
+      if (def.colour !== 'black' && markersInPlay(ctx, def.id) >= def.markers) fail(`Hidden Treasure: every ${def.name} marker is in play.`)
+      step.used.push(`borrow:${x.cardId}`)
+      say(ctx, `Hidden Treasure: ${playerName(ctx, play.player)} may play ${def.name} from the ${x.name}’ card.`)
+    },
+  },
+
+  // c6: this Civilise, a green artefact may be played one age early or late.
+  exoticArtefact: {
+    at: ['civilise'],
+    run(ctx, play) {
+      const step = ctx.g.step
+      if (step.kind !== 'civilise' || step.stage > 0) fail('Exotic Artefact: play it while playing cards in Civilise.')
+      // Only worth it with a green artefact in hand that some empire's age misses by one.
+      const near = (id: number) => {
+        const def = ARTEFACT_BY_ID[cardById(id).artefact]
+        if (!def || def.colour !== 'green' || !def.ages) return false
+        return Object.values(ctx.g.empires).some((e) => !def.ages!.includes(ageOfEmpire(e)) && (def.ages!.includes(ageOfEmpire(e) - 1) || def.ages!.includes(ageOfEmpire(e) + 1)))
+      }
+      if (!ctx.g.players[play.player].hand.some(near)) fail('Exotic Artefact: you hold no green artefact one age out of its range.')
+      step.used.push('exotic')
+      say(ctx, 'Exotic Artefact: a green artefact may be played one age earlier or later this Civilise.')
+    },
+  },
+
+  // c108: at the start of Destiny, play events and artefacts as if Civilising, then fill the hand.
+  godsFavourite: {
+    at: ['destiny'],
+    sends: true,
+    run(ctx, play) {
+      const step = ctx.g.step
+      if (step.kind !== 'destiny' || !play.acting) fail('Gods’ Favourite: play it at the start of your empire’s Destiny.')
+      const e = targetEmpire(ctx, play)
+      if (e.id !== play.acting.id) fail('Gods’ Favourite: play it on the empire whose Destiny this is.')
+      ctx.g.step = { kind: 'civilise', marker: step.marker ?? '', player: play.player, empireId: e.id, stage: 0, used: [], leaderDraws: 0, drawnLeader: null, urbanised: [], favour: { marker: step.marker, limit: step.limit, extra: step.extra } }
+      say(ctx, `Gods’ Favourite: the ${e.name} play events and artefacts as if Civilising before filling their hand.`)
+    },
+  },
+
+  // c23: set up in a land area next to a start area instead.
+  nearEnough: {
+    at: ['setup'],
+    choices: nearEnoughChoices,
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const choice = play.choice ?? ''
+      if (!nearEnoughChoices(ctx, play).some((o) => o.id === choice)) fail('Near Enough: choose a start area and the adjacent land area to set up in instead.')
+      const [from, to] = choice.split('>')
+      e.starts = startsOf(e).map((a) => (a === from ? to : a))
+      chronicle(ctx, { kind: 'nearEnough', text: `Near enough: the ${e.name} set up in ${name(ctx, to)} instead of ${name(ctx, from)}.`, players: [e.owner], empires: [e.id], areas: [from, to], data: { from, to } })
+    },
+  },
+}
+
+Object.assign(CE_EVENT_EFFECTS_V9, LATE_EFFECTS)
 
 // ---------------------------------------------------------------- Tribute upkeep
 

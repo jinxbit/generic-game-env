@@ -18,6 +18,7 @@
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
+import { ceEventEffect } from '../../engine/events.ts'
 import type { ActionBody, Table } from './context.ts'
 import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, type EventPlay, type EventProbe } from '../eventTargets.ts'
 import type { GameState } from '../../rules.ts'
@@ -53,6 +54,7 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
   const targets = useMemo(() => (chosen !== null && me ? eventTargets(state, me, chosen, probe) : null), [state, me, chosen, probe])
   const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(state, me, chosen, aim, undefined, probe) : []), [state, me, chosen, aim, probe])
   const random = chosen !== null && eventRandom(state, chosen)
+  const opens = chosen !== null && Boolean(ceEventEffect(state.game, chosen)?.sends)
   const pickCount = chosen !== null ? eventPickCount(state, chosen) : 1
   const tickedNow = ticked.filter((id) => choices.some((c) => c.id === id))
   const tickedProblem = chosen !== null && me && aim !== null && tickedNow.length ? eventPlayProblem(state, me, { type: 'PLAY_EVENT', cardId: chosen, target: aim, choice: tickedNow.join('|') }, probe) : null
@@ -109,7 +111,7 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
           <p className="text-xs text-neutral-300">
             <strong>{ev.name}</strong>: {ev.text}
             {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
-            {plan && <span className="ml-1 text-neutral-500">{random ? '(a card decides it: playing it sends your plan so far with it)' : '(joins your plan)'}</span>}
+            {plan && <span className="ml-1 text-neutral-500">{random ? (opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
           </p>
           {targets.free && (
             <button type="button" className={`${chip(false)} self-start`} disabled={t.submitting} onClick={() => play()}>

@@ -62,26 +62,33 @@ export const CE_EVENT_FAMILY: Record<number, string> = {
  */
 export const CE_EVENT_FAMILY_V9: Record<number, string> = {
   1: 'newDynasty',
+  4: 'officialEnquiry',
+  6: 'exoticArtefact',
   16: 'newWorld',
+  23: 'nearEnough',
   27: 'tribute',
+  53: 'maestro',
   63: 'flood',
   74: 'currencyCrisis',
   92: 'vizier',
   102: 'plague',
   103: 'defector',
+  108: 'godsFavourite',
   112: 'anschluss',
+  133: 'hiddenTreasure',
   143: 'vizier',
+  146: 'reformArmy',
+  148: 'cabinetReshuffle',
   154: 'union',
+  159: 'kingIsDead',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */
 export const DEFERRED_EVENTS: Record<string, number[]> = {
   /** Timed for another player's action, a shared moment or a reaction — the user chose own moments only for now (2026-12-06). */
-  'not at an own moment': [5, 6, 10, 12, 13, 15, 17, 18, 20, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 54, 55, 56, 60, 62, 64, 67, 69, 70, 71, 72, 75, 76, 77, 78, 79, 81, 82, 84, 85, 87, 88, 90, 98, 99, 104, 105, 106, 109, 111, 113, 114, 115, 118, 119, 120, 121, 125, 127, 128, 129, 130, 131, 132, 134, 135, 136, 137, 138, 139, 140, 141, 142, 149, 150, 152, 160, 161, 162, 163, 164, 165],
+  'not at an own moment': [5, 10, 12, 13, 15, 17, 18, 20, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 54, 55, 56, 60, 62, 64, 67, 69, 70, 71, 72, 75, 76, 77, 78, 79, 81, 82, 84, 85, 87, 88, 90, 98, 99, 104, 105, 106, 109, 111, 113, 114, 115, 118, 119, 120, 121, 125, 127, 128, 129, 130, 131, 132, 134, 135, 136, 137, 138, 139, 140, 141, 142, 149, 150, 152, 160, 161, 162, 163, 164, 165],
   /** Hurts only the target, so never worth playing on your own empire at your own moment. */
   'only harms its target, needs another player’s moment': [25, 100, 158],
   /** Needs a secret back-and-forth with another player (assassination picks, Uprising draws, card stealing, card-by-card draws). */
   'needs a secret exchange with another player': [7, 9, 19, 22, 45, 65, 116, 124],
-  /** Needs map logic or choices not built yet. */
-  'needs more engine work': [4, 23, 53, 108, 133, 146, 148, 159],
 }

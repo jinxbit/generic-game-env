@@ -360,7 +360,8 @@ export function universities(ctx: Ctx, empireId: EmpireId): number {
 }
 
 export function leaderNumber(ctx: Ctx, e: Empire): number {
-  return cardOf(e).empire.leaders + (hasEffect(ctx, e.id, 'democracy') ? 1 : 0)
+  // Cabinet Reshuffle (c148, rules version 9): +1 for the action it is played in.
+  return cardOf(e).empire.leaders + (hasEffect(ctx, e.id, 'democracy') ? 1 : 0) + (actionEffect(ctx, e, 'cabinetReshuffle') ? 1 : 0)
 }
 
 /** Range in areas (05.002): the empire's age, +1 Judaism, +1 Railways. Satellites: everything (05.033). */

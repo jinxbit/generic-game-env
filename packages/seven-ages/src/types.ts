@@ -657,7 +657,8 @@ export type Step =
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
-  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[] }
+  /** `favour`: Gods' Favourite (c108) — a Destiny playing cards as if Civilising; ending it goes back to that Destiny. `drawnLeader` may be `named:<name>` (Maestro, c53). */
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number } }
   | { kind: 'cadenceChoice'; player: PlayerId }
   | { kind: 'buyGlory'; player: PlayerId }
   | { kind: 'hocking'; player: PlayerId }
@@ -1222,6 +1223,8 @@ export type GameAction =
   | (Base & { type: 'DISCARD_FAITH'; artefact: string; cardId?: number })
   | (Base & { type: 'VOTE_DEFENDER' })
   | (Base & { type: 'MODERNISE'; unitIds: UnitId[]; toType: string })
+  /** Reform the Army (c146, rules version 9): replace these units with this type, free. */
+  | (Base & { type: 'REFORM'; unitIds: UnitId[]; toType: string })
   | (Base & { type: 'PAY_DISORDER'; areas: AreaId[] })
   | (Base & { type: 'FREE_DISORDER'; via: 'greatPyramid' | 'summerPalace'; area: AreaId })
   | (Base & { type: 'URBANISE'; areas: AreaId[] })
@@ -1283,7 +1286,7 @@ export type GameAction =
   | (Base & { type: 'CHRONICLE_SOURCES'; /** The meta-annal's subject (`empire:`, `char:` or `area:` id). */ subject: string; /** The last turn this pass covered (one before the latest the annals wrote). */ throughTurn: number; /** 1 (default): a new window; 2+: a deeper layer over the turns already reinforced. */ layer?: number; points: AnnalCritiquePoint[]; sources: AnnalSource[]; auto?: boolean; /** A player's question or instruction this pass answers: kept beside the windows, moving none. */ asked?: string })
 
 /** The actions a Civilise plan (CIVILISE) may contain. */
-export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const
+export const CIVILISE_PARTS = ['PLAY_EVENT', 'PLAY_ARTEFACT', 'REFORM', 'REMOVE_LEADER', 'PROMOTE_NAMED', 'DRAW_LEADER', 'KEEP_LEADER', 'ADOPT', 'PLACE_HOLY_WAR', 'DISCARD_FAITH', 'VOTE_DEFENDER', 'MODERNISE', 'PAY_DISORDER', 'FREE_DISORDER', 'URBANISE', 'BUILDER', 'BUILD_TEMPLE', 'DESTROY_TEMPLE', 'SET_HOMELAND'] as const
 type CivilisePartAction = Extract<GameAction, { type: (typeof CIVILISE_PARTS)[number] }>
 export type CivilisePart = CivilisePartAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
 

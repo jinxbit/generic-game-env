@@ -363,6 +363,16 @@ export interface EmpireSpecials {
   inherit?: { setup?: boolean; trade?: boolean; glory?: boolean; replaceOnDiscard?: boolean }
   /** Draws a leader from the cup at set-up (Free State's initial leader promotion, c99; rules version 8). */
   initialPromotion?: boolean
+  /** Land units each ship carries (06.010 says one), in these ages (Saxons, c23; rules version 10). */
+  shipCapacity?: { units: number; ages?: number[] }
+  /** Each trade with an empire: may move this many of its cavalry from the map to the partner's capital as the partner's own units, for this glory (Numidians, c114; rules version 10). */
+  cavalrySwap?: { units: number; glory: number }
+  /** When defending in a Manoeuvre, its units in one land area per enemy action may retreat before conflict resolution to one adjacent uncontested area it controls (Vietnamese, c84; rules version 10). */
+  evade?: boolean
+  /** Starts also in this named leader's area; if the leader is at sea, it and the units there go to `fromSea` first (Visigoths and Alaric, c125; rules version 10). */
+  startWithLeader?: { name: string; fromSea: AreaId }
+  /** This named leader may be promoted once per age, though named leaders appear once a game (08.026): Il Papa, the Dalai Lama (c89, c148; rules version 10). */
+  repromote?: string
 }
 
 export interface EventSide {
@@ -618,6 +628,8 @@ export interface Conflict {
   retreatAsked: { active: boolean; defender: boolean }
   /** Phoenicians (c9, rules version 8): the side that may bribe the other out of an area it controls before the conflict is resolved; cleared once it has decided. */
   bribe?: 'active' | 'defender'
+  /** Vietnamese (c84, rules version 10): the defender may evade — retreat before the first round, all to one adjacent area, without pursuit. */
+  evade?: boolean
   /** Pirate State (c98): what it takes for a won conflict at sea — one of the loser's lost ships, or 3 money (COMMIT's `prize`; absent = a ship when it can). */
   prize?: 'ship' | 'money'
   /** Pursuit losses owed by the retreating side (Option 6). */
@@ -1069,6 +1081,8 @@ export interface GameData {
   cardEvents?: boolean
   /** The rest of the CE empire specials and every immediate-glory box (rules version 8, RULES.md AMBIG-17): Pirate State's prize ships, Free / Successor State inheritance, Phoenician bribes, Celtic chariot riders, democracy at start. Absent on games started under 1-7. */
   moreSpecials?: boolean
+  /** The age 2-7 specials of the second batch (rules version 10, RULES.md AMBIG-17): Saxon ships, the Numidian cavalry swap, repeat promotions of Il Papa and the Dalai Lama, … Absent on games started under 1-9. */
+  lateSpecials?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]
@@ -1235,7 +1249,7 @@ export type GameAction =
   // 3 trade
   | (Base & { type: 'TRADE_WITH'; partner: EmpireId | 'deck' })
   | (Base & { type: 'TRADE_CARD'; prompt: number; cardId: number | 'deck' | 'none' })
-  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number })
+  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
   // 4 manoeuvre
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
   /** Several MOVEs submitted together, applied in order (all or none). */

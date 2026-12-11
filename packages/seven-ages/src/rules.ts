@@ -472,7 +472,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'TRADE_CARD':
       return tradeCard(ctx, p, a.prompt, a.cardId)
     case 'TRADE_SETTLE':
-      return tradeSettle(ctx, p, a.gift, a.keep, a.advance)
+      return tradeSettle(ctx, p, a.gift, a.keep, a.advance, a.cavalrySwap)
     case 'MOVE':
       return chronicleMoves(ctx, [move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)])
     case 'MOVES':
@@ -1247,6 +1247,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 6) game.leaveBehind = true
     if (lobby.rulesVersion >= 7) game.cardEvents = true
     if (lobby.rulesVersion >= 8) game.moreSpecials = true
+    if (lobby.rulesVersion >= 10) game.lateSpecials = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)

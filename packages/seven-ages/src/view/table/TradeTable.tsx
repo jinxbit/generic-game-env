@@ -9,7 +9,8 @@
 import { useState } from 'react'
 import { undone } from '../undone.ts'
 import { cardById } from '../../data/cards/index.ts'
-import type { GameAction } from '../../types.ts'
+import type { GameAction, UnitId } from '../../types.ts'
+import { specialsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -18,13 +19,13 @@ import { cardHover } from './CardTip.tsx'
 export function TradeTable({ t }: { t: Table }) {
   const s = t.g.step
   const at = t.state.actionHistory.length
-  const [settle, setSettle] = useState<{ at: number; gift: number; advance: number | null; keep: number | null }>({ at, gift: 0, advance: null, keep: null })
+  const [settle, setSettle] = useState<{ at: number; gift: number; advance: number | null; keep: number | null; swap: UnitId[] }>({ at, gift: 0, advance: null, keep: null, swap: [] })
   const [open, setOpen] = useState(true)
   if (s.kind !== 'trade') return null
   const tr = s.trade
   // After an Undo of the settlement, start from it.
   const again = undone(t.state, t.me, 'TRADE_SETTLE')
-  const st = settle.at === at ? settle : { at, gift: again?.gift ?? 0, advance: again?.advance ?? null, keep: again?.keep ?? null }
+  const st = settle.at === at ? settle : { at, gift: again?.gift ?? 0, advance: again?.advance ?? null, keep: again?.keep ?? null, swap: again?.cavalrySwap ?? [] }
   const set = (patch: Partial<typeof st>) => setSettle({ ...st, ...patch })
   const sides = [tr.empireId, tr.partner]
   const me = t.me
@@ -79,7 +80,10 @@ export function TradeTable({ t }: { t: Table }) {
           .join('')
     : null
   const canAdvance = myEmpire && r?.advanced[myEmpire] !== undefined ? r.advanced[myEmpire] : null
-  const settleAction: ActionBody = { type: 'TRADE_SETTLE', gift: st.gift, ...(st.advance !== null ? { advance: st.advance } : {}), ...(st.keep !== null ? { keep: st.keep } : {}) }
+  const settleAction: ActionBody = { type: 'TRADE_SETTLE', gift: st.gift, ...(st.advance !== null ? { advance: st.advance } : {}), ...(st.keep !== null ? { keep: st.keep } : {}), ...(st.swap.length ? { cavalrySwap: st.swap } : {}) }
+  // Numidians (c114): may send 2 cavalry to the partner's capital for 1 glory.
+  const swap = myEmpire && tr.partner !== 'deck' ? specialsOf(t.ctx, t.g.empires[myEmpire]).cavalrySwap : undefined
+  const cavalry = swap && myEmpire ? Object.values(t.g.units).filter((u) => u.empireId === myEmpire && UNIT_TYPE[u.type]?.cls === 'cavalry') : []
   const settleWhy = settling ? check(settleAction) : null
   const money = myEmpire ? (t.g.empires[myEmpire]?.money ?? 0) : 0
   return (
@@ -150,6 +154,17 @@ export function TradeTable({ t }: { t: Table }) {
                 ))}
                 <strong className="ml-2 text-amber-300">${st.gift}</strong>
                 <span className="text-xs text-neutral-500">of ${money}</span>
+              </div>
+            )}
+            {swap && cavalry.length >= swap.units && (
+              <div className="flex flex-wrap items-center gap-1" title={`Send ${swap.units} of your cavalry to their capital, as their units, for ${swap.glory} glory`}>
+                <span className="w-20 text-xs text-neutral-400">Cavalry swap</span>
+                {cavalry.map((u) => (
+                  <button key={u.id} type="button" onClick={() => set({ swap: st.swap.includes(u.id) ? st.swap.filter((x) => x !== u.id) : [...st.swap, u.id].slice(-swap.units) })} className={`rounded border px-2 py-1 text-xs ${st.swap.includes(u.id) ? 'border-amber-300 bg-amber-900/60' : 'border-neutral-600'}`}>
+                    {UNIT_TYPE[u.type].name} · {t.areaName(u.area)}
+                  </button>
+                ))}
+                <span className="text-xs text-neutral-500">pick {swap.units} for +{swap.glory} glory, or none</span>
               </div>
             )}
             {tr.scientistDraw && r?.winner === myEmpire && (

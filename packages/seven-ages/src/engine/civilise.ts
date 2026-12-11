@@ -52,6 +52,7 @@ import {
   mayBuildType,
   religionsOf,
   specialsOf,
+  claimSpecialOnce,
   takeFromHand,
   unitsOf,
   unitType,
@@ -370,13 +371,34 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
   promoteRoom(ctx, step, e)
   const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name && l.age === ageOfEmpire(e))
   if (!named) fail(`${name} isn’t a leader of the ${e.name} in age ${ageOfEmpire(e)} (08.026).`)
-  if (g.namedUsed.includes(name)) fail(`${name} has already appeared in this game (08.026).`)
+  const why = namedUnavailable(ctx, e, name)
+  if (why) fail(why)
   const at = placeLeaderArea(ctx, e, area)
   step.used.push('promote')
+  if (specialsOf(ctx, e).repromote === name) claimSpecialOnce(e, repromoteKey(e, name))
   const id = newId(ctx, 'l')
   g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area: at }
-  g.namedUsed.push(name)
+  if (!g.namedUsed.includes(name)) g.namedUsed.push(name)
   chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: name, types: named.types, named: true } })
+}
+
+/** Il Papa, the Dalai Lama (c89, c148; rules version 10): promoted at most once per age of the empire. */
+function repromoteKey(e: Empire, name: string): string {
+  return `repromote:${name}:age${ageOfEmpire(e)}`
+}
+
+/**
+ * Why a named leader can't be promoted now: it appeared already this game
+ * (08.026), unless the empire's special lets it be promoted again once per
+ * age while it isn't on the map (Papal States, Tibet: c89, c148).
+ */
+export function namedUnavailable(ctx: Ctx, e: Empire, name: string): string | null {
+  if (specialsOf(ctx, e).repromote === name) {
+    if (Object.values(ctx.g.leaders).some((l) => l.named && l.name === name)) return `${name} is already on the map.`
+    if ((e.specialsUsed ?? []).includes(repromoteKey(e, name))) return `${name} may be promoted only once per age (special).`
+    return null
+  }
+  return ctx.g.namedUsed.includes(name) ? `${name} has already appeared in this game (08.026).` : null
 }
 
 /**
@@ -387,7 +409,7 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
  */
 export function leaderOutlook(ctx: Ctx, e: Empire): { named: { name: string; types: LeaderType[] }[]; have: number; number: number } {
   const age = ageOfEmpire(e)
-  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !ctx.g.namedUsed.includes(l.name)).map((l) => ({ name: l.name, types: l.types }))
+  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: l.types }))
   return { named, have: leadersOf(ctx, e.id).length, number: leaderNumber(ctx, e) }
 }
 

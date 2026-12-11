@@ -53,9 +53,10 @@ what stands in for it today. Remove an item when it ships.
   always takes the cheapest path the rules accept (`destinations` in
   view/movePlanner.ts). Choosing another route — around a conflict, or
   through an area on purpose — isn't offered yet.
-- **Saxon ships in the planner (c23).** The Saxons carry 2 land units per
-  ship in age 2, but that special is text only (AMBIG-17 below), so the
-  Manoeuvre planner and its Load buttons still allow one land unit per ship.
+- **Saxon ships in the planner (c23).** From rules version 10 the Saxons
+  carry 2 land units per ship in age 2 and the planner finds that when the
+  whole stack moves together, but its split "ship carries …" routes and Load
+  buttons still pair one land unit per ship.
 - **Other unit moves through the Manoeuvre planner.** Christianity's
   conversion move uses it (useMovePlan source 'christianity'). Retreats
   after a conflict round (06.046) would fit next: each unit picks one

@@ -18,7 +18,7 @@ import { LEADER_CUP } from '../data/leaders.ts'
 import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
-import { inRegion, isOcean } from './map.ts'
+import { inRegion, isOcean, isWater } from './map.ts'
 import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
@@ -181,9 +181,22 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   const rule = card.empire.startRule
   if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
   if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)
-  const chosen = rule ? [...new Set(starts!)] : card.empire.starts
+  let chosen = rule ? [...new Set(starts!)] : card.empire.starts
   const c = card.empire
   const sp = specialsOfCard(g, card)
+  // Visigoths (c125, rules version 10): they start in Alaric's area too; at sea, he and the units there go to Dacia first.
+  const alaric = sp.startWithLeader ? Object.values(g.leaders).find((l) => l.named && l.name === sp.startWithLeader!.name) : undefined
+  if (alaric && sp.startWithLeader) {
+    if (isWater(ix(ctx), alaric.area)) {
+      const at = alaric.area
+      for (const u of Object.values(g.units)) if (u.area === at && u.empireId === alaric.empireId) {
+        u.area = sp.startWithLeader.fromSea
+        delete u.aboard
+      }
+      alaric.area = sp.startWithLeader.fromSea
+      say(ctx, `${alaric.name} and his men come ashore in ${ix(ctx).area.get(sp.startWithLeader.fromSea)!.name}.`)
+    } else if (!chosen.includes(alaric.area)) chosen = [...chosen, alaric.area]
+  }
   // Hellenes, Novgorod (c5, c159; rules version 8): may start with democracy, with its glory.
   if (startsWith !== undefined && (sp.mayStartWith?.artefact !== startsWith || (sp.mayStartWith.ages && !sp.mayStartWith.ages.includes(when.age)))) fail(`The ${c.name} can't start with that${sp.mayStartWith ? ` (only ${artefactLabel(sp.mayStartWith.artefact)}${sp.mayStartWith.ages ? ` in age ${sp.mayStartWith.ages.join(' or ')}` : ''})` : ''}.`)
   // Free State, Successor State (c99, c162; rules version 8): the empire controlling the start area(s) is the
@@ -226,7 +239,7 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     defendedAgainst: [],
     renouncedReligions: [],
     passed49At: null,
-    ...(rule ? { starts: chosen } : {}),
+    ...(rule || chosen !== card.empire.starts ? { starts: chosen } : {}),
     ...(inherits ? { inherits } : {}),
   }
   g.empires[id] = e
@@ -305,7 +318,8 @@ function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void 
     if (st.temple) st.temple = { ...st.temple, empireId: e.id }
     for (const l of leadersIn(ctx, area)) {
       if (l.empireId === e.id || (rule !== true && !from.has(l.empireId))) continue
-      if (!l.named) l.empireId = e.id
+      // A named leader the card takes over (Alaric for the Visigoths, c125) joins it.
+      if (!l.named || specialsOf(ctx, e).startWithLeader?.name === l.name) l.empireId = e.id
       else {
         // Named leaders move to the nearest area of their empire.
         const home = g.empires[l.empireId]

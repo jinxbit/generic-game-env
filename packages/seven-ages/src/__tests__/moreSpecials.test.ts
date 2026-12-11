@@ -101,9 +101,9 @@ describe('rules version 8', () => {
   })
 
   it('marks the new clauses in force only from version 8', () => {
-    const status = (v8: boolean) => cardSpecialClauses(card(98), v8)!.clauses.map((c) => c.status)
-    expect(status(true)).toEqual(['active', 'active'])
-    expect(status(false)).toEqual(['active', 'text'])
+    const status = (rules: number) => cardSpecialClauses(card(98), rules)!.clauses.map((c) => c.status)
+    expect(status(8)).toEqual(['active', 'active'])
+    expect(status(7)).toEqual(['active', 'text'])
   })
 
   it('scores the new immediate-glory boxes only from version 8', () => {

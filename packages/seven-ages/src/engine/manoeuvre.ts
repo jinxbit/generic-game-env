@@ -85,6 +85,12 @@ export function mayEnter(ctx: Ctx, e: Empire, u: Unit, from: AreaId, to: AreaId)
   return null
 }
 
+/** Land units one ship of the empire carries: one (06.010), or the Saxons' two in age 2 (c23, rules version 10). */
+export function shipCapacity(ctx: Ctx, e: Empire): number {
+  const c = specialsOf(ctx, e).shipCapacity
+  return c && (!c.ages || c.ages.includes(ageOfEmpire(e))) ? c.units : 1
+}
+
 /**
  * Celts (c14, rules version 8): once per Manoeuvre, one spear or archer may
  * ride with a chariot it starts the action with (neither has moved yet), for
@@ -173,7 +179,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     finishMove(ctx, e, from, to, units, leaders.map((l) => l.id))
     return { empireId: e.id, from, to, types: units.map((u) => u.type), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
   }
-  if (touchesWater && cargo.length > ships.length) fail('Each ship carries one land unit (06.010).')
+  const perShip = shipCapacity(ctx, e)
+  if (touchesWater && cargo.length > ships.length * perShip) fail(perShip > 1 ? `Each ship carries ${perShip} land units (special).` : 'Each ship carries one land unit (06.010).')
   if (!touchesWater && ships.length && path.some((a) => isLand(m, a) && !m.coastal.has(a))) fail('Ships can’t move over land (06.012).')
   // Peace treaty (06.027).
   const treaties = ctx.opts.artefactEffects ? g.peaceTreaties.filter((t) => t.a === e.id || t.b === e.id).map((t) => (t.a === e.id ? t.b : t.a)) : []
@@ -269,7 +276,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   }
   // Transported units: carried, landed, or (Marines) aboard at sea.
   if (touchesWater) {
-    const carriers = [...ships]
+    const carriers = ships.flatMap((s) => Array.from({ length: perShip }, () => s))
     for (const u of cargo) {
       const ship = carriers.shift()
       if (isWater(m, to)) u.aboard = ship?.id

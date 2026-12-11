@@ -1,0 +1,210 @@
+// Rules version 10 (`GameData.lateSpecials`): the age 2-3 CE empire specials
+// that versions 2-9 left as text — Saxon ships (c23), the Numidian cavalry
+// swap (c114), repeat promotions of the Dalai Lama and Il Papa (c148, c89),
+// the Vietnamese evading before conflict (c84) and Alaric joining the
+// Visigoths (c125). Each test checks a game without the flag too.
+
+import { createRandom } from '@game-platform/sdk'
+import { describe, expect, it } from 'vitest'
+import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { firstLevelOf } from '../data/progress.ts'
+import { promoteNamed } from '../engine/civilise.ts'
+import { retreatDecision, startConflicts } from '../engine/conflict.ts'
+import type { Ctx } from '../engine/context.ts'
+import { move, shipCapacity } from '../engine/manoeuvre.ts'
+import { ix, specialsOf } from '../engine/query.ts'
+import { startEmpire } from '../engine/start.ts'
+import { tradeSettle } from '../engine/trade.ts'
+import { contextFor } from '../rules.ts'
+import { newGame } from '../testing.ts'
+import type { Empire, TradeState } from '../types.ts'
+
+const card = (no: number) => CE_ID_BASE + no
+
+function world(on = true): Ctx {
+  const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+  const ctx = contextFor(s, createRandom('late-specials', 1))
+  ctx.g.lateSpecials = on || undefined
+  if (!on) delete ctx.g.lateSpecials
+  return ctx
+}
+
+let unitSeq = 0
+
+function raise(ctx: Ctx, no: number, opts: { owner?: string; age?: number; areas: string[]; units?: Record<string, string[]>; capital?: string }): Empire {
+  const id = `e${no}`
+  const age = opts.age ?? 2
+  const e: Empire = {
+    id,
+    cardId: card(no),
+    owner: opts.owner ?? 'p1',
+    counterSet: opts.owner === 'p2' ? 'blue-dark' : 'red-dark',
+    name: CE_CARDS.find((c) => c.id === card(no))!.empire.name,
+    level: firstLevelOf(age),
+    money: 10,
+    capital: opts.capital ?? null,
+    homeland: opts.capital ?? opts.areas[0] ?? null,
+    elites: 0,
+    cardArtefacts: [],
+    plusGo: 0,
+    plusGoUsedTurn: 0,
+    noCavalry: false,
+    noShips: false,
+    usedWildTurn: 0,
+    tradedTurn: 0,
+    startedTurn: 0,
+    startAge: age,
+    lostAreaTurn: 0,
+    defendedAgainst: [],
+    renouncedReligions: [],
+    passed49At: null,
+  }
+  ctx.g.empires[id] = e
+  for (const area of opts.areas) {
+    ctx.g.areas[area].heldBy = id
+    for (const type of opts.units?.[area] ?? ['spear']) {
+      const uid = `u${++unitSeq}`
+      ctx.g.units[uid] = { id: uid, empireId: id, type, set: e.counterSet, area, mp: 0 }
+    }
+  }
+  if (opts.capital) ctx.g.areas[opts.capital].capitalOf = id
+  return e
+}
+
+function free(ctx: Ctx, n = 1): string[] {
+  return ctx.g.map.areas.filter((a) => a.kind === 'land' && !ctx.g.areas[a.id].heldBy).slice(0, n).map((a) => a.id)
+}
+
+describe('Saxons (c23): two land units per ship in age 2', () => {
+  function crossing(on: boolean) {
+    const ctx = world(on)
+    const m = ix(ctx)
+    // A coastal land area, a sea next to it, and another coastal land area on that sea.
+    for (const from of m.map.areas.filter((a) => a.kind === 'land' && m.coastal.has(a.id))) {
+      for (const sea of (m.neighbours.get(from.id) ?? []).filter((x) => m.area.get(x)!.kind === 'sea')) {
+        const to = (m.neighbours.get(sea) ?? []).find((x) => x !== from.id && m.area.get(x)!.kind === 'land' && m.coastal.has(x))
+        if (!to) continue
+        const saxons = raise(ctx, 23, { areas: [from.id], units: { [from.id]: ['galley', 'spear', 'spear', 'spear'] } })
+        ctx.g.step = { kind: 'move', marker: 'mk', player: 'p1', empireId: saxons.id, pass: 1, strategistOnly: false, specialLeft: 0, startControl: [from.id], invaded: [], crossed: [], censured: false }
+        const [galley, s1, s2] = Object.values(ctx.g.units).filter((u) => u.empireId === saxons.id)
+        return { ctx, saxons, go: () => move(ctx, 'p1', [galley.id, s1.id, s2.id], [], [sea, to]) }
+      }
+    }
+    throw new Error('no crossing')
+  }
+
+  it('carries two land units on one ship', () => {
+    const { ctx, saxons, go } = crossing(true)
+    expect(shipCapacity(ctx, saxons)).toBe(2)
+    go()
+  })
+
+  it('carries one before rules version 10, and in other ages', () => {
+    expect(() => crossing(false).go()).toThrow(/one land unit/)
+    const { ctx, saxons } = crossing(true)
+    saxons.level = firstLevelOf(3)
+    expect(shipCapacity(ctx, saxons)).toBe(1)
+  })
+})
+
+describe('Numidians (c114): send 2 cavalry to a trade partner’s capital for 1 glory', () => {
+  function settle(on: boolean) {
+    const ctx = world(on)
+    const [a, b, cap] = free(ctx, 3)
+    const numidians = raise(ctx, 114, { areas: [a, b], units: { [a]: ['ltHorse', 'ltHorse'], [b]: ['spear'] } })
+    const partner = raise(ctx, 63, { areas: [cap], owner: 'p2', capital: cap })
+    const trade = { empireId: numidians.id, partner: partner.id, result: { winner: null, values: {}, advanced: {}, income: {} }, settling: ['p1', 'p2'], waiting: [], cards: {}, round: 1, prompt: 1, scientistDraw: null } as unknown as TradeState
+    ctx.g.step = { kind: 'trade', marker: 'mk', player: 'p1', empireId: numidians.id, trade } as never
+    const horses = Object.values(ctx.g.units).filter((u) => u.empireId === numidians.id && u.type === 'ltHorse').map((u) => u.id)
+    return { ctx, cap, partner, go: () => tradeSettle(ctx, 'p1', 0, undefined, undefined, horses) }
+  }
+
+  it('moves them to the partner’s capital as its own units, for 1 glory', () => {
+    const { ctx, cap, partner, go } = settle(true)
+    go()
+    expect(Object.values(ctx.g.units).filter((u) => u.area === cap && u.empireId === partner.id && u.type === 'ltHorse')).toHaveLength(2)
+    expect(ctx.g.players.p1.glory).toBe(1)
+  })
+
+  it('is refused before rules version 10', () => {
+    expect(() => settle(false).go()).toThrow(/no cavalry swap/)
+  })
+})
+
+describe('Tibet, Papal States (c148, c89): the named leader may be promoted once per age', () => {
+  function tibet(on: boolean) {
+    const ctx = world(on)
+    const [home] = free(ctx)
+    const e = raise(ctx, 148, { areas: [home], age: 3 })
+    ctx.g.namedUsed.push('Dalai Lama')
+    ctx.g.step = { kind: 'civilise', marker: 'mk', player: 'p1', empireId: e.id, used: [], leaderDraws: 0, drawnLeader: null } as never
+    return { ctx, e, home }
+  }
+
+  it('brings the Dalai Lama back once this age', () => {
+    const { ctx, e, home } = tibet(true)
+    const civ = (s: Ctx['g']['step']) => s as { used: string[] }
+    promoteNamed(ctx, 'p1', 'Dalai Lama', home)
+    expect(Object.values(ctx.g.leaders).some((l) => l.name === 'Dalai Lama' && l.empireId === e.id)).toBe(true)
+    // Gone again, still not twice in one age.
+    for (const l of Object.values(ctx.g.leaders)) delete ctx.g.leaders[l.id]
+    civ(ctx.g.step).used = []
+    expect(() => promoteNamed(ctx, 'p1', 'Dalai Lama', home)).toThrow(/once per age/)
+  })
+
+  it('appears once a game before rules version 10', () => {
+    const { ctx, home } = tibet(false)
+    expect(specialsOf(ctx, ctx.g.empires.e148).repromote).toBeUndefined()
+    expect(() => promoteNamed(ctx, 'p1', 'Dalai Lama', home)).toThrow(/already appeared/)
+  })
+})
+
+describe('Vietnamese (c84): defenders may slip away before the conflict', () => {
+  function attack(on: boolean) {
+    const ctx = world(on)
+    const m = ix(ctx)
+    const area = m.map.areas.find((a) => a.kind === 'land' && (m.neighbours.get(a.id) ?? []).filter((n) => m.area.get(n)!.kind === 'land').length >= 2)!.id
+    const [back, other] = (m.neighbours.get(area) ?? []).filter((n) => m.area.get(n)!.kind === 'land')
+    const viet = raise(ctx, 84, { areas: [area, back], owner: 'p2', age: 3, units: { [area]: ['spear', 'archer'], [back]: ['spear'] } })
+    const attacker = raise(ctx, 63, { areas: [other], age: 3 })
+    for (let i = 0; i < 3; i++) ctx.g.units[`a${i}`] = { id: `a${i}`, empireId: attacker.id, type: 'spear', set: attacker.counterSet, area, mp: 1 }
+    ctx.g.markers = [{ id: 'mk', owner: 'p1', face: 'manoeuvre', empireId: attacker.id, flipped: true, usedAs: 'manoeuvre' }]
+    startConflicts(ctx, 'mk', 'p1', attacker, [area], 'move')
+    return { ctx, area, back, viet }
+  }
+
+  it('retreats every unit to one adjacent area it controls, without a battle', () => {
+    const { ctx, area, back, viet } = attack(true)
+    const step = ctx.g.step
+    expect(step.kind === 'conflicts' && step.conflict?.evade).toBe(true)
+    retreatDecision(ctx, 'p2', true, {})
+    expect(Object.values(ctx.g.units).filter((u) => u.empireId === viet.id && u.area === back)).toHaveLength(3)
+    expect(Object.values(ctx.g.units).filter((u) => u.empireId === viet.id && u.area === area)).toHaveLength(0)
+  })
+
+  it('isn’t offered before rules version 10', () => {
+    const { ctx } = attack(false)
+    const step = ctx.g.step
+    expect(step.kind === 'conflicts' && step.conflict?.evade).toBeFalsy()
+  })
+})
+
+describe('Visigoths (c125): Alaric’s area is a start area; at sea he lands in Dacia', () => {
+  it('brings Alaric and his men ashore in Dacia, and takes them over', () => {
+    const ctx = world(true)
+    const m = ix(ctx)
+    const sea = (m.neighbours.get('dacia') ?? []).find((n) => m.area.get(n)!.kind === 'sea')!
+    const goths = raise(ctx, 20, { areas: free(ctx), age: 3 })
+    ctx.g.units.g1 = { id: 'g1', empireId: goths.id, type: 'spear', set: goths.counterSet, area: sea, mp: 0 }
+    ctx.g.leaders.l1 = { id: 'l1', counter: 'Alaric', name: 'Alaric', types: [], named: true, empireId: goths.id, area: sea }
+    ctx.g.players.p2.hand = [card(125)]
+    ctx.g.markers = [{ id: 'mk', owner: 'p2', face: 'start', empireId: null, flipped: true, usedAs: 'start' }]
+    ctx.g.step = { kind: 'startEmpire', marker: 'mk', player: 'p2' }
+    startEmpire(ctx, 'p2', card(125), 'blue-dark')
+    const vis = Object.values(ctx.g.empires).find((e) => e.cardId === card(125))!
+    expect(ctx.g.leaders.l1.area).toBe('dacia')
+    expect(ctx.g.units.g1.area).toBe('dacia')
+    expect(ctx.g.units.g1.empireId).toBe(vis.id)
+    expect(ctx.g.leaders.l1.empireId).toBe(vis.id)
+  })
+})

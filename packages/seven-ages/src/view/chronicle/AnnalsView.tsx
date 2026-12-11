@@ -7,15 +7,15 @@
 // paste Claude's reply back (CHRONICLE_ANNALS); a reply is read against the
 // stretch it tells (annalsReplyThrough).
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, arcsAction, arcsBackfillBrief, missingArcs, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
 import { arcsRequest, autoChronicleOn } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
-import { ANNALS_WAIT_MS, isWritingAllAnnals, requestAnnals, writeAllAnnals, type AskClaude } from './autoChapter.ts'
-import { writePeriod, type PeriodProgress } from './framedPeriod.ts'
+import type { AskClaude } from './autoChapter.ts'
+import { writeAnnals, type PeriodProgress, type WriteScope } from './framedPeriod.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -28,14 +28,6 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
   const nameOf = (id: string) => directory.get(id)?.name ?? id
   const next = annalsEnd(state)
   const canAct = me !== null && state.status === 'active'
-  const [asked, setAsked] = useState<{ at: number; error?: string } | null>(null)
-  const waiting = asked && !asked.error && annalsThrough(state) <= asked.at
-  // A round that failed in the background sends nothing back: stop waiting after a while and say so.
-  useEffect(() => {
-    if (!waiting) return
-    const t = setTimeout(() => setAsked((a) => (a && !a.error ? { ...a, error: 'Claude hasn’t finished after 4 minutes, so it probably failed. Try again, or copy the brief.' } : a)), ANNALS_WAIT_MS)
-    return () => clearTimeout(t)
-  }, [waiting])
   const all = annalsEndAll(state)
   const turnsLeft = unwrittenTurns(state)
   const [copied, setCopied] = useState<'no' | 'next' | 'all'>('no')
@@ -109,20 +101,7 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {askClaude && canAct && (
-            <button
-              className={button}
-              disabled={next === null || !!waiting}
-              onClick={() => {
-                const at = annalsThrough(state)
-                setAsked({ at })
-                void requestAnnals(state, askClaude).then((r) => setAsked(r && !r.ok ? { at, error: r.error } : { at }))
-              }}
-            >
-              {waiting ? 'Claude is writing…' : 'Write the next annals now'}
-            </button>
-          )}
-          {askClaude && canAct && <WriteAllAnnals state={state} askClaude={askClaude} />}
+          {askClaude && canAct && <WriteAnnals state={state} askClaude={askClaude} />}
           <button className={button} disabled={next === null} onClick={() => void copy(false)}>
             {copied === 'next' ? 'Copied' : 'Copy annals brief'}
           </button>
@@ -131,7 +110,6 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
               {copied === 'all' ? 'Copied' : `Copy the full annals brief (all ${turnsLeft} unwritten turns)`}
             </button>
           )}
-          {asked?.error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {asked.error}</span>}
         </div>
         {canAct && <ArcsBackfill state={state} me={me} submitting={submitting} onAction={onAction} askClaude={askClaude} />}
         {canAct && next !== null && (
@@ -182,48 +160,6 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
         </details>
       </section>
     </div>
-  )
-}
-
-/**
- * Write all missing annals: Claude writes the next round's annals, and each
- * round that arrives asks for the next (autoChapter.ts writeAllAnnals) until
- * the annals reach the turn in play. Hidden when they are up to date.
- */
-export function WriteAllAnnals({ state, askClaude }: { state: GameState; askClaude: AskClaude }) {
-  const [error, setError] = useState<string | null>(null)
-  const [started, setStarted] = useState(false)
-  const next = annalsEnd(state)
-  const running = started && next !== null && isWritingAllAnnals(state.gameId)
-  const [, setTick] = useState(0)
-  // Look again once a round has had its time (isWritingAllAnnals gives up on it then).
-  useEffect(() => {
-    if (!running) return
-    const t = setTimeout(() => setTick((n) => n + 1), ANNALS_WAIT_MS + 1000)
-    return () => clearTimeout(t)
-  }, [running, state])
-  const stalled = started && next !== null && !running && !error
-  if (next === null) return null
-  const turns = new Set(state.game.chronicle.filter((e) => e.seq > annalsThrough(state)).map((e) => e.turn)).size
-  return (
-    <>
-      <button
-        className={button}
-        disabled={running}
-        title="Claude writes the annals one round at a time until they reach the turn in play; with the automatic chronicle on, each round’s chapter follows from its annals."
-        onClick={() => {
-          setError(null)
-          setStarted(true)
-          void writeAllAnnals(state, askClaude).then((r) => {
-            if (r && !r.ok) setError(r.error)
-          })
-        }}
-      >
-        {running ? `Claude is writing the annals (${turns} turn${turns === 1 ? '' : 's'} to go)…` : `Write all missing annals (${turns} turn${turns === 1 ? '' : 's'})`}
-      </button>
-      {error && <span className="text-xs font-medium text-red-400">Couldn’t ask for the annals: {error}</span>}
-      {stalled && <span className="text-xs font-medium text-red-400">A round hasn’t arrived after 4 minutes, so it probably failed. Press again to go on.</span>}
-    </>
   )
 }
 
@@ -288,48 +224,56 @@ export function ArcsBackfill({ state, me, submitting, onAction, askClaude }: { s
 }
 
 /**
- * "Write the period" (framedPeriod.ts): the next untold period, one empire
- * action at a time, each framed (belief, desire, intention) before it is
- * told. Stop leaves what was kept; pressing again goes on from there.
+ * Writing the annals (Lior, 11 Dec 2026: "there should be three buttons:
+ * write next missing action, write next missing turn, write all missing").
+ * Each runs Translate, Scope, Frame, Tell (framedPeriod.ts): one empire
+ * action at a time, framed (belief, desire, intention) before it is told, on
+ * a click only. Stop ends after the action being written; what was kept
+ * stays, and any button goes on from there.
  */
-export function WritePeriod({ state, askClaude }: { state: GameState; askClaude: AskClaude }) {
+export function WriteAnnals({ state, askClaude }: { state: GameState; askClaude: AskClaude }) {
   const current = useRef(state)
   current.current = state
   const stop = useRef(false)
   const [progress, setProgress] = useState<PeriodProgress | null>(null)
-  const [running, setRunning] = useState(false)
+  const [running, setRunning] = useState<WriteScope | null>(null)
   const [error, setError] = useState<string | null>(null)
   const next = annalsEnd(state)
   if (next === null && !running) return null
   const name = (id: string | null) => (id ? `the ${state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id}` : 'the world')
-  const period = next === null ? null : state.game.chronicle.find((e) => e.seq === next)?.turn
+  const turns = unwrittenTurns(state)
+  const start = (scope: WriteScope) => {
+    stop.current = false
+    setError(null)
+    setProgress(null)
+    setRunning(scope)
+    void writeAnnals(() => current.current, askClaude, scope, setProgress, () => stop.current)
+      .then((r) => {
+        if (!r.ok) setError(r.error)
+      })
+      .catch((e) => setError(String((e as Error)?.message ?? e)))
+      .finally(() => setRunning(null))
+  }
   return (
     <>
       {running ? (
         <button className={button} onClick={() => (stop.current = true)} title="Stops after the action being written; what was kept stays.">
-          {progress ? `${progress.doing === 'framing' ? 'Framing' : 'Telling'} ${name(progress.actor)}’s action (${progress.step} of ${progress.of})… Stop` : 'Starting… Stop'}
+          {progress ? `Period ${progress.turn}: ${progress.doing === 'framing' ? 'framing' : 'telling'} ${name(progress.actor)}’s action (${progress.step} of ${progress.of})… Stop` : 'Starting… Stop'}
         </button>
       ) : (
-        <button
-          className={button}
-          title="Claude writes the next untold period one empire action at a time: first what each people believed, desired and intended, then the annals from it."
-          onClick={() => {
-            stop.current = false
-            setError(null)
-            setProgress(null)
-            setRunning(true)
-            void writePeriod(() => current.current, askClaude, setProgress, () => stop.current)
-              .then((r) => {
-                if (!r.ok) setError(r.error)
-              })
-              .catch((e) => setError(String((e as Error)?.message ?? e)))
-              .finally(() => setRunning(false))
-          }}
-        >
-          {`Write the period${period ? ` (period ${period})` : ''}`}
-        </button>
+        <>
+          <button className={button} onClick={() => start('action')} title="Claude frames the next untold empire action (what each people believed, desired and intended), then writes its annals.">
+            Write next missing action
+          </button>
+          <button className={button} onClick={() => start('turn')} title="The same, for every untold action of the next untold period, one after another.">
+            Write next missing turn
+          </button>
+          <button className={button} onClick={() => start('all')} title="The same, for every untold action, period after period, until the annals reach the turn in play.">
+            {`Write all missing (${turns} turn${turns === 1 ? '' : 's'})`}
+          </button>
+        </>
       )}
-      {error && <span className="text-xs font-medium text-red-400">Couldn’t write the period: {error}</span>}
+      {error && <span className="text-xs font-medium text-red-400">Couldn’t write the annals: {error}</span>}
     </>
   )
 }

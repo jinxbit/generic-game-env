@@ -659,7 +659,7 @@ export function toldProblems(entries: Pick<AnnalEntry, 'id' | 'year' | 'text'>[]
   for (const e of entries) {
     const at = `\`${e.id}\``
     const text = e.text
-    const ratio = /\b(?:twice|thrice|three times|four times|double|half)\b[^.;]{0,40}\b(?:strength|strong|numbers|many)\b|\bstrength\b[^.;]{0,25}\b(?:\d|one|two|three|four)\b[^.;]{0,15}\b(?:to|against)\b/i.exec(text)
+    const ratio = /\b(?:twice|thrice|three times|four times|double|half)\b[^.;]{0,40}?\b(?:strength|strong|numbers|many|field|fielded|muster|mustered|raise|raised|gather|gathered|bring|brought|army|host|force)\b|\bstrength\b[^.;]{0,25}\b(?:\d|one|two|three|four)\b[^.;]{0,15}\b(?:to|against)\b/i.exec(text)
     if (ratio) out.push(`${at} gives a strength ratio ("${ratio[0]}"): the strengths are the engine's reading. Show what the numbers meant (a small kingdom against a sea power), never the ratio.`)
     const sick = /\b(?:fever|fell (?:ill|sick)|sickened|sickness|was taken ill|plague)\b/i.exec(text)
     if (sick) out.push(`${at} turns on a sickness ("${sick[0]}"), a stock device. Find a cause from this people's own material and what the record shows.`)

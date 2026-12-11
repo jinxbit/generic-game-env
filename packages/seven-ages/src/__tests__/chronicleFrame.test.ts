@@ -92,6 +92,7 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
       { id: 'annal:76', year: 'c. 1700 BC', text: 'Sakaye sent herds north to the river towns.' },
     ], ledger)
     expect(problems).toHaveLength(4)
+    expect(toldProblems([{ id: 'annal:9', year: 'c. 1636 BC', text: 'Dorykos led about 9,000 men, twice what Kush could field.' }], ledger).join('')).toMatch(/strength ratio \("twice what Kush could field"\)/)
     expect(problems.join('\n')).toMatch(/strength ratio \("twice the strength"\)[\s\S]*sickness \("fever"\)[\s\S]*dead nowhere[\s\S]*Sakaye, who came to prominence c\. 1720 BC, 84 years before/)
     expect(toldFixRequest(problems)).toMatch(/^Your annals can be kept, but fix these first:/)
     expect(toldFixRequest([])).toBeNull()

@@ -48,9 +48,12 @@ export function Markdown({ text }: { text: string }) {
   }
   return (
     <div className={`md-frame ${narrow ? 'narrow' : ''}`}>
-      <button className="link small md-width" onClick={toggle} title={narrow ? 'Use the full width' : 'A narrower column, easier to read'}>
-        {narrow ? 'Full width' : 'Narrow'}
-      </button>
+      <span className="md-width">
+        <CopyText text={text} />{' '}
+        <button className="link small" onClick={toggle} title={narrow ? 'Use the full width' : 'A narrower column, easier to read'}>
+          {narrow ? 'Full width' : 'Narrow'}
+        </button>
+      </span>
       <MarkdownBody text={text} />
     </div>
   )
@@ -149,5 +152,28 @@ function MarkdownBody({ text }: { text: string }) {
 
 /** A file's text: formatted when it is Markdown (by its name), as it is otherwise. */
 export function FileText({ path, text }: { path: string | null; text: string }) {
-  return path?.endsWith('.md') ? <Markdown text={text} /> : <pre className="text">{text}</pre>
+  if (path?.endsWith('.md')) return <Markdown text={text} />
+  return (
+    <div className="md-frame">
+      <span className="md-width">
+        <CopyText text={text} />
+      </span>
+      <pre className="text">{text}</pre>
+    </div>
+  )
+}
+
+/** Copies a file's raw text (as on disk, not as shown) to the clipboard (Lior, 11 Dec 2026). */
+export function CopyText({ text, label = 'Copy text' }: { text: string; label?: string }) {
+  const [done, setDone] = useState<'copied' | 'failed' | null>(null)
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => setDone('copied'),
+      () => setDone('failed'),
+    ).finally(() => setTimeout(() => setDone(null), 1500))
+  return (
+    <button className="link small" onClick={copy} title="Copy the raw text to the clipboard">
+      {done === 'copied' ? 'Copied' : done === 'failed' ? 'Copy failed' : label}
+    </button>
+  )
 }

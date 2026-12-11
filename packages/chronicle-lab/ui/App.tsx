@@ -20,7 +20,7 @@ import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
-import { FileText, Markdown } from './Markdown.tsx'
+import { CopyText, FileText, Markdown } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
 
 interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string }
@@ -743,7 +743,7 @@ function RunRecipe({ id, onSaved, path = 'recipe.json' }: { id: string; onSaved:
         <span className="muted small">A copy taken when the run first ran. Edit it here to try other templates or settings on this run alone (the recipe file stays as it is); then Run, and the steps whose prompts change run again.</span>
         {!editing && <button onClick={() => setEditing(true)}>Edit this run&apos;s recipe</button>}
       </div>
-      {editing ? <Editor id={id} path={path} initial={text} what="recipe" onSaved={(child) => (setEditing(false), onSaved(child))} onCancel={() => setEditing(false)} /> : <pre className="text">{text}</pre>}
+      {editing ? <Editor id={id} path={path} initial={text} what="recipe" onSaved={(child) => (setEditing(false), onSaved(child))} onCancel={() => setEditing(false)} /> : <FileText path="recipe.json" text={text} />}
     </div>
   )
 }
@@ -767,6 +767,7 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
           {parts.reduce((n, p) => n + p.tokens, 0)} tokens in {parts.length} sections{override !== null && ' · this is the edited brief'}
         </span>
         <button onClick={() => setTracing((t) => !t)}>{tracing ? 'By section' : 'Where each line and word comes from'}</button>
+        <CopyText text={shown} label="Copy the whole brief" />
         <button onClick={() => setEditing(true)}>Edit the brief</button>
       </div>
       {tracing ? <Origins id={id} step={pass} onOpenStep={onOpenStep} /> : parts.map((p, i) => (

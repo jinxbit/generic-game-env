@@ -213,7 +213,7 @@ folder, and everything it does the commands above also do.
   A framed turn has one pass per empire action: each is listed by its
   empire ("Turn 5 · the Minoans"), in the order they were told.
   Markdown files (briefs, replies, results, the annals) show formatted, and
-  as raw text only while edited (Cancel drops an edit unsaved); "Narrow" sets a reading-width column
+  as raw text only while edited (Cancel drops an edit unsaved); "Copy text" copies a file's raw text; "Narrow" sets a reading-width column
   (remembered in the browser). "Write this run's annals into a game on this
   machine" is `push`, above.
   "Where each line comes from" shows the brief line by line, each marked as

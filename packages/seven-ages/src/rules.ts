@@ -1224,13 +1224,17 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * empire specials and every immediate-glory box in force — Pirate State's
  * prize ships, Free / Successor State inheritance, Phoenician bribes, Celtic
  * chariot riders, democracy at start (RULES.md AMBIG-17) —
- * `GameData.moreSpecials`; under 1-7 they are text only. All run from this
- * one code path and all stay registered (`gameDefinitionV1`-`V4`, `V6`,
- * `V7`), so a game replays exactly as it was played.
+ * `GameData.moreSpecials`; under 1-7 they are text only. Version 9 is the
+ * card events' (another change). Version 10 puts the age 2-7 specials in
+ * force — Saxon ships, Numidian cavalry swap, repeat Dalai Lama / Il Papa,
+ * Vietnamese evasion, Alaric, Hapsburg marriage, the India / Pakistan / Iran
+ * set-up choices, early starts by start area — `GameData.lateSpecials`. All
+ * run from this one code path and all stay registered (`gameDefinitionV1`-
+ * `V4`, `V6`-`V8`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 8,
+  rulesVersion: 10,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1330,3 +1334,6 @@ export const gameDefinitionV6: GameDefinition<GameData, GameOptions, GameAction>
 
 /** Rules version 7 — the specials RULES.md AMBIG-17 listed as text only, and every immediate-glory box but "N per trade won", did nothing. Kept registered so games started under it still replay. */
 export const gameDefinitionV7: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 7 }
+
+/** Rules version 8 — the age 2-7 specials (Saxon ships, Hapsburg marriage, India's set-up disorder…) were text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV8: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 8 }

@@ -29,7 +29,10 @@ const card = (no: number) => CE_ID_BASE + no
 function world(v7 = false): Ctx {
   const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
   const ctx = contextFor(s, createRandom('more-specials', 1))
-  if (v7) delete ctx.g.moreSpecials
+  if (v7) {
+    delete ctx.g.moreSpecials
+    delete ctx.g.lateSpecials
+  }
   return ctx
 }
 
@@ -91,7 +94,7 @@ const glory = (ctx: Ctx, p: string) => ctx.g.players[p].glory
 
 describe('rules version 8', () => {
   it('a new game plays the rest of the specials; version 7 stays registered without them', () => {
-    expect(gameDefinition.rulesVersion).toBe(8)
+    expect(gameDefinition.rulesVersion).toBe(10)
     expect(gameDefinitionV7.rulesVersion).toBe(7)
     expect(newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game.moreSpecials).toBe(true)
     const v7 = world(true)

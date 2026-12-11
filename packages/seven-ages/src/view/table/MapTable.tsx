@@ -114,9 +114,9 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
   const stances = useStances(state, me, onAction)
   const turnNote = useTurnNote(state, me, stances.send)
-  const act = (a: ActionBody) => {
+  const act = (a: ActionBody, before?: GameAction[]) => {
     if (!me) return
-    turnNote.send({ ...a, playerId: me } as GameAction)
+    turnNote.send({ ...a, playerId: me } as GameAction, before)
   }
   const acting = g.step.kind !== 'gameOver' ? ('empireId' in g.step && typeof g.step.empireId === 'string' ? g.step.empireId : null) : null
   const mine = Object.values(g.empires).filter((e) => e.owner === me)

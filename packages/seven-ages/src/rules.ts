@@ -44,7 +44,7 @@ import { discardEmpire } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
 import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engine/start.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
-import { advanceFlip, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
+import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
 import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
@@ -55,7 +55,7 @@ import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SO
 import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
-import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
+import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, NotePlan, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
 
 export type * from './types.ts'
@@ -388,7 +388,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
   const g = ctx.g
   switch (a.type) {
     case 'NOTE':
-      return note(ctx, p, a.text, a.private, a.empireId ?? null)
+      return note(ctx, p, a.text, a.private, a.empireId ?? null, a.plan)
     case 'STANCE':
       return setStances(ctx, p, a.empireId, a.set, a.private)
     case 'CHRONICLE':
@@ -608,15 +608,21 @@ function endAction(ctx: Ctx, p: PlayerId): void {
 
 const MAX_TEXT = 20000
 
-function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empireId: string | null): void {
+function note(ctx: Ctx, player: PlayerId, text: string, isPrivate: boolean, empireId: string | null, plan?: NotePlan): void {
   const g = ctx.g
   const body = String(text ?? '').trim()
   if (!body) fail('Write something first.')
   if (body.length > MAX_TEXT) fail(`Notes are limited to ${MAX_TEXT} characters.`)
   if (isPrivate && !ctx.opts.privateNotes) fail('Private notes are switched off in this game.')
   if (empireId && g.empires[empireId]?.owner !== player) fail('Write in character only for your own empires.')
+  if (plan !== undefined) {
+    if (!empireId) fail('A plan note is written for one of your empires.')
+    const face = plan?.action ?? null
+    if (face !== null && !MARKER_SET.includes(face)) fail('That is not an action marker.')
+    if (face !== null && !isPrivate) fail('A public note can’t name a secret marker.')
+  }
   const seq = (g.journal[g.journal.length - 1]?.seq ?? 0) + 1
-  g.journal.push({ seq, turn: g.turn, author: player, text: body, private: isPrivate, empireId })
+  g.journal.push({ seq, turn: g.turn, author: player, text: body, private: isPrivate, empireId, ...(plan !== undefined ? { plan: { action: plan?.action ?? null } } : {}) })
   g.lastEvents.push(isPrivate ? `${ctx.names[player] ?? player} write a private note.` : `${ctx.names[player] ?? player} add a note to the journal.`)
 }
 

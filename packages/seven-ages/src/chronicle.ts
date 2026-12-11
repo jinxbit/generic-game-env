@@ -43,6 +43,7 @@ import { annalWeight, closingsFor } from './chronicleReadings.ts'
 import { CHRONICLE_GUIDE, NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { segmentsByEntity, type SegmentRef } from './chronicleIndex.ts'
 import { NOTEBOOK_HEADING } from './chronicleReply.ts'
+import { planOccasion } from './notePlan.ts'
 import { referenceDelta } from './chronicleRelevance.ts'
 import { standingsNow, turnByTurn } from './chronicleTurns.ts'
 import { worldPack, worldPackEntries } from './chronicleWorldPack.ts'
@@ -360,7 +361,7 @@ export function chronicleExport(state: GameState, extras: ChronicleExportExtras 
     out.push('## The rulers’ notes')
     for (const n of notes) {
       const empire = n.empireId ? g.empires[n.empireId]?.name ?? g.fallen.find((f) => f.id === n.empireId)?.name : null
-      out.push(`- ${name(state, n.author)}${empire ? ` (as the ${empire})` : ''}${n.private ? ' [private]' : ''}, turn ${n.turn}: ${n.text}`)
+      out.push(`- ${name(state, n.author)}${empire ? ` (as the ${empire}${planOccasion(n)})` : ''}${n.private ? ' [private]' : ''}, turn ${n.turn}: ${n.text}`)
     }
     out.push('')
   }
@@ -470,7 +471,7 @@ export function storyExport(state: GameState, options: { full?: boolean; oneTurn
     out.push('_What the rulers wrote down in those years: the first source of their motives._')
     for (const n of notes) {
       const empire = n.empireId ? g.empires[n.empireId]?.name ?? g.fallen.find((f) => f.id === n.empireId)?.name : null
-      out.push(`- ${name(state, n.author)}${empire ? ` (as the ${empire})` : ''}${n.private ? ' [private]' : ''}: ${n.text}`)
+      out.push(`- ${name(state, n.author)}${empire ? ` (as the ${empire}${planOccasion(n)})` : ''}${n.private ? ' [private]' : ''}: ${n.text}`)
     }
     out.push('')
   }

@@ -957,6 +957,20 @@ export interface JournalNote {
   private: boolean
   /** Empire it's written for (in-character), if any. */
   empireId: EmpireId | null
+  /**
+   * A plan note: written beside this empire's action marker while placing
+   * markers, about what the empire means to do with this turn's action (the
+   * table shows it again to its author when that action comes up). `action`
+   * is the marker's face, kept only on a private note, since a public one
+   * would give the secret face away. Absent on every other note, so older
+   * journals are unchanged; narrative only, the rules never read it.
+   */
+  plan?: NotePlan
+}
+
+/** See JournalNote.plan. */
+export interface NotePlan {
+  action: MarkerFace | null
 }
 
 /**
@@ -1231,7 +1245,8 @@ export type GameAction =
   | (Base & { type: 'BUY_GLORY'; purchases: Record<EmpireId, number> })
   | (Base & { type: 'HOCK'; sales: Record<EmpireId, number> })
   // narrative (never affects the rules)
-  | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null })
+  /** `plan`: a per-empire note written with the action markers (JournalNote.plan); needs `empireId`. */
+  | (Base & { type: 'NOTE'; text: string; private: boolean; empireId?: EmpireId | null; plan?: NotePlan })
   /** Set one of your empires' stances toward other empires (story only, stances.ts); several at once, one log entry. */
   | (Base & { type: 'STANCE'; empireId: EmpireId; set: { target: EmpireId; stance: Stance; belief?: string }[]; private: boolean })
   /** `summary`, `segments` and `imagePrompts` are optional (a structured reply, chronicleReply.ts): absent, the chapter is stored exactly as before. */

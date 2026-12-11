@@ -68,7 +68,7 @@ A contest is two peoples meeting in force. Each one comes as a sheet under its e
 
 The engine also hands you **arc entries** to write (the list "Ambitions, customs and results" in each stretch). They are entries like the others (year, place, dry text, entities, knownTo, followsFrom) but tell no event: give their `arc` id instead of `events`.
 
-- **ambition**: when a people rises, what it strove for, in its own terms, carried by its ruler or a key person the annals name (a person in `entities`). Order as the cue does: the first is what it wanted above all. Dry: "From the first, the kings of X sought...", in the world's words.
+- **ambition**: when a people rises, what it strove for, in its own terms, carried by its ruler or a key person the annals name (a person in `entities`). Its aims are equals: rank none above the others unless the annals give a reason. Dry: "From the first, the kings of X sought...", in the world's words.
 - **custom**: when a people rises, its ways as others saw them: the cue's names for the people and the rule of its daily life, as observed custom ("the people of X measured everything and wrote it down"), with the contradiction as what strangers found strange. Plain, no explanation of why.
 - **result**: at each reckoning, what each people reached, held, missed or lost of what it strove for, and who rose past whom: every clause from the cue, nothing else. It `followsFrom` its ambition and the entries that served it.
 - **Attempts.** An ordinary entry whose deed served a people's ambition (a march toward the lands it wanted, a treasure gained, a city built) names that ambition's id in `serves`. Only where the deed plainly served it; a ruler's note may say so in words.
@@ -188,8 +188,8 @@ _Every unwritten period at once, periods 2 to 4: tell them in order, and every e
 _The engine’s reading: write one entry for each arc id below (with `arc`, no `events`), every clause from its cue. Entries whose deeds served an ambition name it in `serves`._
 
 What the peoples of this stretch strove for since their rise (told then: context for `serves`, not entries to write):
-- the Babylonians, since period 1, an ambition not in these annals (not for `serves`): above all: the lands of Asia; also: its homeland: the land it came from, held at any cost; also: its wonders and treasures: things that outlast their makers; also: wealth: the treasury and what it buys
-- the Phoenicians, since period 1, an ambition not in these annals (not for `serves`): above all: learning and new ways: being ahead; also: its homeland: the land it came from, held at any cost; also: the lands of Europe
+- the Babylonians, since period 1, an ambition not in these annals (not for `serves`): the lands of Asia; its homeland: the land it came from, held at any cost; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
+- the Phoenicians, since period 1, an ambition not in these annals (not for `serves`): learning and new ways: being ahead; its homeland: the land it came from, held at any cost; the lands of Europe
 
 ## Ids in this stretch
 - `empire:e14` Babylonians; new names for their people begin with: P, R, K

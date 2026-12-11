@@ -16,7 +16,97 @@ function actingTarget(ctx: Ctx, play: CeEventPlay): Empire {
   return e
 }
 
+/** This turn's glory card effects (GameData.gloryMods), started fresh each turn. */
+function gloryMods(ctx: Ctx): NonNullable<Ctx['g']['gloryMods']> {
+  const g = ctx.g
+  if (g.gloryMods?.turn !== g.turn) g.gloryMods = { turn: g.turn }
+  return g.gloryMods
+}
+
+/** This turn's Free progress card effects (GameData.progressMods). */
+function progressMods(ctx: Ctx): NonNullable<Ctx['g']['progressMods']> {
+  const g = ctx.g
+  if (g.progressMods?.turn !== g.turn) g.progressMods = { turn: g.turn }
+  return g.progressMods
+}
+
+function announce(ctx: Ctx, text: string, e?: Empire): void {
+  chronicle(ctx, { kind: 'event', text, ...(e ? { players: [e.owner], empires: [e.id] } : {}) })
+}
+
+/** A glory or progress card played on everyone: no target. */
+function untargeted(play: CeEventPlay, name: string): void {
+  if (play.target) fail(`${name} is played on everyone: no target.`)
+}
+
+/** An empire event at Harvest or Free progress: any empire in play. */
+function anyEmpire(ctx: Ctx, play: CeEventPlay): Empire {
+  return targetEmpire(ctx, play)
+}
+
 export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
+  // ---- Harvest glory (rules version 12): played at the start of Harvest glory, by any player.
+  // c12 Glory? Humbug!: no empire gets glory this action.
+  gloryHumbug: { at: ['harvest'], run(ctx, play) { untargeted(play, 'Glory? Humbug!'); gloryMods(ctx).humbug = true; announce(ctx, 'Glory? Humbug!: no empire gets glory this Harvest.') } },
+  // c29 Glorious Glory!: double all empires' glory (positive and negative) this action.
+  gloriousGlory: { at: ['harvest'], run(ctx, play) { untargeted(play, 'Glorious Glory!'); gloryMods(ctx).glorious = true; announce(ctx, 'Glorious Glory!: every empire’s glory is doubled this Harvest.') } },
+  // c32 La Gloire pour moi!: double one empire's glory (×3 with Glorious Glory).
+  gloirePourMoi: {
+    at: ['harvest'],
+    run(ctx, play) {
+      const e = anyEmpire(ctx, play)
+      const m = gloryMods(ctx)
+      m.gloire = [...(m.gloire ?? []).filter((x) => x !== e.id), e.id]
+      announce(ctx, `La Gloire pour moi!: the ${e.name}’s glory is doubled this Harvest.`, e)
+    },
+  },
+  // c33 Glory Plus: +1 to every numbered glory category this action.
+  gloryPlus: { at: ['harvest'], run(ctx, play) { untargeted(play, 'Glory Plus'); const m = gloryMods(ctx); m.plus = (m.plus ?? 0) + 1; announce(ctx, 'Glory Plus: every numbered glory category scores one more place this Harvest.') } },
+  // c134 Glory Wilt: −1 from every numbered category (min. 0).
+  gloryWilt: { at: ['harvest'], run(ctx, play) { untargeted(play, 'Glory Wilt'); const m = gloryMods(ctx); m.plus = (m.plus ?? 0) - 1; announce(ctx, 'Glory Wilt: every numbered glory category scores one place fewer this Harvest.') } },
+  // c105 Glory?: halve all players' glory this action.
+  gloryHalved: { at: ['harvest'], run(ctx, play) { untargeted(play, 'Glory?'); gloryMods(ctx).halve = true; announce(ctx, 'Glory?: every empire’s glory is halved this Harvest.') } },
+  // c127 Bargain Glory: half the cost to buy glory for one empire.
+  bargainGlory: {
+    at: ['harvest'],
+    run(ctx, play) {
+      const e = anyEmpire(ctx, play)
+      const m = gloryMods(ctx)
+      m.bargain = [...(m.bargain ?? []).filter((x) => x !== e.id), e.id]
+      announce(ctx, `Bargain Glory: the ${e.name} buy glory at half price this Harvest.`, e)
+    },
+  },
+  // c135 Ride to Glory (∞): until the end of the turn every glory category (immediate too) is doubled. Offered at the windows (AMBIG-22).
+  rideToGlory: { at: ['harvest', 'productionStart', 'manoeuvreStart', 'tradeStart'], run(ctx, play) { untargeted(play, 'Ride to Glory'); gloryMods(ctx).ride = true; announce(ctx, 'Ride to Glory: all glory is doubled until the end of the turn.') } },
+  // c136 Glory Now! (∞): until the end of the turn an empire's immediate glory is doubled (×3 with Ride to Glory).
+  gloryNow: {
+    at: ['productionStart', 'manoeuvreStart', 'tradeStart'],
+    run(ctx, play) {
+      const e = anyEmpire(ctx, play)
+      const m = gloryMods(ctx)
+      m.now = [...(m.now ?? []).filter((x) => x !== e.id), e.id]
+      announce(ctx, `Glory Now!: the ${e.name}’s immediate glory is doubled until the end of the turn.`, e)
+    },
+  },
+
+  // ---- Free progress (rules version 12): played at the start of Free progress, by any player.
+  // c54 Rip Van Winkle: there isn't any this turn.
+  ripVanWinkle: { at: ['freeProgress'], run(ctx, play) { untargeted(play, 'Rip Van Winkle'); progressMods(ctx).none = true; announce(ctx, 'Rip Van Winkle: there is no free progress this turn.') } },
+  // c139 Enlightenment: all empires ignore dark ages this turn.
+  enlightenment: { at: ['freeProgress'], run(ctx, play) { untargeted(play, 'Enlightenment'); progressMods(ctx).light = true; announce(ctx, 'Enlightenment: every empire ignores dark ages this turn.') } },
+  // c142 Fundamentalism: all empires are in a dark age this turn.
+  fundamentalism: { at: ['freeProgress'], run(ctx, play) { untargeted(play, 'Fundamentalism'); progressMods(ctx).dark = true; announce(ctx, 'Fundamentalism: every empire is in a dark age this turn.') } },
+  // c51 Eureka!: an empire ignores dark ages and wild cards this turn.
+  eureka: {
+    at: ['freeProgress'],
+    run(ctx, play) {
+      const e = anyEmpire(ctx, play)
+      const m = progressMods(ctx)
+      m.eureka = [...(m.eureka ?? []).filter((x) => x !== e.id), e.id]
+      announce(ctx, `Eureka!: the ${e.name} ignore dark ages and wild cards this turn.`, e)
+    },
+  },
+
   // c100 Drought (P): halve all its income from land areas (cities included) this action. Played before its income (AMBIG-22).
   drought: {
     at: ['productionStart'],

@@ -5,7 +5,7 @@
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion } from '../types.ts'
-import { chronicle, playerOrder, type Ctx } from './context.ts'
+import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
 import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
@@ -320,7 +320,9 @@ export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): Harvest
       if (v !== null) values.set(x.id, v)
     }
     const rank = rankOf(ctx, e, values)
-    const n = cat.n ?? 1
+    // Glory Plus / Glory Wilt (c33, c134; rules version 12): every numbered category one more / less this Harvest.
+    const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
+    const n = Math.max(0, (cat.n ?? 1) + (cat.n !== undefined ? gm?.plus ?? 0 : 0))
     if (!values.has(e.id)) continue
     const what = label(scored)
     contest?.(what, scored, values)
@@ -423,6 +425,27 @@ export function harvestScoring(ctx: Ctx): void {
     if (adj) {
       lines.push({ empireId: e.id, what: 'Hinduism', glory: adj })
       perEmpire.set(e.id, n + adj)
+    }
+  }
+  // Glory cards played this turn (rules version 12, engine/cardEventsReact.ts).
+  const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
+  if (gm) {
+    for (const e of Object.values(g.empires)) {
+      const n = perEmpire.get(e.id) ?? 0
+      let v = 0
+      let why = 'Glory? Humbug!'
+      if (!gm.humbug) {
+        const gloire = Boolean(gm.gloire?.includes(e.id))
+        let f = gloire ? (gm.glorious ? 3 : 2) : gm.glorious ? 2 : 1
+        if (gm.ride) f *= 2
+        v = n * f
+        if (gm.halve) v = Math.sign(v) * halve(Math.abs(v))
+        why = [gloire ? 'La Gloire pour moi!' : gm.glorious ? 'Glorious Glory!' : '', gm.ride ? 'Ride to Glory' : '', gm.halve ? 'Glory?' : ''].filter(Boolean).join(', ')
+      }
+      if (v !== n) {
+        lines.push({ empireId: e.id, what: why, glory: v - n })
+        perEmpire.set(e.id, v)
+      }
     }
   }
   const perPlayer: Record<PlayerId, number> = {}

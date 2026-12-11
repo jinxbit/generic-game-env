@@ -322,6 +322,11 @@ const START_WINDOW: Partial<Record<ActionKind, WindowMoment>> = { production: 'p
 
 /** A window has closed (everyone passed): carry on with what it interrupted. */
 export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void {
+  if (w.moment === 'freeProgress') {
+    freeProgress(ctx, ctx.g.cadenceBonus ?? {})
+    return startHarvest(ctx)
+  }
+  if (w.moment === 'harvest') return startHarvest(ctx, true)
   const marker = ctx.g.markers.find((m) => m.id === w.marker)
   if (!marker) return
   const action = (Object.keys(START_WINDOW) as ActionKind[]).find((a) => START_WINDOW[a] === w.moment)
@@ -459,7 +464,13 @@ function endOfTurn(ctx: Ctx): void {
       return
     }
   }
-  freeProgress(ctx, {})
+  progressThenHarvest(ctx, {})
+}
+
+/** Free progress, then Harvest glory; from rules version 12 (hotseat) every player may first play a Free progress card (./windows.ts). */
+function progressThenHarvest(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
+  if (openWindow(ctx, 'freeProgress', null, null, playerOrder(ctx))) return
+  freeProgress(ctx, bonus)
   startHarvest(ctx)
 }
 
@@ -487,8 +498,7 @@ export function cadenceBonus(ctx: Ctx, player: PlayerId, empireId: EmpireId): vo
     g.step = { kind: 'cadenceChoice', player: owed[0] }
     return
   }
-  freeProgress(ctx, g.cadenceBonus)
-  startHarvest(ctx)
+  progressThenHarvest(ctx, g.cadenceBonus)
 }
 
 /** Free progress (10.001-10.005). */
@@ -498,12 +508,22 @@ function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
     say(ctx, 'No free progress while the world war rages (10.005).')
     return
   }
+  // Cards played on this Free progress (rules version 12): Rip Van Winkle, Enlightenment, Fundamentalism, Eureka!.
+  const mods = g.progressMods?.turn === g.turn ? g.progressMods : null
+  if (mods?.none) {
+    say(ctx, 'No free progress this turn (Rip Van Winkle).')
+    g.cadenceBonus = null
+    return
+  }
   for (const e of Object.values(g.empires)) {
-    const scientist = leaderTypeCount(ctx, e.id, 'scientist') > 0
-    const admin = leadersOf(ctx, e.id).some((l) => l.types.includes('administrator'))
+    const eureka = Boolean(mods?.eureka?.includes(e.id))
+    const scientist = leaderTypeCount(ctx, e.id, 'scientist') > 0 || eureka || Boolean(mods?.light)
+    const admin = leadersOf(ctx, e.id).some((l) => l.types.includes('administrator')) || eureka
     const wildNoAdmin = e.usedWildTurn === g.turn && !admin
+    // Fundamentalism: everyone is in a dark age (a Scientist, Enlightenment or Eureka! still lets it progress).
+    const dark = isDark(e.level) || Boolean(mods?.dark)
     if (!ctx.opts.cadencedProgress || !g.cadence) {
-      if (isDark(e.level) && !scientist) continue
+      if (dark && !scientist) continue
       if (wildNoAdmin) continue
       setLevel(ctx, e, e.level + 1, 'free progress')
       continue
@@ -519,7 +539,7 @@ function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
     if (tn < 0 && chose.includes(c.noProgressIfTradeNeg as ActionKind)) n -= 1
     if (discardedPenalty(ctx, e.owner)) n -= 1
     if (wildNoAdmin) n -= 1
-    if (n > 0 && isDark(e.level) && !scientist) n = 0
+    if (n > 0 && dark && !scientist) n = 0
     if (n !== 0) setLevel(ctx, e, e.level + n, 'cadenced progress')
   }
   g.cadenceBonus = null
@@ -537,7 +557,9 @@ function discardedPenalty(ctx: Ctx, player: PlayerId): boolean {
   })
 }
 
-function startHarvest(ctx: Ctx): void {
+function startHarvest(ctx: Ctx, windowDone = false): void {
+  // Rules version 12 (hotseat): every player may play a card at the start of Harvest glory (./windows.ts).
+  if (!windowDone && openWindow(ctx, 'harvest', null, null, playerOrder(ctx))) return
   const first = nextBuyer(ctx, null)
   if (first) {
     ctx.g.step = { kind: 'buyGlory', player: first }
@@ -547,7 +569,10 @@ function startHarvest(ctx: Ctx): void {
 }
 
 export function gloryPrice(ctx: Ctx, e: Empire): number {
-  return hasEffect(ctx, e.id, 'renaissance') ? GLORY_COST_RENAISSANCE : GLORY_COST
+  const price = hasEffect(ctx, e.id, 'renaissance') ? GLORY_COST_RENAISSANCE : GLORY_COST
+  // Bargain Glory (c127, rules version 12): half price this Harvest.
+  const m = ctx.g.gloryMods
+  return m?.turn === ctx.g.turn && m.bargain?.includes(e.id) ? Math.ceil(price / 2) : price
 }
 
 /** Players who could buy glory, in turn order after `after` (11.001). Money is public, so skipping is too. */

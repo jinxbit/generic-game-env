@@ -429,7 +429,7 @@ export interface EmpireSpecials {
 export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
 
 /** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart'
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
@@ -1163,6 +1163,10 @@ export interface GameData {
   cardAsks?: boolean
   /** A moment the involved players may play a card at (rules version 12, hotseat; engine/windows.ts): who is still to answer, and what to carry on with once all pass. */
   window?: { moment: WindowMoment; marker: string | null; empireId: EmpireId | null; asked: PlayerId[]; played: number[] }
+  /** Card effects on Free progress this turn (rules version 12): none at all (Rip Van Winkle), dark ages ignored (Enlightenment) or everyone dark (Fundamentalism), and the empires that ignore dark ages and wild cards (Eureka!). */
+  progressMods?: { turn: number; none?: boolean; light?: boolean; dark?: boolean; eureka?: EmpireId[] }
+  /** Card effects on glory this turn (rules version 12, engine/cardEventsReact.ts): Glory? Humbug!, Glorious Glory!, La Gloire pour moi!, Glory Plus / Wilt (+/- per numbered category), Glory?, Bargain Glory, Ride to Glory, Glory Now!. */
+  gloryMods?: { turn: number; humbug?: boolean; glorious?: boolean; gloire?: EmpireId[]; plus?: number; halve?: boolean; bargain?: EmpireId[]; ride?: boolean; now?: EmpireId[] }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */

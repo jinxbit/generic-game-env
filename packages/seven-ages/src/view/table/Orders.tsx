@@ -313,8 +313,8 @@ function ReactionFlow({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {
@@ -323,7 +323,7 @@ function WindowFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question sub="Only the cards you could play now are shown. Pass when you are done.">
-        {who} {w.empireId && t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} {WINDOW_WORDS[w.moment] === 'Trade' ? 'a' : 'its'} {WINDOW_WORDS[w.moment]}. Play a card?
+        {w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} />
       <div className="mt-2">

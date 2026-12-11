@@ -89,8 +89,21 @@ export const CE_EVENT_FAMILY_V9: Record<number, string> = {
  * effects in engine/cardEventsReact.ts. Kept apart, like the version 9 table.
  */
 export const CE_EVENT_FAMILY_V12: Record<number, string> = {
+  12: 'gloryHumbug',
   25: 'somethingsFishy',
+  29: 'gloriousGlory',
+  32: 'gloirePourMoi',
+  33: 'gloryPlus',
+  51: 'eureka',
+  54: 'ripVanWinkle',
   100: 'drought',
+  105: 'gloryHalved',
+  127: 'bargainGlory',
+  134: 'gloryWilt',
+  135: 'rideToGlory',
+  136: 'gloryNow',
+  139: 'enlightenment',
+  142: 'fundamentalism',
   158: 'fruitsDeMer',
 }
 

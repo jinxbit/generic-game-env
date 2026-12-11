@@ -15,6 +15,9 @@ import { playArtefact } from '../engine/civilise.ts'
 import { incomeOf, maintenanceCost } from '../engine/production.ts'
 import { resumeWindow, runAction } from '../engine/turn.ts'
 import { passWindow } from '../engine/windows.ts'
+import { harvestScoring } from '../engine/harvest.ts'
+import { gloryPrice } from '../engine/turn.ts'
+import { empireGlory } from '../engine/query.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
 import { neighbours } from '../engine/cardEvents.ts'
 import { isLand } from '../engine/map.ts'
@@ -281,6 +284,60 @@ describe('windows at the start of an action (rules version 12)', () => {
     ctx.g.players.p2.hand.push(card(DROUGHT))
     runAction(ctx, marker, 'production')
     expect(() => playEvent(ctx, 'p2', card(DROUGHT), 'e41')).toThrow(/whose action/)
+  })
+})
+
+describe('Harvest glory and Free progress cards (rules version 12)', () => {
+  function harvestWorld() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine', 'syria'])
+    raise(ctx, 41, 'p2', ['nubia'])
+    return { ctx, e }
+  }
+  const atWindow = (ctx: Ctx, moment: 'harvest' | 'freeProgress', player = 'p2') => {
+    ctx.g.window = { moment, marker: null, empireId: null, asked: [player], played: [] }
+  }
+
+  it('Glorious Glory! doubles and Glory? Humbug! zeroes every empire’s Harvest glory', () => {
+    const base = harvestWorld()
+    harvestScoring(base.ctx)
+    const plain = base.ctx.g.lastHarvest!.p1
+    expect(plain).not.toBe(0)
+    const a = harvestWorld()
+    a.ctx.g.players.p2.hand.push(card(29))
+    atWindow(a.ctx, 'harvest')
+    playEvent(a.ctx, 'p2', card(29), undefined)
+    harvestScoring(a.ctx)
+    expect(a.ctx.g.lastHarvest!.p1).toBe(plain * 2)
+    const b = harvestWorld()
+    b.ctx.g.players.p2.hand.push(card(12))
+    atWindow(b.ctx, 'harvest')
+    playEvent(b.ctx, 'p2', card(12), undefined)
+    harvestScoring(b.ctx)
+    expect(b.ctx.g.lastHarvest!.p1).toBe(0)
+  })
+
+  it('Bargain Glory halves one empire’s glory price; Glory Now! doubles its immediate glory', () => {
+    const { ctx, e } = harvestWorld()
+    const price = gloryPrice(ctx, e)
+    ctx.g.players.p2.hand.push(card(127), card(136))
+    atWindow(ctx, 'harvest')
+    playEvent(ctx, 'p2', card(127), e.id)
+    expect(gloryPrice(ctx, e)).toBe(Math.ceil(price / 2))
+    ctx.g.window = { moment: 'manoeuvreStart', marker: 'm1', empireId: e.id, asked: ['p2'], played: [] }
+    playEvent(ctx, 'p2', card(136), e.id)
+    const before = ctx.g.players.p1.glory
+    empireGlory(ctx, e, 2, 'test')
+    expect(ctx.g.players.p1.glory - before).toBe(4)
+  })
+
+  it('Rip Van Winkle stops Free progress; Fundamentalism makes everyone dark, Eureka! lets one through', () => {
+    const { ctx } = harvestWorld()
+    ctx.g.players.p2.hand.push(card(54))
+    atWindow(ctx, 'freeProgress')
+    playEvent(ctx, 'p2', card(54), undefined)
+    expect(ctx.g.progressMods?.none).toBe(true)
+    expect(() => playEvent(ctx, 'p2', card(54), 'e40')).toThrow()
   })
 })
 

@@ -564,7 +564,11 @@ export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string
 }
 
 export function empireGlory(ctx: Ctx, e: Empire, amount: number, why: string): void {
-  addGlory(ctx, e.owner, amount, why, e)
+  // Ride to Glory / Glory Now! (c135, c136; rules version 12): immediate glory doubled (tripled with both) until the end of the turn.
+  const gm = ctx.g.gloryMods?.turn === ctx.g.turn ? ctx.g.gloryMods : null
+  const now = Boolean(gm?.now?.includes(e.id))
+  const f = gm && amount > 0 ? (now ? (gm.ride ? 3 : 2) : gm.ride ? 2 : 1) : 1
+  addGlory(ctx, e.owner, amount * f, f > 1 ? `${why} (×${f})` : why, e)
 }
 
 /**

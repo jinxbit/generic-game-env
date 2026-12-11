@@ -59,8 +59,8 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
   return null
 }
 
-const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start', productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade' }
-const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire', productionStart: 'the start of Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade' }
+const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start', productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest' }
+const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire', productionStart: 'the start of Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade', freeProgress: 'Free progress', harvest: 'the start of Harvest glory' }
 
 /** The CE effect a card's event runs in this game, if any (rules version 7; the cards that needed more engine work from version 9). */
 export function ceEventEffect(g: { cardEvents?: boolean; moreCardEvents?: boolean; moreReactions?: boolean }, cardId: number): CeEventEffect | null {

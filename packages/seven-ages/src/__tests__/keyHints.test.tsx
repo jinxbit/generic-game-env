@@ -38,9 +38,9 @@ describe('key hints', () => {
   })
 
   it('goes on to letters after 0, skipping H (the homeland key)', () => {
-    expect(KEY_ORDER.slice(0, 11)).toEqual([...'1234567890q'])
-    expect(KEY_ORDER).not.toContain('h')
-    expect(KEY_ORDER).not.toContain('k')
+    expect(KEY_ORDER.slice(0, 11)).toEqual([...'1234567890'].map((d) => `Digit${d}`).concat('KeyQ'))
+    expect(KEY_ORDER).not.toContain('KeyH')
+    expect(KEY_ORDER).not.toContain('KeyK')
     expect(new Set(KEY_ORDER).size).toBe(KEY_ORDER.length)
   })
 
@@ -58,6 +58,53 @@ describe('key hints', () => {
     expect(['Plain', 'Start', 'Second S', 'Wants H'].map((x) => getByText(x).getAttribute('data-key'))).toEqual(['1', 'S', '2', '3'])
     key('s')
     expect(s).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows the layout on screen: row 1 takes 1 2 3, row 2 Q W E, row 3 A S D', async () => {
+    // Three rows of buttons, given as data-x / data-y; the rects are what the browser would report.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const x = Number(this.dataset.x ?? 0)
+      const y = Number(this.dataset.y ?? 0)
+      return { left: x, right: x + 40, top: y, bottom: y + 20, x, y, width: 40, height: 20, toJSON: () => ({}) } as DOMRect
+    })
+    const press = vi.fn()
+    const { getByText } = render(
+      <Keyed>
+        <button data-x="100" data-y="0">B</button>
+        <button data-x="0" data-y="2">A</button>
+        <button data-x="0" data-y="40">C</button>
+        <button data-x="50" data-y="40" data-key-prefer="w">Wants W</button>
+        <button data-x="100" data-y="40" onClick={press}>D</button>
+        <button data-x="0" data-y="80">E</button>
+        <button data-x="0" data-y="80" data-key-prefer="s">Wants S</button>
+      </Keyed>,
+    )
+    await flush()
+    const badge = (x: string) => getByText(x).getAttribute('data-key')
+    expect(['A', 'B', 'C', 'Wants W', 'D', 'E', 'Wants S'].map(badge)).toEqual(['1', '2', 'Q', 'W', 'E', 'A', 'S'])
+    key('e')
+    expect(press).toHaveBeenCalledTimes(1)
+  })
+
+  it('Enter presses the button that sends the plan, not while typing', async () => {
+    const send = vi.fn()
+    const { getByText, getByRole } = render(
+      <Keyed>
+        <button>Choice</button>
+        <textarea aria-label="note" />
+        <div data-key-submit>
+          <button onClick={send}>Finish building</button>
+          <button>Clear</button>
+        </div>
+      </Keyed>,
+    )
+    await flush()
+    expect(getByText('Finish building').hasAttribute('data-key-enter')).toBe(true)
+    expect(getByText('Clear').hasAttribute('data-key-enter')).toBe(false)
+    key('Enter', getByRole('textbox'), { code: 'Enter' })
+    expect(send).not.toHaveBeenCalled()
+    key('Enter', window, { code: 'Enter' })
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('switched off, shows no badges and presses nothing; remembered in this browser', async () => {
@@ -107,7 +154,7 @@ describe('key hints', () => {
     expect(a).not.toHaveBeenCalled()
   })
 
-  it('keys only the summary of a closed <details>, and its content once opened', async () => {
+  it('gives folds no key, and keys what a <details> shows once opened', async () => {
     const inner = vi.fn()
     const { getByText } = render(
       <Keyed>
@@ -118,14 +165,81 @@ describe('key hints', () => {
       </Keyed>,
     )
     await flush()
-    expect(getByText('More').getAttribute('data-key')).toBe('1')
+    expect(getByText('More').hasAttribute('data-key')).toBe(false)
     expect(getByText('Inner').hasAttribute('data-key')).toBe(false)
     ;(getByText('More').parentElement as HTMLDetailsElement).open = true
     await flush()
     await flush()
-    expect(getByText('Inner').getAttribute('data-key')).toBe('2')
-    key('2')
+    expect(getByText('Inner').getAttribute('data-key')).toBe('1')
+    key('1')
     expect(inner).toHaveBeenCalledTimes(1)
+  })
+
+  it('splits main buttons from information buttons, which take [ ] ; on a dimmer badge, and folds from both', async () => {
+    const stats = vi.fn()
+    const { getByText } = render(
+      <Keyed>
+        <section data-key-role="info">
+          <button onClick={stats}>Glory stats</button>
+          <button role="tab">Tab</button>
+        </section>
+        <button>Start</button>
+        <button aria-expanded="false">Collapse the plan</button>
+        <button data-key-role="none">Chrome</button>
+        <button>Lock in</button>
+      </Keyed>,
+    )
+    await flush()
+    const at = (x: string) => [getByText(x).getAttribute('data-key'), getByText(x).getAttribute('data-key-kind')]
+    expect(at('Glory stats')).toEqual(['[', 'info'])
+    expect(at('Tab')).toEqual([']', 'info'])
+    expect(at('Start')).toEqual(['1', 'main'])
+    expect(at('Lock in')).toEqual(['2', 'main'])
+    expect(getByText('Collapse the plan').hasAttribute('data-key')).toBe(false)
+    expect(getByText('Chrome').hasAttribute('data-key')).toBe(false)
+    key('[', window, { code: 'BracketLeft' })
+    expect(stats).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes by the physical key, whatever the layout types', async () => {
+    const q = vi.fn()
+    const { getByText } = render(
+      <Keyed>
+        <button data-x="0" data-y="0">Top</button>
+        <button data-x="0" data-y="40" onClick={q}>Second row</button>
+      </Keyed>,
+    )
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const y = Number(this.dataset.y ?? 0)
+      return { left: 0, right: 40, top: y, bottom: y + 20, x: 0, y, width: 40, height: 20, toJSON: () => ({}) } as DOMRect
+    })
+    await flush()
+    expect(getByText('Second row').getAttribute('data-key')).toBe('Q')
+    // A Hebrew layout types ⁄ on the Q key: the key still presses the button.
+    key('/', window, { code: 'KeyQ' })
+    expect(q).toHaveBeenCalledTimes(1)
+  })
+
+  it('Shift + key shows the button’s tooltip instead of pressing it, until Shift is let go', async () => {
+    const press = vi.fn()
+    const hover = vi.fn()
+    const leave = vi.fn()
+    const { getByText } = render(
+      <Keyed>
+        <button title="Start: found an empire (2 left)" onClick={press} onMouseMove={hover} onMouseLeave={leave}>
+          S
+        </button>
+      </Keyed>,
+    )
+    await flush()
+    key('S', window, { code: 'Digit1', shiftKey: true })
+    expect(press).not.toHaveBeenCalled()
+    expect(hover).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Start: found an empire (2 left)')
+    fireEvent.keyUp(window, { key: 'Shift', code: 'ShiftLeft' })
+    expect(leave).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+    expect(getByText('S').getAttribute('data-key')).toBe('1')
   })
 
   it('re-keys when buttons come and go', async () => {

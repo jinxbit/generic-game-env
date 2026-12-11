@@ -33,7 +33,10 @@ function homelandAreas(t: Table): AreaId[] {
 /** The table's shortcuts, one registry the ? overlay is drawn from. */
 function tableHotkeys(t: Table): Hotkey[] {
   return [
-    { key: '1-0, letters', keyLabel: '1–9 0 Q…', label: 'Press the button wearing that key badge (Orders panel; not while typing)', scope: 'Orders' },
+    { key: '1-0, letters', keyLabel: '1… Q… A… Z…', label: 'Press the button wearing that key badge: the keys follow the rows of buttons, like the keyboard (Orders panel; not while typing)', scope: 'Orders' },
+    { key: 'info keys', keyLabel: '[ ] ; \' , .', label: 'Dimmer badges: buttons that only show something (the Harvest standings, tabs)', scope: 'Orders' },
+    { key: 'Enter (plan)', keyLabel: 'Enter', label: 'Send the plan: the button wearing ↵ (Finish building, Lock in markers, Submit…)', scope: 'Orders' },
+    { key: 'Shift+key', keyLabel: 'Shift+key', label: 'Show that button’s tooltip instead of pressing it, while Shift is held', scope: 'Orders' },
     { key: 'k', label: 'Turn the key badges and their keys on or off (remembered in this browser)', scope: 'Orders', run: () => setKeyHintsOn(!keyHintsOn()) },
     { key: 'h', label: 'Go to your empire’s homeland (the one acting)', scope: 'Map', run: () => t.showAreas(homelandAreas(t)) },
     { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },

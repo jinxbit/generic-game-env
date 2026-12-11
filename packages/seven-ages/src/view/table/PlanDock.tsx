@@ -118,7 +118,8 @@ export function PlanDock({
         </div>
       )}
       <div className="shrink-0 border-t border-neutral-800 px-2 py-1.5">
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Enter presses the first button here, the one that sends the plan (../keyHints.tsx). */}
+        <div className="flex flex-wrap items-center gap-2" data-key-submit>
           {actions}
           {onClear && items.length > 0 && (
             <button type="button" className="ml-auto rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800" onClick={onClear}>

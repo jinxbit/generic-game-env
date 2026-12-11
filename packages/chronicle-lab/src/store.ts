@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path'
 import { execSync } from 'node:child_process'
 import { REPO_ROOT } from './env.ts'
 import type { FormatAsk } from './formats.ts'
+import type { ApiSettings } from './commands.ts'
 
 export interface RunConfig {
   id: string
@@ -29,6 +30,8 @@ export interface RunConfig {
   /** `reuse`: a run whose replies are reused where a step's prompt is unchanged (a rerun); the writer writes the rest. */
   writer: { name: 'api' | 'manual' | 'replay'; from?: string; reuse?: string }
   model: string
+  /** The API settings chosen for this run (commands.ts): its model (then also \`model\`) and each llm step's effort and reply budget. */
+  api?: ApiSettings
   /** The recipe the annals run (recipe.ts); the game's when left out. */
   recipe?: string
   /** The sources recipe (stage 3, after each turn's annals); no sources when left out. */
@@ -110,13 +113,24 @@ export function listRuns(runs: string): string[] {
  * brief and reply are unchanged are kept, the first changed step and every
  * step after it run again.
  */
-export function forkRun(runs: string, id: string, label: string): string {
+export function forkRun(runs: string, id: string, label: string, api?: ApiSettings): string {
   const parent = runConfig(runs, id)
   const child = newRunId(runs, label)
   cpSync(join(runs, id), join(runs, child), { recursive: true, preserveTimestamps: true })
   for (const f of ['summary.md', 'summary.json']) rmSync(join(runs, child, f), { force: true })
-  writeJson(join(runs, child, 'run.json'), { ...parent, id: child, label, createdAt: new Date().toISOString(), parent: { id } } satisfies RunConfig)
+  // Other API settings on a fork: its steps whose settings changed are written again when it is resumed (their inputs hash differently).
+  const settings = api ? withApi(parent, api) : parent
+  writeJson(join(runs, child, 'run.json'), { ...settings, id: child, label, createdAt: new Date().toISOString(), parent: { id } } satisfies RunConfig)
   return child
+}
+
+/** A run's config with these API settings (empty ones dropped); its model follows the settings' model. */
+export function withApi(c: RunConfig, api: ApiSettings): RunConfig {
+  const steps = Object.fromEntries(Object.entries(api.steps ?? {}).filter(([, s]) => s.effort || s.maxTokens))
+  const clean: ApiSettings = { ...(api.model ? { model: api.model } : {}), ...(Object.keys(steps).length ? { steps } : {}) }
+  const { api: _old, ...rest } = c
+  void _old
+  return { ...rest, ...(api.model ? { model: api.model } : {}), ...(Object.keys(clean).length ? { api: clean } : {}) }
 }
 
 /**

@@ -9,12 +9,13 @@ import { addFormats, createRun, rerunRun, writerFor, writerForRun } from './lab.
 import { listRecipes } from './recipe.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
 import { findRun, forkRun, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
+import { parseApiSetting, type ApiSettings } from './commands.ts'
 import type { Writer, WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=<effort>[:<max tokens>]]...
       Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
       --recipe the chain of steps each turn runs (default: game, what the game runs); see "recipes"
       --sources a sources recipe (sources-game is what the game runs): after each turn's annals, every subject
@@ -28,6 +29,11 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       --writer api (Claude through the API; needs ANTHROPIC_API_KEY), manual (default: write the brief, wait
                for a pasted reply.md), replay (reuse the replies of the run named by --from)
       --steps  stop after this many turns (0 = the engine story only)
+      --model  the model for every step (default: the game's, claude-opus-5-5); also on rerun and fork
+      --api    one llm step's effort (low | medium | high) and reply budget: game/write=medium:48000,
+               translate-scope-frame-tell/frame=high, judge=:12000 (the blind judge, this run as A).
+               Left out, a step runs as its brief says. Also on rerun and fork; a step whose settings
+               changed is written again. See them all on a run's page.
   npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
       Continue a run: after pasting a reply, editing a reply.md, or adding a brief.override.md.
       --format adds a format to the run (its annals stay as they are; formats never change them).
@@ -44,7 +50,7 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       game's annals stop (a game with hidden information is refused). Open the game to read them there.
   npm run lab -- recipes
       The recipes you can run: the built-in ones, and your own in <runs>/recipes/.
-  npm run lab -- fork <run> [--label <name>]
+  npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=<effort>[:<max tokens>]]...
       Copy a run to edit it; resume the copy to re-run what follows your edit.
   npm run lab -- compare <run A> <run B>
       Write the two runs side by side to <runs>/compares/.
@@ -102,11 +108,13 @@ async function main(): Promise<void> {
     for (const s of r.skipped) console.log(`Skipped ${s}.`)
     return
   }
+  // --model and --api <recipe>/<step>=<effort>[:<max tokens>]: the run's own API settings (run, rerun, fork).
+  const apiAsked = (): ApiSettings | undefined => (opts.has('api') || (one('model') && command !== 'judge') ? { ...(one('model') ? { model: one('model') } : {}), steps: Object.fromEntries((opts.get('api') ?? []).map(parseApiSetting)) } : undefined)
   if (command === 'run') {
     if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), "sample", or local:<game id>.')
     const steps = one('steps')
     const file = rest[0].startsWith('local:') ? (await importLocalGame(runs, rest[0].slice(6))).file : rest[0]
-    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}) })
+    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}), ...(apiAsked() ? { api: apiAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}`)
     await report(runs, config.id, writerForRun(runs, config))
     return
@@ -120,7 +128,7 @@ async function main(): Promise<void> {
   }
   if (command === 'rerun') {
     const id = findRun(runs, rest[0] ?? '')
-    const config = rerunRun(runs, id, { recipe: one('recipe'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' ? 'api' : 'manual' })
+    const config = rerunRun(runs, id, { recipe: one('recipe'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' ? 'api' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
     await report(runs, config.id, writerForRun(runs, config))
     console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)
@@ -132,7 +140,7 @@ async function main(): Promise<void> {
   }
   if (command === 'fork') {
     const id = findRun(runs, rest[0] ?? '')
-    const child = forkRun(runs, id, one('label') ?? `${runConfig(runs, id).label} (fork)`)
+    const child = forkRun(runs, id, one('label') ?? `${runConfig(runs, id).label} (fork)`, apiAsked())
     rebuildIndex(runs)
     console.log(`Forked ${id} as ${child}.\nEdit any reply.md (or add a brief.override.md) under ${join(runs, child)}, then: npm run lab -- resume ${child}`)
     return

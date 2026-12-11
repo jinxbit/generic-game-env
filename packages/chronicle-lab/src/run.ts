@@ -47,10 +47,11 @@ import { entryMarkdown, type StepChecks } from './annalsChecks.ts'
 import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
 import { ledgerNames, usd, type CallMetrics } from './metrics.ts'
 import { fill, GAME_RECIPE, loadRecipe, readsOf, stepFolder, type Recipe, type StepDef } from './recipe.ts'
-import { listRuns, readJson, readText, runConfig, writeJson, writeText } from './store.ts'
+import { listRuns, readJson, readText, runConfig, writeJson, writeText, type RunConfig } from './store.ts'
 import { formatPass, formatsMarkdownAll, formatText, type FormatChecks, type FormatKind } from './formats.ts'
 import { TRANSFORMS, type Output, type PassContext, type SourcesChecks } from './transforms.ts'
-import { addMetrics, type Writer } from './writers.ts'
+import { addMetrics, askHash, type Writer } from './writers.ts'
+import type { StepApi } from './commands.ts'
 
 export { lensMismatches, type StepChecks } from './annalsChecks.ts'
 
@@ -96,6 +97,10 @@ export interface StepRecord {
   asked?: string
   format?: FormatChecks | null
 }
+
+/** The run's API settings as its steps read them: the model, whether the run chose it, and each step's (`<recipe>/<step>`). */
+type RunApi = { model: string; chosen: boolean; steps?: Record<string, StepApi> }
+const runApi = (c: RunConfig): RunApi => ({ model: c.model, chosen: Boolean(c.api?.model), ...(c.api?.steps ? { steps: c.api.steps } : {}) })
 
 /** An llm step's step.json. */
 interface LlmRecord { name: string; kind: 'llm'; status: StepStatus; inputHash: string; replyHash?: string; metrics: CallMetrics | null; why?: string; at: string }
@@ -169,17 +174,23 @@ const where = (ctx: PassContext) => (ctx.format ? `Format ${ctx.pass.replace(/^4
 type LlmResult = { kind: 'done'; output: Output; record: LlmRecord } | { kind: 'waiting' | 'failed'; record: LlmRecord }
 
 /** Runs one llm step in its folder: fills its templates, reuses or asks for the reply, fixes it if the recipe says so. */
-async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Output[], outputs: Map<string, Output>, ctx: PassContext, writer: Writer, model: string, log: (line: string) => void): Promise<LlmResult> {
+async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Output[], outputs: Map<string, Output>, ctx: PassContext, writer: Writer, api: RunApi, key: string, log: (line: string) => void): Promise<LlmResult> {
   const first = inputs[0]
   const system = def.system !== undefined ? fill(def.system, outputs) : (first?.system ?? '')
   const engine = def.prompt !== undefined ? fill(def.prompt, outputs) : (first?.text ?? '')
   writeText(join(sdir, 'system.md'), system)
   writeText(join(sdir, 'brief.md'), engine)
   const prompt = readText(join(sdir, 'brief.override.md')) ?? engine
-  const inputHash = hashOf(system + '\n' + prompt)
-  const effort = def.effort ?? (first?.data?.effort as string | undefined) ?? 'medium'
-  const maxTokens = def.maxTokens ?? (first?.data?.maxTokens as number | undefined) ?? 32000
-  const ask = { system, prompt, effort, maxTokens, model: def.model ?? model }
+  // The step's own settings (recipe, else its brief), then the run's where it chose others (Lior, 11 Dec 2026).
+  const baseEffort = def.effort ?? (first?.data?.effort as string | undefined) ?? 'medium'
+  const baseMax = def.maxTokens ?? (first?.data?.maxTokens as number | undefined) ?? 32000
+  const set = api.steps?.[key]
+  const effort = set?.effort ?? baseEffort
+  const maxTokens = set?.maxTokens ?? baseMax
+  const model = def.model ?? api.model
+  const settings = [api.chosen && !def.model ? `model=${model}` : '', effort !== baseEffort ? `effort=${effort}` : '', maxTokens !== baseMax ? `maxTokens=${maxTokens}` : ''].filter(Boolean).join(' ')
+  const ask = { system, prompt, effort, maxTokens, model, ...(settings ? { settings } : {}) }
+  const inputHash = askHash(ask)
   const tokens = Math.round((system.length + prompt.length) / 4)
   const prev = readJson<LlmRecord>(join(sdir, 'step.json'))
   const at = () => new Date().toISOString()
@@ -230,7 +241,7 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
  * each in its own folder, until one waits or fails; writes pass.json. The
  * state comes back with whatever the keeping step kept.
  */
-async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: Writer, model: string, log: (line: string) => void): Promise<{ record: StepRecord; ended: 'waiting' | 'failed' | null; why?: string; state: GameState }> {
+async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: Writer, api: RunApi, log: (line: string) => void): Promise<{ record: StepRecord; ended: 'waiting' | 'failed' | null; why?: string; state: GameState }> {
   const outputs = new Map<string, Output>()
   const chain: ChainStep[] = recipe.steps.map((s, k) => ({ name: s.name, kind: s.kind, ...(s.use ? { use: s.use } : {}), folder: stepFolder(recipe, k), status: 'not run' }))
   const llm: LlmRecord[] = []
@@ -243,7 +254,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
     const sdir = join(pdir, chain[k].folder)
     const inputs = readsOf(recipe, k).map((r) => outputs.get(r)!)
     if (def.kind === 'llm') {
-      const r = await runLlm(def, sdir, `${ctx.pass}/${chain[k].folder}`, inputs, outputs, ctx, writer, model, log)
+      const r = await runLlm(def, sdir, `${ctx.pass}/${chain[k].folder}`, inputs, outputs, ctx, writer, api, `${recipe.name}/${def.name}`, log)
       llm.push(r.record)
       Object.assign(chain[k], { status: r.record.status, metrics: r.record.metrics, ...(r.record.why ? { why: r.record.why } : {}) })
       if (r.kind !== 'done') {
@@ -369,7 +380,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     const events = (only ?? state.game.chronicle.filter((e) => e.seq > from && e.seq <= through).map((e) => e.seq)).filter((seq) => prepared.story.some((s) => s.seq === seq))
     const ctx: PassContext = { pass, turn, through, state, feed, ...(only ? { only } : {}), playerId, request, rolls, events }
 
-    const r = await runPass(recipe, pdir, ctx, writer, config.model, log)
+    const r = await runPass(recipe, pdir, ctx, writer, runApi(config), log)
     state = r.state
     const record = r.record
     const { ended, why } = r
@@ -390,7 +401,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
       if (!subject) break
       const spass = `3-sources/turn-${pad(turn)}/${slug(subject)}`
       visitedSources.add(`turn-${pad(turn)}/${slug(subject)}`)
-      const sr = await runPass(sourcesRecipe, join(dir, spass), { ...ctx, pass: spass, subject, state }, writer, config.model, log)
+      const sr = await runPass(sourcesRecipe, join(dir, spass), { ...ctx, pass: spass, subject, state }, writer, runApi(config), log)
       state = sr.state
       sourcePasses.push(sr.record)
       if (sr.ended) {
@@ -417,7 +428,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
       const fpass = formatPass(kind, f.about)
       visitedFormats.add(fpass)
       const fctx: PassContext = { pass: fpass, turn: lastTurn, through: annalsThrough(state), state, feed, playerId, request: { kind: 'format', system: '', prompt: '', context: {} } as unknown as PassContext['request'], rolls: [], events: [], format: { kind, recipe: f.recipe, ...(f.about ? { about: f.about } : {}) }, sliceEmpires }
-      const fr = await runPass(recipe, join(dir, fpass), fctx, writer, config.model, log)
+      const fr = await runPass(recipe, join(dir, fpass), fctx, writer, runApi(config), log)
       formatPasses.push(fr.record)
       formatTexts.push({ pass: fpass, recipe: f.recipe, text: fr.ended ? null : readText(join(dir, fpass, fr.record.chain!.at(-1)!.folder, 'result.md')), ...(fr.why ? { why: fr.why } : {}) })
       if (fr.ended) {

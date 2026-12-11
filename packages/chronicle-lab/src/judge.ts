@@ -368,6 +368,11 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
   const ca = runConfig(runs, a)
   const cb = runConfig(runs, b)
   const model = options.model ?? ca.model
+  // Run A's API settings for the judge (`judge` in its settings), else medium effort and 8000 tokens; settings other than those are part of a verdict's key.
+  const set = ca.api?.steps?.judge
+  const effort = set?.effort ?? 'medium'
+  const maxTokens = set?.maxTokens ?? 8000
+  const settings = [effort !== 'medium' ? `effort=${effort}` : '', maxTokens !== 8000 ? `maxTokens=${maxTokens}` : ''].filter(Boolean).join(' ')
   const dir = judgeDir(runs, a, b)
   const marksA = turnMarks(runs, a)
   const marksB = turnMarks(runs, b)
@@ -398,7 +403,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
     const orders: OrderVerdict[] = []
     for (const { order, system, prompt } of prompts) {
       const odir = join(dir, name, order)
-      const inputHash = promptHash(system, prompt)
+      const inputHash = settings ? promptHash(system, `${prompt}\n@${settings}`) : promptHash(system, prompt)
       const before = readJson<OrderVerdict & { inputHash?: string }>(join(odir, 'verdict.json'))
       if (before?.status === 'judged' && before.inputHash === inputHash) {
         orders.push({ ...before, reused: true })
@@ -417,12 +422,12 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
       let metrics: CallMetrics | null
       if (kept !== null && (keptFor === inputHash || keptFor === undefined)) {
         reply = kept
-        metrics = { model, effort: 'medium', input: estimateTokens(system + prompt), output: estimateTokens(kept), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true }
+        metrics = { model, effort, input: estimateTokens(system + prompt), output: estimateTokens(kept), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true }
       } else {
         // A reply kept for another brief is stale: removed, so it is never read as this brief's.
         rmSync(join(odir, 'reply.md'), { force: true })
         log(`Judging ${name}, ${order === 'a-first' ? 'A shown first' : 'B shown first'}…`)
-        const answer = await writer.write({ system, prompt, effort: 'medium', maxTokens: 8000, model }, `judge/${name}/${order}`)
+        const answer = await writer.write({ system, prompt, effort, maxTokens, model }, `judge/${name}/${order}`)
         if (answer.kind === 'waiting') {
           writeJson(join(odir, 'step.json'), { status: 'waiting', inputHash, at: new Date().toISOString() })
           orders.push({ order, status: 'waiting', why: `Paste the judge's reply into ${join(odir, 'reply.md')}, then judge again.` })

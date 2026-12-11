@@ -6,7 +6,8 @@ import { model, REPO_ROOT } from './env.ts'
 import { hashOf, parseSlice } from './game.ts'
 import { formatPass, formatText, parseFormat, type FormatAsk, type FormatKind } from './formats.ts'
 import { GAME_RECIPE, loadRecipe } from './recipe.ts'
-import { commit, findRun, newRunId, runConfig, writeJson, writeText, type RunConfig } from './store.ts'
+import { commit, findRun, newRunId, runConfig, withApi, writeJson, writeText, type RunConfig } from './store.ts'
+import type { ApiSettings } from './commands.ts'
 import { apiWriter, manualWriter, replayWriter, reuseWriter, type Writer, type WriterName } from './writers.ts'
 
 /** The recorded Ancient Citadel game (5 turns, 40 told events): `sample` in place of an export path. */
@@ -32,6 +33,8 @@ export interface NewRun {
   sources?: string
   /** Formats (stage 4), after all the annals: `story`, `podcast=the fall of Kush`, `article=empire:e69`. */
   formats?: (string | FormatAsk)[]
+  /** How the run calls the API: its model, and each llm step's effort and reply budget (commands.ts). */
+  api?: ApiSettings
 }
 
 /**
@@ -82,7 +85,8 @@ export function createRun(runs: string, r: NewRun): RunConfig {
   const label = r.label?.trim() || [slices.length ? slices.join(' ') : 'whole game', recipe !== GAME_RECIPE ? recipe : '', sources ?? '', formats.map((f) => f.recipe).join(' ')].filter(Boolean).join(', ')
   const id = newRunId(runs, label)
   const writer = r.writer ?? 'manual'
-  const config: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: file, gameHash: hashOf(text), slices, writer: { name: writer, ...(r.from ? { from: findRun(runs, r.from) } : {}) }, model: model(), ...(r.steps !== undefined && Number.isFinite(r.steps) ? { maxSteps: r.steps } : {}), ...(recipe !== GAME_RECIPE ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), commit: commit() }
+  const base: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: file, gameHash: hashOf(text), slices, writer: { name: writer, ...(r.from ? { from: findRun(runs, r.from) } : {}) }, model: model(), ...(r.steps !== undefined && Number.isFinite(r.steps) ? { maxSteps: r.steps } : {}), ...(recipe !== GAME_RECIPE ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), commit: commit() }
+  const config = r.api ? withApi(base, r.api) : base
   writeJson(join(runs, id, 'run.json'), config)
   writeText(join(runs, id, '0-game', 'game.json'), text)
   return config
@@ -111,12 +115,12 @@ export function writerForRun(runs: string, config: RunConfig, name?: WriterName,
  * cost, and resuming with the api writer goes on). A different recipe can
  * be given: its steps reuse the replies of steps with the same name.
  */
-export function rerunRun(runs: string, id: string, options: { recipe?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'manual' } = {}): RunConfig {
+export function rerunRun(runs: string, id: string, options: { recipe?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'manual'; api?: ApiSettings } = {}): RunConfig {
   const c = runConfig(runs, id)
   const recipe = options.recipe ?? c.recipe
   const sources = options.sources ?? c.sources
   const formats = options.formats ?? c.formats
-  const config = createRun(runs, { file: join(runs, id, '0-game', 'game.json'), label: options.label?.trim() || `${c.label} (rerun)`, slices: c.slices, writer: options.writer ?? 'manual', ...(c.maxSteps !== undefined ? { steps: c.maxSteps } : {}), ...(recipe ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats?.length ? { formats } : {}) })
+  const config = createRun(runs, { file: join(runs, id, '0-game', 'game.json'), label: options.label?.trim() || `${c.label} (rerun)`, slices: c.slices, writer: options.writer ?? 'manual', ...(c.maxSteps !== undefined ? { steps: c.maxSteps } : {}), ...(recipe ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats?.length ? { formats } : {}), ...((options.api ?? c.api) ? { api: options.api ?? c.api } : {}) })
   const full: RunConfig = { ...config, gameFile: c.gameFile, writer: { ...config.writer, reuse: id } }
   writeJson(join(runs, config.id, 'run.json'), full)
   return full

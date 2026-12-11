@@ -104,3 +104,4 @@ details.hidden-runs > summary { cursor: pointer; font-weight: 600; color: #666; 
 .md table.md-table { border-collapse: collapse; margin: 6px 0; }
 .md table.md-table th, .md table.md-table td { border: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; }
 .md hr.cache-mark { border: none; border-top: 1px dashed #bbb; }
+button.picked { background: #2f5d8a; color: #fff; border-color: #2f5d8a; }

@@ -19,7 +19,8 @@ import { loadEnv, model, runsDir } from './env.ts'
 import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
-import { checkRecipe, listRecipes, recipeView, saveRecipe, type Recipe } from './recipe.ts'
+import { checkRecipe, GAME_RECIPE, listRecipes, loadRecipe, recipeView, saveRecipe, type Recipe } from './recipe.ts'
+import type { ApiSettings } from './commands.ts'
 import { TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
@@ -222,6 +223,17 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (head === 'transforms') return Object.values(TRANSFORMS).map((t) => ({ name: t.name, description: t.description, stage: t.stage, keeps: Boolean(t.keeps), checks: Boolean(t.check) }))
     if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
     // A page opened again (or reloaded) while its run or judge is still going finds that job here, its log so far included, and polls it on (Lior, 11 Dec 2026: the log vanished on leaving the page).
+    // The llm steps a run of these recipes calls Claude in, each with the effort and budget it has when the run leaves it alone (its recipe's, else "as the brief says"), for the API settings on the page.
+    if (head === 'api-steps' && method === 'GET') {
+      const names = [url.searchParams.get('recipe') || GAME_RECIPE, url.searchParams.get('sources'), ...(url.searchParams.get('formats') ?? '').split(',')].filter((n): n is string => Boolean(n))
+      const out: { key: string; recipe: string; step: string; stage: string; effort?: string; maxTokens?: number }[] = []
+      for (const name of [...new Set(names)]) {
+        const recipe = loadRecipe(runs, name)
+        for (const s of recipe.steps) if (s.kind === 'llm') out.push({ key: `${recipe.name}/${s.name}`, recipe: recipe.name, step: s.name, stage: recipe.stage ?? 'annals', ...(s.effort ? { effort: s.effort } : {}), ...(s.maxTokens ? { maxTokens: s.maxTokens } : {}) })
+      }
+      out.push({ key: 'judge', recipe: 'judge', step: 'judge', stage: 'judge', effort: 'medium', maxTokens: 8000 })
+      return { model: model(), steps: out }
+    }
     if (head === 'jobs' && !id && method === 'GET') {
       const run = url.searchParams.get('run')
       const a = url.searchParams.get('a')
@@ -286,14 +298,14 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return briefOrigins(runs, run, step, runView(runs, run).steps.map((s) => s.step))
     }
     if (sub === 'fork' && method === 'POST') {
-      const { label } = ((await body()) ?? {}) as { label?: string }
-      const child = forkRun(runs, run, label?.trim() || `${runConfig(runs, run).label} (fork)`)
+      const { label, api } = ((await body()) ?? {}) as { label?: string; api?: ApiSettings }
+      const child = forkRun(runs, run, label?.trim() || `${runConfig(runs, run).label} (fork)`, api)
       rebuildIndex(runs)
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, sources, formats, label, writer } = ((await body()) ?? {}) as { recipe?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'manual' }
-      const config = rerunRun(runs, run, { recipe, sources, ...(formats ? { formats } : {}), label, writer })
+      const { recipe, sources, formats, label, writer, api } = ((await body()) ?? {}) as { recipe?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'manual'; api?: ApiSettings }
+      const config = rerunRun(runs, run, { recipe, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}) })
       rebuildIndex(runs)
       return { config, job: start(config.id) }
     }

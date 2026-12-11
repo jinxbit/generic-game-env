@@ -129,13 +129,15 @@ function forcesText(ev: ChronicleEvent, state: GameState): string {
   const place = (a: string) => state.game.map.areas.find((x) => x.id === a)?.name ?? a
   const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
   if (ev.kind === 'rearmed') return `The ${people} rearm their soldiers${ev.areas?.length ? ` in ${list(ev.areas.map(place))}` : ''}.`
-  const d = (ev.data ?? {}) as { units?: { area: string }[]; forts?: string[]; elite?: boolean }
+  const d = (ev.data ?? {}) as { units?: { area: string }[]; forts?: string[]; elite?: boolean; left?: number; came?: number }
   const parts: string[] = []
   if (d.forts?.length) parts.push(`raise ${d.forts.length === 1 ? 'a fort' : 'forts'} in ${list(d.forts.map(place))}`)
   const where = [...new Set((d.units ?? []).map((u) => u.area))]
   if (where.length) parts.push(`raise soldiers in ${list(where.map(place))}`)
   if (d.elite) parts.push('train an elite')
-  return `The ${people} ${list(parts) || 'build'}.`
+  // What the building left in the treasury, against the season's income (absent in games before it was recorded).
+  const kept = d.left === undefined ? '' : d.left <= 0 ? ', spending every coin' : d.came !== undefined && d.left >= d.came ? ', keeping more than a season\'s income back' : ', keeping a little back'
+  return `The ${people} ${list(parts) || 'build'}${kept}.`
 }
 
 /** Records into happenings, in play order. */

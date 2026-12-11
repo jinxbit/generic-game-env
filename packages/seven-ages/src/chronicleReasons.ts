@@ -189,7 +189,7 @@ export function reasonsBrief(state: GameState, o: ReasonsBriefOptions = {}): { p
     for (const p of [v.mover, v.met].filter(Boolean) as string[]) {
       const s = stroveFor(state, p)
       out.push(`What ${name(p)} strove for (the engine's reading):`)
-      out.push(s.ambitions.length ? `- ambitions, in order: ${s.ambitions.join('; ')}` : '- ambitions: none recorded')
+      out.push(s.ambitions.length ? `- ambitions (equals, none ranked above the others): ${s.ambitions.join('; ')}` : '- ambitions: none recorded')
       if (s.customs.length) out.push(`- customs: ${s.customs.join('; ')}`)
       out.push('')
     }

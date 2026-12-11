@@ -775,9 +775,9 @@ export const CASES: Case[] = [
     expected: ['The button shows only with more than one unwritten turn, and counts them.', 'The brief covers every event from the annals’ end to now and asks for each turn in order with its own year.', 'Add annals goes to the last event; afterwards the annals buttons go away. A one-round reply still adds just that round.'],
   },
   {
-    id: 'N15', section: 'Chronicle', title: 'Write all missing annals', tag: 'R', room: true,
-    steps: ['Claude on, two or more rounds behind in the annals: Write all missing annals (N turns), on the Chronicle tab or the Annals page; stay in the game.'],
-    expected: ['The button shows Claude is writing the annals (N turns to go)…; annals arrive one round at a time, the count going down, until up to date and the button goes away.', 'Leaving the game stops the chain after the round in flight; pressing again carries on.'],
+    id: 'N15', section: 'Chronicle', title: 'Write the annals: next action, next turn, all missing', tag: 'R', room: true,
+    steps: ['Claude on, two or more rounds behind in the annals, on the Chronicle tab or the Annals page: Write next missing action; then Write next missing turn; then Write all missing (N turns); stay in the game.'],
+    expected: ['While writing, one button shows Period P: framing the X’s action (k of n)… Stop; each action’s annals arrive one at a time.', 'Next missing action writes one action; next missing turn finishes that period; all missing goes on until up to date and the buttons go away.', 'Stop ends after the action in flight; any button carries on from there.'],
   },
   {
     id: 'N16', section: 'Chronicle', title: 'Chapters from the annals, write all, clear the chapters only', tag: 'R', room: true,

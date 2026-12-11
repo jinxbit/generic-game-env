@@ -124,7 +124,8 @@ export function forkRun(runs: string, id: string, label: string): string {
  * to 5 with a note for any turn (`turn-04`), the ground truth the judge is
  * held to (judge.ts).
  */
-export interface Marks { starred?: boolean; note?: string; turns?: Record<string, { mark: number; note?: string }> }
+/** `hidden`: moved to the runs list's collapsed Hidden section (kept, just out of the way). */
+export interface Marks { starred?: boolean; hidden?: boolean; note?: string; turns?: Record<string, { mark: number; note?: string }> }
 
 /** `turn-04` from `4`, `04` or `turn-04`. */
 export const turnKey = (turn: string | number) => (String(turn).includes('/') ? String(turn) : `turn-${String(turn).replace(/^turn-/, '').padStart(2, '0')}`)
@@ -134,11 +135,13 @@ export function readMarks(runs: string, id: string): Marks {
 }
 
 /** Changes a run's marks: `turn` with `mark` (0 removes it) and `note` marks a turn; without `turn`, `note` is the run's. */
-export function setMarks(runs: string, id: string, change: { starred?: boolean; note?: string; turn?: string | number; mark?: number }): Marks {
+export function setMarks(runs: string, id: string, change: { starred?: boolean; hidden?: boolean; note?: string; turn?: string | number; mark?: number }): Marks {
   const file = join(runs, id, 'marks.json')
   const marks = readMarks(runs, id)
   if (change.starred === true) marks.starred = true
   if (change.starred === false) delete marks.starred
+  if (change.hidden === true) marks.hidden = true
+  if (change.hidden === false) delete marks.hidden
   if (change.turn !== undefined) {
     const key = turnKey(change.turn)
     const turns = { ...(marks.turns ?? {}) }
@@ -178,6 +181,7 @@ export interface IndexLine {
   problems: number
   gameWords: number
   starred?: boolean
+  hidden?: boolean
   note?: string
 }
 
@@ -193,7 +197,7 @@ export function rebuildIndex(runs: string): IndexLine[] {
     const c = runConfig(runs, id)
     const s = readJson<{ status: string; guide: string | null; totals: { steps: number; entries: number; usd: number | null; seconds: number | null; errors: number; problems: number; gameWords: number } }>(join(runs, id, 'summary.json'))
     const m = readMarks(runs, id)
-    const marks = { ...(m.starred ? { starred: true } : {}), ...(m.note ? { note: m.note } : {}) }
+    const marks = { ...(m.starred ? { starred: true } : {}), ...(m.hidden ? { hidden: true } : {}), ...(m.note ? { note: m.note } : {}) }
     lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks })
   }
   writeText(join(runs, 'index.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''))

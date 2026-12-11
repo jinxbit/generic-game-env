@@ -1,9 +1,9 @@
 {
-  "tokens": 5415,
-  "recordTokens": 1084,
-  "tokensPerEvent": 1083,
+  "tokens": 5407,
+  "recordTokens": 1071,
+  "tokensPerEvent": 1081,
   "recordShare": 20,
   "looseRecordLines": 2,
   "duplicateLines": 1,
-  "repeated6gramPct": 4.6
+  "repeated6gramPct": 4.4
 }

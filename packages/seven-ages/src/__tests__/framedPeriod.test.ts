@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeGameStateExport } from '../../../../src/lib/gameStateExport.ts'
 import { chronicleAI } from '../chronicleAI.ts'
 import type { GameState } from '../rules.ts'
-import { framedPass, periodPasses, writePeriod } from '../view/chronicle/framedPeriod.ts'
+import { framedPass, periodPasses, writeAnnals, writePeriod, type WriteScope } from '../view/chronicle/framedPeriod.ts'
 
 const GAME = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures/annals-game.json')
 
@@ -17,7 +17,7 @@ function frameReply(prompt: string): string {
   return '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events }) + '\n```'
 }
 
-describe('Write the period: Translate, Scope, Frame, Tell in the game', async () => {
+describe('Writing the annals: Translate, Scope, Frame, Tell in the game', async () => {
   const { gameState } = await decodeGameStateExport(readFileSync(GAME, 'utf8'))
   const full = gameState as unknown as GameState
   // The annals written through period 4: period 5 is next.
@@ -95,5 +95,24 @@ describe('Write the period: Translate, Scope, Frame, Tell in the game', async ()
     expect(chronicleAI.keep('annals', reply('Their captain had a fever.', []), state, req.context, 'p1', true).ok).toBe(true)
     const good = chronicleAI.keep('annals', reply('The Cretans marched south.', ['`grudge:e69:e27` Kush holds the march on Nubia against Crete (since c. 1636 BC)', '`grudge:e27:e69` Crete holds the old raid on Egypt against Kush']), state, req.context, 'p1')
     expect(good.ok).toBe(true)
+  })
+  it('writes as far as the button says: the next action, the rest of its turn, or every untold turn', async () => {
+    const run = async (scope: WriteScope, from = state) => {
+      let current = from
+      const told: number[][] = []
+      const r = await writeAnnals(() => current, async (req) => {
+        if (req.kind === 'frame') return { ok: true, text: frameReply(req.prompt), stored: false }
+        const only = (req.context as { only: number[] }).only
+        told.push(only)
+        current = { ...current, game: { ...current.game, annalsThroughEvent: Math.max(...only) } } as unknown as GameState
+        return { ok: true, text: 'kept', stored: true }
+      }, scope, () => {}, () => false)
+      return { r, turns: [...new Set(told.map((o) => state.game.chronicle.find((e) => e.seq === o[0])!.turn))], told: told.length }
+    }
+    expect(await run('action')).toEqual({ r: { ok: true, steps: 1 }, turns: [5], told: 1 })
+    expect(await run('turn')).toEqual({ r: { ok: true, steps: 4 }, turns: [5], told: 4 })
+    // From the middle of period 4: the rest of it, then period 5.
+    const all = await run('all', { ...state, game: { ...state.game, annalsThroughEvent: 58 } } as unknown as GameState)
+    expect(all.r.ok && all.turns).toEqual([4, 5])
   })
 })

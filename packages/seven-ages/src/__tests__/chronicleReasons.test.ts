@@ -27,7 +27,8 @@ describe('why first: the reasons behind a stretch', async () => {
     expect(brief).toMatch(/^# Reasons Brief \(period 5\)/)
     expect(brief).toMatch(/Earlier contests[^\n]*\n- #60, period 4, Egypt: Battle of Egypt: Kingdom of Kush against Minoans/)
     expect(brief).toContain('What the Kingdom of Kush strove for')
-    expect(brief).toContain('ambitions, in order: above all: its homeland')
+    expect(brief).toContain('ambitions (equals, none ranked above the others): its homeland')
+    expect(brief).not.toContain('above all')
     expect(brief).not.toMatch(/\bgames?\b|\bplayers?\b/i)
   })
 

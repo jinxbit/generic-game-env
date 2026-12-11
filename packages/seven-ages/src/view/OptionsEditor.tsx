@@ -117,7 +117,8 @@ export function OptionsEditor({ value, onChange, disabled = false }: GameOptions
             disabled={disabled}
             aria-pressed={value.maxEmpires === n}
             title={n === 0 ? 'Empires in the game ÷ players, rounded up (01.002).' : `A player holding ${n} empire${n === 1 ? '' : 's'} places markers only on their empires and starts no new one.`}
-            className={`${box} ${value.maxEmpires === n ? 'border-amber-500 bg-amber-900/40 text-amber-100' : ''}`}
+            // Not `box` plus overrides: Tailwind orders utilities by its own stylesheet, not by class order, so neutral colours would win.
+            className={`rounded-md border px-2 py-1 disabled:opacity-50 ${value.maxEmpires === n ? 'border-amber-500 bg-amber-900/60 font-semibold text-amber-100' : 'border-neutral-700 bg-neutral-900 text-neutral-100 hover:border-neutral-500'}`}
             onClick={() => set('maxEmpires', n)}
           >
             {label}

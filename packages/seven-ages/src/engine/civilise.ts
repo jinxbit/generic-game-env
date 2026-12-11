@@ -913,7 +913,7 @@ export function reform(ctx: Ctx, player: PlayerId, unitIds: string[], toType: st
 function chronicleRearmed(ctx: Ctx, e: Empire, unitIds: string[], to: string, how: 'modernise' | 'reform'): void {
   const areas = [...new Set(unitIds.map((id) => ctx.g.units[id]?.area).filter(Boolean))] as AreaId[]
   const n = unitIds.length
-  chronicle(ctx, { kind: 'rearmed', text: `The ${e.name} ${how === 'modernise' ? 'modernise' : 'reform'} ${n} unit${n === 1 ? '' : 's'} as ${to.toLowerCase()}${n === 1 ? '' : 's'}${areas.length ? ` in ${areas.map((a) => areaName(ctx, a)).join(', ')}` : ''}.`, empires: [e.id], areas, data: { how, to, count: n } })
+  chronicle(ctx, { kind: 'rearmed', text: `The ${e.name} ${how === 'modernise' ? 'modernise' : 'reform'} ${n} unit${n === 1 ? '' : 's'} as ${to.toLowerCase()}${n === 1 ? '' : 's'}${areas.length ? ` in ${areas.map((a) => areaName(ctx, a)).join(', ')}` : ''}.`, empires: [e.id], areas, data: { how, to, count: n, unitIds } })
 }
 
 /** For the UI: artefacts the player could play from hand on an empire. */

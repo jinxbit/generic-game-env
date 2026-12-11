@@ -130,6 +130,8 @@ export interface MoveRecord {
   to: AreaId
   /** Every unit that moved, by type. */
   types: string[]
+  /** The same units by id (a unit keeps its id from its building to its end: unit histories). */
+  unitIds?: string[]
   /** How: over land, by sea (ships, and what they carry), by air, or Star Wars. */
   by: 'land' | 'sea' | 'air' | 'space'
   /** Ships that carried land units across water, and those land units (empty when nothing was carried). */
@@ -189,7 +191,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     const to = path[path.length - 1]
     for (const u of units) u.area = to
     finishMove(ctx, e, from, to, units, leaders.map((l) => l.id))
-    return { empireId: e.id, from, to, types: units.map((u) => u.type), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
+    return { empireId: e.id, from, to, types: units.map((u) => u.type), unitIds: units.map((u) => u.id), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
   }
   const perShip = shipCapacity(ctx, e)
   if (touchesWater && cargo.length > ships.length * perShip) fail(perShip > 1 ? `Each ship carries ${perShip} land units (special).` : 'Each ship carries one land unit (06.010).')
@@ -324,6 +326,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     from,
     to,
     types: units.map((u) => u.type),
+    unitIds: units.map((u) => u.id),
     by,
     ships: carried ? ships.map((u) => u.type) : [],
     cargo: carried ? cargo.map((u) => u.type) : [],
@@ -393,7 +396,7 @@ export function chronicleMoves(ctx: Ctx, records: MoveRecord[]): void {
     data: {
       pass: step.kind === 'move' ? step.pass : null,
       strategist,
-      moves: records.map((r) => ({ from: r.from, to: r.to, by: r.by, units: r.types.length, carried: r.cargo.length, ...(typesPublic(ctx) ? { types: r.types, ships: r.ships, cargo: r.cargo } : {}) })),
+      moves: records.map((r) => ({ from: r.from, to: r.to, by: r.by, units: r.types.length, unitIds: r.unitIds ?? [], carried: r.cargo.length, ...(typesPublic(ctx) ? { types: r.types, ships: r.ships, cargo: r.cargo } : {}) })),
     },
   })
 }

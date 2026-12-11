@@ -116,7 +116,8 @@ describe('transport and losses at sea in the chronicle', () => {
     const ev = next.game.chronicle.filter((e) => e.kind === 'movement').at(-1)!
     expect(ev.text).toMatch(/ship a unit from Syria to .+, carried by a ship/)
     expect(ev.text).not.toMatch(/Spear|Galley/)
-    expect(JSON.stringify(ev.data)).not.toMatch(/spear|galley/)
+    // Unit ids are opaque in a real game (u<N>); this fixture names its units by type, so they are left out of the check.
+    expect(JSON.stringify(ev.data).replace(/"unitIds":\[[^\]]*\],?/g, '')).not.toMatch(/spear|galley/)
   })
 
   it('a galley lost far from a friendly coast is chronicled, and the land unit it carried goes down with it', () => {

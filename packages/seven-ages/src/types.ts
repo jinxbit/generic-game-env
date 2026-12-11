@@ -710,6 +710,8 @@ export interface ConflictSide {
 
 export interface Conflict {
   area: AreaId
+  /** The units each side had in the area as the conflict began: the battle event names who fought, fell and lived (unit histories, 11 Dec 2026). */
+  startUnits?: { active: string[]; defender: string[] }
   round: number
   active: ConflictSide
   defender: ConflictSide
@@ -813,7 +815,7 @@ export type Step =
   | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; /** 'special': a set-up choice its special offers (Iran, India, Pakistan: c151, c152, c154; rules version 10). */ stage: 'build' | 'capital' | 'special' | 'manoeuvre' }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   /** `built`/`forts`: what this Production raised so far, told as one chronicle event when it ends (`built`). */
-  | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number>; built?: { type: string; area: AreaId; count: number }[]; forts?: AreaId[] }
+  | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number>; built?: { type: string; area: AreaId; count: number; ids?: string[] }[]; forts?: AreaId[] }
   | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
   | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; censured: boolean }

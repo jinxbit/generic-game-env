@@ -53,7 +53,11 @@ interface HarvestLine { empireId: string; what: string; glory: number; value?: n
 const REGION: Record<string, string> = { world: 'the wide world', asia: 'Asia', europe: 'Europe', africa: 'Africa', america: 'the Americas', oceania: 'Oceania' }
 const regionWord = (r: string) => REGION[r] ?? r.replace(/\b\w/g, (c) => c.toUpperCase())
 
-/** What a people strives for, from its card's harvest glory categories, weightiest first, in plain words. */
+/**
+ * What a people strives for, from its card's harvest glory categories, in
+ * plain words. Listed as equals: the card ranks none above the others, so no
+ * "above all" (Lior, 11 Dec 2026: it read as wanted more than the rest).
+ */
 export function ambitionWords(cardId: number): string[] {
   if (!hasCard(cardId)) return []
   const one = (c: GloryCategory): string => {
@@ -105,7 +109,7 @@ export function arcCues(state: GameState, events: ChronicleEvent[]): ArcCue[] {
       const p = id ? peopleOf(state, id) : undefined
       if (!id || !p) continue
       const prizes = ambitionWords(p.cardId)
-      if (prizes.length) out.push({ id: `annal:${e.seq}:ambition:${id}`, kind: 'ambition', people: `empire:${id}`, name: p.name, event: e.seq, turn: e.turn, lines: prizes.map((x, i) => `${i === 0 ? 'above all' : 'also'}: ${x}`) })
+      if (prizes.length) out.push({ id: `annal:${e.seq}:ambition:${id}`, kind: 'ambition', people: `empire:${id}`, name: p.name, event: e.seq, turn: e.turn, lines: prizes })
       const ids = identitiesOn(state) ? rolledIdentities(state.gameId, p.cardId, p.id) : []
       if (ids.length) out.push({ id: `annal:${e.seq}:custom:${id}`, kind: 'custom', people: `empire:${id}`, name: p.name, event: e.seq, turn: e.turn, lines: ids.map(identityLine) })
     } else if (e.kind === 'harvest') {
@@ -164,7 +168,7 @@ export const ARCS_GUIDE = `## Ambitions, customs and results
 
 The engine also hands you **arc entries** to write (the list "Ambitions, customs and results" in each stretch). They are entries like the others (year, place, dry text, entities, knownTo, followsFrom) but tell no event: give their \`arc\` id instead of \`events\`.
 
-- **ambition**: when a people rises, what it strove for, in its own terms, carried by its ruler or a key person the annals name (a person in \`entities\`). Order as the cue does: the first is what it wanted above all. Dry: "From the first, the kings of X sought...", in the world's words.
+- **ambition**: when a people rises, what it strove for, in its own terms, carried by its ruler or a key person the annals name (a person in \`entities\`). Its aims are equals: rank none above the others unless the annals give a reason. Dry: "From the first, the kings of X sought...", in the world's words.
 - **custom**: when a people rises, its ways as others saw them: the cue's names for the people and the rule of its daily life, as observed custom ("the people of X measured everything and wrote it down"), with the contradiction as what strangers found strange. Plain, no explanation of why.
 - **result**: at each reckoning, what each people reached, held, missed or lost of what it strove for, and who rose past whom: every clause from the cue, nothing else. It \`followsFrom\` its ambition and the entries that served it.
 - **Attempts.** An ordinary entry whose deed served a people's ambition (a march toward the lands it wanted, a treasure gained, a city built) names that ambition's id in \`serves\`. Only where the deed plainly served it; a ruler's note may say so in words.`

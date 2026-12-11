@@ -1,7 +1,9 @@
 // Keyboard play, part one: every enabled, visible button in a keyed region
-// (the Orders panel first) shows a small key badge — 1–9, 0, then letters —
-// and pressing that key presses the button. Nothing is declared per button:
-// the region is scanned in reading order whenever its content changes, so a
+// (the Orders panel first) shows a small key badge, and pressing that key
+// presses the button. The keys follow the buttons' layout on screen, like the
+// keyboard: the first row of buttons gets 1 2 3…, the second Q W E…, the third
+// A S D…, the fourth Z X C… (keyedButtons). Nothing is declared per button:
+// the region is scanned whenever its content or size changes, so a
 // new flow in Orders gets keys without touching it, and the badge on screen
 // is always the key that works (the rules already hide or disable what they
 // would refuse, so only legal choices ever get a key).
@@ -26,8 +28,12 @@
 
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 
-/** The keys handed out, in order. H is the table's (Go to homeland), K the switch. */
-export const KEY_ORDER = [...'1234567890', ...'qwertyuiopasdfgjlzxcvbnm']
+/** Keys never handed to a button: H is the table's (Go to homeland), K the switch. */
+const RESERVED = ['h', 'k']
+/** The keyboard's rows, as handed to the rows of buttons on screen. */
+export const KEY_ROWS = ['1234567890', 'qwertyuiop', 'asdfgjl', 'zxcvbnm']
+/** Every key handed out, in keyboard order. */
+export const KEY_ORDER = KEY_ROWS.flatMap((row) => [...row])
 
 // ---------------------------------------------------------------- the switch
 
@@ -87,25 +93,61 @@ function usable(el: HTMLElement): boolean {
 }
 
 /**
- * The region's pressable elements in reading order, each with its key. A
- * button may ask for a key of its own with `data-key-prefer` (a marker face
- * its letter); it gets it when no earlier button took it, and the others take
- * the free keys of KEY_ORDER in turn. Past the last key, buttons go unkeyed.
+ * The region's pressable elements, each with its key, laid out like the
+ * keyboard: the buttons are grouped into the rows they form on screen, and
+ * the first row takes 1 2 3…, the next Q W E…, then A S D…, then Z X C…, left
+ * to right. A button may ask for a key of its own with `data-key-prefer` (a
+ * marker face its letter); it gets it when no other button took it first, and
+ * the row keys skip it. A row longer than its keyboard row, and every row past
+ * the fourth, takes the keys still free, in reading order; past the last key,
+ * buttons go unkeyed.
  */
 export function keyedButtons(root: HTMLElement): { key: string; el: HTMLElement }[] {
   const els = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].filter(usable)
   const taken = new Set<string>()
-  const keys = els.map((el) => {
+  const key = new Map<HTMLElement, string>()
+  for (const el of els) {
     const want = el.getAttribute('data-key-prefer')?.toLowerCase()
-    if (!want || want.length !== 1 || want === 'h' || taken.has(want)) return null
+    if (!want || want.length !== 1 || RESERVED.includes(want) || taken.has(want)) continue
     taken.add(want)
-    return want
-  })
+    key.set(el, want)
+  }
+  const overflow: HTMLElement[] = []
+  let r = 0
+  for (const row of screenRows(els.filter((el) => !key.has(el)))) {
+    const keys = (KEY_ROWS[r++] ?? '').split('').filter((k) => !taken.has(k))
+    for (const el of row) {
+      const k = keys.shift()
+      if (!k) {
+        overflow.push(el)
+        continue
+      }
+      taken.add(k)
+      key.set(el, k)
+    }
+  }
   const free = KEY_ORDER.filter((k) => !taken.has(k))
-  return els.flatMap((el, i) => {
-    const key = keys[i] ?? free.shift()
-    return key ? [{ key, el }] : []
-  })
+  for (const el of els.filter((x) => overflow.includes(x))) {
+    const k = free.shift()
+    if (k) key.set(el, k)
+  }
+  return els.flatMap((el) => (key.has(el) ? [{ key: key.get(el)!, el }] : []))
+}
+
+/** Elements grouped into the rows they form on screen, top to bottom, each left to right: one joins a row when its middle lies within that row's height. */
+export function screenRows(els: HTMLElement[]): HTMLElement[][] {
+  const boxes = els.map((el, i) => ({ el, i, r: el.getBoundingClientRect() }))
+  boxes.sort((a, b) => a.r.top - b.r.top || a.i - b.i)
+  const rows: { top: number; bottom: number; items: typeof boxes }[] = []
+  for (const b of boxes) {
+    const mid = (b.r.top + b.r.bottom) / 2
+    const row = rows[rows.length - 1]
+    if (row && mid >= row.top && mid <= row.bottom) {
+      row.items.push(b)
+      row.bottom = Math.max(row.bottom, b.r.bottom)
+    } else rows.push({ top: b.r.top, bottom: b.r.bottom, items: [b] })
+  }
+  return rows.map((row) => row.items.sort((a, b) => a.r.left - b.r.left || a.i - b.i).map((b) => b.el))
 }
 
 // ---------------------------------------------------------------- regions
@@ -157,20 +199,25 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
     }
     const onKey = (e: KeyboardEvent) => {
       if (region !== top() || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || typing(e.target) || paused(doc)) return
-      const hit = keyedButtons(root).find((k) => k.key === e.key.toLowerCase())
+      // The button wearing that badge: what you see is what you press.
+      const hit = [...root.querySelectorAll<HTMLElement>('[data-key]')].find((el) => el.getAttribute('data-key') === e.key.toUpperCase() && usable(el))
       if (!hit) return
       e.preventDefault()
-      hit.el.click()
+      hit.click()
     }
     regions.push(region)
     rescanAll()
     // Content, a button enabled or disabled, a <details> opened: re-key. Our own data-key is not watched.
     const observer = new MutationObserver(region.rescan)
     observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'open', 'hidden', 'class', 'style'] })
+    // The panel resized (rows rewrap): re-key, since keys follow the rows on screen.
+    const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(region.rescan) : null
+    resized?.observe(root)
     const views = [...new Set([window, doc.defaultView ?? window])]
     views.forEach((v) => v.addEventListener('keydown', onKey))
     return () => {
       observer.disconnect()
+      resized?.disconnect()
       cancelAnimationFrame(frame)
       views.forEach((v) => v.removeEventListener('keydown', onKey))
       regions.splice(regions.indexOf(region), 1)

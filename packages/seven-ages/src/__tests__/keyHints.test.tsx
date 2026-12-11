@@ -60,6 +60,32 @@ describe('key hints', () => {
     expect(s).toHaveBeenCalledTimes(1)
   })
 
+  it('follows the layout on screen: row 1 takes 1 2 3, row 2 Q W E, row 3 A S D', async () => {
+    // Three rows of buttons, given as data-x / data-y; the rects are what the browser would report.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const x = Number(this.dataset.x ?? 0)
+      const y = Number(this.dataset.y ?? 0)
+      return { left: x, right: x + 40, top: y, bottom: y + 20, x, y, width: 40, height: 20, toJSON: () => ({}) } as DOMRect
+    })
+    const press = vi.fn()
+    const { getByText } = render(
+      <Keyed>
+        <button data-x="100" data-y="0">B</button>
+        <button data-x="0" data-y="2">A</button>
+        <button data-x="0" data-y="40">C</button>
+        <button data-x="50" data-y="40" data-key-prefer="w">Wants W</button>
+        <button data-x="100" data-y="40" onClick={press}>D</button>
+        <button data-x="0" data-y="80">E</button>
+        <button data-x="0" data-y="80" data-key-prefer="s">Wants S</button>
+      </Keyed>,
+    )
+    await flush()
+    const badge = (x: string) => getByText(x).getAttribute('data-key')
+    expect(['A', 'B', 'C', 'Wants W', 'D', 'E', 'Wants S'].map(badge)).toEqual(['1', '2', 'Q', 'W', 'E', 'A', 'S'])
+    key('e')
+    expect(press).toHaveBeenCalledTimes(1)
+  })
+
   it('switched off, shows no badges and presses nothing; remembered in this browser', async () => {
     const a = vi.fn()
     const { getByText } = render(

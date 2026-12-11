@@ -13,12 +13,17 @@ import { parseFormat } from '../formats.ts'
 import { addFormats, createRun, writerForRun } from '../lab.ts'
 import { judgePrompts, runJudge } from '../judge.ts'
 import { checkRecipe, listRecipes, loadRecipe } from '../recipe.ts'
+import { replayedSeqs } from '../game.ts'
 import { executeRun } from '../run.ts'
 import { runConfig } from '../store.ts'
 import type { Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const ANNALS = JSON.parse(readFileSync(`${FIX}/annals-full/annals.json`, 'utf8')) as { events: number[]; year: string; place: string; text: string; knownTo: string[] }[]
+
+// The recorded annals were written against the export's event numbers; the lab replays it on today's engine, which tells more (builds and the rest).
+const SEQS = replayedSeqs(readFileSync(`${FIX}/annals-game.json`, 'utf8'))
+for (const a of ANNALS) a.events = a.events.map((n) => SEQS.get(n) ?? n)
 
 /** A reply to an annals brief, made from the recorded annals (and a line for anything they lack). */
 function annalsReply(prompt: string): string {

@@ -17,7 +17,8 @@
 // Several slices narrow together (all must match).
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
-import { findGameDefinition, registerGame } from '@game-platform/sdk'
+import { findGameDefinition, registerGame, replayActions, resolveHistory } from '@game-platform/sdk'
+import { buildGenesisState } from '../../../src/lib/gameGenesis.ts'
 import { eventText, gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, gameDefinitionV7, gameDefinitionV8, gameDefinitionV9, gameDefinitionV10, gameDefinitionV11, gameDefinitionV12, gameDefinitionV13, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
 
 let registered = false
@@ -157,12 +158,56 @@ export function storyMarkdown(events: StoryEvent[], label: string, record = fals
 }
 
 /** Stage 0 and 1 together: the fresh state, its feed and the story. */
-export function prepare(exportText: string, slices: Slice[]): { state: GameState; feed: NarrativeFeed; story: StoryEvent[]; slice: number[] | null } {
+/**
+ * The export's moves replayed through the engine as it is now, from a genesis
+ * rebuilt from the state (as src/test/fixtures/productionGames does): so an
+ * old export gets what the engine records today (builds, since 11 Dec 2026)
+ * with no re-export. The chronicle passes' own moves (CHRONICLE_*) are left
+ * out: a run writes its own, and their event numbers would no longer match.
+ * Null, with why, when the replay fails (the run then uses the export as it is).
+ */
+export function replayExport(state: GameState): { state: GameState } | { problem: string } {
+  try {
+    const players = state.players.map((p, i) => ({ id: p.id, game_id: state.gameId, user_id: p.authUserId ?? `seat-${i}`, display_name: p.displayName, avatar_url: null, seat_index: i, color: p.color, is_active: true, ready_for_version: 0, joined_at: new Date(0).toISOString() }))
+    const at = new Date(0).toISOString()
+    const game = { id: state.gameId, game_type: state.gameType, room_code: 'LAB', name: 'Replayed in the lab', play_mode: state.playMode, status: 'active', min_players: players.length, max_players: players.length, created_by: players[0]?.user_id ?? 'lab', created_at: at, updated_at: at, settings: { skipHotseatPassGate: false, ruleEnforcementEnabled: true, hiddenInformationEnabled: state.hiddenInformationEnabled ?? false, gameOptions: state.options, rulesVersion: state.rulesVersion }, config_version: 0, visibility: 'private', assets: Object.fromEntries(Object.entries(state.assets ?? {}).map(([kind, data]) => [kind, { mode: 'chosen', assetId: null, name: 'From the recorded game', data }])) }
+    const genesis = buildGenesisState(game as never, players as never, state.setupRandom)
+    const history = resolveHistory(state.actionHistory).effective.filter((e) => !String((e.action as { type?: string }).type).startsWith('CHRONICLE'))
+    return { state: replayActions(genesis, history) as GameState }
+  } catch (e) {
+    return { problem: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/**
+ * The export's own event numbers -> today's replay's (prepare's): each event
+ * the export recorded, matched by kind, turn and text, where the replay told
+ * more around it. For annals written against the export, as the lab's tests'
+ * recorded ones are. Identity when the replay fails or tells nothing new.
+ */
+export function replayedSeqs(exportText: string): Map<number, number> {
   registerSevenAges()
-  const state = freshState(decodeExport(exportText))
+  const exported = decodeExport(exportText)
+  const replayed = replayExport(exported)
+  const out = new Map<number, number>()
+  const fresh = 'state' in replayed ? replayed.state.game.chronicle : exported.game.chronicle
+  let j = 0
+  for (const e of exported.game.chronicle) {
+    while (j < fresh.length && !(fresh[j].kind === e.kind && fresh[j].turn === e.turn && fresh[j].text.startsWith(e.text))) j++
+    out.set(e.seq, j < fresh.length ? fresh[j].seq : e.seq)
+    j++
+  }
+  return out
+}
+
+export function prepare(exportText: string, slices: Slice[]): { state: GameState; feed: NarrativeFeed; story: StoryEvent[]; slice: number[] | null; replay: string | null } {
+  registerSevenAges()
+  const exported = decodeExport(exportText)
+  const replayed = replayExport(exported)
+  const state = freshState('state' in replayed ? replayed.state : exported)
   const feed = narrativeFeed(state)
   if (feed.problem) throw new Error(`The game can't be replayed here: ${feed.problem}`)
   const slice = sliceEvents(state, slices)
   if (slice && !slice.length) throw new Error(`The slice ${sliceLabel(slices)} has no told events.`)
-  return { state, feed, story: engineStory(state, feed, slice), slice }
+  return { state, feed, story: engineStory(state, feed, slice), slice, replay: 'problem' in replayed ? replayed.problem : null }
 }

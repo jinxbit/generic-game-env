@@ -10,7 +10,7 @@ import { UNIT_TYPES } from '../../../seven-ages/src/data/units.ts'
 import { createApi, runView, type Job, type RunView } from '../api.ts'
 import type { BriefOrigins } from '../origins.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
-import { hashOf, parseSlice, prepare } from '../game.ts'
+import { hashOf, parseSlice, prepare, replayedSeqs } from '../game.ts'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
 import { annalsRequest, CACHE_MARK } from '@game-platform/seven-ages/lab'
 import { pairKey } from '../items.ts'
@@ -26,6 +26,10 @@ import { contentOf, manualWriter, replayWriter, type Writer } from '../writers.t
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
 const ANNALS = JSON.parse(readFileSync(`${FIX}/annals-full/annals.json`, 'utf8')) as { events: number[]; year: string; place: string; text: string; knownTo: string[] }[]
+
+// The recorded annals were written against the export's event numbers; the lab replays it on today's engine, which tells more (builds and the rest).
+const SEQS = replayedSeqs(readFileSync(`${FIX}/annals-game.json`, 'utf8'))
+for (const a of ANNALS) a.events = a.events.map((n) => SEQS.get(n) ?? n)
 
 /** A reply to an annals brief, made from the recorded annals (and a line for anything they lack). */
 function replyTo(prompt: string, calendar = 'c. 1700 BC'): string {
@@ -69,19 +73,22 @@ describe('chronicle lab', () => {
   it('tells the engine story without unit names; the game log keeps them', () => {
     const { story } = prepare(GAME, [])
     const units = new RegExp(`\\b(${UNIT_TYPES.map((u) => u.name).join('|')})s?\\b`, 'i')
-    const march = story.find((e) => e.seq === 59)!
+    const march = story.find((e) => e.seq === 76)!
     expect(march.record).toMatch(/Spears/)
     expect(march.text).toBe('The Kingdom of Kush march from Nubia into Egypt, to face the Minoans.')
     expect(story.filter((e) => units.test(e.text)).map((e) => `#${e.seq} ${e.text}`)).toEqual([])
+    // The export is replayed on today's engine, which tells builds (11 Dec 2026): the fort the Minoans raised in Egypt before Kush came.
+    const fort = story.find((e) => e.kind === 'built' && e.areas.includes('egypt'))!
+    expect([fort.turn, fort.text, fort.record]).toEqual([3, 'The Minoans raise a fort in Egypt.', 'The Minoans build a fort in Egypt.'])
   })
 
   it('flags a ledger contest lens that is not the engine\'s', () => {
-    const prompt = '  - Contest at Egypt (fertile) (event #60), lens: war\n'
-    const entries = [{ id: 'annal:59', events: [59, 60] }]
+    const prompt = '  - Contest at Egypt (fertile) (event #77), lens: war\n'
+    const entries = [{ id: 'annal:76', events: [76, 77] }]
     const ledger = (line: string) => `### Contests\n_One line per contest._\n${line}\n\n### Threads\n`
-    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:59` c. 1660 BC, Kush and Minoans, lens: battle; shape: a fight'))).toEqual(['annal:59: the ledger says lens "battle", the engine\'s sheet gave "war"'])
-    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:59` c. 1660 BC, Kush and Minoans, lens: war; shape: a fight'))).toEqual([])
-    expect(lensMismatches('(event #60), lens: trade or debt\n', entries, ledger(''), ledger('- `annal:59` x, lens: debt; shape: y'))).toEqual([])
+    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:76` c. 1660 BC, Kush and Minoans, lens: battle; shape: a fight'))).toEqual(['annal:76: the ledger says lens "battle", the engine\'s sheet gave "war"'])
+    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:76` c. 1660 BC, Kush and Minoans, lens: war; shape: a fight'))).toEqual([])
+    expect(lensMismatches('(event #77), lens: trade or debt\n', entries, ledger(''), ledger('- `annal:76` x, lens: debt; shape: y'))).toEqual([])
   })
 
   it('measures briefs and text', () => {
@@ -101,8 +108,8 @@ describe('chronicle lab', () => {
     expect(summary.status).toBe('waiting')
     expect(summary.steps.map((s) => s.step)).toEqual(['2-annals/turn-04'])
     const brief = readFileSync(join(runs, id, '2-annals/turn-04/2-write/brief.md'), 'utf8')
-    expect(brief).toContain('This stretch: only events #59, #60')
-    expect(readFileSync(join(runs, id, '1-story/events.md'), 'utf8')).toContain('● #75 **')
+    expect(brief).toContain('This stretch: only events #76, #77')
+    expect(readFileSync(join(runs, id, '1-story/events.md'), 'utf8')).toContain('● #101 **')
 
     // Paste the reply, resume: kept as pasted; the next turn is written by the fixture writer.
     writeFileSync(join(runs, id, '2-annals/turn-04/2-write/reply.md'), replyTo(brief))
@@ -111,7 +118,7 @@ describe('chronicle lab', () => {
     expect(summary.steps.map((s) => [s.step, s.status])).toEqual([['2-annals/turn-04', 'pasted'], ['2-annals/turn-05', 'new']])
     expect(summary.totals.errors).toBe(0)
     expect(summary.steps[1].checks!.eventsTold).toBe(summary.steps[1].checks!.eventsInStep)
-    expect(readFileSync(join(runs, id, 'annals.md'), 'utf8')).toContain('### annal:75')
+    expect(readFileSync(join(runs, id, 'annals.md'), 'utf8')).toContain('### annal:101')
     expect(readFileSync(join(runs, id, 'summary.md'), 'utf8')).toContain('| 2-annals/turn-05 | new |')
 
     // Resuming again changes nothing: both replies are reused.
@@ -129,7 +136,7 @@ describe('chronicle lab', () => {
     const { text } = compareRuns(runs, id, child)
     expect(text).toContain('| The ledger ≠ |')
     expect(text).toContain('+ - c. 1650 BC, the year of the low river')
-    expect(text).toContain('### annal:75')
+    expect(text).toContain('### annal:101')
     expect(rebuildIndex(runs).map((l) => [l.label, l.status, l.parent])).toEqual([['kush late', 'done', null], ['kush late, other calendar', 'done', id]])
   }, 60_000)
 
@@ -201,7 +208,7 @@ describe('chronicle lab', () => {
     expect(first.system).toEqual({ same: true, diff: [] })
     expect(first.sections.find((x) => x.differs)?.textB).toContain('KUSH')
     expect(d.inputs.story).toEqual({ same: true, diff: [] })
-    expect(d.inputs.rows.find((r) => r.name === 'Events told')).toMatchObject({ a: '#59, #60, #75, #77, #79', differs: false })
+    expect(d.inputs.rows.find((r) => r.name === 'Events told')).toMatchObject({ a: '#76, #77, #101, #103, #105', differs: false })
     expect(await ask('GET', `/api/compare?a=${id}&b=${child}`)).toEqual(d)
   }, 60_000)
 
@@ -305,7 +312,7 @@ describe('chronicle lab', () => {
     expect(summary.steps[0].chain!.map((c) => `${c.folder} ${c.status}`)).toEqual(['1-brief done', '2-draft new', '3-check done', '4-revise new', '5-keep done'])
     const found = readFileSync(join(pass, '3-check', 'output.md'), 'utf8')
     expect(found).toMatch(/^The checks found:/)
-    expect(found).toContain('#59')
+    expect(found).toContain('#76')
     expect(readFileSync(join(pass, '4-revise', 'brief.md'), 'utf8')).toContain(found.trim())
     expect(summary.steps[0].checks!.errors).toEqual([])
   }, 60_000)
@@ -313,7 +320,7 @@ describe('chronicle lab', () => {
   it('runs why first: the reasons, all kept, go under their events in the annals brief', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-reasons-'))
     const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'], recipe: 'reasons-then-write' })
-    // Every venture gets a reason for each people in it, from its heading (#59, #60) and the ids it names.
+    // Every venture gets a reason for each people in it, from its heading (#76, #77) and the ids it names.
     const reasoning: Writer = {
       name: 'replay',
       write: async (ask, step) => {
@@ -323,7 +330,7 @@ describe('chronicle lab', () => {
           return ['empire:e69', 'empire:e27'].map((people) => ({ events, people, whose: 'the king', wanted: `the river road, for ${people}`, expected: 'a quick end', from: 'contest', strength: 'strong', explains: 'the march' }))
         })
         const done = await fromFixture.write(ask, step)
-        return { ...done, reply: '```json\n' + JSON.stringify({ reasons, motives: ['`annal:59` the Kingdom of Kush: the river road (strong)'] }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
+        return { ...done, reply: '```json\n' + JSON.stringify({ reasons, motives: ['`annal:76` the Kingdom of Kush: the river road (strong)'] }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
       },
     }
     const summary = await executeRun(runs, config.id, reasoning, quiet)
@@ -332,15 +339,15 @@ describe('chronicle lab', () => {
     expect(summary.steps[0].chain!.map((c) => c.folder)).toEqual(['1-brief', '2-reasons-brief', '3-reasons', '4-with-reasons', '5-write', '6-keep'])
     const reasonsBrief = readFileSync(join(turn4, '2-reasons-brief', 'output.md'), 'utf8')
     expect(reasonsBrief).toMatch(/^# Reasons Brief \(period 4\)/)
-    expect(reasonsBrief).toContain('(#59, #60)')
+    expect(reasonsBrief).toContain('(#76, #77)')
     const brief = readFileSync(join(turn4, '4-with-reasons', 'output.md'), 'utf8')
     expect(brief).toContain('**The reasons come first.**')
     expect(brief).not.toContain('No why beyond the record')
-    expect(brief).toMatch(/- #59 [^\n]*\n  - reasons, the Kingdom of Kush: the king, the river road, for empire:e69, expecting a quick end \(strong\)/)
+    expect(brief).toMatch(/- #76 [^\n]*\n  - reasons, the Kingdom of Kush: the king, the river road, for empire:e69, expecting a quick end \(strong\)/)
     expect(brief).toContain('## Motives for the ledger')
     // Period 5: the Minoans march on Kush, and the engine finds the contest of period 4 between the same peoples.
     const turn5 = readFileSync(join(runs, config.id, summary.steps[1].step, '2-reasons-brief', 'output.md'), 'utf8')
-    expect(turn5).toMatch(/Earlier contests[^\n]*\n- #60, period 4, Egypt: Battle of Egypt/)
+    expect(turn5).toMatch(/Earlier contests[^\n]*\n- #77, period 4, Egypt: Battle of Egypt/)
   }, 60_000)
 
   it('runs Translate, Scope, Frame, Tell: a pass per empire action, the frame under its events, lined up with a run by turn', async () => {
@@ -365,11 +372,11 @@ describe('chronicle lab', () => {
     expect(summary.steps.map((s) => s.step)).toEqual(['2-annals/turn-04-e69', '2-annals/turn-05-e27'])
     expect(summary.steps[0].chain!.map((c) => c.folder)).toEqual(['1-brief', '2-action', '3-scope', '4-frame-brief', '5-frame', '6-with-frame', '7-tell', '8-keep'])
     const turn5 = join(runs, config.id, summary.steps[1].step)
-    expect(readFileSync(join(turn5, '3-scope', 'output.md'), 'utf8')).toMatch(/- #60 \(period 4, the same peoples and the same lands\)/)
+    expect(readFileSync(join(turn5, '3-scope', 'output.md'), 'utf8')).toMatch(/- #77 \(period 4, the same peoples and the same lands\)/)
     const told = readFileSync(join(turn5, '6-with-frame', 'output.md'), 'utf8')
     // The stakes in glory reach the frame brief; nothing is carried from the last Frame.
     expect(readFileSync(join(turn5, '4-frame-brief', 'output.md'), 'utf8')).toMatch(/- glory at the last harvest: [^\n]*\n- the seas of the wide world/)
-    expect(told).toMatch(/- #75 [^\n]*\n  - intention \(the frame\): to hold the river road; risk: the homeland left bare\n  - desired by the Minoans: the river road\n  - desired by the Kingdom of Kush: the river road\n  - the season: One blow, struck north\./)
+    expect(told).toMatch(/- #101 [^\n]*\n  - intention \(the frame\): to hold the river road; risk: the homeland left bare\n  - desired by the Minoans: the river road\n  - desired by the Kingdom of Kush: the river road\n  - the season: One blow, struck north\./)
     expect(told.split(CACHE_MARK)).toHaveLength(2)
     // The cache marks become cache breakpoints, and are never sent.
     const blocks = contentOf(told)

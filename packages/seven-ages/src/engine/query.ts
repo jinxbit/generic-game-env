@@ -592,6 +592,8 @@ export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string
   }
   p.glory += delta
   if (delta === 0) return
+  // Glory won or lost outside the Harvest (whose own event tells it), as a chronicle event (Lior, 11 Dec 2026).
+  if (why !== 'Harvest glory') chronicle(ctx, { kind: 'glory', text: `${empire ? `The ${empire.name}` : playerName(ctx, player)} ${delta > 0 ? (empire ? 'win' : 'wins') : empire ? 'lose' : 'loses'} ${Math.abs(delta)} glory (${why.replace(/^immediate glory: /, '')}).`, players: [player], ...(empire ? { empires: [empire.id] } : {}), data: { glory: delta, why } })
   say(ctx, `${playerName(ctx, player)} ${delta > 0 ? 'gains' : 'loses'} ${Math.abs(delta)} glory (${empire ? `${empire.name}: ` : ''}${why}).`)
   // A record for the Harvest report (engine/harvest.ts); the rules never read it.
   const entry: GloryEntry = { turn: ctx.g.turn, when: whenOf(ctx), player, n: delta, why, ...(empire ? { empireId: empire.id } : {}) }

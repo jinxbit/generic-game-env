@@ -7,6 +7,7 @@
 //   keep, gifts) → the cards change hands.
 
 import { cardById } from '../data/cards/index.ts'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import type { ActionMarker, Empire, EmpireId, PlayerId, TradeState, UnitId } from '../types.ts'
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { closePrompt, openPrompt } from './setup.ts'
@@ -142,6 +143,8 @@ export function tradeCard(ctx: Ctx, player: PlayerId, prompt: number, cardId: nu
         g.players[player].hand.push(old)
       }
       t.cards[player] = [cardId, ...(t.cards[player] ?? []).slice(1)]
+      // The card taken back was shown at the reveal; the new one stays hidden until every side has chosen, so the trade's own event names it.
+      chronicle(ctx, { kind: 'tradeTerms', text: `The ${e.name} take back ${old !== undefined ? cardWords(old) : 'their offer'} and put up another.`, players: [player], empires: [e.id], data: { withdrawn: old !== undefined ? cardData(old) : null } })
       say(ctx, `${e.name} change their trade card.`)
     }
     t.waiting = t.waiting.filter((p) => p !== player)
@@ -513,12 +516,16 @@ function completeTrade(ctx: Ctx): void {
       say(ctx, `Cyberthief: ${playerName(ctx, thief)} steals a traded card from the ${x.name}.`)
     }
   }
+  // The cards each side put up (face up since the reveal): an empire, an event or an artefact that may matter later (Lior, 11 Dec 2026).
+  const offered = (cards: number[] | undefined) => (cards ?? []).map(cardWords).join(' and ')
+  const mineOffered = offered(t.cards[e.owner])
+  const theirsOffered = offered(partner ? t.cards[partner.owner] : t.cards.deck)
   chronicle(ctx, {
     kind: 'trade',
-    text: `${e.name} trade with ${partner ? `the ${partner.name} of ${playerName(ctx, partner.owner)}` : 'distant lands'}${r.winner ? `; the ${r.winner === 'deck' ? 'foreigners' : g.empires[r.winner].name} gain the most` : '; neither side gains the upper hand'}.`,
+    text: `${e.name} trade with ${partner ? `the ${partner.name} of ${playerName(ctx, partner.owner)}` : 'distant lands'}${r.winner ? `; the ${r.winner === 'deck' ? 'foreigners' : g.empires[r.winner].name} gain the most` : '; neither side gains the upper hand'}.${mineOffered ? ` The ${e.name} offer ${mineOffered}` : ''}${theirsOffered ? `${mineOffered ? '; ' : ' '}${partner ? `the ${partner.name}` : 'the foreigners'} offer ${theirsOffered}` : ''}${mineOffered || theirsOffered ? '.' : ''}`,
     players: partner ? [e.owner, partner.owner] : [e.owner],
     empires: partner ? [e.id, partner.id] : [e.id],
-    data: { values: r.values, winner: r.winner, advanced: r.advanced },
+    data: { values: r.values, winner: r.winner, advanced: r.advanced, cards: { [e.id]: (t.cards[e.owner] ?? []).map(cardData), [partner ? partner.id : 'deck']: ((partner ? t.cards[partner.owner] : t.cards.deck) ?? []).map(cardData) } },
   })
   // Special (Venetians, Minoans: c43, c62): may trade a second time this action.
   if (!t.second && specialsOf(ctx, e).tradeTwice && g.empires[e.id]) {
@@ -527,4 +534,15 @@ function completeTrade(ctx: Ctx): void {
     return
   }
   finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
+}
+
+/** A traded card as the chronicle names it: its empire, its event and its artefact. */
+function cardData(id: number): { id: number; value: number; empire: string; event: string; artefact: string } {
+  const c = cardById(id)
+  return { id, value: c.value, empire: c.empire.name, event: c.event.name, artefact: ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact }
+}
+
+function cardWords(id: number): string {
+  const c = cardData(id)
+  return `the ${c.empire} card (the event ${c.event}, the artefact ${c.artefact})`
 }

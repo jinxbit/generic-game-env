@@ -979,6 +979,12 @@ function startWalk(state: GameState, given: GameState | undefined) {
       if (problem) return { records: out, leaders: { ...leaders }, empireNames: { ...empireNames }, problem }
       const last = cache.get(pointer)
       const lastEvent = now.game.chronicle[now.game.chronicle.length - 1]?.seq ?? 0
+      if (last && last.snap.lastEvent !== lastEvent) {
+        // A game recorded before the engine told more (builds and the rest, 11 Dec 2026): today's replay has events its own chronicle
+        // lacks. Its events are told in its own numbering: each replayed event that the game has is renumbered to it, the rest left out.
+        const seqs = alignChronicle(last.state.game.chronicle, now.game.chronicle)
+        if (seqs) return { records: out.map((r) => renumberRecord(r, seqs)), leaders: { ...leaders }, empireNames: { ...empireNames }, problem: null }
+      }
       const mismatch = last && last.snap.lastEvent !== lastEvent ? `The replayed game ends at chronicle event ${last.snap.lastEvent}, the game itself at ${lastEvent}.` : null
       return { records: out, leaders: { ...leaders }, empireNames: { ...empireNames }, problem: mismatch }
     },
@@ -992,6 +998,29 @@ function startWalk(state: GameState, given: GameState | undefined) {
  * defaults to the one rebuilt from the state (genesisOf). For repeated calls
  * on a growing game, keep a `feedBuilder` instead.
  */
+/**
+ * Replayed seq -> the game's own seq, when the game's chronicle is the replay's
+ * with some events left out (an event matches by kind, turn and text, the
+ * replay's text perhaps longer); null when it is not.
+ */
+function alignChronicle(replayed: GameData['chronicle'], own: GameData['chronicle']): Map<number, number> | null {
+  const seqs = new Map<number, number>()
+  let j = 0
+  for (const e of own) {
+    while (j < replayed.length && !(replayed[j].kind === e.kind && replayed[j].turn === e.turn && replayed[j].text.startsWith(e.text))) j++
+    if (j >= replayed.length) return null
+    seqs.set(replayed[j].seq, e.seq)
+    j++
+  }
+  return seqs
+}
+
+function renumberRecord<R extends FeedRecord>(r: R, seqs: Map<number, number>): R {
+  const events = r.events.flatMap((s) => (seqs.has(s) ? [seqs.get(s)!] : []))
+  const battles = r.battles?.flatMap((b) => (seqs.has(b.event) ? [{ ...b, event: seqs.get(b.event)!, ...(b.aftermath ? { aftermath: b.aftermath.flatMap((a) => (seqs.has(a.event) ? [{ ...a, event: seqs.get(a.event)! }] : [])) } : {}) }] : []))
+  return { ...r, events, ...(battles ? { battles } : {}) }
+}
+
 export function narrativeFeed(state: GameState, options: { genesis?: GameState } = {}): NarrativeFeed {
   return feedBuilder(options).advance(state)
 }

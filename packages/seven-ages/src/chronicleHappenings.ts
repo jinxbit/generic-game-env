@@ -107,6 +107,8 @@ const UNIT_WORDS = new RegExp(`\\s*\\((?:[^()]*\\b(?:${UNIT_TYPES.map((u) => u.n
 
 /** An event line with the most obvious game words taken out: players' names, ages, unit counts (the reply's checks catch the rest). */
 export function eventText(ev: ChronicleEvent, state: GameState): string {
+  // Builds and rearming name unit types in the record; the story says only where forces were raised or rearmed.
+  if (ev.kind === 'built' || ev.kind === 'rearmed') return forcesText(ev, state)
   let t = ev.kind === 'battle' ? ev.text.replace(/\s*\(losses \d+ and \d+\)/, '') : ev.text
   for (const p of state.players) {
     if (!p.displayName) continue
@@ -120,6 +122,20 @@ export function eventText(ev: ChronicleEvent, state: GameState): string {
   t = t.replace(/\bship (?:.+?) from (.+?) to (.+?), carried by [^,.;()]+(?: \(staying aboard at sea\))?/g, 'send forces by sea from $1 to $2')
   t = t.replace(/, in age \d+\./, '.').replace(/^The (.+?) in (.+)\.$/, ev.kind === 'empireRises' ? 'The $1 rise in $2.' : '$&')
   return untracked(t.replace(UNIT_WORDS, ''))
+}
+
+function forcesText(ev: ChronicleEvent, state: GameState): string {
+  const people = ev.text.match(/^The (.+?) (?:build|modernise|reform) /)?.[1] ?? 'a people'
+  const place = (a: string) => state.game.map.areas.find((x) => x.id === a)?.name ?? a
+  const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+  if (ev.kind === 'rearmed') return `The ${people} rearm their soldiers${ev.areas?.length ? ` in ${list(ev.areas.map(place))}` : ''}.`
+  const d = (ev.data ?? {}) as { units?: { area: string }[]; forts?: string[]; elite?: boolean }
+  const parts: string[] = []
+  if (d.forts?.length) parts.push(`raise ${d.forts.length === 1 ? 'a fort' : 'forts'} in ${list(d.forts.map(place))}`)
+  const where = [...new Set((d.units ?? []).map((u) => u.area))]
+  if (where.length) parts.push(`raise soldiers in ${list(where.map(place))}`)
+  if (d.elite) parts.push('train an elite')
+  return `The ${people} ${list(parts) || 'build'}.`
 }
 
 /** Records into happenings, in play order. */

@@ -273,6 +273,12 @@ export interface Scope {
   peoples: string[]
   /** Last turn's events between the same peoples or in the same territories. */
   past: { seq: number; turn: number; text: string; why: ('peoples' | 'territory')[]; annal?: AnnalEntry }[]
+  /**
+   * What these peoples built, in any earlier season (this one too, before the
+   * event), in the lands the event touched: the fort an army held behind, the
+   * soldiers raised where they fought (Lior, 11 Dec 2026). Builds are here only, never in `past`.
+   */
+  built?: { seq: number; turn: number; text: string; fortStands: boolean; annal?: AnnalEntry }[]
 }
 
 /** Scope: last turn's events this event touches, by peoples or by territory, with the annals already written about them. */
@@ -281,7 +287,7 @@ export function scopeOf(state: GameState, actor: string | null, g: EventGroup, t
   const near = new Set(g.areas)
   const past: Scope['past'] = []
   for (const e of state.game.chronicle) {
-    if (e.turn !== turn - 1 || !e.text || UNTOLD_KINDS.has(e.kind)) continue
+    if (e.turn !== turn - 1 || !e.text || UNTOLD_KINDS.has(e.kind) || e.kind === 'built') continue
     const es = e.empires ?? []
     const why: ('peoples' | 'territory')[] = []
     if (actor && g.met && es.includes(actor) && es.includes(g.met)) why.push('peoples')
@@ -290,7 +296,16 @@ export function scopeOf(state: GameState, actor: string | null, g: EventGroup, t
     const annal = (state.game.annals ?? []).find((a) => a.events.includes(e.seq))
     past.push({ seq: e.seq, turn: e.turn, text: eventText(e, state), why, ...(annal ? { annal } : {}) })
   }
-  return { event: g.events[0], peoples, past }
+  const inPast = new Set(past.map((p) => p.seq))
+  const built: NonNullable<Scope['built']> = []
+  for (const e of state.game.chronicle) {
+    if (e.kind !== 'built' || e.seq >= g.events[0] || inPast.has(e.seq)) continue
+    if (!(e.empires ?? []).some((x) => peoples.includes(x)) || !(e.areas ?? []).some((a) => near.has(a))) continue
+    const forts = ((e.data?.forts as string[] | undefined) ?? []).filter((a) => near.has(a))
+    const annal = (state.game.annals ?? []).find((a) => a.events.includes(e.seq))
+    built.push({ seq: e.seq, turn: e.turn, text: eventText(e, state), fortStands: forts.some((a) => state.game.areas[a]?.fort), ...(annal ? { annal } : {}) })
+  }
+  return { event: g.events[0], peoples, past, ...(built.length ? { built: built.slice(-4) } : {}) }
 }
 
 const KINDS = ['grievance', 'debt', 'alliance', 'victory', 'defeat', 'opportunity', 'threat', 'shared interest'] as const
@@ -434,6 +449,13 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
       out.push(`- #${p.seq} (period ${p.turn}, ${p.why.map((w) => (w === 'peoples' ? 'the same peoples' : 'the same lands')).join(' and ')}): ${p.text}`)
       if (p.annal) out.push(`  - as the annals told it (\`${p.annal.id}\`, ${p.annal.year}, ${p.annal.place}): ${p.annal.text}`)
     }
+    if (s.built?.length) {
+      out.push('', `### Built earlier in these lands (what stood there when this happened)`)
+      for (const b of s.built) {
+        out.push(`- #${b.seq} (period ${b.turn}): ${b.text}${b.fortStands ? ' The fort still stands.' : ''}`)
+        if (b.annal) out.push(`  - as the annals told it (\`${b.annal.id}\`): ${b.annal.text}`)
+      }
+    }
     out.push('')
   }
   const peoples = [...new Set(scopes.flatMap((s) => s.peoples))]
@@ -555,7 +577,7 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
     }
     const beliefs: Record<string, Belief[]> = {}
     // What a belief may rest on: last period's events in scope, and the grievances of the grudges between the event's peoples.
-    const known = [...new Set([...scope.past.map((p) => p.seq), ...brief.grudges.filter((g) => scope.peoples.includes(g.holder) && scope.peoples.includes(g.culprit)).flatMap((g) => g.grievances.map((x) => x.seq))])]
+    const known = [...new Set([...scope.past.map((p) => p.seq), ...(scope.built ?? []).map((b) => b.seq), ...brief.grudges.filter((g) => scope.peoples.includes(g.holder) && scope.peoples.includes(g.culprit)).flatMap((g) => g.grievances.map((x) => x.seq))])]
     for (const [people, list] of byPeople(r.beliefs, scope, at, 'beliefs')) {
       beliefs[people] = []
       for (const x of Array.isArray(list) ? (list as Record<string, unknown>[]) : []) {

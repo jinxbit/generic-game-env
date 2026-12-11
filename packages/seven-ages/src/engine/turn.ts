@@ -694,6 +694,7 @@ export function buyGlory(ctx: Ctx, player: PlayerId, purchases: Record<EmpireId,
     if (n > 0) {
       addMoney(e, -cost)
       g.boughtGlory = { ...(g.boughtGlory ?? {}), [player]: ((g.boughtGlory ?? {})[player] ?? 0) + n }
+      chronicle(ctx, { kind: 'gloryBought', text: `The ${e.name} buy glory with their treasure (${n}).`, players: [player], empires: [e.id], data: { glory: n, cost } })
       say(ctx, `${e.name} buy ${n} glory for ${cost}.`)
     }
   }

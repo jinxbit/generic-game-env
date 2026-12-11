@@ -448,6 +448,43 @@ export function harvestScoring(ctx: Ctx): void {
       }
     }
   }
+  if (gm) {
+    // Side Kick (c49): each scores the other's glory. Partner in Crime (c121): each adds half the other's.
+    const now = new Map(perEmpire)
+    for (const [a, b] of gm.sideKick ?? []) {
+      if (!g.empires[a] || !g.empires[b]) continue
+      const ga = now.get(a) ?? 0
+      const gb = now.get(b) ?? 0
+      if (ga !== gb) {
+        lines.push({ empireId: a, what: 'Side Kick', glory: gb - ga }, { empireId: b, what: 'Side Kick', glory: ga - gb })
+        perEmpire.set(a, (perEmpire.get(a) ?? 0) + gb - ga)
+        perEmpire.set(b, (perEmpire.get(b) ?? 0) + ga - gb)
+      }
+    }
+    const after = new Map(perEmpire)
+    for (const [a, b] of gm.partners ?? []) {
+      if (!g.empires[a] || !g.empires[b]) continue
+      for (const [x, y] of [[a, b], [b, a]]) {
+        const add = halve(after.get(y) ?? 0)
+        if (!add) continue
+        lines.push({ empireId: x, what: 'Partner in Crime', glory: add })
+        perEmpire.set(x, (perEmpire.get(x) ?? 0) + add)
+      }
+    }
+    // Bless the meek (c5): every empire scoring more than the player's best gives them 1 glory.
+    for (const p of gm.meek ?? []) {
+      const own = Object.values(g.empires).filter((e) => e.owner === p)
+      if (!own.length) continue
+      const best = own.reduce((b, e) => ((perEmpire.get(e.id) ?? 0) > (perEmpire.get(b.id) ?? 0) ? e : b), own[0])
+      const top = perEmpire.get(best.id) ?? 0
+      for (const e of Object.values(g.empires)) {
+        if (e.owner === p || (perEmpire.get(e.id) ?? 0) <= top) continue
+        lines.push({ empireId: e.id, what: 'Bless the meek', glory: -1 }, { empireId: best.id, what: 'Bless the meek', glory: 1 })
+        perEmpire.set(e.id, (perEmpire.get(e.id) ?? 0) - 1)
+        perEmpire.set(best.id, (perEmpire.get(best.id) ?? 0) + 1)
+      }
+    }
+  }
   const perPlayer: Record<PlayerId, number> = {}
   for (const p of Object.keys(g.players)) perPlayer[p] = g.boughtGlory?.[p] ?? 0
   for (const [id, n] of perEmpire) perPlayer[g.empires[id].owner] += n

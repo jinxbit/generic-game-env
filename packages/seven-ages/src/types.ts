@@ -429,7 +429,7 @@ export interface EmpireSpecials {
 export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
 
 /** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict'
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
@@ -1184,7 +1184,9 @@ export interface GameData {
   /** Card effects on Free progress this turn (rules version 12): none at all (Rip Van Winkle), dark ages ignored (Enlightenment) or everyone dark (Fundamentalism), and the empires that ignore dark ages and wild cards (Eureka!). */
   progressMods?: { turn: number; none?: boolean; light?: boolean; dark?: boolean; eureka?: EmpireId[] }
   /** Card effects on glory this turn (rules version 12, engine/cardEventsReact.ts): Glory? Humbug!, Glorious Glory!, La Gloire pour moi!, Glory Plus / Wilt (+/- per numbered category), Glory?, Bargain Glory, Ride to Glory, Glory Now!. */
-  gloryMods?: { turn: number; humbug?: boolean; glorious?: boolean; gloire?: EmpireId[]; plus?: number; halve?: boolean; bargain?: EmpireId[]; ride?: boolean; now?: EmpireId[] }
+  gloryMods?: { turn: number; humbug?: boolean; glorious?: boolean; gloire?: EmpireId[]; plus?: number; halve?: boolean; bargain?: EmpireId[]; ride?: boolean; now?: EmpireId[]; /** Side Kick (c49): pairs that score each other's glory. */ sideKick?: [EmpireId, EmpireId][]; /** Partner in Crime (c121): pairs that each add half the other's glory. */ partners?: [EmpireId, EmpireId][]; /** Bless the meek (c5): players owed 1 glory by every empire scoring more than their best. */ meek?: PlayerId[] }
+  /** Cards played around marker placement this turn (rules version 12): Vibrant Dynasty's extra loose markers, Slept in, Time Wrinkle, Bribed Minister. */
+  turnCards?: { turn: number; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */

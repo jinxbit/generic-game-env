@@ -70,8 +70,11 @@ export function markerFaces(ctx: Ctx, player: PlayerId): MarkerFace[] {
 export function nonEmpireAllowance(ctx: Ctx, player: PlayerId): number {
   const empires = empiresOf(ctx, player).length
   const max = maxEmpires(ctx)
-  if (ctx.opts.enhancedPlay && empires <= max - 2) return 2
-  return empires < max ? 1 : 0
+  // Vibrant Dynasty (c30, rules version 12): one more marker not in front of an empire this turn.
+  const tc = ctx.g.turnCards
+  const vibrant = tc?.turn === ctx.g.turn ? (tc.vibrant ?? []).filter((p) => p === player).length : 0
+  if (ctx.opts.enhancedPlay && empires <= max - 2) return 2 + vibrant
+  return (empires < max ? 1 : 0) + vibrant
 }
 
 // ---------------------------------------------------------------- turn start
@@ -83,6 +86,14 @@ export function beginTurn(ctx: Ctx): void {
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []
   chronicle(ctx, { kind: 'turn', when: 'turn', text: `Turn ${g.turn} begins; ${playerName(ctx, g.firstPlayer)} holds the turn marker.` })
+  // Rules version 12 (hotseat): cards played at the start of a turn (Oy! It’s MY go!, Vibrant Dynasty), by any player (./windows.ts).
+  if (openWindow(ctx, 'turnStart', null, null, playerOrder(ctx))) return
+  markerPhase(ctx)
+}
+
+/** After the start of a turn: the draft (option 5) or marker placement. */
+function markerPhase(ctx: Ctx): void {
+  const g = ctx.g
   const sets = enhancedSets(ctx)
   if (sets === 1 || sets === 2) {
     const pool: MarkerFace[] = []
@@ -135,11 +146,38 @@ export function placeMarkers(ctx: Ctx, player: PlayerId, prompt: number, placeme
     if (i < 0) fail(`You don't have a spare ${p.face} marker.`)
     left.splice(i, 1)
   }
+  // Vibrant Dynasty (c30): its extra marker can't be Start empire beyond the maximum of empires.
+  const base = nonEmpireAllowance(ctx, player) - (g.turnCards?.turn === g.turn ? (g.turnCards.vibrant ?? []).filter((p) => p === player).length : 0)
+  if (loose.length > base && loose.filter((p) => p.face === 'start').length > base && empiresOf(ctx, player).length + loose.filter((p) => p.face === 'start').length > maxEmpires(ctx)) fail('Vibrant Dynasty’s extra marker can’t start an empire beyond your maximum.')
+  // Bribed Minister (c131): placing again replaces the player's markers.
+  g.markers = g.markers.filter((m) => m.owner !== player || m.flipped)
   for (const p of placements) {
     g.markers.push({ id: newId(ctx, 'm'), owner: player, face: p.face, empireId: p.empireId, flipped: false, usedAs: null })
   }
   step.waiting = step.waiting.filter((p) => p !== player)
   if (step.waiting.length) return
+  afterMarkers(ctx)
+}
+
+/**
+ * Every marker is placed. Rules version 12 (hotseat): cards played once all
+ * markers are down (Slept in, Time Wrinkle, Side Kick, Bribed Minister...)
+ * are offered once a turn, to every player (./windows.ts).
+ */
+export function afterMarkers(ctx: Ctx): void {
+  const g = ctx.g
+  const tc = g.moreReactions ? (g.turnCards?.turn === g.turn ? g.turnCards : (g.turnCards = { turn: g.turn })) : null
+  if (tc && !tc.offered) {
+    tc.offered = true
+    if (openWindow(ctx, 'markersPlaced', null, null, playerOrder(ctx))) return
+  }
+  // Bribed Minister (c131): the player places their markers again, having seen another player's.
+  if (tc?.bribed && !tc.bribed.placed) {
+    const player = tc.bribed.player
+    tc.bribed.placed = true
+    g.step = { kind: 'markers', prompt: (g.step as { prompt?: number }).prompt ?? openPrompt(ctx), waiting: [player] }
+    return
+  }
   // The prompt stays open (markers stay secret) until the turn ends.
   if (ctx.opts.cadencedProgress) {
     g.step = { kind: 'cadence', player: g.firstPlayer }
@@ -190,6 +228,10 @@ export function advanceFlip(ctx: Ctx): void {
     if (step.kind !== 'flip') return
     const order = playerOrder(ctx)
     const remaining = order.filter((p) => !step.passed.includes(p))
+    if (remaining.length === 0 && timeWrinkle(ctx, step.action)) {
+      g.step = { kind: 'flip', action: step.action, player: g.firstPlayer, passed: [] }
+      continue
+    }
     if (remaining.length === 0) {
       const i = ACTIONS.indexOf(step.action)
       if (step.action === 'manoeuvre') holyWarIdlePenalty(ctx)
@@ -206,6 +248,28 @@ export function advanceFlip(ctx: Ctx): void {
     if (candidates(ctx, step.player, step.action).length > 0 || plusGoAvailable(ctx, step.player)) return
     step.passed.push(step.player)
   }
+}
+
+/**
+ * Time Wrinkle (c71, rules version 12): once every empire has done the
+ * revealed marker's action, each empire whose marker it was may do it a
+ * second time: a fresh marker of that action is put on it (on a Wild card,
+ * the action that marker was used for). Returns whether any was.
+ */
+function timeWrinkle(ctx: Ctx, action: ActionKind): boolean {
+  const g = ctx.g
+  const tc = g.turnCards?.turn === g.turn ? g.turnCards : null
+  let again = false
+  for (const w of tc?.wrinkle ?? []) {
+    if (w.done.includes(action)) continue
+    const twice = g.markers.filter((m) => m.flipped && m.face === w.face && m.usedAs === action && !m.id.startsWith('wr'))
+    if (!twice.length) continue
+    w.done.push(action)
+    for (const m of twice) g.markers.push({ id: `wr${newId(ctx, 'm')}`, owner: m.owner, face: action, empireId: m.empireId, flipped: false, usedAs: null })
+    say(ctx, `Time Wrinkle: ${twice.length} marker${twice.length > 1 ? 's' : ''} may ${ACTION_LABEL[action]} a second time.`)
+    again = true
+  }
+  return again
 }
 
 export function passAction(ctx: Ctx, player: PlayerId): void {
@@ -327,6 +391,8 @@ export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void
     return startHarvest(ctx)
   }
   if (w.moment === 'harvest') return startHarvest(ctx, true)
+  if (w.moment === 'turnStart') return markerPhase(ctx)
+  if (w.moment === 'markersPlaced') return afterMarkers(ctx)
   const marker = ctx.g.markers.find((m) => m.id === w.marker)
   if (!marker) return
   const action = (Object.keys(START_WINDOW) as ActionKind[]).find((a) => START_WINDOW[a] === w.moment)

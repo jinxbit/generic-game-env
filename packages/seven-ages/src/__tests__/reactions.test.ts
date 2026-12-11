@@ -13,7 +13,7 @@ import type { Ctx } from '../engine/context.ts'
 import { playEvent } from '../engine/events.ts'
 import { playArtefact } from '../engine/civilise.ts'
 import { incomeOf, maintenanceCost } from '../engine/production.ts'
-import { resumeWindow, runAction } from '../engine/turn.ts'
+import { afterMarkers, beginTurn, resumeWindow, runAction } from '../engine/turn.ts'
 import { passWindow } from '../engine/windows.ts'
 import { move } from '../engine/manoeuvre.ts'
 import { tradeCard, tradeWith } from '../engine/trade.ts'
@@ -551,6 +551,53 @@ describe('Trade cards (rules version 12)', () => {
     expect(ctx.g.players.p2.hand).toContain(card(3))
     expect(result(ctx).result).not.toBeNull()
     void e
+  })
+})
+
+describe('cards around marker placement (rules version 12)', () => {
+  it('Oy! It’s MY go!: played at the start of the turn, its player takes the turn marker', () => {
+    const ctx = world()
+    raise(ctx, 40, 'p1', ['egypt'])
+    ctx.g.players.p3.hand.push(card(99))
+    beginTurn(ctx)
+    expect(pendingOf(ctx.g)).toEqual(['p3'])
+    playEvent(ctx, 'p3', card(99))
+    expect(ctx.g.firstPlayer).toBe('p3')
+    passWindow(ctx, 'p3', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind === 'markers' || ctx.g.step.kind === 'draft').toBe(true)
+  })
+
+  it('Slept in: every marker of the revealed kind passes this turn', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine'])
+    ctx.g.markers.push(
+      { id: 'ma', owner: 'p1', face: 'trade', empireId: e.id, flipped: false, usedAs: null },
+      { id: 'mb', owner: 'p2', face: 'trade', empireId: x.id, flipped: false, usedAs: null },
+      { id: 'mc', owner: 'p3', face: 'production', empireId: null, flipped: false, usedAs: null },
+    )
+    ctx.g.players.p3.hand.push(card(39))
+    afterMarkers(ctx)
+    expect(pendingOf(ctx.g)).toEqual(['p3'])
+    playEvent(ctx, 'p3', card(39), e.id, 'ma')
+    expect(ctx.g.markers.filter((m) => m.usedAs === 'pass').map((m) => m.id)).toEqual(['ma', 'mb'])
+  })
+
+  it('Side Kick and Partner in Crime change Harvest glory', () => {
+    const setUp = () => {
+      const c = world()
+      const e = raise(c, 40, 'p1', ['egypt', 'nubia'])
+      const x = raise(c, 41, 'p2', ['palestine'])
+      for (const p of ['p1', 'p2', 'p3']) c.g.players[p].glory = 0
+      return { c, e, x }
+    }
+    const gained = (c: Ctx) => { harvestScoring(c); return [c.g.players.p1.glory, c.g.players.p2.glory] }
+    const plain = setUp()
+    const [a, b] = gained(plain.c)
+    expect(a).not.toBe(b)
+    const kick = setUp()
+    kick.c.g.gloryMods = { turn: kick.c.g.turn, sideKick: [[kick.e.id, kick.x.id]] }
+    expect(gained(kick.c)).toEqual([b, a])
   })
 })
 

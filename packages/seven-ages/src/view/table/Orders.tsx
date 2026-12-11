@@ -313,8 +313,8 @@ function ReactionFlow({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {
@@ -436,6 +436,9 @@ function MarkersFlow({ t }: { t: Table }) {
   if (s.kind !== 'markers') return null
   const waitingMe = s.waiting.includes(me)
   const done = t.state.turnOrder.filter((p) => !s.waiting.includes(p))
+  // Bribed Minister (c131): the markers of the player you were shown.
+  const bribe = t.g.turnCards?.turn === t.g.turn ? t.g.turnCards.bribed : undefined
+  const peeked = bribe && bribe.player === me && waitingMe ? t.g.markers.filter((m) => m.owner === bribe.peek && !m.flipped) : []
   const status = (
     <ul className="mt-3 flex flex-wrap gap-1 text-xs">
       {t.state.turnOrder.map((p) => (
@@ -514,6 +517,11 @@ function MarkersFlow({ t }: { t: Table }) {
     <PlanFlow dock={dock}>
       <Question sub="Secret: nobody sees your faces until you flip them. Map: Political mode.">Place your action markers</Question>
       <p className="mb-2 text-xs text-neutral-400">S P T M D C X W = Start, Production, Trade, Manoeuvre, Destiny, Civilise, Discard, Wild</p>
+      {peeked.length > 0 && bribe && (
+        <p className="mb-2 rounded border border-amber-700/60 bg-amber-950/30 p-1.5 text-xs text-amber-200">
+          Bribed Minister: {t.name(bribe.peek)}’s markers are {peeked.map((m) => `${faceLabel(m.face)}${m.empireId ? ` on ${t.empireName(m.empireId)}` : ' (loose)'}`).join(', ')}. Place yours again.
+        </p>
+      )}
       <div className="flex flex-col gap-1.5">
         {mine.map((e) =>
           row(

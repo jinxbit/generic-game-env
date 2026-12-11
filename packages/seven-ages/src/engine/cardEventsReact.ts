@@ -6,7 +6,7 @@
 import type { Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
-import { chronicle, fail, type Ctx } from './context.ts'
+import { chronicle, fail, playerName, type Ctx } from './context.ts'
 import { addMoney, ix } from './query.ts'
 import { tradePartners } from './trade.ts'
 import { isLand } from './map.ts'
@@ -117,6 +117,52 @@ function tradeCard(effect: string, name: string, what: string, acting = false): 
       announce(ctx, `${name}: ${what}${acting ? ' in this Trade' : ` for the ${e.name} if they trade now`}.`, e)
     },
   }
+}
+
+function turnCards(ctx: Ctx): NonNullable<Ctx['g']['turnCards']> {
+  const g = ctx.g
+  if (g.turnCards?.turn !== g.turn) g.turnCards = { turn: g.turn }
+  return g.turnCards
+}
+
+function targetPlayer(ctx: Ctx, play: CeEventPlay): string {
+  if (!play.target || !ctx.g.players[play.target]) fail('Play this on a player.')
+  return play.target
+}
+
+const FACE_NAMES: Record<string, string> = { start: 'Start empire', civilise: 'Civilise', destiny: 'Destiny', production: 'Production', trade: 'Trade', manoeuvre: 'Manoeuvre', wild: 'a Wild card' }
+function faceName(face: string): string {
+  return FACE_NAMES[face] ?? face
+}
+
+/** The face-down markers a card may name: an empire's, or a player's loose ones. */
+function markerChoices(ctx: Ctx, play: CeEventPlay): { id: string; label: string }[] {
+  const t = play.target
+  if (!t) return []
+  const g = ctx.g
+  if (g.empires[t]) return g.markers.filter((m) => !m.flipped && m.empireId === t).map((m, i, all) => ({ id: m.id, label: all.length > 1 ? `the ${g.empires[t].name}’ marker ${i + 1}` : `the ${g.empires[t].name}’ marker` }))
+  if (g.players[t]) return g.markers.filter((m) => !m.flipped && m.owner === t && !m.empireId).map((m, i) => ({ id: m.id, label: `${playerName(ctx, t)}’s loose marker ${i + 1}` }))
+  return []
+}
+
+function chosenMarker(ctx: Ctx, play: CeEventPlay): NonNullable<Ctx['g']['markers']>[number] {
+  const m = ctx.g.markers.find((x) => x.id === play.choice && !x.flipped)
+  if (!m || !markerChoices(ctx, play).some((c) => c.id === m.id)) fail('Choose a face-down marker of that empire or player.')
+  return m
+}
+
+/** The second empire for Side Kick or Partner in Crime (another player's, for Partner in Crime). */
+function otherEmpires(ctx: Ctx, play: CeEventPlay, otherPlayer: boolean): { id: string; label: string }[] {
+  const a = play.target ? ctx.g.empires[play.target] : null
+  if (!a) return []
+  return Object.values(ctx.g.empires).filter((b) => b.id !== a.id && (!otherPlayer || b.owner !== a.owner)).map((b) => ({ id: b.id, label: `with the ${b.name}` }))
+}
+
+function twoEmpires(ctx: Ctx, play: CeEventPlay, otherPlayer: boolean): [Empire, Empire] {
+  const a = targetEmpire(ctx, play)
+  const b = play.choice ? ctx.g.empires[play.choice] : null
+  if (!b || b.id === a.id || (otherPlayer && b.owner === a.owner)) fail(otherPlayer ? 'Choose another player’s empire.' : 'Choose a second empire.')
+  return [a, b]
 }
 
 /** A card on the empire starting its Manoeuvre, for the rest of that action. */
@@ -367,6 +413,99 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       if (e.owner === play.player) fail('Steal from another player’s empire.')
       addActionEffect(e, `cyberthief:${play.player}`, play.marker)
       announce(ctx, `Cyberthief: someone is after the ${e.name}’s trade.`, e)
+    },
+  },
+
+  // ---- Around marker placement (rules version 12): at the start of the turn, or once all markers are placed, by any player (AMBIG-22).
+  // c99 Oy! It's MY go!: you take the turn marker.
+  oyMyGo: {
+    at: ['turnStart'],
+    run(ctx, play) {
+      untargeted(play, 'Oy! It’s MY go!')
+      ctx.g.firstPlayer = play.player
+      announce(ctx, `Oy! It’s MY go!: ${playerName(ctx, play.player)} takes the turn marker.`)
+    },
+  },
+  // c30 Vibrant Dynasty: on a player; one more marker not in front of an empire this turn.
+  vibrantDynasty: {
+    at: ['turnStart'],
+    run(ctx, play) {
+      const p = targetPlayer(ctx, play)
+      const tc = turnCards(ctx)
+      tc.vibrant = [...(tc.vibrant ?? []), p]
+      announce(ctx, `Vibrant Dynasty: ${playerName(ctx, p)} may place one more marker this turn.`)
+    },
+  },
+  // c39 Slept in: reveal a marker; every marker of that action (every Wild card, on one) is a pass this turn.
+  sleptIn: {
+    at: ['markersPlaced'],
+    choices: (ctx, play) => markerChoices(ctx, play),
+    run(ctx, play) {
+      const m = chosenMarker(ctx, play)
+      const hit = ctx.g.markers.filter((x) => !x.flipped && x.face === m.face)
+      for (const x of hit) {
+        x.flipped = true
+        x.usedAs = 'pass'
+      }
+      announce(ctx, `Slept in: the marker shows ${faceName(m.face)}; ${hit.length} marker${hit.length > 1 ? 's' : ''} of that kind pass this turn.`)
+    },
+  },
+  // c71 Time Wrinkle: reveal a marker; every empire with that marker may do the action again once all have done it.
+  timeWrinkle: {
+    at: ['markersPlaced'],
+    choices: (ctx, play) => markerChoices(ctx, play),
+    run(ctx, play) {
+      const m = chosenMarker(ctx, play)
+      const tc = turnCards(ctx)
+      tc.wrinkle = [...(tc.wrinkle ?? []), { face: m.face, done: [] }]
+      announce(ctx, `Time Wrinkle: the marker shows ${faceName(m.face)}; every empire with that marker may do it twice this turn.`)
+    },
+  },
+  // c5 Bless the meek: on a player; at Harvest, every empire scoring more than their best gives them 1 glory.
+  blessTheMeek: {
+    at: ['markersPlaced'],
+    run(ctx, play) {
+      const p = targetPlayer(ctx, play)
+      const gm = gloryMods(ctx)
+      gm.meek = [...(gm.meek ?? []), p]
+      announce(ctx, `Bless the meek: the empires that outscore ${playerName(ctx, p)}’s best this Harvest each give them 1 glory.`)
+    },
+  },
+  // c49 Side Kick: two empires score each other's Harvest glory.
+  sideKick: {
+    at: ['markersPlaced'],
+    choices: (ctx, play) => otherEmpires(ctx, play, false),
+    run(ctx, play) {
+      const [a, b] = twoEmpires(ctx, play, false)
+      const gm = gloryMods(ctx)
+      gm.sideKick = [...(gm.sideKick ?? []), [a.id, b.id]]
+      announce(ctx, `Side Kick: the ${a.name} and the ${b.name} score each other’s glory this Harvest.`)
+    },
+  },
+  // c121 Partner in Crime: an empire and another player's empire each add half the other's Harvest glory.
+  partnerInCrime: {
+    at: ['markersPlaced'],
+    choices: (ctx, play) => otherEmpires(ctx, play, true),
+    run(ctx, play) {
+      const [a, b] = twoEmpires(ctx, play, true)
+      const gm = gloryMods(ctx)
+      gm.partners = [...(gm.partners ?? []), [a.id, b.id]]
+      announce(ctx, `Partner in Crime: the ${a.name} and the ${b.name} each add half the other’s glory this Harvest.`)
+    },
+  },
+  // c131 Bribed Minister: on a player; they see another player's markers and place theirs again.
+  bribedMinister: {
+    at: ['markersPlaced'],
+    choices(ctx, play) {
+      if (!play.target || !ctx.g.players[play.target]) return []
+      return Object.keys(ctx.g.players).filter((p) => p !== play.target).map((p) => ({ id: p, label: `see ${playerName(ctx, p)}’s markers` }))
+    },
+    run(ctx, play) {
+      const p = targetPlayer(ctx, play)
+      const peek = play.choice
+      if (!peek || peek === p || !ctx.g.players[peek]) fail('Choose another player whose markers they see.')
+      turnCards(ctx).bribed = { player: p, peek }
+      announce(ctx, `Bribed Minister: ${playerName(ctx, p)} sees ${playerName(ctx, peek)}’s markers and may change theirs.`)
     },
   },
 

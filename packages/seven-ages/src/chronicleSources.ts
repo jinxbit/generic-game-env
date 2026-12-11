@@ -49,6 +49,7 @@
 // Pure — no React, no I/O.
 
 import { annalsBrief, gameWords } from './chronicleAnnals.ts'
+import { planOccasion } from './notePlan.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
 import { identityLine, peopleIdentities, gloryCore } from './chronicleIdentities.ts'
 import { annalRecord, annalRecords, keeperRecords, recordLines, recordPeople, recordsFound, recordsSection, sourceFateNote, sourceLost } from './chronicleRecords.ts'
@@ -482,7 +483,7 @@ function tableSections(state: GameState, involved: string[], fromTurn: number, t
     out.push('# The rulers’ notes', '', '_What the rulers wrote down in those years: the first source of their motives. The players behind them are never named._', '')
     for (const n of notes) {
       const as = n.empireId ? [`empire:${n.empireId}`] : owned(n.author).filter((x) => involved.includes(x))
-      out.push(`- turn ${n.turn}, the ruler of ${as.map((x) => `the ${nameOf(x.slice(7))}`).join(' and ')}${n.private ? ' (private)' : ''}: ${n.text}`)
+      out.push(`- turn ${n.turn}, the ruler of ${as.map((x) => `the ${nameOf(x.slice(7))}`).join(' and ')}${planOccasion(n)}${n.private ? ' (private)' : ''}: ${n.text}`)
     }
     out.push('')
   }

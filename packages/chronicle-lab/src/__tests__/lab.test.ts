@@ -80,7 +80,7 @@ describe('chronicle lab', () => {
     expect(story.filter((e) => units.test(e.text)).map((e) => `#${e.seq} ${e.text}`)).toEqual([])
     // The export is replayed on today's engine, which tells builds (11 Dec 2026): the fort the Minoans raised in Egypt before Kush came.
     const fort = story.find((e) => e.kind === 'built' && e.areas.includes('egypt'))!
-    expect([fort.turn, fort.text, fort.record]).toEqual([3, 'The Minoans raise a fort in Egypt.', 'The Minoans build a fort in Egypt.'])
+    expect([fort.turn, fort.text, fort.record]).toEqual([3, 'The Minoans raise a fort in Egypt, spending every coin.', 'The Minoans build a fort in Egypt, spending every coin.'])
     // Unit histories: the Minoans who crossed to Egypt in period 2 and held it against Kush in period 4 are one company, a veteran of the march on Nubia.
     const nubia = story.find((e) => e.kind === 'battle' && e.areas.includes('nubia'))!
     expect(veteransIn(state, [nubia.seq - 2, nubia.seq]).map((c) => [c.id, c.members.length, companyLine(c)])).toEqual([

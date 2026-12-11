@@ -12,7 +12,7 @@ import { FORT_COST, maxCityValue, UNIT_COST } from '../data/progress.ts'
 import { effectiveTerrain, GRAIN_INCOME, OCEAN_INCOME, OIL_INCOME, SEA_INCOME, terrainRow } from '../data/terrain.ts'
 import { COMMON_POOL } from '../data/units.ts'
 import type { ActionMarker, AreaId, Empire, EmpireSpecials, PlayerId, UnitType } from '../types.ts'
-import { chronicle, fail, halve, newId, say, unitsLost, type Ctx } from './context.ts'
+import { chronicle, fail, halve, list, newId, say, unitsLost, type Ctx } from './context.ts'
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import {
   actionEffect,
@@ -127,21 +127,57 @@ export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null): IncomeBre
   return { areas, halvings, total: halve(sum, halvings.length) }
 }
 
+/**
+ * A Production's income as a chronicle event, in relative words only: the
+ * figures mean nothing to a reader (Lior, 11 Dec 2026). It says which lands
+ * paid well against the empire's own, how its income stands against every
+ * empire within its range, and how the treasury stood when it came in. The
+ * figures stay in `data`.
+ */
+function chronicleIncome(ctx: Ctx, e: Empire, income: IncomeBreakdown, before: number): void {
+  const g = ctx.g
+  const name = (a: AreaId) => ix(ctx).area.get(a)?.name ?? a
+  const paying = income.areas.filter((x) => x.value > 0).sort((a, b) => b.value - a.value)
+  const mean = paying.reduce((n, x) => n + x.value, 0) / Math.max(1, paying.length)
+  // Lands that paid well against the empire's own: well above its average, or its best when they pay alike.
+  const rich = paying.filter((x) => x.value >= mean * 1.5).slice(0, 3)
+  const best = (rich.length ? rich : paying.slice(0, 1)).map((x) => `${name(x.area)}${g.areas[x.area]?.city ? ' and its city' : ''}`)
+  const their = `the ${e.name}${e.name.endsWith('s') ? "'" : "'s"}`
+  const from = !paying.length ? `No land pays the ${e.name}` : rich.length ? `Most of ${their} wealth comes from ${list(best)}` : paying.length > 1 ? `${their[0].toUpperCase()}${their.slice(1)} wealth comes evenly from their lands, most from ${best[0]}` : `${their[0].toUpperCase()}${their.slice(1)} wealth comes from ${best[0]}`
+  // Against every living empire within its range, at this Production.
+  const rivals = Object.values(g.empires).filter((o) => o.id !== e.id && areasOf(ctx, o.id).length && inRangeOfEmpire(ctx, e, o.id)).map((o) => ({ id: o.id, name: o.name, total: incomeOf(ctx, o, null).total }))
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.round(Math.max(a, b) * 0.1))
+  const richer = rivals.filter((r) => r.total > income.total && !near(r.total, income.total))
+  const even = rivals.filter((r) => near(r.total, income.total))
+  const the = (rs: { name: string }[]) => list(rs.map((r) => `the ${r.name}`))
+  const standing = !rivals.length
+    ? 'no other people is within their reach'
+    : !richer.length && !even.length
+      ? 'they are the richest people within their reach'
+      : richer.length === rivals.length
+        ? 'they are the poorest people within their reach'
+        : richer.length && richer.length <= 2
+          ? `only ${the(richer)} within their reach are richer`
+          : !richer.length
+            ? `within their reach, only ${the(even.slice(0, 2))} are as rich`
+            : `they are middling among the ${rivals.length + 1} peoples within their reach`
+  const treasury = before <= 0 ? 'it fills an empty treasury' : before >= income.total ? 'it adds to a treasury already full' : 'it adds to some savings'
+  chronicle(ctx, {
+    kind: 'income',
+    text: `${from}${income.halvings.length ? ` (cut down by ${list(income.halvings.map((h) => h.toLowerCase()))})` : ''}; ${standing}; ${treasury}.`,
+    players: [e.owner],
+    empires: [e.id],
+    areas: paying.map((x) => x.area),
+    data: { total: income.total, before, areas: income.areas, rich: rich.map((x) => x.area), cities: Object.fromEntries(paying.filter((x) => g.areas[x.area]?.city).map((x) => [x.area, g.areas[x.area].city])), rivals, halvings: income.halvings },
+  })
+}
+
 export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   const g = ctx.g
   const income = incomeOf(ctx, e, marker.id)
+  const before = e.money
   addMoney(e, income.total)
-  // Where an empire's wealth comes from (Lior, 11 Dec 2026: "income from cities is really important"): the Production's income, its richest lands first.
-  const sources = income.areas.filter((x) => x.value > 0).sort((a, b) => b.value - a.value)
-  const named = sources.slice(0, 3).map((x) => `${ix(ctx).area.get(x.area)?.name ?? x.area}${g.areas[x.area]?.city ? ` (city ${g.areas[x.area].city})` : ''}`)
-  chronicle(ctx, {
-    kind: 'income',
-    text: `The ${e.name} gather an income of ${income.total}${named.length ? `, most of it from ${named.join(', ')}${sources.length > 3 ? ` and ${sources.length - 3} other land${sources.length - 3 === 1 ? '' : 's'}` : ''}` : ''}${income.halvings.length ? `; halved by ${income.halvings.join(', ')}` : ''}.`,
-    players: [e.owner],
-    empires: [e.id],
-    areas: sources.map((x) => x.area),
-    data: { total: income.total, areas: income.areas, cities: Object.fromEntries(sources.filter((x) => g.areas[x.area]?.city).map((x) => [x.area, g.areas[x.area].city])), halvings: income.halvings },
-  })
+  chronicleIncome(ctx, e, income, before)
   say(ctx, `${e.name} earn ${income.total} income${income.halvings.length ? ` (halved: ${income.halvings.join(', ')})` : ''}.`)
   // Environmental sustainability (04.015).
   if (g.climateClock !== null) {
@@ -480,13 +516,17 @@ function chronicleBuilt(ctx: Ctx, step: BuildStep): void {
     parts.push(`${here.join(', ')} in ${where(a)}`)
   }
   if (step.eliteBuilt) parts.push('an elite marker')
+  // What is left in the treasury after building, against what came in (the Production's income event).
+  const came = ctx.g.chronicle.findLast((x) => x.kind === 'income' && x.turn === ctx.g.turn && x.empires?.[0] === e.id)?.data?.total as number | undefined
+  const left = e.money
+  const kept = left <= 0 ? 'spending every coin' : came !== undefined && left >= came ? 'keeping more than a season\'s income back' : 'keeping a little back'
   chronicle(ctx, {
     kind: 'built',
-    text: `The ${e.name} build ${parts.join('; ')}.`,
+    text: `The ${e.name} build ${parts.join('; ')}, ${kept}.`,
     players: [step.player],
     empires: [e.id],
     areas,
-    data: { units: built.map((b) => ({ type: b.type, name: unitType(b.type).name, area: b.area, count: b.count, ids: b.ids ?? [] })), forts, elite: step.eliteBuilt },
+    data: { units: built.map((b) => ({ type: b.type, name: unitType(b.type).name, area: b.area, count: b.count, ids: b.ids ?? [] })), forts, elite: step.eliteBuilt, left, came },
   })
 }
 

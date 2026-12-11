@@ -12,7 +12,7 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
-import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId } from '../types.ts'
+import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId, WindowMoment } from '../types.ts'
 import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { beginCivilise } from './civilise.ts'
 import { beginDestiny } from './destiny.ts'
@@ -20,6 +20,7 @@ import { harvestScoring } from './harvest.ts'
 import { beginManoeuvre, holyWarIdlePenalty } from './manoeuvre.ts'
 import { availablePreActions } from './powers.ts'
 import { beginProduction } from './production.ts'
+import { involvedInAction, openWindow } from './windows.ts'
 import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart } from './start.ts'
@@ -284,9 +285,12 @@ export function beforeAction(ctx: Ctx, marker: ActionMarker, action: ActionKind)
   runAction(ctx, marker, action)
 }
 
-export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): void {
+export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind, windowDone = false): void {
   const g = ctx.g
   const e = marker.empireId ? g.empires[marker.empireId] ?? null : null
+  // Rules version 12 (hotseat): the involved players may play a card at the start of a Production, Manoeuvre or Trade (./windows.ts).
+  const moment = START_WINDOW[action]
+  if (!windowDone && e && moment && openWindow(ctx, moment, marker, e, involvedInAction(ctx, e))) return
   // A marker on an empire acts only for that empire (01.004); on a discarded empire only Destiny and Civilise's cards still do something (02.003).
   switch (action) {
     case 'start':
@@ -312,6 +316,16 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): v
       }
       return finishMarker(ctx, marker)
   }
+}
+
+const START_WINDOW: Partial<Record<ActionKind, WindowMoment>> = { production: 'productionStart', manoeuvre: 'manoeuvreStart', trade: 'tradeStart' }
+
+/** A window has closed (everyone passed): carry on with what it interrupted. */
+export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void {
+  const marker = ctx.g.markers.find((m) => m.id === w.marker)
+  if (!marker) return
+  const action = (Object.keys(START_WINDOW) as ActionKind[]).find((a) => START_WINDOW[a] === w.moment)
+  if (action) runAction(ctx, marker, action, true)
 }
 
 /** A marker's action is over: end-of-action checks, then back to flipping. */

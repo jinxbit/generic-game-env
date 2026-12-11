@@ -24,7 +24,7 @@ import { maxCityValue, nextCityValue, UNIT_COST } from '../data/progress.ts'
 import { OIL_INCOME } from '../data/terrain.ts'
 import { cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../types.ts'
+import type { AreaId, Empire, EmpireId, EventMomentName, PlayerId, Unit } from '../types.ts'
 import { chronicle, fail, halve, newId, playerName, say, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
 import { incomeOf, maintenanceCost } from './production.ts'
@@ -51,8 +51,8 @@ import {
   unitsOf,
 } from './query.ts'
 
-/** The own moments an event may be played at. */
-export type EventMoment = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire'
+/** The moments an event may be played at: own moments, and the windows of rules version 12 (engine/windows.ts). */
+export type EventMoment = EventMomentName
 
 export interface CeEventPlay {
   player: PlayerId

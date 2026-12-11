@@ -9,12 +9,13 @@
 // other reactions) are not offered yet (RULES.md AMBIG-15).
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
+import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
 import type { Empire, GameData, PlayerId, ReactionPlay } from '../types.ts'
 import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
+import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
 import { openReaction, reactionPossible } from './reactions.ts'
 import { addMoney, areasOf, disorder, drawCheck, drawInto, inRangeOfEmpire, ix } from './query.ts'
@@ -42,6 +43,8 @@ registerCoreEvent('plague', (ctx, play) => {
 /** The player's own moment the current step is, if it is one (rules version 7 adds Production and Start empire). */
 export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; acting: Empire | null; marker: string | null } | null {
   const g = ctx.g
+  // A window other players are asked in (rules version 12, hotseat: ./windows.ts).
+  if (g.window) return g.window.asked[0] === player ? { moment: g.window.moment, acting: g.window.empireId ? g.empires[g.window.empireId] ?? null : null, marker: g.window.marker } : null
   const step = g.step
   if (!('player' in step) || step.player !== player) return null
   if (step.kind === 'civilise') return { moment: 'civilise', acting: step.empireId ? g.empires[step.empireId] ?? null : null, marker: step.marker }
@@ -56,17 +59,19 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
   return null
 }
 
-const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start' }
-const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire' }
+const MOMENT_TIMING: Record<EventMoment, string> = { civilise: 'civilise', destiny: 'destiny', production: 'production', setup: 'start', startEmpire: 'start', productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade' }
+const MOMENT_LABEL: Record<EventMoment, string> = { civilise: 'Civilise', destiny: 'Destiny', production: 'Production', setup: 'Start empire', startEmpire: 'Start empire', productionStart: 'the start of Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade' }
 
 /** The CE effect a card's event runs in this game, if any (rules version 7; the cards that needed more engine work from version 9). */
-export function ceEventEffect(g: { cardEvents?: boolean; moreCardEvents?: boolean }, cardId: number): CeEventEffect | null {
+export function ceEventEffect(g: { cardEvents?: boolean; moreCardEvents?: boolean; moreReactions?: boolean }, cardId: number): CeEventEffect | null {
   if (!g.cardEvents || cardId < CE_ID_BASE || cardId > CE_ID_BASE + 999) return null
   const no = cardId - CE_ID_BASE
   const family = CE_EVENT_FAMILY[no]
   if (family) return CE_EVENT_EFFECTS[family] ?? null
   const more = g.moreCardEvents ? CE_EVENT_FAMILY_V9[no] : undefined
-  return more ? (CE_EVENT_EFFECTS_V9[more] ?? null) : null
+  if (more) return CE_EVENT_EFFECTS_V9[more] ?? null
+  const react = g.moreReactions ? CE_EVENT_FAMILY_V12[no] : undefined
+  return react ? (CE_EVENT_EFFECTS_V12[react] ?? null) : null
 }
 
 /** The ids a PLAY_EVENT's `choice` names: one, or several joined by `|` for an event that takes several (`CeEventEffect.pick`). */

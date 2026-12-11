@@ -12,6 +12,9 @@ import { cardById } from '../data/cards/index.ts'
 import type { Ctx } from '../engine/context.ts'
 import { playEvent } from '../engine/events.ts'
 import { playArtefact } from '../engine/civilise.ts'
+import { incomeOf, maintenanceCost } from '../engine/production.ts'
+import { resumeWindow, runAction } from '../engine/turn.ts'
+import { passWindow } from '../engine/windows.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
 import { neighbours } from '../engine/cardEvents.ts'
 import { isLand } from '../engine/map.ts'
@@ -27,6 +30,7 @@ const MIRACLE_CURE = 87
 const GOD_WILL_PROTECT = 113
 const PLAGUE = 102
 const STRANGE_OMEN = 84
+const DROUGHT = 100
 
 function world(hotseat = true): Ctx {
   const s = newGame({ players: 3, playMode: hotseat ? 'hotseat' : 'live', options: { map: 'ce', cardSets: ['ce'] } })
@@ -232,6 +236,51 @@ describe('Strange Omen (c84, rules version 12)', () => {
     delete ctx.g.moreReactions
     playArtefact(ctx, 'p1', card(1), x.id, undefined, undefined, undefined)
     expect(ctx.g.reaction).toBeUndefined()
+  })
+})
+
+describe('windows at the start of an action (rules version 12)', () => {
+  function producing() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine'])
+    raise(ctx, 41, 'p2', ['nubia'])
+    const marker = { id: 'mp', owner: 'p1', face: 'production' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(marker)
+    return { ctx, e, marker }
+  }
+
+  it('asks a player in Range holding Drought; Drought halves the land income', () => {
+    const { ctx, e, marker } = producing()
+    const full = incomeOf(ctx, e, null).total
+    ctx.g.players.p2.hand.push(card(DROUGHT))
+    const money = e.money
+    runAction(ctx, marker, 'production')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(e.money).toBe(money)
+    playEvent(ctx, 'p2', card(DROUGHT), e.id)
+    passWindow(ctx, 'p2', resumeWindow)
+    expect(ctx.g.window).toBeUndefined()
+    expect(e.money).toBe(money + Math.floor(full / 2 + 0.5) - maintenanceCost(ctx, e))
+  })
+
+  it('opens no window when nobody involved holds such a card, or it is muted, or outside hotseat', () => {
+    const { ctx, marker } = producing()
+    ctx.g.players.p3.hand.push(card(DROUGHT))
+    runAction(ctx, marker, 'production')
+    expect(ctx.g.window).toBeUndefined()
+    const b = producing()
+    b.ctx.g.players.p2.hand.push(card(DROUGHT))
+    askReaction(b.ctx, 'p2', card(DROUGHT), 'effect', false)
+    runAction(b.ctx, b.marker, 'production')
+    expect(b.ctx.g.window).toBeUndefined()
+    expect(reactionParts(card(DROUGHT))).toEqual(['cancel', 'effect'])
+  })
+
+  it('refuses Drought on another empire than the one producing', () => {
+    const { ctx, marker } = producing()
+    ctx.g.players.p2.hand.push(card(DROUGHT))
+    runAction(ctx, marker, 'production')
+    expect(() => playEvent(ctx, 'p2', card(DROUGHT), 'e41')).toThrow(/whose action/)
   })
 })
 

@@ -425,13 +425,19 @@ export interface EmpireSpecials {
   assassinate?: { picks: number }
 }
 
+/** When an event may be played: the player's own moments, and from rules version 12 (hotseat) the windows other players are asked in (engine/windows.ts). */
+export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
+
+/** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart'
+
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
   player: PlayerId
   cardId: number
   target?: string
   choice?: string
-  moment: 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire'
+  moment: EventMomentName
   /** The empire whose action it is, if any. */
   acting: EmpireId | null
   marker: string | null
@@ -1155,6 +1161,8 @@ export interface GameData {
   moreCardEvents?: boolean
   /** Card events ask the players the card names (rules version 11, every play mode): Plague's next area is chosen by the player to the left. */
   cardAsks?: boolean
+  /** A moment the involved players may play a card at (rules version 12, hotseat; engine/windows.ts): who is still to answer, and what to carry on with once all pass. */
+  window?: { moment: WindowMoment; marker: string | null; empireId: EmpireId | null; asked: PlayerId[]; played: number[] }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */
@@ -1363,6 +1371,8 @@ export type GameAction =
   | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
   /** Answer an event others played that involves you (rules version 11, hotseat): cancel the play on top of the reaction window with a card from your hand, or pass (no card). */
   | (Base & { type: 'REACT'; cardId?: number })
+  /** Play nothing (more) at this moment (rules version 12, hotseat: engine/windows.ts). */
+  | (Base & { type: 'PASS_WINDOW' })
   /** Be asked, or not, about reacting with a part of a card (rules version 11, hotseat): kept per player and card part. */
   | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
   /** Carry Plague on to an area next to the one it last struck (rules version 11). */

@@ -83,6 +83,17 @@ export const CE_EVENT_FAMILY_V9: Record<number, string> = {
   159: 'kingIsDead',
 }
 
+/**
+ * Rules version 12 (hotseat rooms, GameData.moreReactions): events played
+ * by the players involved at another player's moments (engine/windows.ts),
+ * effects in engine/cardEventsReact.ts. Kept apart, like the version 9 table.
+ */
+export const CE_EVENT_FAMILY_V12: Record<number, string> = {
+  25: 'somethingsFishy',
+  100: 'drought',
+  158: 'fruitsDeMer',
+}
+
 /** Why the other events still have no effect (todo.md "Card events still to do"). */
 export const DEFERRED_EVENTS: Record<string, number[]> = {
   /** Timed for another player's action, a shared moment or a reaction — the user chose own moments only for now (2026-12-06). */

@@ -1,0 +1,64 @@
+// Moments other players may play a card at (rules version 12, hotseat rooms:
+// GameData.moreReactions). Lior (2026-12-11): when a player may react, ask
+// them at that point, but only the players involved in the action, and only
+// those holding a card that could be played now.
+//
+// A window opens at the start of an action (Production, Manoeuvre, Trade) and
+// at the other moments the cards name. The involved players holding a card
+// whose event can be played at that moment (CeEventEffect.at), and who
+// haven't switched its 'effect' part off (engine/reactions.ts), are asked in
+// seat order from the First player (02.002). Each plays an event (PLAY_EVENT,
+// which can itself be cancelled: engine/reactions.ts) or passes (PASS_WINDOW).
+// When all have passed, the action carries on where it stopped (`resume`).
+//
+// "Involved" for the start of an action (RULES.md AMBIG-22): the acting
+// empire's owner and the owners of the empires within its Range (08.009's
+// reach for events), so a card that hurts the actor (Drought, Lost!) can be
+// played by a neighbour.
+
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import type { ActionMarker, Empire, PlayerId, WindowMoment } from '../types.ts'
+import { ceEventEffect } from './events.ts'
+import { fail, playerName, playerOrder, say, type Ctx } from './context.ts'
+import { inRangeOfEmpire } from './query.ts'
+import { muted } from './reactions.ts'
+
+/** The players a window at the start of an empire's action involves: its owner, and the owners of empires within its Range. */
+export function involvedInAction(ctx: Ctx, e: Empire): PlayerId[] {
+  const out = new Set<PlayerId>([e.owner])
+  for (const other of Object.values(ctx.g.empires)) if (other.owner !== e.owner && inRangeOfEmpire(ctx, e, other.id)) out.add(other.owner)
+  return playerOrder(ctx).filter((p) => out.has(p))
+}
+
+/** The cards in a player's hand that could be played at this moment (and that they still want to be asked about). */
+export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment): number[] {
+  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && id >= CE_ID_BASE && Boolean(ceEventEffect(ctx.g, id)?.at.includes(moment)) && !muted(ctx.g, player, id, 'effect'))
+}
+
+/**
+ * Open a window at this moment if an involved player could play a card in
+ * it. Returns whether it opened: the caller then stops, and `resumeWindow`
+ * carries on once everyone has passed.
+ */
+export function openWindow(ctx: Ctx, moment: WindowMoment, marker: ActionMarker | null, e: Empire | null, involved: PlayerId[]): boolean {
+  const g = ctx.g
+  if (!g.moreReactions) return false
+  const asked = involved.filter((p) => windowCards(ctx, p, moment).length > 0)
+  if (!asked.length) return false
+  g.window = { moment, marker: marker?.id ?? null, empireId: e?.id ?? null, asked, played: [] }
+  say(ctx, `${asked.map((p) => playerName(ctx, p)).join(', ')} may play a card now.`)
+  return true
+}
+
+/** PASS_WINDOW: the asked player plays nothing (more) at this moment; once everyone has, the action carries on. */
+export function passWindow(ctx: Ctx, player: PlayerId, resume: (ctx: Ctx, w: NonNullable<Ctx['g']['window']>) => void): void {
+  const w = ctx.g.window
+  if (!w) fail('There is nothing to pass on.')
+  if (w.asked[0] !== player) fail(`Waiting for ${playerName(ctx, w.asked[0])}.`)
+  w.asked.shift()
+  // Someone may have gained or lost cards meanwhile: drop those with nothing left to play.
+  w.asked = w.asked.filter((p) => windowCards(ctx, p, w.moment).length > 0)
+  if (w.asked.length) return
+  delete ctx.g.window
+  resume(ctx, w)
+}

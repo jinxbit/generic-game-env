@@ -25,9 +25,14 @@
 // have answered it.
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { CE_EVENT_FAMILY_V12 } from '../data/cards/ce/events.ts'
+import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
-import type { PlayerId, ReactionPart, ReactionPlay } from '../types.ts'
+import type { PlayerId, ReactionPart, ReactionPlay, WindowMoment } from '../types.ts'
+
+/** The moments other players are asked at (./windows.ts). */
+export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart']
 import { chronicle, clone, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
 
 /** An event name as the cancel clauses write it: lower case, letters only, without the "(C)" timing notes. */
@@ -83,8 +88,21 @@ export function playName(play: ReactionPlay): string {
 export function reactionParts(cardId: number): ReactionPart[] {
   if (cardId < CE_ID_BASE) return []
   const ev = cardById(cardId).event
-  return eventKey(ev.name) === BAD_AUGURY || eventKey(ev.name) === STRANGE_OMEN || cancelClause(ev.text).length ? ['cancel'] : []
+  const out: ReactionPart[] = eventKey(ev.name) === BAD_AUGURY || eventKey(ev.name) === STRANGE_OMEN || cancelClause(ev.text).length ? ['cancel'] : []
+  // Its event played at another player's moment (rules version 12, ./windows.ts).
+  const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE]
+  if (family && CE_EVENT_EFFECTS_V12[family]?.at.some((m) => WINDOW_MOMENTS.includes(m as WindowMoment))) out.push('effect')
+  return out
 }
+
+/** In words, when a card's 'effect' part is asked: the window moments its event is played at. */
+export function effectText(cardId: number): string {
+  const family = CE_EVENT_FAMILY_V12[cardId - CE_ID_BASE]
+  const at = (family ? CE_EVENT_EFFECTS_V12[family]?.at ?? [] : []).filter((m) => WINDOW_MOMENTS.includes(m as WindowMoment))
+  return at.map((m) => MOMENT_WORDS[m as WindowMoment]).join(', ')
+}
+
+const MOMENT_WORDS: Record<WindowMoment, string> = { productionStart: 'the start of a Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade' }
 
 /** In words, what a card's cancel part cancels. */
 export function cancelText(cardId: number): string {

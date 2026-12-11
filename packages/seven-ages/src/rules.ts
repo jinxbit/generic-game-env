@@ -28,6 +28,7 @@
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
 import { askReaction, react } from './engine/reactions.ts'
+import { passWindow } from './engine/windows.ts'
 import { cardById, cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
@@ -48,7 +49,7 @@ import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire 
 import { marry } from './engine/marriage.ts'
 import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
-import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
+import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, resumeWindow, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
 import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
@@ -205,6 +206,7 @@ export function pendingOf(g: GameData): PlayerId[] {
   // A card waiting for someone outside the step: a reaction (hotseat), Plague's next area.
   if (g.reaction) return g.reaction.asked.slice(0, 1)
   if (g.plague) return [g.plague.chooser]
+  if (g.window) return g.window.asked.slice(0, 1)
   const s = g.step
   switch (s.kind) {
     case 'subdeck':
@@ -405,6 +407,10 @@ const WHILE_WAITING = new Set<string>(['REACT', 'PLAGUE_AREA', 'ASK_REACTION', '
 function dispatch(ctx: Ctx, a: GameAction): void {
   const p = a.playerId
   const g = ctx.g
+  // A window (rules version 12): the asked player may play events, or pass.
+  if (g.window && !g.reaction && !g.plague && !WHILE_WAITING.has(a.type) && a.type !== 'PLAY_EVENT' && a.type !== 'PASS_WINDOW' && !a.type.startsWith('CHRONICLE')) {
+    fail(`Waiting for ${ctx.names[g.window.asked[0]] ?? g.window.asked[0]} to play a card or pass.`)
+  }
   if ((g.reaction || g.plague) && !WHILE_WAITING.has(a.type) && !a.type.startsWith('CHRONICLE')) {
     fail(g.reaction ? `Waiting for ${ctx.names[g.reaction.asked[0]] ?? g.reaction.asked[0]} to answer ${cardById(g.reaction.plays[g.reaction.plays.length - 1].cardId).event.name}.` : `Waiting for ${ctx.names[g.plague!.chooser] ?? g.plague!.chooser} to choose where the plague goes.`)
   }
@@ -525,11 +531,13 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAY_ARTEFACT':
       return playArtefact(ctx, p, a.cardId, a.empireId, a.area, a.secondEmpireId, a.secondArea)
     case 'PLAY_EVENT':
-      return g.step.kind === 'civilise' ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
+      return g.step.kind === 'civilise' && !g.window ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
     case 'REACT':
       return answerReaction(ctx, p, a.cardId ?? undefined)
     case 'PLAGUE_AREA':
       return choosePlagueArea(ctx, p, a.area)
+    case 'PASS_WINDOW':
+      return passWindow(ctx, p, resumeWindow)
     case 'ASK_REACTION':
       return askReaction(ctx, p, a.cardId, a.part, Boolean(a.ask))
     case 'REMOVE_LEADER':
@@ -595,7 +603,7 @@ export function answerReaction(ctx: Ctx, p: PlayerId, cardId: number | undefined
 
 /** A card waits for another player's answer (a reaction, Plague's next area): the plan stops there. */
 function waitingOnOthers(g: GameData): boolean {
-  return Boolean(g.reaction || g.plague)
+  return Boolean(g.reaction || g.plague || g.window)
 }
 
 /** A Civilise planned on the table: every part in order, as if each were sent alone, then (optionally) the end of Civilise. */

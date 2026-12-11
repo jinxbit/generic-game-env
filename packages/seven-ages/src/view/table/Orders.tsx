@@ -228,6 +228,7 @@ function OrdersFlow({ t }: { t: Table }) {
   // A card waiting for this player's answer, whatever the step (rules version 11).
   if (t.g.reaction) return <ReactionFlow t={t} />
   if (t.g.plague) return <PlagueFlow t={t} />
+  if (t.g.window) return <WindowFlow t={t} />
   switch (s.kind) {
     case 'flip':
       return <FlipFlow t={t} />
@@ -306,6 +307,28 @@ function ReactionFlow({ t }: { t: Table }) {
         ))}
         <Act t={t} action={{ type: 'REACT' }}>
           Let it happen
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade' } as const
+
+/** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
+function WindowFlow({ t }: { t: Table }) {
+  const w = t.g.window!
+  const who = w.empireId ? t.empireName(w.empireId) : 'An empire'
+  return (
+    <div>
+      <Question sub="Only the cards you could play now are shown. Pass when you are done.">
+        {who} {w.empireId && t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} {WINDOW_WORDS[w.moment] === 'Trade' ? 'a' : 'its'} {WINDOW_WORDS[w.moment]}. Play a card?
+      </Question>
+      <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} />
+      <div className="mt-2">
+        <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
+          Pass
         </Act>
       </div>
     </div>

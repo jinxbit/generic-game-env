@@ -229,6 +229,10 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       // large enough to keep bidding, then a leader, then a city.
       const e = s.empireId ? g.empires[s.empireId] : null
       const lands = e ? Object.entries(g.areas).filter(([id, a]) => a.heldBy === e.id && ix(ctx).area.get(id)?.kind === 'land').map(([id]) => id) : []
+      if (s.lateral) {
+        add({ type: 'KEEP_CARDS', cardIds: s.lateral.cards.slice(0, s.lateral.keep) })
+        break
+      }
       if (s.assassination) {
         add({ type: 'ASSASSIN_PICK', keep: true })
         add({ type: 'ASSASSIN_PICK', keep: false })

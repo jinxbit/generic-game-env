@@ -15,7 +15,8 @@ import { playArtefact } from '../engine/civilise.ts'
 import { incomeOf, maintenanceCost } from '../engine/production.ts'
 import { afterMarkers, beginTurn, finishMarker, resumeWindow, runAction } from '../engine/turn.ts'
 import { destiny } from '../engine/destiny.ts'
-import { assassinationTargets } from '../engine/assassination.ts'
+import { assassinationTargets, assassinPick } from '../engine/assassination.ts'
+import { keepLateral } from '../engine/cardEventsReact.ts'
 import { passWindow } from '../engine/windows.ts'
 import { move } from '../engine/manoeuvre.ts'
 import { tradeCard, tradeWith } from '../engine/trade.ts'
@@ -650,6 +651,43 @@ describe('Destiny, Start empire and end-of-action cards (rules version 12)', () 
     expect(assassinationTargets(ctx, 'p1')).toEqual([])
     playEvent(ctx, 'p1', card(19), undefined)
     expect(assassinationTargets(ctx, 'p1')).toEqual(['lx'])
+  })
+})
+
+describe('Uprising and Lateral Thought (rules version 12)', () => {
+  it('Uprising: picks against the leader number; a higher card disorders twice the difference', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine', 'nubia'])
+    civilising(ctx, 45)
+    const st = ctx.g.step
+    if (st.kind === 'civilise') st.empireId = e.id
+    playEvent(ctx, 'p1', card(45), x.id)
+    const s2 = ctx.g.step
+    expect(s2.kind === 'civilise' && s2.assassination?.uprising).toBe(true)
+    // Both keep their first card.
+    if (s2.kind === 'civilise' && s2.assassination) {
+      s2.assassination.assassin.card = card(PRINTED_CARDS.find((c) => c.value === 6)!.no)
+    }
+    assassinPick(ctx, 'p1', true)
+    const s3 = ctx.g.step
+    if (s3.kind === 'civilise' && s3.assassination) s3.assassination.target.card = card(PRINTED_CARDS.find((c) => c.value === 5)!.no)
+    if (s3.kind === 'civilise' && s3.assassination && !s3.assassination.target.done) assassinPick(ctx, 'p2', true)
+    expect(['palestine', 'nubia'].filter((a) => ctx.g.areas[a].disordered)).toHaveLength(2)
+  })
+
+  it('Lateral Thought: draw 4, keep 2 of them', () => {
+    const ctx = world()
+    raise(ctx, 40, 'p1', ['egypt'])
+    civilising(ctx, 124)
+    playEvent(ctx, 'p1', card(124), undefined, '4')
+    const st = ctx.g.step
+    if (st.kind !== 'civilise' || !st.lateral) throw new Error('no keep step')
+    expect(st.lateral.cards).toHaveLength(4)
+    const keep = st.lateral.cards.slice(1, 3)
+    expect(() => keepLateral(ctx, 'p1', st.lateral!.cards.slice(0, 1))).toThrow()
+    keepLateral(ctx, 'p1', keep)
+    expect(ctx.g.players.p1.hand).toEqual(expect.arrayContaining(keep))
   })
 })
 

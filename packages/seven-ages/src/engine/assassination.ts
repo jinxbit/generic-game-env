@@ -20,7 +20,7 @@
 import { cardById } from '../data/cards/index.ts'
 import type { AssassinPicks, Assassination, Empire, LeaderId, PlayerId, Step } from '../types.ts'
 import { chronicle, fail, power, type Ctx } from './context.ts'
-import { drawCard, immediateGlory, inRangeOfEmpire, leaderNumber, loseLeader, specialsOf } from './query.ts'
+import { areasOf, disorder, drawCard, immediateGlory, inRangeOfEmpire, leaderNumber, loseLeader, specialsOf } from './query.ts'
 
 type CiviliseStep = Extract<Step, { kind: 'civilise' }>
 
@@ -42,6 +42,29 @@ export function assassinationTargets(ctx: Ctx, player: PlayerId): LeaderId[] {
   return Object.values(ctx.g.leaders)
     .filter((l) => l.area && l.empireId !== e.id && ctx.g.empires[l.empireId] && inRangeOfEmpire(ctx, e, l.empireId))
     .map((l) => l.id)
+}
+
+/**
+ * Uprising (c45, c65; rules version 12), played in the player's own Civilise
+ * on an empire within Range: the same picks as an assassination — up to
+ * `picks` for the player, up to the empire's leader number for its owner.
+ * If the player's card is higher, twice the difference of the empire's areas
+ * are disordered (its richest first: AMBIG-22); if equal, one.
+ */
+export function startUprising(ctx: Ctx, player: PlayerId, target: Empire, picks: number): void {
+  const s = civilising(ctx)
+  if (!s || s.player !== player || !s.empireId) fail('Play Uprising in your own empire’s Civilise.')
+  if (s.assassination) fail('Finish the picks under way first.')
+  s.assassination = {
+    uprising: true,
+    empireId: s.empireId,
+    leaderId: '',
+    targetEmpireId: target.id,
+    assassin: { player, card: null, picked: 0, max: picks, done: false },
+    target: { player: target.owner, card: null, picked: 0, max: Math.max(1, leaderNumber(ctx, target)), done: false },
+  }
+  pick(ctx, s.assassination.assassin)
+  advance(ctx, s)
 }
 
 export function assassinate(ctx: Ctx, player: PlayerId, leaderId: LeaderId): void {
@@ -131,6 +154,15 @@ function reveal(ctx: Ctx, s: CiviliseStep, a: Assassination): void {
     g.discard.push(c)
   }
   delete s.assassination
+  if (a.uprising) {
+    if (!target) return
+    const n = mine > theirs ? 2 * (mine - theirs) : mine === theirs ? 1 : 0
+    const areas = areasOf(ctx, target.id).filter((x) => !g.areas[x].disordered).sort((x, y) => g.areas[y].city - g.areas[x].city).slice(0, n)
+    let hit = 0
+    for (const x of areas) if (disorder(ctx, x, 'an uprising')) hit++
+    chronicle(ctx, { kind: 'event', text: hit ? `Uprising in the lands of the ${target.name}: ${hit} area${hit > 1 ? 's' : ''} in disorder (${mine} against ${theirs}).` : `The ${target.name} put down the uprising (${mine} against ${theirs}).`, players: [e.owner, target.owner], empires: [target.id], areas })
+    return
+  }
   const name = l?.name ?? 'the leader'
   if (l && target && mine > theirs) {
     loseLeader(ctx, l.id, `assassinated by the ${e.name}`)

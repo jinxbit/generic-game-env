@@ -48,6 +48,7 @@ import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } fr
 import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
 import { marry } from './engine/marriage.ts'
 import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
+import { keepLateral } from './engine/cardEventsReact.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, resumeWindow, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
@@ -552,6 +553,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return assassinate(ctx, p, a.leaderId)
     case 'ASSASSIN_PICK':
       return assassinPick(ctx, p, a.keep)
+    case 'KEEP_CARDS':
+      return keepLateral(ctx, p, a.cardIds)
     case 'ADOPT':
       return adopt(ctx, p, a.artefact, a.fromEmpireId, a.order)
     case 'PLACE_HOLY_WAR':
@@ -655,6 +658,7 @@ function endAction(ctx: Ctx, p: PlayerId): void {
       return endMovement(ctx, p)
     case 'civilise':
       if (s.assassination) fail('Finish the assassination first.')
+      if (s.lateral) fail('Choose the cards to keep first (Lateral Thought).')
       return endCivilise(ctx, p)
     case 'tradePartner':
       // Declining a special's second trade (trade.ts).

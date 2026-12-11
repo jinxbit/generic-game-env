@@ -7,7 +7,8 @@ import type { Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, type Ctx } from './context.ts'
-import { addMoney, ix } from './query.ts'
+import { addMoney, drawCard, inRangeOfEmpire, ix } from './query.ts'
+import { startUprising } from './assassination.ts'
 import { cardById } from '../data/cards/index.ts'
 import { tradePartners } from './trade.ts'
 import { isLand } from './map.ts'
@@ -178,6 +179,32 @@ function markerEffect(ctx: Ctx, play: CeEventPlay, effect: string): void {
   if (!play.marker) fail('Play this at the start of an action.')
   const tc = turnCards(ctx)
   tc.markerEffects = [...(tc.markerEffects ?? []), { marker: play.marker, effect }]
+}
+
+function uprisingCard(picks: number): CeEventEffect {
+  return {
+    at: ['civilise'],
+    run(ctx, play) {
+      const st = ctx.g.step
+      if (st.kind !== 'civilise' || st.player !== play.player || !st.empireId) fail('Play Uprising in your own empire’s Civilise.')
+      const e = targetEmpire(ctx, play)
+      const mine = ctx.g.empires[st.empireId]
+      if (e.owner === play.player || !inRangeOfEmpire(ctx, mine, e.id)) fail('Play Uprising on another player’s empire within Range.')
+      announce(ctx, `Uprising: unrest is stirred up in the lands of the ${e.name}.`, e)
+      startUprising(ctx, play.player, e, picks)
+    },
+  }
+}
+
+/** KEEP_CARDS (Lateral Thought, c124): the cards kept go to the hand, the rest to the discard pile. */
+export function keepLateral(ctx: Ctx, player: string, cardIds: number[]): void {
+  const st = ctx.g.step
+  if (st.kind !== 'civilise' || st.player !== player || !st.lateral) fail('You have no cards to keep now.')
+  const l = st.lateral
+  if (new Set(cardIds).size !== cardIds.length || cardIds.length !== l.keep || cardIds.some((c) => !l.cards.includes(c))) fail(`Keep ${l.keep} of the cards you drew.`)
+  ctx.g.players[player].hand.push(...cardIds)
+  ctx.g.discard.push(...l.cards.filter((c) => !cardIds.includes(c)))
+  delete st.lateral
 }
 
 /** An assassination card: in the player's own Civilise, its empire may attempt assassinations (engine/assassination.ts). */
@@ -592,6 +619,30 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   accidentProne: assassinCard('I’m very accident prone Officer', 4, 1),
   openWindow: assassinCard('Open window?', 3, 1),
   thisKnife: assassinCard('What, this knife?', 3, 2),
+  // c45, c65 Uprising: in your Civilise, on an empire in Range; picks against its leader number (engine/assassination.ts).
+  uprising4: uprisingCard(4),
+  uprising3: uprisingCard(3),
+  // c124 Lateral Thought: on a player (yourself, in your Civilise): draw 5 keep 1, draw 4 keep 2, or draw 3 keep 3.
+  lateralThought: {
+    at: ['civilise'],
+    choices: () => [{ id: '5', label: 'draw 5, keep 1' }, { id: '4', label: 'draw 4, keep 2' }, { id: '3', label: 'draw 3, keep all 3' }],
+    run(ctx, play) {
+      const st = ctx.g.step
+      if (st.kind !== 'civilise' || st.player !== play.player) fail('Play Lateral Thought in your own Civilise.')
+      if (play.target && play.target !== play.player) fail('Play Lateral Thought on yourself.')
+      const n = Number(play.choice)
+      if (![3, 4, 5].includes(n)) fail('Choose how many cards to draw.')
+      const cards: number[] = []
+      for (let i = 0; i < n; i++) {
+        const c = drawCard(ctx)
+        if (c !== null) cards.push(c)
+      }
+      const keep = Math.min(cards.length, 6 - n)
+      if (keep === cards.length) ctx.g.players[play.player].hand.push(...cards)
+      else st.lateral = { cards, keep }
+      announce(ctx, `Lateral Thought: ${playerName(ctx, play.player)} draws ${cards.length} and keeps ${keep}.`)
+    },
+  },
   // c22 Counterspy: in your Civilise, on another player; you see their hand and take a card.
   counterspy: {
     at: ['civilise'],

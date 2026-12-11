@@ -115,6 +115,7 @@ export function Orders({ t }: { t: Table }) {
   const s = t.g.step
   // An assassination under way (Assassins, c109): whoever is picking keeps a card or picks again.
   if (s.kind === 'civilise' && s.assassination) return <AssassinPicking t={t} />
+  if (s.kind === 'civilise' && s.lateral && s.player === t.me) return <LateralKeep t={t} />
   const targets = t.me && t.myTurn ? marriageTargets(t.ctx, t.me) : []
   const victims = t.me && t.myTurn ? assassinationTargets(t.ctx, t.me) : []
   if (!targets.length && !victims.length) return <OrdersBody t={t} />
@@ -159,12 +160,12 @@ function AssassinPicking({ t }: { t: Table }) {
   const mine = side && a[side].player === t.me ? a[side] : null
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-base font-semibold">Assassination: {l?.name ?? 'a leader'} of the {t.empireName(a.targetEmpireId)}</h3>
+      <h3 className="text-base font-semibold">{a.uprising ? `Uprising in the lands of the ${t.empireName(a.targetEmpireId)}` : `Assassination: ${l?.name ?? 'a leader'} of the ${t.empireName(a.targetEmpireId)}`}</h3>
       {!mine && <p className="text-xs text-neutral-400">The {who} are picking a card.</p>}
       {mine && (
         <>
           <p className="text-xs text-neutral-400">
-            Your card: <strong>{mine.card ? cardById(mine.card).value : '—'}</strong> (pick {mine.picked} of {mine.max}). {side === 'assassin' ? 'Higher than theirs kills the leader; a tie fails.' : 'The assassin needs a higher card than yours.'}
+            Your card: <strong>{mine.card ? cardById(mine.card).value : '—'}</strong> (pick {mine.picked} of {mine.max}). {a.uprising ? (side === 'assassin' ? 'Higher than theirs disorders twice the difference in areas; equal, one.' : 'Lower than theirs lets the uprising spread.') : side === 'assassin' ? 'Higher than theirs kills the leader; a tie fails.' : 'The assassin needs a higher card than yours.'}
           </p>
           <div className="flex gap-1">
             <Act t={t} kind="chip" action={{ type: 'ASSASSIN_PICK', keep: true }}>Keep it</Act>
@@ -172,6 +173,27 @@ function AssassinPicking({ t }: { t: Table }) {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+/** Lateral Thought (c124): keep some of the cards drawn. */
+function LateralKeep({ t }: { t: Table }) {
+  const s = t.g.step
+  const [picked, setPicked] = useState<number[]>([])
+  if (s.kind !== 'civilise' || !s.lateral) return null
+  const l = s.lateral
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-base font-semibold">Lateral Thought: keep {l.keep} of these</h3>
+      <div className="flex flex-wrap gap-1">
+        {l.cards.map((c) => (
+          <button key={c} type="button" onClick={() => setPicked(picked.includes(c) ? picked.filter((x) => x !== c) : [...picked, c].slice(-l.keep))} className={`rounded border px-2 py-1 text-xs ${picked.includes(c) ? 'border-amber-300 bg-amber-900/60' : 'border-neutral-600'}`}>
+            {cardById(c).empire.name} ({cardById(c).value})
+          </button>
+        ))}
+      </div>
+      <Act t={t} kind="chip" action={{ type: 'KEEP_CARDS', cardIds: picked }}>Keep {picked.length} of {l.keep}</Act>
     </div>
   )
 }

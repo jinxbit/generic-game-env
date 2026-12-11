@@ -166,6 +166,9 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   19: 'openWindow',
   116: 'thisKnife',
   22: 'counterspy',
+  45: 'uprising4',
+  65: 'uprising3',
+  124: 'lateralThought',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

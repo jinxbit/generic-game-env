@@ -237,6 +237,8 @@ export interface AssassinPicks {
 
 /** An assassination attempt (Assassins, c109; rules version 10): the assassin picks first, then the target's player; the higher card wins, a tie fails. */
 export interface Assassination {
+  /** Uprising (c45, c65; rules version 12): the same picks, for disorder instead of a leader. */
+  uprising?: boolean
   empireId: EmpireId
   leaderId: LeaderId
   targetEmpireId: EmpireId
@@ -812,7 +814,7 @@ export type Step =
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
   /** `favour`: Gods' Favourite (c108) — a Destiny playing cards as if Civilising; ending it goes back to that Destiny. `drawnLeader` may be `named:<name>` (Maestro, c53). */
-  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination; /** Assassination cards (c9, c19, c116; rules version 12): attempts left, with this many picks. */ assassins?: { picks: number; left: number } }
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination; /** Assassination cards (c9, c19, c116; rules version 12): attempts left, with this many picks. */ assassins?: { picks: number; left: number }; /** Lateral Thought (c124, rules version 12): cards drawn, of which the player keeps `keep` (KEEP_CARDS). */ lateral?: { cards: number[]; keep: number } }
   | { kind: 'cadenceChoice'; player: PlayerId }
   | { kind: 'buyGlory'; player: PlayerId }
   | { kind: 'hocking'; player: PlayerId }
@@ -1397,6 +1399,7 @@ export type GameAction =
   | (Base & { type: 'REACT'; cardId?: number })
   /** Play nothing (more) at this moment (rules version 12, hotseat: engine/windows.ts). */
   | (Base & { type: 'PASS_WINDOW' })
+  | (Base & { type: 'KEEP_CARDS'; cardIds: number[] })
   /** Be asked, or not, about reacting with a part of a card (rules version 11, hotseat): kept per player and card part. */
   | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
   /** Carry Plague on to an area next to the one it last struck (rules version 11). */

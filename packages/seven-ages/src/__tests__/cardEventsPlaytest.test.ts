@@ -86,10 +86,10 @@ describe('card event play-test cases', () => {
 })
 
 describe('more card event play-test cases (rules version 9)', () => {
-  it('O9 Secret Mobilisation is offered in Production and still has no effect', () => {
+  it('O9 Proactive Panic is offered in Production and still has no effect', () => {
     const { s, me } = flipped('O9')
-    expect(eventCards(s, me, 'production')).toContain(1079)
-    expect(eventImplemented(s, 1079)).toBe(false)
+    expect(eventCards(s, me, 'production')).toContain(1018)
+    expect(eventImplemented(s, 1018)).toBe(false)
   })
 
   it('Q1 Vizier, Currency Crisis and Tribute are offered', () => {

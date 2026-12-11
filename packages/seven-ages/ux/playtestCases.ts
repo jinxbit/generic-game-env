@@ -870,9 +870,9 @@ export const CASES: Case[] = [
   },
   {
     id: 'O9', section: 'Card events', title: 'Events not built yet, and other players’ moments', tag: 'E',
-    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [79]) },
-    steps: ['Flip and act. Pick Secret Mobilisation (c79) in the Production event list.', 'As another seat, look for event buttons while the Egyptians produce (after any card window at the start has been passed).'],
-    expected: ['It says “no effect in this version yet” and can still be played and discarded. (Still text only under rules version 12: La Belle Alliance, Secret Mobilisation, Miracle Cure’s leader part, Infiltration, Intervention, Blowback, Nine Lives.)', 'Outside a card window (section R) nobody else gets event buttons.'],
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [18]) },
+    steps: ['Flip and act. Pick Proactive Panic (c18) in the Production event list.', 'As another seat, look for event buttons while the Egyptians produce (after any card window at the start has been passed).'],
+    expected: ['It says “no effect in this version yet” and can still be played and discarded. (Proactive Panic and Decisive? Not sure stay text only by Lior’s choice; the last deep cards have effects from rules version 13 in hotseat rooms.)', 'Outside a card window (section R) nobody else gets event buttons.'],
   },
   // P. Empire specials (rules versions 8-10)
   {

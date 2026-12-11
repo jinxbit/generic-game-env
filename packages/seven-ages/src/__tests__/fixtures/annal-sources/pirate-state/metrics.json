@@ -1,7 +1,7 @@
 {
   "twoCall": {
     "calls": 2,
-    "promptTokens": 10536,
+    "promptTokens": 10543,
     "replyTokens": 2798,
     "points": 8,
     "pointsByKind": {

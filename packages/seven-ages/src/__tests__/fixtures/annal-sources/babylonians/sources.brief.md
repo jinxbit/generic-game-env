@@ -158,17 +158,17 @@ _Follows from: annal:62, annal:57. Known to: empire:e50, empire:e14, empire:e21,
 _Rolled when each people entered play; they never change. The annals never use them; sources may, for motives and texture._
 
 ## Babylonians (`empire:e14`)
-- What it prizes: holding asia; its homeland: the land it came from, held at any cost; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
+- What it prizes: holding asia (land); its homeland: the land it came from, held at any cost; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
 - **The City of Foreigners**: Built by captives and run by translators. _Nobody born there is in charge, and everyone longs to be elsewhere._
 - **The Gardeners**: Plenty is wrung from the desert, terrace by terrace. _Water decides everything, and whoever holds it rules._
 
 ## Phoenicians (`empire:e21`)
-- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (land)
+- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (sea)
 - **The Island-Holders**: Cities sit on rocks and headlands, one wall from the mainland. _They only feel safe with water between them and the world._
 - **The Bargainers with Gods**: Even heaven can be negotiated, and the price is always something dear. _Outsiders call them cruel; they call themselves exact._
 
 ## Oxus (`empire:e50`)
-- What it prizes: holding asia; its homeland: the land it came from, held at any cost
+- What it prizes: holding asia (land); its homeland: the land it came from, held at any cost
 - **The Oasis Farmers**: Canals from the river turn sand into barley fields. _Everything depends on water that keeps shifting._
 - **The Bronze Workers**: Fine bronze seals, axes and mirrors are cast in their workshops. _Masterful work, by people without writing._
 

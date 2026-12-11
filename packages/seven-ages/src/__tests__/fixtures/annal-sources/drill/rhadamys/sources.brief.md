@@ -123,7 +123,7 @@ Tally of another boat, westward. Did not put in. Met by a ship of Salmenos at se
 _Rolled when each people entered play; they never change. The annals never use them; sources may, for motives and texture._
 
 ## Phoenicians (`empire:e21`)
-- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (land)
+- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (sea)
 - **The Island-Holders**: Cities sit on rocks and headlands, one wall from the mainland. _They only feel safe with water between them and the world._
 - **The Bargainers with Gods**: Even heaven can be negotiated, and the price is always something dear. _Outsiders call them cruel; they call themselves exact._
 

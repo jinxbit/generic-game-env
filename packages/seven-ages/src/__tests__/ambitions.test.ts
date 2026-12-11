@@ -14,11 +14,11 @@ import { ambitionOf, immediateAmbitions } from '../view/Ambitions.tsx'
 
 describe('empire ambitions', () => {
   it('puts a CE card’s glory icons in words, ranked ones with their places', () => {
-    // Pharaonic Egyptians: homeland AFR:land1 World:all2 artefacts2.
+    // Pharaonic Egyptians: homeland AFR:all1 World:all2 artefacts2 (both area icons green on light blue: total areas).
     const egypt = cardById(CE_ID_BASE + 1)
     expect(egypt.empire.glory.map((c) => ambitionOf(c, CE_MAP))).toEqual([
       { label: 'Hold its homeland', pays: '+1 held, −1 lost', places: 0 },
-      { label: 'Most land areas in Africa', pays: '1st +1', places: 1 },
+      { label: 'Most areas in Africa', pays: '1st +1', places: 1 },
       { label: 'Most areas in the world', pays: '1st +2 · 2nd +1', places: 2 },
       { label: 'Most artefacts', pays: '1st +2 · 2nd +1', places: 2 },
     ])

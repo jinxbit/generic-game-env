@@ -189,7 +189,7 @@ _The engine’s reading: write one entry for each arc id below (with `arc`, no `
 
 What the peoples of this stretch strove for since their rise (told then: context for `serves`, not entries to write):
 - the Babylonians, since period 1, an ambition not in these annals (not for `serves`): the lands of Asia; its homeland: the land it came from, held at any cost; its wonders and treasures: things that outlast their makers; wealth: the treasury and what it buys
-- the Phoenicians, since period 1, an ambition not in these annals (not for `serves`): learning and new ways: being ahead; its homeland: the land it came from, held at any cost; the lands of Europe
+- the Phoenicians, since period 1, an ambition not in these annals (not for `serves`): learning and new ways: being ahead; its homeland: the land it came from, held at any cost; the seas of Europe
 
 ## Ids in this stretch
 - `empire:e14` Babylonians; new names for their people begin with: P, R, K

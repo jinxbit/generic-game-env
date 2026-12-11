@@ -139,12 +139,12 @@ _Follows from: annal:55, annal:52, annal:59. Known to: empire:e7, empire:e75, em
 _Rolled when each people entered play; they never change. The annals never use them; sources may, for motives and texture._
 
 ## Phoenicians (`empire:e21`)
-- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (land)
+- What it prizes: learning and new ways: being ahead; its homeland: the land it came from, held at any cost; holding europe (sea)
 - **The Island-Holders**: Cities sit on rocks and headlands, one wall from the mainland. _They only feel safe with water between them and the world._
 - **The Bargainers with Gods**: Even heaven can be negotiated, and the price is always something dear. _Outsiders call them cruel; they call themselves exact._
 
 ## Early Finns (`empire:e7`)
-- What it prizes: holding europe; holding land and sea everywhere; its faith (pantheism) and its spread
+- What it prizes: holding europe (land); holding land and sea everywhere (land); its faith (pantheism) and its spread
 - **The Sauna-Folk**: The steam room is for birth, healing and quiet. _Silence and heat shared with strangers._
 - **The Forest and Lake People**: Fishing, hunting and trapping in the northern woods. _Isolated by the forest, protected by it._
 
@@ -159,7 +159,7 @@ _Rolled when each people entered play; they never change. The annals never use t
 - **The Competitors**: Everything is a contest: games, plays, wars, ideas. _Their rivalry made them great and kept them from ever uniting._
 
 ## Australians (`empire:e75`)
-- What it prizes: its cities: building, crowding, ruling from walls; holding asia (land); its faith (pantheism) and its spread; its homeland: the land it came from, held at any cost
+- What it prizes: its cities: building, crowding, ruling from walls; holding asia; its faith (pantheism) and its spread; its homeland: the land it came from, held at any cost
 - **The Mates**: Loyalty to your mates above all. _Easy-going and egalitarian, with a hard history of exclusion._
 - **The Convict Settlers**: A colony built by prisoners and soldiers. _Born in chains, proud of being rebellious._
 

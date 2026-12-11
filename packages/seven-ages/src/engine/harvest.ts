@@ -4,7 +4,7 @@
 
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion } from '../types.ts'
+import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion } from '../types.ts'
 import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
@@ -267,13 +267,18 @@ export interface HarvestCompetitor {
 /** Collects the contests of one Harvest as scoreEmpire meets them. */
 type ContestSink = (what: string, cat: GloryCategory, values: Map<EmpireId, number>) => void
 
+/** A card's glory icons: as printed from rules version 14, as first transcribed (land and total areas swapped) in a game started before it. */
+export function gloryIconsOf(ctx: Ctx, card: Card): GloryCategory[] {
+  return ctx.g.printedAreaIcons ? card.empire.glory : (card.empire.gloryBeforeV14 ?? card.empire.glory)
+}
+
 /**
  * The glory categories an empire scores at Harvest — its ambitions: the icons
  * on its card, plus Heimat's homeland (c157) and the +1 categories of the
  * wonders it holds (11.020). The view shows these (view/ambitions.tsx).
  */
 export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
-  const cats = [...gloryCardOf(ctx, e).empire.glory]
+  const cats = [...gloryIconsOf(ctx, gloryCardOf(ctx, e))]
   // Heimat (c157): its new homeland scores even if homeland isn't a category.
   if (e.heimat && !cats.some((c) => c.kind === 'homeland')) cats.push({ kind: 'homeland' })
   // 11.020: +1 glory categories (value 1 if none).
@@ -390,7 +395,7 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
     for (const e of faithful) {
       if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) continue
       if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
-      if (!gloryCardOf(ctx, e).empire.glory.some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
+      if (!gloryIconsOf(ctx, gloryCardOf(ctx, e)).some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
       const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (siteReligions(m.area.get(a)!).includes(r) || (ctx.opts.artefactEffects && g.areas[a].greatTemple === r))).length
       if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites, value: sites })
     }

@@ -463,6 +463,32 @@ export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: Area
 
 // ---------------------------------------------------------------- adopt / holy war
 
+/**
+ * Iran (c154, rules version 10): the religions it may adopt at the end of
+ * set-up — as in Civilise (08.031): one another empire in Range has, that it
+ * could adopt, with none of its areas disordered.
+ */
+export function adoptableAtSetup(ctx: Ctx, e: Empire): { artefact: string; from: EmpireId }[] {
+  if (areasOf(ctx, e.id).some((a) => ctx.g.areas[a].disordered)) return []
+  const out: { artefact: string; from: EmpireId }[] = []
+  for (const x of Object.values(ctx.g.empires)) {
+    if (x.id === e.id || !inRangeOfEmpire(ctx, e, x.id)) continue
+    for (const id of x.cardArtefacts) {
+      const def = ARTEFACT_BY_ID[id]
+      if (def?.kind !== 'religion' || e.cardArtefacts.includes(id) || out.some((o) => o.artefact === id)) continue
+      if (!artefactProblem(ctx, def, e, { adopting: true })) out.push({ artefact: id, from: x.id })
+    }
+  }
+  return out
+}
+
+/** Iran adopts at the end of set-up (c154): no Civilise step. */
+export function adoptAtSetup(ctx: Ctx, e: Empire, artefact: string, fromEmpireId: EmpireId): void {
+  const ok = adoptableAtSetup(ctx, e).some((o) => o.artefact === artefact) && ctx.g.empires[fromEmpireId]?.cardArtefacts.includes(artefact) && inRangeOfEmpire(ctx, e, fromEmpireId)
+  if (!ok) fail('Adopt a religion an empire in Range has (08.031).')
+  placeArtefact(ctx, ARTEFACT_BY_ID[artefact], e, undefined, 'adopt')
+}
+
 export function adopt(ctx: Ctx, player: PlayerId, artefact: string, fromEmpireId: EmpireId, order: string[] | undefined): void {
   const g = ctx.g
   const { step, e } = enter(ctx, player, 'adopt')

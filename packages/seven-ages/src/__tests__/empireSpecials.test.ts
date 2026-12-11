@@ -139,7 +139,7 @@ describe('specials table and clause families agree', () => {
     fertile: (n) => Boolean(CE_SPECIALS[n]?.urbaniseFertile || CE_SPECIALS[n]?.moveFertile),
     galleysInOcean: (n) => Boolean(CE_SPECIALS[n]?.galleysInOcean),
     capital: (n) => Boolean(CE_SPECIALS[n]?.capitalOneHigher),
-    startsWith: (n) => Boolean(CE_SPECIALS[n]?.startsWith || CE_SPECIALS[n]?.mayStartWith),
+    startsWith: (n) => Boolean(CE_SPECIALS[n]?.startsWith || CE_SPECIALS[n]?.mayStartWith || CE_SPECIALS[n]?.adoptAfterSetup),
   }
 
   it('gives every clause in force its field in the table, and nothing to a text-only card', () => {

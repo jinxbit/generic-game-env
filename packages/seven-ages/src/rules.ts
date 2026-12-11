@@ -42,7 +42,8 @@ import { preAction } from './engine/powers.ts'
 import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
 import { discardEmpire } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
-import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engine/start.ts'
+import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
+import { marry } from './engine/marriage.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
@@ -459,6 +460,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return setupLeader(ctx, p, a.name, a.area)
     case 'SETUP_CAPITAL':
       return setupCapital(ctx, p, a.area)
+    case 'MARRY':
+      return marry(ctx, p, a.empireId)
+    case 'SETUP_SPECIAL':
+      return setupSpecial(ctx, p, a.disorder, a.adopt, a.fromEmpireId)
     case 'DISBAND':
       return disband(ctx, p, a.unitIds)
     case 'BUILD':

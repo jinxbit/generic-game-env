@@ -28,7 +28,7 @@ const OUTSIDE = (...regions: string[]) => ({ convert: { capitalOutside: regions 
 export const V8_FIELDS = ['mayStartWith', 'prize', 'bribe', 'chariotRiders', 'inherit', 'initialPromotion'] as const satisfies readonly (keyof EmpireSpecials)[]
 
 /** Special fields in force only from rules version 10 (`GameData.lateSpecials`). */
-export const V10_FIELDS = ['shipCapacity', 'cavalrySwap', 'repromote', 'evade', 'startWithLeader'] as const satisfies readonly (keyof EmpireSpecials)[]
+export const V10_FIELDS = ['shipCapacity', 'cavalrySwap', 'repromote', 'evade', 'startWithLeader', 'disorderAdjacent', 'adoptAfterSetup', 'marriage'] as const satisfies readonly (keyof EmpireSpecials)[]
 
 export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   1: { costs: [{ units: ['chariot'], cost: 3 }] },
@@ -76,7 +76,7 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   43: { costs: [{ units: ['ship'], cost: 3 }], range: 1, tradeTwice: true },
   44: { convert: { cards: [12, 43, 89, 155] } },
   45: DESERT,
-  46: { convert: { cards: [21, 33] } },
+  46: { convert: { cards: [21, 33] }, marriage: { glory: 3 } },
   47: { costs: [{ units: ['cavalry'], cost: 2, initial: true }], buildFrom: [{ units: ['cannon'], level: 24 }], elites: 1, manoeuvresByAge: { 4: 2 }, liberationInfantry: { fromReligion: 'christianity', beforeAge: 6 } },
   48: { costs: [{ units: ['cavalry'], cost: 3, initial: true }], elites: 1, convert: { cards: [126] }, manoeuvres: 1 },
   49: { costs: [{ units: ['ship'], cost: 4 }], combat: [{ units: ['ship'], front: 1, ages: [4, 5] }] },
@@ -177,9 +177,10 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   148: { repromote: 'Dalai Lama' },
   149: { convert: { religion: 'judaism' }, combat: [{ units: ['tank'], front: 1 }] },
   150: { convert: { cards: [108] } },
-  151: { convert: true },
-  152: { convert: true },
+  151: { convert: true, disorderAdjacent: true },
+  152: { convert: true, disorderAdjacent: true },
   153: { convert: true, ...DESERT },
+  154: { adoptAfterSetup: true },
   155: { range: 1 },
   156: { costs: [{ units: ['ship'], cost: 4, initial: true }] },
   157: { costs: [{ units: ['ship'], cost: 3, initial: true }] },

@@ -87,12 +87,8 @@ const PATTERNS: [SpecialFamily, RegExp][] = [
 
 /** Clauses (by their first words) that stay text: the engine doesn't run them. Card number → clause starts. */
 export const TEXT_ONLY: Record<number, string[]> = {
-  46: ['During each of your actions you may place your marriage marker', 'It loses 3 glory'],
   109: ['May attempt assassination'],
   140: ['Ocean income is 3'],
-  151: ['Disorder 1 adjacent non-neutral area'],
-  152: ['Disorder 1 adjacent non-neutral area'],
-  154: ['After set-up, may adopt a religion'],
 }
 
 /** Clauses (by their first words) in force from rules version 8 (`GameData.moreSpecials`); text before it. */
@@ -114,6 +110,10 @@ export const FROM_V10: Record<number, string[]> = {
   148: ['The Dalai Lama may be promoted'],
   84: ['When defending during Manoeuvre'],
   125: ['If Alaric is in a sea or ocean area'],
+  46: ['During each of your actions you may place your marriage marker', 'It loses 3 glory'],
+  151: ['Disorder 1 adjacent non-neutral area'],
+  152: ['Disorder 1 adjacent non-neutral area'],
+  154: ['After set-up, may adopt a religion'],
 }
 
 /** Clauses only part of which runs: card number → clause start → what stays text. */

@@ -85,6 +85,26 @@ export function parseStarts(printed: string): string[] {
 }
 
 /**
+ * The bracketed start ages that depend on who holds the start areas (rules
+ * version 10, `EmpireSide.startAreaAges`), by printed card number. The other
+ * bracketed conditions (another card in play, an area vacant) aren't run yet.
+ */
+export const START_AREA_AGES: Record<number, NonNullable<EmpireSide['startAreaAges']>> = {
+  50: { ages: [5], when: 'capitalOutsideNorthAmerica' }, // United States
+  135: { ages: [5], when: 'neutralOrWeakCapital' }, // Brazil
+  136: { ages: [5], when: 'neutralOrWeakCapital' }, // Argentina
+  137: { ages: [5], when: 'neutralOrWeakCapital' }, // Mexico
+  138: { ages: [5], when: 'neutralOrWeakCapital' }, // Canada
+  139: { ages: [6], when: 'neutralOrWeakCapital' }, // Nigeria
+  141: { ages: [6], when: 'neutralOrWeakCapital' }, // Indonesia
+  142: { ages: [5], when: 'neutralOrWeakCapital' }, // Chile
+  149: { ages: [6], when: 'weakCapital' }, // Israel
+  151: { ages: [6], when: 'weakCapital' }, // India: all start areas
+  152: { ages: [6], when: 'weakCapital' }, // Pakistan
+  153: { ages: [6], when: 'weakCapital' }, // Saudi Arabia
+}
+
+/**
  * Start rules for the cards whose printed start is a description, not named
  * areas (03.009), by printed card number. The readings are in RULES.md
  * (AMBIG-18).
@@ -254,6 +274,7 @@ export function toCard(p: PrintedCard): Card {
     setup: leadingInt(p.setup) ?? 0,
     starts: parseStarts(p.starts),
     ...(START_RULES[p.no] ? { startRule: START_RULES[p.no] } : {}),
+    ...(START_AREA_AGES[p.no] ? { startAreaAges: START_AREA_AGES[p.no] } : {}),
     ...parseMoney(p.money),
     ...parseTrade(p.trade),
     ...parseLeaders(p.leaders),

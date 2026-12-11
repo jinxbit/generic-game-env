@@ -13,7 +13,9 @@ import { retreatDecision, startConflicts } from '../engine/conflict.ts'
 import type { Ctx } from '../engine/context.ts'
 import { move, shipCapacity } from '../engine/manoeuvre.ts'
 import { ix, specialsOf } from '../engine/query.ts'
-import { startEmpire } from '../engine/start.ts'
+import { inRegion } from '../engine/map.ts'
+import { marriageActionEnds, marry } from '../engine/marriage.ts'
+import { finishSetupStage, setupSpecial, setupSpecialChoices, startAge, startEmpire, startOptions } from '../engine/start.ts'
 import { tradeSettle } from '../engine/trade.ts'
 import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
@@ -206,5 +208,112 @@ describe('Visigoths (c125): Alaric’s area is a start area; at sea he lands in 
     expect(ctx.g.units.g1.area).toBe('dacia')
     expect(ctx.g.units.g1.empireId).toBe(vis.id)
     expect(ctx.g.leaders.l1.empireId).toBe(vis.id)
+  })
+})
+
+describe('Hapsburgs (c46): the marriage marker costs 3 glory to an empire moving into Hapsburg lands', () => {
+  function wed(on: boolean) {
+    const ctx = world(on)
+    const m = ix(ctx)
+    const area = m.map.areas.find((a) => a.kind === 'land' && !ctx.g.areas[a.id].heldBy && (m.neighbours.get(a.id) ?? []).some((n) => m.area.get(n)!.kind === 'land' && !ctx.g.areas[n].heldBy))!.id
+    const next = (m.neighbours.get(area) ?? []).find((n) => m.area.get(n)!.kind === 'land' && !ctx.g.areas[n].heldBy)!
+    const habs = raise(ctx, 46, { areas: [next], age: 4 })
+    const other = raise(ctx, 63, { areas: [area], owner: 'p2', age: 4, units: { [area]: ['spear', 'spear'] } })
+    ctx.g.step = { kind: 'move', marker: 'mh', player: 'p1', empireId: habs.id, pass: 1, strategistOnly: false, specialLeft: 0, startControl: [next], invaded: [], crossed: [], censured: false }
+    return { ctx, habs, other, area, next }
+  }
+
+  it('places the marker once per Hapsburg action, and the next move into their lands costs 3 glory', () => {
+    const { ctx, habs, other, next } = wed(true)
+    marry(ctx, 'p1', other.id)
+    expect(habs.marriage).toEqual({ target: other.id, placedIn: 'mh' })
+    expect(() => marry(ctx, 'p1', other.id)).toThrow(/once each Hapsburg action/)
+    ctx.g.step = { kind: 'move', marker: 'mo', player: 'p2', empireId: other.id, pass: 1, strategistOnly: false, specialLeft: 0, startControl: [], invaded: [], crossed: [], censured: false }
+    ctx.g.players.p2.glory = 10
+    const before = 10
+    const [u] = Object.values(ctx.g.units).filter((x) => x.empireId === other.id)
+    move(ctx, 'p2', [u.id], [], [next])
+    expect(ctx.g.players.p2.glory).toBe(before - 3)
+    expect(habs.marriage).toBeUndefined()
+  })
+
+  it('comes off after the target’s next action', () => {
+    const { ctx, habs, other } = wed(true)
+    marry(ctx, 'p1', other.id)
+    marriageActionEnds(ctx, other.id, 'mh')
+    expect(habs.marriage).toBeDefined()
+    marriageActionEnds(ctx, other.id, 'mo')
+    expect(habs.marriage).toBeUndefined()
+  })
+
+  it('doesn’t exist before rules version 10', () => {
+    const { ctx, other } = wed(false)
+    expect(() => marry(ctx, 'p1', other.id)).toThrow(/Only the Hapsburgs/)
+  })
+})
+
+describe('India, Pakistan, Iran (c151, c152, c154): a set-up choice', () => {
+  function setUp(no: number, on: boolean) {
+    const ctx = world(on)
+    const m = ix(ctx)
+    const home = m.map.areas.find((a) => a.kind === 'land' && !ctx.g.areas[a.id].heldBy && (m.neighbours.get(a.id) ?? []).some((n) => m.area.get(n)!.kind === 'land' && !ctx.g.areas[n].heldBy))!.id
+    const next = (m.neighbours.get(home) ?? []).find((n) => m.area.get(n)!.kind === 'land' && !ctx.g.areas[n].heldBy)!
+    const e = raise(ctx, no, { areas: [home], age: 6, capital: home })
+    e.starts = [home]
+    const other = raise(ctx, 63, { areas: [next], owner: 'p2', age: 6, capital: next })
+    ctx.g.markers = [{ id: 'mk', owner: 'p1', face: 'start', empireId: e.id, flipped: true, usedAs: 'start' }]
+    ctx.g.step = { kind: 'setup', marker: 'mk', player: 'p1', empireId: e.id, stage: 'special' }
+    return { ctx, e, other, next }
+  }
+
+  it('India must disorder a non-neutral area next to a start area', () => {
+    const { ctx, e, next } = setUp(151, true)
+    expect(setupSpecialChoices(ctx, e).disorder).toEqual([next])
+    expect(() => finishSetupStage(ctx, 'p1')).toThrow(/Disorder one/)
+    setupSpecial(ctx, 'p1', next, undefined, undefined)
+    expect(ctx.g.areas[next].disordered).toBe(true)
+    expect(ctx.g.step.kind).not.toBe('setup')
+  })
+
+  it('Iran may adopt a religion an empire in Range has', () => {
+    const { ctx, e, other } = setUp(154, true)
+    other.cardArtefacts.push('pantheism')
+    expect(setupSpecialChoices(ctx, e).adopt).toEqual([{ artefact: 'pantheism', from: other.id }])
+    setupSpecial(ctx, 'p1', undefined, 'pantheism', other.id)
+    expect(e.cardArtefacts).toContain('pantheism')
+  })
+
+  it('offers nothing before rules version 10', () => {
+    const { ctx, e } = setUp(152, false)
+    expect(setupSpecialChoices(ctx, e)).toEqual({ disorder: [], adopt: [] })
+  })
+})
+
+const problem = (r: ReturnType<typeof startAge>) => ('problem' in r ? r.problem : undefined)
+
+describe('United States, India… (c50, c151): an early start where the start areas qualify', () => {
+  function early(on: boolean, capital: 'outside' | 'inside') {
+    const ctx = world(on)
+    const us = CE_CARDS.find((c) => c.id === card(50))!
+    const m = ix(ctx)
+    // The US picks one North American area (its start rule); hold them all from a capital in or out of it.
+    const america = m.map.areas.filter((a) => a.kind === 'land' && inRegion(m, a.id, 'northAmerica')).map((a) => a.id)
+    const away = m.map.areas.find((a) => a.kind === 'land' && !inRegion(m, a.id, 'northAmerica'))!.id
+    const cap = capital === 'outside' ? away : america[0]
+    raise(ctx, 63, { areas: [...new Set([...america, cap])], age: 5, capital: cap })
+    ctx.g.players.p2.hand = [us.id]
+    return { ctx, us }
+  }
+
+  it('lets the United States start in age 5 while an empire ruled from outside North America holds its start areas', () => {
+    const { ctx, us } = early(true, 'outside')
+    expect(startOptions(ctx, us).length).toBeGreaterThan(0)
+    expect(problem(startAge(ctx, us))).toBeUndefined()
+    expect(problem(startAge(early(true, 'inside').ctx, us))).toBeTruthy()
+  })
+
+  it('isn’t possible before rules version 10', () => {
+    const { ctx, us } = early(false, 'outside')
+    expect(problem(startAge(ctx, us))).toMatch(/can't start in age 5/)
   })
 })

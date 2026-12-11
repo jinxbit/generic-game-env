@@ -16,6 +16,7 @@ import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
 import { ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
+import { marriageMove } from './marriage.ts'
 
 export function beginManoeuvre(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   for (const u of Object.values(ctx.g.units)) if (u.empireId === e.id) {
@@ -259,7 +260,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       if (!keeps) fail(`Moving through ${m.area.get(a)!.name} would leave it empty (06.021): move there first and leave a unit, then go on with the rest.`)
     }
   }
-  // Apply.
+  // Apply. Who held each area entered, before this move changes it (the Hapsburg marriage, c46).
+  const heldBefore = path.map((a) => controller(ctx, a))
   const reduced: AreaId[] = []
   for (const { area } of entered) if (enterVacant(ctx, e, area, builder)) reduced.push(area)
   const to = path[path.length - 1]
@@ -292,6 +294,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const lastBorder = borderBetween(m, lastFrom, to)
   if (lastBorder && (lastBorder.river || lastBorder.arrow) && isLand(m, to)) step.crossed = [...new Set([...step.crossed, to])]
   finishMove(ctx, e, from, to, units, leaderIds)
+  // Hapsburgs (c46): a married empire moving into their lands loses glory.
+  if (g.lateSpecials) marriageMove(ctx, e, step.marker, path, heldBefore)
   const carried = touchesWater && cargo.length > 0
   const by = units.every((u) => cls(u) === 'aircraft' || cls(u) === 'nuke') ? 'air' : touchesWater ? 'sea' : 'land'
   return {

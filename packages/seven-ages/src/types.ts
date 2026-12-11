@@ -214,6 +214,8 @@ export interface EmpireSide {
   ages: number[]
   /** Ages it may also start in while another empire is (or isn't) on the map. */
   conditionalAges?: { ages: number[]; ifEmpireOnMap?: string[]; ifEmpireNotOnMap?: string[] }[]
+  /** CE: may also start in these ages when its start areas are held as `when` says (rules version 10): by an empire whose capital is outside North America (United States), by empires with no or a disordered capital (India, Pakistan…), or that or neutral (Brazil, Nigeria…). */
+  startAreaAges?: { ages: number[]; when: 'capitalOutsideNorthAmerica' | 'weakCapital' | 'neutralOrWeakCapital' }
   /** Gold name: an unconditional age-1 empire (Option 1). */
   gold?: boolean
   /** Progress offset from the most advanced empire (03.008). */
@@ -371,6 +373,12 @@ export interface EmpireSpecials {
   evade?: boolean
   /** Starts also in this named leader's area; if the leader is at sea, it and the units there go to `fromSea` first (Visigoths and Alaric, c125; rules version 10). */
   startWithLeader?: { name: string; fromSea: AreaId }
+  /** At the end of set-up, disorder one non-neutral area next to a start area (India, Pakistan: c151, c152; rules version 10). */
+  disorderAdjacent?: boolean
+  /** At the end of set-up, may adopt a religion from an empire in Range, as in Civilise (Iran, c154; rules version 10). */
+  adoptAfterSetup?: boolean
+  /** During each of its actions it may place its marriage marker on an empire's card; that empire loses this much glory if it moves into any of its areas in its next action (Hapsburgs, c46; rules version 10). */
+  marriage?: { glory: number }
   /** This named leader may be promoted once per age, though named leaders appear once a game (08.026): Il Papa, the Dalai Lama (c89, c148; rules version 10). */
   repromote?: string
 }
@@ -560,6 +568,8 @@ export interface Empire {
   religiousStrife?: boolean
   /** Once-per-turn/action special effects already used ('liberation:<turn>:<empire>', ...). */
   specialsUsed?: string[]
+  /** Hapsburgs (c46, rules version 10): where its marriage marker is — the empire, and the marker of the action it was placed in. */
+  marriage?: { target: EmpireId; placedIn: string }
   /** Free State / Successor State (c99, c162; rules version 8): the card of the empire whose area(s) it started in, whose special, restrictions and (per `EmpireSpecials.inherit`) set-up, trade and glory it shares. */
   inherits?: number
   /** Heimat (c157): its homeland scores in every Harvest glory even if homeland isn't one of its categories. */
@@ -707,7 +717,7 @@ export type Step =
   | { kind: 'heresyVote'; marker: string; player: PlayerId; prompt: number; pick: number; proposal: Record<EmpireId, number> | null; votes: Record<PlayerId, boolean>; waiting: PlayerId[] }
   /** `ripple`: Time Ripple (c24) was played — the starting card's age range is one wider each way this action. */
   | { kind: 'startEmpire'; marker: string; player: PlayerId; ripple?: boolean }
-  | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; stage: 'build' | 'capital' | 'manoeuvre' }
+  | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; /** 'special': a set-up choice its special offers (Iran, India, Pakistan: c151, c152, c154; rules version 10). */ stage: 'build' | 'capital' | 'special' | 'manoeuvre' }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number> }
   | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
@@ -1241,6 +1251,8 @@ export type GameAction =
   | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** For a card with a start rule: the start areas picked, one of `startOptions`. */ starts?: AreaId[]; /** An artefact the card's special lets it start with (`EmpireSpecials.mayStartWith`: democracy for c5 in age 2, c159). */ startsWith?: string })
   | (Base & { type: 'SETUP_LEADER'; name: string; area: AreaId })
   | (Base & { type: 'SETUP_CAPITAL'; area: AreaId })
+  | (Base & { type: 'MARRY'; /** Hapsburgs (c46): the empire whose card gets the marriage marker. */ empireId: EmpireId })
+  | (Base & { type: 'SETUP_SPECIAL'; /** India, Pakistan (c151, c152): the adjacent non-neutral area to disorder. */ disorder?: AreaId; /** Iran (c154): the religion to adopt, and from which empire in Range. */ adopt?: string; fromEmpireId?: EmpireId })
   // 2 production
   | (Base & { type: 'DISBAND'; unitIds: UnitId[] })
   | (Base & { type: 'BUILD'; unitType: string; area: AreaId; count?: number })

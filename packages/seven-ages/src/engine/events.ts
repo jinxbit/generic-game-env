@@ -16,7 +16,7 @@ import type { Empire, GameData, PlayerId, ReactionPlay } from '../types.ts'
 import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
-import { openReaction, react as reactTo, reactionPossible } from './reactions.ts'
+import { openReaction, reactionPossible } from './reactions.ts'
 import { addMoney, areasOf, disorder, drawCheck, drawInto, inRangeOfEmpire, ix } from './query.ts'
 
 registerCoreEvent('goldMine', (ctx, play) => {
@@ -131,20 +131,15 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   })
   if (effect) {
     const waiting: ReactionPlay = { player, cardId, target, ...(choice ? { choice } : {}), moment: at.moment, acting: at.acting?.id ?? null, marker: at.marker }
-    if (!openReaction(ctx, waiting, runReactionPlay)) effect.run(ctx, play)
+    if (!openReaction(ctx, waiting, (c) => runEventPlay(c, waiting, true))) effect.run(ctx, play)
   }
   else if (hook) hook(ctx, { player, cardId, target, acting })
   else say(ctx, `(${card.event.name} has no effect in this version: “${card.event.text}”.)`)
 }
 
-/** Run an event that waited for reactions and still stands (engine/reactions.ts). */
-function runReactionPlay(ctx: Ctx, rp: ReactionPlay): void {
+/** Run an event that waited for reactions, if it still stands (engine/reactions.ts). */
+export function runEventPlay(ctx: Ctx, rp: ReactionPlay, stands: boolean): void {
   const effect = ceEventEffect(ctx.g, rp.cardId)
-  if (!effect) return
+  if (!effect || !stands) return
   effect.run(ctx, { ...rp, acting: rp.acting ? (ctx.g.empires[rp.acting] ?? null) : null })
-}
-
-/** REACT (rules version 11, hotseat): cancel the event on top of the reaction window, or pass. */
-export function reactToEvent(ctx: Ctx, player: PlayerId, cardId: number | undefined): void {
-  reactTo(ctx, player, cardId, runReactionPlay)
 }

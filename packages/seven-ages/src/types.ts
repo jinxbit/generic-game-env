@@ -435,6 +435,8 @@ export interface ReactionPlay {
   /** The empire whose action it is, if any. */
   acting: EmpireId | null
   marker: string | null
+  /** The play is an artefact being put into play (rules version 12, Strange Omen), not an event: where it goes. */
+  artefact?: { empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId }
 }
 
 export interface EventSide {
@@ -1157,6 +1159,8 @@ export interface GameData {
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */
   reactions?: boolean
+  /** The reactions beyond event cancels are asked for too (rules version 12, hotseat): Strange Omen on an artefact being played, and the Production, Manoeuvre, conflict, Trade and end-of-turn reactions (engine/reactions.ts). */
+  moreReactions?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Tribute markers (c27, rules version 9): on the border of a neutral land area and one an empire holds; that empire earns the neutral area's income in Production while neither changes control. */

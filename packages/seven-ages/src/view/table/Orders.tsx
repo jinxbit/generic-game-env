@@ -48,7 +48,7 @@ import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
-import { cancels } from '../../engine/reactions.ts'
+import { cancelsPlay, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
 import { cardHover } from './CardTip.tsx'
 
@@ -289,12 +289,13 @@ function ReactionFlow({ t }: { t: Table }) {
   const top = r.plays[r.plays.length - 1]
   const base = r.plays[0]
   const ev = (id: number) => cardById(id).event.name
-  const target = base.target ? (t.g.empires[base.target] ? t.empireName(base.target) : t.g.players[base.target] ? t.name(base.target) : t.areaName(base.target)) : null
-  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancels(id, top.cardId)) : []
+  const aim = base.artefact?.empireId ?? base.target
+  const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
+  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top)) : []
   return (
     <div>
-      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${ev(base.cardId)}${target ? ` on ${target}` : ''}.` : cardById(top.cardId).event.text}>
-        {t.name(top.player)} {r.plays.length > 1 ? 'cancel with' : 'play'} {ev(top.cardId)}
+      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : cardById(top.cardId).event.text}>
+        {t.name(top.player)} {r.plays.length > 1 ? 'cancel with' : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">

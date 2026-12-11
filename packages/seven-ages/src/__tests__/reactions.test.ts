@@ -10,13 +10,14 @@ import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import { cardById } from '../data/cards/index.ts'
 import type { Ctx } from '../engine/context.ts'
-import { reactToEvent, playEvent } from '../engine/events.ts'
+import { playEvent } from '../engine/events.ts'
+import { playArtefact } from '../engine/civilise.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
 import { neighbours } from '../engine/cardEvents.ts'
 import { isLand } from '../engine/map.ts'
 import { ix } from '../engine/query.ts'
 import { askReaction, cancelClause, cancels, eventKey, reactionParts } from '../engine/reactions.ts'
-import { contextFor, gameDefinition, gameDefinitionV10, pendingOf } from '../rules.ts'
+import { answerReaction as reactToEvent, contextFor, gameDefinition, gameDefinitionV10, pendingOf } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
@@ -25,6 +26,7 @@ const BAD_AUGURY = 15
 const MIRACLE_CURE = 87
 const GOD_WILL_PROTECT = 113
 const PLAGUE = 102
+const STRANGE_OMEN = 84
 
 function world(hotseat = true): Ctx {
   const s = newGame({ players: 3, playMode: hotseat ? 'hotseat' : 'live', options: { map: 'ce', cardSets: ['ce'] } })
@@ -70,7 +72,7 @@ const plagued = (ctx: Ctx) => Object.keys(ctx.g.areas).filter((a) => ctx.g.areas
 
 describe('rules version 11', () => {
   it('asks for reactions only in hotseat rooms; Plague asks in every room; version 10 does neither', () => {
-    expect(gameDefinition.rulesVersion).toBe(11)
+    expect(gameDefinition.rulesVersion).toBeGreaterThanOrEqual(11)
     expect(world(true).g.reactions).toBe(true)
     expect(world(false).g.reactions).toBeUndefined()
     expect(world(false).g.cardAsks).toBe(true)
@@ -186,6 +188,50 @@ describe('the reaction window (hotseat)', () => {
     expect(r.ok).toBe(false)
     const wrong = gameDefinition.applyAction(state, { type: 'REACT', playerId: 'p3' } as never, createRandom('x', 1))
     expect(wrong.ok).toBe(false)
+  })
+})
+
+describe('Strange Omen (c84, rules version 12)', () => {
+  function artefactOnP2() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['nubia'])
+    ctx.g.players.p1.hand.push(card(1))
+    ctx.g.players.p2.hand.push(card(STRANGE_OMEN))
+    ctx.g.step = { kind: 'civilise', marker: 'm1', player: 'p1', empireId: e.id, stage: 0, used: [], leaderDraws: 0, drawnLeader: null, urbanised: [] }
+    return { ctx, e, x }
+  }
+
+  it('lets the owner of the target discard the artefact card unplayed', () => {
+    const { ctx, x } = artefactOnP2()
+    expect(ctx.g.moreReactions).toBe(true)
+    playArtefact(ctx, 'p1', card(1), x.id, undefined, undefined, undefined)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(ctx.g.players.p1.hand).not.toContain(card(1))
+    reactToEvent(ctx, 'p2', card(STRANGE_OMEN))
+    expect(x.cardArtefacts).toEqual([])
+    expect(ctx.g.discard).toEqual(expect.arrayContaining([card(1), card(STRANGE_OMEN)]))
+  })
+
+  it('plays the artefact when the owner lets it stand, or Strange Omen is cancelled', () => {
+    const { ctx, x } = artefactOnP2()
+    playArtefact(ctx, 'p1', card(1), x.id, undefined, undefined, undefined)
+    reactToEvent(ctx, 'p2', undefined)
+    expect(ctx.g.empires[x.id].cardArtefacts).toEqual(['justRule'])
+    const again = artefactOnP2()
+    again.ctx.g.players.p1.hand.push(card(BAD_AUGURY))
+    playArtefact(again.ctx, 'p1', card(1), again.x.id, undefined, undefined, undefined)
+    reactToEvent(again.ctx, 'p2', card(STRANGE_OMEN))
+    expect(pendingOf(again.ctx.g)).toEqual(['p1'])
+    reactToEvent(again.ctx, 'p1', card(BAD_AUGURY))
+    expect(again.ctx.g.empires[again.x.id].cardArtefacts).toEqual(['justRule'])
+  })
+
+  it('is not asked in a version 11 game', () => {
+    const { ctx, x } = artefactOnP2()
+    delete ctx.g.moreReactions
+    playArtefact(ctx, 'p1', card(1), x.id, undefined, undefined, undefined)
+    expect(ctx.g.reaction).toBeUndefined()
   })
 })
 

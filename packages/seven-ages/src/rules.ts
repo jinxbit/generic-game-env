@@ -27,16 +27,16 @@
 // `.ts` extensions on relative imports and never import React here.
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
-import { askReaction } from './engine/reactions.ts'
+import { askReaction, react } from './engine/reactions.ts'
 import { cardById, cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
-import { adopt, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
+import { adopt, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { bribeDecision, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
-import { playEvent, reactToEvent } from './engine/events.ts'
+import { playEvent, runEventPlay } from './engine/events.ts'
 import { choosePlagueArea, sweepTributes } from './engine/cardEventsMore.ts'
 import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
 import { normalizeMap } from './engine/map.ts'
@@ -527,7 +527,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAY_EVENT':
       return g.step.kind === 'civilise' ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
     case 'REACT':
-      return reactToEvent(ctx, p, a.cardId ?? undefined)
+      return answerReaction(ctx, p, a.cardId ?? undefined)
     case 'PLAGUE_AREA':
       return choosePlagueArea(ctx, p, a.area)
     case 'ASK_REACTION':
@@ -586,6 +586,11 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return hock(ctx, p, a.sales)
   }
   fail(`Unknown action ${(a as { type: string }).type}.`)
+}
+
+/** REACT (rules version 11): cancel the play on top of the reaction window, or pass; once it closes, the play at the bottom runs or is dropped (an event, or from version 12 an artefact). */
+export function answerReaction(ctx: Ctx, p: PlayerId, cardId: number | undefined): void {
+  react(ctx, p, cardId, (c, base, stands) => (base.artefact ? artefactAfterReaction(c, base, stands) : runEventPlay(c, base, stands)))
 }
 
 /** A card waits for another player's answer (a reaction, Plague's next area): the plan stops there. */
@@ -1275,13 +1280,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 11 asks players for what the cards say they choose: Plague's next
  * area is chosen by the player to the left (`GameData.cardAsks`, every play
  * mode), and in a hotseat room the players an event involves may cancel it
- * before it takes effect (`GameData.reactions`, engine/reactions.ts). All
- * run from this one code path and all stay registered (`gameDefinitionV1`-
- * `V4`, `V6`-`V10`), so a game replays exactly as it was played.
+ * before it takes effect (`GameData.reactions`, engine/reactions.ts).
+ * Version 12 asks the rest of the reactions in hotseat rooms (Strange Omen on
+ * an artefact being played, …; `GameData.moreReactions`). All run from this
+ * one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V11`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 11,
+  rulesVersion: 12,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1310,6 +1317,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
       // Reactions are asked for in hotseat rooms only, for now (Lior 2026-12-11).
       if (lobby.playMode === 'hotseat') game.reactions = true
     }
+    if (lobby.rulesVersion >= 12 && lobby.playMode === 'hotseat') game.moreReactions = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1396,3 +1404,6 @@ export const gameDefinitionV9: GameDefinition<GameData, GameOptions, GameAction>
 
 /** Rules version 10 — Plague's next area was picked by the engine, and no card could be played as a reaction. Kept registered so games started under it still replay. */
 export const gameDefinitionV10: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 10 }
+
+/** Rules version 11 — only event cancels were asked for as reactions; Strange Omen and the other reactions were text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV11: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 11 }

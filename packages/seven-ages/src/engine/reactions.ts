@@ -25,6 +25,7 @@
 // have answered it.
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import type { PlayerId, ReactionPart, ReactionPlay } from '../types.ts'
 import { chronicle, clone, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
@@ -60,22 +61,36 @@ export function cancels(cardId: number, playedId: number): boolean {
   return cancelClause(own.text).includes(eventKey(cardById(playedId).event.name))
 }
 
+const STRANGE_OMEN = eventKey('Strange Omen')
+
+/** Whether `cardId` can cancel this play: an artefact being played only by Strange Omen (c84), an event by Bad Augury or a cancel clause naming it. */
+export function cancelsPlay(cardId: number, play: ReactionPlay): boolean {
+  if (play.artefact) return cardId >= CE_ID_BASE && eventKey(cardById(cardId).event.name) === STRANGE_OMEN
+  return cancels(cardId, play.cardId)
+}
+
 /** The cards in a player's hand that would cancel the play (`asking`: only those whose cancel part they still want to be asked about). */
 export function cancellers(ctx: Ctx, player: PlayerId, play: ReactionPlay, asking = false): number[] {
-  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && cancels(id, play.cardId) && !(asking && muted(ctx.g, player, id, 'cancel')))
+  return (ctx.g.players[player]?.hand ?? []).filter((id) => id != null && cancelsPlay(id, play) && !(asking && muted(ctx.g, player, id, 'cancel')))
+}
+
+/** What a play is called in the prompts: the event's name, or "<artefact> (artefact)". */
+export function playName(play: ReactionPlay): string {
+  return play.artefact ? `${ARTEFACT_BY_ID[cardById(play.cardId).artefact]?.name ?? 'the artefact'} (artefact)` : cardById(play.cardId).event.name
 }
 
 /** The parts of a card that can react: 'cancel' for a cancel clause or Bad Augury. ('effect', its other reaction, comes with the reactions to manoeuvre, trade and the rest.) */
 export function reactionParts(cardId: number): ReactionPart[] {
   if (cardId < CE_ID_BASE) return []
   const ev = cardById(cardId).event
-  return eventKey(ev.name) === BAD_AUGURY || cancelClause(ev.text).length ? ['cancel'] : []
+  return eventKey(ev.name) === BAD_AUGURY || eventKey(ev.name) === STRANGE_OMEN || cancelClause(ev.text).length ? ['cancel'] : []
 }
 
 /** In words, what a card's cancel part cancels. */
 export function cancelText(cardId: number): string {
   const ev = cardById(cardId).event
   if (eventKey(ev.name) === BAD_AUGURY) return 'any event'
+  if (eventKey(ev.name) === STRANGE_OMEN) return 'an artefact being played'
   const m = /^Cancel (.*?)(?:\.?\s*Alternatively\b|\.\s*$|$)/.exec(ev.text.trim())
   return m ? m[1] : ''
 }
@@ -109,6 +124,10 @@ export function involvedIn(ctx: Ctx, play: ReactionPlay): PlayerId[] {
     const owner = g.empires[play.acting]?.owner
     if (owner) out.add(owner)
   }
+  for (const id of [play.artefact?.empireId, play.artefact?.secondEmpireId]) {
+    const owner = id ? g.empires[id]?.owner : null
+    if (owner) out.add(owner)
+  }
   const t = play.target
   if (t) {
     if (g.empires[t]?.owner) out.add(g.empires[t].owner!)
@@ -124,9 +143,10 @@ function askFor(ctx: Ctx, involved: PlayerId[], top: ReactionPlay): PlayerId[] {
 }
 
 /** Whether any other player holds a card that could cancel this card's event: a plan sends an event like that rather than planning past it (hotseat, where every hand is on the table anyway). */
-export function reactionPossible(g: { reactions?: boolean; players: Ctx['g']['players'] }, player: PlayerId, cardId: number): boolean {
+export function reactionPossible(g: { reactions?: boolean; players: Ctx['g']['players'] }, player: PlayerId, cardId: number, artefact = false): boolean {
   if (!g.reactions || cardId < CE_ID_BASE) return false
-  return Object.values(g.players).some((p) => p.id !== player && p.hand.some((id) => id != null && cancels(id, cardId)))
+  const play = { cardId, ...(artefact ? { artefact: { empireId: '' } } : {}) } as ReactionPlay
+  return Object.values(g.players).some((p) => p.id !== player && p.hand.some((id) => id != null && cancelsPlay(id, play)))
 }
 
 const tryRng = { next: () => 0, int: (min: number) => min, pick: <T>(items: readonly T[]) => items[0], shuffle: <T>(items: readonly T[]) => [...items] }
@@ -136,25 +156,34 @@ const tryRng = { next: () => 0, int: (min: number) => min, pick: <T>(items: read
  * involved player could cancel it. Returns whether it opened; if it did, the
  * effect waits for the window to close (`react`).
  */
-export function openReaction(ctx: Ctx, play: ReactionPlay, run: (ctx: Ctx, play: ReactionPlay) => void): boolean {
+/** Runs the play at the bottom of the window once it closes: `stands` = it wasn't cancelled. */
+export type ReactionRun = (ctx: Ctx, base: ReactionPlay, stands: boolean) => void
+
+/**
+ * After an event is played (and discarded), or before an artefact is put
+ * into play, open the reaction window if an involved player could cancel it.
+ * Returns whether it opened; if it did, the play waits for the window to
+ * close (`react`). `trial` tries the play on a copy first.
+ */
+export function openReaction(ctx: Ctx, play: ReactionPlay, trial: (ctx: Ctx) => void): boolean {
   const g = ctx.g
   if (!g.reactions || play.cardId < CE_ID_BASE) return false
   const involved = involvedIn(ctx, play)
   const asked = askFor(ctx, involved, play)
   if (!asked.length) return false
-  // Try the effect first on a copy, so a play the rules refuse fails now.
+  // Try the play first on a copy, so one the rules refuse fails now.
   try {
-    run({ ...ctx, g: clone(g), rng: tryRng as unknown as Ctx['rng'] }, play)
+    trial({ ...ctx, g: clone(g), rng: tryRng as unknown as Ctx['rng'] })
   } catch (err) {
     if (err instanceof RuleError) throw err
   }
   g.reaction = { plays: [play], involved, asked }
-  say(ctx, `${cardById(play.cardId).event.name}: ${asked.map((p) => playerName(ctx, p)).join(', ')} may react.`)
+  say(ctx, `${playName(play)}: ${asked.map((p) => playerName(ctx, p)).join(', ')} may react.`)
   return true
 }
 
 /** REACT: the asked player cancels the top play with a card from their hand, or passes (no card). */
-export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, run: (ctx: Ctx, play: ReactionPlay) => void): void {
+export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, run: ReactionRun): void {
   const g = ctx.g
   const r = g.reaction
   if (!r) fail('There is nothing to react to.')
@@ -162,17 +191,17 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
   const top = r.plays[r.plays.length - 1]
   if (cardId == null) {
     r.asked.shift()
-    say(ctx, `${playerName(ctx, player)} let ${cardById(top.cardId).event.name} stand.`)
+    say(ctx, `${playerName(ctx, player)} let ${playName(top)} stand.`)
   } else {
     const hand = g.players[player].hand
     if (!hand.includes(cardId)) fail('That card is not in your hand.')
-    if (!cancels(cardId, top.cardId)) fail(`${cardById(cardId).event.name} can’t cancel ${cardById(top.cardId).event.name}.`)
+    if (!cancelsPlay(cardId, top)) fail(`${cardById(cardId).event.name} can’t cancel ${playName(top)}.`)
     hand.splice(hand.indexOf(cardId), 1)
     g.discard.push(cardId)
     const play: ReactionPlay = { player, cardId, target: undefined, moment: top.moment, acting: top.acting, marker: top.marker }
     chronicle(ctx, {
       kind: 'event',
-      text: `${playerName(ctx, player)} play ${cardById(cardId).event.name} to cancel ${cardById(top.cardId).event.name}.`,
+      text: `${playerName(ctx, player)} play ${cardById(cardId).event.name} to cancel ${playName(top)}.`,
       players: [player],
       data: { cardId, event: cardById(cardId).event.name, cancels: top.cardId, implemented: true },
     })
@@ -184,14 +213,14 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
 }
 
 /** Everyone asked has passed: each standing cancel stops the play below it, from the top; the event runs if it still stands. */
-function resolve(ctx: Ctx, run: (ctx: Ctx, play: ReactionPlay) => void): void {
+function resolve(ctx: Ctx, run: ReactionRun): void {
   const g = ctx.g
   const plays = g.reaction!.plays
   delete g.reaction
   let stands = true
   for (let i = plays.length - 1; i > 0; i--) {
-    if (stands) say(ctx, `${cardById(plays[i].cardId).event.name} cancels ${cardById(plays[i - 1].cardId).event.name}.`)
+    if (stands) say(ctx, `${cardById(plays[i].cardId).event.name} cancels ${playName(plays[i - 1])}.`)
     stands = !stands
   }
-  if (stands) run(ctx, plays[0])
+  run(ctx, plays[0], stands)
 }

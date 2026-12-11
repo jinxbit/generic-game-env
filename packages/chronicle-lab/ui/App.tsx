@@ -710,11 +710,11 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
           <Markdown text={text} />
         </>
       )}
-      {tab === 'reply.md' && (!text || editingReply) && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (setEditingReply(false), child ? onSaved(child) : (reload(), onSaved()))} />}
+      {tab === 'reply.md' && (!text || editingReply) && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (setEditingReply(false), child ? onSaved(child) : (reload(), onSaved()))} onCancel={text ? () => setEditingReply(false) : undefined} />}
       {tab === 'output.md' && editable && editingOutput && (
         <>
           <p className="muted small">The edited output is saved as output.override.md and handed to the next steps in place of what the engine made. Save it empty to go back to the engine&apos;s.</p>
-          <Editor id={id} path={path('output.override.md')} initial={outputOverride ?? text ?? ''} what="output" onSaved={(child) => (setEditingOutput(false), child ? onSaved(child) : (reloadOverride(), onSaved()))} />
+          <Editor id={id} path={path('output.override.md')} initial={outputOverride ?? text ?? ''} what="output" onSaved={(child) => (setEditingOutput(false), child ? onSaved(child) : (reloadOverride(), onSaved()))} onCancel={() => setEditingOutput(false)} />
         </>
       )}
       {tab === 'output.md' && editable && !editingOutput && (
@@ -743,7 +743,7 @@ function RunRecipe({ id, onSaved, path = 'recipe.json' }: { id: string; onSaved:
         <span className="muted small">A copy taken when the run first ran. Edit it here to try other templates or settings on this run alone (the recipe file stays as it is); then Run, and the steps whose prompts change run again.</span>
         {!editing && <button onClick={() => setEditing(true)}>Edit this run&apos;s recipe</button>}
       </div>
-      {editing ? <Editor id={id} path={path} initial={text} what="recipe" onSaved={(child) => (setEditing(false), onSaved(child))} /> : <pre className="text">{text}</pre>}
+      {editing ? <Editor id={id} path={path} initial={text} what="recipe" onSaved={(child) => (setEditing(false), onSaved(child))} onCancel={() => setEditing(false)} /> : <pre className="text">{text}</pre>}
     </div>
   )
 }
@@ -757,7 +757,7 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
     return (
       <>
         <p className="muted small">The edited brief is saved as brief.override.md and sent in place of the engine's brief. Save it empty to go back to the engine's brief.</p>
-        <Editor id={id} path={`${dir}/brief.override.md`} initial={shown} what="brief" onSaved={(child) => (setEditing(false), onSaved(child))} />
+        <Editor id={id} path={`${dir}/brief.override.md`} initial={shown} what="brief" onSaved={(child) => (setEditing(false), onSaved(child))} onCancel={() => setEditing(false)} />
       </>
     )
   return (
@@ -888,7 +888,8 @@ function Marked({ text, marks, rolls }: { text: string; marks: BriefOrigins['lin
   return <>{out}</>
 }
 
-function Editor({ id, path, initial, what, onSaved }: { id: string; path: string; initial: string; what: string; onSaved: (child?: string) => void }) {
+/** `onCancel`: a Cancel button that drops the edit (nothing is saved) and goes back to the formatted view. */
+function Editor({ id, path, initial, what, onSaved, onCancel }: { id: string; path: string; initial: string; what: string; onSaved: (child?: string) => void; onCancel?: () => void }) {
   const [text, setText] = useState(initial)
   const [inFork, setInFork] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -913,6 +914,7 @@ function Editor({ id, path, initial, what, onSaved }: { id: string; path: string
         <button onClick={save} disabled={text === initial && what === 'reply'}>
           Save the {what}
         </button>
+        {onCancel && <button onClick={onCancel}>Cancel</button>}
         <span className="muted small">Then Run: this step and the ones after it run again.</span>
       </div>
       <ErrorLine error={error} />

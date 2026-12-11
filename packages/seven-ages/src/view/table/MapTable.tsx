@@ -55,7 +55,7 @@ import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
-import { StanceBox, useStances } from './Stances.tsx'
+import { useStances } from './Stances.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -111,7 +111,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   }, [stepKind])
   const me = myPlayerId
   const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))
-  // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and the acting empire's changed stances (./Stances.tsx): note, stances, move.
+  // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
   const stances = useStances(state, me, onAction)
   const turnNote = useTurnNote(state, me, stances.send)
   const act = (a: ActionBody) => {
@@ -427,13 +427,12 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
-        // The stances and the turn note sit under the Orders, by the button that sends the move.
+        // The turn note sits under the Orders, by the button that sends the move.
         return (
           <div className="flex h-full min-h-0 flex-col gap-2">
             <div className="min-h-0 flex-1 overflow-auto">
               <Orders t={t} />
             </div>
-            <StanceBox stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} submitting={t.submitting} />
             {t.me && t.state.status === 'active' && <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} />}
           </div>
         )

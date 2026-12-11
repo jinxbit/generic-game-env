@@ -1,5 +1,5 @@
 // Stances (stances.ts, view/table/Stances.tsx): story only; set for the acting
-// empire under the Orders with the number keys; sent with its next move;
+// empire in a window its last move opens, with the number keys; sent before that move;
 // persistent, dropped with the target; private like notes; read by Frame as
 // beliefs.
 
@@ -83,8 +83,8 @@ describe('stances in the rules', () => {
   })
 })
 
-describe('the stance box', () => {
-  it('number keys set the highlighted empire and move on, Tab skips, Enter writes a belief; it all goes before the move', async () => {
+describe('the stance window', () => {
+  it('opens on the empire’s last move with nothing to click: number keys set and move on, Tab skips, B writes a belief, Enter sends stances then the move', async () => {
     const { s, me, holder, others } = civiliseTurn()
     const sent: GameAction[] = []
     let finish = () => {}
@@ -92,23 +92,27 @@ describe('the stance box', () => {
       sent.push(a)
       if (a.type === 'STANCE') return new Promise<void>((r) => (finish = r))
     })
-    const list = screen.getByRole('listbox')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByText('End Civilise'))
+    // The move is held; the window is open with the first empire highlighted.
+    expect(sent).toEqual([])
+    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(`Stances of the ${s.game.empires[holder].name}`)
     expect(screen.getAllByRole('option')[0].getAttribute('aria-selected')).toBe('true')
-    // From anywhere on the table: 2 = existential threat for the first, then the second is highlighted.
+    // 2 = existential threat for the first, then the second is highlighted.
     fireEvent.keyDown(window, { key: '2' })
     expect(screen.getAllByRole('option')[1].getAttribute('aria-selected')).toBe('true')
-    // Shift+Tab back to the first, Enter for its belief.
-    fireEvent.keyDown(list, { key: 'Tab', shiftKey: true })
-    fireEvent.keyDown(list, { key: 'Enter' })
+    // Shift+Tab back to the first, B for its belief.
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    fireEvent.keyDown(window, { key: 'b' })
     const belief = screen.getByPlaceholderText(/Why\?/)
     fireEvent.change(belief, { target: { value: 'Their fleet grows every year.' } })
     fireEvent.keyDown(belief, { key: 'Enter' })
+    expect(sent).toEqual([])
     // Tab skips the second unchanged; 3 = shared interests for the third (if any).
-    if (others.length > 2) {
-      fireEvent.keyDown(list, { key: 'Tab' })
-      fireEvent.keyDown(list, { key: '3' })
-    }
-    fireEvent.click(screen.getByText('End Civilise'))
+    fireEvent.keyDown(window, { key: 'Tab' })
+    fireEvent.keyDown(window, { key: 'Tab' })
+    if (others.length > 2) fireEvent.keyDown(window, { key: '3' })
+    fireEvent.keyDown(window, { key: 'Enter' })
     expect(sent).toEqual([
       {
         type: 'STANCE',
@@ -118,16 +122,21 @@ describe('the stance box', () => {
         set: [{ target: others[0], stance: 'existential', belief: 'Their fleet grows every year.' }, ...(others.length > 2 ? [{ target: others[2], stance: 'shared' }] : [])],
       },
     ])
+    expect(screen.queryByRole('dialog')).toBeNull()
     await act(async () => finish())
     expect(sent.map((a) => a.type)).toEqual(['STANCE', 'CIVILISE'])
   })
 
-  it('unchanged, the move goes alone', () => {
+  it('unchanged, Enter sends the move alone; Esc goes back to the plan unsent', () => {
     const { s, me } = civiliseTurn()
     const sent: GameAction[] = []
     show(s, me, (a) => void sent.push(a))
-    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Tab' })
     fireEvent.click(screen.getByText('End Civilise'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(sent).toEqual([])
+    fireEvent.click(screen.getByText('End Civilise'))
+    fireEvent.keyDown(window, { key: 'Enter' })
     expect(sent.map((a) => a.type)).toEqual(['CIVILISE'])
   })
 })

@@ -46,7 +46,7 @@ export interface Table {
   act: Act
   /** The note box under the Orders (./TurnNote.tsx). */
   turnNote: TurnNote
-  /** The acting empire's stances toward the others, under the Orders (./Stances.tsx). */
+  /** The stance window an empire's last move opens (./Stances.tsx). */
   stances: Stances
   players: SeatInfo[]
   selected: AreaId | null

@@ -34,6 +34,11 @@ function show(s: GameState, me: string, onAction: (a: GameAction) => void) {
   return render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={onAction} platform={platform} />)
 }
 
+/** Past the stance window the empire's last move opens (Stances.tsx), unchanged. */
+const passStances = () => {
+  if (screen.queryByRole('dialog')) fireEvent.keyDown(window, { key: 'Enter' })
+}
+
 const box = () => screen.getByPlaceholderText(/Your thoughts this turn/) as HTMLTextAreaElement
 
 beforeEach(() => localStorage.clear())
@@ -46,6 +51,7 @@ describe('turn note', () => {
     show(s, me, (a) => void sent.push(a))
     expect(box().value).toBe('')
     fireEvent.click(screen.getByText('End Civilise'))
+    passStances()
     expect(sent.map((a) => a.type)).toEqual(['CIVILISE'])
   })
 
@@ -62,6 +68,7 @@ describe('turn note', () => {
     expect(sent).toEqual([{ type: 'NOTE', playerId: me, text: 'Holding the coast; I overbuilt last turn.', private: s.options.privateNotes, empireId: null }])
     expect(box().value).toBe('')
     await act(async () => finish())
+    passStances()
     expect(sent.map((a) => a.type)).toEqual(['NOTE', 'CIVILISE'])
   })
 

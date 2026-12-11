@@ -5,13 +5,15 @@ file, with no room, no Supabase and no game UI. Every stage's prompt, reply,
 checks and metrics are kept as plain files you can read without the lab.
 
 Design: [7 Ages chronicle pipeline and workbench](https://claude.ai/artifact/MPiK7xgj7xV7JBsaGRjtBt).
-Built so far: the runner and the workbench page through the base annals,
-each turn run by a recipe; the sources (stage 3) after each turn, as the
-game writes them, each subject's pass run by a sources recipe; compare step
-by step and the blind judge. Stories, podcasts and the other formats come next.
+Built: the runner and the workbench page through the base annals, each
+turn run by a recipe; the sources (stage 3) after each turn, as the game
+writes them, each subject's pass run by a sources recipe; the formats
+players read (stage 4: short stories, podcast episodes, encyclopedia
+articles), from the base annals alone or with the sources when the run has
+them; compare step by step and the blind judge.
 
 ```
-game export ─▶ 0 game log ─▶ 1 engine story ─▶ 2 base annals ─▶ 3 invented annals (sources) ─▶ (4 formats: next steps)
+game export ─▶ 0 game log ─▶ 1 engine story ─▶ 2 base annals ─▶ 3 invented annals (sources, optional) ─▶ 4 formats
 ```
 
 Only stage 1 runs the game's rules (it replays the log). The lab uses the
@@ -37,9 +39,9 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ## Commands
 
 ```bash
-npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--writer api|manual|replay] [--from <run>] [--steps <n>]
-npm run lab -- resume <run> [--writer ...] [--from <run>]
-npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--sources <name>] [--label <name>]
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
+npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
+npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>]
 npm run lab -- recipes
 npm run lab -- fork <run> [--label <name>]
 npm run lab -- compare <run A> <run B>
@@ -177,8 +179,9 @@ folder, and everything it does the commands above also do.
   time, errors and problems. Filter by any word (`star` for starred runs),
   star a run, add a note, start a new run, pick two runs and compare them.
 - **A run**: the pipeline's five stages side by side (game logs, engine
-  story, base annals turn by turn; invented annals and formats are not
-  built yet). A turn shows its recipe's steps as a chain (brief → write →
+  story, base annals turn by turn, the sources after each turn, the
+  formats; under the formats, "Add a format" adds one to the run and runs
+  it). A turn shows its recipe's steps as a chain (brief → write →
   keep), each with its status and cost; pick one and its files open in tabs: its brief, folded by section with the
   tokens in each, the system prompt, the reply, the result, checks, metrics
   and the fix round. Paste or edit a reply, or edit the brief, and save it
@@ -200,7 +203,7 @@ folder, and everything it does the commands above also do.
   "Copy and edit" (or "Edit" on one of yours) saves it into the runs
   folder's `recipes/`, checked the way a run checks it; "Start a run with
   it" opens New run with it picked.
-- **Compare**: the two runs' settings and totals; the blind judge (below);
+- **Compare**: the two runs' settings and totals (their formats too, side by side as a reader sees them); the blind judge (below);
   their inputs (export, slices, events told, writer, model, code, guide, and
   a diff of the engine story); per turn, its metrics, its recipe steps lined
   up by name (a step only one run has, and each matching step's status,
@@ -257,6 +260,49 @@ empire slice's peoples. Each subject's pass runs the sources recipe in
 The annals never read the sources, so a run's annals are the same with or
 without stage 3. `sources.md` collects what was kept.
 
+## Stage 4: the formats
+
+`--format <recipe>[=<about>]` (repeat it; or the Formats boxes on the
+new-run form) adds stage 4: once every annals turn (and its sources) is
+kept, each format is made from the annals as the run left them, by the
+game's own brief, checks and move, in `4-formats/<kind>/<what>/`. **It does
+not need stage 3:** without sources the briefs carry the base annals alone;
+with them, the surviving sources come in as they do in the game. Formats
+never feed the annals, the sources or each other. Built in:
+
+- `story`: a short story of one entry told by someone who was there, in a
+  style modelled on a known author of historical fiction (the game's
+  `chronicleStories.ts`). The style and narrator are rolled as the game's
+  first roll (`"options": { "roll": 0 }` on its brief step; `"style"` picks
+  one outright). About: an entry (`story=annal:75`) or words that find one
+  (`story=the crossing at Abrimu`).
+- `story-draft-then-revise`: the same story, then a second call that rereads
+  the brief and the draft as an editor and writes it again.
+- `podcast`: a two-host episode on what the request names
+  (`podcast="the Minoans in Egypt"`), from the subjects' meta-annals and one
+  step out, cut to the game's budget (`chroniclePodcast.ts`).
+- `article`: an encyclopedia article on a subject (`article=empire:e69`, or
+  its name), in the register of a Wikipedia history article
+  (`articleRequest`).
+
+Left out, `about` is picked by the engine: the slice's empire, else the
+empire with the most entries; for a story, the entry about it with the most
+sources, links, people and events. The brief step writes what it picked and
+why (`setup.md`, `material.md`: every entry and source offered, ✓ for those
+within the budget).
+
+A finished run takes formats too: `resume <run> --format story` (or "Add a
+format" under stage 4 on the run's page) adds them to its `run.json`; its
+annals steps are unchanged, so they cost nothing, and only the new format is
+written. The brief transforms are `storyBrief`, `podcastBrief` and
+`articleBrief`; `keepFormat` keeps any of them, its check is the game's own
+(no game words, no numbers or years the annals don't have, nobody from
+outside the material, references only to the material), and an llm step
+with `"fixWith": "keepFormat"` gets one fix round. `formats.md` collects
+every kept format as a reader sees it, and Compare shows each format of the
+two runs side by side, lined up by kind and what it is about (so `story`
+and `story-draft-then-revise` line up).
+
 ## The judge
 
 Which of two runs told a turn's annals better, judged blind
@@ -267,7 +313,10 @@ carries each run's own earlier annals, the judge sees both and holds each
 account to its own), and never which run, recipe or model wrote them.
 "Copy judge prompt" beside each turn copies exactly what it is sent (system
 prompt, then brief) in either order. A sources pass is judged on the sources
-rubric (canon kept, critique answered, voices, tension, opens; of 50). It scores each on the annals rubric (grounded in the
+rubric (canon kept, critique answered, voices, tension, opens; of 50), and a
+format on the formats rubric (faithful to the annals, the form done well,
+voice, use of its material, for the reader; of 50), each piece with the
+brief its run sent. It scores each on the annals rubric (grounded in the
 record, annals register, causes through material detail, fresh, readable by
 someone who knows nothing of the game: 1 to 10 each, of 50) and says which
 it prefers.

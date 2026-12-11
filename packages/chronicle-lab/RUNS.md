@@ -58,7 +58,9 @@ game words) and its star and note.
   0-game/           stage 0: game logs
   1-story/          stage 1: engine story
   2-annals/         stage 2: base annals, one folder per turn
-  (3-sources/, 4-formats/ when those stages are built)
+  3-sources/        stage 3: sources, one folder per subject due after a turn (with --sources)
+  4-formats/        stage 4: formats players read, one folder per format (with --format)
+  sources.md, formats.md   every kept source, and every kept format as a reader sees it
 ```
 
 **run.json** is the run's recipe:
@@ -71,6 +73,8 @@ game words) and its star and note.
 | `recipe` | the recipe each annals turn runs (absent = `game`, what the game runs) |
 | `writer` | `api`, `manual` or `replay` (with `from`: the run whose replies it replays); `reuse` for a rerun: the run whose reply a step gets back when its prompt is unchanged |
 | `model` | the model the api writer calls |
+| `sources` | the sources recipe (stage 3; absent = no sources) |
+| `formats` | the formats (stage 4): each `{ "recipe": "story", "about": "annal:75" }`; `about` absent = the engine picks |
 | `maxSteps` | stop after this many annals turns (optional) |
 | `parent` | for a fork: the run it was copied from |
 | `commit` | the code it ran on (`+changes` when the working tree had uncommitted edits) |
@@ -194,6 +198,29 @@ and rejected, points left unanswered, words per source). The run's
 `recipe.json`); `sources.md` collects every pass's kept sources. Your
 mark for a pass is kept in `marks.json` under `sources/turn-05/<subject>`.
 
+### 4-formats/<kind>/<what>: one format
+
+With `--format <recipe>[=<about>]` (or added later with `resume <run>
+--format ...`), after every annals turn (and its sources) is kept, one
+folder per format: `4-formats/story/picked` when the engine picked what it
+is about, `4-formats/podcast/the-fall-of-kush` when it was given. Each is
+made from the annals and sources as the earlier stages left them; formats
+never feed the annals, the sources or each other, and a run without stage 3
+makes them from the base annals alone. A folder per step, as everywhere:
+
+| File | In | What |
+| --- | --- | --- |
+| `output.md`, `system.md` | `1-brief` | the game's own brief for the format, and its system prompt |
+| `setup.md`, `setup.json` | `1-brief` (story) | the entry, the style and narrator rolled (as the game's first roll; the recipe's `roll` and `style` options change them), and how the entry was picked |
+| `material.md` | `1-brief` | the entries and sources the game picked within its budget (✓), and what it left out |
+| `brief.md`, `reply.md`, ... | `2-write` | the llm step, as in an annals turn |
+| `result.md` | the last step | the story, episode or article as a reader sees it, after a comment line with its checks |
+| `parsed.json` | the last step | the game's own move (CHRONICLE_STORY, CHRONICLE_PODCAST, CHRONICLE_ARTICLE) |
+| `checks.json` | the last step | kind, what it is about, title, words, the material's entries and sources, how many it referenced, liberties (story), lines (podcast), game words, problems, errors |
+
+The run's `recipe.formats.json` holds the formats recipes it ran, by name.
+Your mark for a format is kept in `marks.json` under `formats/story/picked`.
+
 ## Common tasks
 
 | To... | Do |
@@ -202,6 +229,7 @@ mark for a pass is kept in `marks.json` under `sources/turn-05/<subject>`.
 | try a different brief | fork, add `brief.override.md` beside the llm step's `brief.md`, resume |
 | see what new code does to the briefs | `npm run lab -- rerun <run>` (or "Rerun on the code as it is now"): unchanged steps reuse the old replies, it stops at the first changed one; resume with `--writer api` to have Claude write from there, then `compare` |
 | try another chain of steps | `run ... --recipe draft-then-revise`, or copy a recipe into `recipes/` here and change it |
+| make a story, an episode or an article from a run | `npm run lab -- resume <run> --format story --format podcast --format article` (its annals are reused, free); `=<about>` picks what each is about |
 | re-test a parser or check on the same replies | `run ... --writer replay --from <old run>` (at no cost), then `compare` |
 | find a run again | `npm run lab -- list`, or filter on the workbench page; star it or add a note |
 | clean up | delete run folders you no longer want; the index rebuilds itself |

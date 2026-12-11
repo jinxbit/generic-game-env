@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { compareRuns } from './compare.ts'
 import { loadEnv, runsDir } from './env.ts'
 import { judgeDir, judgeMarkdown, judgePlan, runJudge } from './judge.ts'
-import { createRun, rerunRun, writerFor, writerForRun } from './lab.ts'
+import { addFormats, createRun, rerunRun, writerFor, writerForRun } from './lab.ts'
 import { listRecipes } from './recipe.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
 import { findRun, forkRun, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
@@ -13,18 +13,24 @@ import type { Writer, WriterName } from './writers.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--writer api|manual|replay] [--from <run>] [--steps <n>]
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
       Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
       --recipe the chain of steps each turn runs (default: game, what the game runs); see "recipes"
       --sources a sources recipe (sources-game is what the game runs): after each turn's annals, every subject
                due a pass (one turn late) gets sources, as in the game. No sources without it.
+      --format a format players read, made after all the annals (stage 4), from the base annals and the
+               sources when the run has them: story | podcast | article (or a formats recipe of yours),
+               optionally =<what it is about>: story=annal:75, podcast="the fall of Kush",
+               article=empire:e69. Left out, the engine picks: the slice's empire, else the one with the
+               most entries; for a story, the entry about it with the most sources and links. Repeat it.
       --slice  empire:<id> | kind:<event kind> | turns:<a>-<b> | events:<n>,<n>   (several narrow together)
       --writer api (Claude through the API; needs ANTHROPIC_API_KEY), manual (default: write the brief, wait
                for a pasted reply.md), replay (reuse the replies of the run named by --from)
       --steps  stop after this many turns (0 = the engine story only)
-  npm run lab -- resume <run> [--writer ...] [--from <run>]
+  npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
       Continue a run: after pasting a reply, editing a reply.md, or adding a brief.override.md.
-  npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--sources <name>] [--label <name>]
+      --format adds a format to the run (its annals stay as they are; formats never change them).
+  npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>]
       Run the same game and slices again on the code as it is now (game log, engine story, every brief).
       A step whose brief comes out the same gets that run's reply back, free. From the first brief that
       changed, the writer writes: manual (default) stops there and says what it would cost; resume with
@@ -36,14 +42,15 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
   npm run lab -- compare <run A> <run B>
       Write the two runs side by side to <runs>/compares/.
   npm run lab -- judge <run A> <run B> [--writer api|manual] [--turn <n>]... [--model <model>]
-      The blind judge: each turn's annals of A and B scored on the annals rubric (of 50), twice with the
-      order swapped. A winner only when both orders agree by more than the noise band. Writes
+      The blind judge: each turn's annals of A and B scored on the annals rubric (of 50), each sources pass
+      on the sources rubric and each format on the formats rubric, twice with the order swapped. A winner only when both orders agree by more than the noise band. Writes
       <runs>/compares/<A>--<B>/judge/ (judge.md). manual (default) writes each brief and waits for a
       pasted reply.md; judge again to read it. A verdict is kept while its brief is unchanged.
   npm run lab -- list
       Every run, newest last.
   npm run lab -- mark <run> [--star] [--unstar] [--note <text>]
   npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
+      (--turn also takes a pass's name: sources/turn-05/empire-e69, formats/story/picked)
       Your mark for one turn of a run (0 removes it): the judge's report says how often it agreed with you.
 
 Runs are kept in ${'${CHRONICLE_RUNS_DIR}'} (default: chronicle-runs beside the repo). A run name can be any unique part of its id.`
@@ -77,21 +84,21 @@ async function main(): Promise<void> {
   if (command === 'run') {
     if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), or "sample".')
     const steps = one('steps')
-    const config = createRun(runs, { file: rest[0], label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), sources: one('sources'), ...(steps !== undefined ? { steps: Number(steps) } : {}) })
+    const config = createRun(runs, { file: rest[0], label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}) })
     console.log(`Run ${config.id} in ${runs}`)
     await report(runs, config.id, writerForRun(runs, config))
     return
   }
   if (command === 'resume') {
     const id = findRun(runs, rest[0] ?? '')
-    const c = runConfig(runs, id)
+    const c = opts.has('format') ? addFormats(runs, id, opts.get('format')!) : runConfig(runs, id)
     const name = (one('writer') ?? c.writer.name) as WriterName
     await report(runs, id, writerForRun(runs, c, name, one('from')))
     return
   }
   if (command === 'rerun') {
     const id = findRun(runs, rest[0] ?? '')
-    const config = rerunRun(runs, id, { recipe: one('recipe'), sources: one('sources'), label: one('label'), writer: one('writer') === 'api' ? 'api' : 'manual' })
+    const config = rerunRun(runs, id, { recipe: one('recipe'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' ? 'api' : 'manual' })
     console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
     await report(runs, config.id, writerForRun(runs, config))
     console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)

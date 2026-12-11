@@ -7,7 +7,7 @@
 // Only these files can be written through it: inside a step folder of a
 // run, reply.md (a pasted or edited reply), brief.override.md (an edited
 // prompt) and output.override.md (an edited code step output); a run's own
-// recipe.json and recipe.sources.json (checked first); and your own recipes, into <runs>/recipes, each
+// recipe.json and recipe.sources.json (checked first; a run's formats keep their recipes in recipe.formats.json); and your own recipes, into <runs>/recipes, each
 // checked first the way a run would check it. Every path is resolved inside the run's folder first.
 // Runs that call a writer go to a job: the page polls the job for its log
 // lines until it ends.
@@ -18,7 +18,7 @@ import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
 import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
-import { createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
+import { addFormats, createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
 import { checkRecipe, listRecipes, recipeView, saveRecipe, type Recipe } from './recipe.ts'
 import { TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
@@ -37,6 +37,8 @@ export interface RunView {
   steps: PassView[]
   /** Stage 3: the sources passes (`3-sources/turn-05/empire-e69`), in the order they ran. */
   sources: PassView[]
+  /** Stage 4: the formats (`4-formats/story/picked`), in the order the run asks for them. */
+  formats: PassView[]
   files: string[]
 }
 
@@ -106,8 +108,16 @@ export function runView(runs: string, id: string): RunView {
       if (p.turn >= staleTurn) stale = true
       return passView(p.step, p.turn)
     })
+  // The formats: read the annals and sources, so stale after any stale pass of either, or after their recipes were edited.
+  stale = stale || steps.some((x) => x.stale) || newer(join(runs, id, 'recipe.formats.json'), Date.parse(summary?.formatPasses?.at(-1)?.at ?? '') || Infinity)
+  const fdir = join(runs, id, '4-formats')
+  const asked = (config.formats ?? []).map((f) => f.recipe)
+  const formats = subfolders(fdir).flatMap((k) => subfolders(join(fdir, k)).map((x) => `4-formats/${k}/${x}`))
+    .map((step) => ({ step, rec: readJson<StepRecord>(join(runs, id, step, 'pass.json')) }))
+    .sort((a, b) => asked.indexOf(a.rec?.recipe ?? '') - asked.indexOf(b.rec?.recipe ?? '') || a.step.localeCompare(b.step))
+    .map((p) => passView(p.step, p.rec?.turn ?? 0))
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
-  return { config, summary, marks, steps, sources, files }
+  return { config, summary, marks, steps, sources, formats, files }
 }
 
 /**
@@ -130,7 +140,7 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
     return
   }
   const name = path.split('/').pop() ?? ''
-  if (!EDITABLE.has(name) || !/^(2-annals|3-sources)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
+  if (!EDITABLE.has(name) || !/^(2-annals|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
   if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
 }
@@ -257,8 +267,8 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, sources, label, writer } = ((await body()) ?? {}) as { recipe?: string; sources?: string; label?: string; writer?: 'api' | 'manual' }
-      const config = rerunRun(runs, run, { recipe, sources, label, writer })
+      const { recipe, sources, formats, label, writer } = ((await body()) ?? {}) as { recipe?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'manual' }
+      const config = rerunRun(runs, run, { recipe, sources, ...(formats ? { formats } : {}), label, writer })
       rebuildIndex(runs)
       return { config, job: start(config.id) }
     }
@@ -270,7 +280,15 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       }
     }
     if (sub === 'resume' && method === 'POST') {
-      const { writer, from } = ((await body()) ?? {}) as { writer?: WriterName; from?: string }
+      const { writer, from, formats } = ((await body()) ?? {}) as { writer?: WriterName; from?: string; formats?: string[] }
+      // Formats added to a run run after its annals, which stay as they are.
+      if (formats?.length) {
+        try {
+          addFormats(runs, run, formats)
+        } catch (e) {
+          throw new HttpError(400, e instanceof Error ? e.message : String(e))
+        }
+      }
       return start(run, writer, from)
     }
     throw new HttpError(404, 'Unknown address.')

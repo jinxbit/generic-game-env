@@ -1,0 +1,11 @@
+{
+  "description": "What the game runs for a short story: the engine picks the material for one entry (its sources only when the run has them) and rolls a style and a narrator as the game's first roll; Claude writes the story; the game's checks keep it, with one fix round.",
+  "stage": "formats",
+  "each": "story",
+  "carry": [],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "storyBrief", "options": { "roll": 0 }, "note": "The engine's story brief: the entry, the rolled style and narrator, the material within the budget." },
+    { "name": "write", "kind": "llm", "fixWith": "keepFormat", "note": "Claude writes the story." },
+    { "name": "keep", "kind": "code", "use": "keepFormat", "note": "The story is checked against the annals and kept." }
+  ]
+}

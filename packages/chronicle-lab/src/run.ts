@@ -13,6 +13,13 @@
 // `3-sources/turn-05/empire-e69/`. The annals never read the sources, so
 // they come out the same with or without this stage.
 //
+// Stage 4, the formats (formats.ts), runs when the run asks for any: after
+// every annals turn (and its sources) is kept, each format the run names (a
+// story, a podcast episode, an article) runs its formats recipe once, from
+// the state the annals and sources left, in `4-formats/story/picked/`. A run
+// without sources makes them from the base annals alone. Formats never feed
+// the annals, the sources or each other.
+//
 // Every step of a pass writes its own folder (`2-annals/turn-04/2-write/`)
 // with a step.json, and the pass writes pass.json: its status, the chain of
 // steps, summed metrics and the kept result's checks.
@@ -41,6 +48,7 @@ import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.t
 import { ledgerNames, usd, type CallMetrics } from './metrics.ts'
 import { fill, GAME_RECIPE, loadRecipe, readsOf, stepFolder, type Recipe, type StepDef } from './recipe.ts'
 import { listRuns, readJson, readText, runConfig, writeJson, writeText } from './store.ts'
+import { formatPass, formatsMarkdownAll, formatText, type FormatChecks, type FormatKind } from './formats.ts'
 import { TRANSFORMS, type Output, type PassContext, type SourcesChecks } from './transforms.ts'
 import { addMetrics, type Writer } from './writers.ts'
 
@@ -83,6 +91,10 @@ export interface StepRecord {
   /** A sources pass: its subject, and its kept result's checks. */
   subject?: string
   sources?: SourcesChecks | null
+  /** A format (stage 4): its recipe, as asked (`podcast=the fall of Kush`), and its kept result's checks. */
+  recipe?: string
+  asked?: string
+  format?: FormatChecks | null
 }
 
 /** An llm step's step.json. */
@@ -97,10 +109,12 @@ export interface RunSummary {
   /** The sources recipe, and its passes (stage 3), when the run has one. */
   sourcesRecipe?: string
   sourcePasses?: StepRecord[]
+  /** The formats (stage 4), when the run asks for any. */
+  formatPasses?: StepRecord[]
   slice: string
   steps: StepRecord[]
-  /** Cost, time and tokens cover both stages; `sources` = sources kept (stage 3). */
-  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean; sources?: number }
+  /** Cost, time and tokens cover every stage; `sources` = sources kept (stage 3), `formats` = formats kept (stage 4). */
+  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean; sources?: number; formats?: number }
   names: string[]
   reusedNames: { name: string; runs: string[] }[]
 }
@@ -150,7 +164,7 @@ function passStatus(statuses: StepStatus[]): StepStatus {
 }
 
 /** How a log line names a pass: its turn, and a sources pass's subject. */
-const where = (ctx: PassContext) => (ctx.subject ? `Turn ${ctx.turn} sources for ${ctx.subject}` : `Turn ${ctx.turn}`)
+const where = (ctx: PassContext) => (ctx.format ? `Format ${ctx.pass.replace(/^4-formats\//, '')}` : ctx.subject ? `Turn ${ctx.turn} sources for ${ctx.subject}` : `Turn ${ctx.turn}`)
 
 type LlmResult = { kind: 'done'; output: Output; record: LlmRecord } | { kind: 'waiting' | 'failed'; record: LlmRecord }
 
@@ -222,6 +236,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
   const llm: LlmRecord[] = []
   let checks: StepChecks | null = null
   let sourcesChecks: SourcesChecks | null = null
+  let formatChecks: FormatChecks | null = null
   let why: string | undefined
   let ended: 'waiting' | 'failed' | null = null
   for (const [k, def] of recipe.steps.entries()) {
@@ -254,6 +269,8 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
     if (result.checks) checks = result.checks
     if (result.state) ctx.state = result.state
     if (result.sourcesChecks) sourcesChecks = result.sourcesChecks
+    if (result.formatChecks) formatChecks = result.formatChecks
+    if (result.request) ctx.request = result.request
     if (result.failed) {
       ended = 'failed'
       why = result.failed
@@ -279,6 +296,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
     at: new Date().toISOString(),
     chain,
     ...(ctx.subject ? { subject: ctx.subject, sources: sourcesChecks } : {}),
+    ...(ctx.format ? { recipe: recipe.name, asked: formatText({ recipe: recipe.name, ...(ctx.format.about ? { about: ctx.format.about } : {}) }), format: formatChecks } : {}),
   }
   writeJson(join(pdir, 'pass.json'), record)
   return { record, ended, why, state: ctx.state }
@@ -304,6 +322,14 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     if (sourcesRecipe.stage !== 'sources') throw new Error(`"${config.sources}" is not a sources recipe.`)
     writeJson(join(dir, 'recipe.sources.json'), sourcesRecipe)
   }
+  // The formats' recipes (stage 4), the same way: the run's own copies once it has run them.
+  const formatRecipes = readJson<Record<string, Recipe>>(join(dir, 'recipe.formats.json')) ?? {}
+  for (const f of config.formats ?? []) {
+    if (formatRecipes[f.recipe]) continue
+    formatRecipes[f.recipe] = loadRecipe(runs, f.recipe)
+    if (formatRecipes[f.recipe].stage !== 'formats') throw new Error(`"${f.recipe}" is not a formats recipe.`)
+  }
+  if (config.formats?.length) writeJson(join(dir, 'recipe.formats.json'), formatRecipes)
   const slices = config.slices.map(parseSlice)
   log(`Stage 1: replaying the game for the engine story (${sliceLabel(slices)})…`)
   const prepared = prepare(exportText, slices)
@@ -377,13 +403,42 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     if (status !== 'done') break
   }
 
+  // Stage 4, the formats: once the annals (and sources) are all kept, each format from the state they left; none feeds another.
+  const annalsDone = status === 'done'
+  const formatPasses: StepRecord[] = []
+  const visitedFormats = new Set<string>()
+  const formatTexts: { pass: string; recipe: string; text: string | null; why?: string }[] = []
+  if (status === 'done') {
+    const lastTurn = Math.max(0, ...passes.map((p) => p.turn))
+    for (const f of config.formats ?? []) {
+      const recipe = formatRecipes[f.recipe]
+      const kind = recipe.each as FormatKind
+      const fpass = formatPass(kind, f.about)
+      visitedFormats.add(fpass)
+      const fctx: PassContext = { pass: fpass, turn: lastTurn, through: annalsThrough(state), state, feed, playerId, request: { kind: 'format', system: '', prompt: '', context: {} } as unknown as PassContext['request'], rolls: [], events: [], format: { kind, recipe: f.recipe, ...(f.about ? { about: f.about } : {}) }, sliceEmpires }
+      const fr = await runPass(recipe, join(dir, fpass), fctx, writer, config.model, log)
+      formatPasses.push(fr.record)
+      formatTexts.push({ pass: fpass, recipe: f.recipe, text: fr.ended ? null : readText(join(dir, fpass, fr.record.chain!.at(-1)!.folder, 'result.md')), ...(fr.why ? { why: fr.why } : {}) })
+      if (fr.ended) {
+        // A format that waits or fails stops only itself: the others don't read it.
+        if (fr.ended === 'failed') log(`Format ${formatText(f)}: failed: ${fr.why} Edit the reply.md of a step in ${join(dir, fpass)} and resume.`)
+        if (status === 'done') status = fr.ended
+        continue
+      }
+      const c = fr.record.format
+      log(`Format ${formatText(f)}: ${fr.record.status}, "${c?.title ?? ''}", ${c?.words ?? 0} words from ${c?.material.entries ?? 0} entries and ${c?.material.sources ?? 0} sources${fr.record.metrics?.usd != null ? `, $${fr.record.metrics.usd.toFixed(4)}` : ''}${c?.problems.length ? `, ${c.problems.length} problems` : ''}.`)
+    }
+  }
+
   // Passes a finished run no longer has (a slice or the code changed) are old: removed.
-  if (status === 'done') for (const f of passFolders(dir)) if (!visited.has(f)) rmSync(join(dir, '2-annals', f), { recursive: true, force: true })
-  if (status === 'done') for (const t of subfolders(join(dir, '3-sources'))) for (const x of subfolders(join(dir, '3-sources', t))) if (!visitedSources.has(`${t}/${x}`)) rmSync(join(dir, '3-sources', t, x), { recursive: true, force: true })
+  if (annalsDone) for (const f of passFolders(dir)) if (!visited.has(f)) rmSync(join(dir, '2-annals', f), { recursive: true, force: true })
+  if (annalsDone) for (const t of subfolders(join(dir, '3-sources'))) for (const x of subfolders(join(dir, '3-sources', t))) if (!visitedSources.has(`${t}/${x}`)) rmSync(join(dir, '3-sources', t, x), { recursive: true, force: true })
+  if (status === 'done') for (const k of subfolders(join(dir, '4-formats'))) for (const x of subfolders(join(dir, '4-formats', k))) if (!visitedFormats.has(`4-formats/${k}/${x}`)) rmSync(join(dir, '4-formats', k, x), { recursive: true, force: true })
   if (sourcesRecipe) writeText(join(dir, 'sources.md'), sourcesMarkdownAll(state))
+  if (config.formats?.length) writeText(join(dir, 'formats.md'), formatsMarkdownAll(formatTexts))
   writeText(join(dir, 'annals.md'), `# Annals\n\n${(state.game.annals ?? []).map(entryMarkdown).join('\n')}`)
   writeText(join(dir, 'ledger.md'), annalsLedger(state))
-  const summary = { ...summarize(runs, id, status, sliceLabel(slices), passes, state, sourcePasses), recipe: recipe.name, ...(sourcesRecipe ? { sourcesRecipe: sourcesRecipe.name, sourcePasses } : {}) }
+  const summary = { ...summarize(runs, id, status, sliceLabel(slices), passes, state, sourcePasses, formatPasses), recipe: recipe.name, ...(sourcesRecipe ? { sourcesRecipe: sourcesRecipe.name, sourcePasses } : {}), ...(formatPasses.length ? { formatPasses } : {}) }
   writeJson(join(dir, 'summary.json'), summary)
   writeText(join(dir, 'summary.md'), summaryMarkdown(config.label, summary))
   return summary
@@ -415,10 +470,10 @@ function sourcesMarkdownAll(state: GameState): string {
   return out.join('\n') + '\n'
 }
 
-function summarize(runs: string, id: string, status: RunSummary['status'], slice: string, steps: StepRecord[], state: GameState, sourcePasses: StepRecord[] = []): RunSummary {
+function summarize(runs: string, id: string, status: RunSummary['status'], slice: string, steps: StepRecord[], state: GameState, sourcePasses: StepRecord[] = [], formatPasses: StepRecord[] = []): RunSummary {
   const annalsKept = steps.filter((s) => s.checks)
-  // Cost and time cover every pass that ran, annals and sources alike.
-  const kept = [...annalsKept, ...sourcePasses.filter((s) => s.sources)]
+  // Cost and time cover every pass that ran, annals, sources and formats alike.
+  const kept = [...annalsKept, ...sourcePasses.filter((s) => s.sources), ...formatPasses.filter((s) => s.format && !s.format.errors.length)]
   const money = kept.map((s) => s.metrics?.usd ?? null)
   const secs = kept.map((s) => s.metrics?.ms ?? null)
   const names = ledgerNames(annalsLedger(state))
@@ -446,6 +501,7 @@ function summarize(runs: string, id: string, status: RunSummary['status'], slice
       gameWords: annalsKept.reduce((t, s) => t + (s.checks?.gameWords.length ?? 0), 0),
       estimated: kept.some((s) => s.metrics?.estimated),
       ...(sourcePasses.length ? { sources: sourcePasses.reduce((t, s) => t + (s.sources?.sources ?? 0), 0) } : {}),
+      ...(formatPasses.length ? { formats: formatPasses.filter((s) => s.format && !s.format.errors.length).length } : {}),
     },
     names,
     reusedNames: names.filter((n) => others.has(n)).map((n) => ({ name: n, runs: others.get(n)! })),
@@ -472,7 +528,14 @@ export function summaryMarkdown(label: string, s: RunSummary): string {
       out.push(`| ${st.step} | ${st.status} | ${c?.points ?? '–'} | ${c?.sources ?? '–'} | ${c?.rejected ?? '–'} | ${c?.unanswered.length ?? '–'} | ${c?.wordsPerSource ?? '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${money(st.metrics?.usd)} |`)
     }
   }
-  const waiting = [...s.steps, ...(s.sourcePasses ?? [])].find((st) => st.status === 'waiting' || st.status === 'failed')
+  if (s.formatPasses?.length) {
+    out.push('', '## Formats (stage 4)', '', `${t.formats ?? 0} formats kept of ${s.formatPasses.length}.`, '', '| Format | Recipe | Status | Title | About | Words | Entries / sources given | Referenced | Problems | Cost |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    for (const st of s.formatPasses) {
+      const c = st.format
+      out.push(`| ${st.step} | ${st.recipe ?? '–'} | ${st.status} | ${c?.title.replace(/\|/g, '/') || '–'} | ${c?.about.replace(/\|/g, '/') ?? '–'} | ${c?.words ?? '–'} | ${c ? `${c.material.entries} / ${c.material.sources}` : '–'} | ${c?.references ?? '–'} | ${c ? c.problems.length + c.errors.length + c.gameWords.length : '–'} | ${money(st.metrics?.usd)} |`)
+    }
+  }
+  const waiting = [...s.steps, ...(s.sourcePasses ?? []), ...(s.formatPasses ?? [])].find((st) => st.status === 'waiting' || st.status === 'failed')
   if (waiting) out.push('', `**${waiting.status === 'waiting' ? 'Waiting' : 'Failed'} at ${waiting.step}:** ${waiting.why ?? ''}`)
   if (s.reusedNames.length) out.push('', `**Names also minted in earlier runs of this game:** ${s.reusedNames.map((n) => `${n.name} (${n.runs.length})`).join(', ')}`)
   out.push('', '`~` = counted from the text (a pasted reply), not reported by the API.', '')

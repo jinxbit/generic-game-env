@@ -15,6 +15,7 @@
 // - the blind judge's verdict, once it has been run (judge.ts);
 // - the annals aligned by entry id, A's text then B's.
 import { join } from 'node:path'
+import { formatAccount, formatText } from './formats.ts'
 import { judgePlan, readJudge, winnerText, type JudgeReport } from './judge.ts'
 import { pairKey } from './items.ts'
 import { passLayout } from './layout.ts'
@@ -91,6 +92,8 @@ export interface CompareData {
   inputs: CompareInputs
   steps: CompareStep[]
   entries: { id: string; a: CompareEntry | null; b: CompareEntry | null; differs: boolean }[]
+  /** The formats (stage 4) as a reader sees them, lined up by kind and what they are about. */
+  formats: { step: string; a: string | null; b: string | null }[]
   /** The blind judge's verdict on these two runs, once it has been run (judge.ts). */
   judge: JudgeReport | null
   /** What judging them would send, for the cost shown before running it. */
@@ -158,6 +161,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     row('Slice', sa.slice, sb.slice),
     row('Recipe', ca.recipe ?? 'game', cb.recipe ?? 'game'),
     row('Sources recipe', ca.sources ?? 'none', cb.sources ?? 'none'),
+    row('Formats', ca.formats?.map(formatText).join(', ') || 'none', cb.formats?.map(formatText).join(', ') || 'none'),
     row('Writer', ca.writer.name, cb.writer.name),
     row('Model', ca.model, cb.model),
     row('Code', ca.commit, cb.commit),
@@ -171,6 +175,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     row('Errors / problems', `${sa.totals.errors} / ${sa.totals.problems}`, `${sb.totals.errors} / ${sb.totals.problems}`),
     row('Entries with game words', sa.totals.gameWords, sb.totals.gameWords),
     row('Sources kept', sa.totals.sources ?? '–', sb.totals.sources ?? '–'),
+    row('Formats kept', sa.totals.formats ?? '–', sb.totals.formats ?? '–'),
   ]
   const text = (x: string | null, y: string | null, max = 400): CompareText | null => (x === null || y === null ? null : { same: x === y, diff: x === y ? [] : lineDiff(x, y, max) })
   const slice = (run: string) => readJson<{ slices: string[]; events: number[] | null }>(join(runs, run, '0-game', 'slice.json'))
@@ -198,10 +203,11 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     onlyB: kb.filter((n) => !ka.includes(n)),
     story: text(readText(join(runs, a, '1-story', 'events.md')), readText(join(runs, b, '1-story', 'events.md'))),
   }
-  // The annals turns, then the sources passes (stage 3), each lined up by its folder; a run by empire action
+  // The annals turns, then the sources passes (stage 3), then the formats (stage 4, by kind and what they are
+  // about, so two recipes of a story line up), each lined up by its folder; a run by empire action
   // (`turn-04-e69`) lines up with a run by turn where it has the turn's only pass (pairKey).
-  const passesA = [...sa.steps, ...(sa.sourcePasses ?? [])]
-  const passesB = [...sb.steps, ...(sb.sourcePasses ?? [])]
+  const passesA = [...sa.steps, ...(sa.sourcePasses ?? []), ...(sa.formatPasses ?? [])]
+  const passesB = [...sb.steps, ...(sb.sourcePasses ?? []), ...(sb.formatPasses ?? [])]
   const keyA = pairKey(passesA.map((s) => s.step))
   const keyB = pairKey(passesB.map((s) => s.step))
   const names = [...new Set([...passesA.map((s) => keyA(s.step)), ...passesB.map((s) => keyB(s.step))])].sort()
@@ -213,6 +219,9 @@ export function compareData(runs: string, a: string, b: string): CompareData {
       row('Status', x?.status ?? 'absent', y?.status ?? 'absent'),
       ...(step.startsWith('3-sources/')
         ? [row('Critique points', x?.sources?.points ?? '–', y?.sources?.points ?? '–'), row('Sources kept / rejected', x?.sources ? `${x.sources.sources} / ${x.sources.rejected}` : '–', y?.sources ? `${y.sources.sources} / ${y.sources.rejected}` : '–'), row('Points unanswered', x?.sources?.unanswered.length ?? '–', y?.sources?.unanswered.length ?? '–'), row('Words per source', x?.sources?.wordsPerSource ?? '–', y?.sources?.wordsPerSource ?? '–')]
+        : []),
+      ...(step.startsWith('4-formats/')
+        ? [row('Recipe', x?.recipe ?? '–', y?.recipe ?? '–'), row('About', x?.format?.about ?? '–', y?.format?.about ?? '–'), row('Title', x?.format?.title || '–', y?.format?.title || '–'), row('Words', x?.format?.words ?? '–', y?.format?.words ?? '–'), row('Entries / sources given', x?.format ? `${x.format.material.entries} / ${x.format.material.sources}` : '–', y?.format ? `${y.format.material.entries} / ${y.format.material.sources}` : '–'), row('Referenced', x?.format?.references ?? '–', y?.format?.references ?? '–'), row('Format problems', x?.format ? x.format.problems.length + x.format.errors.length + x.format.gameWords.length : '–', y?.format ? y.format.problems.length + y.format.errors.length + y.format.gameWords.length : '–')]
         : []),
       row('Entries', x?.checks?.entries ?? '–', y?.checks?.entries ?? '–'),
       row('Words per entry', x?.checks?.wordsPerEntry ?? '–', y?.checks?.wordsPerEntry ?? '–'),
@@ -251,7 +260,14 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     const y = eb.find((e) => e.id === id) ?? null
     return { id, a: x, b: y, differs: x?.text !== y?.text }
   })
-  return { a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, settings, inputs, steps, entries, judge: readJudge(runs, a, b), judgePlan: judgePlan(runs, a, b) }
+  // The formats as a reader sees them, side by side.
+  const formatOf = (run: string, rec: StepRecord | undefined) => {
+    if (!rec?.format || rec.format.errors.length || !rec.chain?.length) return null
+    const t = readText(join(runs, run, rec.step, rec.chain.at(-1)!.folder, 'result.md'))
+    return t === null ? null : formatAccount(t)
+  }
+  const formats = names.filter((n) => n.startsWith('4-formats/')).map((step) => ({ step, a: formatOf(a, (sa.formatPasses ?? []).find((s) => s.step === step)), b: formatOf(b, (sb.formatPasses ?? []).find((s) => s.step === step)) }))
+  return { a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, settings, inputs, steps, entries, formats, judge: readJudge(runs, a, b), judgePlan: judgePlan(runs, a, b) }
 }
 
 export function compareMarkdown(d: CompareData): string {
@@ -292,6 +308,10 @@ export function compareMarkdown(d: CompareData): string {
       out.push('')
       for (const c of s.sections.filter((c) => c.differs)) out.push(`<details><summary>Brief section changed: ${c.title}</summary>`, '', '```diff', ...c.diff, '```', '', '</details>', '')
     }
+  }
+  if (d.formats.length) {
+    out.push('## The formats, side by side', '')
+    for (const f of d.formats) out.push(`### ${f.step}`, '', '**A**', '', f.a ?? '_Not in A._', '', '**B**', '', f.b ?? '_Not in B._', '')
   }
   out.push('## The annals, entry by entry', '')
   const head = (e: CompareEntry | null) => (e ? ` · ${[e.year, e.place].filter(Boolean).join(' · ')}` : '')

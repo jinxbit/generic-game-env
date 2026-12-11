@@ -1,0 +1,11 @@
+{
+  "description": "What the game runs for an encyclopedia article: the engine gathers the subject's annals (with their sources only when the run has them), notebook lines and identities; Claude writes it as a Wikipedia history article; it is kept, with one fix round.",
+  "stage": "formats",
+  "each": "article",
+  "carry": [],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "articleBrief", "note": "The engine's article brief: the subject's annals and sources." },
+    { "name": "write", "kind": "llm", "fixWith": "keepFormat", "note": "Claude writes the article." },
+    { "name": "keep", "kind": "code", "use": "keepFormat", "note": "The article is read and kept." }
+  ]
+}

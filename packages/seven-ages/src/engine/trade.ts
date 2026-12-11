@@ -7,12 +7,16 @@
 //   keep, gifts) → the cards change hands.
 
 import { cardById } from '../data/cards/index.ts'
-import type { ActionMarker, Empire, EmpireId, PlayerId, TradeState } from '../types.ts'
-import { chronicle, fail, playerName, power, say, type Ctx } from './context.ts'
+import type { ActionMarker, Empire, EmpireId, PlayerId, TradeState, UnitId } from '../types.ts'
+import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import {
   addMoney,
   areasOf,
+  arrived,
+  poolLeft,
+  removeUnit,
+  UNIT_TYPE,
   drawCard,
   empireGlory,
   hasEffect,
@@ -259,7 +263,7 @@ function reveal(ctx: Ctx): void {
 }
 
 /** Each side: levels to take (if it won), the Scientist card to keep, and any gift (05.008-05.013). */
-export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: number | undefined, advance: number | undefined): void {
+export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: number | undefined, advance: number | undefined, cavalrySwap?: UnitId[]): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'trade' || !step.trade.result || !step.trade.settling.includes(player)) fail('You have no trade to settle.')
@@ -281,6 +285,7 @@ export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: numb
     g.discard.push(...t.scientistDraw.filter((c) => c !== choice))
     t.scientistDraw = null
   }
+  if (cavalrySwap?.length) swapCavalry(ctx, me, other, cavalrySwap)
   if (gift > 0 && other) {
     addMoney(me, -gift)
     addMoney(other, gift)
@@ -289,6 +294,33 @@ export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: numb
   t.settling = t.settling.filter((p) => p !== player)
   if (t.settling.length) return
   completeTrade(ctx)
+}
+
+/**
+ * Numidians (c114, rules version 10): each time they trade with an empire, they
+ * may take 2 of their cavalry off the map and put the same unit types, from
+ * the partner's own unit pool, in the partner's capital — 1 glory if they do.
+ * A type the partner's pool has run out of isn't placed (AMBIG-17).
+ */
+function swapCavalry(ctx: Ctx, me: Empire, other: Empire | null, ids: UnitId[]): void {
+  const sp = specialsOf(ctx, me).cavalrySwap
+  if (!sp) fail(`The ${me.name} have no cavalry swap.`)
+  if (!other) fail('Swap cavalry only with an empire.')
+  if (!other.capital) fail(`The ${other.name} have no capital to receive the cavalry.`)
+  if (ids.length !== sp.units || new Set(ids).size !== ids.length) fail(`Pick ${sp.units} of your cavalry.`)
+  const units = ids.map((id) => ctx.g.units[id])
+  if (units.some((u) => !u || u.empireId !== me.id || UNIT_TYPE[u.type].cls !== 'cavalry')) fail('Pick your own cavalry on the map.')
+  const placed: string[] = []
+  for (const u of units) {
+    removeUnit(ctx, u.id)
+    if (poolLeft(ctx, other, UNIT_TYPE[u.type].line) <= 0) continue
+    const id = newId(ctx, 'u')
+    ctx.g.units[id] = { id, empireId: other.id, type: u.type, set: other.counterSet, area: other.capital, mp: 0 }
+    arrived(ctx.g, id)
+    placed.push(UNIT_TYPE[u.type].name)
+  }
+  empireGlory(ctx, me, sp.glory, 'the cavalry swap')
+  power(ctx, 'cavalrySwap', { text: `The ${me.name} send ${ids.length} of their horsemen to the ${other.name}${placed.length ? `, who field ${placed.join(' and ')} in their capital` : ''}.`, empires: [me.id, other.id], areas: [other.capital], data: { placed: placed.length } })
 }
 
 function completeTrade(ctx: Ctx): void {
@@ -315,9 +347,15 @@ function completeTrade(ctx: Ctx): void {
     g.discard.push(...mine)
     g.players[e.owner].hand.push(...theirs)
   }
+  // Levels before the trade's progress: "a more advanced empire" is judged as the trade is made (AMBIG-17).
+  const levelsBefore = new Map([e, partner].filter((x): x is Empire => Boolean(x)).map((x) => [x.id, x.level]))
   for (const [id, n] of Object.entries(r.advanced)) {
     const x = g.empires[id]
-    if (x && n > 0) setLevel(ctx, x, x.level + n, 'trade')
+    if (x && n > 0) {
+      setLevel(ctx, x, x.level + n, 'trade')
+      // Benin (c67, rules version 8): 1 glory per progress gained during trade.
+      immediateGlory(ctx, x, 'tradeProgress', n)
+    }
   }
   for (const [id, inc] of Object.entries(r.income)) {
     const x = g.empires[id]
@@ -351,6 +389,9 @@ function completeTrade(ctx: Ctx): void {
     x.tradedTurn = g.turn
     if (r.winner === x.id) {
       immediateGlory(ctx, x, 'winTrade')
+      // Ghana, Mali (c31, rules version 8): 1 glory per trade won with a more advanced empire.
+      const other = x === e ? partner : e
+      if (other && (levelsBefore.get(other.id) ?? 0) > (levelsBefore.get(x.id) ?? 0)) immediateGlory(ctx, x, 'winTradeAdvanced')
       if (hasEffect(ctx, x.id, 'capitalism')) empireGlory(ctx, x, 1, 'Capitalism wins a trade')
     }
     if (r.winner === null) immediateGlory(ctx, x, 'tieTrade')

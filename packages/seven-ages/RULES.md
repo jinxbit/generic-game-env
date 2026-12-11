@@ -82,8 +82,8 @@ real map, and its start areas are left as text until the map is digitised.
 Card events run from rules version 7 for 41 CE cards, at the player's own
 moments only (AMBIG-15, AMBIG-19); the rest are kept as text on the card.
 Empire specials
-are structured data from rules version 2 (below); the few the engine doesn't
-run stay text (AMBIG-17).
+are structured data from rules version 2, and more of them run from version 8
+(below); the few the engine doesn't run stay text (AMBIG-17).
 
 ## AMBIG list — choices the implementation made
 
@@ -158,10 +158,11 @@ run stay text (AMBIG-17).
     on the map.
   - Successor State picks a leaderless empire (one with no leader anywhere)
     and takes every disordered area it controls.
-  - Rules that depend on the start area are not implemented. These are
-    India's extra age-6 condition, United States' age-5 condition, and the
-    Free State's and Successor State's "same as the start area empire" set-up,
-    trade, glory and special. Such cards keep their printed values instead.
+  - Rules that depend on the start area that are not implemented: India's
+    extra age-6 condition and United States' age-5 condition. From rules
+    version 8 the Free State and Successor State take the start area empire's
+    set-up, trade, special and restrictions (and the Successor State its
+    glory), AMBIG-17; before it they keep their printed values.
   - No rules-version bump. These cards could never start before, so no
     recorded action changes on replay, and no automatic path in a stored game
     reads start areas.
@@ -177,6 +178,10 @@ lower level (04.025), elites (03.013), free forts (03.019), free Manoeuvres
 (08.042, 06.002), galleys in oceans (06.014), capitals (03.016, 08.044),
 liberation (06.061), trade (05.008-05.013). Games started under version 1 keep
 the specials as text (`GameData.specials` absent), so they replay unchanged.
+Rules version 8 (`GameData.moreSpecials`) runs the clauses versions 2-7 left
+as text — the fields `V8_FIELDS` in `specials.ts` and the clauses `FROM_V8` in
+`specialFamilies.ts` — and scores every immediate-glory box (13.001), not
+only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 `npx tsx scripts/listSpecials.ts` prints the families and what stays text.
 
 - **AMBIG-19 (card events, rules version 7).** Readings the engine chose
@@ -201,7 +206,7 @@ the specials as text (`GameData.specials` absent), so they replay unchanged.
     Mines, Colonial Taxes) come after income is paid, before anything is
     built, and add the extra income through the empire's halvings. Militia
     refunds the maintenance just paid (or skips it if unpaid). Something's
-    Fishy and Fruits de Mer don't run: sea income isn't modelled.
+    Fishy and Fruits de Mer don't run yet: sea income only exists from rules version 10 (`waterIncome`).
   - New Administrator raises this Destiny's hand limit by 3.
   - Time Ripple widens the age range only for this Start empire action.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
@@ -225,13 +230,107 @@ the specials as text (`GameData.specials` absent), so they replay unchanged.
     Papal States' Range, and pays only if it has money.
   - "May keep all traded cards when you lose" (c27, c97): the loser keeps its
     own cards and takes the winner's; the winner gets none.
-  - Text only — the players apply them, the cards show them unmarked:
-    c5 and c159 may start with democracy (a choice the set-up has no step
-    for); c9 Phoenicians' bribe; c14 Celts' riders; c23 Saxons' two land units
-    per ship (their age-2 ship cost runs); c46 Hapsburgs' marriage marker;
-    c84 Vietnamese retreat before conflict; c89 and c148 promotions; c98 Pirate
-    State's prize ships; c99 and c162 inherited specials and c99's promotion;
-    c109 assassination; c114 Numidians' cavalry swap; c125 Alaric; c140
-    ocean income (sea and ocean income isn't modelled); c151 and c152
-    disorder an adjacent area; c154 Iran adopts a religion.
+  - Rules version 8 (`GameData.moreSpecials`):
+    - *Democracy at start* (c5 in age 2, c159): an option on Start empire
+      (`START_EMPIRE`'s `startsWith`), placed as if played, with its glory.
+    - *Phoenician bribe* (c9): offered once, before the first round, to the
+      Phoenician side of a conflict in an area it controlled, when it can pay
+      1 money per unit of the other empire there (`BRIBE`). Never to a
+      kingdom. The other side retreats as after a round (units with nowhere
+      to go are lost, 06.046), but without pursuit: no conflict was fought.
+    - *Celtic riders* (c14): used only when the move needs it — when exactly
+      one spear or archer couldn't make the land move alone and a chariot in
+      the stack could. "Starts the action with" reads as neither has moved yet
+      this action. Both then have no movement left.
+    - *Pirate State prize* (c98): a conflict is won when the winner holds the
+      area and the loser has no units left there. The prize is one of the
+      loser's lost ship types the Pirate State could build (the costliest),
+      or 3 money; COMMIT's `prize` picks, the last commit standing; by default
+      a ship when there is one.
+    - *Free State, Successor State* (c99, c162): "that empire" is the one
+      controlling the (first) start area when the card starts; a chain of
+      Free States leads back to the first one's card. Initial benefits not
+      inherited: set-up elites and Manoeuvres, free forts, conversion,
+      starting artefacts, initial costs and "no initial" units. The
+      restrictions inherited are no cavalry, no ships and the Barbarian 'no
+      cities' icon. The set-up number sets the starting level as for any
+      empire (most advanced level + set-up). The Free State's initial
+      promotion draws one leader from the cup at the end of set-up, placed in
+      its capital (or a held start area with units); a "no leader" draw is
+      returned. When the Successor State's start area empire is discarded,
+      the Successor State's card goes to the discard pile and the empire
+      carries on under that empire's card and name.
+    - *Immediate glory*: "more advanced" compares progress levels as they
+      were before the liberation or trade changed them. "Liberated" counts
+      any empire's area, the player's own other empires too, unless the box
+      says "another player". A land conflict "won against another player"
+      needs the loser to be another player's empire with no units left in the
+      area. The Huns' "forces its empire into a lower age" counts the age
+      drop their own liberation penalty causes. The Mongols' "adjacent empire
+      another player discards" is a Discard action by a player other than
+      the Mongols' owner, of an empire with an area in or next to a Mongol
+      area.
+  - Rules version 10 (`GameData.lateSpecials`):
+    - *Saxon ships* (c23): each ship carries 2 land units while the Saxons
+      are in age 2 (`shipCapacity`); the Manoeuvre planner finds such moves
+      when the whole stack moves together.
+    - *Numidian cavalry swap* (c114): chosen when settling a trade with an
+      empire (`TRADE_SETTLE`'s `cavalrySwap`, exactly 2 of their cavalry
+      anywhere on the map). The partner needs a capital. Each unit removed is
+      replaced by the same type from the partner's pool; a type the pool has
+      run out of isn't placed, and the glory is still scored.
+    - *Il Papa, the Dalai Lama* (c89, c148): once per age of the empire, and
+      only while that leader isn't on the map.
+    - *Vietnamese evasion* (c84): offered as the retreat decision before the
+      first round, when defending a land area in another empire's Manoeuvre
+      (not in a start-empire conflict), once per enemy action. All the units
+      go to one adjacent area they could each retreat to (the first one
+      picked), without pursuit.
+    - *Alaric* (c125): Alaric's area is a start area of the Visigoths
+      besides Dacia. If he is at sea, he and his empire's units there are put
+      in Dacia before anything else of the set-up; converted with the Goths
+      there, he joins the Visigoths.
+    - *Hapsburg marriage* (c46): `MARRY` during any action of the
+      Hapsburgs, once per action (placing it on another empire moves it). It
+      stays until the target's next action ends. In that action, a stack
+      moving into or through an area the Hapsburgs controlled before the move
+      costs the target 3 glory, once, and the marker comes off. "Hapsburg
+      area" means one they control (06.001: units present).
+    - *India, Pakistan* (c151, c152): at the end of set-up (after the
+      capital, before free Manoeuvres) they must disorder one area next to a
+      start area that another empire or a kingdom controls (`SETUP_SPECIAL`);
+      if there is none, nothing happens. *Iran* (c154) may adopt, at the same
+      point, a religion an empire in Range has, under the usual adoption
+      rules (08.031) but outside Civilise; declining is `END_ACTION`.
+    - *Early starts by start area* (03.003 conditional ages written as a
+      start-area condition): United States age 5 if its start area is held
+      by an empire whose capital is outside North America; Brazil, Argentina,
+      Mexico, Canada, Chile (age 5), Nigeria, Indonesia (age 6) if the start
+      areas are neutral or held by an empire with no capital or a disordered
+      one; Israel, India, Pakistan, Saudi Arabia (age 6) the same without
+      "neutral". Neutral means no one's units are there; a kingdom counts as
+      having no capital. Only start areas that qualify are offered then.
+    - *"& N if <empire> in play"* (56 cards, `START_CONDITIONS` in
+      data/cards/ce/index.ts): "in play" means on the map (03.004). "Only if
+      <empire> not in play" (Franks, Venetians, Papal States, Naples,
+      Aragonese, Castile & Leon) bars the card in every age. Area
+      conditions: neutral = vacant or only kingdom units; "unoccupied" and
+      "vacant" = no units; "any European land area occupied" (Cimmerians) =
+      at least one has units; "all Steppe areas" (Scythians) = every steppe
+      land area on the map; "in England" (English) = one of those empires
+      controls England.
+    - *Assassins* (c109) and "6, Assassin events": `ASSASSINATE` once each
+      Civilise, in its cards stage, at a leader on the map of another empire
+      in Range. The assassin picks from the deck up to 3 cards, keeping one
+      (`ASSASSIN_PICK`); then the target's player picks up to that empire's
+      Leader number (at least 1). Values stay hidden from the other player
+      until both have kept one. A higher assassin card kills the leader (2
+      immediate glory); a tie fails. Both kept cards, and every card put back,
+      go to the discard pile.
+    - *Sea and ocean income*: from the map's Terrain Effects Chart, a sea
+      area pays 3 and an ocean area 2 to the empire controlling it (units
+      there), plus oil in age 7, halved with the rest; New Zealand (c140)
+      gets 3 per ocean. Earlier versions paid nothing at sea. Colonial Taxes
+      counts sea areas as outside every continent.
+  - Nothing of the CE specials is text only any more in rules version 10.
 

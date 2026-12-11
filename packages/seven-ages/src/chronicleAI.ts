@@ -22,7 +22,9 @@ import type { ChronicleAI, ChronicleTool, ChronicleToolResult } from '@game-plat
 import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import { planOccasion } from './notePlan.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
-import { annalsAction, annalsBrief, annalsFixRequest, annalsThrough, arcsAction, arcsBackfillBrief, storyAnnals } from './chronicleAnnals.ts'
+import { annalsAction, annalsBrief, annalsFixRequest, annalsLedger, annalsThrough, arcsAction, arcsBackfillBrief, storyAnnals } from './chronicleAnnals.ts'
+import { toldFixRequest, toldProblems } from './chronicleFrame.ts'
+import { grudgeProblems, grudgesFed } from './chronicleGrudges.ts'
 import { CHRONICLE_GUIDE } from './chronicleGuide.ts'
 import { podcastAction, podcastBrief, podcastPick, podcastText } from './chroniclePodcast.ts'
 import { narratorLabel, STORY_STYLES, STORY_VANTAGES, storyAction, storyBrief, storyEvents, storyPeople, storyPick, storyRoll, storyText, styleById, type StorySetup } from './chronicleStories.ts'
@@ -38,7 +40,7 @@ import type { AnnalCritiquePoint, ChronicleArticle, GameAction } from './types.t
 
 /** One request to Claude, as PlatformSlots.askClaude takes it. */
 export interface AIRequest {
-  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'arcs' | 'critique' | 'sources' | 'question' | 'podcast' | 'shortStory'
+  kind: 'chapter' | 'ask' | 'retell' | 'article' | 'annals' | 'frame' | 'arcs' | 'critique' | 'sources' | 'question' | 'podcast' | 'shortStory'
   system: string
   prompt: string
   context?: unknown
@@ -1132,7 +1134,7 @@ export const chronicleAI: ChronicleAI<GameState> = {
     return ['## The other rulers’ private notes', '', 'Written privately by the other players (the brief above could not show them). Use them like the other notes: as the inner life of their rulers.', '', ...lines].join('\n')
   },
 
-  keep(kind, reply, state, context, playerId) {
+  keep(kind, reply, state, context, playerId, fixed) {
     const ctx = (context ?? {}) as { through?: number; entityId?: string; covers?: string[]; request?: unknown }
     if (kind === 'ask') return { ok: true, action: null, text: reply.trim() }
     if (kind === 'chapter') {
@@ -1159,13 +1161,23 @@ export const chronicleAI: ChronicleAI<GameState> = {
       }
       return { ok: true, action, text: parsed.title }
     }
+    // A Frame (chronicleFrame.ts, the framed period): only shown; the view checks it (it holds the feed the check needs) and builds the telling from it.
+    if (kind === 'frame') return { ok: true, action: null, text: reply.trim() }
     if (kind === 'annals') {
       const through = ctx.through
+      const c = ctx as { only?: unknown; told?: unknown }
+      const only = Array.isArray(c.only) && c.only.every((x) => typeof x === 'number') ? (c.only as number[]) : undefined
       if (typeof through !== 'number') return { ok: false, error: 'The brief’s context is missing.' }
       if (annalsThrough(state) >= through) return { ok: false, error: `The annals already reach event ${annalsThrough(state)}.` }
       if (through > lastEvent(state)) return { ok: false, error: 'The game record is shorter than the brief (a move was taken back).' }
-      const built = annalsAction(reply, state, through, playerId, undefined, true)
+      const built = annalsAction(reply, state, through, playerId, undefined, true, only)
       if (!built.ok) return { ok: false, error: built.error, fix: annalsFixRequest(built.parsed) }
+      // A framed telling (one empire action): its own checks, as the lab's keepTold; asked once, then kept as it is.
+      if (c.told === true && only && !fixed) {
+        const problems = [...toldProblems(built.parsed.entries, built.parsed.ledger ?? annalsLedger(state)), ...grudgeProblems(state, grudgesFed(state, undefined, only), built.parsed.ledger)]
+        const fix = toldFixRequest(problems)
+        if (fix) return { ok: false, error: problems.join(' '), fix }
+      }
       return { ok: true, action: built.action, text: `${built.parsed.entries.length} annal entries` }
     }
     if (kind === 'arcs') {

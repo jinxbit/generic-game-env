@@ -24,7 +24,8 @@ import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffec
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart } from './start.ts'
 import { beginTrade } from './trade.ts'
-import { discardEmpire, endOfAction } from './upkeep.ts'
+import { adjacentDiscardGlory, discardEmpire, endOfAction } from './upkeep.ts'
+import { marriageActionEnds } from './marriage.ts'
 
 export const ACTIONS: ActionKind[] = ['start', 'production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
 export const MARKER_SET: MarkerFace[] = [...ACTIONS, 'wild']
@@ -305,7 +306,10 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): v
     case 'civilise':
       return beginCivilise(ctx, marker, e)
     case 'discard':
-      if (e) discardEmpire(ctx, e, 'discarded by its player')
+      if (e) {
+        adjacentDiscardGlory(ctx, e)
+        discardEmpire(ctx, e, 'discarded by its player')
+      }
       return finishMarker(ctx, marker)
   }
 }
@@ -314,6 +318,7 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): v
 export function finishMarker(ctx: Ctx, marker: ActionMarker): void {
   const g = ctx.g
   endOfAction(ctx)
+  marriageActionEnds(ctx, marker.empireId, marker.id)
   if (g.ended && g.step.kind !== 'gameOver') return finishGame(ctx)
   const action = marker.usedAs as ActionKind
   if (marker.empireId && g.empires[marker.empireId] && ACTIONS.includes(action)) {

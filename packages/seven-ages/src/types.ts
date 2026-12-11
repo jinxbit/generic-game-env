@@ -175,8 +175,73 @@ export interface GloryCategory {
  * (expansions.ts).
  */
 export interface ImmediateGlory {
-  on: 'progress' | 'winTrade' | 'tieTrade' | 'liberateCity' | 'takeArea' | 'buildCity' | 'artefact'
+  on:
+    | 'progress'
+    | 'winTrade'
+    | 'tieTrade'
+    | 'liberateCity'
+    | 'takeArea'
+    | 'buildCity'
+    | 'artefact'
+    // CE boxes, scored from rules version 8 (`GameData.moreSpecials`):
+    /** Per land area liberated from a more advanced empire. */
+    | 'liberateLandAdvanced'
+    /** Per land area / city liberated from a more advanced empire of another player (Mongols). */
+    | 'liberateLandAdvancedOther'
+    | 'liberateCityAdvancedOther'
+    /** Each time it liberates the last area of another player's empire. */
+    | 'liberateLastArea'
+    /** Per land conflict won against another player's empire. */
+    | 'landConflictWon'
+    /** Per conflict won in a sea or ocean area. */
+    | 'seaConflictWon'
+    /** Per trade won against a more advanced empire. */
+    | 'winTradeAdvanced'
+    /** Per progress level gained in a trade. */
+    | 'tradeProgress'
+    /** The value of each city liberated from another player, doubled if that drops its empire to a lower age (Huns). */
+    | 'liberateCityValue'
+    /** Per empire adjacent to it that another player discards (Mongols). */
+    | 'adjacentDiscard'
+    /** Per leader it assassinates (Assassins). */
+    | 'assassinate'
   glory: number
+}
+
+/**
+ * A condition on the map for a CE card's extra start ages (rules version 10).
+ * Empires are named by printed card number; "in play" means on the map.
+ * Every field given must hold.
+ */
+export interface StartCondition {
+  /** All of these empires are on the map. */
+  onMap?: number[]
+  /** None of these empires is on the map. */
+  notOnMap?: number[]
+  /** One of these empires controls `area`. */
+  heldBy?: { area: AreaId; cards: number[] }
+  /** Every one of these areas is in this state: vacant (no units), neutral (vacant or only kingdom units), or not neutral. */
+  areas?: { ids: AreaId[]; state: 'vacant' | 'neutral' | 'notNeutral' }
+  /** Land areas of a region (or terrain): all vacant, or at least one occupied. */
+  lands?: { region?: string; terrain?: Terrain; state: 'allVacant' | 'anyOccupied' }
+}
+
+/** One side of an assassination ("6, Assassin events"): its card so far (secret until both keep one), cards picked, and the most it may pick. */
+export interface AssassinPicks {
+  player: PlayerId
+  card: number | null
+  picked: number
+  max: number
+  done: boolean
+}
+
+/** An assassination attempt (Assassins, c109; rules version 10): the assassin picks first, then the target's player; the higher card wins, a tie fails. */
+export interface Assassination {
+  empireId: EmpireId
+  leaderId: LeaderId
+  targetEmpireId: EmpireId
+  assassin: AssassinPicks
+  target: AssassinPicks
 }
 
 export interface EmpireSide {
@@ -185,6 +250,10 @@ export interface EmpireSide {
   ages: number[]
   /** Ages it may also start in while another empire is (or isn't) on the map. */
   conditionalAges?: { ages: number[]; ifEmpireOnMap?: string[]; ifEmpireNotOnMap?: string[] }[]
+  /** CE: may also start in these ages when its start areas are held as `when` says (rules version 10): by an empire whose capital is outside North America (United States), by empires with no or a disordered capital (India, Pakistan…), or that or neutral (Brazil, Nigeria…). */
+  startAreaAges?: { ages: number[]; when: 'capitalOutsideNorthAmerica' | 'weakCapital' | 'neutralOrWeakCapital' }
+  /** CE: the printed "& N if <empire> in play" extra ages and "only if <empire> not in play" limits (rules version 10, `GameData.lateSpecials`; RULES.md AMBIG-17). */
+  startConditions?: { extra?: { ages: number[]; when: StartCondition }[]; onlyIf?: StartCondition }
   /** Gold name: an unconditional age-1 empire (Option 1). */
   gold?: boolean
   /** Progress offset from the most advanced empire (03.008). */
@@ -322,6 +391,38 @@ export interface EmpireSpecials {
   tithe?: Religion
   /** Artefacts (religion or government) it starts with, with their glory (03.012). */
   startsWith?: string[]
+  /** May start with this artefact (incl. its glory) when starting in one of these ages — START_EMPIRE's `startsWith` (Hellenes, Novgorod: c5, c159; rules version 8). */
+  mayStartWith?: { artefact: string; ages?: number[] }
+  /** Each conflict it wins in a sea or ocean area: one of the loser's lost ships, or this much money (Pirate State, c98; rules version 8). */
+  prize?: { money: number }
+  /** May pay an empire 1 money per unit it has in an area this empire controls to make it retreat before conflict resolution (Phoenicians, c9; rules version 8). */
+  bribe?: boolean
+  /** One spear or archer per Manoeuvre may ride with a chariot it starts the action with, for the whole land move, which ends both moves (Celts, c14; rules version 8). */
+  chariotRiders?: { riders: UnitRef[]; mounts: UnitRef[] }
+  /** Shares the special, restrictions (and these numbers) of the empire it started from (`Empire.inherits`): Free State, Successor State (c99, c162; rules version 8). `replaceOnDiscard`: that empire's discard turns this card into it. */
+  inherit?: { setup?: boolean; trade?: boolean; glory?: boolean; replaceOnDiscard?: boolean }
+  /** Draws a leader from the cup at set-up (Free State's initial leader promotion, c99; rules version 8). */
+  initialPromotion?: boolean
+  /** Land units each ship carries (06.010 says one), in these ages (Saxons, c23; rules version 10). */
+  shipCapacity?: { units: number; ages?: number[] }
+  /** Each trade with an empire: may move this many of its cavalry from the map to the partner's capital as the partner's own units, for this glory (Numidians, c114; rules version 10). */
+  cavalrySwap?: { units: number; glory: number }
+  /** When defending in a Manoeuvre, its units in one land area per enemy action may retreat before conflict resolution to one adjacent uncontested area it controls (Vietnamese, c84; rules version 10). */
+  evade?: boolean
+  /** Starts also in this named leader's area; if the leader is at sea, it and the units there go to `fromSea` first (Visigoths and Alaric, c125; rules version 10). */
+  startWithLeader?: { name: string; fromSea: AreaId }
+  /** At the end of set-up, disorder one non-neutral area next to a start area (India, Pakistan: c151, c152; rules version 10). */
+  disorderAdjacent?: boolean
+  /** At the end of set-up, may adopt a religion from an empire in Range, as in Civilise (Iran, c154; rules version 10). */
+  adoptAfterSetup?: boolean
+  /** During each of its actions it may place its marriage marker on an empire's card; that empire loses this much glory if it moves into any of its areas in its next action (Hapsburgs, c46; rules version 10). */
+  marriage?: { glory: number }
+  /** This named leader may be promoted once per age, though named leaders appear once a game (08.026): Il Papa, the Dalai Lama (c89, c148; rules version 10). */
+  repromote?: string
+  /** Income from each ocean area it controls (the map pays 2; New Zealand, c140; rules version 10). */
+  oceanIncome?: number
+  /** May attempt an assassination once each Civilise, picking up to this many cards (Assassins, c109, "see 6, Assassin events"; rules version 10). */
+  assassinate?: { picks: number }
 }
 
 export interface EventSide {
@@ -509,6 +610,10 @@ export interface Empire {
   religiousStrife?: boolean
   /** Once-per-turn/action special effects already used ('liberation:<turn>:<empire>', ...). */
   specialsUsed?: string[]
+  /** Hapsburgs (c46, rules version 10): where its marriage marker is — the empire, and the marker of the action it was placed in. */
+  marriage?: { target: EmpireId; placedIn: string }
+  /** Free State / Successor State (c99, c162; rules version 8): the card of the empire whose area(s) it started in, whose special, restrictions and (per `EmpireSpecials.inherit`) set-up, trade and glory it shares. */
+  inherits?: number
   /** Heimat (c157): its homeland scores in every Harvest glory even if homeland isn't one of its categories. */
   heimat?: boolean
   /** Card events in force for one action (Mercenaries, Patrie en Danger, …): the effect and the marker of the action it lasts for. */
@@ -573,6 +678,12 @@ export interface Conflict {
   prompt: number
   /** Retreat offers made this round. */
   retreatAsked: { active: boolean; defender: boolean }
+  /** Phoenicians (c9, rules version 8): the side that may bribe the other out of an area it controls before the conflict is resolved; cleared once it has decided. */
+  bribe?: 'active' | 'defender'
+  /** Vietnamese (c84, rules version 10): the defender may evade — retreat before the first round, all to one adjacent area, without pursuit. */
+  evade?: boolean
+  /** Pirate State (c98): what it takes for a won conflict at sea — one of the loser's lost ships, or 3 money (COMMIT's `prize`; absent = a ship when it can). */
+  prize?: 'ship' | 'money'
   /** Pursuit losses owed by the retreating side (Option 6). */
   pursuitOwed?: { side: 'active' | 'defender'; losses: number }
   log: ConflictRound[]
@@ -648,7 +759,7 @@ export type Step =
   | { kind: 'heresyVote'; marker: string; player: PlayerId; prompt: number; pick: number; proposal: Record<EmpireId, number> | null; votes: Record<PlayerId, boolean>; waiting: PlayerId[] }
   /** `ripple`: Time Ripple (c24) was played — the starting card's age range is one wider each way this action. */
   | { kind: 'startEmpire'; marker: string; player: PlayerId; ripple?: boolean }
-  | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; stage: 'build' | 'capital' | 'manoeuvre' }
+  | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; /** 'special': a set-up choice its special offers (Iran, India, Pakistan: c151, c152, c154; rules version 10). */ stage: 'build' | 'capital' | 'special' | 'manoeuvre' }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   | { kind: 'build'; marker: string; player: PlayerId; empireId: EmpireId; eliteBuilt: boolean; commonBuilt: number; placed: Record<AreaId, number> }
   | { kind: 'tradePartner'; marker: string; player: PlayerId; empireId: EmpireId; again?: boolean }
@@ -657,7 +768,7 @@ export type Step =
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
-  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[] }
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination }
   | { kind: 'cadenceChoice'; player: PlayerId }
   | { kind: 'buyGlory'; player: PlayerId }
   | { kind: 'hocking'; player: PlayerId }
@@ -1020,6 +1131,10 @@ export interface GameData {
   leaveBehind?: boolean
   /** CE card events take effect when played at the player's own moments (rules version 7, engine/cardEvents.ts). Absent on games started under 1-6: their events stay text only. */
   cardEvents?: boolean
+  /** The rest of the CE empire specials and every immediate-glory box (rules version 8, RULES.md AMBIG-17): Pirate State's prize ships, Free / Successor State inheritance, Phoenician bribes, Celtic chariot riders, democracy at start. Absent on games started under 1-7. */
+  moreSpecials?: boolean
+  /** The age 2-7 specials of the second batch (rules version 10, RULES.md AMBIG-17): Saxon ships, the Numidian cavalry swap, repeat promotions of Il Papa and the Dalai Lama, … Absent on games started under 1-9. */
+  lateSpecials?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]
@@ -1175,9 +1290,11 @@ export type GameAction =
   | (Base & { type: 'HERESY_VOTE'; prompt: number; yes: boolean })
   | (Base & { type: 'USE_PLUS_GO'; as: ActionKind; empireId: EmpireId })
   // 1 start empire
-  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** For a card with a start rule: the start areas picked, one of `startOptions`. */ starts?: AreaId[] })
+  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** For a card with a start rule: the start areas picked, one of `startOptions`. */ starts?: AreaId[]; /** An artefact the card's special lets it start with (`EmpireSpecials.mayStartWith`: democracy for c5 in age 2, c159). */ startsWith?: string })
   | (Base & { type: 'SETUP_LEADER'; name: string; area: AreaId })
   | (Base & { type: 'SETUP_CAPITAL'; area: AreaId })
+  | (Base & { type: 'MARRY'; /** Hapsburgs (c46): the empire whose card gets the marriage marker. */ empireId: EmpireId })
+  | (Base & { type: 'SETUP_SPECIAL'; /** India, Pakistan (c151, c152): the adjacent non-neutral area to disorder. */ disorder?: AreaId; /** Iran (c154): the religion to adopt, and from which empire in Range. */ adopt?: string; fromEmpireId?: EmpireId })
   // 2 production
   | (Base & { type: 'DISBAND'; unitIds: UnitId[] })
   | (Base & { type: 'BUILD'; unitType: string; area: AreaId; count?: number })
@@ -1186,7 +1303,7 @@ export type GameAction =
   // 3 trade
   | (Base & { type: 'TRADE_WITH'; partner: EmpireId | 'deck' })
   | (Base & { type: 'TRADE_CARD'; prompt: number; cardId: number | 'deck' | 'none' })
-  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number })
+  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
   // 4 manoeuvre
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
   /** Several MOVEs submitted together, applied in order (all or none). */
@@ -1197,7 +1314,8 @@ export type GameAction =
   | (Base & { type: 'RETREAT'; retreat: boolean; to?: Record<UnitId, AreaId> })
   | (Base & { type: 'REDRAW'; redraw: boolean })
   /** `front`: which of `unitIds` fight in the front line — half of them, rounded up (06.036); absent = the engine picks the best line. */
-  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[] })
+  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[]; /** Pirate State (c98): its prize if it wins this conflict at sea — a lost ship or 3 money. */ prize?: 'ship' | 'money' })
+  | (Base & { type: 'BRIBE'; /** Phoenicians (c9): pay the other side 1 money per unit to make it retreat before the conflict is resolved, or not. */ pay: boolean })
   | (Base & { type: 'PURSUIT_LOSSES'; unitIds: UnitId[] })
   | (Base & { type: 'CENSURE'; call: boolean })
   // 5 destiny
@@ -1211,6 +1329,10 @@ export type GameAction =
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
   | (Base & { type: 'DRAW_LEADER' })
   | (Base & { type: 'KEEP_LEADER'; keep: boolean; area?: AreaId })
+  /** Assassins (c109, rules version 10): attempt to assassinate a leader of an empire in Range, during Civilise. */
+  | (Base & { type: 'ASSASSINATE'; leaderId: LeaderId })
+  /** Keep the card picked for an assassination, or discard it and pick another ("6, Assassin events"). */
+  | (Base & { type: 'ASSASSIN_PICK'; keep: boolean })
   | (Base & { type: 'ADOPT'; artefact: string; fromEmpireId: EmpireId; order?: string[] })
   | (Base & { type: 'PLACE_HOLY_WAR'; area: AreaId })
   | (Base & { type: 'DISCARD_FAITH'; artefact: string; cardId?: number })

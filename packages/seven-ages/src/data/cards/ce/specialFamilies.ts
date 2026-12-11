@@ -6,7 +6,8 @@
 // built from pl 1'), so a clause can be in several. Whether the engine runs a
 // clause comes from the hand-kept lists below, not from the patterns: a
 // clause is in force unless its card lists it in TEXT_ONLY (nothing of it
-// runs) or PARTIAL (part runs; the note says which part doesn't).
+// runs) or PARTIAL (part runs; the note says which part doesn't); a clause
+// in FROM_V8 / FROM_V10 runs only in games under rules version 8 / 10 or later.
 //
 // Used by the view (each empire card marks its special's clauses), by
 // scripts/listSpecials.ts (counts per family) and by a test that checks this
@@ -85,30 +86,38 @@ const PATTERNS: [SpecialFamily, RegExp][] = [
 ]
 
 /** Clauses (by their first words) that stay text: the engine doesn't run them. Card number → clause starts. */
-export const TEXT_ONLY: Record<number, string[]> = {
+export const TEXT_ONLY: Record<number, string[]> = {}
+
+/** Clauses (by their first words) in force from rules version 8 (`GameData.moreSpecials`); text before it. */
+export const FROM_V8: Record<number, string[]> = {
   5: ['Age 2: may start with democracy'],
   9: ['If you give an empire 1 money'],
   14: ['Each manoeuvre one spear or archer', 'This ends their move'],
-  46: ['During each of your actions you may place your marriage marker', 'It loses 3 glory'],
-  84: ['When defending during Manoeuvre'],
-  89: ['Il Papa may be promoted'],
   98: ['Each conflict you win in a sea or ocean area'],
   99: ['Initial leader promotion', 'Apart from initial benefits'],
-  109: ['May attempt assassination'],
-  114: ['Each time you trade with an empire', 'If you do, you get 1 glory'],
-  125: ['If Alaric is in a sea or ocean area'],
-  140: ['Ocean income is 3'],
-  148: ['The Dalai Lama may be promoted'],
-  151: ['Disorder 1 adjacent non-neutral area'],
-  152: ['Disorder 1 adjacent non-neutral area'],
-  154: ['After set-up, may adopt a religion'],
   159: ['May start with democracy'],
   162: ['Except for initial benefits', 'If the start area empire is discarded'],
 }
 
+/** Clauses in force from rules version 10 (`GameData.lateSpecials`); text before it (a PARTIAL entry is partial before it). */
+export const FROM_V10: Record<number, string[]> = {
+  23: ['In age 2: ships cost 3'],
+  89: ['Il Papa may be promoted'],
+  114: ['Each time you trade with an empire', 'If you do, you get 1 glory'],
+  148: ['The Dalai Lama may be promoted'],
+  84: ['When defending during Manoeuvre'],
+  125: ['If Alaric is in a sea or ocean area'],
+  46: ['During each of your actions you may place your marriage marker', 'It loses 3 glory'],
+  151: ['Disorder 1 adjacent non-neutral area'],
+  152: ['Disorder 1 adjacent non-neutral area'],
+  154: ['After set-up, may adopt a religion'],
+  109: ['May attempt assassination'],
+  140: ['Ocean income is 3'],
+}
+
 /** Clauses only part of which runs: card number → clause start → what stays text. */
 export const PARTIAL: Record<number, Record<string, string>> = {
-  23: { 'In age 2: ships cost 3': 'carrying 2 land units per ship isn’t modelled' },
+  23: { 'In age 2: ships cost 3': 'carrying 2 land units per ship runs from rules version 10' },
 }
 
 export type ClauseStatus = 'active' | 'partial' | 'text'
@@ -141,10 +150,11 @@ export function familiesOf(clause: string): SpecialFamily[] {
   return out.length ? out : ['unique']
 }
 
-/** A CE card's special, clause by clause (card number as printed). */
-export function specialClauses(cardNo: number, special: string): SpecialClause[] {
-  const textOnly = TEXT_ONLY[cardNo] ?? []
-  const partial = PARTIAL[cardNo] ?? {}
+/** A CE card's special, clause by clause (card number as printed), as a game under rules version `rules` plays it. */
+export function specialClauses(cardNo: number, special: string, rules = Infinity): SpecialClause[] {
+  const later = rules >= 10 ? (FROM_V10[cardNo] ?? []) : []
+  const textOnly = [...(TEXT_ONLY[cardNo] ?? []), ...(rules >= 8 ? [] : (FROM_V8[cardNo] ?? [])), ...(rules >= 10 ? [] : (FROM_V10[cardNo] ?? []).filter((x) => !PARTIAL[cardNo]?.[x]))]
+  const partial = Object.fromEntries(Object.entries(PARTIAL[cardNo] ?? {}).filter(([start]) => !later.includes(start)))
   return splitSpecial(special).map((text) => {
     const families = familiesOf(text)
     if (textOnly.some((start) => text.startsWith(start))) return { text, families, status: 'text' as const }
@@ -162,8 +172,8 @@ export function allSpecialClauses(): { no: number; name: string; clauses: Specia
 const BY_ID = new Map(PRINTED_CARDS.map((p) => [1000 + p.no, p]))
 
 /** A card's special, clause by clause, by engine card id (CE cards only; null for other sets or no special). */
-export function cardSpecialClauses(cardId: number): { special: string; clauses: SpecialClause[] } | null {
+export function cardSpecialClauses(cardId: number, rules = Infinity): { special: string; clauses: SpecialClause[] } | null {
   const p = BY_ID.get(cardId)
   if (!p?.special || p.special === 'None') return null
-  return { special: p.special, clauses: specialClauses(p.no, p.special) }
+  return { special: p.special, clauses: specialClauses(p.no, p.special, rules) }
 }

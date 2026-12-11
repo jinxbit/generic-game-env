@@ -7,7 +7,7 @@
 // paste Claude's reply back (CHRONICLE_ANNALS); a reply is read against the
 // stretch it tells (annalsReplyThrough).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, arcsAction, arcsBackfillBrief, missingArcs, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
 import { arcsRequest, autoChronicleOn } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
@@ -15,6 +15,7 @@ import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import { ANNALS_WAIT_MS, isWritingAllAnnals, requestAnnals, writeAllAnnals, type AskClaude } from './autoChapter.ts'
+import { writePeriod, type PeriodProgress } from './framedPeriod.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -283,5 +284,52 @@ export function ArcsBackfill({ state, me, submitting, onAction, askClaude }: { s
         </button>
       )}
     </div>
+  )
+}
+
+/**
+ * "Write the period" (framedPeriod.ts): the next untold period, one empire
+ * action at a time, each framed (belief, desire, intention) before it is
+ * told. Stop leaves what was kept; pressing again goes on from there.
+ */
+export function WritePeriod({ state, askClaude }: { state: GameState; askClaude: AskClaude }) {
+  const current = useRef(state)
+  current.current = state
+  const stop = useRef(false)
+  const [progress, setProgress] = useState<PeriodProgress | null>(null)
+  const [running, setRunning] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const next = annalsEnd(state)
+  if (next === null && !running) return null
+  const name = (id: string | null) => (id ? `the ${state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id}` : 'the world')
+  const period = next === null ? null : state.game.chronicle.find((e) => e.seq === next)?.turn
+  return (
+    <>
+      {running ? (
+        <button className={button} onClick={() => (stop.current = true)} title="Stops after the action being written; what was kept stays.">
+          {progress ? `${progress.doing === 'framing' ? 'Framing' : 'Telling'} ${name(progress.actor)}’s action (${progress.step} of ${progress.of})… Stop` : 'Starting… Stop'}
+        </button>
+      ) : (
+        <button
+          className={button}
+          title="Claude writes the next untold period one empire action at a time: first what each people believed, desired and intended, then the annals from it."
+          onClick={() => {
+            stop.current = false
+            setError(null)
+            setProgress(null)
+            setRunning(true)
+            void writePeriod(() => current.current, askClaude, setProgress, () => stop.current)
+              .then((r) => {
+                if (!r.ok) setError(r.error)
+              })
+              .catch((e) => setError(String((e as Error)?.message ?? e)))
+              .finally(() => setRunning(false))
+          }}
+        >
+          {`Write the period${period ? ` (period ${period})` : ''}`}
+        </button>
+      )}
+      {error && <span className="text-xs font-medium text-red-400">Couldn’t write the period: {error}</span>}
+    </>
   )
 }

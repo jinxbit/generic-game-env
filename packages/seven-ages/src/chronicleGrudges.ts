@@ -54,16 +54,16 @@ export interface Grudge {
 const nameOf = (state: GameState, id: string) => state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id
 const annalOf = (state: GameState, seq: number) => (state.game.annals ?? []).find((a) => a.events.includes(seq))
 
-/** Who could reach whom as `turn` began (the feed's first record of the turn). */
-function inRange(feed: NarrativeFeed, turn: number, a: string, b: string): boolean {
-  const reach = feed.records.find((r) => r.turn === turn && r.reach)?.reach
+/** Who could reach whom as `turn` began (the feed's first record of the turn). Without a feed (the server, which can't afford to build one), no one: glory grievances are then left out. */
+function inRange(feed: NarrativeFeed | undefined, turn: number, a: string, b: string): boolean {
+  const reach = feed?.records.find((r) => r.turn === turn && r.reach)?.reach
   return !!reach && ((reach.inRange[a] ?? []).includes(b) || (reach.inRange[b] ?? []).includes(a))
 }
 
 interface HarvestLine { empireId: string; what: string; glory: number; value?: number; places?: number; rivals?: Record<string, number> }
 
 /** Every grievance `holder` has against `culprit` in the events `among` (the whole chronicle unless given), oldest first. */
-export function grievancesOf(state: GameState, feed: NarrativeFeed, holder: string, culprit: string, among?: ChronicleEvent[]): Grievance[] {
+export function grievancesOf(state: GameState, feed: NarrativeFeed | undefined, holder: string, culprit: string, among?: ChronicleEvent[]): Grievance[] {
   const events = among ?? state.game.chronicle
   const out: Grievance[] = []
   const add = (e: ChronicleEvent, what: string) => {
@@ -146,7 +146,7 @@ export function grudgesText(state: GameState, grudges: Grudge[]): string[] {
  * Tell to write or rewrite in the ledger: each with its new grievances and
  * the line the ledger holds now. Empty when the action hurt no one.
  */
-export function grudgesFed(state: GameState, feed: NarrativeFeed, events: number[]): Grudge[] {
+export function grudgesFed(state: GameState, feed: NarrativeFeed | undefined, events: number[]): Grudge[] {
   const among = state.game.chronicle.filter((e) => events.includes(e.seq))
   const peoples = [...new Set(among.flatMap((e) => e.empires ?? []))]
   const told = toldGrudges(state)

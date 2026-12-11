@@ -11,14 +11,15 @@ import { cardById } from '../data/cards/index.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
-import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId } from '../types.ts'
+import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId, StartCondition } from '../types.ts'
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
-import { startWithArtefact } from './civilise.ts'
+import { adoptableAtSetup, adoptAtSetup, cupContents, startWithArtefact } from './civilise.ts'
+import { LEADER_CUP } from '../data/leaders.ts'
 import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
-import { inRegion, isOcean } from './map.ts'
-import { ageOfEmpire, cardOf, controller, distance, gameAge, isBarbarian, ix, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
+import { inRegion, isOcean, isWater } from './map.ts'
+import { ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -50,9 +51,46 @@ export function startAge(ctx: Ctx, card: Card, ripple = ctx.g.step.kind === 'sta
   const names = Object.values(g.empires).map((x) => x.name)
   const conditional = (e.conditionalAges ?? []).some((c) => c.ages.includes(age) && (c.ifEmpireOnMap ?? []).every((n) => names.includes(n)) && (c.ifEmpireNotOnMap ?? []).every((n) => !names.includes(n)))
   const rippled = ripple && e.ages.some((a) => Math.abs(a - age) === 1)
-  if (!e.ages.includes(age) && !conditional && !rippled) return { problem: `${e.name} can't start in age ${age} (ages ${e.ages.join(', ')}).` }
+  const byAreas = byStartAreaAge(ctx, card) && startOptions(ctx, card).length > 0
+  // CE "& N if <empire> in play" and "only if <empire> not in play" (rules version 10).
+  const sc = g.lateSpecials ? e.startConditions : undefined
+  if (sc?.onlyIf && !startConditionHolds(ctx, sc.onlyIf)) return { problem: `${e.name} can't start while ${cardNames(sc.onlyIf.notOnMap ?? [])} ${(sc.onlyIf.notOnMap ?? []).length > 1 ? 'are' : 'is'} on the map.` }
+  const printedExtra = (sc?.extra ?? []).some((x) => x.ages.includes(age) && startConditionHolds(ctx, x.when))
+  if (!e.ages.includes(age) && !conditional && !printedExtra && !rippled && !byAreas) return { problem: `${e.name} can't start in age ${age} (ages ${e.ages.join(', ')}).` }
   const level = Math.max(1, top + e.setup)
   return { age: ageOf(level), level }
+}
+
+/** Whether a CE start condition holds on the map now (`StartCondition`, rules version 10). */
+export function startConditionHolds(ctx: Ctx, c: StartCondition): boolean {
+  const g = ctx.g
+  const onMap = (no: number) => Object.values(g.empires).some((x) => x.cardId === CE_ID_BASE + no)
+  if (c.onMap && !c.onMap.every(onMap)) return false
+  if (c.notOnMap && c.notOnMap.some(onMap)) return false
+  if (c.heldBy) {
+    const by = controller(ctx, c.heldBy.area)
+    if (!by || by === 'kingdom' || !c.heldBy.cards.some((no) => g.empires[by]?.cardId === CE_ID_BASE + no)) return false
+  }
+  const vacant = (a: AreaId) => presentIn(ctx, a).length === 0
+  const neutral = (a: AreaId) => presentIn(ctx, a).every((x) => x === 'kingdom')
+  if (c.areas) {
+    const m = ix(ctx)
+    const ids = c.areas.ids.filter((a) => m.area.has(a))
+    if (!ids.length) return false
+    const ok = c.areas.state === 'vacant' ? vacant : c.areas.state === 'neutral' ? neutral : (a: AreaId) => !neutral(a)
+    if (!ids.every(ok)) return false
+  }
+  if (c.lands) {
+    const m = ix(ctx)
+    const lands = m.map.areas.filter((a) => a.kind === 'land' && (!c.lands!.region || inRegion(m, a.id, c.lands!.region)) && (!c.lands!.terrain || a.terrain === c.lands!.terrain)).map((a) => a.id)
+    if (c.lands.state === 'allVacant' ? !lands.every(vacant) : lands.every(vacant)) return false
+  }
+  return true
+}
+
+function cardNames(nos: number[]): string {
+  const names = nos.map((no) => cardById(CE_ID_BASE + no)?.empire.name ?? `card ${no}`)
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0] ?? ''
 }
 
 /** Counter sets not used by an empire in play (03.002). */
@@ -86,6 +124,39 @@ export function allowedCounterSets(ctx: Ctx, player: PlayerId): string[] {
  * RULES.md AMBIG-18.
  */
 export function startOptions(ctx: Ctx, card: Card): AreaId[][] {
+  const all = allStartOptions(ctx, card)
+  // An early start that depends on who holds the start areas (United States, India…; rules version 10).
+  const cond = card.empire.startAreaAges
+  return cond && byStartAreaAge(ctx, card) ? all.filter((o) => startAreasQualify(ctx, cond.when, o)) : all
+}
+
+/** The card may start in this age only through its start-area condition (`EmpireSide.startAreaAges`, rules version 10). */
+function byStartAreaAge(ctx: Ctx, card: Card): boolean {
+  const cond = card.empire.startAreaAges
+  if (!cond || !ctx.g.lateSpecials || mostAdvancedLevel(ctx) === null) return false
+  const age = gameAge(ctx)
+  return !card.empire.ages.includes(age) && cond.ages.includes(age)
+}
+
+/**
+ * Whether start areas meet a start-area age condition: each is held by an
+ * empire whose capital is outside North America; or by an empire with no
+ * capital or a disordered one (a kingdom has none); or that, or neutral
+ * (AMBIG-18).
+ */
+function startAreasQualify(ctx: Ctx, when: NonNullable<Card['empire']['startAreaAges']>['when'], areas: AreaId[]): boolean {
+  const g = ctx.g
+  return areas.every((a) => {
+    const c = controller(ctx, a)
+    if (c === null) return when === 'neutralOrWeakCapital' && presentIn(ctx, a).length === 0
+    if (c === 'kingdom') return when !== 'capitalOutsideNorthAmerica'
+    const cap = g.empires[c]?.capital
+    if (when === 'capitalOutsideNorthAmerica') return Boolean(cap) && !inRegion(ix(ctx), cap!, 'northAmerica')
+    return !cap || g.areas[cap].disordered
+  })
+}
+
+function allStartOptions(ctx: Ctx, card: Card): AreaId[][] {
   const rule = card.empire.startRule
   if (!rule) return [card.empire.starts]
   const g = ctx.g
@@ -168,7 +239,7 @@ function isStartOption(ctx: Ctx, card: Card, starts: AreaId[]): boolean {
   return startOptions(ctx, card).some((o) => [...o].sort().join('|') === want)
 }
 
-export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterSet: string, starts?: AreaId[]): void {
+export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterSet: string, starts?: AreaId[], startsWith?: string): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'startEmpire' || step.player !== player) fail('You are not starting an empire now.')
@@ -180,12 +251,39 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   const rule = card.empire.startRule
   if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
   if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)
-  const chosen = rule ? [...new Set(starts!)] : card.empire.starts
+  let chosen = rule ? [...new Set(starts!)] : card.empire.starts
+  const c = card.empire
+  const sp = specialsOfCard(g, card)
+  // Visigoths (c125, rules version 10): they start in Alaric's area too; at sea, he and the units there go to Dacia first.
+  const alaric = sp.startWithLeader ? Object.values(g.leaders).find((l) => l.named && l.name === sp.startWithLeader!.name) : undefined
+  if (alaric && sp.startWithLeader) {
+    if (isWater(ix(ctx), alaric.area)) {
+      const at = alaric.area
+      for (const u of Object.values(g.units)) if (u.area === at && u.empireId === alaric.empireId) {
+        u.area = sp.startWithLeader.fromSea
+        delete u.aboard
+      }
+      alaric.area = sp.startWithLeader.fromSea
+      say(ctx, `${alaric.name} and his men come ashore in ${ix(ctx).area.get(sp.startWithLeader.fromSea)!.name}.`)
+    } else if (!chosen.includes(alaric.area)) chosen = [...chosen, alaric.area]
+  }
+  // Hellenes, Novgorod (c5, c159; rules version 8): may start with democracy, with its glory.
+  if (startsWith !== undefined && (sp.mayStartWith?.artefact !== startsWith || (sp.mayStartWith.ages && !sp.mayStartWith.ages.includes(when.age)))) fail(`The ${c.name} can't start with that${sp.mayStartWith ? ` (only ${artefactLabel(sp.mayStartWith.artefact)}${sp.mayStartWith.ages ? ` in age ${sp.mayStartWith.ages.join(' or ')}` : ''})` : ''}.`)
+  // Free State, Successor State (c99, c162; rules version 8): the empire controlling the start area(s) is the
+  // one it takes after — its special and restrictions, and (per the card) its set-up and trade numbers and glory.
+  const parent = sp.inherit ? controller(ctx, chosen[0]) : null
+  const from = parent && parent !== 'kingdom' ? g.empires[parent] : null
+  const inherits = from ? (from.inherits ?? from.cardId) : undefined
+  const model = inherits ? cardById(inherits).empire : c
+  if (inherits && sp.inherit?.setup) {
+    const top = mostAdvancedLevel(ctx) ?? from!.level
+    const level = Math.max(1, top + model.setup)
+    when.level = level
+    when.age = ageOf(level)
+  }
   const firstEmpireOfGame = Object.keys(g.empires).length === 0
   takeFromHand(ctx, player, cardId)
   const id = newId(ctx, 'e')
-  const c = card.empire
-  const sp = specialsOfCard(g, card)
   const e: Empire = {
     id,
     cardId,
@@ -201,8 +299,8 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     cardArtefacts: [],
     plusGo: 0,
     plusGoUsedTurn: 0,
-    noCavalry: Boolean(c.noCavalry),
-    noShips: Boolean(c.noShips),
+    noCavalry: Boolean(model.noCavalry),
+    noShips: Boolean(model.noShips),
     usedWildTurn: 0,
     tradedTurn: 0,
     startedTurn: g.turn,
@@ -211,13 +309,16 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
     defendedAgainst: [],
     renouncedReligions: [],
     passed49At: null,
-    ...(rule ? { starts: chosen } : {}),
+    ...(rule || chosen !== card.empire.starts ? { starts: chosen } : {}),
+    ...(inherits ? { inherits } : {}),
   }
   g.empires[id] = e
   chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${chosen.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: chosen, data: { card: cardId, level: when.level } })
   if (firstEmpireOfGame && ctx.opts.artefactEffects) placeLateStartBlueMarkers(ctx, when.age)
   if (sp.convert) convertStartAreas(ctx, e, sp.convert)
+  if (inherits) power(ctx, 'inherits', { text: `The ${c.name} take after the ${from!.name}: their special${sp.inherit?.trade ? ', trade' : ''}${sp.inherit?.glory ? ', glory' : ''} and restrictions.`, empires: [id, from!.id], data: { card: inherits } })
   for (const artefact of sp.startsWith ?? []) startWithArtefact(ctx, e, artefact)
+  if (startsWith) startWithArtefact(ctx, e, startsWith)
   g.step = { kind: 'setup', marker: step.marker, player, empireId: id, stage: 'build' }
 }
 
@@ -287,7 +388,8 @@ function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void 
     if (st.temple) st.temple = { ...st.temple, empireId: e.id }
     for (const l of leadersIn(ctx, area)) {
       if (l.empireId === e.id || (rule !== true && !from.has(l.empireId))) continue
-      if (!l.named) l.empireId = e.id
+      // A named leader the card takes over (Alaric for the Visigoths, c125) joins it.
+      if (!l.named || specialsOf(ctx, e).startWithLeader?.name === l.name) l.empireId = e.id
       else {
         // Named leaders move to the nearest area of their empire.
         const home = g.empires[l.empireId]
@@ -322,6 +424,46 @@ export function setupLeader(ctx: Ctx, player: PlayerId, name: string, area: Area
   chronicle(ctx, { kind: 'leaderRises', text: `${name} leads the ${e.name}.`, empires: [e.id], areas: [area], data: { leader: name, types: named.types } })
 }
 
+/**
+ * Set-up choices a special offers (rules version 10): India and Pakistan
+ * disorder one non-neutral area next to a start area — held by another
+ * empire or a kingdom, not yet disordered (c151, c152); Iran may adopt a
+ * religion (c154). Each is offered once.
+ */
+export function setupSpecialChoices(ctx: Ctx, e: Empire): { disorder: AreaId[]; adopt: { artefact: string; from: EmpireId }[] } {
+  const sp = specialsOf(ctx, e)
+  const used = e.specialsUsed ?? []
+  const m = ix(ctx)
+  const disorder: AreaId[] = []
+  if (sp.disorderAdjacent && !used.includes('setupDisorder')) {
+    for (const a of startsOf(e)) for (const n of m.neighbours.get(a) ?? []) {
+      const c = controller(ctx, n)
+      if (c && c !== e.id && !ctx.g.areas[n].disordered && !disorder.includes(n)) disorder.push(n)
+    }
+  }
+  const adopt = sp.adoptAfterSetup && !used.includes('setupAdopt') ? adoptableAtSetup(ctx, e) : []
+  return { disorder, adopt }
+}
+
+/** SETUP_SPECIAL: make one of the set-up choices; when none is left, the set-up goes on. */
+export function setupSpecial(ctx: Ctx, player: PlayerId, area: AreaId | undefined, artefact: string | undefined, from: EmpireId | undefined): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'setup' || step.player !== player || step.stage !== 'special') fail('You have no set-up choice to make now.')
+  const e = g.empires[step.empireId]
+  const choices = setupSpecialChoices(ctx, e)
+  if (area !== undefined) {
+    if (!choices.disorder.includes(area)) fail('Disorder a non-neutral area next to a start area.')
+    claimSpecialOnce(e, 'setupDisorder')
+    disorder(ctx, area, `the rise of the ${e.name}`)
+  } else if (artefact !== undefined && from !== undefined) {
+    adoptAtSetup(ctx, e, artefact, from)
+    claimSpecialOnce(e, 'setupAdopt')
+  } else fail('Choose an area to disorder or a religion to adopt.')
+  const left = setupSpecialChoices(ctx, e)
+  if (!left.disorder.length && !left.adopt.length) afterSetupSpecial(ctx, step.marker, player, e)
+}
+
 /** END_ACTION during set-up. */
 export function finishSetupStage(ctx: Ctx, player: PlayerId): void {
   const g = ctx.g
@@ -336,6 +478,12 @@ export function finishSetupStage(ctx: Ctx, player: PlayerId): void {
     return afterStartConflicts(ctx, step.marker, player, e.id)
   }
   if (step.stage === 'capital') fail('Choose where to put the capital (SETUP_CAPITAL).')
+  // Declining what is left of the set-up choices.
+  if (step.stage === 'special') {
+    // The disorder is part of the special, not a choice (c151, c152); adopting a religion is (c154).
+    if (setupSpecialChoices(ctx, e).disorder.length) fail('Disorder one non-neutral area next to a start area first.')
+    return afterSetupSpecial(ctx, step.marker, player, e)
+  }
 }
 
 /** After conflicts in start areas: capital, homeland, free forts, special manoeuvres. */
@@ -393,10 +541,42 @@ function afterCapital(ctx: Ctx, markerId: string, player: PlayerId, e: Empire): 
       free--
     }
   }
+  // Free State (c99, rules version 8): an initial leader promotion — a leader drawn from the cup, placed in the
+  // capital (or a held start area with units); a "no leader" draw is returned (AMBIG-17).
+  if (sp.initialPromotion) initialPromotion(ctx, e)
+  // India, Pakistan, Iran (c151, c152, c154; rules version 10): a set-up choice first.
+  const choices = setupSpecialChoices(ctx, e)
+  if (choices.disorder.length || choices.adopt.length) {
+    g.step = { kind: 'setup', marker: markerId, player, empireId: e.id, stage: 'special' }
+    return
+  }
+  afterSetupSpecial(ctx, markerId, player, e)
+}
+
+/** The set-up's last part: the special's free Manoeuvres, then the action ends. */
+function afterSetupSpecial(ctx: Ctx, markerId: string, player: PlayerId, e: Empire): void {
+  const g = ctx.g
+  const sp = specialsOf(ctx, e)
   // Free Manoeuvres (03.021): the special's, by starting age where it says so.
   const manoeuvres = sp.manoeuvresByAge?.[e.startAge] ?? sp.manoeuvres ?? 0
   if (manoeuvres > 0) return startSpecialManoeuvre(ctx, markerId, player, e, manoeuvres)
   finishMarker(ctx, g.markers.find((m) => m.id === markerId)!)
+}
+
+function initialPromotion(ctx: Ctx, e: Empire): void {
+  const g = ctx.g
+  const at = [e.capital, ...startsOf(e)].find((a) => a && controller(ctx, a) === e.id && unitsIn(ctx, a, e.id).length > 0)
+  if (!at || leadersOf(ctx, e.id).length >= leaderNumber(ctx, e)) return
+  const cup = cupContents(ctx)
+  if (!cup.length) return
+  const drawn = LEADER_CUP.find((x) => x.id === ctx.rng.pick(cup))!
+  if (!drawn.types.length) {
+    say(ctx, `The ${e.name} draw “no leader” for their initial promotion.`)
+    return
+  }
+  const id = newId(ctx, 'l')
+  g.leaders[id] = { id, counter: drawn.id, name: drawn.name, types: drawn.types, named: false, empireId: e.id, area: at }
+  chronicle(ctx, { kind: 'leaderRises', text: `A ${drawn.name} rises among the ${e.name} in ${ix(ctx).area.get(at)!.name}.`, empires: [e.id], areas: [at], data: { leader: drawn.name, types: drawn.types, named: false } })
 }
 
 export function artefactLabel(id: string): string {

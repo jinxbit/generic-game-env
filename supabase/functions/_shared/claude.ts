@@ -9,6 +9,24 @@ export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export const CHRONICLE_MODEL = Deno.env.get('CHRONICLE_MODEL') || 'claude-opus-5-5'
 
+/**
+ * Where a prompt's fixed part ends (ChronicleAIRequest.prompt): the text before
+ * each mark is sent as its own block, cached, so calls that share the fixed
+ * instructions read them from the cache. At most two marks count (with the
+ * system prompt and the conversation's own breakpoint, the API's four); a
+ * prompt without one is one block, as before.
+ */
+export const PROMPT_CACHE_MARK = '<!-- cache -->\n\n'
+
+/** A prompt as the user turn's content: one cached block per marked part, then the rest. */
+export function promptContent(prompt: string): string | Anthropic.Beta.BetaTextBlockParam[] {
+  const parts = prompt.split(PROMPT_CACHE_MARK)
+  if (parts.length === 1) return prompt
+  const head = parts.slice(0, 3)
+  const tail = parts.slice(3).join('')
+  return [...head.slice(0, -1).map((text) => ({ type: 'text' as const, text, cache_control: { type: 'ephemeral' as const } })), { type: 'text' as const, text: head.at(-1)! + tail }].filter((b) => b.text.length)
+}
+
 /** The API key, or null when the deployment has none (the chronicle functions are then off). */
 export function anthropicKey(): string | null {
   return Deno.env.get('ANTHROPIC_API_KEY') || null
@@ -42,7 +60,8 @@ export async function askClaude(apiKey: string, params: { system: string; messag
       output_config: { effort: params.effort },
       // The instructions and the brief are cached between a first answer and a follow-up.
       cache_control: { type: 'ephemeral' },
-      system: params.system,
+      // The system prompt is the same for every call of a kind: cached on its own.
+      system: params.system ? [{ type: 'text', text: params.system, cache_control: { type: 'ephemeral' } }] : undefined,
       messages: params.messages,
     })
     .finalMessage()

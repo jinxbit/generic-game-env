@@ -6,7 +6,10 @@
 // `toCard` (./index.ts) attaches each entry to its card as
 // `EmpireSide.specials`; the engine reads them through `specialsOf`
 // (engine/query.ts), and only in a game with `GameData.specials` on (rules
-// version 2), so games started under version 1 replay unchanged.
+// version 2), so games started under version 1 replay unchanged. The fields
+// in V8_FIELDS (democracy at start, prize ships, bribes, chariot riders,
+// inheritance, the initial promotion) are in force only from rules version 8
+// (`GameData.moreSpecials`); `specialsOfCard` drops them before that.
 //
 // Which clause of each special belongs to which family, and which clauses
 // stay text, is ./specialFamilies.ts; a test checks the two agree. Unit refs
@@ -21,20 +24,27 @@ const TUNDRA_GLORY: Terrain[] = ['tundra']
 const JUNGLE: Pick<EmpireSpecials, 'urbaniseFertile'> = { urbaniseFertile: ['jungle'] }
 const OUTSIDE = (...regions: string[]) => ({ convert: { capitalOutside: regions } })
 
+/** Special fields in force only from rules version 8 (`GameData.moreSpecials`). */
+export const V8_FIELDS = ['mayStartWith', 'prize', 'bribe', 'chariotRiders', 'inherit', 'initialPromotion'] as const satisfies readonly (keyof EmpireSpecials)[]
+
+/** Special fields in force only from rules version 10 (`GameData.lateSpecials`). */
+export const V10_FIELDS = ['shipCapacity', 'cavalrySwap', 'repromote', 'evade', 'startWithLeader', 'disorderAdjacent', 'adoptAfterSetup', 'marriage', 'oceanIncome', 'assassinate'] as const satisfies readonly (keyof EmpireSpecials)[]
+
 export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   1: { costs: [{ units: ['chariot'], cost: 3 }] },
   2: { freeForts: 1, range: 1 },
   3: { range: 1, terrainIncome: { desert: 2 }, harvestTerrains: ['desert'] },
   4: { convert: { cards: [111] } },
-  5: { costs: [{ units: ['ship'], cost: 4 }], combat: [{ units: ['galley'], front: 1 }] },
+  5: { costs: [{ units: ['ship'], cost: 4 }], combat: [{ units: ['galley'], front: 1 }], mayStartWith: { artefact: 'democracy', ages: [2] } },
   6: { costs: [{ units: ['chariot'], cost: 3 }], buildFrom: [{ units: ['chariot'], level: 1 }, { units: ['catapult'], level: 8 }], elites: 1, replaceLostEnemy: true },
   7: { vacate: { ages: [1] } },
   8: { costs: [{ units: ['chariot'], cost: 3 }], elites: 1 },
-  9: { costs: [{ units: ['ship'], cost: 3 }] },
+  9: { costs: [{ units: ['ship'], cost: 3 }], bribe: true },
   10: { replaceLostEnemy: true },
   11: { urbaniseFertile: ['mountain'] },
   12: { manoeuvres: 1, combat: [{ units: ['sword'], front: 1 }], elitesFromLiberation: true },
   13: { elites: 1, manoeuvres: 1, combat: [{ units: ['hsArcher'], support: 1 }] },
+  14: { chariotRiders: { riders: ['spear', 'archer'], mounts: ['chariot'] } },
   15: { combat: [{ units: ['ltHorse'], front: 1 }, { units: ['spear'], support: 1 }], elitesByAge: { 2: 3 }, manoeuvresByAge: { 2: 2 } },
   16: { costs: [{ units: ['cavalry'], cost: 3, initial: true }], buildFrom: [{ units: ['knight'], level: 11 }] },
   17: { costs: [{ units: ['elephant'], cost: 3 }], combat: [{ units: ['elephant'], front: 1 }] },
@@ -43,7 +53,7 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   20: { combat: [{ units: ['ltHorse'], front: 1 }], liberationPenalty: { per: 'land', moreAdvanced: true } },
   21: { manoeuvres: 1, combat: [{ units: ['knight'], front: 1 }] },
   22: { elites: 1, combat: [{ units: ['sword'], front: 1 }] },
-  23: { costs: [{ units: ['ship'], cost: 3, ages: [2] }] },
+  23: { costs: [{ units: ['ship'], cost: 3, ages: [2] }], shipCapacity: { units: 2, ages: [2] } },
   24: { costs: [{ units: ['hsArcher'], cost: 3 }], combat: [{ units: ['hsArcher'], support: 1 }], elites: 2, manoeuvres: 2, ...DESERT },
   25: { costs: [{ units: ['elephant'], cost: 3 }], combat: [{ units: ['elephant'], support: 1 }] },
   26: { combat: [{ units: ['infantry'], front: 1, terrain: ['forest'] }] },
@@ -66,7 +76,7 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   43: { costs: [{ units: ['ship'], cost: 3 }], range: 1, tradeTwice: true },
   44: { convert: { cards: [12, 43, 89, 155] } },
   45: DESERT,
-  46: { convert: { cards: [21, 33] } },
+  46: { convert: { cards: [21, 33] }, marriage: { glory: 3 } },
   47: { costs: [{ units: ['cavalry'], cost: 2, initial: true }], buildFrom: [{ units: ['cannon'], level: 24 }], elites: 1, manoeuvresByAge: { 4: 2 }, liberationInfantry: { fromReligion: 'christianity', beforeAge: 6 } },
   48: { costs: [{ units: ['cavalry'], cost: 3, initial: true }], elites: 1, convert: { cards: [126] }, manoeuvres: 1 },
   49: { costs: [{ units: ['ship'], cost: 4 }], combat: [{ units: ['ship'], front: 1, ages: [4, 5] }] },
@@ -102,12 +112,12 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   81: JUNGLE,
   82: { ...DESERT, winTradeIncome: 'difference' },
   83: DESERT,
-  84: { elites: 1 },
+  84: { elites: 1, evade: true },
   85: { winTradeIncome: 'difference' },
   86: { costs: [{ units: ['cavalry'], cost: 3, initial: true }], elites: 1, manoeuvres: 1 },
   87: { ignoreInvasion: [2, 3] },
   88: { moveFertile: ['tundra'], harvestTerrains: TUNDRA_GLORY },
-  89: { convert: { religion: 'christianity' }, tithe: 'christianity' },
+  89: { convert: { religion: 'christianity' }, tithe: 'christianity', repromote: 'Il Papa' },
   90: { costs: [{ units: ['chariot'], cost: 3 }], buildFrom: [{ units: ['chariot'], level: 1 }] },
   91: { convert: { cards: [34, 134, 26] } },
   92: { costs: [{ units: ['ship'], cost: 3 }], range: 1, convert: { cards: [9] }, winTradeIncome: 'partnerCards' },
@@ -116,8 +126,8 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   95: { combat: [{ units: ['archer'], front: 2 }], ...DESERT },
   96: { costs: [{ units: ['ship'], cost: 4 }], elites: 1, urbaniseFertile: 'all' },
   97: { keepTradedCardsOnLoss: true },
-  98: { moneyFromOthersTrades: 1 },
-  99: { convert: true },
+  98: { moneyFromOthersTrades: 1, prize: { money: 3 } },
+  99: { convert: true, initialPromotion: true, inherit: { setup: true, trade: true } },
   100: { convert: { cards: [108] }, freeForts: 1 },
   101: { ownMountainsCostOne: true },
   103: { range: 1 },
@@ -126,11 +136,11 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   106: { costs: [{ units: ['cavalry'], cost: 3, initial: true }] },
   107: { capitalOneHigher: true },
   108: { convert: { cards: [4] } },
-  109: { freeForts: 1, range: 2, rangeThrough: true },
+  109: { freeForts: 1, range: 2, rangeThrough: true, assassinate: { picks: 3 } },
   110: { terrainIncome: { mountain: 3 } },
   112: { elites: 3, combat: [{ units: ['spear'], front: 1 }, { units: ['spear'], support: 1, defending: true }] },
   113: { buildFrom: [{ units: ['chariot'], level: 1 }, { units: ['ltHorse'], level: 5 }] },
-  114: { costs: [{ units: ['ltHorse'], cost: 3 }], combat: [{ units: ['ltHorse'], front: 1 }] },
+  114: { costs: [{ units: ['ltHorse'], cost: 3 }], combat: [{ units: ['ltHorse'], front: 1 }], cavalrySwap: { units: 2, glory: 1 } },
   115: DESERT,
   116: { costs: [{ units: ['infantry'], cost: 1, initial: true }] },
   117: { buildFrom: [{ units: ['ltHorse'], level: 3 }], costs: [{ units: ['ltHorse', 'hsArcher'], cost: 3 }], vacate: { ages: [1, 2] } },
@@ -141,7 +151,7 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   122: { convert: { leaderless: true, capitalIn: 'northAmerica' } },
   123: DESERT,
   124: { convert: { cards: [20] }, manoeuvres: 1 },
-  125: { elites: 1, convert: { cards: [20] } },
+  125: { elites: 1, convert: { cards: [20] }, startWithLeader: { name: 'Alaric', fromSea: 'dacia' } },
   126: { elites: 1, convert: { cards: [41] }, manoeuvres: 1 },
   127: { costs: [{ units: ['cavalry'], cost: 3, initial: true }], elites: 1, convert: { cards: [41] }, manoeuvres: 1, vacate: { ages: [1, 2, 3] } },
   128: { elitesByAge: { 4: 1 } },
@@ -156,7 +166,7 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   137: OUTSIDE('americas'),
   138: { ...OUTSIDE('americas'), harvestTerrains: TUNDRA_GLORY },
   139: { ...OUTSIDE('africa'), ...JUNGLE },
-  140: { costs: [{ units: ['ship'], cost: 4, initial: true }] },
+  140: { costs: [{ units: ['ship'], cost: 4, initial: true }], oceanIncome: 3 },
   141: OUTSIDE('asia'),
   142: OUTSIDE('americas'),
   143: { ...OUTSIDE('africa'), homelandIncome: 3 },
@@ -164,18 +174,21 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   145: { vacate: { withoutHomeland: true } },
   146: { startsWith: ['christianity'], convert: { religion: 'christianity' }, combat: [{ units: ['knight'], front: 1 }] },
   147: { costs: [{ units: ['ltHorse'], cost: 3 }], range: 1 },
+  148: { repromote: 'Dalai Lama' },
   149: { convert: { religion: 'judaism' }, combat: [{ units: ['tank'], front: 1 }] },
   150: { convert: { cards: [108] } },
-  151: { convert: true },
-  152: { convert: true },
+  151: { convert: true, disorderAdjacent: true },
+  152: { convert: true, disorderAdjacent: true },
   153: { convert: true, ...DESERT },
+  154: { adoptAfterSetup: true },
   155: { range: 1 },
   156: { costs: [{ units: ['ship'], cost: 4, initial: true }] },
   157: { costs: [{ units: ['ship'], cost: 3, initial: true }] },
   158: { convert: { cards: [8] }, cityIncome: 1 },
+  159: { mayStartWith: { artefact: 'democracy' } },
   160: { costs: [{ units: ['ship'], cost: 4, ages: [3] }], galleysInOcean: true },
   161: { range: 1 },
-  162: { convert: true },
+  162: { convert: true, inherit: { setup: true, trade: true, glory: true, replaceOnDiscard: true } },
   163: { riverCityIncome: 1 },
   164: { convert: true, ...DESERT },
   165: { costs: [{ units: ['ship'], cost: 4 }] },

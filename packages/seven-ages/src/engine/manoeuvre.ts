@@ -14,8 +14,9 @@ import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, 
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
-import { ageOfEmpire, areasOf, arrived, cardOf, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitsIn, UNIT_TYPE } from './query.ts'
+import { ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
+import { marriageMove } from './marriage.ts'
 
 export function beginManoeuvre(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   for (const u of Object.values(ctx.g.units)) if (u.empireId === e.id) {
@@ -83,6 +84,31 @@ export function mayEnter(ctx: Ctx, e: Empire, u: Unit, from: AreaId, to: AreaId)
   const cost = t.cls === 'ship' || t.cls === 'aircraft' ? 1 : landCost(ctx, e, to, false)
   if (u.mp + cost > statsOf(u).move) return 'Not enough movement points.'
   return null
+}
+
+/** Land units one ship of the empire carries: one (06.010), or the Saxons' two in age 2 (c23, rules version 10). */
+export function shipCapacity(ctx: Ctx, e: Empire): number {
+  const c = specialsOf(ctx, e).shipCapacity
+  return c && (!c.ages || c.ages.includes(ageOfEmpire(e))) ? c.units : 1
+}
+
+/**
+ * Celts (c14, rules version 8): once per Manoeuvre, one spear or archer may
+ * ride with a chariot it starts the action with (neither has moved yet), for
+ * its whole land move; this ends both their moves. Used only when the stack's
+ * move needs it — when exactly one such unit couldn't make the move on its
+ * own and a chariot in the stack could. Returns that rider and its chariot.
+ */
+function chariotRider(ctx: Ctx, e: Empire, units: Unit[], path: AreaId[], explorer: boolean, marker: string): { rider: Unit; mount: Unit } | null {
+  const sp = specialsOf(ctx, e).chariotRiders
+  if (!sp || (e.specialsUsed ?? []).includes(`riders:${marker}`)) return null
+  const t = (u: Unit) => UNIT_TYPE[u.type]
+  const cost = path.reduce((n, a) => n + landCost(ctx, e, a, explorer), 0)
+  const bonus = explorer ? 1 : 0
+  const short = units.filter((u) => isCargo(u) && u.mp + cost > statsOf(u).move + bonus)
+  if (short.length !== 1 || short[0].mp > 0 || !unitMatches(sp.riders, t(short[0]))) return null
+  const mount = units.find((u) => u.mp === 0 && unitMatches(sp.mounts, t(u)) && cost <= statsOf(u).move + bonus)
+  return mount ? { rider: short[0], mount } : null
 }
 
 /**
@@ -154,11 +180,13 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     finishMove(ctx, e, from, to, units, leaders.map((l) => l.id))
     return { empireId: e.id, from, to, types: units.map((u) => u.type), by: 'space', ships: [], cargo: [], aboard: false, leaders: [], through: [], meets: presentIn(ctx, to).filter((x) => x !== e.id), reduced: [] }
   }
-  if (touchesWater && cargo.length > ships.length) fail('Each ship carries one land unit (06.010).')
+  const perShip = shipCapacity(ctx, e)
+  if (touchesWater && cargo.length > ships.length * perShip) fail(perShip > 1 ? `Each ship carries ${perShip} land units (special).` : 'Each ship carries one land unit (06.010).')
   if (!touchesWater && ships.length && path.some((a) => isLand(m, a) && !m.coastal.has(a))) fail('Ships can’t move over land (06.012).')
   // Peace treaty (06.027).
   const treaties = ctx.opts.artefactEffects ? g.peaceTreaties.filter((t) => t.a === e.id || t.b === e.id).map((t) => (t.a === e.id ? t.b : t.a)) : []
 
+  const riding = touchesWater ? null : chariotRider(ctx, e, units, path, explorer, step.marker)
   let prev = from
   const through: AreaId[] = []
   const entered: { area: AreaId; cost: Map<UnitId, number> }[] = []
@@ -208,7 +236,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       const k = cls(u)
       const transported = isCargo(u) && touchesWater
       const c2 = k === 'ship' || k === 'aircraft' || k === 'nuke' ? 1 : transported ? 0 : landCost(ctx, e, to, explorer)
-      const allowance = statsOf(u).move + (explorer ? 1 : 0)
+      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (explorer ? 1 : 0)
       const total = (used.get(u.id) ?? 0) + c2
       if (total > allowance) fail(`${UNIT_TYPE[u.type].name} hasn't the movement points to enter ${m.area.get(to)!.name}.`)
       used.set(u.id, total)
@@ -232,7 +260,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       if (!keeps) fail(`Moving through ${m.area.get(a)!.name} would leave it empty (06.021): move there first and leave a unit, then go on with the rest.`)
     }
   }
-  // Apply.
+  // Apply. Who held each area entered, before this move changes it (the Hapsburg marriage, c46).
+  const heldBefore = path.map((a) => controller(ctx, a))
   const reduced: AreaId[] = []
   for (const { area } of entered) if (enterVacant(ctx, e, area, builder)) reduced.push(area)
   const to = path[path.length - 1]
@@ -240,9 +269,16 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     u.mp = used.get(u.id) ?? u.mp
     u.area = to
   }
+  // Celts (c14): the rider and its chariot end their move.
+  if (riding) {
+    claimSpecialOnce(e, `riders:${step.marker}`)
+    riding.rider.mp = Math.max(riding.rider.mp, statsOf(riding.rider).move + (explorer ? 1 : 0))
+    riding.mount.mp = Math.max(riding.mount.mp, statsOf(riding.mount).move + (explorer ? 1 : 0))
+    power(ctx, 'chariotRiders', { text: `A ${UNIT_TYPE[riding.rider.type].name} rides with the ${e.name}' ${UNIT_TYPE[riding.mount.type].name} to ${m.area.get(to)!.name}.`, empires: [e.id], areas: [from, to] })
+  }
   // Transported units: carried, landed, or (Marines) aboard at sea.
   if (touchesWater) {
-    const carriers = [...ships]
+    const carriers = ships.flatMap((s) => Array.from({ length: perShip }, () => s))
     for (const u of cargo) {
       const ship = carriers.shift()
       if (isWater(m, to)) u.aboard = ship?.id
@@ -258,6 +294,8 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const lastBorder = borderBetween(m, lastFrom, to)
   if (lastBorder && (lastBorder.river || lastBorder.arrow) && isLand(m, to)) step.crossed = [...new Set([...step.crossed, to])]
   finishMove(ctx, e, from, to, units, leaderIds)
+  // Hapsburgs (c46): a married empire moving into their lands loses glory.
+  if (g.lateSpecials) marriageMove(ctx, e, step.marker, path, heldBefore)
   const carried = touchesWater && cargo.length > 0
   const by = units.every((u) => cls(u) === 'aircraft' || cls(u) === 'nuke') ? 'air' : touchesWater ? 'sea' : 'land'
   return {

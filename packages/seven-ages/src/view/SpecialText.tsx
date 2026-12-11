@@ -9,8 +9,8 @@ import type { Card } from '../types.ts'
 
 const MARK = { active: '✓', partial: '◐', text: '·' } as const
 
-export function SpecialText({ card, on, compact }: { card: Card; on: boolean; compact?: boolean }) {
-  const ce = cardSpecialClauses(card.id)
+export function SpecialText({ card, on, rules, compact }: { card: Card; on: boolean; /** The game's rules version for the specials (`specialsRules`); absent = the latest. */ rules?: number; compact?: boolean }) {
+  const ce = cardSpecialClauses(card.id, rules)
   if (!ce) return card.empire.specialText ? <span>{card.empire.specialText}</span> : null
   return (
     <span className={`flex flex-col ${compact ? 'gap-0' : 'gap-0.5'}`} data-testid="special-text">
@@ -28,6 +28,11 @@ export function SpecialText({ card, on, compact }: { card: Card; on: boolean; co
       {!on && !compact && <span className="text-[10px] text-neutral-500">This game started under rules version 1: specials are text only.</span>}
     </span>
   )
+}
+
+/** Which rules version's specials a game plays, for SpecialText: 10, 8, or earlier (7). */
+export function specialsRules(g: { moreSpecials?: boolean; lateSpecials?: boolean }): number {
+  return g.lateSpecials ? 10 : g.moreSpecials ? 8 : 7
 }
 
 /** The CE card's notes other than its special (conditional ages, odd set-ups, printed start rules). */

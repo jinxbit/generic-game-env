@@ -16,7 +16,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
-import { SpecialText } from '../SpecialText.tsx'
+import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 
@@ -78,7 +78,7 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
       {e.specialText && (
         <div className="border-t border-neutral-800 pt-1">
           <span className="text-amber-200">Special: </span>
-          <SpecialText card={c} on={Boolean(t.g.specials)} compact />
+          <SpecialText card={c} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
         </div>
       )}
       <div className="border-t border-neutral-800 pt-1 text-emerald-300">

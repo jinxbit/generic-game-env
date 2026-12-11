@@ -17,10 +17,12 @@ import { cardById } from '../../data/cards/index.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
-import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
+import { areasOf, specialsOfCard, UNIT_TYPE } from '../../engine/query.ts'
 import { pickable } from '../MovePanel.tsx'
 import { groupUnits } from '../groupUnits.ts'
-import { allowedCounterSets, startAge, startOptions } from '../../engine/start.ts'
+import { allowedCounterSets, artefactLabel, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
+import { marriageTargets } from '../../engine/marriage.ts'
+import { assassinationTargets, pendingAssassinSide } from '../../engine/assassination.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
@@ -107,6 +109,89 @@ function AllOptions({ t, open: initial = false, label = 'All options' }: { t: Ta
 // ------------------------------------------------------------------ entry
 
 export function Orders({ t }: { t: Table }) {
+  const s = t.g.step
+  // An assassination under way (Assassins, c109): whoever is picking keeps a card or picks again.
+  if (s.kind === 'civilise' && s.assassination) return <AssassinPicking t={t} />
+  const targets = t.me && t.myTurn ? marriageTargets(t.ctx, t.me) : []
+  const victims = t.me && t.myTurn ? assassinationTargets(t.ctx, t.me) : []
+  if (!targets.length && !victims.length) return <OrdersBody t={t} />
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      {targets.length > 0 && <MarriageRow t={t} targets={targets} />}
+      {victims.length > 0 && <AssassinRow t={t} leaders={victims} />}
+      <div className="min-h-0 flex-1">
+        <OrdersBody t={t} />
+      </div>
+    </div>
+  )
+}
+
+/** Assassins (c109): pick a leader of an empire in Range to attempt, once each Civilise, before anything but cards. */
+function AssassinRow({ t, leaders }: { t: Table; leaders: string[] }) {
+  return (
+    <details className="rounded border border-neutral-800 px-1.5 py-1">
+      <summary className="cursor-pointer text-xs text-neutral-300">Attempt an assassination</summary>
+      <p className="mt-1 text-xs text-neutral-500">You pick up to 3 cards, keeping one; the target picks up to its Leader number. A higher card kills the leader (2 glory).</p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {leaders.map((id) => {
+          const l = t.g.leaders[id]
+          return (
+            <Act key={id} t={t} kind="chip" action={{ type: 'ASSASSINATE', leaderId: id }}>
+              {l.name ?? 'Leader'} ({t.empireName(l.empireId)})
+            </Act>
+          )
+        })}
+      </div>
+    </details>
+  )
+}
+
+function AssassinPicking({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'civilise' || !s.assassination) return null
+  const a = s.assassination
+  const side = pendingAssassinSide(a)
+  const l = t.g.leaders[a.leaderId]
+  const who = side === 'assassin' ? t.empireName(a.empireId) : t.empireName(a.targetEmpireId)
+  const mine = side && a[side].player === t.me ? a[side] : null
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-base font-semibold">Assassination: {l?.name ?? 'a leader'} of the {t.empireName(a.targetEmpireId)}</h3>
+      {!mine && <p className="text-xs text-neutral-400">The {who} are picking a card.</p>}
+      {mine && (
+        <>
+          <p className="text-xs text-neutral-400">
+            Your card: <strong>{mine.card ? cardById(mine.card).value : '—'}</strong> (pick {mine.picked} of {mine.max}). {side === 'assassin' ? 'Higher than theirs kills the leader; a tie fails.' : 'The assassin needs a higher card than yours.'}
+          </p>
+          <div className="flex gap-1">
+            <Act t={t} kind="chip" action={{ type: 'ASSASSIN_PICK', keep: true }}>Keep it</Act>
+            {mine.picked < mine.max && <Act t={t} kind="chip" action={{ type: 'ASSASSIN_PICK', keep: false }}>Discard and pick another</Act>}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Hapsburgs (c46): place the marriage marker on an empire's card, once in each of their actions. */
+function MarriageRow({ t, targets }: { t: Table; targets: EmpireId[] }) {
+  const on = Object.values(t.g.empires).find((e) => e.marriage)?.marriage?.target
+  return (
+    <details className="rounded border border-neutral-800 px-1.5 py-1">
+      <summary className="cursor-pointer text-xs text-neutral-300">Marriage marker{on ? ` (now on the ${t.empireName(on)})` : ''}</summary>
+      <p className="mt-1 text-xs text-neutral-500">The empire loses 3 glory if it moves into your lands in its next action.</p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {targets.map((id) => (
+          <Act key={id} t={t} kind="chip" action={{ type: 'MARRY', empireId: id }}>
+            {t.empireName(id)}
+          </Act>
+        ))}
+      </div>
+    </details>
+  )
+}
+
+function OrdersBody({ t }: { t: Table }) {
   const harvest = harvestJustHappened(t)
   // Your plan note for the empire acting now, written with its marker (./PlanNote.tsx), above the question.
   const planned = actingPlanEmpire(t)
@@ -145,7 +230,7 @@ function OrdersFlow({ t }: { t: Table }) {
     case 'startEmpire':
       return <StartFlow t={t} />
     case 'setup':
-      return s.stage === 'capital' ? <CapitalFlow t={t} /> : s.stage === 'build' ? <BuildFlow t={t} /> : <MoveFlow t={t} />
+      return s.stage === 'capital' ? <CapitalFlow t={t} /> : s.stage === 'special' ? <SetupSpecialFlow t={t} /> : s.stage === 'build' ? <BuildFlow t={t} /> : <MoveFlow t={t} />
     case 'build':
       return <BuildFlow t={t} />
     case 'maintain':
@@ -606,6 +691,8 @@ function StartFlow({ t }: { t: Table }) {
   const card = pick ? cardById(pick) : null
   const age = card ? startAge(t.ctx, card) : null
   const counterSet = set && sets.includes(set) ? set : sets[0]
+  // Hellenes, Novgorod (c5, c159): may start with democracy, with its glory (rules version 8).
+  const startWith = card ? specialsOfCard(t.g, card).mayStartWith : undefined
   return (
     <div>
       <Question sub="Pick a card — below or in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
@@ -632,10 +719,15 @@ function StartFlow({ t }: { t: Table }) {
           {card.empire.startRule && 'age' in age ? (
             <StartRulePicker key={card.id} t={t} card={card} counterSet={counterSet} />
           ) : (
-            <div className="mt-2">
+            <div className="mt-2 flex flex-wrap gap-1">
               <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
                 Start {card.empire.name}
               </Act>
+              {startWith && 'age' in age && (!startWith.ages || startWith.ages.includes(age.age)) && (
+                <Act t={t} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, startsWith: startWith.artefact }}>
+                  Start with {artefactLabel(startWith.artefact)}
+                </Act>
+              )}
             </div>
           )}
         </div>
@@ -718,6 +810,50 @@ function CapitalFlow({ t }: { t: Table }) {
         ))}
       </div>
       <AllOptions t={t} />
+    </div>
+  )
+}
+
+/** India, Pakistan, Iran (c151, c152, c154): the set-up choice the special offers — or none. */
+function SetupSpecialFlow({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'setup') return null
+  const e = t.g.empires[s.empireId]
+  const c = setupSpecialChoices(t.ctx, e)
+  return (
+    <div>
+      <Question sub="The empire’s special offers this as its set-up ends.">{t.empireName(s.empireId)}: a last set-up choice</Question>
+      {c.disorder.length > 0 && (
+        <>
+          <div className="text-xs text-neutral-400">Disorder one neighbouring area</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {c.disorder.map((a) => (
+              <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'SETUP_SPECIAL', disorder: a }}>
+                {t.areaName(a)}
+              </Act>
+            ))}
+          </div>
+        </>
+      )}
+      {c.adopt.length > 0 && (
+        <>
+          <div className="mt-2 text-xs text-neutral-400">Adopt a religion</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {c.adopt.map((o) => (
+              <Act key={o.artefact} t={t} kind="chip" action={{ type: 'SETUP_SPECIAL', adopt: o.artefact, fromEmpireId: o.from }}>
+                {artefactLabel(o.artefact)} (from the {t.empireName(o.from)})
+              </Act>
+            ))}
+          </div>
+        </>
+      )}
+      {c.disorder.length === 0 && (
+        <div className="mt-3">
+          <Act t={t} action={{ type: 'END_ACTION' }}>
+            Adopt nothing
+          </Act>
+        </div>
+      )}
     </div>
   )
 }

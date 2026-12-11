@@ -90,7 +90,11 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       break
     case 'setup':
       if (s.stage === 'capital') out.push({ type: 'SETUP_CAPITAL', label: 'Place the capital', fields: [{ key: 'area', label: 'Area', kind: 'area' }] })
-      else {
+      else if (s.stage === 'special') {
+        out.push({ type: 'SETUP_SPECIAL', label: 'Disorder an adjacent area (special)', fields: [{ key: 'disorder', label: 'Area', kind: 'area' }] })
+        out.push({ type: 'SETUP_SPECIAL', label: 'Adopt a religion (special)', fields: [{ key: 'adopt', label: 'Religion', kind: 'select', options: Object.values(ARTEFACT_BY_ID).filter((x) => x.kind === 'religion').map((x) => ({ value: x.id, label: x.name })) }, { key: 'fromEmpireId', label: 'From empire', kind: 'empire' }] })
+        out.push({ type: 'END_ACTION', label: 'Done', fields: [] })
+      } else {
         out.push({ type: 'BUILD', label: 'Build starting units', fields: [{ key: 'unitType', label: 'Unit', kind: 'unitType' }, { key: 'area', label: 'Start area', kind: 'area' }, { key: 'count', label: 'How many', kind: 'number', default: 1 }] })
         out.push({ type: 'SETUP_LEADER', label: 'Set up the named leader', fields: [{ key: 'name', label: 'Leader', kind: 'text' }, { key: 'area', label: 'Area', kind: 'area' }] })
         out.push({ type: 'END_ACTION', label: 'Done building', fields: [] })
@@ -124,7 +128,9 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       const c = s.conflict
       if (!c) out.push({ type: 'RESOLVE_CONFLICT', label: 'Resolve a conflict', fields: [{ key: 'area', label: 'Area', kind: 'select', options: s.areas.map((a) => ({ value: a, label: g.map.areas.find((x) => x.id === a)?.name ?? a })) }] })
       // Only the side being asked sees each choice: a retreat is offered only to a side that may retreat (06.046).
-      else if (c.sub === 'retreat') {
+      else if (c.sub === 'retreat' && c.bribe) {
+        if (c[c.bribe].player === me) out.push({ type: 'BRIBE', label: 'Bribe them to retreat (Phoenicians)?', fields: [{ key: 'pay', label: 'Pay', kind: 'bool' }] })
+      } else if (c.sub === 'retreat') {
         const which = pendingRetreatSide(c)
         if (which && c[which].player === me) out.push({ type: 'RETREAT', label: 'Retreat?', fields: [{ key: 'retreat', label: 'Retreat', kind: 'bool' }] })
       } else if (c.sub === 'redraw') {
@@ -141,6 +147,11 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       out.push({ type: 'DESTINY_DISCARD', label: `Discard down to ${s.limit}`, fields: [{ key: 'discard', label: 'Discard', kind: 'cards' }] })
       break
     case 'civilise':
+      if (s.assassination) {
+        out.push({ type: 'ASSASSIN_PICK', label: 'Keep this assassination card (or discard it and pick another)', fields: [{ key: 'keep', label: 'Keep', kind: 'bool' }] })
+        break
+      }
+      if (s.empireId && g.empires[s.empireId] && !s.used.includes('assassinate')) out.push({ type: 'ASSASSINATE', label: 'Attempt an assassination (Assassins)', fields: [{ key: 'leaderId', label: 'Leader', kind: 'leader' }] })
       out.push({ type: 'PLAY_ARTEFACT', label: 'Play an artefact', fields: [{ key: 'cardId', label: 'Card', kind: 'card' }, { key: 'empireId', label: 'On empire', kind: 'empire' }, { key: 'area', label: 'Area', kind: 'area', optional: true }, { key: 'secondEmpireId', label: 'Second empire (peace treaty)', kind: 'empire', optional: true }, { key: 'secondArea', label: 'Second area', kind: 'area', optional: true }] })
       out.push({ type: 'PLAY_EVENT', label: 'Play an event', fields: [{ key: 'cardId', label: 'Card', kind: 'card' }, { key: 'target', label: 'Target (empire, area or player id)', kind: 'text', optional: true }] })
       if (s.empireId) {

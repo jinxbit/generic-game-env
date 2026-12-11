@@ -6,9 +6,10 @@
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Empire, Unit } from '../types.ts'
-import { areaName, chronicle, list, newId, playerName, unitsLost, type Ctx } from './context.ts'
+import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { controller, hasLeaderIn, ix, presentIn, removeLoneLeaders, removeUnit, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { areasOf, controller, hasLeaderIn, immediateGlory, ix, presentIn, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { cardById } from '../data/cards/index.ts'
 
 /** Run after every action and after every step that can move or remove units. */
 export function endOfAction(ctx: Ctx): void {
@@ -147,7 +148,41 @@ export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
   delete ctx.g.empires[e.id]
   ctx.g.fallen.push({ ...e })
   chronicle(ctx, { kind: 'empireFalls', text: `The ${e.name} of ${playerName(ctx, e.owner)} pass from history (${why}).`, players: [e.owner], empires: [e.id], areas: [...areas] })
+  if (ctx.g.moreSpecials) successorsTakeOver(ctx, e)
   clearVacantAreas(ctx)
+}
+
+/**
+ * Successor State (c162, rules version 8): when the empire it started from is
+ * discarded, its card is discarded instead and the empire carries on as that
+ * empire, under its card.
+ */
+function successorsTakeOver(ctx: Ctx, gone: Empire): void {
+  for (const y of Object.values(ctx.g.empires)) {
+    if (y.inherits !== gone.cardId || !specialsOf(ctx, y).inherit?.replaceOnDiscard) continue
+    const was = y.name
+    ctx.g.discard.push(y.cardId)
+    y.cardId = gone.cardId
+    y.name = cardById(gone.cardId).empire.name
+    delete y.inherits
+    power(ctx, 'successorTakesOver', { text: `With the ${gone.name} gone, the ${was} take up their name and card.`, empires: [y.id], data: { card: gone.cardId } })
+  }
+}
+
+/**
+ * Mongols (c41, rules version 8): +2 glory for each empire adjacent to theirs
+ * that another player discards (a Discard action). Adjacent: one of its areas
+ * is, or borders, one of the Mongols' (AMBIG-17). Call before the discard.
+ */
+export function adjacentDiscardGlory(ctx: Ctx, gone: Empire): void {
+  if (!ctx.g.moreSpecials) return
+  const m = ix(ctx)
+  const theirs = areasOf(ctx, gone.id)
+  for (const x of Object.values(ctx.g.empires)) {
+    if (x.id === gone.id || x.owner === gone.owner) continue
+    const mine = new Set(areasOf(ctx, x.id))
+    if (theirs.some((a) => mine.has(a) || (m.neighbours.get(a) ?? []).some((b) => mine.has(b)))) immediateGlory(ctx, x, 'adjacentDiscard')
+  }
 }
 
 export const KINGDOM_TYPES = UNIT_TYPES.filter((t) => !['elephant', 'nuke', 'starwars'].includes(t.cls))

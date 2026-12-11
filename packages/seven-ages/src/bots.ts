@@ -8,7 +8,7 @@
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { cardById } from './data/cards/index.ts'
 import { MARKER_SET } from './engine/turn.ts'
-import { allowedCounterSets, startAge, startOptions } from './engine/start.ts'
+import { allowedCounterSets, setupSpecialChoices, startAge, startOptions } from './engine/start.ts'
 import { candidates, markerFaces, nonEmpireAllowance } from './engine/turn.ts'
 import { maintenanceCost } from './engine/production.ts'
 import { tradePartners } from './engine/trade.ts'
@@ -115,6 +115,13 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
         for (const a of startsOf(e)) add({ type: 'SETUP_CAPITAL', area: a })
         break
       }
+      if (s.stage === 'special') {
+        const c = setupSpecialChoices(ctx, e)
+        for (const a of c.disorder) add({ type: 'SETUP_SPECIAL', disorder: a })
+        for (const o of c.adopt) add({ type: 'SETUP_SPECIAL', adopt: o.artefact, fromEmpireId: o.from })
+        add({ type: 'END_ACTION' })
+        break
+      }
       const units = Object.values(g.units).filter((u) => u.empireId === e.id).length
       if (units < 4) for (const a of startsOf(e)) for (const t of ['spear', 'archer', 'sword', 'rifle']) add({ type: 'BUILD', unitType: t, area: a })
       add({ type: 'END_ACTION' })
@@ -185,7 +192,10 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
         for (const a of s.areas) add({ type: 'RESOLVE_CONFLICT', area: a })
         break
       }
-      if (c.sub === 'retreat') add({ type: 'RETREAT', retreat: false })
+      if (c.sub === 'retreat' && c.bribe) {
+        add({ type: 'BRIBE', pay: false })
+        add({ type: 'BRIBE', pay: true })
+      } else if (c.sub === 'retreat') add({ type: 'RETREAT', retreat: false })
       else if (c.sub === 'redraw') add({ type: 'REDRAW', redraw: false })
       else if (c.sub === 'commit') {
         const side = c.active.player === player && !c.active.ready ? c.active : c.defender
@@ -210,6 +220,11 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       // large enough to keep bidding, then a leader, then a city.
       const e = s.empireId ? g.empires[s.empireId] : null
       const lands = e ? Object.entries(g.areas).filter(([id, a]) => a.heldBy === e.id && ix(ctx).area.get(id)?.kind === 'land').map(([id]) => id) : []
+      if (s.assassination) {
+        add({ type: 'ASSASSIN_PICK', keep: true })
+        add({ type: 'ASSASSIN_PICK', keep: false })
+        break
+      }
       if (e && s.drawnLeader) {
         for (const a of lands) add({ type: 'KEEP_LEADER', keep: true, area: a })
         add({ type: 'KEEP_LEADER', keep: false })

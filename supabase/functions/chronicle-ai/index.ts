@@ -41,7 +41,7 @@ import {
   viewPushMessages,
   writeGameStateCAS,
 } from '../_shared/gameEnforcement.ts'
-import { anthropicKey, askClaude, CHRONICLE_MODEL, emptyUsage, type ClaudeMessage, type Effort } from '../_shared/claude.ts'
+import { anthropicKey, askClaude, CHRONICLE_MODEL, emptyUsage, promptContent, type ClaudeMessage, type Effort } from '../_shared/claude.ts'
 
 /** A brief for a long game runs to a few hundred thousand tokens; this keeps a runaway request from spending far more. */
 const MAX_PROMPT = 3_000_000
@@ -133,7 +133,7 @@ async function run(p: {
     return { status, body: { ok: false, error, ...extra } }
   }
   try {
-    const messages: ClaudeMessage[] = [{ role: 'user', content: p.prompt }]
+    const messages: ClaudeMessage[] = [{ role: 'user', content: promptContent(p.prompt) }]
     const ask = () => askClaude(p.apiKey, { system: p.system, messages, effort: p.effort, maxTokens: p.maxTokens, usage })
     let reply = await ask()
     let fixed = false
@@ -141,7 +141,7 @@ async function run(p: {
       const ctx = await loadGameContext(p.supabase, p.gameId, p.callerUserId)
       if (!ctx) return fail(404, 'The game is gone.')
       const state = ctx.gameState.state
-      const kept = p.ai.keep(p.kind, reply, state, p.context, p.playerId)
+      const kept = p.ai.keep(p.kind, reply, state, p.context, p.playerId, fixed)
       if (!kept.ok) {
         if (kept.fix && !fixed) {
           fixed = true

@@ -8,6 +8,9 @@
 //   area:europe:land2  area:world:all1  area:britain:sea1
 //   nonEuropean3  nonEuropean2:land  religion:christianity2
 //   !progress1  !winTrade1  !tieTrade2  !liberateCity1  !takeArea1  !buildCity1   (immediate glory, 13.001)
+//   CE boxes (rules version 8): !liberateLandAdvanced1 !liberateLastArea3 !landConflictWon1 !seaConflictWon1
+//   !winTradeAdvanced1 !tradeProgress1 !liberateCityValue1 !liberateLandAdvancedOther1 !liberateCityAdvancedOther1
+//   !adjacentDiscard2 !assassinate2
 
 import type { GloryCategory, ImmediateGlory, Religion, Resource } from '../../types.ts'
 
@@ -32,7 +35,7 @@ export function parseGlory(text: string): { glory: GloryCategory[]; immediate: I
   const immediate: ImmediateGlory[] = []
   for (const token of text.split(/\s+/).filter(Boolean)) {
     if (token.startsWith('!')) {
-      const m = /^!(progress|winTrade|tieTrade|liberateCity|takeArea|buildCity|artefact)(\d+)$/.exec(token)
+      const m = /^!(progress|winTrade|tieTrade|liberateCity|takeArea|buildCity|artefact|liberateLandAdvanced|liberateLandAdvancedOther|liberateCityAdvancedOther|liberateLastArea|landConflictWon|seaConflictWon|winTradeAdvanced|tradeProgress|liberateCityValue|adjacentDiscard|assassinate)(\d+)$/.exec(token)
       if (!m) throw new Error(`Unknown immediate glory "${token}".`)
       immediate.push({ on: m[1] as ImmediateGlory['on'], glory: Number(m[2]) })
       continue

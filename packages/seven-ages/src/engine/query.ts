@@ -8,9 +8,10 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
 import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
-import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
+import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
+import { V10_FIELDS, V8_FIELDS } from '../data/cards/ce/specials.ts'
 
 /**
  * The type a hidden-information viewer sees for another player's counter that
@@ -89,6 +90,9 @@ export function startsOf(e: Empire): AreaId[] {
 
 const SPECIALS_ON = new WeakMap<Card, EmpireSpecials>()
 const SPECIALS_OFF = new WeakMap<Card, EmpireSpecials>()
+const SPECIALS_V8 = new WeakMap<Card, EmpireSpecials>()
+const SPECIALS_V10 = new WeakMap<Card, EmpireSpecials>()
+const INHERITED = new Map<string, EmpireSpecials>()
 
 /**
  * A card's special as the engine runs it in this game. The EmpireSide fields
@@ -99,7 +103,7 @@ const SPECIALS_OFF = new WeakMap<Card, EmpireSpecials>()
  * version 1 replays as it was played.
  */
 export function specialsOfCard(g: GameData, card: Card): EmpireSpecials {
-  const cache = g.specials ? SPECIALS_ON : SPECIALS_OFF
+  const cache = !g.specials ? SPECIALS_OFF : g.lateSpecials ? SPECIALS_V10 : g.moreSpecials ? SPECIALS_V8 : SPECIALS_ON
   const hit = cache.get(card)
   if (hit) return hit
   const s = card.empire
@@ -110,13 +114,43 @@ export function specialsOfCard(g: GameData, card: Card): EmpireSpecials {
   if (s.specialManoeuvres) base.manoeuvres = s.specialManoeuvres
   if (s.galleysInOcean) base.galleysInOcean = true
   if (s.countDesertTundra) base.harvestTerrains = ['desert', 'tundra']
-  const out = g.specials && s.specials ? { ...base, ...s.specials } : base
+  const out: EmpireSpecials = g.specials && s.specials ? { ...base, ...s.specials } : base
+  // Rules version 8's fields (data/cards/ce/specials.ts) are text before it.
+  if (!g.moreSpecials) for (const k of V8_FIELDS) delete out[k]
+  if (!g.lateSpecials) for (const k of V10_FIELDS) delete out[k]
   cache.set(card, out)
   return out
 }
 
 export function specialsOf(ctx: Ctx, e: Empire): EmpireSpecials {
-  return specialsOfCard(ctx.g, cardOf(e))
+  const own = specialsOfCard(ctx.g, cardOf(e))
+  const from = inheritedCard(ctx, e)
+  if (!from) return own
+  // Free State / Successor State (c99, c162): the special of the empire it started from, less that empire's
+  // initial benefits (set-up elites, Manoeuvres, forts, conversion, artefacts, initial costs), plus its own.
+  const key = `${e.cardId}:${from.id}:${ctx.g.lateSpecials ? 10 : 8}`
+  const hit = INHERITED.get(key)
+  if (hit) return hit
+  const theirs: EmpireSpecials = { ...specialsOfCard(ctx.g, from) }
+  for (const k of INITIAL_BENEFITS) delete theirs[k]
+  if (theirs.costs) theirs.costs = theirs.costs.filter((c) => !c.initial)
+  const out = { ...theirs, ...own }
+  INHERITED.set(key, out)
+  return out
+}
+
+/** Special fields that are initial benefits (set-up only), which a Free / Successor State doesn't inherit. */
+const INITIAL_BENEFITS = ['elites', 'elitesByAge', 'manoeuvres', 'manoeuvresByAge', 'freeForts', 'convert', 'startsWith', 'mayStartWith', 'initialPromotion', 'noInitial', 'inherit'] as const satisfies readonly (keyof EmpireSpecials)[]
+
+/** The card a Free / Successor State inherits from (`Empire.inherits`, rules version 8), or null. */
+export function inheritedCard(ctx: Ctx, e: Empire): Card | null {
+  return e.inherits && ctx.g.moreSpecials ? cardById(e.inherits) : null
+}
+
+/** The card whose glory icons (and immediate-glory box) the empire scores: its own, or for the Successor State (c162) the one it inherits. */
+export function gloryCardOf(ctx: Ctx, e: Empire): Card {
+  const from = inheritedCard(ctx, e)
+  return from && specialsOfCard(ctx.g, cardOf(e)).inherit?.glory ? from : cardOf(e)
 }
 
 /** Whether a special's unit reference ('cavalry', 'chariot', 'ship'...) names this unit type. */
@@ -235,7 +269,8 @@ export function isNeutral(ctx: Ctx, area: AreaId): boolean {
 
 /** Barbarian now (13.009): in an age its card's 'no cities' icon covers — every age for an icon with no age, from rules version 3. */
 export function isBarbarian(ctx: Ctx, e: Empire): boolean {
-  const card = cardOf(e).empire
+  // A Free / Successor State has the city restrictions of the empire it inherits from (c99, c162).
+  const card = (inheritedCard(ctx, e) ?? cardOf(e)).empire
   if (card.barbarianThroughout && ctx.g.barbarianIcons) return true
   return card.barbarianAges?.includes(ageOfEmpire(e)) ?? false
 }
@@ -333,7 +368,9 @@ export interface NumberPart {
  * sum, so an explanation built from this always adds up to what the rules use.
  */
 export function tradeNumberParts(ctx: Ctx, e: Empire): NumberPart[] {
-  const card = cardOf(e).empire
+  // A Free / Successor State's trade number is that of the empire it started from (c99, c162).
+  const from = inheritedCard(ctx, e)
+  const card = (from && specialsOf(ctx, e).inherit?.trade ? from : cardOf(e)).empire
   const age = ageOfEmpire(e)
   const byAge = card.tradeByAge?.[age]
   const parts: NumberPart[] = [{ label: byAge !== undefined ? `Empire card (age ${age})` : 'Empire card', amount: byAge ?? card.trade }]
@@ -745,11 +782,30 @@ export function endWorldWar(ctx: Ctx, endedBy: EmpireId | null): void {
   }
 }
 
+const CLASSIC_IMMEDIATE = new Set<string>(['progress', 'winTrade', 'tieTrade', 'liberateCity', 'takeArea', 'buildCity', 'artefact'])
+
+const IMMEDIATE_WORDS: Partial<Record<ImmediateGlory['on'], string>> = {
+  liberateLandAdvanced: 'land liberated from a more advanced empire',
+  liberateLandAdvancedOther: 'land liberated from a more advanced empire',
+  liberateCityAdvancedOther: 'city liberated from a more advanced empire',
+  liberateLastArea: 'the last area of an empire liberated',
+  landConflictWon: 'land conflict won',
+  seaConflictWon: 'conflict won at sea',
+  winTradeAdvanced: 'trade won against a more advanced empire',
+  tradeProgress: 'progress gained in trade',
+  liberateCityValue: 'city liberated',
+  adjacentDiscard: 'a neighbouring empire discarded',
+  assassinate: 'leader assassinated',
+}
+
 /** Immediate glory conditions on the empire's card (13.001). Never during Harvest glory. */
-export function immediateGlory(ctx: Ctx, e: Empire, on: string, times = 1): void {
+export function immediateGlory(ctx: Ctx, e: Empire, on: ImmediateGlory['on'], times = 1): void {
   if (ctx.g.step.kind === 'buyGlory' || ctx.g.step.kind === 'hocking') return
-  for (const ig of cardOf(e).empire.immediateGlory ?? []) {
-    if (ig.on === on && times > 0) empireGlory(ctx, e, ig.glory * times, `immediate glory: ${on}`)
+  for (const ig of gloryCardOf(ctx, e).empire.immediateGlory ?? []) {
+    if (ig.on !== on || times <= 0) continue
+    // The CE boxes beyond the original vocabulary score from rules version 8 (data/cards/ce/index.ts IMMEDIATE).
+    if (!ctx.g.moreSpecials && !CLASSIC_IMMEDIATE.has(on)) continue
+    empireGlory(ctx, e, ig.glory * times, `immediate glory: ${IMMEDIATE_WORDS[on] ?? on}`)
   }
 }
 

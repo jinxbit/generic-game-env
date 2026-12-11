@@ -11,7 +11,8 @@
 // Cards are always whole: the row keeps room above them (a picked card
 // rises) and below them (its own scrollbar), and when the hand is wider than
 // the map it scrolls sideways, with ‹ › buttons at the ends that show while
-// there is more to see.
+// there is more to see. The mouse wheel scrolls it sideways too
+// (useWheelSideways.ts).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
@@ -21,6 +22,7 @@ import { AgeBadge } from '../HandCard.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
+import { useWheelSideways } from './useWheelSideways.ts'
 import { cancelText, effectText, muted, reactionParts } from '../../engine/reactions.ts'
 
 /** What the step wants from the hand: nothing, one card or several. */
@@ -78,6 +80,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
     ro.observe(el)
     return () => ro.disconnect()
   })
+  useWheelSideways(row, Boolean(t.me) && hand.length > 0)
   const scrollBy = (dir: number) => row.current?.scrollBy({ left: dir * Math.max(140, (row.current?.clientWidth ?? 0) * 0.8), behavior: 'smooth' })
   if (!t.me || hand.length === 0) return null
   const cards = hand.filter(Boolean).map((id) => cardById(id)).sort((x, y) => Math.min(...x.empire.ages) - Math.min(...y.empire.ages) || x.id - y.id)

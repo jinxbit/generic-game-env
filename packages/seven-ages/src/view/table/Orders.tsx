@@ -250,6 +250,7 @@ function OrdersFlow({ t }: { t: Table }) {
   // A card waiting for this player's answer, whatever the step (rules version 11).
   if (t.g.reaction) return <ReactionFlow t={t} />
   if (t.g.plague) return <PlagueFlow t={t} />
+  if (t.g.nineLives) return <NineLivesFlow t={t} />
   if (t.g.window) return <WindowFlow t={t} />
   switch (s.kind) {
     case 'flip':
@@ -402,6 +403,26 @@ function WindowFlow({ t }: { t: Table }) {
       <div className="mt-2">
         <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
           Pass
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+/** Nine Lives was played on you (rules version 13): keep the card you drew, or throw it back for another. */
+function NineLivesFlow({ t }: { t: Table }) {
+  const n = t.g.nineLives!
+  return (
+    <div>
+      <Question sub="If you throw it back, it goes to the discard pile and you draw another from the deck.">
+        Nine Lives: keep <span {...cardHover(t, n.cardId)}>{cardById(n.cardId).event.name}</span>, the card you drew?
+      </Question>
+      <div className="flex flex-wrap gap-2">
+        <Act t={t} kind="primary" action={{ type: 'NINE_LIVES', redraw: true }}>
+          Throw it back, draw another
+        </Act>
+        <Act t={t} action={{ type: 'NINE_LIVES', redraw: false }}>
+          Keep it
         </Act>
       </div>
     </div>

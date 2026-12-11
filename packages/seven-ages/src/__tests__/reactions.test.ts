@@ -853,3 +853,58 @@ describe('Blowback, Intervention and Infiltration (rules version 12)', () => {
     expect(ctx.g.empires[`e${PLAGUE}`].cardId).toBe(card(PLAGUE))
   })
 })
+
+describe('Nine Lives and Miracle Cure (rules version 13)', () => {
+  const NINE_LIVES = 43
+
+  it('Nine Lives on yourself: the card you drew goes back and another comes', async () => {
+    const { drawInto } = await import('../engine/query.ts')
+    const ctx = world()
+    civilising(ctx, NINE_LIVES)
+    const [drawn] = drawInto(ctx, 'p1', 1)
+    expect(ctx.g.drawn).toEqual({ player: 'p1', cardId: drawn, turn: ctx.g.turn })
+    playEvent(ctx, 'p1', card(NINE_LIVES), 'p1')
+    expect(ctx.g.players.p1.hand).not.toContain(drawn)
+    expect(ctx.g.discard).toContain(drawn)
+    expect(ctx.g.players.p1.hand).toHaveLength(1)
+  })
+
+  it('Nine Lives on another player: they choose', async () => {
+    const { drawInto } = await import('../engine/query.ts')
+    const { answerNineLives } = await import('../engine/cardEventsReact.ts')
+    const ctx = world()
+    civilising(ctx, NINE_LIVES)
+    delete ctx.g.drawn
+    expect(() => playEvent(ctx, 'p1', card(NINE_LIVES), 'p2')).toThrow(/no card drawn/)
+    ctx.g.players.p1.hand.push(card(NINE_LIVES))
+    const [drawn] = drawInto(ctx, 'p2', 1)
+    playEvent(ctx, 'p1', card(NINE_LIVES), 'p2')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    answerNineLives(ctx, 'p2', false)
+    expect(ctx.g.players.p2.hand).toEqual([drawn])
+    expect(ctx.g.nineLives).toBeUndefined()
+  })
+
+  it('Miracle Cure: a leader removed this turn stays, with its empire’s units', async () => {
+    const { loseLeader } = await import('../engine/query.ts')
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'nubia'])
+    ctx.g.leaders.l1 = { id: 'l1', counter: 'x', name: 'Ramesses', empireId: e.id, area: 'egypt', types: ['tactician'], named: true }
+    for (const u of Object.values(ctx.g.units)) if (u.area === 'egypt') delete ctx.g.units[u.id]
+    loseLeader(ctx, 'l1', 'test')
+    expect(ctx.g.leaders.l1).toBeUndefined()
+    civilising(ctx, MIRACLE_CURE)
+    expect(() => playEvent(ctx, 'p1', card(MIRACLE_CURE), e.id, 'l1@egypt')).toThrow(/Miracle Cure/)
+    playEvent(ctx, 'p1', card(MIRACLE_CURE), e.id, 'l1@nubia')
+    expect(ctx.g.leaders.l1?.area).toBe('nubia')
+  })
+
+  it('version 12 games record none of it', async () => {
+    const { drawInto } = await import('../engine/query.ts')
+    const ctx = world()
+    delete ctx.g.deepReactions
+    delete ctx.g.drawn
+    drawInto(ctx, 'p1', 1)
+    expect(ctx.g.drawn).toBeUndefined()
+  })
+})

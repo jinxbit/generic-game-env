@@ -8,6 +8,7 @@ import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from '.
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
 import { addMoney, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
+import type { Leader, PlayerId } from '../types.ts'
 import { startUprising } from './assassination.ts'
 import { cardById } from '../data/cards/index.ts'
 import { tradePartners } from './trade.ts'
@@ -267,6 +268,52 @@ function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
 function infiltrationParts(choice: string | undefined): [string, string | undefined] {
   const [empire, ...rest] = (choice ?? '').split('>')
   return [empire, rest.length ? rest.join('>') : undefined]
+}
+
+
+// ---- Nine Lives (c43): the last card a player drew this turn, thrown back for another.
+
+/** The card Nine Lives could send back for this player: the last one they drew into their hand this turn, if they still hold it. */
+function nineLivesCard(ctx: Ctx, player: PlayerId): number | null {
+  const d = ctx.g.drawn
+  if (!d || d.player !== player || d.turn !== ctx.g.turn || !ctx.g.players[player]?.hand.includes(d.cardId)) return null
+  return d.cardId
+}
+
+function redraw(ctx: Ctx, player: PlayerId, cardId: number): void {
+  const hand = ctx.g.players[player].hand
+  hand.splice(hand.indexOf(cardId), 1)
+  ctx.g.discard.push(cardId)
+  const next = drawCard(ctx)
+  if (next !== null) {
+    hand.push(next)
+    ctx.g.drawn = { player, cardId: next, turn: ctx.g.turn }
+  }
+  chronicle(ctx, { kind: 'event', text: `Nine Lives: ${playerName(ctx, player)} throw back a card and draw another.`, players: [player] })
+}
+
+/** NINE_LIVES: the player Nine Lives was played on keeps their card, or throws it back for another. */
+export function answerNineLives(ctx: Ctx, player: PlayerId, again: boolean): void {
+  const n = ctx.g.nineLives
+  if (!n) fail('Nothing to answer.')
+  if (n.player !== player) fail(`Waiting for ${playerName(ctx, n.player)}.`)
+  delete ctx.g.nineLives
+  if (again && ctx.g.players[player].hand.includes(n.cardId)) redraw(ctx, player, n.cardId)
+  else announce(ctx, `${playerName(ctx, player)} keep the card they drew.`)
+}
+
+
+// ---- Miracle Cure (c87), its other part: a leader removed this turn stays on the map.
+
+/** Where a leader removed this turn may stay: its own area if its empire still has units there, else any area holding that empire's units. */
+function cureAreas(ctx: Ctx, l: Leader): string[] {
+  const units = Object.values(ctx.g.units).filter((u) => u.empireId === l.empireId)
+  if (units.some((u) => u.area === l.area)) return [l.area]
+  return [...new Set(units.map((u) => u.area))].sort()
+}
+
+function curable(ctx: Ctx, empireId?: string): NonNullable<Ctx['g']['lostLeaders']> {
+  return (ctx.g.lostLeaders ?? []).filter((x) => x.turn === ctx.g.turn && !ctx.g.leaders[x.leader.id] && ctx.g.empires[x.leader.empireId] && (!empireId || x.leader.empireId === empireId) && cureAreas(ctx, x.leader).length > 0)
 }
 
 export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
@@ -831,5 +878,38 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   intervention: {
     at: [],
     run: () => fail('Intervention is played when an event is played that picks a card from the deck: in answer to it.'),
+  },
+  // c43 Nine Lives: on a player who drew a card into their hand this turn; they may throw it back and draw another.
+  nineLives: {
+    at: ['actionEnd', 'destiny', 'civilise', 'production'],
+    can: (ctx) => Object.keys(ctx.g.players).some((p) => nineLivesCard(ctx, p) !== null),
+    run(ctx, play) {
+      const p = targetPlayer(ctx, play)
+      const c = nineLivesCard(ctx, p)
+      if (c === null) fail(`${playerName(ctx, p)} hold no card drawn this turn.`)
+      if (p === play.player) redraw(ctx, p, c)
+      else {
+        ctx.g.nineLives = { player: p, cardId: c }
+        announce(ctx, `Nine Lives: ${playerName(ctx, p)} may throw back the card they drew and draw another.`)
+      }
+    },
+  },
+  // c87 Miracle Cure (its alternative to cancelling Plague): a leader removed this turn stays on the map, with its empire's units.
+  miracleCure: {
+    at: ['conflict', 'actionEnd', 'civilise', 'destiny', 'production', 'harvest'],
+    can: (ctx) => curable(ctx).length > 0,
+    choices(ctx, play) {
+      return curable(ctx, play.target).flatMap((x) => cureAreas(ctx, x.leader).map((a) => ({ id: `${x.leader.id}@${a}`, label: `${x.leader.name} in ${areaLabel(ctx, a)}` })))
+    },
+    run(ctx, play) {
+      const e = targetEmpire(ctx, play)
+      const [id, area] = (play.choice ?? '').split('@')
+      const x = curable(ctx, e.id).find((c) => c.leader.id === id)
+      if (!x || !cureAreas(ctx, x.leader).includes(area)) fail('Miracle Cure: choose a leader of this empire removed this turn, and where it stays.')
+      ctx.g.leaders[id] = { ...x.leader, area }
+      if (x.elite) e.elites += 1
+      ctx.g.lostLeaders = (ctx.g.lostLeaders ?? []).filter((c) => c !== x)
+      announce(ctx, `Miracle Cure: ${x.leader.name} of the ${e.name} lives, in ${areaLabel(ctx, area)}.`, e)
+    },
   },
 }

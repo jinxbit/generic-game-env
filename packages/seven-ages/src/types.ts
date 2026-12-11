@@ -1195,6 +1195,12 @@ export interface GameData {
   turnCards?: { turn: number; /** Cards on one action marker: Corrupt Administration, Shooting Star (by marker id). */ markerEffects?: { marker: string; effect: string }[]; /** Rare Conjunction / Vitesse!: the marker's empire acts again, with this action. */ again?: { marker: string; action: ActionKind }; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
+  /** The last card a player drew into their hand this turn (rules version 13: Nine Lives, c43, may send it back for another). */
+  drawn?: { player: PlayerId; cardId: number; turn: number }
+  /** Nine Lives played on another player: they choose whether to throw that card back and draw another (rules version 13). */
+  nineLives?: { player: PlayerId; cardId: number }
+  /** Leaders removed this turn (rules version 13): Miracle Cure (c87) may keep one on the map. `elite` = the Romans lost an elite marker with it. */
+  lostLeaders?: { leader: Leader; turn: number; elite?: boolean }[]
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */
   reactions?: boolean
   /** The reactions beyond event cancels are asked for too (rules version 12, hotseat): Strange Omen on an artefact being played, and the Production, Manoeuvre, conflict, Trade and end-of-turn reactions (engine/reactions.ts). */
@@ -1413,6 +1419,8 @@ export type GameAction =
   | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
   /** Carry Plague on to an area next to the one it last struck (rules version 11). */
   | (Base & { type: 'PLAGUE_AREA'; area: AreaId })
+  /** Nine Lives played on you (rules version 13): throw back the card you drew and draw another, or keep it. */
+  | (Base & { type: 'NINE_LIVES'; redraw: boolean })
   | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
   | (Base & { type: 'DRAW_LEADER' })

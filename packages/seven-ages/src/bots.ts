@@ -41,6 +41,10 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
     add({ type: 'REACT' })
     return out
   }
+  if (g.nineLives) {
+    add({ type: 'NINE_LIVES', redraw: false })
+    return out
+  }
   if (g.window) {
     add({ type: 'PASS_WINDOW' })
     return out

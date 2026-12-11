@@ -688,6 +688,8 @@ export function drawInto(ctx: Ctx, player: PlayerId, count: number): number[] {
     ctx.g.players[player].hand.push(c)
     drawn.push(c)
   }
+  // Nine Lives (c43, rules version 13) may send the last of them back.
+  if (ctx.g.deepReactions && drawn.length) ctx.g.drawn = { player, cardId: drawn[drawn.length - 1], turn: ctx.g.turn }
   return drawn
 }
 
@@ -724,8 +726,12 @@ export function loseLeader(ctx: Ctx, leaderId: string, why: string, died = true)
   if (!l) return
   delete ctx.g.leaders[leaderId]
   const e = ctx.g.empires[l.empireId]
+  // Miracle Cure (c87, rules version 13) may keep it on the map: kept for this turn.
+  const lost = ctx.g.deepReactions ? { leader: { ...l }, turn: ctx.g.turn } as NonNullable<GameData['lostLeaders']>[number] : null
+  if (lost) ctx.g.lostLeaders = [...(ctx.g.lostLeaders ?? []).filter((x) => x.turn === ctx.g.turn), lost]
   // Special (Romans, c12): an elite marker is lost each time a leader dies.
   if (e && died && e.elites > 0 && specialsOf(ctx, e).elitesFromLiberation) {
+    if (lost) lost.elite = true
     e.elites -= 1
     power(ctx, 'elitesFromLiberation', { text: `The ${e.name} lose an elite marker with ${l.name}.`, empires: [e.id], data: { leader: l.name } })
   }

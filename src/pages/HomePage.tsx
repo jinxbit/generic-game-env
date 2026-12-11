@@ -8,6 +8,7 @@ import { GameOverviewCard } from '../components/GameOverviewCard'
 import { GoogleSignIn } from '../components/GoogleSignIn'
 import { GuestSignIn } from '../components/GuestSignIn'
 import { Pagination } from '../components/Pagination'
+import { TestAccountSignIn } from '../components/TestAccountSignIn'
 import { useAuth } from '../hooks/useAuth'
 import { useDisplayName } from '../hooks/useDisplayName'
 import { useIsAdmin } from '../hooks/useIsAdmin'
@@ -122,6 +123,7 @@ export function HomePage() {
           Sign in with Discord, Google, or an email and password — or continue as a guest — to create or join a game with your friends.
         </p>
         {error && <ErrorBanner message={error.message} details={error.details} onDismiss={() => setError(null)} />}
+        <TestAccountSignIn onError={setError} />
         <div className="flex flex-col items-center gap-3">
           <DiscordSignIn onError={setError} />
           <GoogleSignIn onError={setError} />

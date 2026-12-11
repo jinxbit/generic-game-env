@@ -58,3 +58,31 @@ describe('write all missing annals', () => {
     expect(asked.filter((r) => r.kind === 'chapter')).toEqual([])
   }, 30000)
 })
+
+describe('the automatic narrative, switched off (Lior, 11 Dec 2026)', () => {
+  it('asks nothing when a round ends, when annals arrive with rounds untold, or for sources', async () => {
+    let s = playTo(2)
+    const asked: ChronicleAIRequest[] = []
+    const ask = async (r: ChronicleAIRequest) => {
+      asked.push(r)
+      return { ok: true as const, text: '', stored: false, pending: true }
+    }
+    const hook = renderHook(({ state }) => useAutoChapter(state, 'p1', ask, null), { initialProps: { state: s } })
+    // Play on through round ends, each move p1's where it can be.
+    for (let i = 0; i < 3000 && s.status === 'active' && s.turn < 4; i++) {
+      s = play(s, simplestMove(s, 5), 5000 + i)
+      hook.rerender({ state: s })
+    }
+    await new Promise((done) => setTimeout(done, 80))
+    expect(asked).toEqual([])
+    // Annals p1 asked for by hand arrive, with more rounds untold: nothing chains on.
+    expect(unwrittenTurns(s)).toBeGreaterThan(1)
+    const through = annalsEnd(s)!
+    const kept = chronicleAI.keep('annals', reply(s, through), s, { through }, 'p1') as unknown as { ok: boolean; action: never }
+    expect(kept.ok).toBe(true)
+    s = play(s, kept.action)
+    hook.rerender({ state: s })
+    await new Promise((done) => setTimeout(done, 80))
+    expect(asked).toEqual([])
+  }, 30000)
+})

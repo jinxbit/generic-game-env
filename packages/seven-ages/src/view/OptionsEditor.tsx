@@ -4,6 +4,7 @@ import { listExpansions } from '../expansions.ts'
 import { SCENARIOS } from '../scenarios.ts'
 import { MAPS, NEW_ROOM_MAP } from '../data/maps/index.ts'
 import type { GameOptions } from '../types.ts'
+import { AUTOMATIC_NARRATIVE } from '../chronicleAI.ts'
 
 /**
  * The create-game options: colours, the 16 optional rules (Players' guide),
@@ -36,7 +37,8 @@ const OPTIONAL_RULES: [BoolKey, string][] = [
   ['artefactEffects', '16. Artefact pre-requisites & effects'],
   ['kingdomsUnits', 'Kingdoms units (elephants, nukes, Star Wars)'],
   ['privateNotes', 'Private notes (revealed at the end)'],
-  ['autoChronicle', 'Claude writes the chronicle after every round'],
+  // Offered only while the automatic narrative is on (chronicleAI.ts AUTOMATIC_NARRATIVE).
+  ...(AUTOMATIC_NARRATIVE ? [['autoChronicle', 'Claude writes the chronicle after every round'] as [BoolKey, string]] : []),
 ]
 
 /** The cap choices: the rulebook's number (0), or a fixed number for every player. */

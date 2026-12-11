@@ -185,7 +185,10 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
         for (const a of s.areas) add({ type: 'RESOLVE_CONFLICT', area: a })
         break
       }
-      if (c.sub === 'retreat') add({ type: 'RETREAT', retreat: false })
+      if (c.sub === 'retreat' && c.bribe) {
+        add({ type: 'BRIBE', pay: false })
+        add({ type: 'BRIBE', pay: true })
+      } else if (c.sub === 'retreat') add({ type: 'RETREAT', retreat: false })
       else if (c.sub === 'redraw') add({ type: 'REDRAW', redraw: false })
       else if (c.sub === 'commit') {
         const side = c.active.player === player && !c.active.ready ? c.active : c.defender

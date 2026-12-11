@@ -8,7 +8,7 @@ import type { AreaId, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, Pl
 import { chronicle, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
-import { addGlory, ageOfEmpire, areasOf, cardOf, gameAge, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
+import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
 export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
@@ -270,7 +270,7 @@ type ContestSink = (what: string, cat: GloryCategory, values: Map<EmpireId, numb
  * wonders it holds (11.020). The view shows these (view/ambitions.tsx).
  */
 export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
-  const cats = [...cardOf(e).empire.glory]
+  const cats = [...gloryCardOf(ctx, e).empire.glory]
   // Heimat (c157): its new homeland scores even if homeland isn't a category.
   if (e.heimat && !cats.some((c) => c.kind === 'homeland')) cats.push({ kind: 'homeland' })
   // 11.020: +1 glory categories (value 1 if none).
@@ -385,7 +385,7 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
     for (const e of faithful) {
       if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) continue
       if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
-      if (!cardOf(e).empire.glory.some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
+      if (!gloryCardOf(ctx, e).empire.glory.some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
       const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (siteReligions(m.area.get(a)!).includes(r) || (ctx.opts.artefactEffects && g.areas[a].greatTemple === r))).length
       if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites, value: sites })
     }

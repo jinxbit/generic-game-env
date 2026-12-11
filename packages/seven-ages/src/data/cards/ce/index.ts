@@ -205,9 +205,29 @@ export function artefactIdOf(printed: string): string {
   return id
 }
 
+/**
+ * The CE immediate-glory boxes (13.001) in the engine's notation. "N/trade
+ * won" always scored; the rest score from rules version 8
+ * (`GameData.moreSpecials`, engine/query.ts `immediateGlory`), where each
+ * kind is counted at its rule point (conflict.ts, trade.ts, upkeep.ts).
+ */
+const IMMEDIATE: Record<string, string> = {
+  '1 per land liberated from a more advanced empire': '!liberateLandAdvanced1',
+  '3 each time you liberate the last area from another player’s empire': '!liberateLastArea3',
+  '1 per land conflict won against another player': '!landConflictWon1',
+  '1/land conflict won against another player': '!landConflictWon1',
+  '1/conflict won in a sea or ocean area': '!seaConflictWon1',
+  '1 per trade you win with a more advanced empire': '!winTradeAdvanced1',
+  '1 per progress gained during trade': '!tradeProgress1',
+  'Value of each city liberated from another player, doubled if that liberation forces its empire into a lower age': '!liberateCityValue1',
+  '1/land & 1/city liberated from a more advanced empire of another player, +2/adjacent empire that another player discards': '!liberateLandAdvancedOther1 !liberateCityAdvancedOther1 !adjacentDiscard2',
+  '2 per leader you assassinate': '!assassinate2',
+}
+
 function immediateNotation(text: string | undefined): string {
   const m = text && /^(\d)\/trade won$/.exec(text)
-  return m ? `!winTrade${m[1]}` : ''
+  if (m) return `!winTrade${m[1]}`
+  return (text && IMMEDIATE[text]) || ''
 }
 
 export function toCard(p: PrintedCard): Card {

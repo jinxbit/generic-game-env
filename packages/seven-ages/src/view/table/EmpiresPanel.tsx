@@ -213,7 +213,7 @@ function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; a
       )}
       {cardById(e.cardId).empire.specialText && (
         <div className="mt-1 text-[11px] leading-snug">
-          <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} compact />
+          <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} v8={Boolean(t.g.moreSpecials)} compact />
         </div>
       )}
       <LeaderLine t={t} e={e} />

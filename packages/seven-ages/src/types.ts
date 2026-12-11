@@ -175,7 +175,36 @@ export interface GloryCategory {
  * (expansions.ts).
  */
 export interface ImmediateGlory {
-  on: 'progress' | 'winTrade' | 'tieTrade' | 'liberateCity' | 'takeArea' | 'buildCity' | 'artefact'
+  on:
+    | 'progress'
+    | 'winTrade'
+    | 'tieTrade'
+    | 'liberateCity'
+    | 'takeArea'
+    | 'buildCity'
+    | 'artefact'
+    // CE boxes, scored from rules version 8 (`GameData.moreSpecials`):
+    /** Per land area liberated from a more advanced empire. */
+    | 'liberateLandAdvanced'
+    /** Per land area / city liberated from a more advanced empire of another player (Mongols). */
+    | 'liberateLandAdvancedOther'
+    | 'liberateCityAdvancedOther'
+    /** Each time it liberates the last area of another player's empire. */
+    | 'liberateLastArea'
+    /** Per land conflict won against another player's empire. */
+    | 'landConflictWon'
+    /** Per conflict won in a sea or ocean area. */
+    | 'seaConflictWon'
+    /** Per trade won against a more advanced empire. */
+    | 'winTradeAdvanced'
+    /** Per progress level gained in a trade. */
+    | 'tradeProgress'
+    /** The value of each city liberated from another player, doubled if that drops its empire to a lower age (Huns). */
+    | 'liberateCityValue'
+    /** Per empire adjacent to it that another player discards (Mongols). */
+    | 'adjacentDiscard'
+    /** Per leader it assassinates (Assassins). */
+    | 'assassinate'
   glory: number
 }
 
@@ -322,6 +351,18 @@ export interface EmpireSpecials {
   tithe?: Religion
   /** Artefacts (religion or government) it starts with, with their glory (03.012). */
   startsWith?: string[]
+  /** May start with this artefact (incl. its glory) when starting in one of these ages — START_EMPIRE's `startsWith` (Hellenes, Novgorod: c5, c159; rules version 8). */
+  mayStartWith?: { artefact: string; ages?: number[] }
+  /** Each conflict it wins in a sea or ocean area: one of the loser's lost ships, or this much money (Pirate State, c98; rules version 8). */
+  prize?: { money: number }
+  /** May pay an empire 1 money per unit it has in an area this empire controls to make it retreat before conflict resolution (Phoenicians, c9; rules version 8). */
+  bribe?: boolean
+  /** One spear or archer per Manoeuvre may ride with a chariot it starts the action with, for the whole land move, which ends both moves (Celts, c14; rules version 8). */
+  chariotRiders?: { riders: UnitRef[]; mounts: UnitRef[] }
+  /** Shares the special, restrictions (and these numbers) of the empire it started from (`Empire.inherits`): Free State, Successor State (c99, c162; rules version 8). `replaceOnDiscard`: that empire's discard turns this card into it. */
+  inherit?: { setup?: boolean; trade?: boolean; glory?: boolean; replaceOnDiscard?: boolean }
+  /** Draws a leader from the cup at set-up (Free State's initial leader promotion, c99; rules version 8). */
+  initialPromotion?: boolean
 }
 
 export interface EventSide {
@@ -509,6 +550,8 @@ export interface Empire {
   religiousStrife?: boolean
   /** Once-per-turn/action special effects already used ('liberation:<turn>:<empire>', ...). */
   specialsUsed?: string[]
+  /** Free State / Successor State (c99, c162; rules version 8): the card of the empire whose area(s) it started in, whose special, restrictions and (per `EmpireSpecials.inherit`) set-up, trade and glory it shares. */
+  inherits?: number
   /** Heimat (c157): its homeland scores in every Harvest glory even if homeland isn't one of its categories. */
   heimat?: boolean
   /** Card events in force for one action (Mercenaries, Patrie en Danger, …): the effect and the marker of the action it lasts for. */
@@ -573,6 +616,10 @@ export interface Conflict {
   prompt: number
   /** Retreat offers made this round. */
   retreatAsked: { active: boolean; defender: boolean }
+  /** Phoenicians (c9, rules version 8): the side that may bribe the other out of an area it controls before the conflict is resolved; cleared once it has decided. */
+  bribe?: 'active' | 'defender'
+  /** Pirate State (c98): what it takes for a won conflict at sea — one of the loser's lost ships, or 3 money (COMMIT's `prize`; absent = a ship when it can). */
+  prize?: 'ship' | 'money'
   /** Pursuit losses owed by the retreating side (Option 6). */
   pursuitOwed?: { side: 'active' | 'defender'; losses: number }
   log: ConflictRound[]
@@ -1027,6 +1074,8 @@ export interface GameData {
   tributes?: { held: AreaId; neutral: AreaId; empireId: EmpireId; neutralBy: 'kingdom' | null }[]
   /** A Vizier (c92, c143) picked up from the discard pile can't be played in the same action (rules version 9): the player, the card and the marker of that action. */
   pickedUp?: { player: PlayerId; cardId: number; marker: string | null }[]
+  /** The rest of the CE empire specials and every immediate-glory box (rules version 8, RULES.md AMBIG-17): Pirate State's prize ships, Free / Successor State inheritance, Phoenician bribes, Celtic chariot riders, democracy at start. Absent on games started under 1-7. */
+  moreSpecials?: boolean
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]
@@ -1182,7 +1231,7 @@ export type GameAction =
   | (Base & { type: 'HERESY_VOTE'; prompt: number; yes: boolean })
   | (Base & { type: 'USE_PLUS_GO'; as: ActionKind; empireId: EmpireId })
   // 1 start empire
-  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** For a card with a start rule: the start areas picked, one of `startOptions`. */ starts?: AreaId[] })
+  | (Base & { type: 'START_EMPIRE'; cardId: number; counterSet: string; homeland?: AreaId; /** For a card with a start rule: the start areas picked, one of `startOptions`. */ starts?: AreaId[]; /** An artefact the card's special lets it start with (`EmpireSpecials.mayStartWith`: democracy for c5 in age 2, c159). */ startsWith?: string })
   | (Base & { type: 'SETUP_LEADER'; name: string; area: AreaId })
   | (Base & { type: 'SETUP_CAPITAL'; area: AreaId })
   // 2 production
@@ -1204,7 +1253,8 @@ export type GameAction =
   | (Base & { type: 'RETREAT'; retreat: boolean; to?: Record<UnitId, AreaId> })
   | (Base & { type: 'REDRAW'; redraw: boolean })
   /** `front`: which of `unitIds` fight in the front line — half of them, rounded up (06.036); absent = the engine picks the best line. */
-  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[] })
+  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[]; /** Pirate State (c98): its prize if it wins this conflict at sea — a lost ship or 3 money. */ prize?: 'ship' | 'money' })
+  | (Base & { type: 'BRIBE'; /** Phoenicians (c9): pay the other side 1 money per unit to make it retreat before the conflict is resolved, or not. */ pay: boolean })
   | (Base & { type: 'PURSUIT_LOSSES'; unitIds: UnitId[] })
   | (Base & { type: 'CENSURE'; call: boolean })
   // 5 destiny

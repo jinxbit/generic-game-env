@@ -14,7 +14,7 @@ import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, 
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
-import { ageOfEmpire, areasOf, arrived, cardOf, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitsIn, UNIT_TYPE } from './query.ts'
+import { ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
 
 export function beginManoeuvre(ctx: Ctx, marker: ActionMarker, e: Empire): void {
@@ -83,6 +83,25 @@ export function mayEnter(ctx: Ctx, e: Empire, u: Unit, from: AreaId, to: AreaId)
   const cost = t.cls === 'ship' || t.cls === 'aircraft' ? 1 : landCost(ctx, e, to, false)
   if (u.mp + cost > statsOf(u).move) return 'Not enough movement points.'
   return null
+}
+
+/**
+ * Celts (c14, rules version 8): once per Manoeuvre, one spear or archer may
+ * ride with a chariot it starts the action with (neither has moved yet), for
+ * its whole land move; this ends both their moves. Used only when the stack's
+ * move needs it — when exactly one such unit couldn't make the move on its
+ * own and a chariot in the stack could. Returns that rider and its chariot.
+ */
+function chariotRider(ctx: Ctx, e: Empire, units: Unit[], path: AreaId[], explorer: boolean, marker: string): { rider: Unit; mount: Unit } | null {
+  const sp = specialsOf(ctx, e).chariotRiders
+  if (!sp || (e.specialsUsed ?? []).includes(`riders:${marker}`)) return null
+  const t = (u: Unit) => UNIT_TYPE[u.type]
+  const cost = path.reduce((n, a) => n + landCost(ctx, e, a, explorer), 0)
+  const bonus = explorer ? 1 : 0
+  const short = units.filter((u) => isCargo(u) && u.mp + cost > statsOf(u).move + bonus)
+  if (short.length !== 1 || short[0].mp > 0 || !unitMatches(sp.riders, t(short[0]))) return null
+  const mount = units.find((u) => u.mp === 0 && unitMatches(sp.mounts, t(u)) && cost <= statsOf(u).move + bonus)
+  return mount ? { rider: short[0], mount } : null
 }
 
 /**
@@ -159,6 +178,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   // Peace treaty (06.027).
   const treaties = ctx.opts.artefactEffects ? g.peaceTreaties.filter((t) => t.a === e.id || t.b === e.id).map((t) => (t.a === e.id ? t.b : t.a)) : []
 
+  const riding = touchesWater ? null : chariotRider(ctx, e, units, path, explorer, step.marker)
   let prev = from
   const through: AreaId[] = []
   const entered: { area: AreaId; cost: Map<UnitId, number> }[] = []
@@ -208,7 +228,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       const k = cls(u)
       const transported = isCargo(u) && touchesWater
       const c2 = k === 'ship' || k === 'aircraft' || k === 'nuke' ? 1 : transported ? 0 : landCost(ctx, e, to, explorer)
-      const allowance = statsOf(u).move + (explorer ? 1 : 0)
+      const allowance = statsOf(riding?.rider === u ? riding.mount : u).move + (explorer ? 1 : 0)
       const total = (used.get(u.id) ?? 0) + c2
       if (total > allowance) fail(`${UNIT_TYPE[u.type].name} hasn't the movement points to enter ${m.area.get(to)!.name}.`)
       used.set(u.id, total)
@@ -239,6 +259,13 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
     u.area = to
+  }
+  // Celts (c14): the rider and its chariot end their move.
+  if (riding) {
+    claimSpecialOnce(e, `riders:${step.marker}`)
+    riding.rider.mp = Math.max(riding.rider.mp, statsOf(riding.rider).move + (explorer ? 1 : 0))
+    riding.mount.mp = Math.max(riding.mount.mp, statsOf(riding.mount).move + (explorer ? 1 : 0))
+    power(ctx, 'chariotRiders', { text: `A ${UNIT_TYPE[riding.rider.type].name} rides with the ${e.name}' ${UNIT_TYPE[riding.mount.type].name} to ${m.area.get(to)!.name}.`, empires: [e.id], areas: [from, to] })
   }
   // Transported units: carried, landed, or (Marines) aboard at sea.
   if (touchesWater) {

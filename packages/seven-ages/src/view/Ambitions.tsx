@@ -83,6 +83,17 @@ const IMMEDIATE: Record<ImmediateGlory['on'], string> = {
   takeArea: 'per area taken',
   buildCity: 'per city built',
   artefact: 'per artefact played',
+  liberateLandAdvanced: 'per land liberated from a more advanced empire',
+  liberateLandAdvancedOther: 'per land liberated from a more advanced empire of another player',
+  liberateCityAdvancedOther: 'per city liberated from a more advanced empire of another player',
+  liberateLastArea: 'each time you liberate the last area of another player’s empire',
+  landConflictWon: 'per land conflict won against another player',
+  seaConflictWon: 'per conflict won in a sea or ocean area',
+  winTradeAdvanced: 'per trade won with a more advanced empire',
+  tradeProgress: 'per progress gained during trade',
+  liberateCityValue: '× the value of each city liberated from another player (doubled if it drops their age)',
+  adjacentDiscard: 'per adjacent empire another player discards',
+  assassinate: 'per leader you assassinate',
 }
 
 /** Immediate glory (13.001): the engine's vocabulary, plus a CE card's printed text where the engine has none. */

@@ -13,11 +13,13 @@ import { retreatDecision, startConflicts } from '../engine/conflict.ts'
 import type { Ctx } from '../engine/context.ts'
 import { move, shipCapacity } from '../engine/manoeuvre.ts'
 import { ix, specialsOf } from '../engine/query.ts'
+import { assassinate, assassinationTargets, assassinPick } from '../engine/assassination.ts'
+import { incomeOf, waterIncome } from '../engine/production.ts'
 import { inRegion } from '../engine/map.ts'
 import { marriageActionEnds, marry } from '../engine/marriage.ts'
 import { finishSetupStage, setupSpecial, setupSpecialChoices, startAge, startEmpire, startOptions } from '../engine/start.ts'
 import { tradeSettle } from '../engine/trade.ts'
-import { contextFor } from '../rules.ts'
+import { contextFor, pendingOf } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, TradeState } from '../types.ts'
 
@@ -315,5 +317,115 @@ describe('United States, India… (c50, c151): an early start where the start ar
   it('isn’t possible before rules version 10', () => {
     const { ctx, us } = early(false, 'outside')
     expect(problem(startAge(ctx, us))).toMatch(/can't start in age 5/)
+  })
+})
+
+describe('"& N if <empire> in play" start ages (rules version 10)', () => {
+  function inAge(on: boolean, age: number, present: number[]) {
+    const ctx = world(on)
+    for (const no of present) raise(ctx, no, { areas: free(ctx), age, owner: 'p2' })
+    return ctx
+  }
+  const c = (no: number) => CE_CARDS.find((x) => x.id === card(no))!
+
+  it('Spartans start in age 1 while the Hellenes are on the map', () => {
+    expect(problem(startAge(inAge(true, 1, [5]), c(112)))).toBeUndefined()
+    expect(problem(startAge(inAge(true, 1, [9]), c(112)))).toMatch(/can't start in age 1/)
+    expect(problem(startAge(inAge(false, 1, [5]), c(112)))).toMatch(/can't start in age 1/)
+  })
+
+  it('Minoans start in age 2 only while the Hellenes are not on the map', () => {
+    expect(problem(startAge(inAge(true, 2, [9]), c(62)))).toBeUndefined()
+    expect(problem(startAge(inAge(true, 2, [5]), c(62)))).toMatch(/can't start in age 2/)
+  })
+
+  it('Venetians can’t start while the Italians are on the map', () => {
+    expect(problem(startAge(inAge(true, 3, [44]), c(43)))).toMatch(/while Italians/)
+    expect(problem(startAge(inAge(false, 3, [44]), c(43)))).toBeUndefined()
+  })
+
+  it('Etruscans start in age 1 while Cis-Alpine is vacant', () => {
+    const ctx = inAge(true, 1, [9])
+    expect(problem(startAge(ctx, c(52)))).toBeUndefined()
+    raise(ctx, 63, { areas: ['cisalpine'], age: 1 })
+    expect(problem(startAge(ctx, c(52)))).toMatch(/can't start in age 1/)
+  })
+})
+
+describe('Assassins (c109): an assassination during Civilise', () => {
+  function attempt(on: boolean, deck: number[]) {
+    const ctx = world(on)
+    ctx.g.moreSpecials = true
+    const m = ix(ctx)
+    const a = m.map.areas.find((x) => x.kind === 'land' && !ctx.g.areas[x.id].heldBy && (m.neighbours.get(x.id) ?? []).some((n) => m.area.get(n)!.kind === 'land' && !ctx.g.areas[n].heldBy))!.id
+    const b = (m.neighbours.get(a) ?? []).find((n) => m.area.get(n)!.kind === 'land' && !ctx.g.areas[n].heldBy)!
+    const assassins = raise(ctx, 109, { areas: [a], age: 3 })
+    const victim = raise(ctx, 63, { areas: [b], owner: 'p2', age: 3 })
+    ctx.g.leaders.l1 = { id: 'l1', counter: 'x', name: 'Saladin', types: ['general'], named: true, empireId: victim.id, area: b } as never
+    ctx.g.step = { kind: 'civilise', marker: 'mk', player: 'p1', empireId: assassins.id, stage: 0, used: [], leaderDraws: 0, drawnLeader: null, urbanised: [] }
+    // A known deck: the first cards drawn are these, in order.
+    for (const p of Object.values(ctx.g.players)) p.hand = []
+    let i = 0
+    const rng = ctx.rng
+    ctx.rng = { ...rng, pick: <T,>(xs: readonly T[]): T => {
+      const want = card(deck[i++]) as unknown as T
+      return xs.includes(want) ? want : xs[0]
+    } } as Ctx['rng']
+    return { ctx, assassins, victim }
+  }
+  const cardValue = (no: number) => CE_CARDS.find((x) => x.id === card(no))!.value
+
+  it('kills the leader when the assassin’s card is higher, for 2 glory', () => {
+    // Pick a high card and a low card for the two sides.
+    const nos = CE_CARDS.map((x) => x.id - CE_ID_BASE).filter((n) => n > 0 && n !== 109 && n !== 63)
+    const high = nos.find((n) => cardValue(n) >= 5)!
+    const low = nos.find((n) => cardValue(n) <= 1)!
+    const { ctx, assassins } = attempt(true, [high, low])
+    expect(assassinationTargets(ctx, 'p1')).toEqual(['l1'])
+    assassinate(ctx, 'p1', 'l1')
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+    assassinPick(ctx, 'p1', true)
+    // The target's Leader number decides how many it may pick; keep the first.
+    const s = ctx.g.step
+    if (s.kind === 'civilise' && s.assassination) assassinPick(ctx, 'p2', true)
+    expect(ctx.g.leaders.l1).toBeUndefined()
+    expect(ctx.g.players.p1.glory).toBe(2)
+    expect(ctx.g.step.kind === 'civilise' && ctx.g.step.assassination).toBeFalsy()
+    expect(assassins.id).toBe('e109')
+  })
+
+  it('fails on a tie or a lower card', () => {
+    const nos = CE_CARDS.map((x) => x.id - CE_ID_BASE).filter((n) => n > 0 && n !== 109 && n !== 63)
+    const low = nos.find((n) => cardValue(n) <= 1)!
+    const high = nos.find((n) => cardValue(n) >= 5)!
+    const { ctx } = attempt(true, [low, high])
+    assassinate(ctx, 'p1', 'l1')
+    assassinPick(ctx, 'p1', true)
+    const s = ctx.g.step
+    if (s.kind === 'civilise' && s.assassination) assassinPick(ctx, 'p2', true)
+    expect(ctx.g.leaders.l1).toBeDefined()
+    expect(ctx.g.players.p1.glory).toBe(0)
+  })
+
+  it('isn’t offered before rules version 10', () => {
+    const { ctx } = attempt(false, [])
+    expect(assassinationTargets(ctx, 'p1')).toEqual([])
+  })
+})
+
+describe('Sea and ocean income (rules version 10)', () => {
+  it('pays 3 per sea and 2 per ocean area held, 3 per ocean for New Zealand', () => {
+    const ctx = world(true)
+    const m = ix(ctx)
+    const sea = m.map.areas.find((a) => a.kind === 'sea' && !a.resources?.length)!.id
+    const ocean = m.map.areas.find((a) => a.kind === 'ocean' && !a.resources?.length)!.id
+    const e = raise(ctx, 63, { areas: [sea, ocean], age: 6, units: { [sea]: ['galley'], [ocean]: ['galley'] } })
+    expect(waterIncome(ctx, e, sea)).toBe(3)
+    expect(waterIncome(ctx, e, ocean)).toBe(2)
+    expect(incomeOf(ctx, e).areas.map((x) => x.value).sort()).toEqual([2, 3])
+    const nz = raise(ctx, 140, { areas: [], age: 6 })
+    expect(waterIncome(ctx, nz, ocean)).toBe(3)
+    delete ctx.g.lateSpecials
+    expect(incomeOf(ctx, e).areas).toEqual([])
   })
 })

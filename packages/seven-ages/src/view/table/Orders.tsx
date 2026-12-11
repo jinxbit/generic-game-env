@@ -22,6 +22,7 @@ import { pickable } from '../MovePanel.tsx'
 import { groupUnits } from '../groupUnits.ts'
 import { allowedCounterSets, artefactLabel, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
 import { marriageTargets } from '../../engine/marriage.ts'
+import { assassinationTargets, pendingAssassinSide } from '../../engine/assassination.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
@@ -108,14 +109,66 @@ function AllOptions({ t, open: initial = false, label = 'All options' }: { t: Ta
 // ------------------------------------------------------------------ entry
 
 export function Orders({ t }: { t: Table }) {
+  const s = t.g.step
+  // An assassination under way (Assassins, c109): whoever is picking keeps a card or picks again.
+  if (s.kind === 'civilise' && s.assassination) return <AssassinPicking t={t} />
   const targets = t.me && t.myTurn ? marriageTargets(t.ctx, t.me) : []
-  if (!targets.length) return <OrdersBody t={t} />
+  const victims = t.me && t.myTurn ? assassinationTargets(t.ctx, t.me) : []
+  if (!targets.length && !victims.length) return <OrdersBody t={t} />
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <MarriageRow t={t} targets={targets} />
+      {targets.length > 0 && <MarriageRow t={t} targets={targets} />}
+      {victims.length > 0 && <AssassinRow t={t} leaders={victims} />}
       <div className="min-h-0 flex-1">
         <OrdersBody t={t} />
       </div>
+    </div>
+  )
+}
+
+/** Assassins (c109): pick a leader of an empire in Range to attempt, once each Civilise, before anything but cards. */
+function AssassinRow({ t, leaders }: { t: Table; leaders: string[] }) {
+  return (
+    <details className="rounded border border-neutral-800 px-1.5 py-1">
+      <summary className="cursor-pointer text-xs text-neutral-300">Attempt an assassination</summary>
+      <p className="mt-1 text-xs text-neutral-500">You pick up to 3 cards, keeping one; the target picks up to its Leader number. A higher card kills the leader (2 glory).</p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {leaders.map((id) => {
+          const l = t.g.leaders[id]
+          return (
+            <Act key={id} t={t} kind="chip" action={{ type: 'ASSASSINATE', leaderId: id }}>
+              {l.name ?? 'Leader'} ({t.empireName(l.empireId)})
+            </Act>
+          )
+        })}
+      </div>
+    </details>
+  )
+}
+
+function AssassinPicking({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'civilise' || !s.assassination) return null
+  const a = s.assassination
+  const side = pendingAssassinSide(a)
+  const l = t.g.leaders[a.leaderId]
+  const who = side === 'assassin' ? t.empireName(a.empireId) : t.empireName(a.targetEmpireId)
+  const mine = side && a[side].player === t.me ? a[side] : null
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-base font-semibold">Assassination: {l?.name ?? 'a leader'} of the {t.empireName(a.targetEmpireId)}</h3>
+      {!mine && <p className="text-xs text-neutral-400">The {who} are picking a card.</p>}
+      {mine && (
+        <>
+          <p className="text-xs text-neutral-400">
+            Your card: <strong>{mine.card ? cardById(mine.card).value : '—'}</strong> (pick {mine.picked} of {mine.max}). {side === 'assassin' ? 'Higher than theirs kills the leader; a tie fails.' : 'The assassin needs a higher card than yours.'}
+          </p>
+          <div className="flex gap-1">
+            <Act t={t} kind="chip" action={{ type: 'ASSASSIN_PICK', keep: true }}>Keep it</Act>
+            {mine.picked < mine.max && <Act t={t} kind="chip" action={{ type: 'ASSASSIN_PICK', keep: false }}>Discard and pick another</Act>}
+          </div>
+        </>
+      )}
     </div>
   )
 }

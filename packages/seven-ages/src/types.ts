@@ -208,6 +208,42 @@ export interface ImmediateGlory {
   glory: number
 }
 
+/**
+ * A condition on the map for a CE card's extra start ages (rules version 10).
+ * Empires are named by printed card number; "in play" means on the map.
+ * Every field given must hold.
+ */
+export interface StartCondition {
+  /** All of these empires are on the map. */
+  onMap?: number[]
+  /** None of these empires is on the map. */
+  notOnMap?: number[]
+  /** One of these empires controls `area`. */
+  heldBy?: { area: AreaId; cards: number[] }
+  /** Every one of these areas is in this state: vacant (no units), neutral (vacant or only kingdom units), or not neutral. */
+  areas?: { ids: AreaId[]; state: 'vacant' | 'neutral' | 'notNeutral' }
+  /** Land areas of a region (or terrain): all vacant, or at least one occupied. */
+  lands?: { region?: string; terrain?: Terrain; state: 'allVacant' | 'anyOccupied' }
+}
+
+/** One side of an assassination ("6, Assassin events"): its card so far (secret until both keep one), cards picked, and the most it may pick. */
+export interface AssassinPicks {
+  player: PlayerId
+  card: number | null
+  picked: number
+  max: number
+  done: boolean
+}
+
+/** An assassination attempt (Assassins, c109; rules version 10): the assassin picks first, then the target's player; the higher card wins, a tie fails. */
+export interface Assassination {
+  empireId: EmpireId
+  leaderId: LeaderId
+  targetEmpireId: EmpireId
+  assassin: AssassinPicks
+  target: AssassinPicks
+}
+
 export interface EmpireSide {
   name: string
   /** Ages the empire may start in unconditionally (03.004). */
@@ -216,6 +252,8 @@ export interface EmpireSide {
   conditionalAges?: { ages: number[]; ifEmpireOnMap?: string[]; ifEmpireNotOnMap?: string[] }[]
   /** CE: may also start in these ages when its start areas are held as `when` says (rules version 10): by an empire whose capital is outside North America (United States), by empires with no or a disordered capital (India, Pakistan…), or that or neutral (Brazil, Nigeria…). */
   startAreaAges?: { ages: number[]; when: 'capitalOutsideNorthAmerica' | 'weakCapital' | 'neutralOrWeakCapital' }
+  /** CE: the printed "& N if <empire> in play" extra ages and "only if <empire> not in play" limits (rules version 10, `GameData.lateSpecials`; RULES.md AMBIG-17). */
+  startConditions?: { extra?: { ages: number[]; when: StartCondition }[]; onlyIf?: StartCondition }
   /** Gold name: an unconditional age-1 empire (Option 1). */
   gold?: boolean
   /** Progress offset from the most advanced empire (03.008). */
@@ -381,6 +419,10 @@ export interface EmpireSpecials {
   marriage?: { glory: number }
   /** This named leader may be promoted once per age, though named leaders appear once a game (08.026): Il Papa, the Dalai Lama (c89, c148; rules version 10). */
   repromote?: string
+  /** Income from each ocean area it controls (the map pays 2; New Zealand, c140; rules version 10). */
+  oceanIncome?: number
+  /** May attempt an assassination once each Civilise, picking up to this many cards (Assassins, c109, "see 6, Assassin events"; rules version 10). */
+  assassinate?: { picks: number }
 }
 
 export interface EventSide {
@@ -727,7 +769,7 @@ export type Step =
   | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
   /** `favour`: Gods' Favourite (c108) — a Destiny playing cards as if Civilising; ending it goes back to that Destiny. `drawnLeader` may be `named:<name>` (Maestro, c53). */
-  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number } }
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination }
   | { kind: 'cadenceChoice'; player: PlayerId }
   | { kind: 'buyGlory'; player: PlayerId }
   | { kind: 'hocking'; player: PlayerId }
@@ -1294,6 +1336,10 @@ export type GameAction =
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
   | (Base & { type: 'DRAW_LEADER' })
   | (Base & { type: 'KEEP_LEADER'; keep: boolean; area?: AreaId })
+  /** Assassins (c109, rules version 10): attempt to assassinate a leader of an empire in Range, during Civilise. */
+  | (Base & { type: 'ASSASSINATE'; leaderId: LeaderId })
+  /** Keep the card picked for an assassination, or discard it and pick another ("6, Assassin events"). */
+  | (Base & { type: 'ASSASSIN_PICK'; keep: boolean })
   | (Base & { type: 'ADOPT'; artefact: string; fromEmpireId: EmpireId; order?: string[] })
   | (Base & { type: 'PLACE_HOLY_WAR'; area: AreaId })
   | (Base & { type: 'DISCARD_FAITH'; artefact: string; cardId?: number })

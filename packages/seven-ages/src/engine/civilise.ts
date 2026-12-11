@@ -81,6 +81,7 @@ function enter(ctx: Ctx, player: PlayerId, stage: Stage, needsEmpire = true): { 
   if (step.drawnLeader && stage !== 'leaders') fail('Keep or return the leader you drew first.')
   // Gods' Favourite (c108, rules version 9): a Destiny that plays cards as if Civilising, and only that.
   if (step.favour && n > 0) fail('Gods’ Favourite lets you play events and artefacts only, before filling your hand.')
+  if (step.assassination) fail('Finish the assassination first.')
   const e = step.empireId ? ctx.g.empires[step.empireId] : null
   if (needsEmpire && !e) fail('This Civilise marker is not on an empire: it can only play cards (02.003).')
   step.stage = n

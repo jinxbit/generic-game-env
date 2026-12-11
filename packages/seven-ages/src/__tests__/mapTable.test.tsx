@@ -8,7 +8,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { arrange, newGame, play, scenarioGame, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
-import { ALL_CARDS } from '../data/cards/index.ts'
+import { ALL_CARDS, cardById } from '../data/cards/index.ts'
+import { contextFor } from '../rules.ts'
+import { productionOutlook } from '../engine/production.ts'
+import { startAge } from '../engine/start.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { GameView } from '../view/GameView.tsx'
@@ -188,6 +191,42 @@ describe('map table', () => {
     const card = screen.getByRole('tooltip', { name: 'Production outlook' })
     for (const text of ['Treasury now', 'Upkeep for', 'Income']) expect(card.textContent).toContain(text)
     expect(card.textContent).toMatch(/Left to build with|Short for upkeep/)
+    // The P face itself shows the net: income less tithes and upkeep, green when positive, red when negative.
+    const empire = Object.values(s.game.empires).find((e) => e.owner === me)!
+    const o = productionOutlook(contextFor(s, null), empire)
+    const net = o.remaining - o.money
+    const p = screen.getAllByRole('button', { name: /^Production \(/ })[0]
+    expect(p.textContent).toBe(`P${net > 0 ? `+$${net}` : net < 0 ? `−$${-net}` : '$0'}`)
+    if (net !== 0) expect(p.querySelector('span')!.className).toContain(net > 0 ? 'text-emerald-300' : 'text-rose-300')
+  })
+
+  it('lists the empires that can start when the Start face is hovered, and turns it red when none can', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers') break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'markers') throw new Error('no marker placement reached')
+    const me = st.waiting[0]
+    const ctx = contextFor(s, null)
+    const hand = (s.game.players[me].hand ?? []).filter(Boolean)
+    const can = hand.filter((id) => 'age' in startAge(ctx, cardById(id)))
+    const view = (state: GameState) => <GameView state={state} players={state.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />
+    const { rerender } = render(view(s))
+    const start = screen.getAllByRole('button', { name: /^Start \(/ })[0]
+    fireEvent.mouseMove(start, { clientX: 50, clientY: 50 })
+    const card = screen.getByRole('tooltip', { name: 'Empires that can start' })
+    for (const id of can) expect(card.textContent).toContain(cardById(id).empire.name)
+    expect(start.className.includes('text-rose-300')).toBe(can.length === 0)
+    fireEvent.mouseLeave(start)
+    // With no empire card in hand, nothing can start: the face is red and the card says so.
+    const empty: GameState = { ...s, game: { ...s.game, players: { ...s.game.players, [me]: { ...s.game.players[me], hand: [] } } } }
+    rerender(view(empty))
+    const red = screen.getAllByRole('button', { name: /^Start \(/ })[0]
+    expect(red.className).toContain('text-rose-300')
+    fireEvent.mouseMove(red, { clientX: 50, clientY: 50 })
+    expect(screen.getByRole('tooltip', { name: 'Empires that can start' }).textContent).toContain('You hold no empire cards.')
   })
 
   it('lists every shortcut while ? is held, and hides it on release', () => {

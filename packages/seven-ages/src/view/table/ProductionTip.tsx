@@ -60,6 +60,12 @@ export function ProductionCard({ t, empires }: { t: Table; empires: Empire[] }) 
   )
 }
 
+/** What a Production would add to (or take from) an empire's treasury: income less tithes and upkeep — the P face's text while placing markers. */
+export function productionNet(t: Table, e: Empire): number {
+  const o = productionOutlook(t.ctx, e)
+  return o.remaining - o.money
+}
+
 /** Wraps something you hover (a P button, a track pill) with the Production card at the cursor. */
 export function ProductionHover({ t, empires, children, className }: { t: Table; empires: Empire[]; children: ReactNode; className?: string }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)

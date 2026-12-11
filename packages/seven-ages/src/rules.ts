@@ -102,6 +102,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   endAtGlory: 0,
   endAtAge: 0,
   maxEmpires: 0,
+  firstPlayerStarts: false,
   map: DEFAULT_MAP,
   cardSets: ['core-sample'],
   expansions: [],
@@ -113,9 +114,10 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
 /**
  * A new room's options (the room form starts from these): the CE world map
  * and deck, with optional rules 6 Pursuit, 7 Technology, 10 Neutral
- * kingdoms, 12 Deus Vult!, 14 Marines and 16 Artefact effects, and the
- * Kingdoms units, on (GameDefinition.newRoomOptions). Complete, so a room
- * stores every key and never depends on DEFAULT_GAME_OPTIONS.
+ * kingdoms, 12 Deus Vult!, 14 Marines and 16 Artefact effects, the
+ * Kingdoms units, and the first seated player moving first instead of a bid,
+ * on (GameDefinition.newRoomOptions). Complete, so a room stores every key
+ * and never depends on DEFAULT_GAME_OPTIONS.
  */
 export const NEW_ROOM_OPTIONS: GameOptions = {
   ...DEFAULT_GAME_OPTIONS,
@@ -126,6 +128,7 @@ export const NEW_ROOM_OPTIONS: GameOptions = {
   marines: true,
   artefactEffects: true,
   kingdomsUnits: true,
+  firstPlayerStarts: true,
   map: NEW_ROOM_MAP,
   cardSets: ['ce'],
 }
@@ -164,6 +167,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     endAtGlory: int(o.endAtGlory, 0, 999, 0),
     endAtAge: int(o.endAtAge, 0, 7, 0),
     maxEmpires: int(o.maxEmpires, 0, 21, 0),
+    firstPlayerStarts: bool('firstPlayerStarts'),
     map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
     expansions: Array.isArray(o.expansions) ? o.expansions.filter((s): s is string => typeof s === 'string') : [],
@@ -195,6 +199,7 @@ export function describeGameOptions(o: GameOptions): string {
   const parts = [o.colours >= 7 ? 'Deluxe' : `${o.colours} colours`]
   if (o.map !== NEW_ROOM_MAP) parts.push(MAPS[o.map]?.name ?? o.map)
   for (const [k, label] of OPTION_LABELS) if (o[k]) parts.push(label)
+  if (o.firstPlayerStarts) parts.push('first player starts')
   if (o.maxEmpires) parts.push(`max ${o.maxEmpires} empire${o.maxEmpires === 1 ? '' : 's'} each`)
   if (o.takeThat !== 'off') parts.push(o.takeThat === 'strict' ? 'Take that! (strict)' : 'Take that!')
   if (o.scenario) parts.push(`scenario: ${SCENARIOS[o.scenario]?.title ?? o.scenario}`)

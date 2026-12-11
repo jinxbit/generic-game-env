@@ -4,6 +4,11 @@
 //   first; Option 4: 10) ── (Option 3 redemption) ── bid for First player
 //   (ties re-bid) ── choose colours in bid order ── (Option 4 discard to 6)
 //   ── turn 1.
+//
+// A room with GameOptions.firstPlayerStarts skips the bid: the first seated
+// player is First and colours go in seat order from them. Each hand is dealt
+// one card short instead, so every player holds what they would after
+// spending a bid card.
 
 import { cardById } from '../data/cards/index.ts'
 import { COLOURS } from '../data/units.ts'
@@ -13,7 +18,9 @@ import { deck, drawInto, takeFromHand } from './query.ts'
 import { beginTurn } from './turn.ts'
 
 export function handSizeAtStart(ctx: Ctx): number {
-  return ctx.opts.enhancedStart ? 10 : 7
+  const dealt = ctx.opts.enhancedStart ? 10 : 7
+  // No bid spends a card, so deal one fewer (GameOptions.firstPlayerStarts).
+  return ctx.opts.firstPlayerStarts ? dealt - 1 : dealt
 }
 
 /** Called once from `setup` after the empty game is built. */
@@ -123,6 +130,10 @@ export function redeem(ctx: Ctx, player: PlayerId, discard: number[]): void {
 }
 
 function startBidding(ctx: Ctx): void {
+  if (ctx.opts.firstPlayerStarts) {
+    seatFirstPlayer(ctx)
+    return
+  }
   ctx.g.step = { kind: 'bid', prompt: openPrompt(ctx), waiting: [...ctx.seats], contenders: [...ctx.seats] }
 }
 
@@ -183,6 +194,16 @@ function revealBids(ctx: Ctx): void {
   const firstBid = (p: PlayerId) => g.players[p].bids[0] ?? -1
   g.colourOrder = [top[0], ...order.slice(1).sort((a, b) => firstBid(b) - firstBid(a) || order.indexOf(a) - order.indexOf(b))]
   chronicle(ctx, { kind: 'firstPlayer', when: 'setup', text: `${playerName(ctx, top[0])} wins the right to move first.`, players: [top[0]] })
+  g.step = { kind: 'colour', player: g.colourOrder[0], order: g.colourOrder }
+}
+
+/** GameOptions.firstPlayerStarts: no bid; the first seated player is First, colours in seat order from them. */
+function seatFirstPlayer(ctx: Ctx): void {
+  const g = ctx.g
+  const first = ctx.seats[0]
+  g.firstPlayer = first
+  g.colourOrder = playerOrder(ctx, first)
+  chronicle(ctx, { kind: 'firstPlayer', when: 'setup', text: `${playerName(ctx, first)} takes the first move.`, players: [first] })
   g.step = { kind: 'colour', player: g.colourOrder[0], order: g.colourOrder }
 }
 

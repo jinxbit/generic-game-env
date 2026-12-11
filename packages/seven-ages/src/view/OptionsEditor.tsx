@@ -8,6 +8,7 @@ import { AUTOMATIC_NARRATIVE } from '../chronicleAI.ts'
 
 /**
  * The create-game options: colours, the 16 optional rules (Players' guide),
+ * whether the first seated player moves first instead of a bid,
  * the maximum empires per player (01.002), alternative game ends, card sets, expansions and focus-group scenarios.
  * Whatever comes back is run through normalizeGameOptions (rules.ts), so an
  * odd value here can't break genesis.
@@ -35,6 +36,7 @@ const OPTIONAL_RULES: [BoolKey, string][] = [
   ['marines', '14. Marines'],
   ['hocking', '15. Hocking'],
   ['artefactEffects', '16. Artefact pre-requisites & effects'],
+  ['firstPlayerStarts', 'First player starts (the first seat moves first, no bid)'],
   ['kingdomsUnits', 'Kingdoms units (elephants, nukes, Star Wars)'],
   ['privateNotes', 'Private notes (revealed at the end)'],
   // Offered only while the automatic narrative is on (chronicleAI.ts AUTOMATIC_NARRATIVE).

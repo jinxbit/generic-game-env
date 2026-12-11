@@ -16,9 +16,9 @@ describe('room options', () => {
   it('a new room starts on the CE map and deck with rules 6, 7, 10, 12, 14, 16 and the Kingdoms units', () => {
     expect(gameDefinition.newRoomOptions).toBe(NEW_ROOM_OPTIONS)
     expect(normalizeGameOptions(NEW_ROOM_OPTIONS)).toEqual(NEW_ROOM_OPTIONS)
-    expect(NEW_ROOM_OPTIONS).toMatchObject({ map: 'ce', cardSets: ['ce'], pursuit: true, technology: true, neutralKingdoms: true, deusVult: true, marines: true, artefactEffects: true, kingdomsUnits: true })
+    expect(NEW_ROOM_OPTIONS).toMatchObject({ map: 'ce', cardSets: ['ce'], pursuit: true, technology: true, neutralKingdoms: true, deusVult: true, marines: true, artefactEffects: true, kingdomsUnits: true, firstPlayerStarts: true })
     const on = (Object.keys(NEW_ROOM_OPTIONS) as (keyof GameOptions)[]).filter((k) => NEW_ROOM_OPTIONS[k] === true && DEFAULT_GAME_OPTIONS[k] !== true)
-    expect(on.sort()).toEqual(['artefactEffects', 'deusVult', 'kingdomsUnits', 'marines', 'neutralKingdoms', 'pursuit', 'technology'])
+    expect(on.sort()).toEqual(['artefactEffects', 'deusVult', 'firstPlayerStarts', 'kingdomsUnits', 'marines', 'neutralKingdoms', 'pursuit', 'technology'])
     const s = newGame({ players: 3, options: NEW_ROOM_OPTIONS })
     expect(s.options.map).toBe('ce')
     expect(s.game.map.areas.length).toBeGreaterThan(300)

@@ -511,6 +511,14 @@ export interface GameOptions {
    * A player at the cap places markers only on their empires (01.003).
    */
   maxEmpires: number
+  /**
+   * Skip the bid for First player (00.008-00.010): the first seated player
+   * moves first, colours are chosen in seat order from them, and each hand
+   * is dealt one card short (the card a bid would have spent), so the turn
+   * starts with the hands the rulebook gives. A room from before it has no
+   * such key and reads as off (the bid); new rooms start with it on.
+   */
+  firstPlayerStarts: boolean
   /** Built-in map to play on (data/maps); a map asset chosen for the room replaces it. */
   map: string
   /** Card sets in the deck (data/cards). */

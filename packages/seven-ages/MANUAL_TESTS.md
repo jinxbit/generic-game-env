@@ -1076,6 +1076,10 @@ turn and after marker placement (AMBIG-22). Not asked outside hotseat.
 - **Steps:** A hotseat room well into a game: DevTools → Network; reload the page. Make a move; switch to another tab and back.
 - **Expected:** Reads go to get-game-state with a sinceActionIndex cursor (a few KB), not the whole game_state row; a reload starts from the cache. Returning to the tab fetches only the new entries; the board is the same as after a full reload.
 
+### S6 (E) First player starts (no bid) (00.008-00.011)
+- **Steps:** Look at the table right after the game starts; choose a colour for each seat in turn. Real room: open Create room; untick and tick “First player starts”; create a room with it ticked.
+- **Expected:** No bid is asked for: the first seat holds the ⚑ and chooses a colour first, then the others in seat order; every hand holds 6 cards; the log says the first seat takes the first move. Turn 1 begins with the first seat. The box starts ticked; the room summary shows “first player starts”. A room created with it unticked starts with the bid for First player as before.
+
 ---
 
 ## T. Notes, ambitions and the Harvest report (7-10 Dec)

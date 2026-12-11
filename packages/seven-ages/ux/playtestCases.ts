@@ -1144,6 +1144,12 @@ export const CASES: Case[] = [
     expected: ['Reads go to get-game-state with a sinceActionIndex cursor (a few KB), not the whole game_state row; a reload starts from the cache.', 'Returning to the tab fetches only the new entries; the board is the same as after a full reload.'],
   },
   {
+    id: 'S6', section: 'Room', title: 'First player starts (no bid)', tag: 'E', rules: '00.008-00.011',
+    setup: { options: { firstPlayerStarts: true, map: 'ce', cardSets: ['ce'] }, stop: { step: 'colour' } },
+    steps: ['Look at the table right after the game starts; choose a colour for each seat in turn.', 'Real room: open Create room; untick and tick “First player starts”; create a room with it ticked.'],
+    expected: ['No bid is asked for: the first seat holds the ⚑ and chooses a colour first, then the others in seat order; every hand holds 6 cards; the log says the first seat takes the first move. Turn 1 begins with the first seat.', 'The box starts ticked; the room summary shows “first player starts”. A room created with it unticked starts with the bid for First player as before.'],
+  },
+  {
     id: 'N17', section: 'Chronicle', title: 'No automatic narrative', tag: 'R', room: true,
     steps: ['Room with Claude connected: play to the end of a round; wait a minute.', 'Open an encyclopedia entry that has no article.', 'Look at the room options; then press Write next missing action.'],
     expected: ['Nothing is written on its own: no annals at round end, no sources after annals, no article on open.', 'The entry offers “Write this article”.', 'The option “Claude writes the chronicle after every round” is hidden; every button still writes when clicked.'],

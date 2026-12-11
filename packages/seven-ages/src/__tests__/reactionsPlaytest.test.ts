@@ -102,4 +102,12 @@ describe('room play-test cases', () => {
     const r = gameDefinition.applyAction(s, { type: 'PLACE_MARKERS', playerId: me, prompt: (s.game.step as { prompt: number }).prompt, placements: [{ empireId: mine.id, face: 'production' }, { empireId: null, face: 'start' }] } as GameAction, createRandom('x', 1))
     expect(r.ok).toBe(false)
   })
+
+  it('S6 the first seat chooses a colour first, with no bid', () => {
+    const b = buildCase(CASES.find((x) => x.id === 'S6')!)
+    expect(b.problem).toBeNull()
+    const s = b.genesis
+    expect(s.game.step).toMatchObject({ kind: 'colour', player: s.turnOrder[0] })
+    expect(s.game.firstPlayer).toBe(s.turnOrder[0])
+  })
 })

@@ -12,6 +12,7 @@ import { hiddenInformationAvailable as computeHiddenInformationAvailable, lockRe
 import { randomRoomName } from '../lib/randomRoomName'
 import { toAppError, type AppError } from '../lib/errors'
 import { roomAssetModes, type RoomAssets } from '../lib/roomAssets'
+import { SITE } from '../site'
 // Rule enforcement and hidden information are both on for every game
 // created through this page — there is no creator-facing opt-out. See
 // CLAUDE.md's "two write paths" section: the client-trusted path and
@@ -26,13 +27,13 @@ export function CreateGamePage() {
   const navigate = useNavigate()
 
   const [name, setName] = useState(() => randomRoomName())
-  const [playMode, setPlayMode] = useState<PlayMode>('async')
+  const [playMode, setPlayMode] = useState<PlayMode>(SITE.defaultPlayMode)
   const [skipHotseatPassGate, setSkipHotseatPassGate] = useState(true)
   const [lockRevealedInformation, setLockRevealedInformation] = useState(true)
   // The deployment's registered games (src/games/registry.ts). With one, the
   // picker below isn't shown at all — a single-game site.
   const games = listGames()
-  const [gameType, setGameType] = useState(games[0].id)
+  const [gameType, setGameType] = useState((games.find((g) => g.id === SITE.defaultGame) ?? games[0]).id)
   const gameDefinition = games.find((g) => g.id === gameType) ?? games[0]
   const gameUi = gameUiFor(gameDefinition.id)
   /** Seats the game allows, capped by how many distinct player colours there are. */

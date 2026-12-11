@@ -51,6 +51,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
   if (g.reaction) return [{ type: 'REACT', label: 'Cancel the event, or leave the card empty to let it happen', fields: [{ key: 'cardId', label: 'Cancel (or change) with', kind: 'card', optional: true }, { key: 'target', label: 'Blowback: new target', kind: 'text', optional: true }, { key: 'choice', label: 'Intervention: card id to use', kind: 'text', optional: true }] }]
   if (g.nineLives) return [{ type: 'NINE_LIVES', label: 'Nine Lives: draw another card?', fields: [{ key: 'redraw', label: 'Throw it back and draw another', kind: 'bool' }] }]
   if (g.plague) return [{ type: 'PLAGUE_AREA', label: 'Carry the plague on', fields: [{ key: 'area', label: 'Area', kind: 'area' }] }]
+  if (g.window) return [{ type: 'PASS_WINDOW', label: 'Pass (play no card now)', fields: [] }]
   switch (s.kind) {
     case 'subdeck':
       out.push({ type: 'SUBDECK_PICK', label: 'Pick from your sub-deck', help: 'Keep one card in the middle, discard one out of the game, pass the rest on (Option 2).', fixed: { prompt: s.prompt }, fields: [{ key: 'middle', label: 'Into the middle', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'discard', label: 'Discard', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'happy', label: 'Happy with the deck', kind: 'bool' }] })

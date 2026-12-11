@@ -5,7 +5,7 @@
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //
 // Scenes: table, markers, build, setup, move, combat, trade, tradePartner, upkeep, civilise, stacks,
-// leaders, busy, busy-far. The bot prefers starting empires, building and moving, so
+// leaders, limits, busy, busy-far. The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -20,6 +20,7 @@ import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { GameAction } from '../src/types.ts'
 import { cardById } from '../src/data/cards/index.ts'
+import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
 import { GameView } from '../src/view/GameView.tsx'
 
 const params = new URLSearchParams(location.search)
@@ -100,7 +101,19 @@ function planScene(which: string): GameState {
   return s
 }
 
+const CE_FINNS = CE_ID_BASE + 94
 const state = scene.startsWith('plan-') ? planScene(scene) : playUntil(STOPS[scene] ?? STOPS.table)
+// Limits scene: make the viewer's empires show the Barbarian badge and a "Can't build" line
+// (view/Limits.tsx) — the first plays the Early Finns (c94, Barbarian in every age), and none
+// may build cavalry yet.
+if (scene === 'limits') {
+  const viewer = params.get('seat') ?? state.pendingPlayerIds[0] ?? state.turnOrder[0]
+  for (const e of Object.values(state.game.empires)) e.noCavalry = true
+  const mine = Object.values(state.game.empires).find((e) => e.owner === viewer)
+  if (mine) Object.assign(mine, { cardId: CE_FINNS, name: 'Early Finns' })
+  // And a hand card that shows them on its tooltip: the Toltecs (c10, no cavalry, no ships).
+  state.game.players[viewer]?.hand.unshift(CE_ID_BASE + 10)
+}
 // Leaders scene: the bots seldom raise any, so put a few counters on the map —
 // a named and an unnamed one with a stack, three on one stack, one alone.
 if (scene === 'leaders') {

@@ -30,7 +30,7 @@ import type { AskClaude } from './chronicle/autoChapter.ts'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
-import { AnnalsView, WriteAllAnnals, WritePeriod } from './chronicle/AnnalsView.tsx'
+import { AnnalsView, WriteAnnals } from './chronicle/AnnalsView.tsx'
 import { EmpireAnnalsView } from './chronicle/EmpireAnnalsView.tsx'
 import { PodcastView } from './chronicle/PodcastView.tsx'
 import { StoriesView } from './chronicle/StoriesView.tsx'
@@ -215,8 +215,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
       </section>
       {canAct && (askClaude || g.chronicleEntries.length > 0 || (g.annals?.length ?? 0) > 0) && (
         <section className="flex flex-wrap items-center gap-2">
-          {askClaude && <WritePeriod state={state} askClaude={askClaude} />}
-          {askClaude && <WriteAllAnnals state={state} askClaude={askClaude} />}
+          {askClaude && <WriteAnnals state={state} askClaude={askClaude} />}
           {g.chronicleEntries.length + (g.chronicleRetellings?.length ?? 0) + (g.chronicleArticles?.length ?? 0) + (g.annals?.length ?? 0) > 0 &&
             (confirmClear ? (
               <span className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">

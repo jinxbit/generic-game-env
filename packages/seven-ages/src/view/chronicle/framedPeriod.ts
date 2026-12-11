@@ -1,4 +1,5 @@
-// "Write the period" (Lior, 11 Dec 2026): the chronicle lab's Translate, Scope,
+// Writing the annals (Lior, 11 Dec 2026: next missing action, next missing
+// turn, all missing): the chronicle lab's Translate, Scope,
 // Frame, Tell, in the game. One period at a time, one empire action at a
 // time, in order, each waiting for the last to be kept, since the next
 // Frame reads the annals and ledger (grudges included) the last Tell kept:
@@ -55,7 +56,7 @@ export function periodPasses(state: GameState): PeriodPass[] {
   return out
 }
 
-export type PeriodProgress = { step: number; of: number; actor: string | null; doing: 'framing' | 'telling' }
+export type PeriodProgress = { turn: number; step: number; of: number; actor: string | null; doing: 'framing' | 'telling' }
 
 /** The state as the view now holds it. */
 type Current = () => GameState
@@ -100,30 +101,46 @@ export async function framedPass(state: GameState, pass: PeriodPass, askClaude: 
   return askClaude({ ...tell, prompt, context: { ...(tell.context as object), only: pass.only, told: true }, background: false })
 }
 
+/** How far a click writes: the next untold action, the rest of its period, or everything untold. */
+export type WriteScope = 'action' | 'turn' | 'all'
+
 /**
- * Write the next untold period, action by action. `onProgress` hears each
- * step; `stopped` is read between steps. Resolves when the period is told,
- * stopped, or a step fails (with its error).
+ * Write the untold annals, action by action, as far as `scope` says.
+ * `onProgress` hears each step (`of`: the actions left in its period);
+ * `stopped` is read between steps. Resolves when done, stopped, or a step
+ * fails (with its error).
  */
-export async function writePeriod(current: Current, askClaude: AskClaude, onProgress: (p: PeriodProgress) => void, stopped: () => boolean): Promise<{ ok: true; steps: number } | { ok: false; error: string }> {
+export async function writeAnnals(current: Current, askClaude: AskClaude, scope: WriteScope, onProgress: (p: PeriodProgress) => void, stopped: () => boolean): Promise<{ ok: true; steps: number } | { ok: false; error: string }> {
   let state = current()
-  const end = annalsEnd(state)
-  if (end === null) return { ok: true, steps: 0 }
-  const turn = state.game.chronicle.find((e) => e.seq === end)!.turn
+  const first = periodPasses(state)[0]
+  if (!first) return { ok: true, steps: 0 }
   let steps = 0
+  let inTurn = 0
+  let turn = first.turn
   for (;;) {
     if (stopped()) return { ok: true, steps }
     const passes = periodPasses(state)
     const pass = passes[0]
-    if (!pass || pass.turn !== turn) return { ok: true, steps }
-    const of = steps + passes.length
-    onProgress({ step: steps + 1, of, actor: pass.actor, doing: pass.actor ? 'framing' : 'telling' })
+    if (!pass) return { ok: true, steps }
+    if (pass.turn !== turn) {
+      if (scope !== 'all') return { ok: true, steps }
+      turn = pass.turn
+      inTurn = 0
+    }
+    onProgress({ turn, step: inTurn + 1, of: inTurn + passes.length, actor: pass.actor, doing: pass.actor ? 'framing' : 'telling' })
     const r = await framedPass(state, pass, askClaude)
     if (!r.ok) return { ok: false, error: r.error }
     if (!r.stored) return { ok: false, error: r.note ?? 'The annals were written but not kept.' }
     steps++
+    inTurn++
     const next = await arrived(current, Math.max(...pass.only))
     if (!next) return { ok: false, error: 'The kept annals did not reach this page. Reload it and press again to go on.' }
     state = next
+    if (scope === 'action') return { ok: true, steps }
   }
+}
+
+/** Write the next untold period (writeAnnals for one turn). */
+export function writePeriod(current: Current, askClaude: AskClaude, onProgress: (p: PeriodProgress) => void, stopped: () => boolean) {
+  return writeAnnals(current, askClaude, 'turn', onProgress, stopped)
 }

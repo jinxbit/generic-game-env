@@ -590,6 +590,9 @@ function MarkersFlow({ t }: { t: Table }) {
   const missing = mine.find((e) => !faces[e.id])
   const action: ActionBody = { type: 'PLACE_MARKERS', prompt: s.prompt, placements: placements.filter((p) => p.face).map((p) => ({ empireId: p.empireId, face: p.face! })) }
   const reason = missing ? `Choose a marker for ${missing.name}.` : loose.some((f) => !f) ? 'Choose a face for the marker in front of you, or remove it.' : why(t, action)
+  // The keyboard (../keyHints.tsx): the first row still without a face takes the face letters as keys (S, P, T…); once all are set, the last row does.
+  const rowKeys = [...mine.map((e) => ({ key: e.id, face: faces[e.id] ?? null })), ...loose.map((f, i) => ({ key: `loose-${i}`, face: f }))]
+  const lettered = (rowKeys.find((r) => !r.face) ?? rowKeys[rowKeys.length - 1])?.key
   const row = (key: string, label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode, below?: ReactNode) => (
     <div key={key} className="flex flex-col gap-1 rounded border border-neutral-800 p-1.5">
       <div className="flex items-center gap-1 text-xs text-neutral-300">
@@ -599,7 +602,7 @@ function MarkersFlow({ t }: { t: Table }) {
       <div className="flex flex-wrap gap-1">
         {FACES.filter((f) => pool.includes(f.face)).map((f) => {
           const b = (
-            <button key={f.face} type="button" title={f.face === 'production' && t.g.empires[key] ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} onClick={() => set(value === f.face ? null : f.face)}>
+            <button key={f.face} type="button" title={f.face === 'production' && t.g.empires[key] ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => set(value === f.face ? null : f.face)}>
               {f.letter}
             </button>
           )

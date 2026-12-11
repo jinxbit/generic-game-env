@@ -376,13 +376,18 @@ export function chronicleMoves(ctx: Ctx, records: MoveRecord[]): void {
     const k = `${r.by}|${r.to}`
     groups.set(k, [...(groups.get(k) ?? []), r])
   }
+  // Destinations reached the same way from the same places are one clause: "march from Mesopotamia into Assyria and Alamut" (Lior, 11 Dec 2026), not the start named twice.
+  const clauseOf = new Map<string, { verb: string; tos: string[] }>()
   for (const rs of groups.values()) {
     const { by, to } = rs[0]
     const froms = list([...new Set(rs.map((r) => r.from))].map(name))
     const what = unitWords(ctx, rs.flatMap((r) => r.types))
     const verb = by === 'land' ? `march from ${froms} into` : by === 'sea' ? `sail from ${froms} to` : by === 'air' ? `fly from ${froms} to` : `send Star Wars from ${froms} to`
-    clauses.push(`${verb} ${name(to)} (${by === 'sea' ? `a fleet of ${what}` : what})${notes(rs)}`)
+    const c = clauseOf.get(verb) ?? { verb, tos: [] }
+    c.tos.push(`${name(to)} (${by === 'sea' ? `a fleet of ${what}` : what})${notes(rs)}`)
+    clauseOf.set(verb, c)
   }
+  for (const c of clauseOf.values()) clauses.push(`${c.verb} ${c.tos.length > 1 && c.tos.some((t) => t.includes(', ')) ? `${c.tos.slice(0, -1).join('; ')}; and ${c.tos[c.tos.length - 1]}` : list(c.tos)}`)
   const reduced = [...new Set(records.flatMap((r) => r.reduced))]
   const step = g.step
   const strategist = step.kind === 'move' && step.strategistOnly

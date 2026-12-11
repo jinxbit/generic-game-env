@@ -4,13 +4,15 @@
 // first-player flag, who the game is waiting for, and the platform's
 // undo / redo / history buttons — and the table's keyboard shortcuts
 // (../hotkeys.tsx), with a "? Shortcuts" hint: hold ? to list them. The
-// Harvest pill opens the Harvest report (HarvestReport.tsx) at any time.
+// Harvest pill opens the Harvest report (HarvestReport.tsx) at any time. The
+// ⌨ switch (or K) turns the Orders key badges on and off (../keyHints.tsx).
 
 import { PlayerHover } from './PlayerTip.tsx'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameAge, startsOf } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
+import { keyHintsOn, setKeyHintsOn, useKeyHintsSetting } from '../keyHints.tsx'
 import { StanceWindow } from './Stances.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
@@ -33,6 +35,7 @@ function homelandAreas(t: Table): AreaId[] {
 function tableHotkeys(t: Table): Hotkey[] {
   return [
     { key: '1-0, letters', keyLabel: '1–9 0 Q…', label: 'Press the button wearing that key badge (Orders panel; not while typing)', scope: 'Orders' },
+    { key: 'k', label: 'Turn the key badges and their keys on or off (remembered in this browser)', scope: 'Orders', run: () => setKeyHintsOn(!keyHintsOn()) },
     { key: 'h', label: 'Go to your empire’s homeland (the one acting)', scope: 'Map', run: () => t.showAreas(homelandAreas(t)) },
     { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },
     { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },
@@ -60,6 +63,7 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
   const mine = Object.values(g.empires).filter((e) => e.owner === t.me)
   const helpHeld = useHotkeys(keys)
   const [harvestOpen, setHarvestOpen] = useState(false)
+  const [keysOn, setKeysOn] = useKeyHintsSetting()
   return (
     <header className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-2 text-sm">
       {platform?.menu}
@@ -135,6 +139,9 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
         <span className="hidden rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-400 lg:inline" title="Hold ? to see every shortcut">
           <kbd className="font-mono text-neutral-200">?</kbd> Shortcuts
         </span>
+        <button type="button" className={`hidden rounded border px-1.5 py-0.5 text-[11px] lg:inline ${keysOn ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-500'}`} aria-pressed={keysOn} title={`Key badges on the Orders buttons: ${keysOn ? 'on' : 'off'} (K)`} onClick={() => setKeysOn(!keysOn)}>
+          ⌨ Keys {keysOn ? 'on' : 'off'}
+        </button>
         {helpHeld && <HotkeyOverlay keys={keys} />}
         {/* An empire's last move waits here for its stances (./Stances.tsx). */}
         <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} submitting={t.submitting} />

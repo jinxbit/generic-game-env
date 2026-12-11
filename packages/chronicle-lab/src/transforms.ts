@@ -8,8 +8,9 @@
 // game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
 // Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
-import { actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, withIntentions as withIntentionsOf, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
+import { grudgeProblems, grudgesFed, actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
+import { FORMAT_TRANSFORMS, type FormatChecks, type FormatContext } from './formats.ts'
 
 /** What a step hands on: its text (a brief, a reply, a result), the system prompt that goes with it, and data. */
 export interface Output {
@@ -39,6 +40,10 @@ export interface PassContext {
   rolls: Roll[]
   /** The pass's events that the story tells. */
   events: number[]
+  /** A formats pass (stage 4): its kind and what it is about. */
+  format?: FormatContext
+  /** The empires an empire slice narrows the run to (`empire:e69`). */
+  sliceEmpires?: string[]
 }
 
 export interface TransformResult {
@@ -52,12 +57,16 @@ export interface TransformResult {
   sourcesChecks?: SourcesChecks
   /** The state carried to the next pass (a step that keeps the annals). */
   state?: GameState
+  /** A kept format's checks. */
+  formatChecks?: FormatChecks
+  /** The engine's request this step built (a format's brief): later steps' checks read its context. */
+  request?: AIRequest
 }
 
 export interface Transform {
   name: string
-  /** The stage whose recipes may use it (`any`: both). */
-  stage: 'annals' | 'sources' | 'any'
+  /** The stage whose recipes may use it (`any`: every stage). */
+  stage: 'annals' | 'sources' | 'formats' | 'any'
   description: string
   /** Keeps a pass's result: a recipe ends with one. */
   keeps?: boolean
@@ -147,11 +156,11 @@ const annalsChecks: Transform = {
 const keepTold: Transform = {
   ...keepAnnals,
   name: 'keepTold',
-  description: "keepAnnals for a framed telling: before keeping, also asks for a fix when an entry gives a strength ratio, turns on a stock sickness, leaves the dead nowhere, or has a person acting long past the year they came to prominence (with no heir).",
+  description: "keepAnnals for a framed telling: before keeping, also asks for a fix when an entry gives a strength ratio, turns on a stock sickness, leaves the dead nowhere, or has a person acting long past the year they came to prominence (with no heir), or leaves a grudge the action feeds unwritten in the ledger.",
   check: (ctx, reply) => {
     const k = kept(ctx, reply)
     if (!k.ok) return annalsFixRequest(k.parsed)
-    return toldFixRequest(toldProblems(k.parsed.entries, k.parsed.ledger ?? annalsLedger(ctx.state)))
+    return toldFixRequest([...toldProblems(k.parsed.entries, k.parsed.ledger ?? annalsLedger(ctx.state)), ...grudgeProblems(ctx.state, grudgesFed(ctx.state, ctx.feed, ctx.events), k.parsed.ledger)])
   },
 }
 
@@ -252,20 +261,6 @@ const withFrameT: Transform = {
     if (parsed.errors.length) return { output: { text: '' }, files, failed: `The frame can't be used: ${parsed.errors.join(' ')}` }
     const text = withFrameOf(brief.text, ctx.state, parsed)
     return { output: { ...brief, text, data: { ...(brief.data ?? {}), framed: parsed.frames.length } }, files: { ...files, 'output.md': text } }
-  },
-}
-
-const withIntentionsT: Transform = {
-  name: 'withIntentions',
-  stage: 'annals',
-  description: "Reads a tell reply and the frame reply (in that order) and hands on the tell reply with each people's intention after the action in its ledger changes (the Intentions section), so keepAnnals keeps it through the game's own action and the next Frame reads it as that people's standing intention.",
-  run: (ctx, inputs): TransformResult => {
-    const [tell, frame] = inputs
-    const parsed = parseFrameReply(frame?.text ?? '', ctx.state, frameScope(ctx))
-    if (parsed.errors.length) return { output: { text: '' }, files: {}, failed: `The frame can't be used: ${parsed.errors.join(' ')}` }
-    const found = actionFor(ctx.state, frameScope(ctx).only)
-    const text = withIntentionsOf(tell?.text ?? '', parsed, { turn: found?.action.turn ?? ctx.turn })
-    return { output: { text, data: { intentions: Object.keys(parsed.after).length } }, files: { 'output.md': text, 'intentions.json': json(parsed.after) } }
   },
 }
 
@@ -415,4 +410,4 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, withIntentions: withIntentionsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }

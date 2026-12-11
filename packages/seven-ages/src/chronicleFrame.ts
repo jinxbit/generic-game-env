@@ -30,12 +30,11 @@
 //      opportunity, threat), and possibly mistaken;
 //    - desires: what each side wants, ranked, from the rulers' notes, its
 //      strivings and the stakes; they can conflict;
-//    - intention: what the actor committed to: the main one, the secondary
-//      aims, the risk, the tension, the link to the past. Intentions
-//      persist: each people's is carried to its next Frame (the ledger's
-//      Intentions section, written by withIntentions through the game's own
-//      action), and the action either continues it or turns from it, and
-//      an intention turns only for a reason, which Tell then explains.
+//    - intention: inferred from the deed (the action already happened; no
+//      intention is carried from one Frame to the next: Lior, 11 Dec 2026):
+//      the main one, the secondary aims, the risk, the tension, the link to
+//      the past. A rise in the glory a people scores is the plainest sign
+//      (another land taken in the region it scores in is part of the story).
 //    Plus one sentence on the whole season for the empire, and the lens of a
 //    contest between peoples that have contested before (decidesLens): only
 //    a pair's first contest gets the rolled lens; a later one's kind is
@@ -53,6 +52,9 @@
 import { annalsLedger, UNTOLD_KINDS } from './chronicleAnnals.ts'
 import type { NarrativeFeed, TurnStart } from './chronicleFeed.ts'
 import { eventText } from './chronicleHappenings.ts'
+import { prizeWords } from './chronicleArcs.ts'
+import { grudgesBetween, grudgesFed, grudgesText, grudgesToKeep, type Grudge } from './chronicleGrudges.ts'
+import { faredByHarvest } from './chronicleFortunes.ts'
 import { stroveFor } from './chronicleReasons.ts'
 import type { GameState } from './rules.ts'
 import { stancesOf, STANCE_WORDS } from './stances.ts'
@@ -65,7 +67,7 @@ import type { AnnalEntry, ChronicleEvent, Stance } from './types.ts'
 export const CACHE_MARK = '<!-- cache -->\n\n'
 
 export const FRAME_SYSTEM = [
-  'You frame one people\'s action in an actor-driven historical simulation before its annals are written: what each people involved believed and desired, and the intention the action carried out: worked back from the deed, ranked, and carried on from the intention the people already held, or turned from it for a reason.',
+  'You frame one people\'s action in an actor-driven historical simulation before its annals are written: what each people involved believed and desired, and the intention the action carried out: worked back from the deed and what it gained in what the people prizes, ranked.',
   'The message is the frame brief: the instructions, then the scope the engine gathered for each event (the only past you may use), then the action itself.',
   'Follow the brief. Reply in the JSON shape it asks for, in one ```json block, with nothing before or after it.',
 ].join('\n')
@@ -181,6 +183,89 @@ function stakesAt(feed: NarrativeFeed, turn: number): TurnStart | null {
   return feed.records.find((r) => r.turn === turn && r.start)?.start ?? null
 }
 
+/** Who else is level: up to two by name, more as a count. */
+const levelWith = (names: string[]) => (names.length <= 2 ? names.join(' and ') : `${names.length} others`)
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+
+interface StakeLine { empireId: string; what: string; glory: number; value?: number; rank?: number; places?: number; rivals?: Record<string, number>; missed?: boolean }
+
+/** A turn's harvest lines (the engine's glory scoring, chronicle data), or null when that turn had no harvest. */
+function harvestOf(state: GameState, turn: number): StakeLine[] | null {
+  const e = state.game.chronicle.find((x) => x.kind === 'harvest' && x.turn === turn)
+  return e ? ((e.data?.lines ?? []) as StakeLine[]) : null
+}
+
+/**
+ * The stakes, as the period began (Lior, 11 Dec 2026): not the strengths'
+ * figures, which matter only at nothing, but where each people stands. Its
+ * place among the peoples in glory at the last harvest, with whom it trails
+ * and leads; for each glory icon it scores, its place, how far it is from the
+ * one ahead and the one behind, and how many places score (what it could still
+ * win); and how this period's harvest moved it, the plainest sign of what an
+ * action was for (another land taken in the region it scores in).
+ */
+export function stakesText(state: GameState, feed: NarrativeFeed, turn: number, peoples: string[]): string[] {
+  const out: string[] = ['# The stakes (the engine\'s reading: what each people prizes and where it stands; never the figures in the prose)', '']
+  const fared = faredByHarvest(state)
+  const lastTurn = [...fared.keys()].filter((t) => t < turn).sort((a, b) => a - b).at(-1)
+  const last = lastTurn === undefined ? undefined : fared.get(lastTurn)
+  const before = lastTurn === undefined ? null : harvestOf(state, lastTurn)
+  const after = harvestOf(state, turn)
+  const start = stakesAt(feed, turn)
+  const name = (id: string) => `the ${empireName(state, id)}`
+  for (const p of peoples) {
+    out.push(`## ${name(p)}`, '')
+    // Holdings: where, not how many; nothing at all is what matters.
+    const s = start?.[p]
+    if (!s) out.push('- not yet risen as the period began')
+    else {
+      const by = new Map<string, string[]>()
+      for (const a of s.held) by.set(continentOf(state, a), [...(by.get(continentOf(state, a)) ?? []), areaName(state, a)])
+      const home = state.game.empires[p]?.homeland ?? state.game.fallen.find((e) => e.id === p)?.homeland
+      out.push(`- holds: ${[...by].map(([c, as]) => `in ${c}, ${as.join(', ')}`).join('; ') || 'no lands at all'}${home ? `; its homeland ${areaName(state, home)} ${s.held.includes(home) ? 'held' : 'not held'}` : ''}${s.units ? '' : '; no troops at all'}`)
+    }
+    // Its place among the peoples in glory at the last harvest.
+    const me = last?.get(p)
+    if (!last || !me) out.push('- glory: not yet counted at a harvest')
+    else {
+      const total = (id: string) => (last.get(id)!.core + last.get(id)!.other)
+      const others = [...last.keys()].filter((id) => id !== p)
+      const ahead = others.filter((id) => total(id) > total(p)).sort((a, b) => total(a) - total(b))[0]
+      const behind = others.filter((id) => total(id) < total(p)).sort((a, b) => total(b) - total(a))[0]
+      const level = others.filter((id) => total(id) === total(p))
+      const place = others.filter((id) => total(id) > total(p)).length + 1
+      out.push(`- glory at the last harvest: ${level.length ? 'joint ' : ''}${ordinal(place)} of ${last.size} peoples${level.length ? ` (with ${levelWith(level.map(name))})` : ''}${ahead ? `; ${total(ahead) - total(p)} behind ${name(ahead)}` : '; first of all'}${behind ? `; ${total(p) - total(behind)} ahead of ${name(behind)}` : ''}`)
+    }
+    // Each glory icon it scores: its place, the gaps, what it could win; and how the period's harvest moved it.
+    const mine = (lines: StakeLine[] | null) => (lines ?? []).filter((l) => l.empireId === p)
+    const now = new Map(mine(after).map((l) => [l.what, l]))
+    const was = mine(before)
+    // The homeland is in what it holds.
+    const whats = [...new Set([...was.map((l) => l.what), ...now.keys()])].filter((w) => w !== 'homeland')
+    for (const what of whats) {
+      const l = was.find((x) => x.what === what)
+      const n = now.get(what)
+      const prize = prizeWords(what)
+      const standing = (x: StakeLine | undefined): string => {
+        if (!x) return 'not yet counted'
+        if (!x.value) return 'none at all'
+        if (!x.places) return 'some'
+        const rivals = Object.entries(x.rivals ?? {})
+        const ahead = rivals.filter(([, v]) => v > x.value!).sort((a, b) => a[1] - b[1])[0]
+        const behind = rivals.filter(([, v]) => v < x.value! && v > 0).sort((a, b) => b[1] - a[1])[0]
+        const level = rivals.filter(([, v]) => v === x.value).map(([id]) => name(id))
+        return `${x.rank ? ordinal(x.rank) : 'unplaced'}${level.length ? ` (level with ${levelWith(level)})` : ''}${ahead ? `, ${ahead[1] - x.value} behind ${name(ahead[0])}` : ''}${behind ? `, ${x.value - behind[1]} ahead of ${name(behind[0])}` : ''}; ${x.glory > 0 ? 'scoring' : 'not scoring'}`
+      }
+      const could = l?.places ? ` (the first ${l.places === 1 ? 'place scores' : `${l.places} places score`})` : ''
+      const moved = n && l && n.value !== undefined && l.value !== undefined && n.value !== l.value ? `; by this period's harvest: ${n.value > l.value ? 'more' : 'less'}, now ${standing(n)}` : n && !l ? `; by this period's harvest: ${standing(n)}` : ''
+      out.push(`- ${prize}${could}: ${standing(l)}${moved}`)
+    }
+    out.push('')
+  }
+  return out
+}
+
 export interface Scope {
   /** The event it is for (its first event). */
   event: number
@@ -209,34 +294,6 @@ export function scopeOf(state: GameState, actor: string | null, g: EventGroup, t
 }
 
 const KINDS = ['grievance', 'debt', 'alliance', 'victory', 'defeat', 'opportunity', 'threat', 'shared interest'] as const
-const COMMITMENTS = ['continues', 'turns', 'new'] as const
-
-/** The ledger section where each people's intention is carried from one Frame to the next. */
-export const INTENTIONS = 'Intentions'
-
-/** The ledger without one of its sections. */
-function ledgerWithout(ledger: string, section: string): string {
-  const lines = ledger.split('\n')
-  const at = lines.findIndex((l) => /^#{2,3}\s/.test(l) && l.replace(/^#+\s*/, '').trim().toLowerCase() === section.toLowerCase())
-  if (at < 0) return ledger
-  const end = lines.findIndex((l, i) => i > at && /^#{2,3}\s/.test(l))
-  return [...lines.slice(0, at), ...(end < 0 ? [] : lines.slice(end))].join('\n')
-}
-
-/** Each people's standing intention, from the ledger's Intentions section: `empire:e69` -> its line. */
-export function intentionsOf(state: GameState): Map<string, string> {
-  const lines = annalsLedger(state).split('\n')
-  const at = lines.findIndex((l) => /^#{2,3}\s/.test(l) && l.replace(/^#+\s*/, '').trim().toLowerCase() === INTENTIONS.toLowerCase())
-  const out = new Map<string, string>()
-  if (at < 0) return out
-  for (const l of lines.slice(at + 1)) {
-    if (/^#{2,3}\s/.test(l)) break
-    const m = /^\s*-\s*`(empire:[^`\s]+)`\s*(.*)$/.exec(l)
-    if (m) out.set(m[1], m[2].trim())
-  }
-  return out
-}
-
 const TASK = `## Your task
 
 You frame **one people's action** before its annals are written, so that each told event knows why it happened and what came before it. You read it as a historian reads a ruler's deed: the action is fixed, and you work back to the intention behind it (plan recognition). The model is belief, desire, intention: what each people believed, what it wanted, and what it had committed to.
@@ -245,24 +302,23 @@ You frame **one people's action** before its annals are written, so that each to
 
 - Write from **each people's own side**. The same event is believed differently: a siege faced down by one is a humiliation to the other.
 - A short list per people, each belief tagged with a kind: grievance, debt, alliance, victory, defeat, opportunity, threat, shared interest.
+- **A grudge is a belief.** Where the scope lists a grudge one people holds against the other, that people holds it: give it as a grievance belief, in the grudge's own terms where the annals keep it, resting on its grievances' numbers. It is one-sided and can be wrong, and it can raise a desire (revenge, a land won back, a rival humbled).
 - **A ruler's stance is a belief.** Where the scope lists a ruler's stance toward the other people (a threat, an existential threat, shared interests, or shared interests with a threat), that people holds it: give it as one of its beliefs, tagged threat (say whether existential) or shared interest, with \`from: ["stance"]\`, in the ruler's own words where they gave them. Like any belief, it can be mistaken.
-- **Beliefs come only from the events in the event's scope** (and the rulers' stances). Invent no event. Each belief names the scope events it rests on (\`from\`, their numbers). Where the annals already told one of them, believe it as the annals tell it: their names, places and people. With nothing in scope and no stance, a people believes nothing of the other yet: give it no beliefs.
+- **Beliefs come only from the events in the event's scope, its grudges and the rulers' stances.** Invent no event. Each belief names the events it rests on (\`from\`, their numbers, or \`"stance"\`). Where the annals already told one of them, believe it as the annals tell it: their names, places and people. With nothing in scope and no stance, a people believes nothing of the other yet: give it no beliefs.
 - **A belief can be wrong or partial**: a people can think a rival weak when it is not, or take a withdrawal for a rout. Where the record (the stakes, what followed) shows it was wrong, say how in \`mistaken\`; otherwise leave it empty.
 - Choose the beliefs that help explain **this** action, not everything a people might think.
 
 ### Desires: what each people would like to bring about
 
-From, in priority order: the rulers' notes (their real intent, stated as theirs), what each people strives for, the stakes (what it holds, where, and what it lacks). A short ranked list per people. Desires can conflict: say so.
+From, in priority order: the rulers' notes (their real intent, stated as theirs), what each people strives for, and where it stands in it (the stakes: whom it trails and by how much, against what it could still win; what it holds and where). A short ranked list per people. Desires can conflict: say so.
 
-### Intention: what the people that acted had committed to
+### Intention: what the people that acted meant to achieve
 
-An intention is a desire the people committed to and acted on. **Intentions persist**: a people does not drop one at the first setback, and an existing intention narrows what it even considers (a king besieging a city does not weigh a sea voyage each morning). **An intention changes only for a reason.**
+The action is done: work back from it to the intention that best explains it.
 
-- Read the people's **standing intention** (below, from its last Frame), if it has one, and say whether this action **continues** it ("still pressing for Egypt"), **turns** from it, or, with none standing, is a **new** one.
-- When it turns, that is a turning point: name the reason from the record or the beliefs (a defeat, a new ruler, the goal reached, or proven impossible, or no longer wanted).
+- **What it gained in what the people prizes is the plainest sign.** The stakes show what each people strives for, where it stands among the peoples in each, and how the period moved it: another land taken in the region it strives for, a rival overtaken in what it prizes, a gap closed. Where the action moved it in something it prizes, that is likely its purpose; where it gained nothing it prizes, look for another (a threat removed, a debt called in, a rival held back).
 - Rank by what this action actually shows, not by the order of the inputs: one main intention, and the secondary aims. Marching on the richest land implies wealth; striking a rival's only foothold implies clearing a region; leaving the homeland bare shows what mattered more.
 - Say what the people **risked or neglected** by it (the homeland left exposed, a frontier unwatched), the **tension** where desires pull against each other, and the **link to the past** where a belief explains why now.
-- Then, for **every people of the action**, the intention it holds **after** it, in one line: carried to its next Frame. A people that fell holds none: say so.
 
 ### The contest's lens, when it is yours
 
@@ -270,7 +326,7 @@ Two peoples' first contest has its kind (its lens) given. A later contest betwee
 
 Where an event names its contest's **lens** (war, trade or debt, faith, a marriage, succession, diplomacy…), it binds: the intention, the risk and the beliefs are in its terms (a trade contest is pressed with goods, credit and prices, not spears), and nothing in the frame turns it into a war it was not.
 
-In the world's own words throughout: no counters, unit names, numbers of strength, rules or players. The strengths below are the engine's reading, for you; say what they meant (a small kingdom against a sea power), never the figures.
+In the world's own words throughout: no counters, unit names, numbers, scores, rules or players. The standings below are the engine's reading, for you; say what they meant (first among the peoples of the sea, a land short of the Hellenes), never the figures.
 
 ### The season
 
@@ -293,24 +349,19 @@ const SHAPE = `\`\`\`json
       },
       "intention": {
         "main": "the intention this action carried out",
-        "commitment": "continues | turns | new",
-        "turn": "when it turns: why the standing intention changed; else empty",
         "secondary": ["a secondary aim"],
         "risk": "what they risked or neglected",
         "tension": "where desires pulled against each other, or empty",
         "link": "which belief explains why now, or empty"
       }
     }
-  ],
-  "after": { "empire:e69": "the intention it holds after this action", "empire:e27": "..." }
+  ]
 }
 \`\`\`
 
 - \`event\`: the event's number, as its heading gives it. One entry per event.
 - \`beliefs\` and \`desires\`: one list per people of the event (its \`empire:\` id). \`kind\`: ${KINDS.join(', ')}. \`from\`: scope event numbers, or \`"stance"\` for a ruler's stance.
-- \`commitment\`: ${COMMITMENTS.join(', ')}; \`new\` only when the people that acted has no standing intention, and \`turns\` with its \`turn\`.
-- \`lens\`: only for an event whose lens is yours to decide; leave it out otherwise.
-- \`after\`: every people of the action.`
+- \`lens\`: only for an event whose lens is yours to decide; leave it out otherwise.`
 
 export interface FrameBriefOptions {
   only: number[]
@@ -343,6 +394,8 @@ export interface FrameBrief {
   /** The events to frame (the action's groups narrowed to what this pass tells), with their scopes. */
   told: EventGroup[]
   scopes: Scope[]
+  /** The grudges between the action's peoples, both ways, from the whole past. */
+  grudges: Grudge[]
 }
 
 /**
@@ -385,26 +438,13 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
   }
   const peoples = [...new Set(scopes.flatMap((s) => s.peoples))]
   if (!peoples.length && action.actor) peoples.push(action.actor)
-  const start = stakesAt(feed, action.turn)
-  out.push('# The stakes, as the period began', '')
-  for (const p of peoples) {
-    const s = start?.[p]
-    if (!s) {
-      out.push(`- ${the(state, p)}: not yet risen, or no reading`)
-      continue
-    }
-    const by = new Map<string, string[]>()
-    for (const a of s.held) by.set(continentOf(state, a), [...(by.get(continentOf(state, a)) ?? []), areaName(state, a)])
-    const lands = [...by].map(([c, as]) => `${as.length} ${as.length === 1 ? 'territory' : 'territories'} in ${c} (${as.join(', ')})`).join('; ')
-    const home = state.game.empires[p]?.homeland ?? state.game.fallen.find((e) => e.id === p)?.homeland
-    out.push(`- ${the(state, p)}: ${lands || 'no lands'}${home ? `; homeland ${areaName(state, home)}` : ''}; strength ${s.front + s.support} in ${s.units} bodies of troops`)
-  }
-  out.push('')
+  out.push(...stakesText(state, feed, action.turn, peoples))
   // A note written for one of these peoples; a note for no people (from before notes named one) only when it names a land the action touched (Lior, 10 Dec 2026).
   const lands = [...new Set(action.groups.flatMap((g) => g.areas))].map((a) => areaName(state, a).toLowerCase())
   const notes = state.game.journal.filter((n) => n.turn === action.turn && (n.empireId ? peoples.includes(n.empireId) : lands.some((l) => n.text.toLowerCase().includes(l))))
   out.push('# The rulers\' notes this period', '')
   out.push(...(notes.length ? notes.map((n) => `- ${n.empireId ? `${the(state, n.empireId)}'s ruler` : 'a ruler'}: ${n.text}`) : ['- none']), '')
+  out.push(...grudgesText(state, grudgesBetween(state, feed, peoples, action.turn)))
   out.push(...stancesText(state, action, peoples))
   out.push('# What each people strives for (the engine\'s reading, first above all)', '')
   for (const p of peoples) {
@@ -412,12 +452,7 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
     out.push(`- ${the(state, p)}: ${s.ambitions.length ? s.ambitions.join('; ') : 'nothing recorded'}`)
   }
   out.push('')
-  // The standing intentions: each people's from its last Frame (the ledger's Intentions), which this action continues or turns from.
-  const held = intentionsOf(state)
-  out.push('# Standing intentions (from each people\'s last Frame)', '')
-  for (const p of peoples) out.push(`- ${the(state, p)}: ${held.get(`empire:${p}`) ?? 'none yet'}`)
-  out.push('')
-  const ledger = ledgerWithout(annalsLedger(state), INTENTIONS).split('\n').filter((l) => /^\s*-\s/.test(l) && peoples.some((p) => l.includes(`empire:${p}`) || l.includes(empireName(state, p))))
+  const ledger = annalsLedger(state).split('\n').filter((l) => /^\s*-\s/.test(l) && peoples.some((p) => l.includes(`empire:${p}`) || l.includes(empireName(state, p))))
   if (ledger.length) out.push('# The ledger on these peoples', '', ...ledger.slice(-10), '')
   return out.join('\n')
 }
@@ -457,12 +492,13 @@ export function frameBrief(state: GameState, o: FrameBriefOptions): FrameBrief |
   const scopes = told.map((g) => scopeOf(state, action.actor, g, action.turn))
   const out = ['# Frame brief', '', TASK, '', '## How to reply', '', 'Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:', '', SHAPE, '', CACHE_MARK.trimEnd(), '']
   out.push(scopeText(state, o.feed, action, scopes), CACHE_MARK.trimEnd(), '', actionText(state, action, told, o.lenses))
-  return { prompt: out.join('\n'), action, told, scopes }
+  const peoples = [...new Set(scopes.flatMap((s) => s.peoples))]
+  return { prompt: out.join('\n'), action, told, scopes, grudges: grudgesBetween(state, o.feed, peoples, action.turn) }
 }
 
-/** `from`: the scope events it rests on, and 'stance' where it is its ruler's stance (stances.ts). */
+/** `from`: the events it rests on, and 'stance' where it is its ruler's stance (stances.ts). */
 export interface Belief { kind: (typeof KINDS)[number]; belief: string; from: (number | 'stance')[]; mistaken: string }
-export interface Intention { main: string; commitment: (typeof COMMITMENTS)[number]; turn: string; secondary: string[]; risk: string; tension: string; link: string }
+export interface Intention { main: string; secondary: string[]; risk: string; tension: string; link: string }
 export interface Frame {
   event: number
   /** The contest's lens, where Frame decides it (a later contest between the same peoples). */
@@ -476,21 +512,17 @@ export interface ParsedFrame {
   frames: Frame[]
   /** The lenses Frame decided, by each event of the contest's group (its sheet names one of them). */
   lenses: Record<number, { lens: string; why: string }>
-  /** Each people's intention after the action, for the ledger's Intentions (carried to its next Frame). */
-  after: Record<string, string>
-  /** The people that acted, and the intentions that stood before (the ledger's), for the telling. */
-  actor: string | null
-  standing: Record<string, string>
+  /** The grudges the action's told events feed, for Tell to write or rewrite in the ledger. */
+  fed: Grudge[]
   errors: string[]
 }
 
-/** A frame reply, checked: every event framed, beliefs only from the scope, an intention that persists unless it turns for a reason. */
+/** A frame reply, checked: every event framed, beliefs only from the scope, desires for the people that acted, a main intention and its risk. */
 export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOptions): ParsedFrame {
   const brief = frameBrief(state, o)
-  const standing = Object.fromEntries(intentionsOf(state))
-  const empty = { season: '', frames: [], lenses: {}, after: {}, standing, actor: null }
+  const empty = { season: '', frames: [], lenses: {}, fed: [] }
   const m = /```json\s*([\s\S]*?)```/.exec(reply)
-  let data: { season?: unknown; events?: unknown; after?: unknown }
+  let data: { season?: unknown; events?: unknown }
   try {
     data = JSON.parse((m ? m[1] : reply).trim())
   } catch {
@@ -522,6 +554,8 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
       continue
     }
     const beliefs: Record<string, Belief[]> = {}
+    // What a belief may rest on: last period's events in scope, and the grievances of the grudges between the event's peoples.
+    const known = [...new Set([...scope.past.map((p) => p.seq), ...brief.grudges.filter((g) => scope.peoples.includes(g.holder) && scope.peoples.includes(g.culprit)).flatMap((g) => g.grievances.map((x) => x.seq))])]
     for (const [people, list] of byPeople(r.beliefs, scope, at, 'beliefs')) {
       beliefs[people] = []
       for (const x of Array.isArray(list) ? (list as Record<string, unknown>[]) : []) {
@@ -530,10 +564,10 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
         const onStance = raw.some((f) => f === 'stance')
         const from: Belief['from'] = [...raw.filter((f) => f !== 'stance').map(Number).filter(Number.isInteger), ...(onStance ? (['stance'] as const) : [])]
         const hasStance = stances.some((st) => `empire:${st.people}` === people && scope.peoples.includes(st.toward))
-        const grounds = [...scope.past.map((p) => `#${p.seq}`), ...(hasStance ? ['"stance"'] : [])]
+        const grounds = [...known.map((k) => `#${k}`), ...(hasStance ? ['"stance"'] : [])]
         if (!KINDS.includes(kind)) errors.push(`${at}, ${people}: kind "${x.kind}" is not one of ${KINDS.join(', ')}.`)
         else if (!str(x.belief)) errors.push(`${at}, ${people}: a ${kind} with no belief.`)
-        else if (!from.length || from.some((f) => (f === 'stance' ? !hasStance : !scope.past.some((p) => p.seq === f)))) errors.push(`${at}, ${people}: a belief must rest on the scope's events${hasStance ? " or its ruler's stance" : ''} (${grounds.join(', ') || 'none: then give no beliefs'}); it names ${from.map((f) => (f === 'stance' ? '"stance"' : `#${f}`)).join(', ') || 'none'}.`)
+        else if (!from.length || from.some((f) => (f === 'stance' ? !hasStance : !known.includes(f)))) errors.push(`${at}, ${people}: a belief must rest on the scope's events${hasStance ? ", its grudges' grievances or its ruler's stance" : " or its grudges' grievances"} (${grounds.join(', ') || 'none: then give no beliefs'}); it names ${from.map((f) => (f === 'stance' ? '"stance"' : `#${f}`)).join(', ') || 'none'}.`)
         else beliefs[people].push({ kind, belief: str(x.belief), from, mistaken: str(x.mistaken) })
       }
     }
@@ -541,14 +575,9 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
     for (const [people, list] of byPeople(r.desires, scope, at, 'desires')) desires[people] = (Array.isArray(list) ? list : []).map(str).filter(Boolean)
     if (actor && !desires[actor]?.length) errors.push(`${at}: no desires for ${actor}, the people that acted.`)
     const t = (r.intention && typeof r.intention === 'object' ? r.intention : {}) as Record<string, unknown>
-    const intention: Intention = { main: str(t.main), commitment: str(t.commitment) as Intention['commitment'], turn: str(t.turn), secondary: (Array.isArray(t.secondary) ? t.secondary : []).map(str).filter(Boolean), risk: str(t.risk), tension: str(t.tension), link: str(t.link) }
+    const intention: Intention = { main: str(t.main), secondary: (Array.isArray(t.secondary) ? t.secondary : []).map(str).filter(Boolean), risk: str(t.risk), tension: str(t.tension), link: str(t.link) }
     if (!intention.main) errors.push(`${at}: no main intention.`)
     if (!intention.risk) errors.push(`${at}: no risk.`)
-    const held = actor ? standing[actor] : undefined
-    if (!COMMITMENTS.includes(intention.commitment)) errors.push(`${at}: commitment is ${COMMITMENTS.join(', ')}.`)
-    else if (held && intention.commitment === 'new') errors.push(`${at}: ${actor} has a standing intention ("${held}"): the action continues it or turns from it.`)
-    else if (!held && intention.commitment !== 'new') errors.push(`${at}: ${actor} has no standing intention: the commitment is new.`)
-    else if (intention.commitment === 'turns' && !intention.turn) errors.push(`${at}: the intention turns: say why in "turn" (an intention changes only for a reason).`)
     const group = brief.told.find((g) => g.events[0] === event)
     const l = (r.lens && typeof r.lens === 'object' ? r.lens : {}) as Record<string, unknown>
     const lens = group && decidesLens(state, brief.action.actor, group, brief.action.turn) ? { lens: str(l.lens).toLowerCase(), why: str(l.why) } : undefined
@@ -559,14 +588,7 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
   for (const s of brief.scopes) if (!frames.some((f) => f.event === s.event)) errors.push(`Event #${s.event} has no frame.`)
   const season = str(data.season)
   if (!season) errors.push('No season sentence.')
-  const after: Record<string, string> = {}
-  const all = [...new Set(brief.scopes.flatMap(peoplesOf))]
-  const given = (data.after && typeof data.after === 'object' && !Array.isArray(data.after) ? data.after : {}) as Record<string, unknown>
-  for (const people of all) {
-    if (str(given[people])) after[people] = str(given[people])
-    else errors.push(`"after" has no intention for ${people}.`)
-  }
-  return { season, frames, lenses, after, standing, actor, errors }
+  return { season, frames, lenses, fed: grudgesFed(state, o.feed, brief.told.flatMap((g) => g.events)), errors }
 }
 
 /** A fix request for a frame reply that can't be used, or null. */
@@ -574,33 +596,8 @@ export function frameFixRequest(parsed: ParsedFrame): string | null {
   return parsed.errors.length ? `Your reply can't be used yet:\n${parsed.errors.map((e) => `- ${e}`).join('\n')}\nReply again with the whole JSON object, fixed.` : null
 }
 
-/** The ledger's Intentions lines for a frame: each people's intention after the action, from which annal and period. */
-export function intentionLines(parsed: ParsedFrame, action: { turn: number }): string[] {
-  const first = parsed.frames[0]?.event
-  return Object.entries(parsed.after).map(([people, line]) => `\`${people}\` ${line} (since period ${action.turn}${first ? `, \`annal:${first}\`` : ''})`)
-}
-
-/**
- * A tell reply with the frame's intentions in its ledger changes (the
- * Intentions section, one line per people, replacing its last), so they are
- * kept through the game's own action and the next Frame reads them.
- */
-export function withIntentions(reply: string, parsed: ParsedFrame, action: { turn: number }): string {
-  const lines = intentionLines(parsed, action)
-  if (!lines.length) return reply
-  const m = /```json\s*([\s\S]*?)```/.exec(reply)
-  let data: { ledger?: unknown }
-  try {
-    data = JSON.parse((m ? m[1] : reply).trim())
-  } catch {
-    return reply
-  }
-  const ledger = data.ledger && typeof data.ledger === 'object' && !Array.isArray(data.ledger) ? (data.ledger as Record<string, unknown>) : {}
-  return '```json\n' + JSON.stringify({ ...data, ledger: { ...ledger, [INTENTIONS]: lines } }, null, 2) + '\n```\n'
-}
-
 const WHY_RULE = '- **No why beyond the record.**'
-const FRAME_RULE = "- **Tell the frame.** Under each event is its frame: what each people believed (some beliefs were wrong), what it desired, and the intention the action carried out. Follow the ranking: the main intention leads, the secondary aims follow, and no goal gets equal weight. An intention that **continues** is continuity: tell it as the same purpose pressed on (still pressing for the same prize), in the annals' own names. One that **turns** is a turning point: tell what turned it. Where the past explains the event, mention it in the telling as people at the time would (a grievance spoken of, a defeat remembered). A mistaken belief is told as what they thought and acted on; let what happened show it wrong, never a line saying so (no \"they were wrong\", no \"they were mistaken\"). Show the risk taken as what was left exposed, and the tension as who pressed which way. A ruler's own note is quoted as theirs; rumour is for what the frame leaves open, such as blame and what was said afterwards.\n- **Results as they looked on the ground.** Losses are transfers, not disappearances: deserters went somewhere, herds ended up in someone's pasture, the dead were buried by someone. Keep strengths and their ratios out of the prose."
+const FRAME_RULE = "- **Tell the frame.** Under each event is its frame: what each people believed (some beliefs were wrong), what it desired, and the intention the action carried out. Follow the ranking: the main intention leads, the secondary aims follow, and no goal gets equal weight. Where the past explains the event, mention it in the telling as people at the time would (a grievance spoken of, a defeat remembered). A mistaken belief is told as what they thought and acted on; let what happened show it wrong, never a line saying so (no \"they were wrong\", no \"they were mistaken\"). Show the risk taken as what was left exposed, and the tension as who pressed which way. A ruler's own note is quoted as theirs; rumour is for what the frame leaves open, such as blame and what was said afterwards.\n- **Results as they looked on the ground.** Losses are transfers, not disappearances: deserters went somewhere, herds ended up in someone's pasture, the dead were buried by someone. Keep strengths, scores and their ratios out of the prose."
 
 /**
  * The annals brief with the frame in it: the fixed instructions first and
@@ -625,13 +622,14 @@ export function withFrame(prompt: string, state: GameState, parsed: ParsedFrame)
     const f = m ? parsed.frames.find((x) => x.event === Number(m[1])) : undefined
     if (!f) continue
     const t = f.intention
-    const held = parsed.actor ? parsed.standing[parsed.actor] : undefined
-    const how = t.commitment === 'continues' ? `continues the intention it held${held ? ` (${held})` : ''}` : t.commitment === 'turns' ? `turns from the intention it held${held ? ` (${held})` : ''}, because ${t.turn}` : 'a new intention'
-    out.push(`  - intention (the frame): ${t.main}; ${how}${t.secondary.length ? `; also: ${t.secondary.join('; ')}` : ''}; risk: ${t.risk}${t.tension ? `; tension: ${t.tension}` : ''}${t.link ? `; the past: ${t.link}` : ''}`)
+    out.push(`  - intention (the frame): ${t.main}${t.secondary.length ? `; also: ${t.secondary.join('; ')}` : ''}; risk: ${t.risk}${t.tension ? `; tension: ${t.tension}` : ''}${t.link ? `; the past: ${t.link}` : ''}`)
     for (const [people, ds] of Object.entries(f.desires)) if (ds.length) out.push(`  - desired by the ${name(people)}: ${ds.join('; ')}`)
     for (const [people, bs] of Object.entries(f.beliefs)) if (bs.length) out.push(`  - believed by the ${name(people)}: ${bs.map((x) => `${x.kind}: ${x.belief}${x.mistaken ? ` (mistaken: ${x.mistaken})` : ''}`).join('; ')}`)
     if (parsed.season && f === parsed.frames[0]) out.push(`  - the season: ${parsed.season}`)
   }
+  // The grudges this action feeds, for the telling to keep in the ledger.
+  const keep = grudgesToKeep(state, parsed.fed)
+  if (keep) out.push('', keep)
   // The fixed part first: the title (it names the period) moves after the instructions, then the cache mark.
   const title = out[0]?.startsWith('# ') ? out.shift()! : ''
   const text = out.join('\n')

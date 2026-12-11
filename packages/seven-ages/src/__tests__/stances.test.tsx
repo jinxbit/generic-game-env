@@ -171,6 +171,6 @@ describe('Frame reads stances as beliefs', async () => {
     expect(ok.errors).toEqual([])
     expect(ok.frames[0].beliefs['empire:e27'][0].from).toEqual(['stance'])
     const bad = parseFrameReply(reply({ 'empire:e69': [{ kind: 'threat', belief: 'the Minoans are a threat', from: ['stance'], mistaken: '' }] }), state, { only, feed })
-    expect(bad.errors.join(' ')).toMatch(/empire:e69: a belief must rest on the scope's events \(/)
+    expect(bad.errors.join(' ')).toMatch(/empire:e69: a belief must rest on the scope's events or its grudges' grievances \(/)
   })
 })

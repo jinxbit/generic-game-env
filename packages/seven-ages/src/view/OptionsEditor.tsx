@@ -7,7 +7,7 @@ import type { GameOptions } from '../types.ts'
 
 /**
  * The create-game options: colours, the 16 optional rules (Players' guide),
- * alternative game ends, card sets, expansions and focus-group scenarios.
+ * the maximum empires per player (01.002), alternative game ends, card sets, expansions and focus-group scenarios.
  * Whatever comes back is run through normalizeGameOptions (rules.ts), so an
  * odd value here can't break genesis.
  *
@@ -38,6 +38,9 @@ const OPTIONAL_RULES: [BoolKey, string][] = [
   ['privateNotes', 'Private notes (revealed at the end)'],
   ['autoChronicle', 'Claude writes the chronicle after every round'],
 ]
+
+/** The cap choices: the rulebook's number (0), or a fixed number for every player. */
+const MAX_EMPIRE_CHOICES: [number, string][] = [[0, 'Rulebook'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']]
 
 /** Card sets whose start areas are on the sample map only: not offered on the CE map. */
 const SAMPLE_ONLY_SETS: Record<string, true> = { 'core-sample': true }
@@ -100,6 +103,23 @@ export function OptionsEditor({ value, onChange, disabled = false }: GameOptions
             <input type="checkbox" disabled={disabled} checked={value[key]} onChange={(e) => set(key, e.target.checked)} />
             {label}
           </label>
+        ))}
+      </fieldset>
+
+      <fieldset className="flex flex-wrap items-center gap-1.5">
+        <legend className="mb-1 text-neutral-400">Maximum empires per player</legend>
+        {MAX_EMPIRE_CHOICES.map(([n, label]) => (
+          <button
+            key={n}
+            type="button"
+            disabled={disabled}
+            aria-pressed={value.maxEmpires === n}
+            title={n === 0 ? 'Empires in the game ÷ players, rounded up (01.002).' : `A player holding ${n} empire${n === 1 ? '' : 's'} places markers only on their empires and starts no new one.`}
+            className={`${box} ${value.maxEmpires === n ? 'border-amber-500 bg-amber-900/40 text-amber-100' : ''}`}
+            onClick={() => set('maxEmpires', n)}
+          >
+            {label}
+          </button>
         ))}
       </fieldset>
 

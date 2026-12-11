@@ -268,7 +268,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['reasons-then-write', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['translate-scope-frame-tell', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -342,32 +342,29 @@ describe('chronicle lab', () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-frame-'))
     const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'], recipe: 'translate-scope-frame-tell' })
     // A frame for every event the brief lists (its scope headings name the peoples), with no beliefs, the peoples'
-    // desires, and an intention that is new, or continues the one the actor holds.
+    // desires, and the intention inferred from the deed.
     const framing: Writer = {
       name: 'replay',
       write: async (ask, step) => {
         const done = await fromFixture.write(ask, step)
         if (!step.endsWith('5-frame')) return done
-        const actor = /^# The action: (.+), period/m.exec(ask.prompt)![1]
-        const standing = new RegExp(`^- ${actor}: (.+)$`, 'm').exec(ask.prompt.slice(ask.prompt.indexOf('# Standing intentions')))![1]
         const scoped = [...ask.prompt.matchAll(/^## For event #(\d+): .*$/gm)].map((m) => ({ event: Number(m[1]), peoples: [...m[0].matchAll(/`(empire:[a-z0-9]+)`/g)].map((x) => x[1]) }))
         const decide = (n: number) => (ask.prompt.split(`## Event #${n}`)[1] ?? '').split('\n## ')[0].includes('yours to decide')
-        const events = scoped.map((s) => ({ event: s.event, ...(decide(s.event) ? { lens: { lens: 'trade or debt', why: 'the debt from their last meeting' } } : {}), beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', commitment: standing === 'none yet' ? 'new' : 'continues', turn: '', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
-        const after = Object.fromEntries(scoped.flatMap((s) => s.peoples).map((p) => [p, `the river road, for ${p}`]))
-        return { ...done, reply: '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events, after }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
+        const events = scoped.map((s) => ({ event: s.event, ...(decide(s.event) ? { lens: { lens: 'trade or debt', why: 'the debt from their last meeting' } } : {}), beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
+        return { ...done, reply: '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
       },
     }
     const summary = await executeRun(runs, config.id, framing, quiet)
     expect(summary.status).toBe('done')
     // Period 4 is Kush's action; period 5 the Minoans' march on Kush.
     expect(summary.steps.map((s) => s.step)).toEqual(['2-annals/turn-04-e69', '2-annals/turn-05-e27'])
-    expect(summary.steps[0].chain!.map((c) => c.folder)).toEqual(['1-brief', '2-action', '3-scope', '4-frame-brief', '5-frame', '6-with-frame', '7-tell', '8-intentions', '9-keep'])
+    expect(summary.steps[0].chain!.map((c) => c.folder)).toEqual(['1-brief', '2-action', '3-scope', '4-frame-brief', '5-frame', '6-with-frame', '7-tell', '8-keep'])
     const turn5 = join(runs, config.id, summary.steps[1].step)
     expect(readFileSync(join(turn5, '3-scope', 'output.md'), 'utf8')).toMatch(/- #60 \(period 4, the same peoples and the same lands\)/)
     const told = readFileSync(join(turn5, '6-with-frame', 'output.md'), 'utf8')
-    // Period 4 left the Minoans an intention (from the Frame of Kush's march), so period 5's continues it.
-    expect(readFileSync(join(turn5, '4-frame-brief', 'output.md'), 'utf8')).toContain('- the Minoans: the river road, for empire:e27 (since period 4, `annal:59`)')
-    expect(told).toMatch(/- #75 [^\n]*\n  - intention \(the frame\): to hold the river road; continues the intention it held \(the river road, for empire:e27 \(since period 4, `annal:59`\)\); risk: the homeland left bare\n  - desired by the Minoans: the river road\n  - desired by the Kingdom of Kush: the river road\n  - the season: One blow, struck north\./)
+    // The stakes in glory reach the frame brief; nothing is carried from the last Frame.
+    expect(readFileSync(join(turn5, '4-frame-brief', 'output.md'), 'utf8')).toMatch(/- glory at the last harvest: [^\n]*\n- the seas of the wide world/)
+    expect(told).toMatch(/- #75 [^\n]*\n  - intention \(the frame\): to hold the river road; risk: the homeland left bare\n  - desired by the Minoans: the river road\n  - desired by the Kingdom of Kush: the river road\n  - the season: One blow, struck north\./)
     expect(told.split(CACHE_MARK)).toHaveLength(2)
     // The cache marks become cache breakpoints, and are never sent.
     const blocks = contentOf(told)
@@ -402,7 +399,7 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
-    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'withIntentions', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest'])
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest', 'storyBrief', 'podcastBrief', 'articleBrief', 'keepFormat'])
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {

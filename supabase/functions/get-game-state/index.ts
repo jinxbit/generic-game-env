@@ -19,9 +19,11 @@
 //     not trusted with another player's hidden information just for having
 //     created the room — gets it keyed to no seat at all.
 //
-// gameApi.ts's getGameStateRedacted only calls this for a rule-enforced game
-// with hidden information enabled; every other game reads `game_state`
-// directly via RLS.
+// gameApi.ts's getGameStateRedacted calls this for every rule-enforced game
+// (GamePage.tsx's usesEdgeReads), hidden information or not: the unmasked ones
+// come for the `sinceActionIndex` cursor, so a hotseat device returning to
+// its tab gets the new log entries instead of the whole row. A client-trusted
+// game reads `game_state` directly via RLS.
 //
 // Request body: `{ gameId, sinceActionIndex?, protocol?, fallbackReason? }`.
 // A client that already holds a prefix of the log names its length in

@@ -61,21 +61,38 @@ import { setPendingRedirect } from '../lib/pendingRedirect'
 const MAX_WRITE_RETRIES = 3
 
 /**
- * Whether this game's state reads go through the redacted get-game-state
- * Edge Function (getGameStateRedacted) instead of the raw game_state row —
- * only when both ruleEnforcementEnabled and hiddenInformationEnabled are on.
+ * Whether this game hides information from its viewer: both
+ * ruleEnforcementEnabled and hiddenInformationEnabled on. Decides the view
+ * push, the undo-lock judgement and the room summary; which endpoint reads
+ * the state is usesEdgeReads below.
  */
 function usesRedactedReads(game: GameRow): boolean {
   return game.settings.ruleEnforcementEnabled && game.settings.hiddenInformationEnabled
 }
 
 /**
- * Picks getGameState vs getGameStateRedacted per usesRedactedReads above.
+ * Whether this game's state reads go through the get-game-state Edge Function
+ * (getGameStateRedacted) instead of the raw game_state row: every
+ * rule-enforced game. Not for the secrecy — a hotseat or no-hidden-information
+ * game gets the whole, unmasked view there (get-game-state/index.ts) — but for
+ * the cursor: the device names how much of the log it already holds and gets
+ * back only what's new, where the raw row is the whole compressed state every
+ * time (about half a MB mid-game for 7 Ages). That matters most in hotseat,
+ * whose one shared device reloads on every return to the tab
+ * (useRefetchOnVisible) and every cold open. A client-trusted game keeps the
+ * raw row: its writes need the true state, read straight from the table.
+ */
+function usesEdgeReads(game: GameRow): boolean {
+  return game.settings.ruleEnforcementEnabled
+}
+
+/**
+ * Picks getGameState vs getGameStateRedacted per usesEdgeReads above.
  * `previous`, when given, is the state to splice an incremental response onto
- * — ignored for a non-redacted game.
+ * — ignored for a raw-row read.
  */
 function fetchGameState(game: GameRow, previous?: EngineGameState | null, replay?: DeltaReplayContext | null): Promise<GameStateSnapshot | null> {
-  return usesRedactedReads(game) ? getGameStateRedacted(game.id, previous, replay ?? undefined) : getGameState(game.id)
+  return usesEdgeReads(game) ? getGameStateRedacted(game.id, previous, replay ?? undefined) : getGameState(game.id)
 }
 
 /**
@@ -316,7 +333,10 @@ export function GamePage() {
   useEffect(() => {
     if (!game) return
     const gameId = game.id
-    const redacted = usesRedactedReads(game)
+    const edgeReads = usesEdgeReads(game)
+    // The view push only carries a hidden-information viewer's view-log patch;
+    // nothing is pushed to anyone else, so only they join its channel.
+    const pushUserId = usesRedactedReads(game) ? session?.user?.id ?? null : null
     let cancelled = false
     // A version number is only comparable within the same game's row.
     latestVersionRef.current = null
@@ -335,7 +355,7 @@ export function GamePage() {
       if (!cancelled && snapshot) applyGameStateSnapshot(snapshot)
     })()
 
-    const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, redacted, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current, session?.user?.id ?? null)
+    const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, edgeReads, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current, pushUserId)
     const unsubscribePlayers = subscribeToPlayers(gameId, () => {
       void listPlayers(gameId).then(setPlayers)
     })

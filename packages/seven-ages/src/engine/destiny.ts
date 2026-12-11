@@ -4,7 +4,7 @@
 
 import type { ActionMarker, PlayerId } from '../types.ts'
 import { fail, halve, say, type Ctx } from './context.ts'
-import { addMoney, areasOf, drawInto, leaderTypeCount, specialsOf, takeFromHand } from './query.ts'
+import { addMoney, areasOf, drawCard, drawInto, leaderTypeCount, specialsOf, takeFromHand } from './query.ts'
 import { finishMarker } from './turn.ts'
 
 export const HAND_LIMIT = 6
@@ -51,20 +51,63 @@ export function destiny(ctx: Ctx, player: PlayerId, discard: number[]): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'destiny' || step.player !== player) fail('It is not your Destiny.')
+  if (step.kismet) fail('Keep or discard the card you drew first (Kismet).')
   if (new Set(discard).size !== discard.length) fail('Discard each card once.')
   for (const c of discard) {
     takeFromHand(ctx, player, c)
     g.discard.push(c)
   }
   const hand = g.players[player].hand
-  const want = Math.max(0, step.limit - hand.length) + step.extra
+  // Corrupt Administration (c72, rules version 12): 3 fewer cards drawn (min. 0).
+  const corrupt = g.turnCards?.turn === g.turn && g.turnCards.markerEffects?.some((x) => x.marker === step.marker && x.effect === 'corrupt') ? 3 : 0
+  const want = Math.max(0, Math.max(0, step.limit - hand.length) + step.extra - corrupt)
+  // Kismet (c7, rules version 12): one card at a time, up to 3 of them discarded and replaced.
+  const kismet = g.turnCards?.turn === g.turn && g.turnCards.markerEffects?.some((x) => x.marker === step.marker && x.effect === 'kismet')
+  if (kismet && want > 0) {
+    say(ctx, `${ctx.names[player] ?? player} discard ${discard.length} and draw one card at a time (Kismet).`)
+    return kismetDraw(ctx, step, want, 3)
+  }
   const drawn = drawInto(ctx, player, want)
   say(ctx, `${ctx.names[player] ?? player} discard ${discard.length} and draw ${drawn.length} card${drawn.length === 1 ? '' : 's'}.`)
+  afterDraw(ctx, step)
+}
+
+/** The hand drawn: discard down to the limit if over it, else the Destiny is over. */
+function afterDraw(ctx: Ctx, step: Extract<Ctx['g']['step'], { kind: 'destiny' }>): void {
+  const g = ctx.g
+  const player = step.player
+  const hand = g.players[player].hand
+  delete step.kismet
   if (hand.length > step.limit) {
     g.step = { kind: 'destinyDiscard', marker: step.marker, player, limit: step.limit }
     return
   }
   done(ctx, step.marker)
+}
+
+function kismetDraw(ctx: Ctx, step: Extract<Ctx['g']['step'], { kind: 'destiny' }>, want: number, left: number): void {
+  const card = want > 0 ? drawCard(ctx) : null
+  if (card === null) return afterDraw(ctx, step)
+  if (left <= 0) {
+    // No discards left: the rest are drawn at once.
+    ctx.g.players[step.player].hand.push(card)
+    drawInto(ctx, step.player, want - 1)
+    return afterDraw(ctx, step)
+  }
+  step.kismet = { card, want, left }
+}
+
+/** KISMET: keep the card just drawn, or discard it (up to 3) and draw another; until the hand is full. */
+export function kismet(ctx: Ctx, player: PlayerId, keep: boolean): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'destiny' || step.player !== player || !step.kismet) fail('You have no card to keep or discard now.')
+  const k = step.kismet
+  if (keep) g.players[player].hand.push(k.card)
+  else g.discard.push(k.card)
+  const want = keep ? k.want - 1 : k.want
+  if (want <= 0) return afterDraw(ctx, step)
+  kismetDraw(ctx, step, want, keep ? k.left : k.left - 1)
 }
 
 /** After looking at the extra cards, discard down to the limit (07.002). */

@@ -279,11 +279,30 @@ export function isBarbarian(ctx: Ctx, e: Empire): boolean {
 export function leaderTypeCount(ctx: Ctx, empireId: EmpireId, type: LeaderType): number {
   const areas = new Set<AreaId>()
   for (const l of leadersOf(ctx, empireId)) if (l.types.includes(type) || (type === 'philosopher' && l.types.includes('religious') && hasEffect(ctx, empireId, 'judaism'))) areas.add(l.area)
+  const golden = goldenAgeArea(ctx, empireId)
+  if (golden && GOLDEN_AGE_TYPES.includes(type)) areas.add(golden)
   return areas.size
 }
 
 export function hasLeaderIn(ctx: Ctx, empireId: EmpireId, type: LeaderType, area: AreaId): boolean {
-  return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type))
+  if (GOLDEN_AGE_TYPES.includes(type) && goldenAgeArea(ctx, empireId) === area) return true
+  return leadersIn(ctx, area, empireId).some((l) => l.types.includes(type) || (blitzkrieg(ctx, empireId) && (type === 'tactician' || type === 'strategist')))
+}
+
+/** Golden Age (c161, rules version 12): an artist, builder, philosopher and scientist in its area, not a leader. */
+const GOLDEN_AGE_TYPES: LeaderType[] = ['artist', 'builder', 'philosopher', 'scientist']
+
+/** The area of the empire's Golden Age marker, while it lasts: this turn, and while the empire holds the area. */
+export function goldenAgeArea(ctx: Ctx, empireId: EmpireId): AreaId | null {
+  const ga = ctx.g.goldenAge
+  if (!ga || ga.empireId !== empireId || ga.turn !== ctx.g.turn) return null
+  return controller(ctx, ga.area) === empireId ? ga.area : null
+}
+
+/** Blitzkrieg (c70, rules version 12): every leader of the empire is a Tactician and a Strategist this action. */
+export function blitzkrieg(ctx: Ctx, empireId: EmpireId): boolean {
+  const e = ctx.g.empires[empireId]
+  return Boolean(e?.eventEffects?.length) && actionEffect(ctx, e, 'blitzkrieg')
 }
 
 /** Leaders counted for events and common units: an Administrator counts 2 (08.008, 04.033). */
@@ -377,6 +396,7 @@ export function tradeNumberParts(ctx: Ctx, e: Empire): NumberPart[] {
   if (religionPenalty(ctx, e.id, 'confucianism')) parts.push({ label: 'Confucianism', amount: -1 })
   if (hasEffect(ctx, e.id, 'pharos')) parts.push({ label: 'Pharos lighthouse', amount: 1 })
   if (hasEffect(ctx, e.id, 'printing')) parts.push({ label: 'Printing', amount: 1 })
+  if (actionEffect(ctx, e, 'sweetDeal')) parts.push({ label: 'Sweet Deal', amount: 1 })
   const unis = universities(ctx, e.id)
   if (unis) parts.push({ label: `Great Universit${unis === 1 ? 'y' : 'ies'}${unis > 1 ? ` ×${unis}` : ''}`, amount: unis })
   // Special: a fort in the homeland (Zimbabweans, c42).
@@ -404,7 +424,7 @@ export function leaderNumber(ctx: Ctx, e: Empire): number {
 /** Range in areas (05.002): the empire's age, +1 Judaism, +1 Railways. Satellites: everything (05.033). */
 export function rangeOf(ctx: Ctx, e: Empire): number {
   if (hasEffect(ctx, e.id, 'satellites')) return 999
-  return ageOfEmpire(e) + (hasEffect(ctx, e.id, 'judaism') ? 1 : 0) + (hasEffect(ctx, e.id, 'railways') ? 1 : 0) + (specialsOf(ctx, e).range ?? 0)
+  return ageOfEmpire(e) + (hasEffect(ctx, e.id, 'judaism') ? 1 : 0) + (hasEffect(ctx, e.id, 'railways') ? 1 : 0) + (specialsOf(ctx, e).range ?? 0) + (actionEffect(ctx, e, 'sweetDeal') ? 1 : 0)
 }
 
 export function canCountIntoOcean(ctx: Ctx, e: Empire): boolean {
@@ -489,6 +509,14 @@ export function buildLevel(ctx: Ctx, e: Empire): number {
  * Miraculum, Mass Mobilisation, Patrie en Danger. It lasts while the step is
  * the action of the marker it was played in.
  */
+/** The argument of a card effect named `<prefix>:<arg>` in force this action (Breakthrough's empire, Cyberthief's thief...), or null. */
+export function actionEffectArg(ctx: Ctx, e: Empire, prefix: string): string | null {
+  const step = ctx.g.step as { marker?: string | null }
+  if (!step.marker || !e.eventEffects?.length) return null
+  const hit = e.eventEffects.find((x) => x.marker === step.marker && x.effect.startsWith(`${prefix}:`))
+  return hit ? hit.effect.slice(prefix.length + 1) : null
+}
+
 export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
   if (!e.eventEffects?.length) return false
   const step = ctx.g.step as { marker?: string | null }
@@ -564,7 +592,11 @@ export function addGlory(ctx: Ctx, player: PlayerId, amount: number, why: string
 }
 
 export function empireGlory(ctx: Ctx, e: Empire, amount: number, why: string): void {
-  addGlory(ctx, e.owner, amount, why, e)
+  // Ride to Glory / Glory Now! (c135, c136; rules version 12): immediate glory doubled (tripled with both) until the end of the turn.
+  const gm = ctx.g.gloryMods?.turn === ctx.g.turn ? ctx.g.gloryMods : null
+  const now = Boolean(gm?.now?.includes(e.id))
+  const f = gm && amount > 0 ? (now ? (gm.ride ? 3 : 2) : gm.ride ? 2 : 1) : 1
+  addGlory(ctx, e.owner, amount * f, f > 1 ? `${why} (×${f})` : why, e)
 }
 
 /**

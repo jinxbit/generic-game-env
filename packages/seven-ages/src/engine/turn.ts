@@ -12,7 +12,7 @@
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
-import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId } from '../types.ts'
+import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId, WindowMoment } from '../types.ts'
 import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { beginCivilise } from './civilise.ts'
 import { beginDestiny } from './destiny.ts'
@@ -20,6 +20,7 @@ import { harvestScoring } from './harvest.ts'
 import { beginManoeuvre, holyWarIdlePenalty } from './manoeuvre.ts'
 import { availablePreActions } from './powers.ts'
 import { beginProduction } from './production.ts'
+import { involvedInAction, openWindow } from './windows.ts'
 import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart } from './start.ts'
@@ -69,8 +70,11 @@ export function markerFaces(ctx: Ctx, player: PlayerId): MarkerFace[] {
 export function nonEmpireAllowance(ctx: Ctx, player: PlayerId): number {
   const empires = empiresOf(ctx, player).length
   const max = maxEmpires(ctx)
-  if (ctx.opts.enhancedPlay && empires <= max - 2) return 2
-  return empires < max ? 1 : 0
+  // Vibrant Dynasty (c30, rules version 12): one more marker not in front of an empire this turn.
+  const tc = ctx.g.turnCards
+  const vibrant = tc?.turn === ctx.g.turn ? (tc.vibrant ?? []).filter((p) => p === player).length : 0
+  if (ctx.opts.enhancedPlay && empires <= max - 2) return 2 + vibrant
+  return (empires < max ? 1 : 0) + vibrant
 }
 
 // ---------------------------------------------------------------- turn start
@@ -82,6 +86,21 @@ export function beginTurn(ctx: Ctx): void {
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []
   chronicle(ctx, { kind: 'turn', when: 'turn', text: `Turn ${g.turn} begins; ${playerName(ctx, g.firstPlayer)} holds the turn marker.` })
+  // Rules version 12 (hotseat): cards played at the start of a turn (Oy! It’s MY go!, Vibrant Dynasty), by any player (./windows.ts).
+  if (openWindow(ctx, 'turnStart', null, null, playerOrder(ctx))) {
+    // Meanwhile the turn stands at marker placement, nobody placing yet.
+    g.step = { kind: 'markers', prompt: openPrompt(ctx), waiting: [] }
+    return
+  }
+  markerPhase(ctx)
+}
+
+/** After the start of a turn: the draft (option 5) or marker placement. */
+function markerPhase(ctx: Ctx): void {
+  const g = ctx.g
+  // After a turn-start window: placement was waiting on nobody.
+  const held = g.step.kind === 'markers' && g.step.waiting.length === 0 ? g.step.prompt : null
+  if (held !== null) closePrompt(ctx, held)
   const sets = enhancedSets(ctx)
   if (sets === 1 || sets === 2) {
     const pool: MarkerFace[] = []
@@ -134,11 +153,38 @@ export function placeMarkers(ctx: Ctx, player: PlayerId, prompt: number, placeme
     if (i < 0) fail(`You don't have a spare ${p.face} marker.`)
     left.splice(i, 1)
   }
+  // Vibrant Dynasty (c30): its extra marker can't be Start empire beyond the maximum of empires.
+  const base = nonEmpireAllowance(ctx, player) - (g.turnCards?.turn === g.turn ? (g.turnCards.vibrant ?? []).filter((p) => p === player).length : 0)
+  if (loose.length > base && loose.filter((p) => p.face === 'start').length > base && empiresOf(ctx, player).length + loose.filter((p) => p.face === 'start').length > maxEmpires(ctx)) fail('Vibrant Dynasty’s extra marker can’t start an empire beyond your maximum.')
+  // Bribed Minister (c131): placing again replaces the player's markers.
+  g.markers = g.markers.filter((m) => m.owner !== player || m.flipped)
   for (const p of placements) {
     g.markers.push({ id: newId(ctx, 'm'), owner: player, face: p.face, empireId: p.empireId, flipped: false, usedAs: null })
   }
   step.waiting = step.waiting.filter((p) => p !== player)
   if (step.waiting.length) return
+  afterMarkers(ctx)
+}
+
+/**
+ * Every marker is placed. Rules version 12 (hotseat): cards played once all
+ * markers are down (Slept in, Time Wrinkle, Side Kick, Bribed Minister...)
+ * are offered once a turn, to every player (./windows.ts).
+ */
+export function afterMarkers(ctx: Ctx): void {
+  const g = ctx.g
+  const tc = g.moreReactions ? (g.turnCards?.turn === g.turn ? g.turnCards : (g.turnCards = { turn: g.turn })) : null
+  if (tc && !tc.offered) {
+    tc.offered = true
+    if (openWindow(ctx, 'markersPlaced', null, null, playerOrder(ctx))) return
+  }
+  // Bribed Minister (c131): the player places their markers again, having seen another player's.
+  if (tc?.bribed && !tc.bribed.placed) {
+    const player = tc.bribed.player
+    tc.bribed.placed = true
+    g.step = { kind: 'markers', prompt: (g.step as { prompt?: number }).prompt ?? openPrompt(ctx), waiting: [player] }
+    return
+  }
   // The prompt stays open (markers stay secret) until the turn ends.
   if (ctx.opts.cadencedProgress) {
     g.step = { kind: 'cadence', player: g.firstPlayer }
@@ -189,6 +235,10 @@ export function advanceFlip(ctx: Ctx): void {
     if (step.kind !== 'flip') return
     const order = playerOrder(ctx)
     const remaining = order.filter((p) => !step.passed.includes(p))
+    if (remaining.length === 0 && timeWrinkle(ctx, step.action)) {
+      g.step = { kind: 'flip', action: step.action, player: g.firstPlayer, passed: [] }
+      continue
+    }
     if (remaining.length === 0) {
       const i = ACTIONS.indexOf(step.action)
       if (step.action === 'manoeuvre') holyWarIdlePenalty(ctx)
@@ -205,6 +255,28 @@ export function advanceFlip(ctx: Ctx): void {
     if (candidates(ctx, step.player, step.action).length > 0 || plusGoAvailable(ctx, step.player)) return
     step.passed.push(step.player)
   }
+}
+
+/**
+ * Time Wrinkle (c71, rules version 12): once every empire has done the
+ * revealed marker's action, each empire whose marker it was may do it a
+ * second time: a fresh marker of that action is put on it (on a Wild card,
+ * the action that marker was used for). Returns whether any was.
+ */
+function timeWrinkle(ctx: Ctx, action: ActionKind): boolean {
+  const g = ctx.g
+  const tc = g.turnCards?.turn === g.turn ? g.turnCards : null
+  let again = false
+  for (const w of tc?.wrinkle ?? []) {
+    if (w.done.includes(action)) continue
+    const twice = g.markers.filter((m) => m.flipped && m.face === w.face && m.usedAs === action && !m.id.startsWith('wr'))
+    if (!twice.length) continue
+    w.done.push(action)
+    for (const m of twice) g.markers.push({ id: `wr${newId(ctx, 'm')}`, owner: m.owner, face: action, empireId: m.empireId, flipped: false, usedAs: null })
+    say(ctx, `Time Wrinkle: ${twice.length} marker${twice.length > 1 ? 's' : ''} may ${ACTION_LABEL[action]} a second time.`)
+    again = true
+  }
+  return again
 }
 
 export function passAction(ctx: Ctx, player: PlayerId): void {
@@ -284,9 +356,14 @@ export function beforeAction(ctx: Ctx, marker: ActionMarker, action: ActionKind)
   runAction(ctx, marker, action)
 }
 
-export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): void {
+export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind, windowDone = false): void {
   const g = ctx.g
   const e = marker.empireId ? g.empires[marker.empireId] ?? null : null
+  // Rules version 12 (hotseat): the involved players may play a card at the start of a Production, Manoeuvre or Trade (./windows.ts).
+  const moment = START_WINDOW[action]
+  // Destiny and Start empire (rules version 12) too; a marker with no empire involves every player.
+  const involved = e ? involvedInAction(ctx, e) : playerOrder(ctx)
+  if (!windowDone && moment && (e || action === 'start' || action === 'destiny') && openWindow(ctx, moment, marker, e, involved)) return
   // A marker on an empire acts only for that empire (01.004); on a discarded empire only Destiny and Civilise's cards still do something (02.003).
   switch (action) {
     case 'start':
@@ -305,21 +382,62 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): v
       return beginDestiny(ctx, marker)
     case 'civilise':
       return beginCivilise(ctx, marker, e)
-    case 'discard':
+    case 'discard': {
       if (e) {
         adjacentDiscardGlory(ctx, e)
         discardEmpire(ctx, e, 'discarded by its player')
       }
+      // Phoenix (c78, rules version 12): the owner may start another empire at once.
+      const tc = g.turnCards?.turn === g.turn ? g.turnCards : null
+      const phoenix = tc?.markerEffects?.find((x) => x.marker === marker.id && x.effect === 'phoenix')
+      if (phoenix) {
+        tc!.markerEffects = tc!.markerEffects!.filter((x) => x !== phoenix)
+        return beginStart(ctx, marker)
+      }
       return finishMarker(ctx, marker)
+    }
   }
 }
 
+const START_WINDOW: Partial<Record<ActionKind, WindowMoment>> = { production: 'productionStart', manoeuvre: 'manoeuvreStart', trade: 'tradeStart', destiny: 'destinyStart', start: 'startStart', discard: 'discard' }
+
+/** A window has closed (everyone passed): carry on with what it interrupted. */
+export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void {
+  if (w.moment === 'freeProgress') {
+    freeProgress(ctx, ctx.g.cadenceBonus ?? {})
+    return startHarvest(ctx)
+  }
+  if (w.moment === 'harvest') return startHarvest(ctx, true)
+  if (w.moment === 'turnStart') return markerPhase(ctx)
+  if (w.moment === 'markersPlaced') return afterMarkers(ctx)
+  if (w.moment === 'actionEnd') {
+    const m = ctx.g.markers.find((x) => x.id === w.marker)
+    if (m) return finishMarker(ctx, m, true)
+    return
+  }
+  const marker = ctx.g.markers.find((m) => m.id === w.marker)
+  if (!marker) return
+  const action = (Object.keys(START_WINDOW) as ActionKind[]).find((a) => START_WINDOW[a] === w.moment)
+  if (action) runAction(ctx, marker, action, true)
+}
+
 /** A marker's action is over: end-of-action checks, then back to flipping. */
-export function finishMarker(ctx: Ctx, marker: ActionMarker): void {
+export function finishMarker(ctx: Ctx, marker: ActionMarker, windowDone = false): void {
   const g = ctx.g
+  // Rules version 12 (hotseat): cards played on an empire finishing its action (Rare Conjunction, Vitesse!).
+  const acted = marker.empireId ? g.empires[marker.empireId] : null
+  if (!windowDone && acted && ACTIONS.includes(marker.usedAs as ActionKind) && marker.usedAs !== 'discard' && openWindow(ctx, 'actionEnd', marker, acted, involvedInAction(ctx, acted))) return
   endOfAction(ctx)
   marriageActionEnds(ctx, marker.empireId, marker.id)
   if (g.ended && g.step.kind !== 'gameOver') return finishGame(ctx)
+  const again = g.turnCards?.turn === g.turn ? g.turnCards.again : undefined
+  if (again && again.marker === marker.id && acted && g.empires[acted.id]) {
+    delete g.turnCards!.again
+    const extra: ActionMarker = { id: newId(ctx, 'again'), owner: marker.owner, face: again.action, empireId: acted.id, flipped: true, usedAs: again.action }
+    g.markers.push(extra)
+    say(ctx, `The ${acted.name} act again: ${ACTION_LABEL[again.action]}.`)
+    return beforeAction(ctx, extra, again.action)
+  }
   const action = marker.usedAs as ActionKind
   if (marker.empireId && g.empires[marker.empireId] && ACTIONS.includes(action)) {
     g.lastActed = { player: marker.owner, empireId: marker.empireId, action, turn: g.turn }
@@ -445,7 +563,13 @@ function endOfTurn(ctx: Ctx): void {
       return
     }
   }
-  freeProgress(ctx, {})
+  progressThenHarvest(ctx, {})
+}
+
+/** Free progress, then Harvest glory; from rules version 12 (hotseat) every player may first play a Free progress card (./windows.ts). */
+function progressThenHarvest(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
+  if (openWindow(ctx, 'freeProgress', null, null, playerOrder(ctx))) return
+  freeProgress(ctx, bonus)
   startHarvest(ctx)
 }
 
@@ -473,8 +597,7 @@ export function cadenceBonus(ctx: Ctx, player: PlayerId, empireId: EmpireId): vo
     g.step = { kind: 'cadenceChoice', player: owed[0] }
     return
   }
-  freeProgress(ctx, g.cadenceBonus)
-  startHarvest(ctx)
+  progressThenHarvest(ctx, g.cadenceBonus)
 }
 
 /** Free progress (10.001-10.005). */
@@ -484,12 +607,22 @@ function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
     say(ctx, 'No free progress while the world war rages (10.005).')
     return
   }
+  // Cards played on this Free progress (rules version 12): Rip Van Winkle, Enlightenment, Fundamentalism, Eureka!.
+  const mods = g.progressMods?.turn === g.turn ? g.progressMods : null
+  if (mods?.none) {
+    say(ctx, 'No free progress this turn (Rip Van Winkle).')
+    g.cadenceBonus = null
+    return
+  }
   for (const e of Object.values(g.empires)) {
-    const scientist = leaderTypeCount(ctx, e.id, 'scientist') > 0
-    const admin = leadersOf(ctx, e.id).some((l) => l.types.includes('administrator'))
+    const eureka = Boolean(mods?.eureka?.includes(e.id))
+    const scientist = leaderTypeCount(ctx, e.id, 'scientist') > 0 || eureka || Boolean(mods?.light)
+    const admin = leadersOf(ctx, e.id).some((l) => l.types.includes('administrator')) || eureka
     const wildNoAdmin = e.usedWildTurn === g.turn && !admin
+    // Fundamentalism: everyone is in a dark age (a Scientist, Enlightenment or Eureka! still lets it progress).
+    const dark = isDark(e.level) || Boolean(mods?.dark)
     if (!ctx.opts.cadencedProgress || !g.cadence) {
-      if (isDark(e.level) && !scientist) continue
+      if (dark && !scientist) continue
       if (wildNoAdmin) continue
       setLevel(ctx, e, e.level + 1, 'free progress')
       continue
@@ -505,7 +638,7 @@ function freeProgress(ctx: Ctx, bonus: Record<PlayerId, EmpireId>): void {
     if (tn < 0 && chose.includes(c.noProgressIfTradeNeg as ActionKind)) n -= 1
     if (discardedPenalty(ctx, e.owner)) n -= 1
     if (wildNoAdmin) n -= 1
-    if (n > 0 && isDark(e.level) && !scientist) n = 0
+    if (n > 0 && dark && !scientist) n = 0
     if (n !== 0) setLevel(ctx, e, e.level + n, 'cadenced progress')
   }
   g.cadenceBonus = null
@@ -523,7 +656,9 @@ function discardedPenalty(ctx: Ctx, player: PlayerId): boolean {
   })
 }
 
-function startHarvest(ctx: Ctx): void {
+function startHarvest(ctx: Ctx, windowDone = false): void {
+  // Rules version 12 (hotseat): every player may play a card at the start of Harvest glory (./windows.ts).
+  if (!windowDone && openWindow(ctx, 'harvest', null, null, playerOrder(ctx))) return
   const first = nextBuyer(ctx, null)
   if (first) {
     ctx.g.step = { kind: 'buyGlory', player: first }
@@ -533,7 +668,10 @@ function startHarvest(ctx: Ctx): void {
 }
 
 export function gloryPrice(ctx: Ctx, e: Empire): number {
-  return hasEffect(ctx, e.id, 'renaissance') ? GLORY_COST_RENAISSANCE : GLORY_COST
+  const price = hasEffect(ctx, e.id, 'renaissance') ? GLORY_COST_RENAISSANCE : GLORY_COST
+  // Bargain Glory (c127, rules version 12): half price this Harvest.
+  const m = ctx.g.gloryMods
+  return m?.turn === ctx.g.turn && m.bargain?.includes(e.id) ? Math.ceil(price / 2) : price
 }
 
 /** Players who could buy glory, in turn order after `after` (11.001). Money is public, so skipping is too. */

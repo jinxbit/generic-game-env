@@ -21,7 +21,7 @@ import { AgeBadge } from '../HandCard.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
-import { cancelText, muted, reactionParts } from '../../engine/reactions.ts'
+import { cancelText, effectText, muted, reactionParts } from '../../engine/reactions.ts'
 
 /** What the step wants from the hand: nothing, one card or several. */
 export function handPickMode(t: Table): { many: boolean; label: string } | null {
@@ -105,11 +105,11 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
             Event: {focused.event.name} ({focused.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})
           </div>
           <div className="whitespace-pre-line text-neutral-300">{focused.event.text}</div>
-          {t.g.reactions && t.me && reactionParts(focused.id).map((part) => {
+          {t.g.reactions && t.me && reactionParts(focused.id).filter((part) => part === 'cancel' || t.g.moreReactions).map((part) => {
             const off = muted(t.g, t.me!, focused.id, part)
             return (
               <div key={part} className="mt-1 flex items-center gap-2 text-amber-200">
-                <span>↯ Reaction: cancels {cancelText(focused.id)}.</span>
+                <span>↯ Reaction: {part === 'cancel' ? `cancels ${cancelText(focused.id)}` : `played at ${effectText(focused.id)} of an empire in Range`}.</span>
                 <button type="button" disabled={t.submitting} className="ml-auto rounded border border-neutral-600 px-1.5 py-0.5 text-neutral-200 hover:bg-neutral-800" onClick={() => t.act({ type: 'ASK_REACTION', cardId: focused.id, part, ask: off })}>
                   {off ? 'Ask me again' : 'Don’t ask me about this'}
                 </button>
@@ -150,8 +150,8 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
                 {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>
               </span>
               {startable.has(c.id) && <span className="text-[10px] text-emerald-400">can start now</span>}
-              {t.g.reactions && reactionParts(c.id).length > 0 && (
-                <span className={`text-[10px] ${reactionParts(c.id).every((part) => muted(t.g, t.me!, c.id, part)) ? 'text-neutral-500 line-through' : 'text-amber-300'}`} title={`Can cancel ${cancelText(c.id)} when it is played`}>
+              {t.g.reactions && reactionParts(c.id).filter((part) => part === 'cancel' || t.g.moreReactions).length > 0 && (
+                <span className={`text-[10px] ${reactionParts(c.id).every((part) => muted(t.g, t.me!, c.id, part)) ? 'text-neutral-500 line-through' : 'text-amber-300'}`} title={reactionParts(c.id).map((part) => (part === 'cancel' ? `Can cancel ${cancelText(c.id)}` : `Can be played at ${effectText(c.id)}`)).join('; ')}>
                   ↯ reaction
                 </span>
               )}

@@ -48,7 +48,7 @@ import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
-import { cancels } from '../../engine/reactions.ts'
+import { cancelsPlay, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
 import { cardHover } from './CardTip.tsx'
 
@@ -115,6 +115,7 @@ export function Orders({ t }: { t: Table }) {
   const s = t.g.step
   // An assassination under way (Assassins, c109): whoever is picking keeps a card or picks again.
   if (s.kind === 'civilise' && s.assassination) return <AssassinPicking t={t} />
+  if (s.kind === 'civilise' && s.lateral && s.player === t.me) return <LateralKeep t={t} />
   const targets = t.me && t.myTurn ? marriageTargets(t.ctx, t.me) : []
   const victims = t.me && t.myTurn ? assassinationTargets(t.ctx, t.me) : []
   if (!targets.length && !victims.length) return <OrdersBody t={t} />
@@ -159,12 +160,12 @@ function AssassinPicking({ t }: { t: Table }) {
   const mine = side && a[side].player === t.me ? a[side] : null
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-base font-semibold">Assassination: {l?.name ?? 'a leader'} of the {t.empireName(a.targetEmpireId)}</h3>
+      <h3 className="text-base font-semibold">{a.uprising ? `Uprising in the lands of the ${t.empireName(a.targetEmpireId)}` : `Assassination: ${l?.name ?? 'a leader'} of the ${t.empireName(a.targetEmpireId)}`}</h3>
       {!mine && <p className="text-xs text-neutral-400">The {who} are picking a card.</p>}
       {mine && (
         <>
           <p className="text-xs text-neutral-400">
-            Your card: <strong>{mine.card ? cardById(mine.card).value : '—'}</strong> (pick {mine.picked} of {mine.max}). {side === 'assassin' ? 'Higher than theirs kills the leader; a tie fails.' : 'The assassin needs a higher card than yours.'}
+            Your card: <strong>{mine.card ? cardById(mine.card).value : '—'}</strong> (pick {mine.picked} of {mine.max}). {a.uprising ? (side === 'assassin' ? 'Higher than theirs disorders twice the difference in areas; equal, one.' : 'Lower than theirs lets the uprising spread.') : side === 'assassin' ? 'Higher than theirs kills the leader; a tie fails.' : 'The assassin needs a higher card than yours.'}
           </p>
           <div className="flex gap-1">
             <Act t={t} kind="chip" action={{ type: 'ASSASSIN_PICK', keep: true }}>Keep it</Act>
@@ -172,6 +173,27 @@ function AssassinPicking({ t }: { t: Table }) {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+/** Lateral Thought (c124): keep some of the cards drawn. */
+function LateralKeep({ t }: { t: Table }) {
+  const s = t.g.step
+  const [picked, setPicked] = useState<number[]>([])
+  if (s.kind !== 'civilise' || !s.lateral) return null
+  const l = s.lateral
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-base font-semibold">Lateral Thought: keep {l.keep} of these</h3>
+      <div className="flex flex-wrap gap-1">
+        {l.cards.map((c) => (
+          <button key={c} type="button" onClick={() => setPicked(picked.includes(c) ? picked.filter((x) => x !== c) : [...picked, c].slice(-l.keep))} className={`rounded border px-2 py-1 text-xs ${picked.includes(c) ? 'border-amber-300 bg-amber-900/60' : 'border-neutral-600'}`}>
+            {cardById(c).empire.name} ({cardById(c).value})
+          </button>
+        ))}
+      </div>
+      <Act t={t} kind="chip" action={{ type: 'KEEP_CARDS', cardIds: picked }}>Keep {picked.length} of {l.keep}</Act>
     </div>
   )
 }
@@ -228,6 +250,7 @@ function OrdersFlow({ t }: { t: Table }) {
   // A card waiting for this player's answer, whatever the step (rules version 11).
   if (t.g.reaction) return <ReactionFlow t={t} />
   if (t.g.plague) return <PlagueFlow t={t} />
+  if (t.g.window) return <WindowFlow t={t} />
   switch (s.kind) {
     case 'flip':
       return <FlipFlow t={t} />
@@ -289,12 +312,13 @@ function ReactionFlow({ t }: { t: Table }) {
   const top = r.plays[r.plays.length - 1]
   const base = r.plays[0]
   const ev = (id: number) => cardById(id).event.name
-  const target = base.target ? (t.g.empires[base.target] ? t.empireName(base.target) : t.g.players[base.target] ? t.name(base.target) : t.areaName(base.target)) : null
-  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancels(id, top.cardId)) : []
+  const aim = base.artefact?.empireId ?? base.target
+  const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
+  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top)) : []
   return (
     <div>
-      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${ev(base.cardId)}${target ? ` on ${target}` : ''}.` : cardById(top.cardId).event.text}>
-        {t.name(top.player)} {r.plays.length > 1 ? 'cancel with' : 'play'} {ev(top.cardId)}
+      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : cardById(top.cardId).event.text}>
+        {t.name(top.player)} {r.plays.length > 1 ? 'cancel with' : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>
       <div className="flex flex-wrap gap-2">
@@ -305,6 +329,28 @@ function ReactionFlow({ t }: { t: Table }) {
         ))}
         <Act t={t} action={{ type: 'REACT' }}>
           Let it happen
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any', discard: 'discard' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire' } as const
+
+/** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
+function WindowFlow({ t }: { t: Table }) {
+  const w = t.g.window!
+  const who = w.empireId ? t.empireName(w.empireId) : 'An empire'
+  return (
+    <div>
+      <Question sub="Only the cards you could play now are shown. Pass when you are done.">
+        {w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
+      </Question>
+      <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} />
+      <div className="mt-2">
+        <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
+          Pass
         </Act>
       </div>
     </div>
@@ -412,6 +458,9 @@ function MarkersFlow({ t }: { t: Table }) {
   if (s.kind !== 'markers') return null
   const waitingMe = s.waiting.includes(me)
   const done = t.state.turnOrder.filter((p) => !s.waiting.includes(p))
+  // Bribed Minister (c131): the markers of the player you were shown.
+  const bribe = t.g.turnCards?.turn === t.g.turn ? t.g.turnCards.bribed : undefined
+  const peeked = bribe && bribe.player === me && waitingMe ? t.g.markers.filter((m) => m.owner === bribe.peek && !m.flipped) : []
   const status = (
     <ul className="mt-3 flex flex-wrap gap-1 text-xs">
       {t.state.turnOrder.map((p) => (
@@ -490,6 +539,11 @@ function MarkersFlow({ t }: { t: Table }) {
     <PlanFlow dock={dock}>
       <Question sub="Secret: nobody sees your faces until you flip them. Map: Political mode.">Place your action markers</Question>
       <p className="mb-2 text-xs text-neutral-400">S P T M D C X W = Start, Production, Trade, Manoeuvre, Destiny, Civilise, Discard, Wild</p>
+      {peeked.length > 0 && bribe && (
+        <p className="mb-2 rounded border border-amber-700/60 bg-amber-950/30 p-1.5 text-xs text-amber-200">
+          Bribed Minister: {t.name(bribe.peek)}’s markers are {peeked.map((m) => `${faceLabel(m.face)}${m.empireId ? ` on ${t.empireName(m.empireId)}` : ' (loose)'}`).join(', ')}. Place yours again.
+        </p>
+      )}
       <div className="flex flex-col gap-1.5">
         {mine.map((e) =>
           row(
@@ -1577,6 +1631,22 @@ function DestinyFlow({ t }: { t: Table }) {
   if (s.kind !== 'destiny' && s.kind !== 'destinyDiscard') return null
   const hand = t.g.players[me]?.hand ?? []
   const picked = t.handPick.filter((id) => hand.includes(id))
+  // Kismet (c7): the card just drawn, kept or thrown back for another.
+  if (s.kind === 'destiny' && s.kismet) {
+    const c = cardById(s.kismet.card)
+    return (
+      <div className="flex flex-col gap-2">
+        <Question sub={`${s.kismet.want} card${s.kismet.want === 1 ? '' : 's'} still to draw; ${s.kismet.left} discard${s.kismet.left === 1 ? '' : 's'} left.`}>Kismet: keep this card?</Question>
+        <p className="text-sm">
+          <strong>{c.empire.name}</strong> ({c.value}){c.event.name ? ` · ${c.event.name}` : ''}
+        </p>
+        <div className="flex gap-1">
+          <Act t={t} kind="chip" action={{ type: 'KISMET', keep: true }}>Keep it</Act>
+          <Act t={t} kind="chip" action={{ type: 'KISMET', keep: false }}>Discard it and draw another</Act>
+        </div>
+      </div>
+    )
+  }
   if (s.kind === 'destinyDiscard') {
     const need = Math.max(0, hand.length - s.limit)
     const action: ActionBody = { type: 'DESTINY_DISCARD', discard: picked }

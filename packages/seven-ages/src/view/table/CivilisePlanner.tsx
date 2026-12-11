@@ -6,6 +6,7 @@
 // buttons; anything the rules would refuse isn't offered, or is faded with
 // the reason.
 
+import { reactionPossible } from '../../engine/reactions.ts'
 import { useState, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
@@ -102,9 +103,12 @@ function partArea(p: CivilisePart, t: Table): AreaId | undefined {
 function Add({ t, part, children }: { t: Table; part: CivilisePart; children: ReactNode }) {
   const plan = t.civilising!
   if (plan.check(part)) return null
+  // Hotseat (rules version 12): an artefact another player could cancel (Strange Omen) is sent with the plan so far.
+  const answerable = part.type === 'PLAY_ARTEFACT' && Boolean(plan.preview.game.moreReactions) && Boolean(t.me) && reactionPossible(plan.preview.game, t.me!, part.cardId, true)
   return (
-    <button type="button" {...areaHover(t, partArea(part, t))} className={btn} onClick={() => plan.add(part)}>
+    <button type="button" {...areaHover(t, partArea(part, t))} className={btn} title={answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined} onClick={() => (answerable ? t.onAction(plan.action(false, part)) : plan.add(part))}>
       {children}
+      {answerable ? ' (sends the plan so far)' : ''}
     </button>
   )
 }

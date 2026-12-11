@@ -95,21 +95,26 @@ export function waterIncome(ctx: Ctx, e: Empire, id: AreaId): number {
   return v
 }
 
-export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
+export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null): IncomeBreakdown {
   const g = ctx.g
   const m = ix(ctx)
+  // Drought / Something's Fishy (c100, c25; rules version 12): played on this Production before its income.
+  const at = marker !== undefined ? marker : ((g.step as { marker?: string | null }).marker ?? null)
+  const mod = (name: string) => Boolean(at) && Boolean(e.eventEffects?.some((x) => x.effect === name && x.marker === at))
+  const landFactor = mod('drought') ? 0.5 : 1
+  const waterFactor = mod('somethingsFishy') ? 0.5 : 1
   const diana = Object.entries(g.areas).find(([, a]) => a.artefacts.some((mk) => mk.id === 'templeOfDiana' && mk.empireId === e.id))?.[0]
   const areas: { area: AreaId; value: number }[] = []
   for (const id of areasOf(ctx, e.id)) {
     const def = m.area.get(id)!
     if (def.kind !== 'land') {
       // Sea and ocean areas pay the map's chart income from rules version 10 (RULES.md AMBIG-17).
-      if (g.lateSpecials) areas.push({ area: id, value: waterIncome(ctx, e, id) })
+      if (g.lateSpecials) areas.push({ area: id, value: waterIncome(ctx, e, id) * waterFactor })
       continue
     }
     const st = g.areas[id]
     if (st.disordered && !(diana && hasEffect(ctx, e.id, 'templeOfDiana') && inRangeFrom(ctx, e, diana, [id]))) continue
-    areas.push({ area: id, value: areaIncome(ctx, e, id, { production: true }) })
+    areas.push({ area: id, value: areaIncome(ctx, e, id, { production: true }) * landFactor })
   }
   // Tribute (c27, rules version 9): neutral areas paying the empire tribute.
   if (g.tributes?.length) areas.push(...tributeIncome(ctx, e))
@@ -124,7 +129,7 @@ export function incomeOf(ctx: Ctx, e: Empire): IncomeBreakdown {
 
 export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   const g = ctx.g
-  const income = incomeOf(ctx, e)
+  const income = incomeOf(ctx, e, marker.id)
   addMoney(e, income.total)
   say(ctx, `${e.name} earn ${income.total} income${income.halvings.length ? ` (halved: ${income.halvings.join(', ')})` : ''}.`)
   // Environmental sustainability (04.015).

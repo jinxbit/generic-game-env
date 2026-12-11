@@ -19,13 +19,13 @@ import { cardHover } from './CardTip.tsx'
 export function TradeTable({ t }: { t: Table }) {
   const s = t.g.step
   const at = t.state.actionHistory.length
-  const [settle, setSettle] = useState<{ at: number; gift: number; advance: number | null; keep: number | null; swap: UnitId[] }>({ at, gift: 0, advance: null, keep: null, swap: [] })
+  const [settle, setSettle] = useState<{ at: number; gift: number; advance: number | null; keep: number | null; swap: UnitId[]; noSwap: boolean }>({ at, gift: 0, advance: null, keep: null, swap: [], noSwap: false })
   const [open, setOpen] = useState(true)
   if (s.kind !== 'trade') return null
   const tr = s.trade
   // After an Undo of the settlement, start from it.
   const again = undone(t.state, t.me, 'TRADE_SETTLE')
-  const st = settle.at === at ? settle : { at, gift: again?.gift ?? 0, advance: again?.advance ?? null, keep: again?.keep ?? null, swap: again?.cavalrySwap ?? [] }
+  const st = settle.at === at ? settle : { at, gift: again?.gift ?? 0, advance: again?.advance ?? null, keep: again?.keep ?? null, swap: again?.cavalrySwap ?? [], noSwap: again?.noSwap ?? false }
   const set = (patch: Partial<typeof st>) => setSettle({ ...st, ...patch })
   const sides = [tr.empireId, tr.partner]
   const me = t.me
@@ -35,6 +35,8 @@ export function TradeTable({ t }: { t: Table }) {
   const staged = t.handPick.find((id) => me && t.g.players[me]?.hand.includes(id)) ?? null
   const check = (a: ActionBody) => (me ? problem(t.state, { ...a, playerId: me } as GameAction) : 'not seated')
   const r = tr.result
+  // Round 3 (Grifter, Multilateralism): the cards are shown before the result.
+  const shown = Boolean(r) || tr.round === 3
   if (!open) {
     return (
       <button type="button" className="pointer-events-auto absolute top-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-emerald-800 px-3 py-1 text-sm text-white shadow" onClick={() => setOpen(true)}>
@@ -52,8 +54,8 @@ export function TradeTable({ t }: { t: Table }) {
         {owner && <span className="text-xs text-neutral-400">{t.name(owner)}</span>}
         <div className="flex gap-2">
           {played.map((c, i) => (
-            <div key={i} {...(c && (r || mine) ? cardHover(t, c) : {})} className={`flex h-20 w-14 items-center justify-center rounded text-xl font-bold ${c && (r || mine) ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`}>
-              {c && (r || mine) ? cardById(c).value : '?'}
+            <div key={i} {...(c && (shown || mine) ? cardHover(t, c) : {})} className={`flex h-20 w-14 items-center justify-center rounded text-xl font-bold ${c && (shown || mine) ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`}>
+              {c && (shown || mine) ? cardById(c).value : '?'}
             </div>
           ))}
           {mine && waiting && (
@@ -80,7 +82,9 @@ export function TradeTable({ t }: { t: Table }) {
           .join('')
     : null
   const canAdvance = myEmpire && r?.advanced[myEmpire] !== undefined ? r.advanced[myEmpire] : null
-  const settleAction: ActionBody = { type: 'TRADE_SETTLE', gift: st.gift, ...(st.advance !== null ? { advance: st.advance } : {}), ...(st.keep !== null ? { keep: st.keep } : {}), ...(st.swap.length ? { cavalrySwap: st.swap } : {}) }
+  const settleAction: ActionBody = { type: 'TRADE_SETTLE', gift: st.gift, ...(st.advance !== null ? { advance: st.advance } : {}), ...(st.keep !== null ? { keep: st.keep } : {}), ...(st.swap.length ? { cavalrySwap: st.swap } : {}), ...(st.noSwap ? { noSwap: true } : {}) }
+  // Rare Commodity (c42): this side may decide the cards don't change hands.
+  const rare = myEmpire && !check({ type: 'TRADE_SETTLE', gift: 0, noSwap: true })
   // Numidians (c114): may send 2 cavalry to the partner's capital for 1 glory.
   const swap = myEmpire && tr.partner !== 'deck' ? specialsOf(t.ctx, t.g.empires[myEmpire]).cavalrySwap : undefined
   const cavalry = swap && myEmpire ? Object.values(t.g.units).filter((u) => u.empireId === myEmpire && UNIT_TYPE[u.type]?.cls === 'cavalry') : []
@@ -89,7 +93,7 @@ export function TradeTable({ t }: { t: Table }) {
   return (
     <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto max-w-2xl rounded-xl border border-emerald-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label="Trade table">
       <div className="flex items-center border-b border-neutral-800 px-3 py-2">
-        <strong>⇄ Trade{tr.round === 2 ? ' · second round' : ''}</strong>
+        <strong>⇄ Trade{tr.round === 2 ? ' · second round' : tr.round === 3 ? ' · change your card?' : ''}</strong>
         <button type="button" className="ml-auto rounded px-2 py-0.5 text-xs text-neutral-400 hover:bg-neutral-800" onClick={() => setOpen(false)}>
           ▁ Minimise
         </button>
@@ -104,7 +108,7 @@ export function TradeTable({ t }: { t: Table }) {
       <div className="border-t border-neutral-800 px-3 py-2 text-sm">
         {waiting && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-neutral-400">{staged ? 'Laid in your slot — take it back or play it.' : 'Pick a card in your hand tray.'}</span>
+            <span className="text-xs text-neutral-400">{tr.round === 3 ? (staged ? 'Trade this card instead?' : me && tr.swapFrom?.[me] ? 'You may trade the card you drew instead: pick it in your hand tray, or keep yours.' : 'You may change your card for one in your hand, or keep it.') : staged ? 'Laid in your slot — take it back or play it.' : 'Pick a card in your hand tray.'}</span>
             {staged && (
               <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" onClick={() => t.setHandPick([])}>
                 Take back
@@ -117,11 +121,11 @@ export function TradeTable({ t }: { t: Table }) {
             )}
             {!check({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: 'none' }) && (
               <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" disabled={t.submitting} onClick={() => t.act({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: 'none' })}>
-                No card
+                {tr.round === 3 ? 'Keep my card' : 'No card'}
               </button>
             )}
             <button type="button" className="ml-auto rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white disabled:opacity-40" disabled={t.submitting || !staged || Boolean(staged && check({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged }))} onClick={() => staged && t.act({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: staged })}>
-              Play face-down
+              {tr.round === 3 ? 'Change to this card' : 'Play face-down'}
             </button>
           </div>
         )}
@@ -165,6 +169,17 @@ export function TradeTable({ t }: { t: Table }) {
                   </button>
                 ))}
                 <span className="text-xs text-neutral-500">pick {swap.units} for +{swap.glory} glory, or none</span>
+              </div>
+            )}
+            {rare && (
+              <div className="flex flex-wrap items-center gap-1" title="Rare Commodity: decide whether the cards change hands (no card money either way if they don't)">
+                <span className="w-20 text-xs text-neutral-400">Cards</span>
+                <button type="button" onClick={() => set({ noSwap: false })} className={`rounded border px-2 py-1 text-xs ${!st.noSwap ? 'border-amber-300 bg-amber-900/60' : 'border-neutral-600'}`}>
+                  Swap them
+                </button>
+                <button type="button" onClick={() => set({ noSwap: true })} className={`rounded border px-2 py-1 text-xs ${st.noSwap ? 'border-amber-300 bg-amber-900/60' : 'border-neutral-600'}`}>
+                  Keep them where they are
+                </button>
               </div>
             )}
             {tr.scientistDraw && r?.winner === myEmpire && (

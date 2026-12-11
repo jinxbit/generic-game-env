@@ -5,10 +5,10 @@
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion } from '../types.ts'
-import { chronicle, playerOrder, type Ctx } from './context.ts'
+import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
-import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
+import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
 export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
@@ -75,6 +75,8 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
         else if (def?.colour === 'green') v += 1
       }
       v += leadersOf(ctx, e.id).filter((l) => l.types.includes('artist')).length
+      // Golden Age (c161, rules version 12): an artist too.
+      if (goldenAgeArea(ctx, e.id)) v += 1
       return v
     }
     case 'progress':
@@ -170,6 +172,7 @@ export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[]
         else if (def?.colour === 'green') out.push({ what: `${def.name} (green)`, n: 1 })
       }
       for (const l of leadersOf(ctx, e.id)) if (l.types.includes('artist')) out.push({ what: `Artist ${l.name}`, n: 1 })
+      if (goldenAgeArea(ctx, e.id)) out.push({ what: 'Golden Age', n: 1 })
       return out
     }
     case 'religion': {
@@ -320,7 +323,9 @@ export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): Harvest
       if (v !== null) values.set(x.id, v)
     }
     const rank = rankOf(ctx, e, values)
-    const n = cat.n ?? 1
+    // Glory Plus / Glory Wilt (c33, c134; rules version 12): every numbered category one more / less this Harvest.
+    const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
+    const n = Math.max(0, (cat.n ?? 1) + (cat.n !== undefined ? gm?.plus ?? 0 : 0))
     if (!values.has(e.id)) continue
     const what = label(scored)
     contest?.(what, scored, values)
@@ -423,6 +428,64 @@ export function harvestScoring(ctx: Ctx): void {
     if (adj) {
       lines.push({ empireId: e.id, what: 'Hinduism', glory: adj })
       perEmpire.set(e.id, n + adj)
+    }
+  }
+  // Glory cards played this turn (rules version 12, engine/cardEventsReact.ts).
+  const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
+  if (gm) {
+    for (const e of Object.values(g.empires)) {
+      const n = perEmpire.get(e.id) ?? 0
+      let v = 0
+      let why = 'Glory? Humbug!'
+      if (!gm.humbug) {
+        const gloire = Boolean(gm.gloire?.includes(e.id))
+        let f = gloire ? (gm.glorious ? 3 : 2) : gm.glorious ? 2 : 1
+        if (gm.ride) f *= 2
+        v = n * f
+        if (gm.halve) v = Math.sign(v) * halve(Math.abs(v))
+        why = [gloire ? 'La Gloire pour moi!' : gm.glorious ? 'Glorious Glory!' : '', gm.ride ? 'Ride to Glory' : '', gm.halve ? 'Glory?' : ''].filter(Boolean).join(', ')
+      }
+      if (v !== n) {
+        lines.push({ empireId: e.id, what: why, glory: v - n })
+        perEmpire.set(e.id, v)
+      }
+    }
+  }
+  if (gm) {
+    // Side Kick (c49): each scores the other's glory. Partner in Crime (c121): each adds half the other's.
+    const now = new Map(perEmpire)
+    for (const [a, b] of gm.sideKick ?? []) {
+      if (!g.empires[a] || !g.empires[b]) continue
+      const ga = now.get(a) ?? 0
+      const gb = now.get(b) ?? 0
+      if (ga !== gb) {
+        lines.push({ empireId: a, what: 'Side Kick', glory: gb - ga }, { empireId: b, what: 'Side Kick', glory: ga - gb })
+        perEmpire.set(a, (perEmpire.get(a) ?? 0) + gb - ga)
+        perEmpire.set(b, (perEmpire.get(b) ?? 0) + ga - gb)
+      }
+    }
+    const after = new Map(perEmpire)
+    for (const [a, b] of gm.partners ?? []) {
+      if (!g.empires[a] || !g.empires[b]) continue
+      for (const [x, y] of [[a, b], [b, a]]) {
+        const add = halve(after.get(y) ?? 0)
+        if (!add) continue
+        lines.push({ empireId: x, what: 'Partner in Crime', glory: add })
+        perEmpire.set(x, (perEmpire.get(x) ?? 0) + add)
+      }
+    }
+    // Bless the meek (c5): every empire scoring more than the player's best gives them 1 glory.
+    for (const p of gm.meek ?? []) {
+      const own = Object.values(g.empires).filter((e) => e.owner === p)
+      if (!own.length) continue
+      const best = own.reduce((b, e) => ((perEmpire.get(e.id) ?? 0) > (perEmpire.get(b.id) ?? 0) ? e : b), own[0])
+      const top = perEmpire.get(best.id) ?? 0
+      for (const e of Object.values(g.empires)) {
+        if (e.owner === p || (perEmpire.get(e.id) ?? 0) <= top) continue
+        lines.push({ empireId: e.id, what: 'Bless the meek', glory: -1 }, { empireId: best.id, what: 'Bless the meek', glory: 1 })
+        perEmpire.set(e.id, (perEmpire.get(e.id) ?? 0) - 1)
+        perEmpire.set(best.id, (perEmpire.get(best.id) ?? 0) + 1)
+      }
     }
   }
   const perPlayer: Record<PlayerId, number> = {}

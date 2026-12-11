@@ -20,7 +20,8 @@ import { cardById } from '../data/cards/index.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
 import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/progress.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, PlayerId, Religion, Step } from '../types.ts'
+import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, PlayerId, ReactionPlay, Religion, Step } from '../types.ts'
+import { openReaction } from './reactions.ts'
 import { chronicle, fail, newId, power, say, type Ctx } from './context.ts'
 import { playEvent } from './events.ts'
 import { borderBetween, isLand, siteReligions } from './map.ts'
@@ -318,13 +319,22 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
   })
 }
 
-export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined): void {
+export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined, answered = false): void {
   const g = ctx.g
   const { step } = enter(ctx, player, 'cards', false)
   const acting = step.empireId ? g.empires[step.empireId] ?? null : null
   // Hidden Treasure (c133, rules version 9): another empire's card artefact, played as if from the hand; the card stays where it is.
   const borrowed = step.used.includes(`borrow:${cardId}`)
   if (!borrowed && !g.players[player].hand.includes(cardId)) fail('That card is not in your hand.')
+  // Strange Omen (c84, rules version 12): an involved player may discard the artefact card before it is played.
+  if (!answered && !borrowed && g.moreReactions) {
+    const play: ReactionPlay = { player, cardId, moment: 'civilise', acting: acting?.id ?? null, marker: step.marker, artefact: { empireId, ...(area ? { area } : {}), ...(secondEmpireId ? { secondEmpireId } : {}), ...(secondArea ? { secondArea } : {}) } }
+    if (openReaction(ctx, play, (c) => playArtefact(c, player, cardId, empireId, area, secondEmpireId, secondArea, true))) {
+      const hand = g.players[player].hand
+      hand.splice(hand.indexOf(cardId), 1)
+      return
+    }
+  }
   const card = cardById(cardId)
   const def = ARTEFACT_BY_ID[card.artefact]
   if (!def) fail('This card has no artefact.')
@@ -905,3 +915,14 @@ export function describeStage(n: number): string {
   return STAGES[n] ?? 'done'
 }
 
+
+/** An artefact that waited for reactions (rules version 12): played if it still stands, else its card is discarded unplayed (Strange Omen). */
+export function artefactAfterReaction(ctx: Ctx, base: ReactionPlay, stands: boolean): void {
+  if (!stands) {
+    ctx.g.discard.push(base.cardId)
+    return
+  }
+  ctx.g.players[base.player].hand.push(base.cardId)
+  const a = base.artefact!
+  playArtefact(ctx, base.player, base.cardId, a.empireId, a.area, a.secondEmpireId, a.secondArea, true)
+}

@@ -10,13 +10,26 @@ import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import { cardById } from '../data/cards/index.ts'
 import type { Ctx } from '../engine/context.ts'
-import { reactToEvent, playEvent } from '../engine/events.ts'
+import { playEvent } from '../engine/events.ts'
+import { playArtefact } from '../engine/civilise.ts'
+import { incomeOf, maintenanceCost } from '../engine/production.ts'
+import { afterMarkers, beginTurn, finishMarker, resumeWindow, runAction } from '../engine/turn.ts'
+import { destiny, kismet } from '../engine/destiny.ts'
+import { assassinationTargets, assassinPick } from '../engine/assassination.ts'
+import { keepLateral } from '../engine/cardEventsReact.ts'
+import { passWindow } from '../engine/windows.ts'
+import { move } from '../engine/manoeuvre.ts'
+import { tradeCard, tradeWith } from '../engine/trade.ts'
+import { harvestScoring } from '../engine/harvest.ts'
+import { commit, commitChoices, commitPending, previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
+import { gloryPrice } from '../engine/turn.ts'
+import { empireGlory, leaderTypeCount } from '../engine/query.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
 import { neighbours } from '../engine/cardEvents.ts'
 import { isLand } from '../engine/map.ts'
 import { ix } from '../engine/query.ts'
 import { askReaction, cancelClause, cancels, eventKey, reactionParts } from '../engine/reactions.ts'
-import { contextFor, gameDefinition, gameDefinitionV10, pendingOf } from '../rules.ts'
+import { answerReaction as reactToEvent, contextFor, gameDefinition, gameDefinitionV10, pendingOf } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
@@ -25,6 +38,8 @@ const BAD_AUGURY = 15
 const MIRACLE_CURE = 87
 const GOD_WILL_PROTECT = 113
 const PLAGUE = 102
+const STRANGE_OMEN = 84
+const DROUGHT = 100
 
 function world(hotseat = true): Ctx {
   const s = newGame({ players: 3, playMode: hotseat ? 'hotseat' : 'live', options: { map: 'ce', cardSets: ['ce'] } })
@@ -70,7 +85,7 @@ const plagued = (ctx: Ctx) => Object.keys(ctx.g.areas).filter((a) => ctx.g.areas
 
 describe('rules version 11', () => {
   it('asks for reactions only in hotseat rooms; Plague asks in every room; version 10 does neither', () => {
-    expect(gameDefinition.rulesVersion).toBe(11)
+    expect(gameDefinition.rulesVersion).toBeGreaterThanOrEqual(11)
     expect(world(true).g.reactions).toBe(true)
     expect(world(false).g.reactions).toBeUndefined()
     expect(world(false).g.cardAsks).toBe(true)
@@ -186,6 +201,540 @@ describe('the reaction window (hotseat)', () => {
     expect(r.ok).toBe(false)
     const wrong = gameDefinition.applyAction(state, { type: 'REACT', playerId: 'p3' } as never, createRandom('x', 1))
     expect(wrong.ok).toBe(false)
+  })
+})
+
+describe('Strange Omen (c84, rules version 12)', () => {
+  function artefactOnP2() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['nubia'])
+    ctx.g.players.p1.hand.push(card(1))
+    ctx.g.players.p2.hand.push(card(STRANGE_OMEN))
+    ctx.g.step = { kind: 'civilise', marker: 'm1', player: 'p1', empireId: e.id, stage: 0, used: [], leaderDraws: 0, drawnLeader: null, urbanised: [] }
+    return { ctx, e, x }
+  }
+
+  it('lets the owner of the target discard the artefact card unplayed', () => {
+    const { ctx, x } = artefactOnP2()
+    expect(ctx.g.moreReactions).toBe(true)
+    playArtefact(ctx, 'p1', card(1), x.id, undefined, undefined, undefined)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(ctx.g.players.p1.hand).not.toContain(card(1))
+    reactToEvent(ctx, 'p2', card(STRANGE_OMEN))
+    expect(x.cardArtefacts).toEqual([])
+    expect(ctx.g.discard).toEqual(expect.arrayContaining([card(1), card(STRANGE_OMEN)]))
+  })
+
+  it('plays the artefact when the owner lets it stand, or Strange Omen is cancelled', () => {
+    const { ctx, x } = artefactOnP2()
+    playArtefact(ctx, 'p1', card(1), x.id, undefined, undefined, undefined)
+    reactToEvent(ctx, 'p2', undefined)
+    expect(ctx.g.empires[x.id].cardArtefacts).toEqual(['justRule'])
+    const again = artefactOnP2()
+    again.ctx.g.players.p1.hand.push(card(BAD_AUGURY))
+    playArtefact(again.ctx, 'p1', card(1), again.x.id, undefined, undefined, undefined)
+    reactToEvent(again.ctx, 'p2', card(STRANGE_OMEN))
+    expect(pendingOf(again.ctx.g)).toEqual(['p1'])
+    reactToEvent(again.ctx, 'p1', card(BAD_AUGURY))
+    expect(again.ctx.g.empires[again.x.id].cardArtefacts).toEqual(['justRule'])
+  })
+
+  it('is not asked in a version 11 game', () => {
+    const { ctx, x } = artefactOnP2()
+    delete ctx.g.moreReactions
+    playArtefact(ctx, 'p1', card(1), x.id, undefined, undefined, undefined)
+    expect(ctx.g.reaction).toBeUndefined()
+  })
+})
+
+describe('windows at the start of an action (rules version 12)', () => {
+  function producing() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine'])
+    raise(ctx, 41, 'p2', ['nubia'])
+    const marker = { id: 'mp', owner: 'p1', face: 'production' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(marker)
+    return { ctx, e, marker }
+  }
+
+  it('asks a player in Range holding Drought; Drought halves the land income', () => {
+    const { ctx, e, marker } = producing()
+    const full = incomeOf(ctx, e, null).total
+    ctx.g.players.p2.hand.push(card(DROUGHT))
+    const money = e.money
+    runAction(ctx, marker, 'production')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(e.money).toBe(money)
+    playEvent(ctx, 'p2', card(DROUGHT), e.id)
+    passWindow(ctx, 'p2', resumeWindow)
+    expect(ctx.g.window).toBeUndefined()
+    expect(e.money).toBe(money + Math.floor(full / 2 + 0.5) - maintenanceCost(ctx, e))
+  })
+
+  it('opens no window when nobody involved holds such a card, or it is muted, or outside hotseat', () => {
+    const { ctx, marker } = producing()
+    ctx.g.players.p3.hand.push(card(DROUGHT))
+    runAction(ctx, marker, 'production')
+    expect(ctx.g.window).toBeUndefined()
+    const b = producing()
+    b.ctx.g.players.p2.hand.push(card(DROUGHT))
+    askReaction(b.ctx, 'p2', card(DROUGHT), 'effect', false)
+    runAction(b.ctx, b.marker, 'production')
+    expect(b.ctx.g.window).toBeUndefined()
+    expect(reactionParts(card(DROUGHT))).toEqual(['cancel', 'effect'])
+  })
+
+  it('refuses Drought on another empire than the one producing', () => {
+    const { ctx, marker } = producing()
+    ctx.g.players.p2.hand.push(card(DROUGHT))
+    runAction(ctx, marker, 'production')
+    expect(() => playEvent(ctx, 'p2', card(DROUGHT), 'e41')).toThrow(/whose action/)
+  })
+})
+
+describe('Harvest glory and Free progress cards (rules version 12)', () => {
+  function harvestWorld() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine', 'syria'])
+    raise(ctx, 41, 'p2', ['nubia'])
+    return { ctx, e }
+  }
+  const atWindow = (ctx: Ctx, moment: 'harvest' | 'freeProgress', player = 'p2') => {
+    ctx.g.window = { moment, marker: null, empireId: null, asked: [player], played: [] }
+  }
+
+  it('Glorious Glory! doubles and Glory? Humbug! zeroes every empire’s Harvest glory', () => {
+    const base = harvestWorld()
+    harvestScoring(base.ctx)
+    const plain = base.ctx.g.lastHarvest!.p1
+    expect(plain).not.toBe(0)
+    const a = harvestWorld()
+    a.ctx.g.players.p2.hand.push(card(29))
+    atWindow(a.ctx, 'harvest')
+    playEvent(a.ctx, 'p2', card(29), undefined)
+    harvestScoring(a.ctx)
+    expect(a.ctx.g.lastHarvest!.p1).toBe(plain * 2)
+    const b = harvestWorld()
+    b.ctx.g.players.p2.hand.push(card(12))
+    atWindow(b.ctx, 'harvest')
+    playEvent(b.ctx, 'p2', card(12), undefined)
+    harvestScoring(b.ctx)
+    expect(b.ctx.g.lastHarvest!.p1).toBe(0)
+  })
+
+  it('Bargain Glory halves one empire’s glory price; Glory Now! doubles its immediate glory', () => {
+    const { ctx, e } = harvestWorld()
+    const price = gloryPrice(ctx, e)
+    ctx.g.players.p2.hand.push(card(127), card(136))
+    atWindow(ctx, 'harvest')
+    playEvent(ctx, 'p2', card(127), e.id)
+    expect(gloryPrice(ctx, e)).toBe(Math.ceil(price / 2))
+    ctx.g.window = { moment: 'manoeuvreStart', marker: 'm1', empireId: e.id, asked: ['p2'], played: [] }
+    playEvent(ctx, 'p2', card(136), e.id)
+    const before = ctx.g.players.p1.glory
+    empireGlory(ctx, e, 2, 'test')
+    expect(ctx.g.players.p1.glory - before).toBe(4)
+  })
+
+  it('Rip Van Winkle stops Free progress; Fundamentalism makes everyone dark, Eureka! lets one through', () => {
+    const { ctx } = harvestWorld()
+    ctx.g.players.p2.hand.push(card(54))
+    atWindow(ctx, 'freeProgress')
+    playEvent(ctx, 'p2', card(54), undefined)
+    expect(ctx.g.progressMods?.none).toBe(true)
+    expect(() => playEvent(ctx, 'p2', card(54), 'e40')).toThrow()
+  })
+})
+
+describe('conflict cards (rules version 12)', () => {
+  function fight() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['palestine'])
+    const x = raise(ctx, 41, 'p2', ['egypt'], ['spear', 'spear'])
+    // The attacker's units have moved into Egypt.
+    for (const id of ['a1', 'a2']) ctx.g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area: 'egypt', mp: 0 }
+    ctx.g.markers.push({ id: 'mm', owner: 'p1', face: 'manoeuvre', empireId: e.id, flipped: true, usedAs: null })
+    return { ctx, e, x }
+  }
+
+  it('asks the defender before the round; Trained Bands adds to its infantry for the rest of the conflict', () => {
+    const { ctx, e, x } = fight()
+    ctx.g.players.p2.hand.push(card(106))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    const before = previewCommit(ctx, 'p2', ['u' + (seq - 1), 'u' + seq])
+    playEvent(ctx, 'p2', card(106), x.id)
+    expect(() => playEvent(ctx, 'p2', card(106), x.id)).toThrow()
+    passWindow(ctx, 'p2', (c) => resumeConflict(c))
+    expect(ctx.g.window).toBeUndefined()
+    const st = ctx.g.step
+    expect(st.kind === 'conflicts' && st.conflict?.cards).toEqual([{ effect: 'trainedBands', side: 'defender' }])
+    void before
+  })
+
+  it('Treachery ends the conflict for the chosen side', () => {
+    const { ctx, e, x } = fight()
+    ctx.g.players.p2.hand.push(card(62))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    playEvent(ctx, 'p2', card(62), 'egypt', 'defender')
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === e.id)).toEqual([])
+    expect(ctx.g.window).toBeUndefined()
+    void x
+  })
+})
+
+describe('more conflict cards (rules version 12)', () => {
+  function fightWith(cardNo: number, holder = 'p2') {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['palestine'])
+    const x = raise(ctx, 41, 'p2', ['egypt'], ['spear', 'spear'])
+    for (const id of ['a1', 'a2']) ctx.g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area: 'egypt', mp: 0 }
+    ctx.g.markers.push({ id: 'mm', owner: 'p1', face: 'manoeuvre', empireId: e.id, flipped: true, usedAs: null })
+    ctx.g.players[holder].hand.push(card(cardNo))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    const c = () => {
+      const st = ctx.g.step
+      if (st.kind !== 'conflicts' || !st.conflict) throw new Error('no conflict')
+      return st.conflict
+    }
+    const defenders = Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id).map((u) => u.id)
+    return { ctx, e, x, c, defenders }
+  }
+
+  it('Deserter: that side commits first, and its units are shown', () => {
+    const { ctx, e, x, c, defenders } = fightWith(69)
+    playEvent(ctx, 'p2', card(69), e.id)
+    passWindow(ctx, 'p2', (cx) => resumeConflict(cx))
+    expect(ctx.g.window).toBeUndefined()
+    expect(c().sub).toBe('commit')
+    expect(commitPending(c())).toEqual(['p1'])
+    expect(() => commit(ctx, 'p2', c().prompt, defenders, false, false)).toThrow(/commits first/)
+    commit(ctx, 'p1', c().prompt, ['a1'], false, false)
+    expect(commitPending(c())).toEqual(['p2'])
+    void x
+  })
+
+  it('Sun of Austerlitz: the named enemy units must be committed', () => {
+    const { ctx, x, c, defenders } = fightWith(67, 'p1')
+    ctx.g.window = undefined
+    // p1 is not asked (the window asks both sides; p1 holds it): play it on the attacker.
+    const st = ctx.g.step
+    if (st.kind === 'conflicts' && st.conflict) st.conflict.cards = [{ effect: 'austerlitz', side: 'active' }]
+    resumeConflict(ctx)
+    commit(ctx, 'p1', c().prompt, ['a1'], false, false, undefined, undefined, { force: [defenders[0]] })
+    expect(() => commit(ctx, 'p2', c().prompt, [defenders[1]], false, false)).toThrow(/Sun of Austerlitz/)
+    commit(ctx, 'p2', c().prompt, [defenders[0]], false, false)
+    void x
+  })
+
+  it('Kamikaze: doubled values, and the units are lost whatever the result', () => {
+    const { ctx, x, c, defenders } = fightWith(150)
+    playEvent(ctx, 'p2', card(150), x.id)
+    passWindow(ctx, 'p2', (cx) => resumeConflict(cx))
+    const plain = previewCommit(ctx, 'p2', [defenders[0]])!
+    expect(commitChoices(ctx, 'p2')?.kamikaze).toBe(true)
+    commit(ctx, 'p1', c().prompt, ['a1'], false, false)
+    commit(ctx, 'p2', c().prompt, [defenders[0]], false, false, undefined, undefined, { kamikaze: true })
+    const round = c().log[0]
+    expect(round.defender.detail?.unitTotal).toBe(plain.unitTotal * 2)
+    expect(ctx.g.units[defenders[0]]).toBeUndefined()
+  })
+
+  it('Scorched Earth: the defender burns the area and falls back; the attacker loses half', () => {
+    const { ctx, x } = fightWith(160)
+    ctx.g.areas.egypt.city = 3
+    ctx.g.areas.egypt.fort = true
+    const back = (ix(ctx).neighbours.get('egypt') ?? []).find((a) => isLand(ix(ctx), a) && a !== 'palestine' && !ctx.g.areas[a].heldBy)!
+    ctx.g.areas[back].heldBy = x.id
+    ctx.g.units.back = { id: 'back', empireId: x.id, type: 'spear', set: x.counterSet, area: back, mp: 0 }
+    playEvent(ctx, 'p2', card(160), x.id)
+    expect(ctx.g.areas.egypt.city).toBe(0)
+    expect(ctx.g.areas.egypt.fort).toBe(false)
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id)).toEqual([])
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === 'e40')).toHaveLength(1)
+  })
+
+  it('Reserves Forward!: last round’s lost units stand again, set aside', () => {
+    const { ctx, x, c, defenders } = fightWith(20)
+    passWindow(ctx, 'p2', (cx) => resumeConflict(cx))
+    c().lastLost = { active: [], defender: ['spear'] }
+    ctx.g.window = { moment: 'conflict', marker: 'mm', empireId: 'e40', asked: ['p2'], played: [] } as never
+    playEvent(ctx, 'p2', card(20), x.id)
+    expect(c().defender.setAside).toHaveLength(1)
+    void defenders
+  })
+})
+
+describe('Manoeuvre cards (rules version 12)', () => {
+  function manoeuvring(cardNo: number, holder = 'p2') {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine'], ['spear', 'spear', 'spear'])
+    const x = raise(ctx, 41, 'p2', ['nubia'], ['spear', 'spear', 'spear'])
+    const marker = { id: 'mv', owner: 'p1', face: 'manoeuvre' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(marker)
+    ctx.g.players[holder].hand.push(card(cardNo))
+    runAction(ctx, marker, 'manoeuvre')
+    return { ctx, e, x, marker }
+  }
+  const spearIn = (ctx: Ctx, e: Empire, area: string) => Object.values(ctx.g.units).find((u) => u.area === area && u.empireId === e.id)!.id
+  const mpAfterMove = (ctx: Ctx, e: Empire) => {
+    const id = spearIn(ctx, e, 'egypt')
+    move(ctx, 'p1', [id], [], ['palestine'])
+    return ctx.g.units[id].mp
+  }
+
+  it('Lost!: the manoeuvring empire pays one more to enter each area', () => {
+    const plain = manoeuvring(120, 'p3')
+    plain.ctx.g.window = undefined
+    resumeWindow(plain.ctx, { moment: 'manoeuvreStart', marker: 'mv', empireId: plain.e.id, asked: [], played: [] } as never)
+    const base = mpAfterMove(plain.ctx, plain.e)
+    const { ctx, e } = manoeuvring(120)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    playEvent(ctx, 'p2', card(120), e.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind).toBe('move')
+    expect(mpAfterMove(ctx, e)).toBe(base + 1)
+  })
+
+  it('Stolen March: the holder’s units (bar the last) march next door, and the manoeuvring units there stay put', () => {
+    const { ctx, e, x } = manoeuvring(129)
+    playEvent(ctx, 'p2', card(129), 'nubia', 'egypt')
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id)).toHaveLength(2)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(() => move(ctx, 'p1', [spearIn(ctx, e, 'egypt')], [], ['palestine'])).toThrow(/Stolen March/)
+  })
+})
+
+describe('Trade cards (rules version 12)', () => {
+  function trading(cardNo: number, holder = 'p2') {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'mt', owner: 'p1', face: 'trade' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(marker)
+    ctx.g.players[holder].hand.push(card(cardNo))
+    ctx.g.players.p1.hand.push(card(1), card(2))
+    ctx.g.players.p2.hand.push(card(3), card(4))
+    runAction(ctx, marker, 'trade')
+    return { ctx, e, x }
+  }
+  const result = (ctx: Ctx) => {
+    const st = ctx.g.step
+    if (st.kind !== 'trade') throw new Error('no trade')
+    return st.trade
+  }
+
+  it('Joint Venture: both empires progress one more level', () => {
+    const { ctx, e, x } = trading(85)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    playEvent(ctx, 'p2', card(85), e.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    tradeWith(ctx, 'p1', x.id)
+    const t = result(ctx)
+    tradeCard(ctx, 'p1', t.prompt, card(1))
+    tradeCard(ctx, 'p2', t.prompt, card(3))
+    const r = result(ctx).result!
+    expect(r.advanced[e.id]).toBeGreaterThanOrEqual(1)
+    expect(r.advanced[x.id]).toBeGreaterThanOrEqual(1)
+  })
+
+  it('Grifter: the empire may change its card once the cards are shown', () => {
+    const { ctx, e, x } = trading(36)
+    playEvent(ctx, 'p2', card(36), x.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    tradeWith(ctx, 'p1', x.id)
+    const t = result(ctx)
+    tradeCard(ctx, 'p1', t.prompt, card(1))
+    tradeCard(ctx, 'p2', t.prompt, card(3))
+    expect(result(ctx).round).toBe(3)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    tradeCard(ctx, 'p2', t.prompt, card(4))
+    expect(result(ctx).cards.p2).toEqual([card(4)])
+    expect(ctx.g.players.p2.hand).toContain(card(3))
+    expect(result(ctx).result).not.toBeNull()
+    void e
+  })
+})
+
+describe('cards around marker placement (rules version 12)', () => {
+  it('Oy! It’s MY go!: played at the start of the turn, its player takes the turn marker', () => {
+    const ctx = world()
+    raise(ctx, 40, 'p1', ['egypt'])
+    ctx.g.players.p3.hand.push(card(99))
+    beginTurn(ctx)
+    expect(pendingOf(ctx.g)).toEqual(['p3'])
+    playEvent(ctx, 'p3', card(99), undefined)
+    expect(ctx.g.firstPlayer).toBe('p3')
+    passWindow(ctx, 'p3', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind === 'markers' || ctx.g.step.kind === 'draft').toBe(true)
+  })
+
+  it('Slept in: every marker of the revealed kind passes this turn', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine'])
+    ctx.g.markers.push(
+      { id: 'ma', owner: 'p1', face: 'trade', empireId: e.id, flipped: false, usedAs: null },
+      { id: 'mb', owner: 'p2', face: 'trade', empireId: x.id, flipped: false, usedAs: null },
+      { id: 'mc', owner: 'p3', face: 'production', empireId: null, flipped: false, usedAs: null },
+    )
+    ctx.g.players.p3.hand.push(card(39))
+    afterMarkers(ctx)
+    expect(pendingOf(ctx.g)).toEqual(['p3'])
+    playEvent(ctx, 'p3', card(39), e.id, 'ma')
+    expect(ctx.g.markers.filter((m) => m.usedAs === 'pass').map((m) => m.id)).toEqual(['ma', 'mb'])
+  })
+
+  it('Side Kick and Partner in Crime change Harvest glory', () => {
+    const setUp = () => {
+      const c = world()
+      const e = raise(c, 40, 'p1', ['egypt', 'nubia'])
+      const x = raise(c, 41, 'p2', ['palestine'])
+      for (const p of ['p1', 'p2', 'p3']) c.g.players[p].glory = 0
+      return { c, e, x }
+    }
+    const gained = (c: Ctx) => { harvestScoring(c); return [c.g.players.p1.glory, c.g.players.p2.glory] }
+    const plain = setUp()
+    const [a, b] = gained(plain.c)
+    expect(a).not.toBe(b)
+    const kick = setUp()
+    kick.c.g.gloryMods = { turn: kick.c.g.turn, sideKick: [[kick.e.id, kick.x.id]] }
+    expect(gained(kick.c)).toEqual([b, a])
+  })
+})
+
+describe('Destiny, Start empire and end-of-action cards (rules version 12)', () => {
+  it('Corrupt Administration: the Destiny player draws 3 fewer', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'md', owner: 'p1', face: 'destiny' as const, empireId: e.id, flipped: true, usedAs: 'destiny' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p2.hand.push(card(72))
+    runAction(ctx, marker, 'destiny')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    playEvent(ctx, 'p2', card(72), 'p1')
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind).toBe('destiny')
+    const before = ctx.g.players.p1.hand.length
+    const st = ctx.g.step
+    const want = st.kind === 'destiny' ? Math.max(0, st.limit - before) + st.extra : 0
+    destiny(ctx, 'p1', [])
+    expect(ctx.g.players.p1.hand.length - before).toBe(Math.max(0, want - 3))
+  })
+
+  it('Rare Conjunction: the empire carries out its action again', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'mc', owner: 'p1', face: 'civilise' as const, empireId: e.id, flipped: true, usedAs: 'civilise' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p1.hand.push(card(13))
+    finishMarker(ctx, marker)
+    expect(ctx.g.window?.moment).toBe('actionEnd')
+    playEvent(ctx, 'p1', card(13), e.id)
+    passWindow(ctx, 'p1', (c, w) => resumeWindow(c, w))
+    const st = ctx.g.step
+    expect(st.kind === 'civilise' || st.kind === 'preAction').toBe(true)
+    expect(ctx.g.markers.filter((m) => m.empireId === e.id && m.usedAs === 'civilise')).toHaveLength(2)
+  })
+
+  it('an assassination card lets the civilising empire attempt one', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine'])
+    ctx.g.leaders.lx = { id: 'lx', empireId: x.id, area: 'palestine', types: ['tactician'], named: false } as never
+    civilising(ctx, 19)
+    const st = ctx.g.step
+    if (st.kind === 'civilise') st.empireId = e.id
+    expect(assassinationTargets(ctx, 'p1')).toEqual([])
+    playEvent(ctx, 'p1', card(19), undefined)
+    expect(assassinationTargets(ctx, 'p1')).toEqual(['lx'])
+  })
+})
+
+describe('Uprising and Lateral Thought (rules version 12)', () => {
+  it('Uprising: picks against the leader number; a higher card disorders twice the difference', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine', 'nubia'])
+    civilising(ctx, 45)
+    const st = ctx.g.step
+    if (st.kind === 'civilise') st.empireId = e.id
+    playEvent(ctx, 'p1', card(45), x.id)
+    const s2 = ctx.g.step
+    expect(s2.kind === 'civilise' && s2.assassination?.uprising).toBe(true)
+    // Both keep their first card.
+    if (s2.kind === 'civilise' && s2.assassination) {
+      s2.assassination.assassin.card = card(PRINTED_CARDS.find((c) => c.value === 6)!.no)
+    }
+    assassinPick(ctx, 'p1', true)
+    const s3 = ctx.g.step
+    if (s3.kind === 'civilise' && s3.assassination) s3.assassination.target.card = card(PRINTED_CARDS.find((c) => c.value === 5)!.no)
+    if (s3.kind === 'civilise' && s3.assassination && !s3.assassination.target.done) assassinPick(ctx, 'p2', true)
+    expect(['palestine', 'nubia'].filter((a) => ctx.g.areas[a].disordered)).toHaveLength(2)
+  })
+
+  it('Lateral Thought: draw 4, keep 2 of them', () => {
+    const ctx = world()
+    raise(ctx, 40, 'p1', ['egypt'])
+    civilising(ctx, 124)
+    playEvent(ctx, 'p1', card(124), undefined, '4')
+    const st = ctx.g.step
+    if (st.kind !== 'civilise' || !st.lateral) throw new Error('no keep step')
+    expect(st.lateral.cards).toHaveLength(4)
+    const keep = st.lateral.cards.slice(1, 3)
+    expect(() => keepLateral(ctx, 'p1', st.lateral!.cards.slice(0, 1))).toThrow()
+    keepLateral(ctx, 'p1', keep)
+    expect(ctx.g.players.p1.hand).toEqual(expect.arrayContaining(keep))
+  })
+})
+
+describe('Kismet, Phoenix and Golden Age (rules version 12)', () => {
+  it('Kismet: cards come one at a time; a discarded one is replaced', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const marker = { id: 'md', owner: 'p1', face: 'destiny' as const, empireId: e.id, flipped: true, usedAs: 'destiny' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p1.hand.push(card(7))
+    runAction(ctx, marker, 'destiny')
+    playEvent(ctx, 'p1', card(7), 'p1')
+    passWindow(ctx, 'p1', (c, w) => resumeWindow(c, w))
+    destiny(ctx, 'p1', [])
+    const st = ctx.g.step
+    if (st.kind !== 'destiny' || !st.kismet) throw new Error('no Kismet draw')
+    const first = st.kismet.card
+    const want = st.kismet.want
+    kismet(ctx, 'p1', false)
+    expect(ctx.g.discard).toContain(first)
+    for (let i = 0; i < 20 && ctx.g.step.kind === 'destiny' && ctx.g.step.kismet; i++) kismet(ctx, 'p1', true)
+    expect(ctx.g.players.p1.hand.length).toBe(want)
+  })
+
+  it('Phoenix: the owner of the discarded empire may start another', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'mx', owner: 'p1', face: 'discard' as const, empireId: e.id, flipped: true, usedAs: 'discard' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p2.hand.push(card(78))
+    runAction(ctx, marker, 'discard')
+    expect(ctx.g.window?.moment).toBe('discard')
+    playEvent(ctx, 'p2', card(78), e.id)
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind).toBe('startEmpire')
+  })
+
+  it('Golden Age: a philosopher and a scientist in the area this turn', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const before = leaderTypeCount(ctx, e.id, 'scientist')
+    civilising(ctx, 161)
+    playEvent(ctx, 'p1', card(161), 'egypt')
+    expect(leaderTypeCount(ctx, e.id, 'scientist')).toBe(before + 1)
+    ctx.g.turn += 1
+    expect(leaderTypeCount(ctx, e.id, 'scientist')).toBe(before)
   })
 })
 

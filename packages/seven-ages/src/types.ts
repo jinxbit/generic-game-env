@@ -237,6 +237,8 @@ export interface AssassinPicks {
 
 /** An assassination attempt (Assassins, c109; rules version 10): the assassin picks first, then the target's player; the higher card wins, a tie fails. */
 export interface Assassination {
+  /** Uprising (c45, c65; rules version 12): the same picks, for disorder instead of a leader. */
+  uprising?: boolean
   empireId: EmpireId
   leaderId: LeaderId
   targetEmpireId: EmpireId
@@ -425,16 +427,24 @@ export interface EmpireSpecials {
   assassinate?: { picks: number }
 }
 
+/** When an event may be played: the player's own moments, and from rules version 12 (hotseat) the windows other players are asked in (engine/windows.ts). */
+export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
+
+/** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'actionEnd' | 'discard'
+
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
   player: PlayerId
   cardId: number
   target?: string
   choice?: string
-  moment: 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire'
+  moment: EventMomentName
   /** The empire whose action it is, if any. */
   acting: EmpireId | null
   marker: string | null
+  /** The play is an artefact being put into play (rules version 12, Strange Omen), not an event: where it goes. */
+  artefact?: { empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId }
 }
 
 export interface EventSide {
@@ -682,6 +692,14 @@ export interface ConflictSide {
   /** Submitted for this round. */
   ready: boolean
   /** Quick conflict reserves (Option 13) — derived from committed. */
+  /** Kamikaze (c150, rules version 12): this round's committed units fight doubled and are lost whatever the result. */
+  kamikaze?: boolean
+  /** Outflank (c64, rules version 12): uncommitted units sent to outflank this round (secret until it resolves). */
+  outflank?: UnitId[]
+  /** Units fighting with doubled front and support this round (Outflank survivors). */
+  doubled?: UnitId[]
+  /** Sun of Austerlitz (c67, rules version 12): opponent units this side named, that must be committed this round. */
+  force?: UnitId[]
 }
 
 export interface Conflict {
@@ -704,6 +722,12 @@ export interface Conflict {
   /** Pursuit losses owed by the retreating side (Option 6). */
   pursuitOwed?: { side: 'active' | 'defender'; losses: number }
   log: ConflictRound[]
+  /** Cards played on this conflict (rules version 12, engine/cardEventsReact.ts): each effect, and the side it is for (absent = the area). */
+  cards?: { effect: string; side?: 'active' | 'defender' }[]
+  /** Unit types each side lost in the last round (Reserves Forward!, c20, rules version 12). */
+  lastLost?: { active: string[]; defender: string[] }
+  /** The round a card window was last offered at (rules version 12), so it is offered once a round. */
+  offered?: number
   duringStart: boolean
   controllerBefore: EmpireId | 'kingdom' | null
 }
@@ -742,8 +766,12 @@ export interface TradeState {
   cards: Record<string, number[]>
   /** Players who still must play a card (both sides play in secret). */
   waiting: PlayerId[]
-  /** Renaissance second card round. */
-  round: 1 | 2
+  /** Renaissance second card round; 3 = a card may be changed (Grifter c36, Multilateralism c125, rules version 12). */
+  round: 1 | 2 | 3
+  /** Round 3: the cards each waiting player may change theirs for (absent = any in hand). */
+  swapFrom?: Record<PlayerId, number[] | null>
+  /** Rare Commodity (c42, rules version 12): the cards are not swapped (nobody earns card money). */
+  noSwap?: boolean
   /** Scientist draw: cards to choose one from. */
   scientistDraw: number[] | null
   result: TradeResult | null
@@ -783,10 +811,10 @@ export type Step =
   | { kind: 'trade'; marker: string; player: PlayerId; trade: TradeState }
   | { kind: 'move'; marker: string; player: PlayerId; empireId: EmpireId; pass: number; strategistOnly: boolean; specialLeft: number; startControl: AreaId[]; invaded: AreaId[]; crossed: AreaId[]; censured: boolean }
   | { kind: 'conflicts'; marker: string; player: PlayerId; empireId: EmpireId; areas: AreaId[]; conflict: Conflict | null; after: 'move' | 'setup' }
-  | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number }
+  | { kind: 'destiny'; marker: string | null; player: PlayerId; limit: number; extra: number; /** Kismet (c7, rules version 12): drawing one by one — the card drawn, cards still to draw, discards left. */ kismet?: { card: number; want: number; left: number } }
   | { kind: 'destinyDiscard'; marker: string | null; player: PlayerId; limit: number }
   /** `favour`: Gods' Favourite (c108) — a Destiny playing cards as if Civilising; ending it goes back to that Destiny. `drawnLeader` may be `named:<name>` (Maestro, c53). */
-  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination }
+  | { kind: 'civilise'; marker: string; player: PlayerId; empireId: EmpireId | null; stage: number; used: string[]; leaderDraws: number; drawnLeader: string | null; urbanised: AreaId[]; favour?: { marker: string | null; limit: number; extra: number }; /** An assassination attempt under way (Assassins, c109; rules version 10). */ assassination?: Assassination; /** Assassination cards (c9, c19, c116; rules version 12): attempts left, with this many picks. */ assassins?: { picks: number; left: number }; /** Lateral Thought (c124, rules version 12): cards drawn, of which the player keeps `keep` (KEEP_CARDS). */ lateral?: { cards: number[]; keep: number } }
   | { kind: 'cadenceChoice'; player: PlayerId }
   | { kind: 'buyGlory'; player: PlayerId }
   | { kind: 'hocking'; player: PlayerId }
@@ -1153,10 +1181,22 @@ export interface GameData {
   moreCardEvents?: boolean
   /** Card events ask the players the card names (rules version 11, every play mode): Plague's next area is chosen by the player to the left. */
   cardAsks?: boolean
+  /** A moment the involved players may play a card at (rules version 12, hotseat; engine/windows.ts): who is still to answer, and what to carry on with once all pass. */
+  window?: { moment: WindowMoment; marker: string | null; empireId: EmpireId | null; asked: PlayerId[]; played: number[] }
+  /** Card effects on Free progress this turn (rules version 12): none at all (Rip Van Winkle), dark ages ignored (Enlightenment) or everyone dark (Fundamentalism), and the empires that ignore dark ages and wild cards (Eureka!). */
+  progressMods?: { turn: number; none?: boolean; light?: boolean; dark?: boolean; eureka?: EmpireId[] }
+  /** Card effects on glory this turn (rules version 12, engine/cardEventsReact.ts): Glory? Humbug!, Glorious Glory!, La Gloire pour moi!, Glory Plus / Wilt (+/- per numbered category), Glory?, Bargain Glory, Ride to Glory, Glory Now!. */
+  gloryMods?: { turn: number; humbug?: boolean; glorious?: boolean; gloire?: EmpireId[]; plus?: number; halve?: boolean; bargain?: EmpireId[]; ride?: boolean; now?: EmpireId[]; /** Side Kick (c49): pairs that score each other's glory. */ sideKick?: [EmpireId, EmpireId][]; /** Partner in Crime (c121): pairs that each add half the other's glory. */ partners?: [EmpireId, EmpireId][]; /** Bless the meek (c5): players owed 1 glory by every empire scoring more than their best. */ meek?: PlayerId[] }
+  /** Cards played around marker placement this turn (rules version 12): Vibrant Dynasty's extra loose markers, Slept in, Time Wrinkle, Bribed Minister. */
+  /** Golden Age (c161, rules version 12): its marker's area and empire, for this turn. */
+  goldenAge?: { area: AreaId; empireId: EmpireId; turn: number }
+  turnCards?: { turn: number; /** Cards on one action marker: Corrupt Administration, Shooting Star (by marker id). */ markerEffects?: { marker: string; effect: string }[]; /** Rare Conjunction / Vitesse!: the marker's empire acts again, with this action. */ again?: { marker: string; action: ActionKind }; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */
   reactions?: boolean
+  /** The reactions beyond event cancels are asked for too (rules version 12, hotseat): Strange Omen on an artefact being played, and the Production, Manoeuvre, conflict, Trade and end-of-turn reactions (engine/reactions.ts). */
+  moreReactions?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Tribute markers (c27, rules version 9): on the border of a neutral land area and one an empire holds; that empire earns the neutral area's income in Production while neither changes control. */
@@ -1335,7 +1375,7 @@ export type GameAction =
   // 3 trade
   | (Base & { type: 'TRADE_WITH'; partner: EmpireId | 'deck' })
   | (Base & { type: 'TRADE_CARD'; prompt: number; cardId: number | 'deck' | 'none' })
-  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
+  | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Rare Commodity (c42): this side decides the cards are not swapped. */ noSwap?: boolean; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
   // 4 manoeuvre
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
   /** Several MOVEs submitted together, applied in order (all or none). */
@@ -1346,7 +1386,7 @@ export type GameAction =
   | (Base & { type: 'RETREAT'; retreat: boolean; to?: Record<UnitId, AreaId> })
   | (Base & { type: 'REDRAW'; redraw: boolean })
   /** `front`: which of `unitIds` fight in the front line — half of them, rounded up (06.036); absent = the engine picks the best line. */
-  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[]; /** Pirate State (c98): its prize if it wins this conflict at sea — a lost ship or 3 money. */ prize?: 'ship' | 'money' })
+  | (Base & { type: 'COMMIT'; prompt: number; unitIds: UnitId[]; tactician: boolean; destroyNuke?: boolean; front?: UnitId[]; /** Pirate State (c98): its prize if it wins this conflict at sea — a lost ship or 3 money. */ prize?: 'ship' | 'money'; /** Kamikaze (c150). */ kamikaze?: boolean; /** Outflank (c64): uncommitted units sent round the flank. */ outflank?: UnitId[]; /** Sun of Austerlitz (c67): 1-3 opponent units that must be committed. */ force?: UnitId[]; /** Reinforcements (c90): units (bar the last) moved in from one adjacent area held only by this side. */ reinforce?: { from: AreaId; unitIds: UnitId[] } })
   | (Base & { type: 'BRIBE'; /** Phoenicians (c9): pay the other side 1 money per unit to make it retreat before the conflict is resolved, or not. */ pay: boolean })
   | (Base & { type: 'PURSUIT_LOSSES'; unitIds: UnitId[] })
   | (Base & { type: 'CENSURE'; call: boolean })
@@ -1359,6 +1399,10 @@ export type GameAction =
   | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
   /** Answer an event others played that involves you (rules version 11, hotseat): cancel the play on top of the reaction window with a card from your hand, or pass (no card). */
   | (Base & { type: 'REACT'; cardId?: number })
+  /** Play nothing (more) at this moment (rules version 12, hotseat: engine/windows.ts). */
+  | (Base & { type: 'PASS_WINDOW' })
+  | (Base & { type: 'KEEP_CARDS'; cardIds: number[] })
+  | (Base & { type: 'KISMET'; keep: boolean })
   /** Be asked, or not, about reacting with a part of a card (rules version 11, hotseat): kept per player and card part. */
   | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
   /** Carry Plague on to an area next to the one it last struck (rules version 11). */

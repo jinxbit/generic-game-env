@@ -29,7 +29,7 @@ import { cardHover } from './CardTip.tsx'
 
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
 
-const TIMING_LABEL = { destiny: 'Destiny ', civilise: '', production: 'Production ', start: 'Start empire ' } as const
+const TIMING_LABEL = { destiny: 'Destiny ', civilise: '', production: 'Production ', start: 'Start empire ', trade: 'Trade ', manoeuvre: 'Manoeuvre ', harvest: 'Harvest ', discard: 'Discard empire ', any: '' } as const
 
 /** A plan the event joins: the game as it leaves it, its check for a part, and how to add one or send the plan with one. */
 export interface EventPlan {
@@ -39,7 +39,7 @@ export interface EventPlan {
   sendWith: (play: EventPlay) => void
 }
 
-export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start'; plan?: EventPlan }) {
+export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start' | 'trade' | 'manoeuvre' | 'harvest' | 'discard' | 'any'; plan?: EventPlan }) {
   const me = t.me
   const state = plan?.state ?? t.state
   const probe = plan?.probe

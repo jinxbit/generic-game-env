@@ -11,6 +11,10 @@ import type { ActionMarker, Empire, EmpireId, PlayerId, TradeState, UnitId } fro
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import {
+  actionEffect,
+  actionEffectArg,
+  drawCheck,
+  leadersOf,
   addMoney,
   areasOf,
   arrived,
@@ -124,6 +128,26 @@ export function tradeCard(ctx: Ctx, player: PlayerId, prompt: number, cardId: nu
   const t = step.trade
   if (prompt !== t.prompt) fail('That card was for another trade.')
   const e = sideEmpire(ctx, t, player)
+  if (t.round === 3) {
+    // Grifter / Multilateralism (rules version 12): change the traded card, or keep it ('none').
+    if (cardId === 'deck') fail('Change your card for one in your hand, or keep it.')
+    if (cardId !== 'none') {
+      const allowed = t.swapFrom?.[player]
+      if (allowed && !allowed.includes(cardId)) fail('You may change it only for the card you drew (Multilateralism).')
+      const old = t.cards[player]?.[0]
+      takeFromHand(ctx, player, cardId)
+      g.table.push(cardId)
+      if (old !== undefined) {
+        g.table = g.table.filter((c) => c !== old)
+        g.players[player].hand.push(old)
+      }
+      t.cards[player] = [cardId, ...(t.cards[player] ?? []).slice(1)]
+      say(ctx, `${e.name} change their trade card.`)
+    }
+    t.waiting = t.waiting.filter((p) => p !== player)
+    if (t.waiting.length === 0) reveal(ctx)
+    return
+  }
   if (cardId === 'none') {
     if (t.round !== 2) fail('Play a card to trade.')
   } else if (cardId === 'deck') {
@@ -157,7 +181,39 @@ function afterCardRound(ctx: Ctx): void {
       return
     }
   }
+  if (changeCards(ctx, t)) return
   reveal(ctx)
+}
+
+/**
+ * Grifter (c36) and Multilateralism (c125), rules version 12: before the
+ * result, a side with Grifter may change its trade card for any in its hand
+ * (the cards shown); with Multilateralism it draws a card into its hand and
+ * may change for that one. Returns whether anyone is asked.
+ */
+function changeCards(ctx: Ctx, t: TradeState): boolean {
+  if (t.round === 3) return false
+  const swapFrom: Record<PlayerId, number[] | null> = {}
+  for (const s of sidesOf(ctx, t)) {
+    if (!s.empire || !t.cards[s.player]?.length) continue
+    const grifter = actionEffect(ctx, s.empire, 'grifter')
+    const multi = actionEffect(ctx, s.empire, 'multilateralism')
+    if (!grifter && !multi) continue
+    let drawn: number | null = null
+    if (multi) {
+      drawn = drawCard(ctx)
+      if (drawn !== null) ctx.g.players[s.player].hand.push(drawn)
+    }
+    if (grifter && ctx.g.players[s.player].hand.length) swapFrom[s.player] = null
+    else if (drawn !== null) swapFrom[s.player] = [drawn]
+  }
+  const players = Object.keys(swapFrom)
+  if (!players.length) return false
+  t.round = 3
+  t.swapFrom = swapFrom
+  t.waiting = players
+  say(ctx, 'The trade cards are shown: a side may change its card before the result.')
+  return true
 }
 
 interface Side {
@@ -201,7 +257,9 @@ function reveal(ctx: Ctx): void {
     t.cards.deck = [deckCard]
   }
   const sum = (cards: number[] | undefined) => (cards ?? []).reduce((a, c) => a + cardById(c).value, 0)
-  const valueOf = (x: Empire, cards: number[] | undefined) => sum(cards) + tradeValue(ctx, x).total
+  // Gazumped! (c132, rules version 12): the first card it trades counts double.
+  const gazumped = (x: Empire, cards: number[] | undefined) => (actionEffect(ctx, x, 'gazumped') && cards?.length ? cardById(cards[0]).value : 0)
+  const valueOf = (x: Empire, cards: number[] | undefined) => sum(cards) + gazumped(x, cards) + tradeValue(ctx, x).total
   // When one player owns both sides, keep the cards apart by empire (can't happen: partners belong to other players).
   const mine = t.cards[e.owner]
   const theirs = partner ? t.cards[partner.owner] : deckCard !== null ? [deckCard] : []
@@ -232,6 +290,10 @@ function reveal(ctx: Ctx): void {
       else if (partner.level < e.level) advanced[partner.id] = 1
     } else advanced[e.id] = 1
   }
+  // Crack Trader (c98, rules version 12): the winner doubles its progress (+3 at most).
+  if (winner && winner !== 'deck' && advanced[winner] && actionEffect(ctx, e, 'crackTrader')) advanced[winner] += Math.min(3, advanced[winner])
+  // Joint Venture (c85): each empire progressing less than 3 levels progresses 1 more.
+  if (actionEffect(ctx, e, 'jointVenture')) for (const x of [e, partner]) if (x && (advanced[x.id] ?? 0) < 3) advanced[x.id] = (advanced[x.id] ?? 0) + 1
   const income: Record<string, number> = {}
   const lowest = (cards: number[]) => (cards.length ? Math.min(...cards.map((c) => cardById(c).value)) : 0)
   for (const [x, own, other] of [[e, mine ?? [], theirs ?? []], ...(partner ? [[partner, theirs ?? [], mine ?? []]] : [])] as [Empire, number[], number[]][]) {
@@ -263,7 +325,7 @@ function reveal(ctx: Ctx): void {
 }
 
 /** Each side: levels to take (if it won), the Scientist card to keep, and any gift (05.008-05.013). */
-export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: number | undefined, advance: number | undefined, cavalrySwap?: UnitId[]): void {
+export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: number | undefined, advance: number | undefined, cavalrySwap?: UnitId[], noSwap?: boolean): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'trade' || !step.trade.result || !step.trade.settling.includes(player)) fail('You have no trade to settle.')
@@ -286,6 +348,13 @@ export function tradeSettle(ctx: Ctx, player: PlayerId, gift: number, keep: numb
     t.scientistDraw = null
   }
   if (cavalrySwap?.length) swapCavalry(ctx, me, other, cavalrySwap)
+  // Rare Commodity (c42, rules version 12): this side decides the cards stay where they are.
+  if (noSwap) {
+    if (!actionEffect(ctx, me, 'rareCommodity')) fail('Only an empire with Rare Commodity decides that.')
+    t.noSwap = true
+    r.income = {}
+    say(ctx, `${me.name} keep the cards where they are: no cards change hands in this trade.`)
+  }
   if (gift > 0 && other) {
     addMoney(me, -gift)
     addMoney(other, gift)
@@ -336,7 +405,10 @@ function completeTrade(ctx: Ctx): void {
   // Swap cards (05.012); with the deck, discard yours and keep the deck's.
   // Special (Srivijayans, Amazons: c27, c97): a side that loses (not ties) keeps all the traded cards.
   g.table = g.table.filter((c) => !mine.includes(c) && !theirs.includes(c))
-  if (partner) {
+  if (t.noSwap && partner) {
+    g.players[e.owner].hand.push(...mine)
+    g.players[partner.owner].hand.push(...theirs)
+  } else if (partner) {
     const iKeep = r.winner === partner.id && specialsOf(ctx, e).keepTradedCardsOnLoss
     const theyKeep = r.winner === e.id && specialsOf(ctx, partner).keepTradedCardsOnLoss
     g.players[e.owner].hand.push(...theirs, ...(iKeep ? mine : []))
@@ -349,8 +421,25 @@ function completeTrade(ctx: Ctx): void {
   }
   // Levels before the trade's progress: "a more advanced empire" is judged as the trade is made (AMBIG-17).
   const levelsBefore = new Map([e, partner].filter((x): x is Empire => Boolean(x)).map((x) => [x.id, x.level]))
+  // Blind Alley (c17, rules version 12): the winner picks a card; above its leaders it goes back a level; 4 or more above both empires' leaders, the one chosen goes back another.
+  if (r.winner && r.winner !== 'deck') {
+    const w = g.empires[r.winner]
+    const how = actionEffectArg(ctx, w, 'blindAlley')
+    if (how) {
+      const pick = drawCheck(ctx)
+      const mineL = leadersOf(ctx, w.id).length
+      const both = mineL + (partner ? leadersOf(ctx, (w.id === e.id ? partner : e).id).length : 0)
+      if (pick > mineL) r.advanced[w.id] = (r.advanced[w.id] ?? 0) - 1
+      if (pick >= both + 4) {
+        const back = how === 'partner' && partner ? (w.id === e.id ? partner : e) : w
+        r.advanced[back.id] = (r.advanced[back.id] ?? 0) - 1
+      }
+      say(ctx, `Blind Alley: picked ${pick} against ${mineL} leader${mineL === 1 ? '' : 's'}.`)
+    }
+  }
   for (const [id, n] of Object.entries(r.advanced)) {
     const x = g.empires[id]
+    if (x && n < 0) setLevel(ctx, x, Math.max(1, x.level + n), 'Blind Alley')
     if (x && n > 0) {
       setLevel(ctx, x, x.level + n, 'trade')
       // Benin (c67, rules version 8): 1 glory per progress gained during trade.
@@ -389,6 +478,8 @@ function completeTrade(ctx: Ctx): void {
     x.tradedTurn = g.turn
     if (r.winner === x.id) {
       immediateGlory(ctx, x, 'winTrade')
+      // Multilateralism (c125, rules version 12): 1 glory for winning.
+      if (actionEffect(ctx, x, 'multilateralism')) empireGlory(ctx, x, 1, 'Multilateralism')
       // Ghana, Mali (c31, rules version 8): 1 glory per trade won with a more advanced empire.
       const other = x === e ? partner : e
       if (other && (levelsBefore.get(other.id) ?? 0) > (levelsBefore.get(x.id) ?? 0)) immediateGlory(ctx, x, 'winTradeAdvanced')
@@ -407,6 +498,19 @@ function completeTrade(ctx: Ctx): void {
       const n = mine.length + theirs.length
       addMoney(e, n)
       addMoney(partner, n)
+    }
+  }
+  // Cyberthief (c10, rules version 12): its player steals the best card that empire took in this trade.
+  for (const x of [e, partner]) {
+    if (!x) continue
+    const thief = actionEffectArg(ctx, x, 'cyberthief')
+    if (!thief || !g.players[thief] || thief === x.owner) continue
+    const got = t.noSwap ? (x === e ? mine : theirs) : x === e ? theirs : mine
+    const best = [...got].filter((c) => g.players[x.owner].hand.includes(c)).sort((a, b) => cardById(b).value - cardById(a).value)[0]
+    if (best !== undefined) {
+      g.players[x.owner].hand = g.players[x.owner].hand.filter((c) => c !== best)
+      g.players[thief].hand.push(best)
+      say(ctx, `Cyberthief: ${playerName(ctx, thief)} steals a traded card from the ${x.name}.`)
     }
   }
   chronicle(ctx, {

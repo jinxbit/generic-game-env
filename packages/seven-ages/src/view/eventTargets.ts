@@ -17,7 +17,7 @@ import type { ActionKind, AreaId, EmpireId, GameAction, PlayerId } from '../type
 import { problem } from './probe.ts'
 
 /** The hand cards whose event may be played in this kind of step (08.002; 'any' = ∞). */
-export function eventCards(state: GameState, me: PlayerId, timing: ActionKind): number[] {
+export function eventCards(state: GameState, me: PlayerId, timing: ActionKind | 'harvest' | 'any'): number[] {
   return (state.game.players[me]?.hand ?? []).filter((id): id is number => id != null && (cardById(id).event.timing.includes(timing) || cardById(id).event.timing.includes('any')))
 }
 
@@ -102,7 +102,7 @@ export function eventTargets(state: GameState, me: PlayerId, cardId: number, pro
  * target, or on a target with some second choice. Only these are offered, so
  * a card with nothing to aim at doesn't show at all.
  */
-export function playableEventCards(state: GameState, me: PlayerId, timing: ActionKind, probe: EventProbe = alone(state, me)): number[] {
+export function playableEventCards(state: GameState, me: PlayerId, timing: ActionKind | 'harvest' | 'any', probe: EventProbe = alone(state, me)): number[] {
   const g = state.game
   let ctx: Ctx | undefined
   return eventCards(state, me, timing).filter((cardId) => {

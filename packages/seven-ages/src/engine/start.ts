@@ -19,7 +19,7 @@ import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
 import { inRegion, isOcean, isWater } from './map.ts'
-import { ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
+import { drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -248,6 +248,19 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   const when = startAge(ctx, card)
   if ('problem' in when) fail(when.problem)
   if (!allowedCounterSets(ctx, player).includes(counterSet)) fail('That counter set is not available to you (03.002, 03.007).')
+  // Shooting Star (c37, rules version 12): pick a card; above the empire's leader number, it doesn't start and its card is discarded.
+  const star = g.turnCards?.turn === g.turn ? g.turnCards.markerEffects?.find((x) => x.marker === step.marker && x.effect === 'shootingStar') : undefined
+  if (star) {
+    g.turnCards!.markerEffects = g.turnCards!.markerEffects!.filter((x) => x !== star)
+    const pick = drawCheck(ctx)
+    if (pick > card.empire.leaders) {
+      takeFromHand(ctx, player, cardId)
+      g.discard.push(cardId)
+      chronicle(ctx, { kind: 'event', text: `Shooting Star: an ill omen (picked ${pick}) — the ${card.empire.name} never rise.`, players: [player] })
+      return finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
+    }
+    say(ctx, `Shooting Star: picked ${pick}, not above the ${card.empire.name}’ leader number; they start.`)
+  }
   const rule = card.empire.startRule
   if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
   if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)
@@ -315,7 +328,12 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   g.empires[id] = e
   chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${chosen.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: chosen, data: { card: cardId, level: when.level } })
   if (firstEmpireOfGame && ctx.opts.artefactEffects) placeLateStartBlueMarkers(ctx, when.age)
-  if (sp.convert) convertStartAreas(ctx, e, sp.convert)
+  // Friendly Natives / Loyal Satrap (c141, c140; rules version 12): areas whose units it may, or may not, convert.
+  const cards = g.turnCards?.turn === g.turn ? (g.turnCards.markerEffects ?? []).filter((x) => x.marker === step.marker) : []
+  const areasFor = (name: string) => cards.filter((x) => x.effect.startsWith(`${name}:`)).map((x) => x.effect.slice(name.length + 1))
+  const friendly = areasFor('friendlyNatives')
+  const loyal = areasFor('loyalSatrap')
+  if (sp.convert || friendly.length) convertStartAreas(ctx, e, sp.convert || null, friendly, loyal)
   if (inherits) power(ctx, 'inherits', { text: `The ${c.name} take after the ${from!.name}: their special${sp.inherit?.trade ? ', trade' : ''}${sp.inherit?.glory ? ', glory' : ''} and restrictions.`, empires: [id, from!.id], data: { card: inherits } })
   for (const artefact of sp.startsWith ?? []) startWithArtefact(ctx, e, artefact)
   if (startsWith) startWithArtefact(ctx, e, startsWith)
@@ -358,10 +376,12 @@ export function convertible(ctx: Ctx, rule: true | ConvertRule, area: AreaId, ow
  * those the special names (`convertible`). Where nobody else is left, the
  * area's fort, city, artefacts, temple and unnamed leaders go with them.
  */
-function convertStartAreas(ctx: Ctx, e: Empire, rule: true | ConvertRule): void {
+function convertStartAreas(ctx: Ctx, e: Empire, special: true | ConvertRule | null, friendly: AreaId[] = [], loyal: AreaId[] = []): void {
   const g = ctx.g
   const barbarian = isBarbarian(ctx, e)
   for (const area of startsOf(e)) {
+    const rule = friendly.includes(area) ? true : special
+    if (!rule || loyal.includes(area)) continue
     const others = unitsIn(ctx, area).filter((u) => u.empireId !== e.id && convertible(ctx, rule, area, u.empireId))
     if (!others.length) continue
     const from = new Set<string>(others.map((u) => u.empireId))

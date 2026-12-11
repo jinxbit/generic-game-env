@@ -1,7 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { KEY_ORDER, keyHintsOn, setKeyHintsOn, useKeyHints } from '../view/keyHints.tsx'
+import { INFO_KEYS, KEY_ORDER, keyBlocked, keyHintsOn, setKeyHintsOn, useKeyHints } from '../view/keyHints.tsx'
 
 function Keyed({ children, on = true }: { children: React.ReactNode; on?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -105,6 +105,28 @@ describe('key hints', () => {
     expect(send).not.toHaveBeenCalled()
     key('Enter', window, { code: 'Enter' })
     expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the map when a key is not its to take: typing, modifiers, a modal window, already handled', () => {
+    const at = (init: KeyboardEventInit, target: EventTarget = document.body) => {
+      const e = new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true, ...init })
+      Object.defineProperty(e, 'target', { value: target })
+      return keyBlocked(e)
+    }
+    expect(at({})).toBe(false)
+    expect(at({ ctrlKey: true })).toBe(true)
+    expect(at({}, document.createElement('textarea'))).toBe(true)
+    const modal = document.createElement('div')
+    modal.setAttribute('aria-modal', 'true')
+    document.body.appendChild(modal)
+    expect(at({})).toBe(true)
+    modal.remove()
+    const handled = new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true })
+    handled.preventDefault()
+    expect(keyBlocked(handled)).toBe(true)
+    // No information key is a zoom key on a US keyboard either.
+    expect(INFO_KEYS).not.toContain('Equal')
+    expect(INFO_KEYS).not.toContain('Minus')
   })
 
   it('switched off, shows no badges and presses nothing; remembered in this browser', async () => {

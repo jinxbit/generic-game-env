@@ -98,6 +98,36 @@ function useRecipes(): RecipeListing[] {
   return recipes
 }
 
+/**
+ * The formats (stage 4) a run asks for: a box per formats recipe, each with
+ * what it is about (empty: the engine picks). Hands on `--format` values:
+ * `story`, `podcast=the fall of Kush`.
+ */
+function FormatsPick({ value, onChange, recipes }: { value: string[]; onChange: (f: string[]) => void; recipes: RecipeListing[] }) {
+  const formats = recipes.filter((r) => r.stage === 'formats')
+  const asked = new Map(value.map((v) => [v.split('=')[0], v.includes('=') ? v.slice(v.indexOf('=') + 1) : '']))
+  const set = (name: string, on: boolean, about = asked.get(name) ?? '') => {
+    const next = new Map(asked)
+    if (on) next.set(name, about)
+    else next.delete(name)
+    onChange([...next.entries()].map(([n, a]) => (a.trim() ? `${n}=${a}` : n)))
+  }
+  if (!formats.length) return <span className="muted small">No formats recipes.</span>
+  return (
+    <span className="formats">
+      {formats.map((r) => (
+        <span key={r.name} className="format-pick">
+          <label title={`${r.steps.join(' → ')}: ${r.description}`}>
+            <input type="checkbox" checked={asked.has(r.name)} onChange={(e) => set(r.name, e.target.checked)} /> {r.name}
+            {r.builtIn ? '' : ' (yours)'}
+          </label>
+          {asked.has(r.name) && <input value={asked.get(r.name)} onChange={(e) => set(r.name, true, e.target.value)} placeholder="about: empty = the engine picks" size={28} />}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function RecipePick({ value, onChange, recipes, stage = 'annals', none }: { value: string; onChange: (r: string) => void; recipes: RecipeListing[]; stage?: 'annals' | 'sources'; none?: string }) {
   const picked = recipes.find((r) => r.name === value)
   return (
@@ -232,8 +262,17 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
   const [recipe, setRecipe] = useState(initialRecipe && !startsSources ? initialRecipe : 'game')
   const [sources, setSources] = useState(startsSources ? initialRecipe! : '')
   const recipes = useRecipes()
+  // A run started from a formats recipe's page runs the game's annals and that format.
+  const startsFormat = !!initialRecipe && recipes.find((r) => r.name === initialRecipe)?.stage === 'formats'
+  const [formats, setFormats] = useState<string[]>([])
+  useEffect(() => {
+    if (startsFormat) {
+      setRecipe('game')
+      setFormats([initialRecipe!])
+    }
+  }, [startsFormat, initialRecipe])
   const [error, setError] = useState<string | null>(null)
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(sources ? { sources } : {}) }
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -260,6 +299,10 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
       <label>
         Sources <RecipePick value={sources} onChange={setSources} recipes={recipes} stage="sources" none="none (annals only)" />
         <span className="muted small">Stage 3: after each turn&apos;s annals, every people due a pass (one turn late) gets sources, as in the game. An empire slice narrows them to that people.</span>
+      </label>
+      <label>
+        Formats <FormatsPick value={formats} onChange={setFormats} recipes={recipes} />
+        <span className="muted small">Stage 4: what players read, made after all the annals, from the base annals (and the sources, when the run has them). About: an entry (annal:75) or words for a story, a request for a podcast, a subject (empire:e69 or a name) for an article.</span>
       </label>
       <label>
         Writer{' '}
@@ -303,12 +346,14 @@ function WriterPick({ value, onChange, hasKey }: { value: WriterName; onChange: 
 
 // ---------------------------------------------------------------- one run
 
-type Pick = { stage: 0 | 1 } | { stage: 2 | 3; step: string } | { stage: 'run' }
+type Pick = { stage: 0 | 1 } | { stage: 2 | 3 | 4; step: string } | { stage: 'run' }
 
 function RunScreen({ id, settings }: { id: string; settings: Settings | null }) {
   const [view, setView] = useState<RunView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pick, setPick] = useState<Pick>({ stage: 'run' })
+  const [addFormat, setAddFormat] = useState<string[]>([])
+  const recipes = useRecipes()
   const [job, setJob] = useState<Job | null>(null)
   const [writer, setWriter] = useState<WriterName>('manual')
   const [from, setFrom] = useState('')
@@ -354,7 +399,15 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     if (text !== null) call('POST', `/api/runs/${enc(id)}/marks`, { note: text }).then(load)
   }
   const running = job !== null && !job.done
-  const step = pick.stage === 2 ? view.steps.find((s) => s.step === pick.step) : pick.stage === 3 ? view.sources.find((s) => s.step === pick.step) : undefined
+  const step = pick.stage === 2 ? view.steps.find((s) => s.step === pick.step) : pick.stage === 3 ? view.sources.find((s) => s.step === pick.step) : pick.stage === 4 ? view.formats.find((s) => s.step === pick.step) : undefined
+  const addFormats = () => {
+    if (!addFormat.length) return
+    setError(null)
+    call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined, formats: addFormat }).then((j) => {
+      setJob(j)
+      setAddFormat([])
+    }, (e: Error) => setError(e.message))
+  }
   return (
     <main>
       <div className="bar">
@@ -481,14 +534,40 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           ))}
           {!view.sources.length && <p className="muted small">{config.sources ? 'No sources yet: they come one turn late, after the second turn of annals.' : 'No sources in this run: start one with a sources recipe.'}</p>}
         </div>
-        <Stage n={4} title="Formats" note="Stories, articles, podcasts: not built yet" disabled />
+        <div className={`stage ${view.formats.length || config.formats?.length ? '' : 'disabled'}`}>
+          <div className="stage-title">4 · Formats</div>
+          {view.formats.map((s) => (
+            <button key={s.step} className={`step ${pick.stage === 4 && pick.step === s.step ? 'active' : ''}`} onClick={() => setPick({ stage: 4, step: s.step })}>
+              <span>
+                {itemLabel({ turn: s.turn, stage: 'formats', pass: s.step, ...(s.format?.about ? { subject: s.format.about } : {}) })}
+                {s.recipe && s.recipe !== s.step.split('/')[1] && <span className="muted small"> ({s.recipe})</span>}
+              </span>
+              <span className={`status ${s.status}`}>{s.status}</span>
+              {s.stale && <span className="tag stale">stale</span>}
+              {marks.turns?.[itemKey(s.step)] && <span className="tag mark">your mark {marks.turns[itemKey(s.step)].mark}</span>}
+              <span className="muted small">
+                {s.format && !s.format.errors.length ? `“${s.format.title}” · ${s.format.words} words · from ${s.format.material.entries} entries, ${s.format.material.sources} sources` : (s.why ?? s.format?.errors.join(' ') ?? '')}
+                {s.metrics?.usd != null ? ` · ${money(s.metrics.usd)}` : ''}
+              </span>
+            </button>
+          ))}
+          {!view.formats.length && <p className="muted small">{config.formats?.length ? 'No formats yet: they come after all the annals.' : 'No formats in this run yet: add one below.'}</p>}
+          <div className="add-format">
+            <span className="muted small">Add a format (the annals stay as they are):</span>
+            <FormatsPick value={addFormat} onChange={setAddFormat} recipes={recipes} />
+            <button disabled={running || !addFormat.length} onClick={addFormats}>
+              Add and run
+            </button>
+            {addFormat.length > 0 && <Cli command={commandFor({ kind: 'resume', run: id, formats: addFormat, writer, from: writer === 'replay' ? from : undefined })} />}
+          </div>
+        </div>
       </div>
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
-      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md', 'sources.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.sources && <RunRecipe key={`s${view.summary?.sourcePasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.sources.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
-      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} mark={marks.turns?.[itemKey(step.step)]} onMarked={load} onOpenStep={(s) => setPick({ stage: s.startsWith('3-') ? 3 : 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} mark={marks.turns?.[itemKey(step.step)]} onMarked={load} onOpenStep={(s) => setPick({ stage: s.startsWith('4-') ? 4 : s.startsWith('3-') ? 3 : 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
     </main>
   )
 }
@@ -540,7 +619,7 @@ function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string 
   )
 }
 
-const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'output.md', 'result.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
+const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'output.md', 'result.md', 'setup.md', 'material.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
 
 /** One annals turn: its recipe's chain of steps, then the picked step's files. */
 function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; mark?: TurnMarkValue; onMarked: () => void; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
@@ -551,10 +630,10 @@ function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: stri
   return (
     <div className="panel">
       <div className="bar">
-        <strong>{step.subject ? `After turn ${step.turn}: sources for ${step.subject}` : `Turn ${step.turn}`}</strong>
+        <strong>{step.format !== undefined || step.step.startsWith('4-') ? `${itemLabel({ turn: step.turn, stage: 'formats', pass: step.step, ...(step.format?.about ? { subject: step.format.about } : {}) })}${step.recipe ? ` (recipe ${step.recipe})` : ''}` : step.subject ? `After turn ${step.turn}: sources for ${step.subject}` : `Turn ${step.turn}`}</strong>
         <span className={`status ${step.status}`}>{step.status}</span>
         {step.why && <span className="muted">{step.why}</span>}
-        {(step.checks || step.sources) && <TurnMark run={id} turn={itemKey(step.step)} value={mark} onSaved={onMarked} />}
+        {(step.checks || step.sources || (step.format && !step.format.errors.length)) && <TurnMark run={id} turn={itemKey(step.step)} value={mark} onSaved={onMarked} />}
       </div>
       {step.chain.length > 1 && (
         <div className="chain">
@@ -1202,7 +1281,7 @@ function RecipesScreen() {
     <main>
       <h1>Recipes</h1>
       <p className="muted">
-        A recipe is the chain of steps each pass of a stage runs (an annals turn; for the sources, one people&apos;s meta-annal after a turn): llm steps (one call to Claude, with a prompt template) and code steps (a transform below, called by name). Built-in recipes come with the lab; yours are in the runs folder&apos;s <code>recipes/</code>, and one of yours with a built-in&apos;s name is the one that runs. Open one to see its steps and templates, or to copy and edit it.
+        A recipe is the chain of steps each pass of a stage runs (an annals turn; for the sources, one people&apos;s meta-annal after a turn; for a format, one story, episode or article after all the annals): llm steps (one call to Claude, with a prompt template) and code steps (a transform below, called by name). Built-in recipes come with the lab; yours are in the runs folder&apos;s <code>recipes/</code>, and one of yours with a built-in&apos;s name is the one that runs. Open one to see its steps and templates, or to copy and edit it.
       </p>
       <table className="runs">
         <thead>
@@ -1220,7 +1299,7 @@ function RecipesScreen() {
               <td>
                 <a href={`#/recipe/${enc(r.name)}`}>{r.name}</a>
               </td>
-              <td className="small">{r.stage === 'sources' ? '3 · sources' : r.stage === 'annals' ? '2 · annals' : '–'}</td>
+              <td className="small">{r.stage === 'formats' ? '4 · formats' : r.stage === 'sources' ? '3 · sources' : r.stage === 'annals' ? '2 · annals' : '–'}</td>
               <td>{r.builtIn ? <span className="muted small">built in</span> : <span className="tag">yours</span>}</td>
               <td className="small">{r.steps.join(' → ') || '–'}</td>
               <td className="small">{r.description}</td>

@@ -84,3 +84,9 @@ a.step { border: 1px solid #d8d5cc; border-radius: 6px; padding: 4px 8px; backgr
 .turn-mark .mark-n { min-width: 22px; padding: 0 4px; }
 .turn-mark .mark-n.active { background: #2f6f3e; color: #fff; }
 .chain .step.only { border-style: dashed; }
+
+/* Stage 4: the formats picker (new run, and adding a format to a run). */
+.formats { display: inline-flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; }
+.format-pick { display: inline-flex; gap: 0.4rem; align-items: center; }
+.format-pick label { display: inline; margin: 0; }
+.add-format { margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; }

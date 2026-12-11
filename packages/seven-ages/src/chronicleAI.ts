@@ -470,7 +470,7 @@ function annalsCompany(state: GameState, id: string, limit: number): { id: strin
 export const REQUEST_MAX = 300
 
 /** An article revision as Markdown, for a prompt. */
-function articleMarkdown(a: ChronicleArticle): string {
+export function articleMarkdown(a: ChronicleArticle): string {
   const out = [`# ${a.title}`, '', a.lead]
   if (a.infobox.length) out.push('', ...a.infobox.map(([k, v]) => `- ${k}: ${v}`))
   for (const x of a.sections) out.push('', `## ${x.heading}`, x.text)

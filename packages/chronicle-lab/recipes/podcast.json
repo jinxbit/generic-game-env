@@ -1,0 +1,11 @@
+{
+  "description": "What the game runs for a podcast episode: the engine picks the subjects' meta-annals and one step out within the budget (sources only when the run has them); Claude writes the two hosts' script; the game's checks keep it, with one fix round.",
+  "stage": "formats",
+  "each": "podcast",
+  "carry": [],
+  "steps": [
+    { "name": "brief", "kind": "code", "use": "podcastBrief", "note": "The engine's podcast brief: the request's subjects, their annals and one step out." },
+    { "name": "write", "kind": "llm", "fixWith": "keepFormat", "note": "Claude writes the episode's script." },
+    { "name": "keep", "kind": "code", "use": "keepFormat", "note": "The script is checked and kept." }
+  ]
+}

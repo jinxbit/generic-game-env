@@ -44,6 +44,7 @@ import { discardEmpire } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
 import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
 import { marry } from './engine/marriage.ts'
+import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
@@ -223,6 +224,10 @@ export function pendingOf(g: GameData): PlayerId[] {
       if (red) return [c[red].player]
       const commits = commitPending(c)
       return commits.length ? commits : [s.player]
+    }
+    case 'civilise': {
+      const side = pendingAssassinSide(s.assassination)
+      return side ? [s.assassination![side].player] : [s.player]
     }
     case 'gameOver':
       return []
@@ -517,6 +522,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return drawLeader(ctx, p)
     case 'KEEP_LEADER':
       return keepLeader(ctx, p, a.keep, a.area)
+    case 'ASSASSINATE':
+      return assassinate(ctx, p, a.leaderId)
+    case 'ASSASSIN_PICK':
+      return assassinPick(ctx, p, a.keep)
     case 'ADOPT':
       return adopt(ctx, p, a.artefact, a.fromEmpireId, a.order)
     case 'PLACE_HOLY_WAR':
@@ -605,6 +614,7 @@ function endAction(ctx: Ctx, p: PlayerId): void {
     case 'move':
       return endMovement(ctx, p)
     case 'civilise':
+      if (s.assassination) fail('Finish the assassination first.')
       return endCivilise(ctx, p)
     case 'tradePartner':
       // Declining a special's second trade (trade.ts).
@@ -1125,6 +1135,10 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
       delete side.front
       side.tactician = false
     }
+  }
+  // The cards picked for an assassination stay secret until both are kept (Assassins, c109).
+  if (s.kind === 'civilise' && s.assassination) {
+    for (const side of [s.assassination.assassin, s.assassination.target]) if (side.player !== viewer && side.card !== null) side.card = HIDDEN_CARD
   }
   // Cards on the table are face-down until used.
   g.table = g.table.map(() => HIDDEN_CARD)

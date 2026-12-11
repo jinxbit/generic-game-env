@@ -147,6 +147,11 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       out.push({ type: 'DESTINY_DISCARD', label: `Discard down to ${s.limit}`, fields: [{ key: 'discard', label: 'Discard', kind: 'cards' }] })
       break
     case 'civilise':
+      if (s.assassination) {
+        out.push({ type: 'ASSASSIN_PICK', label: 'Keep this assassination card (or discard it and pick another)', fields: [{ key: 'keep', label: 'Keep', kind: 'bool' }] })
+        break
+      }
+      if (s.empireId && g.empires[s.empireId] && !s.used.includes('assassinate')) out.push({ type: 'ASSASSINATE', label: 'Attempt an assassination (Assassins)', fields: [{ key: 'leaderId', label: 'Leader', kind: 'leader' }] })
       out.push({ type: 'PLAY_ARTEFACT', label: 'Play an artefact', fields: [{ key: 'cardId', label: 'Card', kind: 'card' }, { key: 'empireId', label: 'On empire', kind: 'empire' }, { key: 'area', label: 'Area', kind: 'area', optional: true }, { key: 'secondEmpireId', label: 'Second empire (peace treaty)', kind: 'empire', optional: true }, { key: 'secondArea', label: 'Second area', kind: 'area', optional: true }] })
       out.push({ type: 'PLAY_EVENT', label: 'Play an event', fields: [{ key: 'cardId', label: 'Card', kind: 'card' }, { key: 'target', label: 'Target (empire, area or player id)', kind: 'text', optional: true }] })
       if (s.empireId) {

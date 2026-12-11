@@ -28,7 +28,7 @@ const OUTSIDE = (...regions: string[]) => ({ convert: { capitalOutside: regions 
 export const V8_FIELDS = ['mayStartWith', 'prize', 'bribe', 'chariotRiders', 'inherit', 'initialPromotion'] as const satisfies readonly (keyof EmpireSpecials)[]
 
 /** Special fields in force only from rules version 10 (`GameData.lateSpecials`). */
-export const V10_FIELDS = ['shipCapacity', 'cavalrySwap', 'repromote', 'evade', 'startWithLeader', 'disorderAdjacent', 'adoptAfterSetup', 'marriage'] as const satisfies readonly (keyof EmpireSpecials)[]
+export const V10_FIELDS = ['shipCapacity', 'cavalrySwap', 'repromote', 'evade', 'startWithLeader', 'disorderAdjacent', 'adoptAfterSetup', 'marriage', 'oceanIncome', 'assassinate'] as const satisfies readonly (keyof EmpireSpecials)[]
 
 export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   1: { costs: [{ units: ['chariot'], cost: 3 }] },
@@ -136,7 +136,7 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   106: { costs: [{ units: ['cavalry'], cost: 3, initial: true }] },
   107: { capitalOneHigher: true },
   108: { convert: { cards: [4] } },
-  109: { freeForts: 1, range: 2, rangeThrough: true },
+  109: { freeForts: 1, range: 2, rangeThrough: true, assassinate: { picks: 3 } },
   110: { terrainIncome: { mountain: 3 } },
   112: { elites: 3, combat: [{ units: ['spear'], front: 1 }, { units: ['spear'], support: 1, defending: true }] },
   113: { buildFrom: [{ units: ['chariot'], level: 1 }, { units: ['ltHorse'], level: 5 }] },
@@ -166,7 +166,7 @@ export const CE_SPECIALS: Record<number, EmpireSpecials> = {
   137: OUTSIDE('americas'),
   138: { ...OUTSIDE('americas'), harvestTerrains: TUNDRA_GLORY },
   139: { ...OUTSIDE('africa'), ...JUNGLE },
-  140: { costs: [{ units: ['ship'], cost: 4, initial: true }] },
+  140: { costs: [{ units: ['ship'], cost: 4, initial: true }], oceanIncome: 3 },
   141: OUTSIDE('asia'),
   142: OUTSIDE('americas'),
   143: { ...OUTSIDE('africa'), homelandIncome: 3 },

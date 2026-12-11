@@ -6,7 +6,9 @@
 //
 // When the step asks for cards (Destiny discards, the empire to start, a
 // trade card, a bid) a click picks it for the Orders panel; otherwise a click
-// opens the card and shows its start areas on the map.
+// opens the card and shows its start areas on the map. A right-click on a
+// card that can react (↯) stops you being asked about it, or asks again
+// (./muteReaction.ts).
 //
 // Cards are always whole: the row keeps room above them (a picked card
 // rises) and below them (its own scrollbar), and when the hand is wider than
@@ -23,7 +25,8 @@ import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
 import { useWheelSideways } from './useWheelSideways.ts'
-import { cancelText, effectText, muted, reactionParts } from '../../engine/reactions.ts'
+import { allMuted, askedParts, toggleCardMute } from './muteReaction.ts'
+import { cancelText, effectText, muted } from '../../engine/reactions.ts'
 
 /** What the step wants from the hand: nothing, one card or several. */
 export function handPickMode(t: Table): { many: boolean; label: string } | null {
@@ -108,7 +111,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
             Event: {focused.event.name} ({focused.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})
           </div>
           <div className="whitespace-pre-line text-neutral-300">{focused.event.text}</div>
-          {t.g.reactions && t.me && reactionParts(focused.id).filter((part) => part === 'cancel' || t.g.moreReactions).map((part) => {
+          {t.me && askedParts(t, focused.id).map((part) => {
             const off = muted(t.g, t.me!, focused.id, part)
             return (
               <div key={part} className="mt-1 flex items-center gap-2 text-amber-200">
@@ -140,6 +143,10 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
               aria-pressed={mode ? picked : focus === c.id}
               aria-label={`${c.empire.name} · ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact} · ${c.event.name}${startable.has(c.id) ? ' · can start now' : ''}`}
               {...cardHover(t, c.id)}
+              onContextMenu={askedParts(t, c.id).length ? (e) => {
+                e.preventDefault()
+                toggleCardMute(t, c.id)
+              } : undefined}
               className={`flex w-32 shrink-0 flex-col gap-1 rounded-md border bg-neutral-900 p-1.5 text-left transition ${picked ? '-translate-y-2 border-amber-300 ring-2 ring-amber-300' : focus === c.id ? 'border-sky-400' : usable ? 'border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.55)]' : 'border-neutral-700'} hover:-translate-y-1`}
             >
               <span className="flex items-start gap-1">
@@ -153,9 +160,9 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
                 {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>
               </span>
               {startable.has(c.id) && <span className="text-[10px] text-emerald-400">can start now</span>}
-              {t.g.reactions && reactionParts(c.id).filter((part) => part === 'cancel' || t.g.moreReactions).length > 0 && (
-                <span className={`text-[10px] ${reactionParts(c.id).every((part) => muted(t.g, t.me!, c.id, part)) ? 'text-neutral-500 line-through' : 'text-amber-300'}`} title={reactionParts(c.id).map((part) => (part === 'cancel' ? `Can cancel ${cancelText(c.id)}` : `Can be played at ${effectText(c.id)}`)).join('; ')}>
-                  ↯ reaction
+              {askedParts(t, c.id).length > 0 && (
+                <span className={`text-[10px] ${allMuted(t, c.id) ? 'text-neutral-500 line-through' : 'text-amber-300'}`} title={`${askedParts(t, c.id).map((part) => (part === 'cancel' ? `Can cancel ${cancelText(c.id)}` : `Can be played at ${effectText(c.id)}`)).join('; ')}. ${allMuted(t, c.id) ? 'You aren’t asked about it: right-click the card to be asked again.' : 'Right-click the card to stop being asked about it.'}`}>
+                  ↯ reaction{allMuted(t, c.id) ? ' · muted' : ''}
                 </span>
               )}
             </button>

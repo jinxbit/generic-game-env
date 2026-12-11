@@ -1072,7 +1072,7 @@ export const CASES: Case[] = [
     steps: ['Flip and start the Egyptians; in the set-up build play Near Enough (c23).'],
     expected: ['It offers land areas next to a start area (“Egypt > Cyrenaica”…); the empire sets up there instead.'],
   },
-  // R. Card reactions (hotseat, rules versions 11-12)
+  // R. Card reactions (hotseat, rules versions 11-12; R8-R9 the right-click mute)
   {
     id: 'R1', section: 'Reactions', title: 'Cancel an event with a card', tag: 'R', rules: 'AMBIG-21',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [102]); give(g, 1, [87, 15]); give(g, 2, [15]) } },
@@ -1114,6 +1114,18 @@ export const CASES: Case[] = [
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 2, [85, 36]) },
     steps: ['Flip and trade with the Phoenicians. After both cards are played, as the Phoenicians, play Joint Venture (c85).', 'Undo; play Grifter (c36) on the Phoenicians instead, and change your card once the cards are shown.'],
     expected: ['Joint Venture: both empires progress one level more than the trade gives.', 'Grifter: after the reveal the Phoenicians may swap their trade card before the result is worked out.'],
+  },
+  {
+    id: 'R8', section: 'Reactions', title: 'Right-click a card to stop being asked: the cancel question', tag: 'E', rules: 'AMBIG-21',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [102]); give(g, 1, [87, 15]) } },
+    steps: ['Flip and act. Play Plague (c102) on Mesopotamia and send the plan.', 'As the Sumerians, right-click “Cancel it with Miracle Cure”.', 'Right-click “Cancel it with Bad Augury”.', 'Undo twice (back to the question). Right-click Miracle Cure, then right-click it again.', 'In the hand tray, right-click the Bad Augury card; right-click it again.'],
+    expected: ['“Answer it?” goes to the Sumerians’ player with both cancels and Let it happen.', 'No menu opens. Miracle Cure is struck through (hover: “You won’t be asked about this card again…”); the question stays, as Bad Augury is still offered. The log shows the mute.', 'With nothing left to offer, the question is answered at once: Plague happens (the log shows the mute, then Let it happen).', 'The second right-click unstrikes it: you will be asked about it again.', 'Its badge turns to “↯ reaction · muted”, struck through; the second right-click asks again (the card panel’s button shows “Don’t ask me about this” again).'],
+  },
+  {
+    id: 'R9', section: 'Reactions', title: 'Right-click a card to stop being asked: Play a card?', tag: 'E', rules: 'AMBIG-22',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 2, [100]) } },
+    steps: ['Flip the Egyptians’ Production.', 'As the Phoenicians’ player (asked “Play a card?”), right-click Drought.', 'Undo twice (back to the question).'],
+    expected: ['“Pharaonic Egyptians start their Production. Play a card?” offers Drought.', 'Drought was the only card offered, so the window passes at once and the Production goes on with the usual income.', 'The question is back with Drought not struck through. Had the mute stayed, the Phoenicians would not be asked about Drought at the next Production.'],
   },
   // S. Story stances, room options and the platform (11 Dec)
   {

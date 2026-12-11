@@ -42,17 +42,18 @@ import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestPreview, harvestJustHappened } from './HarvestReport.tsx'
-import { EventPicker, type EventPlan } from './EventPicker.tsx'
+import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
-import { cancelsPlay, modifierOf, modifiesPlay, playName } from '../../engine/reactions.ts'
+import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
-import { reserveAreas } from '../../engine/cardEventsReact.ts'
+import { reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
+import { askedParts, rightClick, toggleOfferedMute } from './muteReaction.ts'
 
 // ------------------------------------------------------------------ pieces
 
@@ -74,11 +75,11 @@ function Question({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
  * `area`: the area it names — hovered, its card shows; right-clicked, the map goes there (./areaHover.ts).
  * `empire`: the empire it names — hovered, its tooltip shows (./EmpireTip.tsx; `vs`: compared with that one's trade value).
  */
-function Act({ t, action, children, kind = 'secondary', className, area, empire, vs }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId }) {
+function Act({ t, action, children, kind = 'secondary', className, area, empire, vs, menu }: { t: Table; action: ActionBody; children: ReactNode; kind?: 'primary' | 'secondary' | 'chip'; className?: string; area?: AreaId; empire?: EmpireId; vs?: EmpireId; menu?: ReturnType<typeof rightClick> }) {
   const full = { ...action, playerId: t.me ?? '' } as GameAction
   const why = t.me ? problem(t.state, full) : 'You are not seated.'
   return (
-    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? undefined} onClick={() => t.act(action)}>
+    <button type="button" {...areaHover(t, area)} {...empireHover(t, empire, vs)} onContextMenu={menu?.onContextMenu} className={`${kind === 'primary' ? primary : kind === 'chip' ? chip(false) : secondary} ${className ?? ''}`} disabled={t.submitting || Boolean(why)} title={why ?? menu?.title} onClick={() => t.act(action)}>
       {children}
     </button>
   )
@@ -321,6 +322,11 @@ function ReactionFlow({ t }: { t: Table }) {
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
   const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top)) : []
+  // Right-click a card to stop being asked about it (./muteReaction.ts); muting the last one offered lets it happen.
+  const off = (id: number, part: 'cancel' | 'effect') => muted(t.g, t.me!, id, part)
+  const changers = r.plays.length === 1 && t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && !cancelsPlay(id, base) && modifiesPlay(t.g, id, base) && !off(id, 'effect')) : []
+  const menu = (id: number) =>
+    rightClick(() => toggleOfferedMute(t, id, 'cancel', mine.filter((x) => x !== id && !off(x, 'cancel')).length + changers.length, { type: 'REACT' }), off(id, 'cancel') ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again')
   return (
     <div>
       <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : cardById(top.cardId).event.text}>
@@ -329,7 +335,7 @@ function ReactionFlow({ t }: { t: Table }) {
       </Question>
       <div className="flex flex-wrap gap-2">
         {mine.map((id) => (
-          <Act key={id} t={t} kind="primary" action={{ type: 'REACT', cardId: id }}>
+          <Act key={id} t={t} kind="primary" action={{ type: 'REACT', cardId: id }} menu={menu(id)} className={off(id, 'cancel') ? 'line-through opacity-60' : undefined}>
             <span {...cardHover(t, id)}>Cancel it with {ev(id)}</span>
           </Act>
         ))}
@@ -399,12 +405,22 @@ const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre
 function WindowFlow({ t }: { t: Table }) {
   const w = t.g.window!
   const who = w.empireId ? t.empireName(w.empireId) : 'An empire'
+  // Right-click a card to stop being asked about it (./muteReaction.ts); muting the last one offered passes.
+  const mute: EventMute | undefined = t.me && t.g.reactions
+    ? {
+        muted: (id) => askedParts(t, id).includes('effect') && muted(t.g, t.me!, id, 'effect'),
+        toggle: (id, others) => {
+          const reserve = w.moment === 'manoeuvreStart' && t.g.deepReactions && reserveHolders(t.ctx).includes(t.me!) ? 1 : 0
+          toggleOfferedMute(t, id, 'effect', others + reserve, { type: 'PASS_WINDOW' })
+        },
+      }
+    : undefined
   return (
     <div>
       <Question sub="Only the cards you could play now are shown. Pass when you are done.">
         {w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
-      <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} />
+      <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />
       <div className="mt-2">
         <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>

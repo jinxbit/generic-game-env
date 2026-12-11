@@ -97,6 +97,9 @@ export interface Table {
   /** The battle board is shown (not minimised). */
   combatOpen: boolean
   setCombatOpen: (open: boolean) => void
+  /** The battle just fought, kept on the battle board until closed: its 'battle' chronicle event's seq, or null. */
+  battleResult: number | null
+  setBattleResult: (seq: number | null) => void
   /** The Harvest report expanded over the map (./HarvestReport.tsx): the 'harvest' chronicle event's seq, or null. */
   harvestView: number | null
   setHarvestView: (seq: number | null) => void

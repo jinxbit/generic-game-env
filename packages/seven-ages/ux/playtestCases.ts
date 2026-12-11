@@ -869,10 +869,10 @@ export const CASES: Case[] = [
     expected: ['The hand fills to 9 instead of 6.'],
   },
   {
-    id: 'O9', section: 'Card events', title: 'Events not built yet, and other players’ moments', tag: 'E',
+    id: 'O9', section: 'Card events', title: 'Secret Mobilisation, and other players’ moments', tag: 'E',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'production' }], stop: { step: 'flip', action: 'production', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 0, [79]) },
-    steps: ['Flip and act. Pick Secret Mobilisation (c79) in the Production event list.', 'As another seat, look for event buttons while the Egyptians produce (after any card window at the start has been passed).'],
-    expected: ['It says “no effect in this version yet” and can still be played and discarded. (Still text only under rules version 12: La Belle Alliance, Secret Mobilisation, Miracle Cure’s leader part, Infiltration, Intervention, Blowback, Nine Lives.)', 'Outside a card window (section R) nobody else gets event buttons.'],
+    steps: ['Flip and act. At the card window that opens at the start of the Production, play Secret Mobilisation (c79) on the Egyptians, then pass.', 'Build a unit or two, then end the Production.', 'As another seat, look for event buttons while the Egyptians produce (after the window has been passed).'],
+    expected: ['The log says the Egyptians build in secret this Production. (Hotseat rooms from rules version 13; under 12 the card is text only.)', 'The units built don’t appear on the map: the Egyptians’ card holds them in reserve. At the start of any later Manoeuvre their player is asked and can put them all in one area the Egyptians control.', 'Outside a card window (section R) nobody else gets event buttons.'],
   },
   // P. Empire specials (rules versions 8-10)
   {

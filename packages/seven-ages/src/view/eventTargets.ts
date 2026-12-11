@@ -60,6 +60,27 @@ export function eventChoices(state: GameState, me: PlayerId, cardId: number, tar
   return engineChoices(ctx ?? contextFor(state, null), me, cardId, target).filter((c) => !probe(body(cardId, target, c.id)))
 }
 
+/** How many of the choices the player may take at once (New World: up to 4 areas); 1 for an event that takes one. */
+export function eventPickCount(state: GameState, cardId: number): number {
+  return ceEventEffect(state.game, cardId)?.pick ?? 1
+}
+
+/** Whether the rules take this play (null) or why not: for checking a set of several choices together. */
+export function eventPlayProblem(state: GameState, me: PlayerId, play: EventPlay, probe: EventProbe = alone(state, me)): string | null {
+  return probe(play)
+}
+
+/** A planned event's choice in words, from the engine's labels where it still offers them (several joined), else the id. */
+export function eventChoiceLabel(state: GameState, me: PlayerId, cardId: number, target: string | undefined, choice: string): string {
+  let offered: EventChoice[] = []
+  try {
+    offered = engineChoices(contextFor(state, null), me, cardId, target)
+  } catch {
+    offered = []
+  }
+  return choice.split('|').map((id) => offered.find((o) => o.id === id)?.label ?? id).join(', ')
+}
+
 export function eventTargets(state: GameState, me: PlayerId, cardId: number, probe: EventProbe = alone(state, me)): EventTargets {
   const g = state.game
   const bare = probe(body(cardId))

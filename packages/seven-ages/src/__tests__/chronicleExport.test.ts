@@ -20,7 +20,7 @@ describe('world pack', () => {
     const other = newGame({ players: 4, seed: 9 })
     expect(worldPack(b).markdown).toBe(worldPack(a).markdown)
     expect(worldPack(other).markdown).toBe(worldPack(a).markdown)
-    expect(worldPack(a).key).toMatch(/^seven-ages\/rules-v7\/cards-core-sample\/map-[\w-]+\/[0-9a-f]{8}$/)
+    expect(worldPack(a).key).toMatch(/^seven-ages\/rules-v9\/cards-core-sample\/map-[\w-]+\/[0-9a-f]{8}$/)
     expect(worldPack(a).tokens).toBe(estimateTokens(worldPack(a).markdown))
   })
 

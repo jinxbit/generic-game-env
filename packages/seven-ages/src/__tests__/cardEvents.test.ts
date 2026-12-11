@@ -7,10 +7,11 @@
 import { createRandom } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
-import { CE_EVENT_FAMILY, DEFERRED_EVENTS } from '../data/cards/ce/events.ts'
+import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V9, DEFERRED_EVENTS } from '../data/cards/ce/events.ts'
 import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import { CE_EVENT_EFFECTS } from '../engine/cardEvents.ts'
+import { CE_EVENT_EFFECTS_V9 } from '../engine/cardEventsMore.ts'
 import type { Ctx } from '../engine/context.ts'
 import { eventChoices, eventIsRandom, playEvent } from '../engine/events.ts'
 import { scoreEmpire } from '../engine/harvest.ts'
@@ -75,6 +76,11 @@ describe('the card table', () => {
       expect(CE_EVENT_EFFECTS[family], `c${no} ${family}`).toBeDefined()
       seen.set(Number(no), family)
     }
+    for (const [no, family] of Object.entries(CE_EVENT_FAMILY_V9)) {
+      expect(CE_EVENT_EFFECTS_V9[family], `c${no} ${family}`).toBeDefined()
+      expect(seen.has(Number(no)), `c${no} listed twice`).toBe(false)
+      seen.set(Number(no), family)
+    }
     for (const [why, nos] of Object.entries(DEFERRED_EVENTS)) for (const no of nos) {
       expect(seen.has(no), `c${no} listed twice`).toBe(false)
       seen.set(no, why)
@@ -84,16 +90,16 @@ describe('the card table', () => {
 
   it('every effect may be played at a moment its card’s letters allow', () => {
     const letter = { civilise: 'C', destiny: 'D', production: 'P', setup: 'S', startEmpire: 'S' } as const
-    for (const [no, family] of Object.entries(CE_EVENT_FAMILY)) {
+    for (const [no, family] of [...Object.entries(CE_EVENT_FAMILY), ...Object.entries(CE_EVENT_FAMILY_V9)]) {
       const when = PRINTED_CARDS.find((c) => c.no === Number(no))!.event.when
-      for (const m of CE_EVENT_EFFECTS[family].at) expect(when.includes(letter[m]) || when.includes('∞'), `c${no} at ${m}`).toBe(true)
+      for (const m of (CE_EVENT_EFFECTS[family] ?? CE_EVENT_EFFECTS_V9[family]).at) expect(when.includes(letter[m]) || when.includes('∞'), `c${no} at ${m}`).toBe(true)
     }
   })
 })
 
 describe('rules versions', () => {
   it('version 7 turns card events on; version 6 games keep them as text', () => {
-    expect(gameDefinition.rulesVersion).toBe(7)
+    expect(gameDefinition.rulesVersion).toBe(9)
     expect(newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game.cardEvents).toBe(true)
     const rng = createRandom('v6', 1)
     const lobby = { ...newGame({ options: { map: 'ce', cardSets: ['ce'] } }), rulesVersion: 6, status: 'lobby' } as unknown as Parameters<typeof gameDefinitionV6.setup>[0]

@@ -24,7 +24,7 @@ import { empireHover } from './EmpireTip.tsx'
 import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
-import { eventCards } from '../eventTargets.ts'
+import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -57,7 +57,7 @@ function describePart(t: Table, p: CivilisePart): string {
       return 'Draw a leader'
     case 'PLAY_EVENT': {
       const target = p.target ? (t.g.empires[p.target] ? t.empireName(p.target) : t.g.players[p.target] ? (t.state.players.find((x) => x.id === p.target)?.displayName ?? p.target) : area(p.target)) : null
-      return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}${p.choice ? ` (${UNIT_TYPE[p.choice]?.name ?? ARTEFACT_BY_ID[p.choice]?.name ?? (p.choice === 'disorder' ? 'remove disorder' : p.choice)})` : ''}`
+      return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}${p.choice ? ` (${UNIT_TYPE[p.choice]?.name ?? ARTEFACT_BY_ID[p.choice]?.name ?? (p.choice === 'disorder' ? 'remove disorder' : t.me ? eventChoiceLabel(t.state, t.me, p.cardId, p.target, p.choice) : p.choice)})` : ''}`
     }
     case 'KEEP_LEADER':
       return p.keep ? `Keep the leader${p.area ? ` in ${area(p.area)}` : ''}` : 'Return the leader'

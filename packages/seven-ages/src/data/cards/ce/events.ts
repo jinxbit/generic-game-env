@@ -55,6 +55,25 @@ export const CE_EVENT_FAMILY: Record<number, string> = {
   153: 'prodigy',
 }
 
+/**
+ * Rules version 9 (`GameData.moreCardEvents`): the own-moment events that
+ * needed new engine work (engine/cardEventsMore.ts). Under 7 and 8 they stay
+ * text only, so they are kept apart from the table above.
+ */
+export const CE_EVENT_FAMILY_V9: Record<number, string> = {
+  1: 'newDynasty',
+  16: 'newWorld',
+  27: 'tribute',
+  63: 'flood',
+  74: 'currencyCrisis',
+  92: 'vizier',
+  102: 'plague',
+  103: 'defector',
+  112: 'anschluss',
+  143: 'vizier',
+  154: 'union',
+}
+
 /** Why the other events still have no effect (todo.md "Card events still to do"). */
 export const DEFERRED_EVENTS: Record<string, number[]> = {
   /** Timed for another player's action, a shared moment or a reaction — the user chose own moments only for now (2026-12-06). */
@@ -64,5 +83,5 @@ export const DEFERRED_EVENTS: Record<string, number[]> = {
   /** Needs a secret back-and-forth with another player (assassination picks, Uprising draws, card stealing, card-by-card draws). */
   'needs a secret exchange with another player': [7, 9, 19, 22, 45, 65, 116, 124],
   /** Needs map logic or choices not built yet. */
-  'needs more engine work': [1, 4, 16, 23, 27, 53, 63, 74, 92, 102, 103, 108, 112, 133, 143, 146, 148, 154, 159],
+  'needs more engine work': [4, 23, 53, 108, 133, 146, 148, 159],
 }

@@ -1020,6 +1020,12 @@ export interface GameData {
   leaveBehind?: boolean
   /** CE card events take effect when played at the player's own moments (rules version 7, engine/cardEvents.ts). Absent on games started under 1-6: their events stay text only. */
   cardEvents?: boolean
+  /** The own-moment CE events that needed new engine work (New Dynasty, Flood, Plague, Union, Vizier, …) take effect too (rules version 9, engine/cardEventsMore.ts). Absent on games started under 1-8. */
+  moreCardEvents?: boolean
+  /** Tribute markers (c27, rules version 9): on the border of a neutral land area and one an empire holds; that empire earns the neutral area's income in Production while neither changes control. */
+  tributes?: { held: AreaId; neutral: AreaId; empireId: EmpireId; neutralBy: 'kingdom' | null }[]
+  /** A Vizier (c92, c143) picked up from the discard pile can't be played in the same action (rules version 9): the player, the card and the marker of that action. */
+  pickedUp?: { player: PlayerId; cardId: number; marker: string | null }[]
   /** Cards in this game's deck (by id). The deck itself is everything not elsewhere (see cards.ts). */
   cardIds: number[]
   discard: number[]
@@ -1205,7 +1211,7 @@ export type GameAction =
   | (Base & { type: 'DESTINY_DISCARD'; discard: number[] })
   // 6 civilise
   | (Base & { type: 'PLAY_ARTEFACT'; cardId: number; empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId })
-  /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards. */
+  /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards; for an event that takes several (New World's areas), their ids joined by `|`. */
   | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
   | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })

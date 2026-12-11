@@ -96,7 +96,7 @@ function free(ctx: Ctx, n = 1): string[] {
 
 describe('rules versions', () => {
   it('a new game has specials and the no-age Barbarian icon on (version 3); versions 1 and 2 stay registered without them', () => {
-    expect(gameDefinition.rulesVersion).toBe(7)
+    expect(gameDefinition.rulesVersion).toBe(9)
     expect(gameDefinitionV2.rulesVersion).toBe(2)
     expect(gameDefinitionV1.rulesVersion).toBe(1)
     const fresh = newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game

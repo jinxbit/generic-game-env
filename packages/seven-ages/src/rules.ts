@@ -36,6 +36,7 @@ import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
 import { playEvent } from './engine/events.ts'
+import { sweepTributes } from './engine/cardEventsMore.ts'
 import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
 import { normalizeMap } from './engine/map.ts'
 import { preAction } from './engine/powers.ts'
@@ -382,6 +383,7 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   g.lastEvents = []
   if (!state.turnOrder.includes(action.playerId)) fail('You are not playing in this game.')
   dispatch(ctx, action)
+  sweepTributes(ctx)
   settleStackTops(g)
   return withEnvelope(state, g)
 }
@@ -1212,13 +1214,17 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 7 puts the CE card events in force at the player's own moments
  * (engine/cardEvents.ts, data/cards/ce/events.ts) and lets events be played
  * in their own Start empire set-up and Production — `GameData.cardEvents`;
- * under 1-6 CE events are text only. All run from this one code path and all
- * stay registered (`gameDefinitionV1`-`V4`, `V6`), so a game replays exactly
- * as it was played.
+ * under 1-6 CE events are text only. Version 8 is taken by the empire
+ * specials by age (another change). Version 9 adds the own-moment events that
+ * needed new engine work (New Dynasty, Flood, Plague, Union, Vizier, …;
+ * engine/cardEventsMore.ts) — `GameData.moreCardEvents`; under 7-8 those stay
+ * text only. All run from this one code path and all stay registered
+ * (`gameDefinitionV1`-`V4`, `V6`, `V7`), so a game replays exactly as it was
+ * played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 7,
+  rulesVersion: 9,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1239,6 +1245,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 4) game.stopAtConflict = true
     if (lobby.rulesVersion >= 6) game.leaveBehind = true
     if (lobby.rulesVersion >= 7) game.cardEvents = true
+    if (lobby.rulesVersion >= 9) game.moreCardEvents = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1313,3 +1320,6 @@ export const gameDefinitionV4: GameDefinition<GameData, GameOptions, GameAction>
 
 /** Rules version 6 — CE card events were text only, and events could be played only in Civilise and Destiny. Kept registered so games started under it still replay. */
 export const gameDefinitionV6: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 6 }
+
+/** Rules version 7 — CE card events at own moments, but New Dynasty, Flood, Plague, Union, Vizier and the other events that needed more engine work were text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV7: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 7 }

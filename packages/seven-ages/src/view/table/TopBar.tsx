@@ -11,7 +11,6 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameAge, startsOf } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
-import { StanceWindow } from './Stances.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
@@ -135,8 +134,6 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
           <kbd className="font-mono text-neutral-200">?</kbd> Shortcuts
         </span>
         {helpHeld && <HotkeyOverlay keys={keys} />}
-        {/* An empire's last move waits here for its stances (./Stances.tsx). */}
-        <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} submitting={t.submitting} />
         {platform?.nextGame}
         {platform?.history}
       </div>

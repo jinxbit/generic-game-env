@@ -1,6 +1,7 @@
 // The stance window: when an empire's last submit of its action is pressed
-// (the move that ends its action), the move is held and a window opens over
-// the table with every other player's empire and this empire's stance toward
+// (the move that ends its action), the move is held and the plan (the Orders
+// panel) turns into the stance window — not a modal, so the map stays usable
+// (Lior, 11 Dec 2026) — with every other empire (the same player's too) and this empire's stance toward
 // it (Lior, 11 Dec 2026). Nothing needs a click or a focus: the first empire
 // is highlighted, a number key (0-5) sets its stance and moves on, Tab skips
 // one unchanged (Shift+Tab and the arrows go back), B (or ✎) opens a line
@@ -146,8 +147,8 @@ const digit = (key: string): Stance | null => {
   return n >= 0 ? STANCES[n] : null
 }
 
-/** The window over the table while an empire's last move is held. */
-export function StanceWindow({ stances, empireName, counterSet, submitting }: { stances: Stances; empireName: (id: EmpireId) => string; counterSet: (id: EmpireId) => string; submitting: boolean }) {
+/** The window in the plan while an empire's last move is held. */
+export function StanceWindow({ stances, empireName, counterSet, isMine, submitting }: { stances: Stances; empireName: (id: EmpireId) => string; counterSet: (id: EmpireId) => string; isMine: (id: EmpireId) => boolean; submitting: boolean }) {
   const { holder, targets } = stances
   // The highlighted row; `targets.length` is the Send button (where the highlight lands once the last is set).
   const [at, setAt] = useState(0)
@@ -159,7 +160,7 @@ export function StanceWindow({ stances, empireName, counterSet, submitting }: { 
   const row = Math.min(at, targets.length)
   const current = targets[row] as EmpireId | undefined
 
-  // Every key goes to the window while it is open (captured ahead of the table's shortcuts), except while writing a belief.
+  // Its keys go to the window while it is open (captured ahead of the table's shortcuts), except while writing a belief; other keys still reach the table.
   const ref = useRef({ row, current, targets, stances, submitting })
   ref.current = { row, current, targets, stances, submitting }
   useEffect(() => {
@@ -189,8 +190,8 @@ export function StanceWindow({ stances, empireName, counterSet, submitting }: { 
 
   if (!holder) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="presentation">
-      <section role="dialog" aria-modal="true" aria-label={`Stances of the ${empireName(holder)}`} className="w-[30rem] max-w-[95vw] rounded-lg border border-amber-700 bg-neutral-900 p-3 text-xs shadow-2xl">
+    <div>
+      <section role="dialog" aria-label={`Stances of the ${empireName(holder)}`} className="rounded-lg border border-amber-700 bg-neutral-900 p-3 text-xs">
         <h2 className="text-sm font-semibold text-neutral-100">Before the {empireName(holder)} finish: how do they see the others?</h2>
         <p className="mt-1 text-[11px] text-neutral-400">
           {STANCES.map((s, i) => `${i} ${SHORT[s]}`).join(' · ')}
@@ -205,7 +206,10 @@ export function StanceWindow({ stances, empireName, counterSet, submitting }: { 
               <li key={t} id={`stance-${t}`} role="option" aria-selected={on} className={`rounded px-1.5 py-0.5 ${on ? 'bg-amber-900/40 ring-1 ring-amber-600' : ''}`} onClick={() => setAt(i)}>
                 <div className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(counterSet(t)) }} />
-                  <span className="min-w-0 flex-1 truncate text-neutral-200">{empireName(t)}</span>
+                  <span className="flex min-w-0 flex-1 items-baseline gap-1">
+                    <span className="truncate text-neutral-200">{empireName(t)}</span>
+                    {isMine(t) && <span className="shrink-0 text-[10px] text-neutral-500">yours</span>}
+                  </span>
                   <span className="flex gap-0.5">
                     {STANCES.map((x, n) => (
                       <button key={x} type="button" tabIndex={-1} title={`${n}: ${STANCE_LABEL[x]}`} className={`rounded px-1 ${s.stance === x ? `bg-neutral-700 ${TONE[x]}` : 'text-neutral-600 hover:text-neutral-300'}`} onClick={(e) => { e.stopPropagation(); stances.set(t, { stance: x }); setAt(i + 1) }}>

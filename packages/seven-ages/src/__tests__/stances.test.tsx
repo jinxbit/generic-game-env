@@ -34,7 +34,7 @@ function civiliseTurn(): { s: GameState; me: string; holder: string; others: str
     const st = s.game.step
     if (st.kind === 'civilise' && st.empireId && !st.drawnLeader) {
       const others = stanceTargets(s.game, st.empireId)
-      if (others.length >= 2) return { s, me: st.player, holder: st.empireId, others }
+      if (others.filter((x) => s.game.empires[x].owner !== st.player).length >= 2) return { s, me: st.player, holder: st.empireId, others }
     }
     s = play(s, simplestMove(s, 1), i)
   }
@@ -64,12 +64,23 @@ describe('stances in the rules', () => {
     expect([...stancesOf(fallen, holder).keys()]).toEqual([b])
   })
 
-  it('refuses another player’s empire, one’s own target, a made-up stance, and private ones when private notes are off', () => {
+  it('takes the same player’s other empires as targets too', () => {
+    const { s, me, holder } = civiliseTurn()
+    const g = structuredClone(s.game)
+    // A second empire of the same player (a copy of the holder under a new id).
+    g.empires.eMine = { ...g.empires[holder], id: 'eMine' }
+    expect(stanceTargets(g, holder)).toContain('eMine')
+    expect(stanceTargets(g, holder)).not.toContain(holder)
+    const after = play({ ...s, game: g }, { type: 'STANCE', playerId: me, empireId: holder, private: false, set: [{ target: 'eMine', stance: 'shared-threat', belief: 'Our younger kingdom grows proud.' }] })
+    expect(stancesOf(after.game, holder).get('eMine')).toMatchObject({ stance: 'shared-threat', belief: 'Our younger kingdom grows proud.' })
+  })
+
+  it('refuses another player’s empire as holder, the empire itself, a made-up stance, and private ones when private notes are off', () => {
     const { s, me, holder, others } = civiliseTurn()
-    const theirs = others[0]
+    const theirs = others.find((x) => s.game.empires[x].owner !== me)!
     const owner = s.game.empires[theirs].owner
     expect(() => play(s, { type: 'STANCE', playerId: owner, empireId: holder, private: false, set: [{ target: theirs, stance: 'threat' }] })).toThrow(/your own empires/)
-    expect(() => play(s, { type: 'STANCE', playerId: me, empireId: holder, private: false, set: [{ target: holder, stance: 'threat' }] })).toThrow(/other players/)
+    expect(() => play(s, { type: 'STANCE', playerId: me, empireId: holder, private: false, set: [{ target: holder, stance: 'threat' }] })).toThrow(/toward itself/)
     expect(() => play(s, { type: 'STANCE', playerId: me, empireId: holder, private: false, set: [{ target: theirs, stance: 'friend' as never }] })).toThrow(/not a stance/)
     const off = { ...s, options: { ...s.options, privateNotes: false } }
     expect(() => play(off, { type: 'STANCE', playerId: me, empireId: holder, private: true, set: [{ target: theirs, stance: 'threat' }] })).toThrow(/Private notes/)
@@ -77,9 +88,10 @@ describe('stances in the rules', () => {
 
   it('private ones are hidden from the others until the game ends', () => {
     const { s, me, holder, others } = civiliseTurn()
-    const after = play(s, { type: 'STANCE', playerId: me, empireId: holder, private: true, set: [{ target: others[0], stance: 'threat' }] })
+    const theirs = others.find((x) => s.game.empires[x].owner !== me)!
+    const after = play(s, { type: 'STANCE', playerId: me, empireId: holder, private: true, set: [{ target: theirs, stance: 'threat' }] })
     expect(redact(after, me).stances).toHaveLength(1)
-    expect(redact(after, s.game.empires[others[0]].owner).stances).toHaveLength(0)
+    expect(redact(after, s.game.empires[theirs].owner).stances).toHaveLength(0)
   })
 })
 

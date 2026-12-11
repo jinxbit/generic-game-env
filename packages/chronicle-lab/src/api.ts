@@ -221,6 +221,16 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     }
     if (head === 'transforms') return Object.values(TRANSFORMS).map((t) => ({ name: t.name, description: t.description, stage: t.stage, keeps: Boolean(t.keeps), checks: Boolean(t.check) }))
     if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
+    // A page opened again (or reloaded) while its run or judge is still going finds that job here, its log so far included, and polls it on (Lior, 11 Dec 2026: the log vanished on leaving the page).
+    if (head === 'jobs' && !id && method === 'GET') {
+      const run = url.searchParams.get('run')
+      const a = url.searchParams.get('a')
+      const b = url.searchParams.get('b')
+      const key = run ? findRun(runs, run) : a && b ? `${findRun(runs, a)}--${findRun(runs, b)}` : null
+      if (!key) throw new HttpError(400, 'Which run, or which two runs?')
+      const mine = [...jobs.values()].filter((j) => j.run === key)
+      return mine.find((j) => !j.done) ?? null
+    }
     if (head === 'jobs' && id) {
       const job = jobs.get(id)
       if (!job) throw new HttpError(404, 'No such job.')

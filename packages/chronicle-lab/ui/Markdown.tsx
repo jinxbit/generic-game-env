@@ -163,17 +163,46 @@ export function FileText({ path, text }: { path: string | null; text: string }) 
   )
 }
 
+/**
+ * Puts text on the clipboard. The Clipboard API exists only in a secure
+ * context (https, or localhost), and the lab is also opened over plain http
+ * from another machine on the network (Lior, 11 Dec 2026: Copy text did
+ * nothing there), so it falls back to selecting a hidden textarea and the
+ * older copy command. Rejects when neither works.
+ */
+export async function copyToClipboard(text: string): Promise<void> {
+  if (window.isSecureContext && navigator.clipboard) {
+    try {
+      return await navigator.clipboard.writeText(text)
+    } catch {
+      // fall through to the old way
+    }
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.top = '-1000px'
+  document.body.appendChild(area)
+  area.select()
+  try {
+    if (!document.execCommand('copy')) throw new Error('The browser refused to copy.')
+  } finally {
+    area.remove()
+  }
+}
+
 /** Copies a file's raw text (as on disk, not as shown) to the clipboard (Lior, 11 Dec 2026). */
 export function CopyText({ text, label = 'Copy text' }: { text: string; label?: string }) {
   const [done, setDone] = useState<'copied' | 'failed' | null>(null)
   const copy = () =>
-    navigator.clipboard.writeText(text).then(
+    copyToClipboard(text).then(
       () => setDone('copied'),
       () => setDone('failed'),
-    ).finally(() => setTimeout(() => setDone(null), 1500))
+    ).finally(() => setTimeout(() => setDone(null), 2500))
   return (
     <button className="link small" onClick={copy} title="Copy the raw text to the clipboard">
-      {done === 'copied' ? 'Copied' : done === 'failed' ? 'Copy failed' : label}
+      {done === 'copied' ? 'Copied' : done === 'failed' ? 'Copy failed: select the text and copy it' : label}
     </button>
   )
 }

@@ -20,7 +20,7 @@ import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
-import { CopyText, FileText, Markdown } from './Markdown.tsx'
+import { CopyText, FileText, Markdown, copyToClipboard } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
 
 interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string }
@@ -84,9 +84,7 @@ function Cli({ command }: { command: string }) {
   return (
     <div className="cli muted small">
       <span>Command line:</span> <code>{command}</code>{' '}
-      <button className="link" onClick={() => void navigator.clipboard?.writeText(command)}>
-        copy
-      </button>
+      <CopyText text={command} label="copy" />
     </div>
   )
 }
@@ -388,6 +386,10 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     )
   }, [id])
   useEffect(load, [load])
+  // A run still going when the page is opened again: its log so far, then on as it grows.
+  useEffect(() => {
+    call<Job | null>('GET', `/api/jobs?run=${enc(id)}`).then((j) => j && setJob(j), () => {})
+  }, [id])
   useEffect(() => {
     if (!job || job.done) return
     const t = setTimeout(() => {
@@ -961,6 +963,10 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
   const [writer, setWriter] = useState<'manual' | 'api'>(settings?.hasKey ? 'api' : 'manual')
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A judge still going when the compare page is opened again.
+  useEffect(() => {
+    call<Job | null>('GET', `/api/jobs?a=${enc(data.a.id)}&b=${enc(data.b.id)}`).then((j) => j && setJob(j), () => {})
+  }, [data.a.id, data.b.id])
   useEffect(() => {
     if (!job || job.done) return
     const t = setTimeout(() => {
@@ -1507,7 +1513,7 @@ function JudgePromptCopy({ a, b, pass }: { a: string; b: string; pass: string })
       const r = await call<{ prompts: { order: string; system: string; prompt: string }[] }>('GET', `/api/judge-prompt?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&pass=${encodeURIComponent(pass)}`)
       const p = r.prompts.find((x) => x.order === order)
       if (!p) return setCopied('nothing to judge')
-      await navigator.clipboard.writeText(`${p.system.trim()}\n\n${p.prompt}`)
+      await copyToClipboard(`${p.system.trim()}\n\n${p.prompt}`)
       setCopied(order)
     } catch (e) {
       setCopied(e instanceof Error ? e.message : String(e))

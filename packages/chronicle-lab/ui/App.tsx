@@ -388,6 +388,10 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     )
   }, [id])
   useEffect(load, [load])
+  // A run still going when the page is opened again: its log so far, then on as it grows.
+  useEffect(() => {
+    call<Job | null>('GET', `/api/jobs?run=${enc(id)}`).then((j) => j && setJob(j), () => {})
+  }, [id])
   useEffect(() => {
     if (!job || job.done) return
     const t = setTimeout(() => {
@@ -961,6 +965,10 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
   const [writer, setWriter] = useState<'manual' | 'api'>(settings?.hasKey ? 'api' : 'manual')
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A judge still going when the compare page is opened again.
+  useEffect(() => {
+    call<Job | null>('GET', `/api/jobs?a=${enc(data.a.id)}&b=${enc(data.b.id)}`).then((j) => j && setJob(j), () => {})
+  }, [data.a.id, data.b.id])
   useEffect(() => {
     if (!job || job.done) return
     const t = setTimeout(() => {

@@ -157,7 +157,10 @@ describe('chronicle lab', () => {
     }
     const started = (await ask('POST', '/api/runs', { file: resolve(FIX, 'annals-game.json'), label: 'kush', slices: ['empire:e69', 'turns:4-5'], writer: 'manual' })) as { config: RunConfig; job: Job }
     const id = started.config.id
+    // A page opened again while the run is going finds its job, log and all; none once it is done.
+    expect(((await ask('GET', `/api/jobs?run=${id}`)) as Job | null)?.id).toBe(started.job.id)
     expect((await finished(api.jobs.get(started.job.id)!)).status).toBe('waiting')
+    expect(await ask('GET', `/api/jobs?run=${id}`)).toBeNull()
 
     const brief = ((await ask('GET', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/brief.md`)) as { text: string }).text
     await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/reply.md`, { text: replyTo(brief) })

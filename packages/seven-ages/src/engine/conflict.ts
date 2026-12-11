@@ -226,9 +226,7 @@ function startRound(ctx: Ctx, windowDone = false): void {
   // Rules version 12 (hotseat): the two sides may play conflict cards before each round (./windows.ts).
   if (!windowDone && c.offered !== c.round) {
     c.offered = c.round
-    const players = playerOrder(ctx).filter((p) => p === c.active.player || (c.defender.empireId !== 'kingdom' && p === c.defender.player))
-    const step = ctx.g.step as { marker?: string }
-    if (openWindow(ctx, 'conflict', ctx.g.markers.find((m) => m.id === step.marker) ?? null, ctx.g.empires[c.active.empireId as string] ?? null, players)) return
+    if (conflictWindow(ctx, c, 'conflict')) return
   }
   c.retreatAsked = { active: false, defender: false }
   c.active.ready = false
@@ -259,10 +257,46 @@ export function treachery(ctx: Ctx, winnerKey: 'active' | 'defender'): void {
   const win = c[winnerKey]
   const lose = winnerKey === 'active' ? c.defender : c.active
   delete ctx.g.window
-  if (lose.empireId === 'kingdom') {
-    for (const u of unitsIn(ctx, c.area, 'kingdom')) loseUnit(ctx, lose, u.id)
-  } else doRetreat(ctx, c, lose, win, {})
-  for (const u of unitsIn(ctx, c.area, lose.empireId)) loseUnit(ctx, lose, u.id)
+  if (lose.empireId !== 'kingdom') return retreatAndEnd(ctx, c, lose, win, {}, true)
+  for (const u of unitsIn(ctx, c.area, 'kingdom')) loseUnit(ctx, lose, u.id)
+  endConflict(ctx)
+}
+
+/** Open a card window for the two sides' players (rules version 12, hotseat): before a round, or (version 15) as a side retreats. */
+function conflictWindow(ctx: Ctx, c: Conflict, moment: 'conflict' | 'retreat'): boolean {
+  const players = playerOrder(ctx).filter((p) => p === c.active.player || (c.defender.empireId !== 'kingdom' && p === c.defender.player))
+  const step = ctx.g.step as { marker?: string }
+  return openWindow(ctx, moment, ctx.g.markers.find((m) => m.id === step.marker) ?? null, ctx.g.empires[c.active.empireId as string] ?? null, players)
+}
+
+/**
+ * A side retreats, suffering pursuit, and the conflict ends. From rules
+ * version 15 (`GameData.tighterAsks`) the two sides' players are asked first,
+ * at the moment 'retreat', so Rout (c48) is offered when a side actually
+ * retreats rather than before every round; `resumeRetreat` carries on.
+ * `treachery`: Treachery (c62) also loses the units still there.
+ */
+function retreatAndEnd(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, to: Record<UnitId, AreaId>, treachery = false): void {
+  if (ctx.g.tighterAsks && side.empireId !== 'kingdom' && unitsIn(ctx, c.area, side.empireId).length) {
+    c.pendingRetreat = { side: side === c.active ? 'active' : 'defender', to, ...(treachery ? { treachery: true } : {}) }
+    if (conflictWindow(ctx, c, 'retreat')) return
+    delete c.pendingRetreat
+  }
+  doRetreat(ctx, c, side, other, to)
+  if (treachery) for (const u of unitsIn(ctx, c.area, side.empireId)) loseUnit(ctx, side, u.id)
+  endConflict(ctx)
+}
+
+/** The card window as a side retreats has closed (rules version 15): the retreat goes ahead, with any Rout played on it. */
+export function resumeRetreat(ctx: Ctx): void {
+  const c = current(ctx)
+  const r = c.pendingRetreat
+  if (!r) fail('No side is retreating.')
+  delete c.pendingRetreat
+  const side = c[r.side]
+  const other = r.side === 'active' ? c.defender : c.active
+  doRetreat(ctx, c, side, other, r.to)
+  if (r.treachery) for (const u of unitsIn(ctx, c.area, side.empireId)) loseUnit(ctx, side, u.id)
   endConflict(ctx)
 }
 
@@ -376,8 +410,7 @@ export function retreatDecision(ctx: Ctx, player: PlayerId, retreat: boolean, to
   const side = c[which]
   const other = which === 'active' ? c.defender : c.active
   if (which === 'defender' && c.evade && c.round === 1) return evade(ctx, c, to ?? {})
-  doRetreat(ctx, c, side, other, to ?? {})
-  endConflict(ctx)
+  retreatAndEnd(ctx, c, side, other, to ?? {})
 }
 
 /** Where the Vietnamese may evade to (c84): adjacent areas every one of their units there may retreat to. */
@@ -1002,8 +1035,7 @@ function resolveRound(ctx: Ctx): void {
   c.lastLost = { active: (a.lostTypes ?? []).slice(lostBefore.active), defender: (d.lostTypes ?? []).slice(lostBefore.defender) }
   // 06.043: an elephant lost — the rest of its side retreats at once.
   if (elephantLost && unitsIn(ctx, c.area, elephantLost.empireId).length) {
-    doRetreat(ctx, c, elephantLost, elephantLost === a ? d : a, {})
-    return endConflict(ctx)
+    return retreatAndEnd(ctx, c, elephantLost, elephantLost === a ? d : a, {})
   }
   if (!unitsIn(ctx, c.area, a.empireId).length || !unitsIn(ctx, c.area, d.empireId).length) return endConflict(ctx)
   // 06.044: everything committed → conflict disorder and start over.
@@ -1030,7 +1062,7 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
   if (a.total === d.total) {
     if (!a.tactician) lose(a, a.committed)
     if (!d.tactician) lose(d, d.committed)
-    if (unitsIn(ctx, c.area, d.empireId).length && unitsIn(ctx, c.area, a.empireId).length) doRetreat(ctx, c, a, d, {})
+    if (unitsIn(ctx, c.area, d.empireId).length && unitsIn(ctx, c.area, a.empireId).length) return retreatAndEnd(ctx, c, a, d, {})
     return endConflict(ctx)
   }
   const [win, loseSide] = a.total! > d.total! ? [a, d] : [d, a]
@@ -1044,8 +1076,8 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
   lose(win, weakest(win.committed).slice(0, winLoss))
   const left = unitsIn(ctx, c.area, loseSide.empireId).map((u) => u.id)
   lose(loseSide, weakest(left).slice(0, halve(winnerReserves)))
-  if (unitsIn(ctx, c.area, loseSide.empireId).length && loseSide.empireId !== 'kingdom') doRetreat(ctx, c, loseSide, win, {})
-  else if (loseSide.empireId === 'kingdom') lose(loseSide, unitsIn(ctx, c.area, 'kingdom').map((u) => u.id))
+  if (unitsIn(ctx, c.area, loseSide.empireId).length && loseSide.empireId !== 'kingdom') return retreatAndEnd(ctx, c, loseSide, win, {})
+  if (loseSide.empireId === 'kingdom') lose(loseSide, unitsIn(ctx, c.area, 'kingdom').map((u) => u.id))
   endConflict(ctx)
 }
 

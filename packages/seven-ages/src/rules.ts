@@ -36,7 +36,7 @@ import { COLOURS } from './data/units.ts'
 import { adopt, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
-import { bribeDecision, resumeConflict, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
+import { bribeDecision, resumeConflict, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard, kismet } from './engine/destiny.ts'
 import { playEvent, runEventPlay } from './engine/events.ts'
 import { choosePlagueArea, sweepTributes } from './engine/cardEventsMore.ts'
@@ -550,7 +550,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAGUE_AREA':
       return choosePlagueArea(ctx, p, a.area)
     case 'PASS_WINDOW':
-      return passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : resumeWindow(c, w)))
+      return passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : resumeWindow(c, w)))
     case 'ASK_REACTION':
       return askReaction(ctx, p, a.cardId, a.part, Boolean(a.ask))
     case 'REMOVE_LEADER':
@@ -1312,13 +1312,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * deep ones (Blowback, Intervention, Infiltration, …; `GameData.deepReactions`).
  * Version 14 scores the cards' area glory icons as printed — the first
  * transcription had land and total areas swapped on most cards
- * (`GameData.printedAreaIcons`, data/cards/ce/gloryBeforeV14.ts). All run
+ * (`GameData.printedAreaIcons`, data/cards/ce/gloryBeforeV14.ts). Version 15
+ * asks a card only when it could matter: Rout as a side retreats, not before
+ * every round (`GameData.tighterAsks`, RULES.md AMBIG-24). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V13`), so a game replays exactly as it was played.
+ * `V6`-`V14`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 14,
+  rulesVersion: 15,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1350,6 +1352,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 12 && lobby.playMode === 'hotseat') game.moreReactions = true
     if (lobby.rulesVersion >= 13 && lobby.playMode === 'hotseat') game.deepReactions = true
     if (lobby.rulesVersion >= 14) game.printedAreaIcons = true
+    if (lobby.rulesVersion >= 15) game.tighterAsks = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1445,3 +1448,6 @@ export const gameDefinitionV12: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 13 — the cards' area glory icons were scored as first transcribed (land and total areas swapped). Kept registered so games started under it still replay. */
 export const gameDefinitionV13: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 13 }
+
+/** Rules version 14 — Rout was asked before every round of a conflict, and Reserves Forward!, Second Wind and Scorched Earth whenever their holder fought. Kept registered so games started under it still replay. */
+export const gameDefinitionV14: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 14 }

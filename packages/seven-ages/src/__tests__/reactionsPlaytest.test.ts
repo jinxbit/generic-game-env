@@ -80,6 +80,23 @@ describe('card reaction play-test cases', () => {
     expect(s.pendingPlayerIds).toEqual([empire(s, 'Celts, Gauls').owner])
   })
 
+  it('R10 Rout is not asked before the round, then asked as the Celts retreat', () => {
+    let s = passOthers(built('R10'), 'p2')
+    const celts = empire(s, 'Celts, Gauls').owner
+    const romans = empire(s, 'Romans').owner
+    expect(s.game.players[romans].hand).toContain(1048)
+    expect(s.game.window?.moment).toBe('conflict')
+    expect(s.pendingPlayerIds).toEqual([celts])
+    expect(s.game.window?.asked).toEqual([celts])
+    s = play(s, { type: 'PLAY_EVENT', playerId: celts, cardId: 1062, target: 'alps', choice: 'active' } as GameAction)
+    expect(s.game.window?.moment).toBe('retreat')
+    expect(s.pendingPlayerIds).toEqual([romans])
+    s = ev(s, romans, 48, empire(s, 'Celts, Gauls').id)
+    s = play(s, { type: 'PASS_WINDOW', playerId: romans } as GameAction)
+    expect(s.game.window?.moment).not.toBe('retreat')
+    expect(s.game.lastEvents.some((t) => /^Rout: the Celts, Gauls lose/.test(t))).toBe(true)
+  })
+
   it('R6 the Celts may play Lost! as the Romans start to manoeuvre', () => {
     const f = flipped('R6')
     expect(f.s.game.window?.moment).toBe('manoeuvreStart')

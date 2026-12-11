@@ -8,6 +8,8 @@ import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import { gameDefinition, type GameState } from '../rules.ts'
 import { play, simplestMove } from '../testing.ts'
 import type { GameAction } from '../types.ts'
+import type { Table } from '../view/table/context.ts'
+import { askedParts, toggleCardMute, toggleOfferedMute } from '../view/table/muteReaction.ts'
 
 function built(id: string): GameState {
   const b = buildCase(CASES.find((x) => x.id === id)!)
@@ -111,3 +113,55 @@ describe('room play-test cases', () => {
     expect(s.game.firstPlayer).toBe(s.turnOrder[0])
   })
 })
+
+describe('right-click mute play-test cases (view/table/muteReaction.ts)', () => {
+  /** What a right-click sends, as the actions in order, played on the state. */
+  function sent(s: GameState, me: string, click: (t: Table) => void): { actions: GameAction[]; after: GameState } {
+    const actions: GameAction[] = []
+    const t = { g: s.game, me, submitting: false, act: (a: object, before: GameAction[] = []) => actions.push(...before, { ...a, playerId: me } as GameAction) } as unknown as Table
+    click(t)
+    return { actions, after: actions.reduce((x, a) => play(x, a), s) }
+  }
+
+  it('R8 muting one of two cancels keeps the question; muting the last lets it happen', () => {
+    const { s, me } = flipped('R8')
+    const sumer = empire(s, 'Sumerians').owner
+    const asked = ev(s, me, 102, 'mesopotamia')
+    expect(asked.pendingPlayerIds).toEqual([sumer])
+    const one = sent(asked, sumer, (t) => toggleOfferedMute(t, 1087, 'cancel', 1, { type: 'REACT' }))
+    expect(one.actions.map((a) => a.type)).toEqual(['ASK_REACTION'])
+    expect(one.after.game.reaction).toBeDefined()
+    expect(one.after.game.players[sumer].noAsk).toEqual(['1087:cancel'])
+    const two = sent(one.after, sumer, (t) => toggleOfferedMute(t, 1015, 'cancel', 0, { type: 'REACT' }))
+    expect(two.actions.map((a) => a.type)).toEqual(['ASK_REACTION', 'REACT'])
+    expect(two.after.game.reaction).toBeUndefined()
+    // A second right-click on a muted card asks again, and passes nothing.
+    const back = sent(one.after, sumer, (t) => toggleOfferedMute(t, 1087, 'cancel', 0, { type: 'REACT' }))
+    expect(back.actions).toMatchObject([{ type: 'ASK_REACTION', cardId: 1087, ask: true }])
+    expect(back.after.game.players[sumer].noAsk).toBeUndefined()
+  })
+
+  it('R8 a right-click in the hand mutes every asked part, and the next one asks again', () => {
+    const s = built('R8')
+    const sumer = empire(s, 'Sumerians').owner
+    const off = sent(s, sumer, (t) => toggleCardMute(t, 1087))
+    expect(off.after.game.players[sumer].noAsk).toEqual(expect.arrayContaining(askedPartsOf(off.after, 1087).map((p) => `1087:${p}`)))
+    const on = sent(off.after, sumer, (t) => toggleCardMute(t, 1087))
+    expect(on.after.game.players[sumer].noAsk).toBeUndefined()
+  })
+
+  it('R9 muting the only card offered in a window passes it', () => {
+    const { s } = flipped('R9')
+    const phoen = empire(s, 'Phoenicians').owner
+    expect(s.game.window?.moment).toBe('productionStart')
+    expect(s.pendingPlayerIds).toEqual([phoen])
+    const r = sent(s, phoen, (t) => toggleOfferedMute(t, 1100, 'effect', 0, { type: 'PASS_WINDOW' }))
+    expect(r.actions.map((a) => a.type)).toEqual(['ASK_REACTION', 'PASS_WINDOW'])
+    expect(r.after.game.window).toBeUndefined()
+    expect(r.after.game.players[phoen].noAsk).toEqual(['1100:effect'])
+  })
+})
+
+function askedPartsOf(s: GameState, id: number) {
+  return askedParts({ g: s.game } as unknown as Table, id)
+}

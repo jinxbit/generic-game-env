@@ -15,6 +15,9 @@
 // of being sent: the hand and the targets are those the plan leaves, checked
 // in the event's place in the plan. An event whose effect is random (a card
 // pick) can't be previewed, so it sends the plan so far with it.
+//
+// In a reaction window ("Play a card?") a right-click on a card stops you
+// being asked about it (`mute`, ./muteReaction.ts).
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
@@ -26,6 +29,7 @@ import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { cardHover } from './CardTip.tsx'
+import { rightClick } from './muteReaction.ts'
 
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
 
@@ -39,7 +43,13 @@ export interface EventPlan {
   sendWith: (play: EventPlay) => void
 }
 
-export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start' | 'trade' | 'manoeuvre' | 'harvest' | 'discard' | 'any'; plan?: EventPlan }) {
+/** A window's right-click mute (./muteReaction.ts): whether a card is muted, and toggle it (`others`: the other unmuted cards listed). */
+export interface EventMute {
+  muted: (id: number) => boolean
+  toggle: (id: number, others: number) => void
+}
+
+export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start' | 'trade' | 'manoeuvre' | 'harvest' | 'discard' | 'any'; plan?: EventPlan; mute?: EventMute }) {
   const me = t.me
   const state = plan?.state ?? t.state
   const probe = plan?.probe
@@ -98,12 +108,13 @@ export function EventPicker({ t, timing, plan }: { t: Table; timing: 'destiny' |
       <div className="flex flex-wrap gap-1.5">
         {cards.map((id) => {
           const c = cardById(id)
+          const off = mute?.muted(id) ?? false
           return (
-            <button key={id} type="button" className={chip(chosen === id)} aria-pressed={chosen === id} onClick={() => {
+            <button key={id} type="button" className={`${chip(chosen === id)} ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
               setCard(chosen === id ? null : id)
               setAim(null)
               setTicked([])
-            }} {...cardHover(t, id)} aria-label={`${c.event.name} (the ${c.empire.name} card)`}>
+            }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`}>
               {c.event.name} <span className="text-[10px] text-neutral-400">· {c.empire.name}</span>
             </button>
           )

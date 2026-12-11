@@ -425,6 +425,18 @@ export interface EmpireSpecials {
   assassinate?: { picks: number }
 }
 
+/** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
+export interface ReactionPlay {
+  player: PlayerId
+  cardId: number
+  target?: string
+  choice?: string
+  moment: 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire'
+  /** The empire whose action it is, if any. */
+  acting: EmpireId | null
+  marker: string | null
+}
+
 export interface EventSide {
   name: string
   /** Quick-guide letters: when the event may be played (08.002). 'any' = ∞. */
@@ -643,7 +655,12 @@ export interface PlayerData {
   bids: number[]
   /** Extra markers picked in the Enhanced Play draft this turn (Option 5). */
   extraMarkers: MarkerFace[]
+  /** Card parts this player asked not to be asked about (rules version 11, engine/reactions.ts): `<cardId>:<part>`, part 'cancel' (its cancel clause, Bad Augury) or 'effect' (its other reaction). */
+  noAsk?: string[]
 }
+
+/** The parts of a card a reaction can use, each muted on its own (engine/reactions.ts). */
+export type ReactionPart = 'cancel' | 'effect'
 
 export interface ConflictSide {
   empireId: EmpireId | 'kingdom'
@@ -1134,6 +1151,14 @@ export interface GameData {
   cardEvents?: boolean
   /** The own-moment CE events that needed new engine work (New Dynasty, Flood, Plague, Union, Vizier, …) take effect too (rules version 9, engine/cardEventsMore.ts). Absent on games started under 1-8. */
   moreCardEvents?: boolean
+  /** Card events ask the players the card names (rules version 11, every play mode): Plague's next area is chosen by the player to the left. */
+  cardAsks?: boolean
+  /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
+  plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
+  /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */
+  reactions?: boolean
+  /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
+  reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Tribute markers (c27, rules version 9): on the border of a neutral land area and one an empire holds; that empire earns the neutral area's income in Production while neither changes control. */
   tributes?: { held: AreaId; neutral: AreaId; empireId: EmpireId; neutralBy: 'kingdom' | null }[]
   /** A Vizier (c92, c143) picked up from the discard pile can't be played in the same action (rules version 9): the player, the card and the marker of that action. */
@@ -1332,6 +1357,12 @@ export type GameAction =
   | (Base & { type: 'PLAY_ARTEFACT'; cardId: number; empireId: EmpireId; area?: AreaId; secondEmpireId?: EmpireId; secondArea?: AreaId })
   /** `choice`: the event's second choice where it has one (engine/cardEvents.ts `choices`), e.g. which artefact Land Reforms discards; for an event that takes several (New World's areas), their ids joined by `|`. */
   | (Base & { type: 'PLAY_EVENT'; cardId: number; target?: string; choice?: string })
+  /** Answer an event others played that involves you (rules version 11, hotseat): cancel the play on top of the reaction window with a card from your hand, or pass (no card). */
+  | (Base & { type: 'REACT'; cardId?: number })
+  /** Be asked, or not, about reacting with a part of a card (rules version 11, hotseat): kept per player and card part. */
+  | (Base & { type: 'ASK_REACTION'; cardId: number; part: ReactionPart; ask: boolean })
+  /** Carry Plague on to an area next to the one it last struck (rules version 11). */
+  | (Base & { type: 'PLAGUE_AREA'; area: AreaId })
   | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
   | (Base & { type: 'DRAW_LEADER' })

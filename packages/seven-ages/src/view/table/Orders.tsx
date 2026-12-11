@@ -48,6 +48,9 @@ import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
+import { cancels } from '../../engine/reactions.ts'
+import { plagueOptions } from '../../engine/cardEventsMore.ts'
+import { cardHover } from './CardTip.tsx'
 
 // ------------------------------------------------------------------ pieces
 
@@ -222,6 +225,9 @@ function OrdersFlow({ t }: { t: Table }) {
   // Simultaneous steps say who is done even while you are.
   if (s.kind === 'markers') return <MarkersFlow t={t} />
   if (!t.myTurn) return <Waiting t={t} />
+  // A card waiting for this player's answer, whatever the step (rules version 11).
+  if (t.g.reaction) return <ReactionFlow t={t} />
+  if (t.g.plague) return <PlagueFlow t={t} />
   switch (s.kind) {
     case 'flip':
       return <FlipFlow t={t} />
@@ -275,6 +281,53 @@ function OrdersFlow({ t }: { t: Table }) {
         </div>
       )
   }
+}
+
+/** An event that involves you was played: cancel it with a card from your hand, or let it happen (engine/reactions.ts; hotseat, rules version 11). */
+function ReactionFlow({ t }: { t: Table }) {
+  const r = t.g.reaction!
+  const top = r.plays[r.plays.length - 1]
+  const base = r.plays[0]
+  const ev = (id: number) => cardById(id).event.name
+  const target = base.target ? (t.g.empires[base.target] ? t.empireName(base.target) : t.g.players[base.target] ? t.name(base.target) : t.areaName(base.target)) : null
+  const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancels(id, top.cardId)) : []
+  return (
+    <div>
+      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${ev(base.cardId)}${target ? ` on ${target}` : ''}.` : cardById(top.cardId).event.text}>
+        {t.name(top.player)} {r.plays.length > 1 ? 'cancel with' : 'play'} {ev(top.cardId)}
+        {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
+      </Question>
+      <div className="flex flex-wrap gap-2">
+        {mine.map((id) => (
+          <Act key={id} t={t} kind="primary" action={{ type: 'REACT', cardId: id }}>
+            <span {...cardHover(t, id)}>Cancel it with {ev(id)}</span>
+          </Act>
+        ))}
+        <Act t={t} action={{ type: 'REACT' }}>
+          Let it happen
+        </Act>
+      </div>
+    </div>
+  )
+}
+
+/** Plague struck: choose the next area it goes to, next to the last one (rules version 11). */
+function PlagueFlow({ t }: { t: Table }) {
+  const p = t.g.plague!
+  const options = plagueOptions(t.ctx, p.last, p.chosen)
+  return (
+    <div>
+      <Question sub={`Any area an empire holds next to ${t.areaName(p.last)} that hasn’t been chosen yet. It strikes if the card picked is more than that empire’s leaders.`}>Where does the plague go next?</Question>
+      <div className="flex flex-wrap gap-2">
+        {options.map((a) => (
+          <Act key={a} t={t} kind="chip" area={a} action={{ type: 'PLAGUE_AREA', area: a }}>
+            {t.areaName(a)}
+            {t.g.areas[a]?.heldBy ? <span className="ml-1 opacity-70">· {t.empireName(t.g.areas[a].heldBy!)}</span> : null}
+          </Act>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 function Waiting({ t }: { t: Table }) {

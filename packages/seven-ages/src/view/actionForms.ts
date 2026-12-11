@@ -47,6 +47,9 @@ export function cardLabel(id: number): string {
 export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
   const s = g.step
   const out: ActionSpec[] = []
+  // A card waiting for an answer comes before the step (rules version 11).
+  if (g.reaction) return [{ type: 'REACT', label: 'Cancel the event, or leave the card empty to let it happen', fields: [{ key: 'cardId', label: 'Cancel with', kind: 'card', optional: true }] }]
+  if (g.plague) return [{ type: 'PLAGUE_AREA', label: 'Carry the plague on', fields: [{ key: 'area', label: 'Area', kind: 'area' }] }]
   switch (s.kind) {
     case 'subdeck':
       out.push({ type: 'SUBDECK_PICK', label: 'Pick from your sub-deck', help: 'Keep one card in the middle, discard one out of the game, pass the rest on (Option 2).', fixed: { prompt: s.prompt }, fields: [{ key: 'middle', label: 'Into the middle', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'discard', label: 'Discard', kind: 'select', options: (g.subdecks?.[me] ?? []).map((c) => ({ value: String(c), label: cardLabel(c) })) }, { key: 'happy', label: 'Happy with the deck', kind: 'bool' }] })

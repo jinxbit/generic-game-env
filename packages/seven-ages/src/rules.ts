@@ -27,7 +27,8 @@
 // `.ts` extensions on relative imports and never import React here.
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
-import { cardsInSets, CARD_SETS } from './data/cards/index.ts'
+import { askReaction } from './engine/reactions.ts'
+import { cardById, cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
 import { adopt, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
@@ -35,8 +36,8 @@ import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { bribeDecision, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
-import { playEvent } from './engine/events.ts'
-import { sweepTributes } from './engine/cardEventsMore.ts'
+import { playEvent, reactToEvent } from './engine/events.ts'
+import { choosePlagueArea, sweepTributes } from './engine/cardEventsMore.ts'
 import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
 import { normalizeMap } from './engine/map.ts'
 import { preAction } from './engine/powers.ts'
@@ -201,6 +202,9 @@ export function describeGameOptions(o: GameOptions): string {
 
 /** Who may act now (invariant 5). */
 export function pendingOf(g: GameData): PlayerId[] {
+  // A card waiting for someone outside the step: a reaction (hotseat), Plague's next area.
+  if (g.reaction) return g.reaction.asked.slice(0, 1)
+  if (g.plague) return [g.plague.chooser]
   const s = g.step
   switch (s.kind) {
     case 'subdeck':
@@ -395,9 +399,15 @@ function apply(state: GameState, action: GameAction, random: Random): GameState 
   return withEnvelope(state, g)
 }
 
+/** What may be sent while a card waits for someone (a reaction, Plague's next area): their answer, and the story actions that never touch the rules. */
+const WHILE_WAITING = new Set<string>(['REACT', 'PLAGUE_AREA', 'ASK_REACTION', 'NOTE', 'STANCE', 'NOTEBOOK'])
+
 function dispatch(ctx: Ctx, a: GameAction): void {
   const p = a.playerId
   const g = ctx.g
+  if ((g.reaction || g.plague) && !WHILE_WAITING.has(a.type) && !a.type.startsWith('CHRONICLE')) {
+    fail(g.reaction ? `Waiting for ${ctx.names[g.reaction.asked[0]] ?? g.reaction.asked[0]} to answer ${cardById(g.reaction.plays[g.reaction.plays.length - 1].cardId).event.name}.` : `Waiting for ${ctx.names[g.plague!.chooser] ?? g.plague!.chooser} to choose where the plague goes.`)
+  }
   switch (a.type) {
     case 'NOTE':
       return note(ctx, p, a.text, a.private, a.empireId ?? null, a.plan)
@@ -516,6 +526,12 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return playArtefact(ctx, p, a.cardId, a.empireId, a.area, a.secondEmpireId, a.secondArea)
     case 'PLAY_EVENT':
       return g.step.kind === 'civilise' ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
+    case 'REACT':
+      return reactToEvent(ctx, p, a.cardId ?? undefined)
+    case 'PLAGUE_AREA':
+      return choosePlagueArea(ctx, p, a.area)
+    case 'ASK_REACTION':
+      return askReaction(ctx, p, a.cardId, a.part, Boolean(a.ask))
     case 'REMOVE_LEADER':
       return removeLeader(ctx, p, a.leaderId)
     case 'PROMOTE_NAMED':
@@ -572,6 +588,11 @@ function dispatch(ctx: Ctx, a: GameAction): void {
   fail(`Unknown action ${(a as { type: string }).type}.`)
 }
 
+/** A card waits for another player's answer (a reaction, Plague's next area): the plan stops there. */
+function waitingOnOthers(g: GameData): boolean {
+  return Boolean(g.reaction || g.plague)
+}
+
 /** A Civilise planned on the table: every part in order, as if each were sent alone, then (optionally) the end of Civilise. */
 function civilisePlan(ctx: Ctx, p: PlayerId, parts: CivilisePart[], end: boolean): void {
   const s = ctx.g.step
@@ -580,9 +601,10 @@ function civilisePlan(ctx: Ctx, p: PlayerId, parts: CivilisePart[], end: boolean
   for (const part of parts) {
     if (!part || !(CIVILISE_PARTS as readonly string[]).includes(part.type)) fail(`${(part as { type?: string })?.type ?? 'That'} can’t be part of a Civilise plan.`)
     if (ctx.g.step.kind !== 'civilise') fail('Civilise ended before the plan did.')
+    if (waitingOnOthers(ctx.g)) fail('An event in this plan waits for another player: send the plan up to it, then plan the rest.')
     dispatch(ctx, { ...part, playerId: p } as GameAction)
   }
-  if (end && ctx.g.step.kind === 'civilise') endCivilise(ctx, p)
+  if (end && ctx.g.step.kind === 'civilise' && !waitingOnOthers(ctx.g)) endCivilise(ctx, p)
 }
 
 /**
@@ -598,9 +620,10 @@ function buildPlan(ctx: Ctx, p: PlayerId, parts: BuildPlanPart[], end: boolean):
   if (!Array.isArray(parts) || (!parts.length && !end)) fail('Plan something to build first.')
   for (const part of parts) {
     if (!part || !(BUILD_PLAN_PARTS as readonly string[]).includes(part.type)) fail(`${(part as { type?: string })?.type ?? 'That'} can’t be part of a build.`)
+    if (waitingOnOthers(ctx.g)) fail('An event in this plan waits for another player: send the plan up to it, then plan the rest.')
     dispatch(ctx, { ...part, playerId: p } as GameAction)
   }
-  if (end) endAction(ctx, p)
+  if (end && !waitingOnOthers(ctx.g)) endAction(ctx, p)
 }
 
 /** END_ACTION finishes whichever open-ended part of an action the player is in. */
@@ -1248,13 +1271,17 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * under 7-8 those stay text only. Version 10 puts the age 2-7 specials in
  * force — Saxon ships, Numidian cavalry swap, repeat Dalai Lama / Il Papa,
  * Vietnamese evasion, Alaric, Hapsburg marriage, the India / Pakistan / Iran
- * set-up choices, early starts by start area — `GameData.lateSpecials`. All
+ * set-up choices, early starts by start area — `GameData.lateSpecials`.
+ * Version 11 asks players for what the cards say they choose: Plague's next
+ * area is chosen by the player to the left (`GameData.cardAsks`, every play
+ * mode), and in a hotseat room the players an event involves may cancel it
+ * before it takes effect (`GameData.reactions`, engine/reactions.ts). All
  * run from this one code path and all stay registered (`gameDefinitionV1`-
- * `V4`, `V6`-`V9`), so a game replays exactly as it was played.
+ * `V4`, `V6`-`V10`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 10,
+  rulesVersion: 11,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1278,6 +1305,11 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 8) game.moreSpecials = true
     if (lobby.rulesVersion >= 9) game.moreCardEvents = true
     if (lobby.rulesVersion >= 10) game.lateSpecials = true
+    if (lobby.rulesVersion >= 11) {
+      game.cardAsks = true
+      // Reactions are asked for in hotseat rooms only, for now (Lior 2026-12-11).
+      if (lobby.playMode === 'hotseat') game.reactions = true
+    }
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1361,3 +1393,6 @@ export const gameDefinitionV8: GameDefinition<GameData, GameOptions, GameAction>
 
 /** Rules version 9 — the age 2-7 specials (Saxon ships, Hapsburg marriage, India's set-up disorder…) were text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV9: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 9 }
+
+/** Rules version 10 — Plague's next area was picked by the engine, and no card could be played as a reaction. Kept registered so games started under it still replay. */
+export const gameDefinitionV10: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 10 }

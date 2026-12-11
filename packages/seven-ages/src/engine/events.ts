@@ -3,17 +3,20 @@
 // ./cardEvents.ts) do something; the rest are announced and discarded. An
 // event may be played at the player's own moments only: the acting player's
 // Civilise (08.001) or Destiny, and from version 7 their own Start empire
-// set-up and Production. Other timings (∞ during another player's action,
-// reactions, cancels) are not offered yet (RULES.md AMBIG-15).
+// set-up and Production. From version 11, in a hotseat room, the players
+// involved in a CE event may cancel it before it takes effect
+// (./reactions.ts). Other timings (∞ during another player's action, the
+// other reactions) are not offered yet (RULES.md AMBIG-15).
 
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
-import type { Empire, PlayerId } from '../types.ts'
+import type { Empire, GameData, PlayerId, ReactionPlay } from '../types.ts'
 import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
+import { openReaction, react as reactTo, reactionPossible } from './reactions.ts'
 import { addMoney, areasOf, disorder, drawCheck, drawInto, inRangeOfEmpire, ix } from './query.ts'
 
 registerCoreEvent('goldMine', (ctx, play) => {
@@ -77,9 +80,9 @@ export function choiceIds(choice: string | undefined): string[] {
  * Confucianism may check a card), and every sample-set hook (Gold mine,
  * Kismet!, Plague). An event with no effect yet is just discarded.
  */
-export function eventIsRandom(g: { cardEvents?: boolean }, cardId: number): boolean {
+export function eventIsRandom(g: { cardEvents?: boolean; moreCardEvents?: boolean; reactions?: boolean; players: GameData['players'] }, cardId: number, player?: PlayerId): boolean {
   const effect = ceEventEffect(g, cardId)
-  if (effect) return Boolean(effect.random || effect.sends)
+  if (effect) return Boolean(effect.random || effect.sends || (player && reactionPossible(g, player, cardId)))
   return Boolean(cardById(cardId).event.hook)
 }
 
@@ -126,7 +129,22 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
     players: [player],
     data: { cardId, event: card.event.name, target: target ?? null, ...(choice ? { choice } : {}), implemented: Boolean(hook || effect) },
   })
-  if (effect) effect.run(ctx, play)
+  if (effect) {
+    const waiting: ReactionPlay = { player, cardId, target, ...(choice ? { choice } : {}), moment: at.moment, acting: at.acting?.id ?? null, marker: at.marker }
+    if (!openReaction(ctx, waiting, runReactionPlay)) effect.run(ctx, play)
+  }
   else if (hook) hook(ctx, { player, cardId, target, acting })
   else say(ctx, `(${card.event.name} has no effect in this version: “${card.event.text}”.)`)
+}
+
+/** Run an event that waited for reactions and still stands (engine/reactions.ts). */
+function runReactionPlay(ctx: Ctx, rp: ReactionPlay): void {
+  const effect = ceEventEffect(ctx.g, rp.cardId)
+  if (!effect) return
+  effect.run(ctx, { ...rp, acting: rp.acting ? (ctx.g.empires[rp.acting] ?? null) : null })
+}
+
+/** REACT (rules version 11, hotseat): cancel the event on top of the reaction window, or pass. */
+export function reactToEvent(ctx: Ctx, player: PlayerId, cardId: number | undefined): void {
+  reactTo(ctx, player, cardId, runReactionPlay)
 }

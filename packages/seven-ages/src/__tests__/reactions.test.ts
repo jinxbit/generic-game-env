@@ -1,0 +1,225 @@
+// Card reactions and Plague as printed (rules version 11, engine/reactions.ts
+// and engine/cardEventsMore.ts): in a hotseat room the players an event
+// involves are asked, in seat order, whether to cancel it; Plague's next area
+// is chosen by the player to the left. Same set-up as cardEventsMore.test.ts.
+
+import { createRandom } from '@game-platform/sdk'
+import { describe, expect, it } from 'vitest'
+import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
+import { firstLevelOf } from '../data/progress.ts'
+import { cardById } from '../data/cards/index.ts'
+import type { Ctx } from '../engine/context.ts'
+import { reactToEvent, playEvent } from '../engine/events.ts'
+import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
+import { neighbours } from '../engine/cardEvents.ts'
+import { isLand } from '../engine/map.ts'
+import { ix } from '../engine/query.ts'
+import { askReaction, cancelClause, cancels, eventKey, reactionParts } from '../engine/reactions.ts'
+import { contextFor, gameDefinition, gameDefinitionV10, pendingOf } from '../rules.ts'
+import { newGame } from '../testing.ts'
+import type { Empire } from '../types.ts'
+
+const card = (no: number) => CE_ID_BASE + no
+const BAD_AUGURY = 15
+const MIRACLE_CURE = 87
+const GOD_WILL_PROTECT = 113
+const PLAGUE = 102
+
+function world(hotseat = true): Ctx {
+  const s = newGame({ players: 3, playMode: hotseat ? 'hotseat' : 'live', options: { map: 'ce', cardSets: ['ce'] } })
+  const ctx = contextFor(s, createRandom('reactions', 1))
+  for (const p of Object.values(ctx.g.players)) p.hand = []
+  ctx.g.firstPlayer = 'p1'
+  return ctx
+}
+
+let seq = 0
+function raise(ctx: Ctx, no: number, owner: string, areas: string[], units: string[] = ['spear', 'spear']): Empire {
+  const id = `e${no}`
+  const e: Empire = {
+    id, cardId: card(no), owner, counterSet: owner === 'p2' ? 'blue-dark' : owner === 'p3' ? 'green-dark' : 'red-dark',
+    name: CE_CARDS.find((c) => c.id === card(no))!.empire.name, level: firstLevelOf(2), money: 10,
+    capital: null, homeland: areas[0] ?? null, elites: 0, cardArtefacts: [], plusGo: 0, plusGoUsedTurn: 0,
+    noCavalry: false, noShips: false, usedWildTurn: 0, tradedTurn: 0, startedTurn: 0, startAge: 2, lostAreaTurn: 0,
+    defendedAgainst: [], renouncedReligions: [], passed49At: null,
+  }
+  ctx.g.empires[id] = e
+  for (const area of areas) {
+    ctx.g.areas[area].heldBy = id
+    for (const type of units) {
+      const uid = `u${++seq}`
+      ctx.g.units[uid] = { id: uid, empireId: id, type, set: e.counterSet, area, mp: 0 }
+    }
+  }
+  return e
+}
+
+function civilising(ctx: Ctx, no: number, player = 'p1'): void {
+  ctx.g.players[player].hand.push(card(no))
+  ctx.g.step = { kind: 'civilise', marker: 'm1', player, empireId: null, stage: 0, used: [], leaderDraws: 0, drawnLeader: null, urbanised: [] }
+}
+
+/** The deck holds only a card of this value, so every pick shows it. */
+function deckPicks(ctx: Ctx, value: number): void {
+  const pick = PRINTED_CARDS.find((c) => c.value === value)!
+  ctx.g.cardIds = [pick.no, ...Object.values(ctx.g.players).flatMap((p) => p.hand.map((c) => c - CE_ID_BASE))].map((n) => card(n))
+}
+
+const plagued = (ctx: Ctx) => Object.keys(ctx.g.areas).filter((a) => ctx.g.areas[a].disordered).sort()
+
+describe('rules version 11', () => {
+  it('asks for reactions only in hotseat rooms; Plague asks in every room; version 10 does neither', () => {
+    expect(gameDefinition.rulesVersion).toBe(11)
+    expect(world(true).g.reactions).toBe(true)
+    expect(world(false).g.reactions).toBeUndefined()
+    expect(world(false).g.cardAsks).toBe(true)
+    const lobby = { ...newGame({ playMode: 'hotseat', options: { map: 'ce', cardSets: ['ce'] } }), rulesVersion: 10, status: 'lobby' } as unknown as Parameters<typeof gameDefinitionV10.setup>[0]
+    const v10 = gameDefinitionV10.setup(lobby, createRandom('v10', 1)).game
+    expect(v10.reactions).toBeUndefined()
+    expect(v10.cardAsks).toBeUndefined()
+  })
+})
+
+describe('cancel clauses', () => {
+  it('every name a cancel clause gives is an event in the deck', () => {
+    const names = new Set(CE_CARDS.map((c) => eventKey(c.event.name)))
+    const unknown = CE_CARDS.flatMap((c) => cancelClause(c.event.text)).filter((n) => !names.has(n))
+    expect(unknown).toEqual([])
+    expect(CE_CARDS.filter((c) => cancelClause(c.event.text).length).length).toBeGreaterThanOrEqual(40)
+  })
+
+  it('reads the printed clauses', () => {
+    expect(cardById(card(BAD_AUGURY)).event.name).toBe('Bad Augury')
+    expect(cardById(card(MIRACLE_CURE)).event.name).toBe('Miracle Cure')
+    expect(cardById(card(GOD_WILL_PROTECT)).event.name).toBe('God will protect')
+    expect(cancels(card(MIRACLE_CURE), card(PLAGUE))).toBe(true)
+    expect(cancels(card(BAD_AUGURY), card(PLAGUE))).toBe(true)
+    expect(cancels(card(GOD_WILL_PROTECT), card(BAD_AUGURY))).toBe(true)
+    expect(cancels(card(GOD_WILL_PROTECT), card(PLAGUE))).toBe(false)
+    expect(reactionParts(card(BAD_AUGURY))).toEqual(['cancel'])
+    expect(reactionParts(card(PLAGUE))).toEqual([])
+  })
+})
+
+describe('the reaction window (hotseat)', () => {
+  function plagueOnP2(hotseat = true) {
+    const ctx = world(hotseat)
+    raise(ctx, 40, 'p2', ['egypt'])
+    civilising(ctx, PLAGUE)
+    deckPicks(ctx, 0)
+    return ctx
+  }
+
+  it('asks the target’s owner, who cancels Plague with Miracle Cure: nothing happens', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(MIRACLE_CURE))
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(ctx.g.discard).toContain(card(PLAGUE))
+    reactToEvent(ctx, 'p2', card(MIRACLE_CURE))
+    expect(ctx.g.reaction).toBeUndefined()
+    expect(ctx.g.discard).toContain(card(MIRACLE_CURE))
+    expect(plagued(ctx)).toEqual([])
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+  })
+
+  it('lets the event happen when the asked player passes', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(MIRACLE_CURE))
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    reactToEvent(ctx, 'p2', undefined)
+    expect(ctx.g.players.p2.hand).toContain(card(MIRACLE_CURE))
+    expect(ctx.g.areas.egypt.disordered).toBe(true)
+  })
+
+  it('asks the player who played it to answer a cancel, and a cancelled cancel lets the event through', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(BAD_AUGURY))
+    ctx.g.players.p1.hand.push(card(GOD_WILL_PROTECT))
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    reactToEvent(ctx, 'p2', card(BAD_AUGURY))
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+    reactToEvent(ctx, 'p1', card(GOD_WILL_PROTECT))
+    expect(ctx.g.reaction).toBeUndefined()
+    expect(ctx.g.areas.egypt.disordered).toBe(true)
+  })
+
+  it('does not ask a player the event doesn’t involve, nor anyone outside hotseat', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p3.hand.push(card(BAD_AUGURY))
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(ctx.g.reaction).toBeUndefined()
+    const live = plagueOnP2(false)
+    live.g.players.p2.hand.push(card(MIRACLE_CURE))
+    playEvent(live, 'p1', card(PLAGUE), 'egypt')
+    expect(live.g.reaction).toBeUndefined()
+  })
+
+  it('does not ask about a card part the player muted, and asks again once unmuted', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(MIRACLE_CURE))
+    askReaction(ctx, 'p2', card(MIRACLE_CURE), 'cancel', false)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(ctx.g.reaction).toBeUndefined()
+    askReaction(ctx, 'p2', card(MIRACLE_CURE), 'cancel', true)
+    expect(ctx.g.players.p2.noAsk).toBeUndefined()
+    expect(() => askReaction(ctx, 'p2', card(PLAGUE), 'cancel', false)).toThrow(/no such reaction/)
+  })
+
+  it('refuses a play the rules would refuse before anyone is asked', () => {
+    const ctx = plagueOnP2()
+    ctx.g.players.p2.hand.push(card(MIRACLE_CURE))
+    expect(() => playEvent(ctx, 'p1', card(PLAGUE), 'atlanticOcean')).toThrow()
+    expect(ctx.g.reaction).toBeUndefined()
+  })
+
+  it('only the asked player may answer, and nothing else may be done meanwhile', () => {
+    const s = newGame({ players: 3, playMode: 'hotseat', options: { map: 'ce', cardSets: ['ce'] } })
+    const ctx = contextFor(s, null)
+    ctx.g.reaction = { plays: [{ player: 'p1', cardId: card(PLAGUE), target: 'egypt', moment: 'civilise', acting: null, marker: 'm1' }], involved: ['p1', 'p2'], asked: ['p2'] }
+    ctx.g.players.p2.hand = [card(MIRACLE_CURE)]
+    const state = { ...s, game: ctx.g }
+    const r = gameDefinition.applyAction(state, { type: 'END_ACTION', playerId: 'p1' } as never, createRandom('x', 1))
+    expect(r.ok).toBe(false)
+    const wrong = gameDefinition.applyAction(state, { type: 'REACT', playerId: 'p3' } as never, createRandom('x', 1))
+    expect(wrong.ok).toBe(false)
+  })
+})
+
+describe('Plague as printed (c102)', () => {
+  it('the player to the left chooses each next area, next to the last one', () => {
+    const ctx = world(false)
+    raise(ctx, 40, 'p2', ['egypt'])
+    raise(ctx, 1, 'p3', ['nubia'])
+    // One more held area next to Nubia only (not next to Egypt).
+    const beyond = neighbours(ctx, 'nubia').find((a) => a !== 'egypt' && !neighbours(ctx, 'egypt').includes(a) && ctx.g.areas[a] && isLand(ix(ctx), a))!
+    raise(ctx, 2, 'p2', [beyond])
+    civilising(ctx, PLAGUE)
+    deckPicks(ctx, 7)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(ctx.g.areas.egypt.disordered).toBe(true)
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    expect(() => choosePlagueArea(ctx, 'p3', 'nubia')).toThrow()
+    choosePlagueArea(ctx, 'p2', 'nubia')
+    expect(ctx.g.areas.nubia.disordered).toBe(true)
+    expect(pendingOf(ctx.g)).toEqual(['p3'])
+    expect(plagueOptions(ctx, 'nubia', ['egypt', 'nubia'])).toEqual([beyond])
+    expect(() => choosePlagueArea(ctx, 'p3', 'egypt')).toThrow(/unchosen/)
+    choosePlagueArea(ctx, 'p3', beyond)
+    expect(ctx.g.areas[beyond].disordered).toBe(true)
+  })
+
+  it('stops when the card doesn’t beat the leaders', () => {
+    const ctx = world(false)
+    raise(ctx, 40, 'p2', ['egypt'])
+    raise(ctx, 1, 'p3', ['nubia'])
+    civilising(ctx, PLAGUE)
+    deckPicks(ctx, 0)
+    playEvent(ctx, 'p1', card(PLAGUE), 'egypt')
+    expect(ctx.g.plague).toBeUndefined()
+    expect(plagued(ctx)).toEqual([])
+  })
+})

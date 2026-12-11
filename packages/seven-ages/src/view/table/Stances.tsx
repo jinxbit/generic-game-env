@@ -9,8 +9,9 @@
 // STANCE action, then the held move. Esc goes back to the plan, move unsent.
 //
 // Which move is the last: the rules dry-run it on the current state (as
-// ../probe.ts does): when this empire is no longer the viewer's acting one
-// afterwards, its action is over. If the dry run can't tell (a hidden-state
+// ../probe.ts does): when the game has moved past this empire's action marker
+// afterwards, its action is over (a battle commit, which only hands the turn
+// to the defender, is not). If the dry run can't tell (a hidden-state
 // throw), a move that says it ends (END_ACTION, `end: true`) counts.
 //
 // Story only (../../stances.ts): it never adds a rules step. Private when the
@@ -37,11 +38,21 @@ export function stanceHolder(state: GameState, me: PlayerId | null): EmpireId | 
   return acting && g.empires[acting]?.owner === me ? acting : null
 }
 
-/** Whether this move ends `holder`'s action (see the header). */
+/** The action marker a step belongs to, if any. */
+const markerOf = (step: GameState['game']['step']): string | null => ('marker' in step && typeof step.marker === 'string' ? step.marker : null)
+
+/**
+ * Whether this move ends `holder`'s action (see the header): the game moves
+ * past its marker. Not merely "someone else acts now": a battle commit hands
+ * the turn to the defender mid-action (Lior's bug, 11 Dec 2026).
+ */
 export function endsAction(state: GameState, me: PlayerId, holder: EmpireId, a: GameAction): boolean {
   try {
     const r = gameDefinition.applyAction(state, a, createRandom('ui-stance', state.actionHistory.length))
-    return r.ok && stanceHolder(r.state, me) !== holder
+    if (!r.ok) return false
+    const marker = markerOf(state.game.step)
+    if (marker) return markerOf(r.state.game.step) !== marker
+    return stanceHolder(r.state, me) !== holder && !(r.state.pendingPlayerIds.length && r.state.game.step.kind !== 'gameOver' && 'empireId' in r.state.game.step && r.state.game.step.empireId === holder)
   } catch {
     return a.type === 'END_ACTION' || ('end' in a && a.end === true)
   }
@@ -191,7 +202,7 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
   if (!holder) return null
   return (
     <div>
-      <section role="dialog" aria-label={`Stances of the ${empireName(holder)}`} className="rounded-lg border border-amber-700 bg-neutral-900 p-3 text-xs">
+      <section role="dialog" data-keys-pause aria-label={`Stances of the ${empireName(holder)}`} className="rounded-lg border border-amber-700 bg-neutral-900 p-3 text-xs">
         <h2 className="text-sm font-semibold text-neutral-100">Before the {empireName(holder)} finish: how do they see the others?</h2>
         <p className="mt-1 text-[11px] text-neutral-400">
           {STANCES.map((s, i) => `${i} ${SHORT[s]}`).join(' · ')}

@@ -1,0 +1,175 @@
+// Keyboard play, part one: every enabled, visible button in a keyed region
+// (the Orders panel first) shows a small key badge — 1–9, 0, then letters —
+// and pressing that key presses the button. Nothing is declared per button:
+// the region is scanned in reading order whenever its content changes, so a
+// new flow in Orders gets keys without touching it, and the badge on screen
+// is always the key that works (the rules already hide or disable what they
+// would refuse, so only legal choices ever get a key).
+//
+// The badge is drawn by CSS from a `data-key` attribute on the button (a
+// ::before inside it, so a scrolling panel never clips it); React does not own
+// that attribute, so setting it from here is safe, and a re-rendered button is
+// re-keyed on the next scan. Hidden on touch-only screens (no keyboard).
+//
+// A button that has a natural key (a marker face: S, P, T…) asks for it with
+// `data-key-prefer`, so the badge and the letter on the button agree.
+//
+// Keys are ignored while typing (notes, chat, any input), with Ctrl, Alt or
+// Meta held, and while a modal window is open (aria-modal) or anything marked
+// `data-keys-pause` shows (the full Harvest report; the stance window in the
+// plan, which catches its own 0–5 first anyway). H stays the table's
+// homeland key (../hotkeys.tsx), so letters skip it. Only one region is keyed
+// at a time: the last one mounted, so a window that opens over another takes
+// the keys and the one under it loses its badges until it closes.
+
+import { useEffect, type RefObject } from 'react'
+
+/** The keys handed out, in order. H is the table's (Go to homeland). */
+export const KEY_ORDER = [...'1234567890', ...'qwertyuiopasdfgjklzxcvbnm']
+
+const CLICKABLE = 'button, summary, [role="button"]'
+
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el || !el.tagName) return false
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+}
+
+function visible(el: HTMLElement): boolean {
+  if (el.closest('[hidden], [data-keys-skip]')) return false
+  // Inside a closed <details>, only its summary shows.
+  const closed = el.closest('details:not([open])')
+  if (closed && !(el.tagName === 'SUMMARY' && el.parentElement === closed)) return false
+  const check = (el as HTMLElement & { checkVisibility?: () => boolean }).checkVisibility
+  return typeof check === 'function' ? check.call(el) : true
+}
+
+function usable(el: HTMLElement): boolean {
+  return !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true' && visible(el)
+}
+
+/**
+ * The region's pressable elements in reading order, each with its key. A
+ * button may ask for a key of its own with `data-key-prefer` (a marker face
+ * its letter); it gets it when no earlier button took it, and the others take
+ * the free keys of KEY_ORDER in turn. Past the last key, buttons go unkeyed.
+ */
+export function keyedButtons(root: HTMLElement): { key: string; el: HTMLElement }[] {
+  const els = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].filter(usable)
+  const taken = new Set<string>()
+  const keys = els.map((el) => {
+    const want = el.getAttribute('data-key-prefer')?.toLowerCase()
+    if (!want || want.length !== 1 || want === 'h' || taken.has(want)) return null
+    taken.add(want)
+    return want
+  })
+  const free = KEY_ORDER.filter((k) => !taken.has(k))
+  return els.flatMap((el, i) => {
+    const key = keys[i] ?? free.shift()
+    return key ? [{ key, el }] : []
+  })
+}
+
+// ---------------------------------------------------------------- regions
+
+interface Region {
+  root: () => HTMLElement | null
+  rescan: () => void
+}
+const regions: Region[] = []
+const top = () => regions[regions.length - 1]
+const rescanAll = () => regions.forEach((r) => r.rescan())
+
+function clear(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('[data-key]').forEach((el) => el.removeAttribute('data-key'))
+}
+
+function label(region: Region) {
+  const root = region.root()
+  if (!root) return
+  clear(root)
+  if (region !== top()) return
+  for (const { key, el } of keyedButtons(root)) el.setAttribute('data-key', key.toUpperCase())
+}
+
+function paused(doc: Document): boolean {
+  const modal = '[aria-modal="true"], [data-keys-pause]'
+  return Boolean(doc.querySelector(modal) ?? document.querySelector(modal))
+}
+
+/**
+ * Keys the buttons inside `ref`: badges on them, and their keys pressed from
+ * anywhere on the page (and from a popped-out panel's own window). Pass
+ * `on: false` to stand the region down.
+ */
+export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void {
+  useEffect(() => {
+    const root = ref.current
+    if (!on || !root) return
+    const doc = root.ownerDocument
+    injectStyle(doc)
+    let frame = 0
+    const region: Region = {
+      root: () => ref.current,
+      rescan: () => {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => label(region))
+      },
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (region !== top() || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || typing(e.target) || paused(doc)) return
+      const hit = keyedButtons(root).find((k) => k.key === e.key.toLowerCase())
+      if (!hit) return
+      e.preventDefault()
+      hit.el.click()
+    }
+    regions.push(region)
+    rescanAll()
+    // Content, a button enabled or disabled, a <details> opened: re-key. Our own data-key is not watched.
+    const observer = new MutationObserver(region.rescan)
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'open', 'hidden', 'class', 'style'] })
+    const views = [...new Set([window, doc.defaultView ?? window])]
+    views.forEach((v) => v.addEventListener('keydown', onKey))
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      views.forEach((v) => v.removeEventListener('keydown', onKey))
+      regions.splice(regions.indexOf(region), 1)
+      clear(root)
+      rescanAll()
+    }
+  }, [ref, on])
+}
+
+// ---------------------------------------------------------------- badge
+
+const STYLE_ID = 'seven-ages-key-hints'
+const CSS = `
+[data-key]::before {
+  content: attr(data-key);
+  display: inline-block;
+  min-width: 1.05em;
+  margin-right: 0.35em;
+  padding: 0 0.2em;
+  border: 1px solid rgb(115 115 115 / 0.7);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: rgb(23 23 23 / 0.85);
+  color: rgb(212 212 212);
+  font: 600 9px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+  vertical-align: 0.15em;
+  text-decoration: none;
+  pointer-events: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  [data-key]::before { display: none; }
+}`
+
+function injectStyle(doc: Document) {
+  if (doc.getElementById(STYLE_ID)) return
+  const style = doc.createElement('style')
+  style.id = STYLE_ID
+  style.textContent = CSS
+  doc.head.appendChild(style)
+}

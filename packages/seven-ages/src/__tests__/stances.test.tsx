@@ -16,6 +16,7 @@ import { redact, type GameState } from '../rules.ts'
 import { stancesOf, stanceTargets } from '../stances.ts'
 import type { GameAction, StanceEntry } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
+import { endsAction, stanceHolder } from '../view/table/Stances.tsx'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -184,5 +185,29 @@ describe('Frame reads stances as beliefs', async () => {
     expect(ok.frames[0].beliefs['empire:e27'][0].from).toEqual(['stance'])
     const bad = parseFrameReply(reply({ 'empire:e69': [{ kind: 'threat', belief: 'the Minoans are a threat', from: ['stance'], mistaken: '' }] }), state, { only, feed })
     expect(bad.errors.join(' ')).toMatch(/empire:e69: a belief must rest on the scope's events or its grudges' grievances \(/)
+  })
+})
+
+describe('which move ends an empire’s action', () => {
+  it('not a battle commit that hands the turn to the defender; yes the move that ends the action', () => {
+    let s = newGame({ players: 3 })
+    let commit: { s: GameState; a: GameAction; holder: string; me: string } | null = null
+    let ending: { s: GameState; a: GameAction; holder: string; me: string } | null = null
+    for (let i = 0; i < 6000 && s.status === 'active' && !(commit && ending); i++) {
+      const a = simplestMove(s, 1)
+      const st = s.game.step
+      const me = a.playerId
+      const holder = stanceHolder(s, me)
+      if (holder) {
+        const after = play(s, a, i)
+        if (!commit && st.kind === 'conflicts' && after.game.step.kind === 'conflicts' && !after.pendingPlayerIds.includes(me)) commit = { s, a, holder, me }
+        if (!ending && 'marker' in st && 'marker' in after.game.step === false) ending = { s, a, holder, me }
+        s = after
+      } else s = play(s, a, i)
+    }
+    expect(commit).not.toBeNull()
+    expect(endsAction(commit!.s, commit!.me, commit!.holder, commit!.a)).toBe(false)
+    expect(ending).not.toBeNull()
+    expect(endsAction(ending!.s, ending!.me, ending!.holder, ending!.a)).toBe(true)
   })
 })

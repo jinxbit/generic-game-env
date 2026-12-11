@@ -31,6 +31,7 @@ function homelandAreas(t: Table): AreaId[] {
 /** The table's shortcuts, one registry the ? overlay is drawn from. */
 function tableHotkeys(t: Table): Hotkey[] {
   return [
+    { key: '1-0, letters', keyLabel: '1–9 0 Q…', label: 'Press the button wearing that key badge (Orders panel; not while typing)', scope: 'Orders' },
     { key: 'h', label: 'Go to your empire’s homeland (the one acting)', scope: 'Map', run: () => t.showAreas(homelandAreas(t)) },
     { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },
     { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },

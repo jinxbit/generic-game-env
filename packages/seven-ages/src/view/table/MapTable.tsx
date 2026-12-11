@@ -58,6 +58,7 @@ import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
+import { useKeyHints } from '../keyHints.tsx'
 import { TradeTable } from './TradeTable.tsx'
 import { WhyNotCard } from './WhyNot.tsx'
 
@@ -423,6 +424,17 @@ function CombatTab({ t }: { t: Table }) {
   )
 }
 
+/** The Orders, their buttons keyed: a badge on each, its key presses it (../keyHints.tsx). */
+function KeyedOrders({ t }: { t: Table }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useKeyHints(ref)
+  return (
+    <div ref={ref} className="min-h-0 flex-1 overflow-auto">
+      <Orders t={t} />
+    </div>
+  )
+}
+
 function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): RenderPanel {
   return (id: PanelId): ReactNode => {
     switch (id) {
@@ -430,9 +442,13 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
         // The turn note sits under the Orders, by the button that sends the move. An empire's last move, held for its stances, shows the stance window in the plan's place (./Stances.tsx).
         return (
           <div className="flex h-full min-h-0 flex-col gap-2">
-            <div className="min-h-0 flex-1 overflow-auto">
-              {t.stances.holder ? <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} isMine={(id) => Boolean(t.me) && t.g.empires[id]?.owner === t.me} submitting={t.submitting} /> : <Orders t={t} />}
-            </div>
+            {t.stances.holder ? (
+              <div className="min-h-0 flex-1 overflow-auto">
+                <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} isMine={(id) => Boolean(t.me) && t.g.empires[id]?.owner === t.me} submitting={t.submitting} />
+              </div>
+            ) : (
+              <KeyedOrders t={t} />
+            )}
             {t.me && t.state.status === 'active' && <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} />}
           </div>
         )

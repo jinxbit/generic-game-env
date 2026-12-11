@@ -313,8 +313,8 @@ function ReactionFlow({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', actionEnd: 'The end of the action' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {

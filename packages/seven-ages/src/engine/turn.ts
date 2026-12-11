@@ -361,7 +361,9 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind, wi
   const e = marker.empireId ? g.empires[marker.empireId] ?? null : null
   // Rules version 12 (hotseat): the involved players may play a card at the start of a Production, Manoeuvre or Trade (./windows.ts).
   const moment = START_WINDOW[action]
-  if (!windowDone && e && moment && openWindow(ctx, moment, marker, e, involvedInAction(ctx, e))) return
+  // Destiny and Start empire (rules version 12) too; a marker with no empire involves every player.
+  const involved = e ? involvedInAction(ctx, e) : playerOrder(ctx)
+  if (!windowDone && moment && (e || action === 'start' || action === 'destiny') && openWindow(ctx, moment, marker, e, involved)) return
   // A marker on an empire acts only for that empire (01.004); on a discarded empire only Destiny and Civilise's cards still do something (02.003).
   switch (action) {
     case 'start':
@@ -389,7 +391,7 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind, wi
   }
 }
 
-const START_WINDOW: Partial<Record<ActionKind, WindowMoment>> = { production: 'productionStart', manoeuvre: 'manoeuvreStart', trade: 'tradeStart' }
+const START_WINDOW: Partial<Record<ActionKind, WindowMoment>> = { production: 'productionStart', manoeuvre: 'manoeuvreStart', trade: 'tradeStart', destiny: 'destinyStart', start: 'startStart' }
 
 /** A window has closed (everyone passed): carry on with what it interrupted. */
 export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void {
@@ -400,6 +402,11 @@ export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void
   if (w.moment === 'harvest') return startHarvest(ctx, true)
   if (w.moment === 'turnStart') return markerPhase(ctx)
   if (w.moment === 'markersPlaced') return afterMarkers(ctx)
+  if (w.moment === 'actionEnd') {
+    const m = ctx.g.markers.find((x) => x.id === w.marker)
+    if (m) return finishMarker(ctx, m, true)
+    return
+  }
   const marker = ctx.g.markers.find((m) => m.id === w.marker)
   if (!marker) return
   const action = (Object.keys(START_WINDOW) as ActionKind[]).find((a) => START_WINDOW[a] === w.moment)
@@ -407,11 +414,22 @@ export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void
 }
 
 /** A marker's action is over: end-of-action checks, then back to flipping. */
-export function finishMarker(ctx: Ctx, marker: ActionMarker): void {
+export function finishMarker(ctx: Ctx, marker: ActionMarker, windowDone = false): void {
   const g = ctx.g
+  // Rules version 12 (hotseat): cards played on an empire finishing its action (Rare Conjunction, Vitesse!).
+  const acted = marker.empireId ? g.empires[marker.empireId] : null
+  if (!windowDone && acted && ACTIONS.includes(marker.usedAs as ActionKind) && marker.usedAs !== 'discard' && openWindow(ctx, 'actionEnd', marker, acted, involvedInAction(ctx, acted))) return
   endOfAction(ctx)
   marriageActionEnds(ctx, marker.empireId, marker.id)
   if (g.ended && g.step.kind !== 'gameOver') return finishGame(ctx)
+  const again = g.turnCards?.turn === g.turn ? g.turnCards.again : undefined
+  if (again && again.marker === marker.id && acted && g.empires[acted.id]) {
+    delete g.turnCards!.again
+    const extra: ActionMarker = { id: newId(ctx, 'again'), owner: marker.owner, face: again.action, empireId: acted.id, flipped: true, usedAs: again.action }
+    g.markers.push(extra)
+    say(ctx, `The ${acted.name} act again: ${ACTION_LABEL[again.action]}.`)
+    return beforeAction(ctx, extra, again.action)
+  }
   const action = marker.usedAs as ActionKind
   if (marker.empireId && g.empires[marker.empireId] && ACTIONS.includes(action)) {
     g.lastActed = { player: marker.owner, empireId: marker.empireId, action, turn: g.turn }

@@ -57,7 +57,9 @@ export function destiny(ctx: Ctx, player: PlayerId, discard: number[]): void {
     g.discard.push(c)
   }
   const hand = g.players[player].hand
-  const want = Math.max(0, step.limit - hand.length) + step.extra
+  // Corrupt Administration (c72, rules version 12): 3 fewer cards drawn (min. 0).
+  const corrupt = g.turnCards?.turn === g.turn && g.turnCards.markerEffects?.some((x) => x.marker === step.marker && x.effect === 'corrupt') ? 3 : 0
+  const want = Math.max(0, Math.max(0, step.limit - hand.length) + step.extra - corrupt)
   const drawn = drawInto(ctx, player, want)
   say(ctx, `${ctx.names[player] ?? player} discard ${discard.length} and draw ${drawn.length} card${drawn.length === 1 ? '' : 's'}.`)
   if (hand.length > step.limit) {

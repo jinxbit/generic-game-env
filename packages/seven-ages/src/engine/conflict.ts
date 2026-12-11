@@ -1264,14 +1264,18 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
   if (winner && isBarbarian(ctx, winner) && st.city > 0 && c.duringStart) st.city = 0
   else if (!builder) st.city = previousCityValue(st.city)
   // Artefacts and fort go (06.061); a Great Temple and a canal stay (option 16).
+  // Conservator (c46, rules version 12): the liberator keeps them all, now its own.
+  const conserve = winner && actionEffect(ctx, winner, 'conservator')
+  if (conserve) for (const mk of st.artefacts) mk.empireId = winner.id
   st.artefacts = st.artefacts.filter((mk) => {
+    if (conserve) return true
     if (ctx.opts.artefactEffects && (mk.id === 'greatTemple' || mk.id === 'greatCanal') && winner) {
       mk.empireId = winner.id
       return true
     }
     return false
   })
-  st.fort = false
+  if (!conserve) st.fort = false
   // Guerillas (c149, rules version 12): the winner removes one of its units in each area it liberates this action.
   if (winner && loser && winner.id !== loser.id && actionEffect(ctx, winner, 'guerillas')) {
     const weakest = unitsIn(ctx, area, winner.id).sort((x, y) => statsOf(x).front - statsOf(y).front)[0]

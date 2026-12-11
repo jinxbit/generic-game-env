@@ -13,7 +13,9 @@ import type { Ctx } from '../engine/context.ts'
 import { playEvent } from '../engine/events.ts'
 import { playArtefact } from '../engine/civilise.ts'
 import { incomeOf, maintenanceCost } from '../engine/production.ts'
-import { afterMarkers, beginTurn, resumeWindow, runAction } from '../engine/turn.ts'
+import { afterMarkers, beginTurn, finishMarker, resumeWindow, runAction } from '../engine/turn.ts'
+import { destiny } from '../engine/destiny.ts'
+import { assassinationTargets } from '../engine/assassination.ts'
 import { passWindow } from '../engine/windows.ts'
 import { move } from '../engine/manoeuvre.ts'
 import { tradeCard, tradeWith } from '../engine/trade.ts'
@@ -598,6 +600,56 @@ describe('cards around marker placement (rules version 12)', () => {
     const kick = setUp()
     kick.c.g.gloryMods = { turn: kick.c.g.turn, sideKick: [[kick.e.id, kick.x.id]] }
     expect(gained(kick.c)).toEqual([b, a])
+  })
+})
+
+describe('Destiny, Start empire and end-of-action cards (rules version 12)', () => {
+  it('Corrupt Administration: the Destiny player draws 3 fewer', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'md', owner: 'p1', face: 'destiny' as const, empireId: e.id, flipped: true, usedAs: 'destiny' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p2.hand.push(card(72))
+    runAction(ctx, marker, 'destiny')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    playEvent(ctx, 'p2', card(72), 'p1')
+    passWindow(ctx, 'p2', (c, w) => resumeWindow(c, w))
+    expect(ctx.g.step.kind).toBe('destiny')
+    const before = ctx.g.players.p1.hand.length
+    const st = ctx.g.step
+    const want = st.kind === 'destiny' ? Math.max(0, st.limit - before) + st.extra : 0
+    destiny(ctx, 'p1', [])
+    expect(ctx.g.players.p1.hand.length - before).toBe(Math.max(0, want - 3))
+  })
+
+  it('Rare Conjunction: the empire carries out its action again', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    raise(ctx, 41, 'p2', ['palestine'])
+    const marker = { id: 'mc', owner: 'p1', face: 'civilise' as const, empireId: e.id, flipped: true, usedAs: 'civilise' as const }
+    ctx.g.markers.push(marker)
+    ctx.g.players.p1.hand.push(card(13))
+    finishMarker(ctx, marker)
+    expect(ctx.g.window?.moment).toBe('actionEnd')
+    playEvent(ctx, 'p1', card(13), e.id)
+    passWindow(ctx, 'p1', (c, w) => resumeWindow(c, w))
+    const st = ctx.g.step
+    expect(st.kind === 'civilise' || st.kind === 'preAction').toBe(true)
+    expect(ctx.g.markers.filter((m) => m.empireId === e.id && m.usedAs === 'civilise')).toHaveLength(2)
+  })
+
+  it('an assassination card lets the civilising empire attempt one', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'])
+    const x = raise(ctx, 41, 'p2', ['palestine'])
+    ctx.g.leaders.lx = { id: 'lx', empireId: x.id, area: 'palestine', types: ['tactician'], named: false } as never
+    civilising(ctx, 19)
+    const st = ctx.g.step
+    if (st.kind === 'civilise') st.empireId = e.id
+    expect(assassinationTargets(ctx, 'p1')).toEqual([])
+    playEvent(ctx, 'p1', card(19), undefined)
+    expect(assassinationTargets(ctx, 'p1')).toEqual(['lx'])
   })
 })
 

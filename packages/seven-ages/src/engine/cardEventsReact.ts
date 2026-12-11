@@ -8,6 +8,7 @@ import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from '.
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, type Ctx } from './context.ts'
 import { addMoney, ix } from './query.ts'
+import { cardById } from '../data/cards/index.ts'
 import { tradePartners } from './trade.ts'
 import { isLand } from './map.ts'
 import { incomeOf, isWaterArea } from './production.ts'
@@ -163,6 +164,34 @@ function twoEmpires(ctx: Ctx, play: CeEventPlay, otherPlayer: boolean): [Empire,
   const b = play.choice ? ctx.g.empires[play.choice] : null
   if (!b || b.id === a.id || (otherPlayer && b.owner === a.owner)) fail(otherPlayer ? 'Choose another player’s empire.' : 'Choose a second empire.')
   return [a, b]
+}
+
+/** The owner of the marker whose action is starting (Destiny, Start empire). */
+function markerOwnerTarget(ctx: Ctx, play: CeEventPlay, name: string): string {
+  const p = targetPlayer(ctx, play)
+  const m = ctx.g.markers.find((x) => x.id === play.marker)
+  if (!m || m.owner !== p) fail(`Play ${name} on the player whose action it is.`)
+  return p
+}
+
+function markerEffect(ctx: Ctx, play: CeEventPlay, effect: string): void {
+  if (!play.marker) fail('Play this at the start of an action.')
+  const tc = turnCards(ctx)
+  tc.markerEffects = [...(tc.markerEffects ?? []), { marker: play.marker, effect }]
+}
+
+/** An assassination card: in the player's own Civilise, its empire may attempt assassinations (engine/assassination.ts). */
+function assassinCard(name: string, picks: number, attempts: number): CeEventEffect {
+  return {
+    at: ['civilise'],
+    run(ctx, play) {
+      const st = ctx.g.step
+      if (st.kind !== 'civilise' || st.player !== play.player || !st.empireId) fail(`Play ${name} in your own empire’s Civilise.`)
+      if (play.target && play.target !== play.player) fail(`Play ${name} on yourself: the assassination is your Civilise’s.`)
+      st.assassins = { picks, left: (st.assassins?.left ?? 0) + attempts }
+      announce(ctx, `${name}: an assassin is hired (${picks} picks${attempts > 1 ? `, against two leaders` : ''}).`)
+    },
+  }
 }
 
 /** A card on the empire starting its Manoeuvre, for the rest of that action. */
@@ -506,6 +535,80 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       if (!peek || peek === p || !ctx.g.players[peek]) fail('Choose another player whose markers they see.')
       turnCards(ctx).bribed = { player: p, peek }
       announce(ctx, `Bribed Minister: ${playerName(ctx, p)} sees ${playerName(ctx, peek)}’s markers and may change theirs.`)
+    },
+  },
+
+  // ---- Destiny, Start empire and the end of an action (rules version 12).
+  // c72 Corrupt Administration: before a player draws in Destiny, 3 fewer cards.
+  corruptAdministration: {
+    at: ['destinyStart'],
+    run(ctx, play) {
+      const p = markerOwnerTarget(ctx, play, 'Corrupt Administration')
+      markerEffect(ctx, play, 'corrupt')
+      announce(ctx, `Corrupt Administration: ${playerName(ctx, p)} draws 3 fewer cards this Destiny.`)
+    },
+  },
+  // c37 Shooting Star: on a player starting an empire; a card pick above its leader number and it doesn't start.
+  shootingStar: {
+    at: ['startStart'],
+    run(ctx, play) {
+      const p = markerOwnerTarget(ctx, play, 'Shooting Star')
+      markerEffect(ctx, play, 'shootingStar')
+      announce(ctx, `Shooting Star: an omen hangs over the empire ${playerName(ctx, p)} would start.`)
+    },
+  },
+  // c13 Rare Conjunction: on an empire finishing its action; it may carry it out again.
+  rareConjunction: {
+    at: ['actionEnd'],
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      const m = ctx.g.markers.find((x) => x.id === play.marker)
+      const action = m?.usedAs
+      if (!m || !action || action === 'pass' || action === 'vote') fail('Play this as an empire finishes its action.')
+      turnCards(ctx).again = { marker: m.id, action }
+      announce(ctx, `Rare Conjunction: the ${e.name} may act again.`, e)
+    },
+  },
+  // c50 Vitesse!: on an empire at the end of its action; it may carry out any other action at once.
+  vitesse: {
+    at: ['actionEnd'],
+    choices(ctx, play) {
+      const m = ctx.g.markers.find((x) => x.id === play.marker)
+      if (!m || !play.acting || play.target !== play.acting.id) return []
+      return (['production', 'trade', 'manoeuvre', 'destiny', 'civilise'] as const).filter((a) => a !== m.usedAs).map((a) => ({ id: a, label: a[0].toUpperCase() + a.slice(1) }))
+    },
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      const m = ctx.g.markers.find((x) => x.id === play.marker)
+      const action = play.choice as 'production' | 'trade' | 'manoeuvre' | 'destiny' | 'civilise' | undefined
+      if (!m || !action || !['production', 'trade', 'manoeuvre', 'destiny', 'civilise'].includes(action) || action === m.usedAs) fail('Choose another action for it.')
+      turnCards(ctx).again = { marker: m.id, action }
+      announce(ctx, `Vitesse!: the ${e.name} go straight on to ${action}.`, e)
+    },
+  },
+  // c46 Conservator: played at the start of the empire's Manoeuvre; areas it liberates keep their fort and artefacts, now its own.
+  conservator: manoeuvreCard('conservator', 'Conservator', 'the areas it liberates keep their fort and artefacts'),
+  // c9, c19, c116: an assassination attempt in the player's own Civilise, with 4, 3 or 3 picks (c116: against two leaders, one after the other).
+  accidentProne: assassinCard('I’m very accident prone Officer', 4, 1),
+  openWindow: assassinCard('Open window?', 3, 1),
+  thisKnife: assassinCard('What, this knife?', 3, 2),
+  // c22 Counterspy: in your Civilise, on another player; you see their hand and take a card.
+  counterspy: {
+    at: ['civilise'],
+    choices(ctx, play) {
+      const t = play.target
+      if (!t || t === play.player || !ctx.g.players[t]) return []
+      return ctx.g.players[t].hand.filter((c) => c !== play.cardId).map((c) => ({ id: String(c), label: `take ${cardById(c).empire.name} (${cardById(c).value})` }))
+    },
+    run(ctx, play) {
+      const t = targetPlayer(ctx, play)
+      if (t === play.player) fail('Play Counterspy on another player.')
+      const c = Number(play.choice)
+      const hand = ctx.g.players[t].hand
+      if (!hand.includes(c)) fail('Take one of their cards.')
+      ctx.g.players[t].hand = hand.filter((x) => x !== c)
+      ctx.g.players[play.player].hand.push(c)
+      announce(ctx, `Counterspy: ${playerName(ctx, play.player)} looks through ${playerName(ctx, t)}’s cards and takes one.`)
     },
   },
 

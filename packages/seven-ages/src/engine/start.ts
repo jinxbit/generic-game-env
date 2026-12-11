@@ -19,7 +19,7 @@ import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
 import { inRegion, isOcean, isWater } from './map.ts'
-import { ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
+import { drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
 
@@ -248,6 +248,19 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   const when = startAge(ctx, card)
   if ('problem' in when) fail(when.problem)
   if (!allowedCounterSets(ctx, player).includes(counterSet)) fail('That counter set is not available to you (03.002, 03.007).')
+  // Shooting Star (c37, rules version 12): pick a card; above the empire's leader number, it doesn't start and its card is discarded.
+  const star = g.turnCards?.turn === g.turn ? g.turnCards.markerEffects?.find((x) => x.marker === step.marker && x.effect === 'shootingStar') : undefined
+  if (star) {
+    g.turnCards!.markerEffects = g.turnCards!.markerEffects!.filter((x) => x !== star)
+    const pick = drawCheck(ctx)
+    if (pick > card.empire.leaders) {
+      takeFromHand(ctx, player, cardId)
+      g.discard.push(cardId)
+      chronicle(ctx, { kind: 'event', text: `Shooting Star: an ill omen (picked ${pick}) — the ${card.empire.name} never rise.`, players: [player] })
+      return finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
+    }
+    say(ctx, `Shooting Star: picked ${pick}, not above the ${card.empire.name}’ leader number; they start.`)
+  }
   const rule = card.empire.startRule
   if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
   if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)

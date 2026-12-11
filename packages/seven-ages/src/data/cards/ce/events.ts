@@ -157,6 +157,15 @@ export const CE_EVENT_FAMILY_V12: Record<number, string> = {
   99: 'oyMyGo',
   121: 'partnerInCrime',
   131: 'bribedMinister',
+  72: 'corruptAdministration',
+  37: 'shootingStar',
+  13: 'rareConjunction',
+  50: 'vitesse',
+  46: 'conservator',
+  9: 'accidentProne',
+  19: 'openWindow',
+  116: 'thisKnife',
+  22: 'counterspy',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

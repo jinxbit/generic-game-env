@@ -561,7 +561,7 @@ describe('cards around marker placement (rules version 12)', () => {
     ctx.g.players.p3.hand.push(card(99))
     beginTurn(ctx)
     expect(pendingOf(ctx.g)).toEqual(['p3'])
-    playEvent(ctx, 'p3', card(99))
+    playEvent(ctx, 'p3', card(99), undefined)
     expect(ctx.g.firstPlayer).toBe('p3')
     passWindow(ctx, 'p3', (c, w) => resumeWindow(c, w))
     expect(ctx.g.step.kind === 'markers' || ctx.g.step.kind === 'draft').toBe(true)

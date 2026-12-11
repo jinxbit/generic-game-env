@@ -145,6 +145,8 @@ function stopped(s: GameState, stop: Stop | undefined): boolean {
 function direct(s: GameState, setup: Setup, seed: number): GameAction {
   const wants = setup.markers ?? []
   const st = s.game.step
+  // A card window or reaction (rules version 12, hotseat) waits on its players: they pass.
+  if (s.game.window || s.game.reaction) return simplestMove(s, seed)
   if (st.kind === 'markers') {
     const a = placeMarkers(s, st.waiting[0], wants)
     if (a && accepted(s, a)) return a

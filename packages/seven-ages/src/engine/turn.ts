@@ -87,13 +87,20 @@ export function beginTurn(ctx: Ctx): void {
   for (const p of Object.values(g.players)) p.extraMarkers = []
   chronicle(ctx, { kind: 'turn', when: 'turn', text: `Turn ${g.turn} begins; ${playerName(ctx, g.firstPlayer)} holds the turn marker.` })
   // Rules version 12 (hotseat): cards played at the start of a turn (Oy! It’s MY go!, Vibrant Dynasty), by any player (./windows.ts).
-  if (openWindow(ctx, 'turnStart', null, null, playerOrder(ctx))) return
+  if (openWindow(ctx, 'turnStart', null, null, playerOrder(ctx))) {
+    // Meanwhile the turn stands at marker placement, nobody placing yet.
+    g.step = { kind: 'markers', prompt: openPrompt(ctx), waiting: [] }
+    return
+  }
   markerPhase(ctx)
 }
 
 /** After the start of a turn: the draft (option 5) or marker placement. */
 function markerPhase(ctx: Ctx): void {
   const g = ctx.g
+  // After a turn-start window: placement was waiting on nobody.
+  const held = g.step.kind === 'markers' && g.step.waiting.length === 0 ? g.step.prompt : null
+  if (held !== null) closePrompt(ctx, held)
   const sets = enhancedSets(ctx)
   if (sets === 1 || sets === 2) {
     const pool: MarkerFace[] = []

@@ -6,11 +6,18 @@ plan-then-submit building, Production with upkeep folded in, the manoeuvre
 radial menu, Civilise planner, battle board, trade table, retreat, heresy,
 Undo reopening a plan, stack tokens, map modes and wheel zoom).
 
-Empire **special abilities** run (rules version 2). Card **events** run from
-rules version 7, but only at the player's own moments (their Civilise,
-Destiny, Start empire and Production) and only for the 41 CE cards listed in
-`src/data/cards/ce/events.ts`; section O tests them. Artefacts played from
-cards (Civilise) are in.
+Empire **special abilities** run (rules version 2; every CE special from
+version 10, section P). Card **events** run from rules version 7 at the
+player's own moments (sections O and Q), and in hotseat rooms from versions
+11-12 also as reactions and at other players' moments (section R); the cards
+still text only are listed in `src/data/cards/ce/events.ts`. Artefacts played
+from cards (Civilise) are in. Sections S and T cover the stances, room
+options and notes of 7-11 Dec.
+
+**Card windows (hotseat, rules version 12).** Anyone involved holding a card
+playable at that moment is asked first ("… start their Production. Play a
+card?"), so a case may stop on such a question for another seat. Pass it
+unless the case says otherwise; the play-test page follows whoever must act.
 
 Each scenario is tagged **R** (representative: what a normal game does all
 the time) or **E** (edge case: rare, tricky, or where bugs like to hide).
@@ -807,9 +814,13 @@ work anywhere once two chapters with tagged scenes are posted (N2).
   annals. The pasted reply is flagged: numbers outside a battle. Undo brings
   the chapters back.
 
+### N17 (R, real room) No automatic narrative
+- **Steps:** Room with Claude connected: play to the end of a round; wait a minute. Open an encyclopedia entry that has no article. Look at the room options; then press Write next missing action.
+- **Expected:** Nothing is written on its own: no annals at round end, no sources after annals, no article on open. The entry offers “Write this article”. The option “Claude writes the chronicle after every round” is hidden; every button still writes when clicked.
+
 ---
 
-## O. Card events (rules version 7, own moments only)
+## O. Card events (rules version 7, own moments)
 
 Events are played from the Orders panel at your own moment: the Civilise
 planner, the Destiny panel, under the Production build plan and in Start
@@ -885,10 +896,213 @@ start have no plan, so events there play at once.
 - **Expected:** the hand fills to 9.
 
 ### O9 (E) Events not built yet, other players' moments
-- **Steps:** look at Plague (c102) and Counterspy (c22); switch seat while the
-  Egyptians civilise.
+- **Steps:** Egyptians produce; look at Secret Mobilisation (c79) in the
+  Production event list; switch seat while the Egyptians produce.
 - **Expected:** "no effect in this version yet" (still playable and
-  discarded); nobody else gets event buttons.
+  discarded; under version 12 also La Belle Alliance, Miracle Cure's leader
+  part, Infiltration, Intervention, Blowback, Nine Lives); outside a card
+  window (section R) nobody else gets event buttons.
+
+---
+
+## P. Empire specials (rules versions 8-10)
+
+Specials the earlier versions left as text: any-age and age-1 cards
+(version 8), ages 2-7, start ages that depend on who is in play, Assassins
+and sea income (version 10). Readings in `RULES.md` AMBIG-17 and AMBIG-18.
+Several cases turn a scenario's empire into the card under test (same areas
+and units), so the names differ from the scenario's.
+
+### P1 (R) Pirate State: prize and glory for a win at sea (c98)
+- **Steps:** Two Egyptian galleys have sailed into the Eastern Mediterranean against the Pirate State’s two. As the Pirates (the view follows), find the prize toggle next to Commit. Toggle it to 3 money and back to a lost ship; commit and fight until someone wins. Undo to the start, set the prize to 3 money and win again.
+- **Expected:** Only the Pirate State’s side shows “Prize if we win: a lost ship / 3 money”; the default is a lost ship. A Pirate win: +1 glory for that player and one of the Egyptians’ lost galleys becomes a Pirate galley there (with money: +3 money, no ship). The log says so. An Egyptian win gives the Pirates nothing.
+
+### P2 (R) Phoenicians bribe an invader out (c9)
+- **Steps:** The Sumerians have moved into Syria, which the Phoenicians control. As the Phoenicians’ player (the view follows), read the bribe question. Pay; then Undo and choose Fight instead.
+- **Expected:** “Pay the Sumerians N money (1 per unit) to retreat before the battle?” with Pay N and Fight; N is the number of Sumerian units in Syria. Pay: the Phoenicians lose N money, the Sumerians gain N, the Sumerian units go back out of Syria with no pursuit, and Syria stays Phoenician. Fight: the battle board opens as usual.
+
+### P3 (E) Celts: a spear or archer rides with a chariot (c14)
+- **Steps:** Select the archer alone in the Alps: Illyria (via Austria) is out of reach. Select the chariot and the archer together and move them Alps → Austria → Illyria. Try to move the chariot on again.
+- **Expected:** Together they reach the chariot’s areas, further than the archer alone. The archer arrives with the chariot; both have ended their move (the chariot can’t go on). Only one foot unit per Manoeuvre rides: a second spear can’t join another chariot ride.
+
+### P4 (R) Immediate glory: land from a more advanced empire (13.001)
+- **Steps:** The Celts (level 10) attack the Romans (level 12) in Cisalpine. Fight it out; Undo and replay until the Celts win once.
+- **Expected:** When the Celts take Cisalpine their player gets +1 glory (“land liberated from a more advanced empire”), named in the log. A Roman win gives the Celts nothing.
+
+### P5 (R) Hellenes start with Democracy (c5)
+- **Steps:** Flip the Start marker in front of you and pick the Hellenes (age 2 game). Start with Democracy. Undo; pick Novgorod.
+- **Expected:** Two buttons: Start Hellenes and Start with Democracy. The Hellenes hold the Democracy artefact and the player gets its glory at once; the log says so. Novgorod (ages 3-4) can’t start in age 2: no buttons, the reason shown.
+
+### P6 (E) Free State and Successor State take a parent’s special (c99, c162, AMBIG-18)
+- **Steps:** Flip Start. Pick the Free State: look at the areas it may start in, start in Greece (held by the Shang from China, disordered, no leader). Hover the new empire: its special, trade number and restrictions. Undo. Pick the Successor State: start it on the Shang (no leader, Shansi disordered).
+- **Expected:** The Free State is offered only leaderless, disordered areas whose ruler’s capital is on another continent; after set-up it draws one leader from the cup. It shows the Shang’s special, set-up and trade numbers, without the Shang’s initial benefits. The Successor State takes Greece and Shansi and the Shang’s special and glory icons. If the Shang are discarded later, it takes over the Shang card.
+
+### P7 (E) Saxons: two land units on one ship in age 2 (c23)
+- **Steps:** Select the galley and two spears in Syria and move them over the Eastern Mediterranean to Cyprus. Undo; try three spears with the one galley.
+- **Expected:** Accepted: one galley carries both spears (age 2); one spear stays in Syria. Three are refused: a ship carries two land units for the Saxons in age 2 (one for everyone else, and for the Saxons from age 3).
+
+### P8 (E) Numidians send cavalry to a trade partner (c114)
+- **Steps:** Flip and trade with the Phoenicians; play the trade through to the settlement. In the settlement, pick the two light horse under Cavalry swap and settle.
+- **Expected:** The settlement shows a Cavalry swap row: pick 2 for +1 glory, or none. The two horsemen leave Egypt and stand in Syria (the Phoenician capital) as Phoenician units; +1 glory; the log says so.
+
+### P9 (E) Tibet: the Dalai Lama once per age (c148, c89)
+- **Steps:** Flip and act. In the Civilise planner, promote the Dalai Lama (he has appeared before in this game). Remove him again (or Undo the plan) and try to promote him a second time in this age.
+- **Expected:** Promotion is offered and works although he appeared before. A second promotion in the same age is refused (“once per age”). Il Papa (Papal States, c89) works the same way.
+
+### P10 (R) Vietnamese evade before the battle (c84)
+- **Steps:** The Macedonians cross into Asia Minor. As the Vietnamese player, look at the question before the first round. Retreat (evade) to Cappadocia. Then Undo and fight instead.
+- **Expected:** Before round 1 the Vietnamese may retreat; only adjacent areas every unit there may retreat to are offered. All their units go to one area, no battle, no pursuit; the Macedonians take Asia Minor. Only once per enemy action.
+
+### P11 (E) Visigoths start where Alaric stands (c125)
+- **Steps:** Flip Start; pick the Visigoths (age 3 game). Look at the start areas. Start them.
+- **Expected:** Alaric’s area (the Low Countries, with the Goths) is one of the start areas. Alaric and the units with him join the Visigoths. (At sea he would land in Dacia.)
+
+### P12 (R) Hapsburg marriage costs 3 glory (c46)
+- **Steps:** Flip the Hapsburgs’ Production. Open Marriage marker in Orders and marry the French; finish. Play on to the French Manoeuvre and move a unit from Normandy into Gascony (Hapsburg). Undo to before the marriage; play the French Manoeuvre without moving into Hapsburg land.
+- **Expected:** The marker goes on the French (shown in the row’s title); a second one in the same action is refused. The French player loses 3 glory as they enter Gascony; the marker comes off. Without moving in, no glory is lost and the marker comes off after the French action.
+
+### P13 (E) India disorders a neighbour; Iran adopts a religion (c151, c154)
+- **Steps:** Flip Start; start India in Bengal (or Bengal and a neighbour). Finish the set-up build. At “a last set-up choice”, try to finish without choosing, then disorder Tibet. Undo to the Start; start Iran instead and finish its set-up.
+- **Expected:** After the build India gets “Disorder one neighbouring area” listing only non-neutral areas next to its start areas (Tibet). It can’t finish without one; Tibet becomes disordered. Iran gets “Adopt a religion” with what empires in its Range hold (optional).
+
+### P14 (E) Start ages that depend on who is in play (c43, c44, AMBIG-17)
+- **Steps:** Flip Start and pick the Venetians (ages 3-5; this is age 4). Undo the case, and with the Italians gone (or in a room without them) pick the Venetians again.
+- **Expected:** Refused with the reason: Venetians can’t start while Italians is on the map. Without the Italians they start normally. (Other cards: Spartans start in age 1 while the Hellenes are in play; the United States in age 5 when an empire ruled from outside North America holds its start areas.)
+
+### P15 (R) Assassins attempt an assassination (c109)
+- **Steps:** Flip and act. Open “Attempt an assassination” in Orders and pick a leader. Keep a card or discard and pick another (up to 3); then as the target’s player pick (up to its Leader number). Try a second attempt in the same Civilise.
+- **Expected:** Only leaders of empires in Range are listed. Each side sees only its own card. A higher assassin card removes the leader and gives 2 glory; a tie or lower fails. Only one attempt per Civilise.
+
+### P16 (R) Sea and ocean income (04.003)
+- **Steps:** Flip and act; read the income breakdown.
+- **Expected:** The Eastern Mediterranean (held by the galley) pays 3; an ocean area would pay 2 (3 for New Zealand), oil in age 7.
+
+---
+
+## Q. More card events (rules version 9, own moments)
+
+The 19 own-moment events added in version 9 (`engine/cardEventsMore.ts`,
+`RULES.md` AMBIG-20). Plague is in section R, since version 11 plays it as
+printed.
+
+### Q1 (R) Vizier, Currency Crisis, Tribute (AMBIG-20)
+- **Steps:** Flip and act. Vizier (c92): play it. Currency Crisis (c74) on the Egyptians: look at the choices, take half from the Phoenicians. Tribute (c27) on Egypt: pick Cyrenaica. Send the plan, then look at the next Production income (or the income preview).
+- **Expected:** Vizier takes the top card of the discard pile into your hand (a Vizier picked up can’t be played in the same action). Only your own empires are offered; choices are “take N” (up to half, rounded up) or 0 from each other empire; the Phoenicians lose what the Egyptians gain. Cyrenaica’s income is added to the Egyptians’ income while it stays neutral; an empire that later takes it ends the tribute and loses 1 glory.
+
+### Q2 (R) New World, Union, Anschluss!, Flood (AMBIG-20)
+- **Steps:** Flip and act. New World (c16) on Greece (Egyptian, across the sea from their capital): tick two neighbouring neutral areas and play. Union (c154) on Egypt: look at the choices. Anschluss! (c112) on the Egyptians: Palestine (Phoenician, disordered, no leader). Flood (c63) on Nubia.
+- **Expected:** New World is offered only on areas on another continent than the capital; it ticks up to 4 neutral land areas, each gets a land unit moved in, and never leaves an area empty (too many ticks are refused). Union puts a unit in each adjacent vacant land area (with Option 10, or converts an adjacent kingdom). Palestine and its units become Egyptian. Flood disorders Nubia and a chain of held areas along the river towards the sea, as long as the card picked allows.
+
+### Q3 (R) Leaders: Official Enquiry, Cabinet Reshuffle, Maestro, Defector! (AMBIG-20)
+- **Steps:** Flip and act. Official Enquiry (c4) on the French (they hold Autocracy): pick the Scientist. Cabinet Reshuffle (c148) on the French, then promote. Maestro (c53) on the French: look at the leaders offered, pick one and place it. Defector! (c103) on Castile (the Spanish Artist).
+- **Expected:** Official Enquiry is only offered on your own empire with a government; the leader goes and you may promote once more this Civilise. Cabinet Reshuffle: Leader number +1; remove any leaders and promote up to it. Maestro offers named leaders of the age before or after (and the cup); the chosen one is placed as a kept leader. Defector!: if the card picked beats the Artist’s abilities, the Artist joins the French in their capital.
+
+### Q4 (R) The king is dead…, Reform the Army, Hidden Treasure, Exotic Artefact (AMBIG-20)
+- **Steps:** Flip and act. The king is dead… (c159) on the French: tick Autocracy and Christianity. Reform the Army (c146): in its picker turn two spears into knights. Hidden Treasure (c133) on the Ottomans, then play their card’s artefact from the artefact picker. Exotic Artefact (c6), then a green artefact one age early.
+- **Expected:** Both artefacts are discarded with no disorder. Up to 5 units are replaced free, by types the French may build where they stand (no land units at sea). The Ottomans’ artefact shows in the picker and is played as if from your hand; their card stays theirs. Exotic Artefact allows one green artefact an age early; refused without a green artefact in hand.
+
+### Q5 (E) New Dynasty takes a troubled empire (AMBIG-20)
+- **Steps:** Flip and act. New Dynasty (c1) on the Shang (4 disordered areas, no leader). Undo and replay a few times.
+- **Expected:** When the card picked plus the Shang’s leaders is less than 4, the Sumerians’ player takes the Shang (units recoloured, unflipped Shang markers pass over) and Hopeh, the capital, is disordered; otherwise nothing happens. The log shows the card.
+
+### Q6 (E) Gods’ Favourite turns Destiny into Civilise (AMBIG-20)
+- **Steps:** Flip and act. Play Gods’ Favourite (c108) on the Egyptians. Play Gold Mine (c93); try to promote a leader; end the Civilise.
+- **Expected:** A Civilise for cards only opens (events and artefacts). Gold Mine pays 30 (as in Civilise); leader moves are refused; ending it returns to the Destiny with the same hand limit.
+
+### Q7 (E) Near Enough: set up next to a start area (AMBIG-20)
+- **Steps:** Flip and start the Egyptians; in the set-up build play Near Enough (c23).
+- **Expected:** It offers land areas next to a start area (“Egypt > Cyrenaica”…); the empire sets up there instead.
+
+---
+
+## R. Card reactions (hotseat, rules versions 11-12)
+
+In a hotseat room the players an event involves are asked, in seat order
+from the First player, whether to cancel it, but only those holding a card
+that can (`RULES.md` AMBIG-21). Version 12 adds windows at other players'
+moments: the start of Production, Manoeuvre, Trade, Destiny and Start empire,
+before each round of conflict, Free progress, Harvest glory, the start of a
+turn and after marker placement (AMBIG-22). Not asked outside hotseat.
+
+### R1 (R) Cancel an event with a card (AMBIG-21)
+- **Steps:** Flip and act. Play Plague (c102) on Mesopotamia (Sumerian) and send the plan. The view moves to the Sumerians’ player: read the question; Cancel it with Miracle Cure. Undo; play it again and cancel with Bad Augury instead.
+- **Expected:** Only the players involved (the Sumerians’ owner) are asked; the Phoenicians’ player holds Bad Augury too but is not asked. The hotseat gate hands the device over. “… play Plague on Mesopotamia. Answer it?” with Cancel it with Miracle Cure, Cancel it with Bad Augury and Let it happen. Cancelled: both cards are discarded, nothing happens to Mesopotamia, and the view returns to the Egyptians’ Civilise.
+
+### R2 (R) Cancel the cancel; Plague as printed (AMBIG-21)
+- **Steps:** Flip and act. Play Plague on Mesopotamia; as the Sumerians, cancel with Bad Augury. As the Egyptians (asked now), cancel the Bad Augury with God will protect (c113). Plague strikes: as the next player, choose where it goes next. Undo and let the Sumerians simply let it happen.
+- **Expected:** After Bad Augury the Egyptians are asked about it (“cancel with … It was played against Plague on Mesopotamia”). The cancelled cancel lets Plague through. If the card picked beats the leaders, Mesopotamia loses its cheapest unit and is disordered; the player to the left of the one who played it picks the next area: only held areas next to the last one, not chosen before. It goes on while the card beats the leaders.
+
+### R3 (E) The ↯ badge and “Don’t ask me about this” (AMBIG-21)
+- **Steps:** View as the Sumerians’ player and open the hand: look at Miracle Cure and Drought. On Miracle Cure press “Don’t ask me about this”. Back as the Egyptians, flip and play Plague on Mesopotamia. Undo past the mute; press “Ask me again” instead, and play Plague again.
+- **Expected:** Cards that can react carry ↯ reaction; the card panel shows each part (“↯ Reaction: cancels Plague”) with its own button. Drought has two parts (cancel, and its own effect). Muted: Plague goes ahead without asking the Sumerians (the mute is a logged action, Undo removes it). Unmuted: they are asked again.
+
+### R4 (R) A window at the start of Production: Drought (AMBIG-22)
+- **Steps:** Flip the Egyptians’ Production. As whoever is asked, play Drought on the Egyptians, then Pass. Undo; pass without playing.
+- **Expected:** Before income, “Pharaonic Egyptians start their Production. Play a card?” goes to the players in the Egyptians’ Range holding a playable card (the Phoenicians); the Shang hold Drought too but are out of Range and not asked. Only the cards playable now are shown. The land income is halved; Drought only goes on the empire producing. Passing: income as usual.
+
+### R5 (R) Conflict cards: Trained Bands, Treachery (AMBIG-22)
+- **Steps:** The Romans attack the Alps. Before round 1, as the Celts’ player, play Trained Bands (c106) on your side and Pass; fight a round. Undo; play Treachery (c62) on the Alps instead, choosing the Celts as winners.
+- **Expected:** “A round of conflict in the Alps starts. Play a card?” for the Celts’ player; Trained Bands gives their infantry +1 front and support for the rest of the conflict (the battle board shows it). Treachery ends the conflict: the Romans retreat at once (with pursuit losses, Option 6).
+
+### R6 (R) Manoeuvre cards: Lost! (AMBIG-22)
+- **Steps:** Flip the Romans’ Manoeuvre. If the Romans’ own player is asked first, Pass. As the Celts’ player, play Lost! (c120) on the Romans and Pass. As the Romans, look at how far a unit can move.
+- **Expected:** The window opens at the start of the Manoeuvre for the involved players holding a playable card, in seat order from the First player: the Celts (in Range) get Lost!. Each area costs the Romans one more movement point to enter for this action.
+
+### R7 (E) Trade cards: Joint Venture, Grifter (AMBIG-22)
+- **Steps:** Flip and trade with the Phoenicians. After both cards are played, as the Phoenicians, play Joint Venture (c85). Undo; play Grifter (c36) on the Phoenicians instead, and change your card once the cards are shown.
+- **Expected:** Joint Venture: both empires progress one level more than the trade gives. Grifter: after the reveal the Phoenicians may swap their trade card before the result is worked out.
+
+---
+
+## S. Stances and room options (11 Dec)
+
+### S1 (R) Set stances with the keyboard when an action ends
+- **Steps:** Flip and act; press the button that ends the Destiny. Without clicking: 1, Tab, 3, Shift+Tab, B, type a belief, Enter, then Enter. Next Egyptian action: end it, press Esc; end it again and Enter with nothing changed.
+- **Expected:** The move is held and a stance window opens over the table listing every other player’s empire, the first highlighted. The number sets the highlighted stance and moves on (0 none … 5 shared + existential); Tab skips; Shift+Tab goes back; B opens the belief line, Enter closes it; after the last empire Enter sends the stances, then the Destiny. One STANCE entry in the log, then the move. Esc returns to the plan with nothing sent; the stances set before are shown again (they persist); with nothing changed Enter sends only the move.
+
+### S2 (E) Maximum empires per player (01.002-01.003)
+- **Steps:** Place markers for the first seat (cap 1, they hold one empire). Real room: in the create-room form click each “Maximum empires per player” button (Rulebook, 1 … 6); create a room with 2.
+- **Expected:** No marker can go in front of you; Orders says “You hold your maximum of 1 empire, so your markers go on them only (01.003).” A Start marker in front is refused. Only the clicked button is highlighted (amber); the room summary shows “max 2 empires each”; Rulebook = empires in the game ÷ players.
+
+### S3 (R, real room) The room form starts on 7 Ages in hotseat
+- **Steps:** Open Create room.
+- **Expected:** 7 Ages and Hotseat are already chosen; other games and modes can still be picked.
+
+### S4 (R, real room) One-click test logins (local build)
+- **Steps:** Local build with VITE_TEST_ACCOUNTS=4 and a non-production VITE_ENVIRONMENT, signed out: open the home page; click Tester 2. Sit Tester 2 in a room, sign out, sign in as Tester 2 again (another browser too). Production build (or the hosted site).
+- **Expected:** Tester 1 … Tester 4 buttons; the first click creates the account and signs in, later clicks just sign in. The seat and the games are still Tester 2’s. No tester buttons.
+
+### S5 (E, real room) Hotseat reads fetch only new entries
+- **Steps:** A hotseat room well into a game: DevTools → Network; reload the page. Make a move; switch to another tab and back.
+- **Expected:** Reads go to get-game-state with a sinceActionIndex cursor (a few KB), not the whole game_state row; a reload starts from the cache. Returning to the tab fetches only the new entries; the board is the same as after a full reload.
+
+---
+
+## T. Notes, ambitions and the Harvest report (7-10 Dec)
+
+### T1 (R) Turn note under the Orders
+- **Steps:** Write a thought in the turn-note box under the Orders; reload the page (or switch seat and back). Flip and act (the next move). Write another and press Ctrl+Enter.
+- **Expected:** The draft survives the reload and the seat change. The note goes into the log as a note just before the move; the box empties. Ctrl+Enter (or Save now) sends the note alone. An empty box changes nothing.
+
+### T2 (R) A plan note per empire when placing markers
+- **Steps:** While placing markers, write “Why this action for Celts, Gauls?” for an empire; lock in. Play on until that empire’s marker comes up, then act. Undo the markers; lock in again without touching the note.
+- **Expected:** The note is sent before the markers. At the flip it shows under the marker beside Flip and act; while the empire acts, “✎ Your plan for …” sits above the Orders question. An unchanged note isn’t sent again.
+
+### T3 (R) Ambitions on the empire tooltip, card and hand
+- **Steps:** Hover an empire on the map; look at its card in the Empires dock; hover a card in the hand. Hover an ambition chip on an empire card (a Harvest has just happened).
+- **Expected:** “Ambitions · glory at Harvest”: one row per category with how it pays (1st +2 · 2nd +1, +1 held / −1 lost, +1 each); chips with one dot per scoring place on the card; the hand card shows its printed ambitions. The chip’s tooltip lists that category’s standings at the last Harvest: every empire by place with its value, this one highlighted, the glory taken.
+
+### T4 (R) The Harvest report
+- **Steps:** Read the Harvest preview in Orders (and on the Harvest pill of the action track). Expand ⤢; open Standings, Empires and Categories; press Esc.
+- **Expected:** Preview: standings with place change and start → after glory, earlier glory this turn marked ◆, your empires’ reasons. Standings split each change into earlier glory, bought glory and Harvest scoring; Categories show how each value was made and who took what; Esc closes.
+
+### T5 (E, real room) Hotseat pass-the-device toggle
+- **Steps:** Hotseat room as its owner: room menu → Show “pass the device”; make a move; then Stop showing it. As a non-owner (or an imported game): look at the menu and the gate.
+- **Expected:** Turning it on lets the current player finish; the gate appears from the next hand-off; turning it off removes it at once. No config bump, the game goes on. Only the owner sees the item; imported games start with the prompt off.
+
+### T6 (E, real room) Other players’ moves arrive by push (hidden information)
+- **Steps:** Live room with hidden information, 2 browsers, DevTools → Network in B. A moves. In B, block the realtime socket (or go offline briefly), let A move, restore.
+- **Expected:** B updates without a get-game-state call (the push carried B’s own patch); B never sees A’s secrets. A missed push falls back to a get-game-state fetch after a short grace; B ends on the same state.
 
 ---
 

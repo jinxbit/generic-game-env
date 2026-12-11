@@ -131,6 +131,17 @@ export function beginProduction(ctx: Ctx, marker: ActionMarker, e: Empire): void
   const g = ctx.g
   const income = incomeOf(ctx, e, marker.id)
   addMoney(e, income.total)
+  // Where an empire's wealth comes from (Lior, 11 Dec 2026: "income from cities is really important"): the Production's income, its richest lands first.
+  const sources = income.areas.filter((x) => x.value > 0).sort((a, b) => b.value - a.value)
+  const named = sources.slice(0, 3).map((x) => `${ix(ctx).area.get(x.area)?.name ?? x.area}${g.areas[x.area]?.city ? ` (city ${g.areas[x.area].city})` : ''}`)
+  chronicle(ctx, {
+    kind: 'income',
+    text: `The ${e.name} gather an income of ${income.total}${named.length ? `, most of it from ${named.join(', ')}${sources.length > 3 ? ` and ${sources.length - 3} other land${sources.length - 3 === 1 ? '' : 's'}` : ''}` : ''}${income.halvings.length ? `; halved by ${income.halvings.join(', ')}` : ''}.`,
+    players: [e.owner],
+    empires: [e.id],
+    areas: sources.map((x) => x.area),
+    data: { total: income.total, areas: income.areas, cities: Object.fromEntries(sources.filter((x) => g.areas[x.area]?.city).map((x) => [x.area, g.areas[x.area].city])), halvings: income.halvings },
+  })
   say(ctx, `${e.name} earn ${income.total} income${income.halvings.length ? ` (halved: ${income.halvings.join(', ')})` : ''}.`)
   // Environmental sustainability (04.015).
   if (g.climateClock !== null) {

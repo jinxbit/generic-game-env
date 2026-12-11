@@ -43,7 +43,8 @@ import { preAction } from './engine/powers.ts'
 import { build, buildElite, buildFort, disband, endProduction } from './engine/production.ts'
 import { discardEmpire } from './engine/upkeep.ts'
 import { beginSetup, bid, chooseColour, discardToLimit, redeem, subdeckPick } from './engine/setup.ts'
-import { finishSetupStage, setupCapital, setupLeader, startEmpire } from './engine/start.ts'
+import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire } from './engine/start.ts'
+import { marry } from './engine/marriage.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
@@ -461,6 +462,10 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return setupLeader(ctx, p, a.name, a.area)
     case 'SETUP_CAPITAL':
       return setupCapital(ctx, p, a.area)
+    case 'MARRY':
+      return marry(ctx, p, a.empireId)
+    case 'SETUP_SPECIAL':
+      return setupSpecial(ctx, p, a.disorder, a.adopt, a.fromEmpireId)
     case 'DISBAND':
       return disband(ctx, p, a.unitIds)
     case 'BUILD':
@@ -474,7 +479,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'TRADE_CARD':
       return tradeCard(ctx, p, a.prompt, a.cardId)
     case 'TRADE_SETTLE':
-      return tradeSettle(ctx, p, a.gift, a.keep, a.advance)
+      return tradeSettle(ctx, p, a.gift, a.keep, a.advance, a.cavalrySwap)
     case 'MOVE':
       return chronicleMoves(ctx, [move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)])
     case 'MOVES':
@@ -1226,13 +1231,16 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * `GameData.moreSpecials`; under 1-7 they are text only. Version 9 adds the
  * own-moment events that needed new engine work (New Dynasty, Flood, Plague,
  * Union, Vizier, …; engine/cardEventsMore.ts) — `GameData.moreCardEvents`;
- * under 7-8 those stay text only. All run from this one code path and all
- * stay registered (`gameDefinitionV1`-`V4`, `V6`-`V8`), so a game replays
- * exactly as it was played.
+ * under 7-8 those stay text only. Version 10 puts the age 2-7 specials in
+ * force — Saxon ships, Numidian cavalry swap, repeat Dalai Lama / Il Papa,
+ * Vietnamese evasion, Alaric, Hapsburg marriage, the India / Pakistan / Iran
+ * set-up choices, early starts by start area — `GameData.lateSpecials`. All
+ * run from this one code path and all stay registered (`gameDefinitionV1`-
+ * `V4`, `V6`-`V9`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 9,
+  rulesVersion: 10,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1255,6 +1263,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 7) game.cardEvents = true
     if (lobby.rulesVersion >= 8) game.moreSpecials = true
     if (lobby.rulesVersion >= 9) game.moreCardEvents = true
+    if (lobby.rulesVersion >= 10) game.lateSpecials = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1333,5 +1342,8 @@ export const gameDefinitionV6: GameDefinition<GameData, GameOptions, GameAction>
 /** Rules version 7 — the specials RULES.md AMBIG-17 listed as text only, and every immediate-glory box but "N per trade won", did nothing. Kept registered so games started under it still replay. */
 export const gameDefinitionV7: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 7 }
 
-/** Rules version 8 — CE card events at own moments, but New Dynasty, Flood, Plague, Union, Vizier and the other events that needed more engine work were text only. Kept registered so games started under it still replay. */
+/** Rules version 8 — the own-moment events that needed more engine work (New Dynasty, Flood, Plague, Union, Vizier…) and the age 2-7 specials (Saxon ships, Hapsburg marriage, India's set-up disorder…) were text only. Kept registered so games started under it still replay. */
 export const gameDefinitionV8: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 8 }
+
+/** Rules version 9 — the age 2-7 specials (Saxon ships, Hapsburg marriage, India's set-up disorder…) were text only. Kept registered so games started under it still replay. */
+export const gameDefinitionV9: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 9 }

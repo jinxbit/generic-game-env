@@ -31,7 +31,7 @@ import { ambitionHover } from './AmbitionTip.tsx'
 import { PlayerHover } from './PlayerTip.tsx'
 import type { Empire, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
-import { SpecialText } from '../SpecialText.tsx'
+import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { listDiff } from './planDiff.ts'
 import type { Table } from './context.ts'
 
@@ -213,7 +213,7 @@ function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; a
       )}
       {cardById(e.cardId).empire.specialText && (
         <div className="mt-1 text-[11px] leading-snug">
-          <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} v8={Boolean(t.g.moreSpecials)} compact />
+          <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
         </div>
       )}
       <LeaderLine t={t} e={e} />

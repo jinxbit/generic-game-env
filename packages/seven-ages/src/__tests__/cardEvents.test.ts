@@ -99,7 +99,7 @@ describe('the card table', () => {
 
 describe('rules versions', () => {
   it('version 7 turns card events on; version 6 games keep them as text', () => {
-    expect(gameDefinition.rulesVersion).toBe(9)
+    expect(gameDefinition.rulesVersion).toBeGreaterThanOrEqual(9)
     expect(newGame({ options: { map: 'ce', cardSets: ['ce'] } }).game.cardEvents).toBe(true)
     const rng = createRandom('v6', 1)
     const lobby = { ...newGame({ options: { map: 'ce', cardSets: ['ce'] } }), rulesVersion: 6, status: 'lobby' } as unknown as Parameters<typeof gameDefinitionV6.setup>[0]

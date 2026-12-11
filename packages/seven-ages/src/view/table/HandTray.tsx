@@ -18,7 +18,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
-import { SpecialText } from '../SpecialText.tsx'
+import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
 
@@ -96,7 +96,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
           {focused.empire.specialText && (
             <div className="mt-1">
               <span className="text-amber-200">Special: </span>
-              <SpecialText card={focused} on={Boolean(t.g.specials)} v8={Boolean(t.g.moreSpecials)} />
+              <SpecialText card={focused} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} />
             </div>
           )}
           <div className="mt-1 text-emerald-300">Artefact: {ARTEFACT_BY_ID[focused.artefact]?.name ?? focused.artefact}</div>

@@ -517,6 +517,13 @@ export function actionEffectArg(ctx: Ctx, e: Empire, prefix: string): string | n
   return hit ? hit.effect.slice(prefix.length + 1) : null
 }
 
+/** La Belle Alliance (c77, rules version 13): the two empires are allied this turn. */
+export function allied(ctx: Ctx, a: string, b: string): boolean {
+  const tc = ctx.g.turnCards
+  if (!tc?.alliances || tc.turn !== ctx.g.turn || a === b) return false
+  return tc.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+}
+
 export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
   if (!e.eventEffects?.length) return false
   const step = ctx.g.step as { marker?: string | null }

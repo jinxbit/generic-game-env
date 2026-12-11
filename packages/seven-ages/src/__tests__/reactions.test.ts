@@ -944,3 +944,30 @@ describe('Secret Mobilisation (rules version 13)', () => {
     expect(ctx.g.window).toBeUndefined()
   })
 })
+
+describe('La Belle Alliance (rules version 13)', () => {
+  it('allies pass through each other’s areas but can’t stop there; their markers are shown', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt'], ['spear', 'spear', 'spear'])
+    const x = raise(ctx, 41, 'p2', ['palestine'], ['spear'])
+    const mv = { id: 'mv', owner: 'p1', face: 'manoeuvre' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(mv, { id: 'mx', owner: 'p2', face: 'trade' as const, empireId: x.id, flipped: false, usedAs: null })
+    ctx.g.players.p1.hand.push(card(77))
+    runAction(ctx, mv, 'manoeuvre')
+    playEvent(ctx, 'p1', card(77), e.id, x.id)
+    passWindow(ctx, 'p1', resumeWindow)
+    expect(ctx.g.step.kind).toBe('move')
+    expect(ctx.g.lastEvents.join(' ')).toMatch(/face-up/)
+    const ids = Object.values(ctx.g.units).filter((u) => u.empireId === e.id).map((u) => u.id)
+    expect(() => move(ctx, 'p1', [ids[0]], [], ['palestine'])).toThrow(/La Belle Alliance/)
+    const beyond = neighbours(ctx, 'palestine').find((a) => a !== 'egypt' && isLand(ix(ctx), a) && !ctx.g.areas[a].heldBy && neighbours(ctx, 'egypt').every((b) => b !== a))!
+    expect(beyond).toBeTruthy()
+    ctx.g.units[ids[0]].mp = 0
+    // Passing through needs no 2:1 (06.017) and starts no conflict.
+    try {
+      move(ctx, 'p1', [ids[0]], [], ['palestine', beyond])
+    } catch (err) {
+      expect(String(err)).not.toMatch(/twice as many|La Belle/)
+    }
+  })
+})

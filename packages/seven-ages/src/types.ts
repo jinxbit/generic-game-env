@@ -1194,7 +1194,7 @@ export interface GameData {
   /** Cards played around marker placement this turn (rules version 12): Vibrant Dynasty's extra loose markers, Slept in, Time Wrinkle, Bribed Minister. */
   /** Golden Age (c161, rules version 12): its marker's area and empire, for this turn. */
   goldenAge?: { area: AreaId; empireId: EmpireId; turn: number }
-  turnCards?: { turn: number; /** Cards on one action marker: Corrupt Administration, Shooting Star (by marker id). */ markerEffects?: { marker: string; effect: string }[]; /** Rare Conjunction / Vitesse!: the marker's empire acts again, with this action. */ again?: { marker: string; action: ActionKind }; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean }
+  turnCards?: { turn: number; /** Cards on one action marker: Corrupt Administration, Shooting Star (by marker id). */ markerEffects?: { marker: string; effect: string }[]; /** Rare Conjunction / Vitesse!: the marker's empire acts again, with this action. */ again?: { marker: string; action: ActionKind }; vibrant?: PlayerId[]; wrinkle?: { face: string; done: string[] }[]; bribed?: { player: PlayerId; peek: PlayerId; placed?: boolean }; offered?: boolean; /** La Belle Alliance (c77, rules version 13): pairs of empires allied this turn. */ alliances?: [EmpireId, EmpireId][] }
   /** Plague waiting for `chooser` to pick its next area next to `last` (rules version 11, engine/cardEventsMore.ts). */
   plague?: { chosen: AreaId[]; last: AreaId; chooser: PlayerId }
   /** The last card a player drew into their hand this turn (rules version 13: Nine Lives, c43, may send it back for another). */

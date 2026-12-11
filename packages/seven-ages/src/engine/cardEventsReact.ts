@@ -958,4 +958,17 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       announce(ctx, `Secret Mobilisation: the ${e.name} build in secret this Production.`, e)
     },
   },
+  // c77 La Belle Alliance: on 2 empires at the start of a Manoeuvre; their markers shown, and this turn they pass through each other's areas but don't stop in them.
+  laBelleAlliance: {
+    at: ['manoeuvreStart'],
+    choices: (ctx, play) => otherEmpires(ctx, play, false),
+    run(ctx, play) {
+      const [a, b] = twoEmpires(ctx, play, false)
+      const tc = turnCards(ctx)
+      if (tc.alliances?.some(([x, y]) => [x, y].includes(a.id) && [x, y].includes(b.id))) fail('They are already allied this turn.')
+      tc.alliances = [...(tc.alliances ?? []), [a.id, b.id]]
+      const faces = ctx.g.markers.filter((m) => !m.flipped && (m.empireId === a.id || m.empireId === b.id)).map((m) => `${ctx.g.empires[m.empireId!].name}: ${faceName(m.face)}`)
+      announce(ctx, `La Belle Alliance: the ${a.name} and the ${b.name} are allied this turn.${faces.length ? ` Their markers are turned face-up (${faces.join(', ')}).` : ''}`, a)
+    },
+  },
 }

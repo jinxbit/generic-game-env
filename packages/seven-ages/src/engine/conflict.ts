@@ -130,6 +130,8 @@ function beginConflict(ctx: Ctx, area: AreaId): void {
   say(ctx, `Conflict in ${ix(ctx).area.get(area)!.name}: ${e.name} against ${defender === 'kingdom' ? 'a neutral kingdom' : g.empires[defender].name}.`)
   const briber = bribeSide(ctx, conflict)
   if (briber) conflict.bribe = briber
+  // Vietnamese (c84): defending in a Manoeuvre, one land area per enemy action may evade.
+  if (defender !== 'kingdom' && !conflict.duringStart && isLand(ix(ctx), area) && specialsOf(ctx, g.empires[defender]).evade && !(g.empires[defender].specialsUsed ?? []).includes(`evade:${step.marker}`)) conflict.evade = true
   startRound(ctx)
 }
 
@@ -199,6 +201,7 @@ function tacticianIn(ctx: Ctx, c: Conflict, side: ConflictSide, adjacentToo: boo
 
 function mayRetreat(ctx: Ctx, c: Conflict, me: ConflictSide, them: ConflictSide): boolean {
   if (me.empireId === 'kingdom') return false
+  if (c.evade && c.round === 1 && me === c.defender && evadeTo(ctx, c).length) return true
   if (ctx.opts.artefactEffects && machuPichuNear(ctx, c.area, me.empireId)) return true
   if (them.conflictDisorder > 0) return true
   return tacticianIn(ctx, c, me, true) && me.conflictDisorder + them.conflictDisorder > 0
@@ -264,7 +267,29 @@ export function retreatDecision(ctx: Ctx, player: PlayerId, retreat: boolean, to
   if (!retreat) return advanceRetreat(ctx)
   const side = c[which]
   const other = which === 'active' ? c.defender : c.active
+  if (which === 'defender' && c.evade && c.round === 1) return evade(ctx, c, to ?? {})
   doRetreat(ctx, c, side, other, to ?? {})
+  endConflict(ctx)
+}
+
+/** Where the Vietnamese may evade to (c84): adjacent areas every one of their units there may retreat to. */
+export function evadeTo(ctx: Ctx, c: Conflict): AreaId[] {
+  const units = unitsIn(ctx, c.area, c.defender.empireId)
+  if (!units.length) return []
+  return units.map((u) => retreatOptions(ctx, c.area, u)).reduce((a, b) => a.filter((x) => b.includes(x)))
+}
+
+/** The Vietnamese evade (c84, rules version 10): all to one area (the first unit's pick), before the conflict, without pursuit. */
+function evade(ctx: Ctx, c: Conflict, to: Record<UnitId, AreaId>): void {
+  const options = evadeTo(ctx, c)
+  const pick = Object.values(to).find((a) => options.includes(a)) ?? options[0]
+  const e = ctx.g.empires[c.defender.empireId as EmpireId]
+  const step = ctx.g.step
+  if (step.kind === 'conflicts') claimSpecialOnce(e, `evade:${step.marker}`)
+  delete c.evade
+  const all = Object.fromEntries(unitsIn(ctx, c.area, e.id).map((u) => [u.id, pick]))
+  power(ctx, 'evade', { text: `The ${e.name} slip away from ${ix(ctx).area.get(c.area)!.name} before the battle.`, empires: [e.id], areas: [c.area, pick] })
+  doRetreat(ctx, c, c.defender, c.active, all, false)
   endConflict(ctx)
 }
 

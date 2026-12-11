@@ -11,7 +11,7 @@ import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, parseCounterSet, STATS, UNIT_TYPES }
 import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
-import { V8_FIELDS } from '../data/cards/ce/specials.ts'
+import { V10_FIELDS, V8_FIELDS } from '../data/cards/ce/specials.ts'
 
 /**
  * The type a hidden-information viewer sees for another player's counter that
@@ -91,6 +91,7 @@ export function startsOf(e: Empire): AreaId[] {
 const SPECIALS_ON = new WeakMap<Card, EmpireSpecials>()
 const SPECIALS_OFF = new WeakMap<Card, EmpireSpecials>()
 const SPECIALS_V8 = new WeakMap<Card, EmpireSpecials>()
+const SPECIALS_V10 = new WeakMap<Card, EmpireSpecials>()
 const INHERITED = new Map<string, EmpireSpecials>()
 
 /**
@@ -102,7 +103,7 @@ const INHERITED = new Map<string, EmpireSpecials>()
  * version 1 replays as it was played.
  */
 export function specialsOfCard(g: GameData, card: Card): EmpireSpecials {
-  const cache = !g.specials ? SPECIALS_OFF : g.moreSpecials ? SPECIALS_V8 : SPECIALS_ON
+  const cache = !g.specials ? SPECIALS_OFF : g.lateSpecials ? SPECIALS_V10 : g.moreSpecials ? SPECIALS_V8 : SPECIALS_ON
   const hit = cache.get(card)
   if (hit) return hit
   const s = card.empire
@@ -116,6 +117,7 @@ export function specialsOfCard(g: GameData, card: Card): EmpireSpecials {
   const out: EmpireSpecials = g.specials && s.specials ? { ...base, ...s.specials } : base
   // Rules version 8's fields (data/cards/ce/specials.ts) are text before it.
   if (!g.moreSpecials) for (const k of V8_FIELDS) delete out[k]
+  if (!g.lateSpecials) for (const k of V10_FIELDS) delete out[k]
   cache.set(card, out)
   return out
 }
@@ -126,7 +128,7 @@ export function specialsOf(ctx: Ctx, e: Empire): EmpireSpecials {
   if (!from) return own
   // Free State / Successor State (c99, c162): the special of the empire it started from, less that empire's
   // initial benefits (set-up elites, Manoeuvres, forts, conversion, artefacts, initial costs), plus its own.
-  const key = `${e.cardId}:${from.id}`
+  const key = `${e.cardId}:${from.id}:${ctx.g.lateSpecials ? 10 : 8}`
   const hit = INHERITED.get(key)
   if (hit) return hit
   const theirs: EmpireSpecials = { ...specialsOfCard(ctx.g, from) }

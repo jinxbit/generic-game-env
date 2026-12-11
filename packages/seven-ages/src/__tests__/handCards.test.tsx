@@ -37,12 +37,17 @@ describe('hand cards', () => {
 
   it('marks which parts of an empire’s special are in force (Hapsburgs c46, Saxons c23)', () => {
     const hapsburgs = cardById(1046)
-    const { container, rerender } = render(<SpecialText card={hapsburgs} on />)
+    const { container, rerender } = render(<SpecialText card={hapsburgs} on rules={8} />)
     const status = () => [...container.querySelectorAll('[data-status]')].map((n) => n.getAttribute('data-status'))
-    // 'Convert Franks (c21) or Germans (c33)…' runs; the marriage marker stays text.
+    // Rules version 8: 'Convert Franks (c21) or Germans (c33)…' runs; the marriage marker stays text.
     expect(status()).toEqual(['active', 'text', 'text'])
-    rerender(<SpecialText card={cardById(1023)} on />)
+    rerender(<SpecialText card={cardById(1023)} on rules={8} />)
     expect(status()).toEqual(['partial'])
+    // Rules version 10: the marriage marker and the Saxon ships run too.
+    rerender(<SpecialText card={hapsburgs} on rules={10} />)
+    expect(status()).toEqual(['active', 'active', 'active'])
+    rerender(<SpecialText card={cardById(1023)} on rules={10} />)
+    expect(status()).toEqual(['active'])
     // A rules version 1 game: nothing in force.
     rerender(<SpecialText card={hapsburgs} on={false} />)
     expect(status()).toEqual(['text', 'text', 'text'])

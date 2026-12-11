@@ -908,3 +908,39 @@ describe('Nine Lives and Miracle Cure (rules version 13)', () => {
     expect(ctx.g.drawn).toBeUndefined()
   })
 })
+
+describe('Secret Mobilisation (rules version 13)', () => {
+  it('units built go into reserve, and come out together at the start of any Manoeuvre', async () => {
+    const { build } = await import('../engine/production.ts')
+    const { placeReserve } = await import('../engine/cardEventsReact.ts')
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['egypt', 'palestine'])
+    const x = raise(ctx, 41, 'p2', ['nubia'])
+    e.money = 40
+    const mp = { id: 'mp', owner: 'p1', face: 'production' as const, empireId: e.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(mp)
+    ctx.g.players.p1.hand.push(card(79))
+    runAction(ctx, mp, 'production')
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+    playEvent(ctx, 'p1', card(79), e.id)
+    passWindow(ctx, 'p1', resumeWindow)
+    expect(ctx.g.step.kind).toBe('build')
+    const before = Object.keys(ctx.g.units).length
+    build(ctx, 'p1', 'spear', 'egypt', 1)
+    build(ctx, 'p1', 'spear', 'palestine', 1)
+    expect(Object.keys(ctx.g.units)).toHaveLength(before)
+    expect(e.reserve).toHaveLength(2)
+    // p2's Manoeuvre: p1 is asked (reserve) though holding no card.
+    const mv = { id: 'mv', owner: 'p2', face: 'manoeuvre' as const, empireId: x.id, flipped: true, usedAs: null }
+    ctx.g.markers.push(mv)
+    ctx.g.step = { kind: 'preAction', player: 'p2', marker: 'mv' } as never
+    runAction(ctx, mv, 'manoeuvre')
+    expect(ctx.g.window?.asked).toEqual(['p1'])
+    expect(() => placeReserve(ctx, 'p1', e.id, 'nubia')).toThrow(/controls/)
+    placeReserve(ctx, 'p1', e.id, 'palestine')
+    expect(e.reserve).toBeUndefined()
+    expect(Object.values(ctx.g.units).filter((u) => u.empireId === e.id && u.area === 'palestine')).toHaveLength(4)
+    passWindow(ctx, 'p1', resumeWindow)
+    expect(ctx.g.window).toBeUndefined()
+  })
+})

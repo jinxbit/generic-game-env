@@ -184,6 +184,7 @@ export const CE_EVENT_FAMILY_V13: Record<number, string> = {
   138: 'intervention',
   43: 'nineLives',
   87: 'miracleCure',
+  79: 'secretMobilisation',
 }
 
 /** Why the other events still have no effect (todo.md "Card events still to do"). */

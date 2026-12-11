@@ -597,6 +597,8 @@ export interface StartRule {
 
 export interface Empire {
   id: EmpireId
+  /** Units built under Secret Mobilisation (c79, rules version 13), kept off the map on the empire's card until placed together in one of its areas during a Manoeuvre. */
+  reserve?: Unit[]
   cardId: number
   owner: PlayerId
   counterSet: string
@@ -1421,6 +1423,8 @@ export type GameAction =
   | (Base & { type: 'PLAGUE_AREA'; area: AreaId })
   /** Nine Lives played on you (rules version 13): throw back the card you drew and draw another, or keep it. */
   | (Base & { type: 'NINE_LIVES'; redraw: boolean })
+  /** Secret Mobilisation (rules version 13): put all of an empire's reserve units in one area it controls, during a Manoeuvre. */
+  | (Base & { type: 'PLACE_RESERVE'; empireId: EmpireId; area: AreaId })
   | (Base & { type: 'REMOVE_LEADER'; leaderId: LeaderId })
   | (Base & { type: 'PROMOTE_NAMED'; name: string; area: AreaId })
   | (Base & { type: 'DRAW_LEADER' })

@@ -28,7 +28,7 @@
 
 import type { ActionDescription, ActionResult, GameDefinition, GameState as PlatformGameState, LobbyState, LoggedAction, Random } from '@game-platform/sdk'
 import { askReaction, react } from './engine/reactions.ts'
-import { answerNineLives } from './engine/cardEventsReact.ts'
+import { answerNineLives, placeReserve } from './engine/cardEventsReact.ts'
 import { passWindow } from './engine/windows.ts'
 import { cardById, cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
@@ -411,7 +411,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
   const p = a.playerId
   const g = ctx.g
   // A window (rules version 12): the asked player may play events, or pass.
-  if (g.window && !g.reaction && !g.plague && !g.nineLives && !WHILE_WAITING.has(a.type) && a.type !== 'PLAY_EVENT' && a.type !== 'PASS_WINDOW' && !a.type.startsWith('CHRONICLE')) {
+  if (g.window && !g.reaction && !g.plague && !g.nineLives && !WHILE_WAITING.has(a.type) && a.type !== 'PLAY_EVENT' && a.type !== 'PASS_WINDOW' && a.type !== 'PLACE_RESERVE' && !a.type.startsWith('CHRONICLE')) {
     fail(`Waiting for ${ctx.names[g.window.asked[0]] ?? g.window.asked[0]} to play a card or pass.`)
   }
   if ((g.reaction || g.plague || g.nineLives) && !WHILE_WAITING.has(a.type) && !a.type.startsWith('CHRONICLE')) {
@@ -538,6 +538,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return g.step.kind === 'civilise' && !g.window ? civiliseEvent(ctx, p, a.cardId, a.target, a.choice) : playEvent(ctx, p, a.cardId, a.target, a.choice)
     case 'REACT':
       return answerReaction(ctx, p, a.cardId ?? undefined, a.target, a.choice)
+    case 'PLACE_RESERVE':
+      return placeReserve(ctx, p, a.empireId, a.area)
     case 'NINE_LIVES':
       return answerNineLives(ctx, p, a.redraw)
     case 'PLAGUE_AREA':

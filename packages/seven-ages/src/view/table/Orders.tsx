@@ -50,6 +50,7 @@ import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from '
 import { currentPlan } from '../../notePlan.ts'
 import { cancelsPlay, modifierOf, modifiesPlay, playName } from '../../engine/reactions.ts'
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
+import { reserveAreas } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
 
 // ------------------------------------------------------------------ pieces
@@ -400,11 +401,38 @@ function WindowFlow({ t }: { t: Table }) {
         {w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} />
+      <ReserveButtons t={t} />
       <div className="mt-2">
         <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
           Pass
         </Act>
       </div>
+    </div>
+  )
+}
+
+/** Secret Mobilisation (rules version 13): your empires' reserve units, put all together in one area they control. */
+function ReserveButtons({ t }: { t: Table }) {
+  if (!t.me) return null
+  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me && e.reserve?.length)
+  const rows = mine.map((e) => ({ e, ...reserveAreas(t.ctx, t.me!, e.id) })).filter((r) => r.areas.length)
+  if (!rows.length) return null
+  return (
+    <div className="my-2 space-y-1">
+      {rows.map(({ e, areas }) => (
+        <div key={e.id}>
+          <p className="mb-1 text-xs text-neutral-400">
+            {t.empireName(e.id)}: {e.reserve!.length} unit{e.reserve!.length === 1 ? '' : 's'} in reserve (Secret Mobilisation). Place them all in:
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {areas.map((a) => (
+              <Act key={a} t={t} kind="chip" area={a} action={{ type: 'PLACE_RESERVE', empireId: e.id, area: a }}>
+                {t.areaName(a)}
+              </Act>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -1406,6 +1434,7 @@ function MoveFlow({ t }: { t: Table }) {
       <div>
         <Question sub={t.g.disorderRemovedThisPass ? 'Movement is over: remove disorder in more areas, or end the manoeuvre.' : undefined}>Manoeuvre</Question>
         <DisorderButtons t={t} />
+        <ReserveButtons t={t} />
         {s.kind === 'move' && (
           <div className="mb-2">
             <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>

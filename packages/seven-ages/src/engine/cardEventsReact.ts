@@ -7,7 +7,7 @@ import type { Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
-import { addMoney, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
+import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
 import type { Leader, PlayerId } from '../types.ts'
 import { startUprising } from './assassination.ts'
 import { cardById } from '../data/cards/index.ts'
@@ -314,6 +314,43 @@ function cureAreas(ctx: Ctx, l: Leader): string[] {
 
 function curable(ctx: Ctx, empireId?: string): NonNullable<Ctx['g']['lostLeaders']> {
   return (ctx.g.lostLeaders ?? []).filter((x) => x.turn === ctx.g.turn && !ctx.g.leaders[x.leader.id] && ctx.g.empires[x.leader.empireId] && (!empireId || x.leader.empireId === empireId) && cureAreas(ctx, x.leader).length > 0)
+}
+
+
+// ---- Secret Mobilisation (c79): units built kept in reserve, placed in one area during any Manoeuvre.
+
+/** The players with units in reserve (rules version 13): asked at the start of every Manoeuvre, whoever's it is. */
+export function reserveHolders(ctx: Ctx): PlayerId[] {
+  return [...new Set(Object.values(ctx.g.empires).filter((e) => e.reserve?.length).map((e) => e.owner))]
+}
+
+/** Where an empire may put its reserve now, or why it can't (empty list + reason). */
+export function reserveAreas(ctx: Ctx, player: PlayerId, empireId: string): { areas: string[]; why: string | null } {
+  const g = ctx.g
+  const e = g.empires[empireId]
+  if (!e || e.owner !== player) return { areas: [], why: 'Not your empire.' }
+  if (!e.reserve?.length) return { areas: [], why: `The ${e.name} have no units in reserve.` }
+  const st = g.step
+  const ownMove = !g.window && st.kind === 'move' && st.player === player
+  const atStart = g.window?.moment === 'manoeuvreStart' && g.window.asked[0] === player
+  if (!ownMove && !atStart) return { areas: [], why: 'Reserves are placed during a Manoeuvre: at its start, or in your own movement.' }
+  const areas = Object.keys(g.areas).filter((a) => g.areas[a].heldBy === e.id && controllerOf(ctx, a) === e.id).sort()
+  return { areas, why: areas.length ? null : `The ${e.name} control no area.` }
+}
+
+/** PLACE_RESERVE: all of the empire's reserve units go into one area it controls (they may still move if it is its own movement). */
+export function placeReserve(ctx: Ctx, player: PlayerId, empireId: string, area: string): void {
+  const { areas, why } = reserveAreas(ctx, player, empireId)
+  if (why) fail(why)
+  if (!areas.includes(area)) fail('Place the reserve in an area this empire controls.')
+  const e = ctx.g.empires[empireId]
+  const units = e.reserve ?? []
+  delete e.reserve
+  for (const u of units) {
+    ctx.g.units[u.id] = { ...u, area, mp: 0 }
+    arrived(ctx.g, u.id)
+  }
+  chronicle(ctx, { kind: 'event', text: `Secret Mobilisation: ${units.length} ${units.length === 1 ? 'unit appears' : 'units appear'} for the ${e.name} in ${areaLabel(ctx, area)}.`, players: [e.owner], empires: [e.id], areas: [area] })
 }
 
 export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
@@ -910,6 +947,15 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
       if (x.elite) e.elites += 1
       ctx.g.lostLeaders = (ctx.g.lostLeaders ?? []).filter((c) => c !== x)
       announce(ctx, `Miracle Cure: ${x.leader.name} of the ${e.name} lives, in ${areaLabel(ctx, area)}.`, e)
+    },
+  },
+  // c79 Secret Mobilisation: on an empire starting Production; what it builds this action is kept in reserve on its card.
+  secretMobilisation: {
+    at: ['productionStart'],
+    run(ctx, play) {
+      const e = actingTarget(ctx, play)
+      addActionEffect(e, 'secretMobilisation', play.marker)
+      announce(ctx, `Secret Mobilisation: the ${e.name} build in secret this Production.`, e)
     },
   },
 }

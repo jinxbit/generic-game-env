@@ -415,6 +415,14 @@ export function build(ctx: Ctx, player: PlayerId, typeId: string, area: AreaId, 
     spent += next.cost
     const id = newId(ctx, 'u')
     g.units[id] = { id, empireId: e.id, type: type.id, set: common ? 'common' : e.counterSet, area, mp: 0 }
+    // Secret Mobilisation (c79, rules version 13): kept in reserve on the empire's card.
+    if (g.deepReactions && step.kind === 'build' && actionEffect(ctx, e, 'secretMobilisation')) {
+      e.reserve = [...(e.reserve ?? []), g.units[id]]
+      delete g.units[id]
+      step.placed[area] = (step.placed[area] ?? 0) + 1
+      if (common) step.commonBuilt += 1
+      continue
+    }
     arrived(g, id)
     if (!g.areas[area].heldBy || unitsIn(ctx, area).every((u) => u.empireId === e.id)) g.areas[area].heldBy = e.id
     if (step.kind === 'build') {

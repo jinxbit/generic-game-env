@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { decodeGameStateExport } from '../../../../src/lib/gameStateExport.ts'
-import { annalsBrief, mergeLedger, UNTOLD_KINDS } from '../chronicleAnnals.ts'
+import { annalsBrief, UNTOLD_KINDS } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CACHE_MARK, empireActions, frameBrief, intentionsOf, lensesOf, parseFrameReply, toldFixRequest, toldProblems, withFrame, withIntentions } from '../chronicleFrame.ts'
+import { CACHE_MARK, empireActions, frameBrief, lensesOf, parseFrameReply, toldFixRequest, toldProblems, withFrame } from '../chronicleFrame.ts'
 import type { GameState } from '../rules.ts'
 
 const GAME = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures/annals-game.json')
@@ -15,17 +15,15 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
   const feed = narrativeFeed(state)
   const turn = (t: number) => state.game.chronicle.filter((e) => e.turn === t && e.text && !UNTOLD_KINDS.has(e.kind))
   const only = [75, 77, 79]
-  const reply = (events: unknown[], o: { season?: string; after?: Record<string, string> } = {}) => '```json\n' + JSON.stringify({ season: o.season ?? 'A season of one blow, struck south.', events, after: o.after ?? { 'empire:e27': 'to hold Egypt and the river road', 'empire:e69': 'none: fallen' } }) + '\n```'
+  const reply = (events: unknown[], o: { season?: string } = {}) => '```json\n' + JSON.stringify({ season: o.season ?? 'A season of one blow, struck south.', events }) + '\n```'
   // The Minoans and Kush contested in period 4, so period 5's contest is a later one: its lens is Frame's to decide.
-  const frame = (event: number, o: { beliefs?: Record<string, unknown[]>; commitment?: string; turn?: string; lens?: unknown } = {}) => ({
+  const frame = (event: number, o: { beliefs?: Record<string, unknown[]>; lens?: unknown } = {}) => ({
     event,
     lens: 'lens' in o ? o.lens : { lens: 'Trade or debt', why: 'the herds Kush owed for the gifts seized at Sakhet' },
     beliefs: o.beliefs ?? { 'empire:e27': [], 'empire:e69': [] },
     desires: { 'empire:e27': ['the river road', 'safety for the grain town, which pulls against the fleet'], 'empire:e69': ['its homeland'] },
-    intention: { main: 'to end the threat from the south', commitment: o.commitment ?? 'new', turn: o.turn ?? '', secondary: ['the river road'], risk: 'Crete left with few defenders', tension: '', link: 'the clash at the walls last period' },
+    intention: { main: 'to end the threat from the south', secondary: ['the river road'], risk: 'Crete left with few defenders', tension: '', link: 'the clash at the walls last period' },
   })
-  // The state after a Frame that left the Minoans pressing for Egypt (as withIntentions keeps it).
-  const holding = { ...state, game: { ...state.game, annalsLedger: mergeLedger(state.game.annalsLedger ?? '### Calendar\n', { Intentions: ['`empire:e27` to hold Egypt against the south (since period 4, `annal:59`)'] }) } } as unknown as GameState
 
   it('translates a turn into empire actions, and each action into events by opponent', () => {
     const minoans = empireActions(turn(5)).find((a) => a.actor === 'e27')!
@@ -34,7 +32,7 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(empireActions(turn(4)).find((a) => a.actor === 'e69')!.events).toEqual([59, 60])
   })
 
-  it("scopes an event with last period's events between the same peoples, the stakes and the standing intentions; the instructions come first, marked for caching", () => {
+  it("scopes an event with last period's events between the same peoples and the stakes in glory; the instructions come first, marked for caching", () => {
     const fb = frameBrief(state, { only, feed })!
     expect(fb.told.map((g) => g.events)).toEqual([[75, 77, 79]])
     expect(fb.scopes[0].past.map((p) => p.seq)).toEqual([59, 60])
@@ -42,9 +40,10 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(fb.prompt).toMatch(/^# Frame brief\n\n## Your task/)
     expect(fb.prompt).toContain('## For event #75: last period, the Minoans (`empire:e27`) and the Kingdom of Kush (`empire:e69`)')
     expect(fb.prompt).toMatch(/- #60 \(period 4, the same peoples and the same lands\): Battle of Egypt/)
-    expect(fb.prompt).toMatch(/- the Minoans: 1 territory in Europe \(Crete\); 1 territory in Africa \(Egypt\); homeland Crete/)
-    expect(fb.prompt).toContain('# Standing intentions (from each people\'s last Frame)\n\n- the Minoans: none yet')
-    expect(frameBrief(holding, { only, feed })!.prompt).toContain('- the Minoans: to hold Egypt against the south (since period 4, `annal:59`)')
+    // The stakes: where, not how many; the place in glory and in each icon, the gaps, and what the period's harvest changed.
+    expect(fb.prompt).toContain('## the Minoans\n\n- holds: in Europe, Crete; in Africa, Egypt; its homeland Crete held\n- glory at the last harvest: joint 4th of 11 peoples (with the Australians); 1 behind the Bantu; 1 ahead of the Early Finns\n- the seas of the wide world (the first 2 places score): none at all; by this period\'s harvest: more, now 1st; scoring\n- ships at sea (the first 2 places score): 2nd, 1 behind the Sea People; scoring')
+    expect(fb.prompt).toContain('- the lands of Africa (the first place scores): 3rd (level with the Minoans), 2 behind the Bantu; not scoring')
+    expect(fb.prompt).not.toMatch(/strength \d|bodies of troops|Standing intentions/)
     expect(fb.prompt).toMatch(/Also in the same season[^\n]*\n\n- #76: The Minoans sail from Crete/)
     // The contest's lens, as the annals brief rolled it, binds the frame too.
     const lenses = lensesOf(annalsBrief(state, { only, feed })!.prompt)
@@ -58,43 +57,32 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(fb.prompt.split(CACHE_MARK)[1]).not.toMatch(/Harvest|Manoeuvre|\bplayers?\b|\bturn\b/)
   })
 
-  it('checks the frame: beliefs only from the scope, desires for the actor, an intention that persists unless it turns for a reason', () => {
+  it('checks the frame: beliefs only from the scope, desires for the actor, a main intention and its risk', () => {
     expect(parseFrameReply(reply([frame(75)]), state, { only, feed }).errors).toEqual([])
-    const bad = parseFrameReply(reply([frame(75, { beliefs: { 'empire:e69': [{ kind: 'grievance', belief: 'an old wound', from: [30] }], 'empire:e14': [] } })], { season: '', after: {} }), state, { only, feed })
+    const bad = parseFrameReply(reply([frame(75, { beliefs: { 'empire:e69': [{ kind: 'grievance', belief: 'an old wound', from: [30] }], 'empire:e14': [] } })], { season: '' }), state, { only, feed })
     const errors = bad.errors.join('\n')
-    expect(errors).toMatch(/must rest on the scope's events \(#59, #60\)/)
+    expect(errors).toMatch(/must rest on the scope's events or its grudges' grievances \(#59, #60\)/)
     expect(errors).toMatch(/beliefs for "empire:e14"/)
     expect(errors).toMatch(/No season/)
-    expect(errors).toMatch(/"after" has no intention for empire:e27/)
     expect(parseFrameReply(reply([]), state, { only, feed }).errors).toContain('Event #75 has no frame.')
     expect(parseFrameReply(reply([frame(75, { lens: undefined })]), state, { only, feed }).errors.join('\n')).toMatch(/lens is yours to decide/)
-    // With a standing intention, the action continues it or turns from it, and a turn needs its reason.
-    expect(parseFrameReply(reply([frame(75)]), holding, { only, feed }).errors.join('\n')).toMatch(/has a standing intention/)
-    expect(parseFrameReply(reply([frame(75, { commitment: 'turns' })]), holding, { only, feed }).errors.join('\n')).toMatch(/an intention changes only for a reason/)
-    expect(parseFrameReply(reply([frame(75, { commitment: 'continues' })]), holding, { only, feed }).errors).toEqual([])
   })
 
-  it('tells from the frame, and keeps each intention in the ledger for the next Frame', () => {
+  it('tells from the frame', () => {
     const beliefs = { 'empire:e27': [{ kind: 'threat', belief: 'Kush is beaten and cannot rise again', from: [60], mistaken: 'Kush still held its homeland' }], 'empire:e69': [] }
-    const parsed = parseFrameReply(reply([frame(75, { beliefs, commitment: 'continues' })]), holding, { only, feed })
+    const parsed = parseFrameReply(reply([frame(75, { beliefs })]), state, { only, feed })
     expect(parsed.errors).toEqual([])
-    const brief = annalsBrief(holding, { only, feed })!.prompt
-    const told = withFrame(brief, holding, parsed)
+    const brief = annalsBrief(state, { only, feed })!.prompt
+    const told = withFrame(brief, state, parsed)
     // The frame's lens replaces the rolled one on the contest's sheet.
     expect(told).toMatch(/- Contest at Nubia [^\n]*\(event #77\), lens: trade or debt \(not rolled: they have contested before, and the frame decided it: the herds Kush owed/)
     expect(told).toContain('**Tell the frame.**')
     expect(told).not.toContain('No why beyond the record')
-    expect(told).toMatch(/- #75 [^\n]*\n  - intention \(the frame\): to end the threat from the south; continues the intention it held \(to hold Egypt against the south \(since period 4, `annal:59`\)\); also: the river road; risk: Crete left with few defenders; the past: the clash at the walls last period\n  - desired by the Minoans: the river road; safety for the grain town, which pulls against the fleet\n  - desired by the Kingdom of Kush: its homeland\n  - believed by the Minoans: threat: Kush is beaten and cannot rise again \(mistaken: Kush still held its homeland\)\n  - the season: A season of one blow/)
+    expect(told).toMatch(/- #75 [^\n]*\n  - intention \(the frame\): to end the threat from the south; also: the river road; risk: Crete left with few defenders; the past: the clash at the walls last period\n  - desired by the Minoans: the river road; safety for the grain town, which pulls against the fleet\n  - desired by the Kingdom of Kush: its homeland\n  - believed by the Minoans: threat: Kush is beaten and cannot rise again \(mistaken: Kush still held its homeland\)\n  - the season: A season of one blow/)
     // The title names the period, so it moves after the cache mark; everything before the mark is the same for every action.
     const [fixed, rest] = told.split(CACHE_MARK)
     expect(fixed).not.toMatch(/period 5/)
     expect(rest.split('\n')[0]).toBe(brief.split('\n')[0])
-    // The tell reply carries the intentions into the ledger, replacing each people's last.
-    const tellReply = '```json\n' + JSON.stringify({ entries: [], ledger: { Names: ['`char:x` X'] } }) + '\n```'
-    const kept = JSON.parse(/```json\s*([\s\S]*?)```/.exec(withIntentions(tellReply, parsed, { turn: 5 }))![1])
-    expect(kept.ledger.Intentions).toEqual(['`empire:e27` to hold Egypt and the river road (since period 5, `annal:75`)', '`empire:e69` none: fallen (since period 5, `annal:75`)'])
-    const after = { ...holding, game: { ...holding.game, annalsLedger: mergeLedger(holding.game.annalsLedger!, kept.ledger) } } as unknown as GameState
-    expect(intentionsOf(after).get('empire:e27')).toBe('to hold Egypt and the river road (since period 5, `annal:75`)')
   })
 
   it('sends back a telling that gives a strength ratio, turns on a sickness, leaves the dead nowhere, or keeps a person acting long past their time', () => {

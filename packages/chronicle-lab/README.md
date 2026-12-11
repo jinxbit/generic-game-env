@@ -108,20 +108,26 @@ pass folder is `turn-05-e27`, and the judge and the comparison line it up
 with a run by turn when it is that turn's only pass): `brief` →
 `action` (the action's told events grouped by opponent or purpose) → `scope` (no AI: last period's events between the same peoples or
 in the same lands, with the annals already written about them; each
-side's holdings by region, the rulers' notes, what each strives for) →
+the stakes: where each side holds land, its place in glory and in each
+glory icon it scores, the gaps to the ones ahead and behind, and how the
+period's harvest moved it; the rulers' notes, what each strives for; the
+grudges between them, both ways and from the whole game: each grievance
+the engine finds (a battle lost to or forced by the other, a capital lost,
+a fall, a glory icon scored below its potential behind a people in range)
+with the ledger's own line for it) →
 `frame-brief` → `frame` (llm, belief, desire, intention: what each side believes,
-only from the scope and possibly wrongly; what each desires; the
-intention carried out, continuing or turning from the one it held,
+only from the scope and its grudges, possibly wrongly (a grudge is a
+grievance belief of its holder); what each desires; the
+intention carried out, inferred from the deed (nothing carried over),
 with the risk, the tension, the link to the past; a line on the season;
 and the lens of a contest between peoples that have contested before,
 which is not rolled: only a pair's first contest gets the rolled lens) → `withFrame` (the frame under each event,
 "no why beyond the record" becomes "tell the frame") → `tell` (its
 reply sent back to fix by `keepTold` when an entry gives a strength ratio,
 turns on a stock sickness, leaves the dead nowhere, or has a person acting
-long past the year they came to prominence) →
-`intentions` (each people's intention after the action into the ledger's
-Intentions, for its next Frame) → `keep`. The
-engine code is `chronicleFrame.ts` in the game package. Recipes are JSON files in `recipes/` here; your own go in
+long past the year they came to prominence, or leaves a grudge the action
+feeds without its ledger line, written or rewritten, under Grudges) → `keep`. The
+engine code is `chronicleFrame.ts` and `chronicleGrudges.ts` in the game package. Recipes are JSON files in `recipes/` here; your own go in
 `<runs>/recipes/` (a file there wins over a built-in one of the same name),
 and `recipes` lists them all. In a template, `{{brief}}` is the output of
 the step named brief and `{{brief.system}}` its system prompt; a prompt or
@@ -130,7 +136,7 @@ recipe is checked before a run starts (names, what each step reads, that
 the transform exists, that it ends with a step that keeps the turn). The
 transforms are in `src/transforms.ts`: `annalsBrief`, `annalsChecks`,
 `keepAnnals`, `keepTold`, `reasonsBrief`, `withReasons`, `action`, `scope`,
-`frameBrief`, `withFrame`, `withIntentions`. The workbench's **Recipes** page shows every recipe as its
+`frameBrief`, `withFrame`. The workbench's **Recipes** page shows every recipe as its
 chain of steps, with each step's templates and transform, and copies and
 edits one into your own (checked before it is saved).
 

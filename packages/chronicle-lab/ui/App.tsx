@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
-import { commandFor } from '../src/commands.ts'
+import { apiSettingText, commandFor, type ApiSettings, type StepApi } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
 import { itemKey, itemLabel } from '../src/items.ts'
 import type { JudgeReport } from '../src/judge.ts'
@@ -75,6 +75,84 @@ export function App() {
       ) : (
         <RunsScreen key={route.join('/')} settings={settings} recipe={route[0] === 'new' ? (route[1] ?? 'game') : undefined} />
       )}
+    </div>
+  )
+}
+
+const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+const EFFORTS = ['low', 'medium', 'high'] as const
+const cleanApi = (api: ApiSettings): ApiSettings => {
+  const steps = Object.fromEntries(Object.entries(api.steps ?? {}).filter(([, s]) => s.effort || s.maxTokens))
+  return { ...(api.model ? { model: api.model } : {}), ...(Object.keys(steps).length ? { steps } : {}) }
+}
+const apiChosen = (api: ApiSettings) => Object.keys(cleanApi(api)).length > 0
+const apiSummary = (api: ApiSettings) => [api.model, ...Object.entries(cleanApi(api).steps ?? {}).map(([k, s]) => apiSettingText(k, s))].filter(Boolean).join(', ')
+
+type ApiStep = { key: string; recipe: string; step: string; stage: string; effort?: string; maxTokens?: number }
+
+/**
+ * A run's API settings (Lior, 11 Dec 2026): the model, and for each step
+ * that calls Claude in the run's recipes (and the blind judge, this run as
+ * A) its effort and reply budget. Left alone, a step runs as its recipe or
+ * brief says, as in the game.
+ */
+function ApiSettingsForm({ value, onChange, recipe, sources, formats }: { value: ApiSettings; onChange: (a: ApiSettings) => void; recipe: string; sources: string; formats: string[] }) {
+  const [steps, setSteps] = useState<{ model: string; steps: ApiStep[] } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const query = `recipe=${enc(recipe)}&sources=${enc(sources)}&formats=${enc(formats.join(','))}`
+  useEffect(() => {
+    call<{ model: string; steps: ApiStep[] }>('GET', `/api/api-steps?${query}`).then(setSteps, (e: Error) => setError(e.message))
+  }, [query])
+  const setStep = (key: string, s: StepApi) => onChange({ ...value, steps: { ...(value.steps ?? {}), [key]: s } })
+  if (!steps) return error ? <ErrorLine error={error} /> : <p className="muted small">Loading…</p>
+  return (
+    <div className="panel form">
+      <div className="bar">
+        <span>Model</span>
+        <button className={!value.model ? 'picked' : ''} onClick={() => onChange({ ...value, model: undefined })}>
+          default ({steps.model})
+        </button>
+        {MODELS.filter((m) => m !== steps.model).map((m) => (
+          <button key={m} className={value.model === m ? 'picked' : ''} onClick={() => onChange({ ...value, model: m })}>
+            {m}
+          </button>
+        ))}
+      </div>
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>Step</th>
+            <th>Effort</th>
+            <th>Max tokens</th>
+          </tr>
+        </thead>
+        <tbody>
+          {steps.steps.map((s) => {
+            const mine = value.steps?.[s.key] ?? {}
+            return (
+              <tr key={s.key}>
+                <td>
+                  {s.stage === 'judge' ? 'blind judge (this run as A)' : `${s.stage}: ${s.recipe} / ${s.step}`}
+                </td>
+                <td>
+                  <button className={!mine.effort ? 'picked' : ''} onClick={() => setStep(s.key, { ...mine, effort: undefined })}>
+                    default ({s.effort ?? "the brief's"})
+                  </button>
+                  {EFFORTS.map((e) => (
+                    <button key={e} className={mine.effort === e ? 'picked' : ''} onClick={() => setStep(s.key, { ...mine, effort: e })}>
+                      {e}
+                    </button>
+                  ))}
+                </td>
+                <td>
+                  <input size={7} value={mine.maxTokens ?? ''} placeholder={s.maxTokens ? String(s.maxTokens) : "the brief's"} onChange={(e) => setStep(s.key, { ...mine, maxTokens: Number(e.target.value.replace(/\D/g, '')) || undefined })} />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <span className="muted small">In the game, Tell (the annals) runs at low effort, Frame and the rest at medium; nothing at high. A higher effort thinks longer and costs more.</span>
     </div>
   )
 }
@@ -288,7 +366,8 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
     }
   }, [startsFormat, initialRecipe])
   const [error, setError] = useState<string | null>(null)
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}) }
+  const [api, setApi] = useState<ApiSettings>({})
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -342,6 +421,10 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
         Stop after <input value={steps} onChange={(e) => setSteps(e.target.value.replace(/\D/g, ''))} size={3} /> annals turns
         <span className="muted small">Empty = all; 0 = the engine story only.</span>
       </label>
+      <details>
+        <summary>API settings{apiChosen(api) ? `: ${apiSummary(api)}` : ' (as the game: each step as its brief says)'}</summary>
+        <ApiSettingsForm value={api} onChange={setApi} recipe={recipe} sources={sources} formats={formats.map((f) => f.split('=')[0])} />
+      </details>
       <button onClick={submit}>Start the run</button>
       <Cli command={commandFor({ kind: 'run', ...asked })} />
       <ErrorLine error={error} />
@@ -375,6 +458,8 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
   const [writer, setWriter] = useState<WriterName>('manual')
   const [from, setFrom] = useState('')
   const [rerunWriter, setRerunWriter] = useState<'manual' | 'api'>('manual')
+  // Other API settings for a fork or rerun of this run (null: the same as this run's).
+  const [otherApi, setOtherApi] = useState<ApiSettings | null>(null)
   const load = useCallback(() => {
     call<RunView>('GET', `/api/runs/${enc(id)}`).then(
       (v) => {
@@ -408,11 +493,11 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
   }
   const rerun = () => {
     setError(null)
-    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
+    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}) }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
   }
   const fork = () => {
     const label = prompt('Label for the fork', `${config.label} (fork)`)
-    if (label !== null) call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label }).then((r) => (location.hash = `#/run/${enc(r.id)}`), (e: Error) => setError(e.message))
+    if (label !== null) call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label, ...(otherApi ? { api: cleanApi(otherApi) } : {}) }).then((r) => (location.hash = `#/run/${enc(r.id)}`), (e: Error) => setError(e.message))
   }
   const star = () => call('POST', `/api/runs/${enc(id)}/marks`, { starred: !marks.starred }).then(load)
   const note = () => {
@@ -467,6 +552,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           </span>
         )}
         <span>{config.model}</span>
+        <span title="This run's own API settings; every other step runs as its brief says">API: {config.api?.steps ? apiSummary(config.api) : 'as each brief says'}</span>
         <span>code {config.commit}</span>
         {summary && (
           <>
@@ -510,7 +596,17 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           </option>
         </select>
       </div>
-      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'api' ? 'api' : undefined })} />
+      <details>
+        <summary>Fork or rerun with other API settings{otherApi ? `: ${apiChosen(otherApi) ? apiSummary(otherApi) : 'each step as its brief says'}` : ' (now: the same as this run)'}</summary>
+        <p className="muted small">Set here, Fork and Rerun above use these instead of this run&apos;s. A step whose settings change is written again (its reply is not reused).</p>
+        <ApiSettingsForm value={otherApi ?? config.api ?? {}} onChange={setOtherApi} recipe={config.recipe ?? 'game'} sources={config.sources ?? ''} formats={(config.formats ?? []).map((f) => f.recipe)} />
+        {otherApi && (
+          <button className="link small" onClick={() => setOtherApi(null)}>
+            back to this run&apos;s settings
+          </button>
+        )}
+      </details>
+      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'api' ? 'api' : undefined, ...(otherApi ? { api: cleanApi(otherApi) } : {}) })} />
       <ErrorLine error={error} />
       {job && (
         <details className="panel" open={running}>

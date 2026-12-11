@@ -365,6 +365,12 @@ it prefers.
   `judge.json`, and per turn and order (`turn-04/a-first/`) `system.md`,
   `brief.md`, `reply.md`, `verdict.json`, `metrics.json`, `step.json`.
 
+## API settings per run
+
+A run can choose how it calls the API (run.json's `api`): the model for every step, and for each step that calls Claude (`<recipe>/<step>`, e.g. `game/write` for Tell, `translate-scope-frame-tell/frame`, `story/write`, or `judge` for the blind judge with the run as A) its effort (low, medium, high) and reply budget. A step left alone runs as its recipe, else its brief, says, as in the game: Tell and arcs at low, Frame, sources and formats at medium.
+
+On the page: New run's **API settings**, and on a run's page **Fork or rerun with other API settings**; the run's bar and Compare's settings show them. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
+
 ## Metrics (always recorded)
 
 - **Cost and time:** tokens in (with cache reads and writes) and out as the

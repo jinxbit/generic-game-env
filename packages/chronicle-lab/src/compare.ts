@@ -20,7 +20,8 @@ import { judgePlan, readJudge, winnerText, type JudgeReport } from './judge.ts'
 import { pairKey } from './items.ts'
 import { passLayout } from './layout.ts'
 import { briefSections, sectionTexts } from './metrics.ts'
-import { readJson, readText, runConfig, writeText } from './store.ts'
+import { readJson, readText, runConfig, writeText, type RunConfig } from './store.ts'
+import { apiSettingText } from './commands.ts'
 import type { ChainStep, RunSummary, StepRecord } from './run.ts'
 
 /** A short line diff (longest common subsequence), `-` for A only, `+` for B only, with a line of context. */
@@ -164,6 +165,7 @@ export function compareData(runs: string, a: string, b: string): CompareData {
     row('Formats', ca.formats?.map(formatText).join(', ') || 'none', cb.formats?.map(formatText).join(', ') || 'none'),
     row('Writer', ca.writer.name, cb.writer.name),
     row('Model', ca.model, cb.model),
+    row('API settings', apiText(ca.api), apiText(cb.api)),
     row('Code', ca.commit, cb.commit),
     row('Annals guide', sa.guide, sb.guide),
     row('Status', sa.status, sb.status),
@@ -269,6 +271,9 @@ export function compareData(runs: string, a: string, b: string): CompareData {
   const formats = names.filter((n) => n.startsWith('4-formats/')).map((step) => ({ step, a: formatOf(a, (sa.formatPasses ?? []).find((s) => s.step === step)), b: formatOf(b, (sb.formatPasses ?? []).find((s) => s.step === step)) }))
   return { a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, settings, inputs, steps, entries, formats, judge: readJudge(runs, a, b), judgePlan: judgePlan(runs, a, b) }
 }
+
+/** A run's own API settings in one line (commands.ts); none: every step as its brief says. */
+const apiText = (api: RunConfig['api']) => Object.entries(api?.steps ?? {}).map(([k, v]) => apiSettingText(k, v)).join(', ') || 'as each brief says'
 
 export function compareMarkdown(d: CompareData): string {
   const out: string[] = [`# ${d.a.label} (A) vs ${d.b.label} (B)`, '']

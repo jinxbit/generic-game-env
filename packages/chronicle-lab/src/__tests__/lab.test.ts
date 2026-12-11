@@ -22,7 +22,7 @@ import { executeRun, lensMismatches, type RunSummary, type StepRecord } from '..
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
-import { contentOf, manualWriter, replayWriter, type Writer } from '../writers.ts'
+import { contentOf, manualWriter, replayWriter, type Ask, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
@@ -145,6 +145,24 @@ describe('chronicle lab', () => {
     expect(text).toContain('+ - c. 1650 BC, the year of the low river')
     expect(text).toContain('### annal:101')
     expect(rebuildIndex(runs).map((l) => [l.label, l.status, l.parent])).toEqual([['kush late', 'done', null], ['kush late, other calendar', 'done', id]])
+  }, 60_000)
+
+  it('runs with the API settings chosen for it: a fork with other settings writes those steps again', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'chronicle-lab-api-'))
+    const id = newRun(runs, 'kush late', ['empire:e69', 'turns:4-5'])
+    const asks: Ask[] = []
+    const watched: Writer = { name: 'api', write: async (ask, step) => (asks.push(ask), fromFixture.write(ask, step)) }
+    expect((await executeRun(runs, id, watched, quiet)).steps.map((s) => s.status)).toEqual(['new', 'new'])
+    // Left alone, a step runs as its brief says: Tell at low effort, as in the game.
+    expect(asks.map((a) => [a.effort, a.maxTokens, a.settings])).toEqual([['low', 32000, undefined], ['low', 32000, undefined]])
+    asks.length = 0
+    const hot = forkRun(runs, id, 'kush late, high effort', { steps: { 'game/write': { effort: 'high', maxTokens: 48000 } } })
+    expect(readJson<RunConfig>(join(runs, hot, 'run.json'))!.api).toEqual({ steps: { 'game/write': { effort: 'high', maxTokens: 48000 } } })
+    expect((await executeRun(runs, hot, watched, quiet)).steps.map((s) => s.status)).toEqual(['new', 'new'])
+    expect(asks.map((a) => [a.effort, a.maxTokens])).toEqual([['high', 48000], ['high', 48000]])
+    // Its replies are then its own: kept on resuming, and not reused by a run at the game's settings.
+    expect((await executeRun(runs, hot, manualWriter(), quiet)).steps.map((s) => s.status)).toEqual(['cached', 'cached'])
+    expect(compareRuns(runs, id, hot).text).toMatch(/API settings \| as each brief says \| game\/write=high:48000/)
   }, 60_000)
 
   it('serves the workbench page: start, paste, resume, fork with an edited brief, compare, and stays inside the run', async () => {

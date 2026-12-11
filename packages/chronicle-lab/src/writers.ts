@@ -36,7 +36,12 @@ export interface Ask {
   effort: string
   maxTokens: number
   model: string
+  /** The run's own API settings where they differ from the step's (run.ts): part of what makes a reply this step's. */
+  settings?: string
 }
+
+/** What a reply answers: the prompt, and the run's own API settings when it has any (so a run made before them hashes as it did). */
+export const askHash = (ask: Pick<Ask, 'system' | 'prompt' | 'settings'>) => hashOf(ask.system + '\n' + ask.prompt + (ask.settings ? `\n@${ask.settings}` : ''))
 
 export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; fix?: (message: string) => Promise<{ reply: string; metrics: CallMetrics }>; reusedFrom?: string } | { kind: 'waiting'; why: string }
 
@@ -84,7 +89,7 @@ export function reuseWriter(from: string, then: Writer): Writer {
         const dir = dirname(file)
         const record = JSON.parse(existsSync(join(dir, 'step.json')) ? readFileSync(join(dir, 'step.json'), 'utf8') : '{}') as { inputHash?: string; briefHash?: string }
         const hash = record.inputHash ?? record.briefHash
-        if (hash && hash === hashOf(ask.system + '\n' + ask.prompt)) {
+        if (hash && hash === askHash(ask)) {
           const reply = readFileSync(existsSync(join(dir, 'reply.fixed.md')) ? join(dir, 'reply.fixed.md') : file, 'utf8')
           return { kind: 'reply', reply, metrics: pasted(ask, reply), reusedFrom: basename(from) }
         }

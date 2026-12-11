@@ -446,7 +446,7 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
   out.push(...(notes.length ? notes.map((n) => `- ${n.empireId ? `${the(state, n.empireId)}'s ruler` : 'a ruler'}: ${n.text}`) : ['- none']), '')
   out.push(...grudgesText(state, grudgesBetween(state, feed, peoples, action.turn)))
   out.push(...stancesText(state, action, peoples))
-  out.push('# What each people strives for (the engine\'s reading, first above all)', '')
+  out.push('# What each people strives for (the engine\'s reading; equals, none ranked above the others)', '')
   for (const p of peoples) {
     const s = stroveFor(state, p)
     out.push(`- ${the(state, p)}: ${s.ambitions.length ? s.ambitions.join('; ') : 'nothing recorded'}`)

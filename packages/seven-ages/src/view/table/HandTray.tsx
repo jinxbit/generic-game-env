@@ -150,7 +150,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
               className={`flex w-32 shrink-0 flex-col gap-1 rounded-md border bg-neutral-900 p-1.5 text-left transition ${picked ? '-translate-y-2 border-amber-300 ring-2 ring-amber-300' : focus === c.id ? 'border-sky-400' : usable ? 'border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.55)]' : 'border-neutral-700'} hover:-translate-y-1`}
             >
               <span className="flex items-start gap-1">
-                <AgeBadge ages={c.empire.ages} />
+                <AgeBadge ages={c.empire.ages} empire={c.empire} />
                 <span className="ml-auto rounded bg-neutral-800 px-1.5 text-sm font-bold text-amber-200" title="Card value">
                   {c.value}
                 </span>

@@ -10,6 +10,7 @@ import { listRecipes } from './recipe.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
 import { findRun, forkRun, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
 import type { Writer, WriterName } from './writers.ts'
+import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
@@ -35,6 +36,12 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       A step whose brief comes out the same gets that run's reply back, free. From the first brief that
       changed, the writer writes: manual (default) stops there and says what it would cost; resume with
       --writer api to have Claude write it and everything after it. Then compare the two runs.
+  npm run lab -- games
+      The 7 Ages games on this machine's own Supabase (supabase start; refuses any other): id, turn, where
+      their annals reach. A run can start from one: npm run lab -- run local:<game id> (its state as it is now).
+  npm run lab -- push <run> <game id>
+      Write a run's kept annals into that local game, through the game's own annals action, from where the
+      game's annals stop (a game with hidden information is refused). Open the game to read them there.
   npm run lab -- recipes
       The recipes you can run: the built-in ones, and your own in <runs>/recipes/.
   npm run lab -- fork <run> [--label <name>]
@@ -48,7 +55,8 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       pasted reply.md; judge again to read it. A verdict is kept while its brief is unchanged.
   npm run lab -- list
       Every run, newest last.
-  npm run lab -- mark <run> [--star] [--unstar] [--note <text>]
+  npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
+      (--hide moves the run to the runs page's collapsed Hidden section; it is kept)
   npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
       (--turn also takes a pass's name: sources/turn-05/empire-e69, formats/story/picked)
       Your mark for one turn of a run (0 removes it): the judge's report says how often it agreed with you.
@@ -81,10 +89,24 @@ async function main(): Promise<void> {
     console.log(HELP)
     return
   }
+  if (command === 'games') {
+    const games = await listLocalGames()
+    if (!games.length) console.log('No 7 Ages games on the local Supabase.')
+    for (const g of games) console.log(`${g.id}  ${g.name || g.code || ''}  ${g.status}, ${g.playMode}, turn ${g.turn ?? '-'}; annals through #${g.annalsThrough} of #${g.lastEvent} (${g.annals} entries)${g.hiddenInformation ? '; hidden information' : ''}`)
+    return
+  }
+  if (command === 'push') {
+    if (!rest[0] || !rest[1]) throw new Error('push needs a run and a local game id (npm run lab -- games).')
+    const r = await pushRunToGame(join(runs, findRun(runs, rest[0])), rest[1])
+    console.log(r.written.length ? `Wrote ${r.written.join(', ')}; the game's annals now reach #${r.annalsThrough}.` : 'Nothing to write.')
+    for (const s of r.skipped) console.log(`Skipped ${s}.`)
+    return
+  }
   if (command === 'run') {
-    if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), or "sample".')
+    if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), "sample", or local:<game id>.')
     const steps = one('steps')
-    const config = createRun(runs, { file: rest[0], label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}) })
+    const file = rest[0].startsWith('local:') ? (await importLocalGame(runs, rest[0].slice(6))).file : rest[0]
+    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}) })
     console.log(`Run ${config.id} in ${runs}`)
     await report(runs, config.id, writerForRun(runs, config))
     return
@@ -124,7 +146,7 @@ async function main(): Promise<void> {
   if (command === 'list') {
     const lines = rebuildIndex(runs)
     if (!lines.length) console.log(`No runs yet in ${runs}.`)
-    for (const l of lines) console.log(`${l.starred ? '★' : ' '} ${l.id}  ${l.status}  ${l.slices.join(' ') || 'whole game'}  ${l.writer}  ${l.entries} entries  ${l.usd == null ? '' : `$${l.usd.toFixed(4)}`}  ${l.problems} problems${l.note ? `  — ${l.note}` : ''}`)
+    for (const l of lines) console.log(`${l.starred ? '★' : ' '}${l.hidden ? ' (hidden)' : ''} ${l.id}  ${l.status}  ${l.slices.join(' ') || 'whole game'}  ${l.writer}  ${l.entries} entries  ${l.usd == null ? '' : `$${l.usd.toFixed(4)}`}  ${l.problems} problems${l.note ? `  — ${l.note}` : ''}`)
     return
   }
   if (command === 'judge') {
@@ -144,7 +166,7 @@ async function main(): Promise<void> {
     if (opts.has('turn')) {
       const mark = one('mark')
       setMarks(runs, id, { turn: one('turn')!, ...(mark !== undefined ? { mark: Number(mark) } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
-    } else setMarks(runs, id, { ...(opts.has('star') ? { starred: true } : opts.has('unstar') ? { starred: false } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
+    } else setMarks(runs, id, { ...(opts.has('star') ? { starred: true } : opts.has('unstar') ? { starred: false } : {}), ...(opts.has('hide') ? { hidden: true } : opts.has('unhide') ? { hidden: false } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
     console.log(`Marked ${id}.`)
     return
   }

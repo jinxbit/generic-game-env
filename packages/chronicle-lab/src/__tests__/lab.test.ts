@@ -185,6 +185,11 @@ describe('chronicle lab', () => {
     await ask('POST', `/api/runs/${child}/marks`, { starred: true, note: 'brief edited' })
     const index = (await ask('GET', '/api/runs')) as { id: string; starred?: boolean; note?: string; parent: string | null }[]
     expect(index.find((l) => l.id === child)).toMatchObject({ starred: true, note: 'brief edited', parent: id })
+    // Hide moves it to the collapsed Hidden section; unhide brings it back.
+    await ask('POST', `/api/runs/${child}/marks`, { hidden: true })
+    expect(((await ask('GET', '/api/runs')) as { id: string; hidden?: boolean }[]).find((l) => l.id === child)?.hidden).toBe(true)
+    await ask('POST', `/api/runs/${child}/marks`, { hidden: false })
+    expect(((await ask('GET', '/api/runs')) as { id: string; hidden?: boolean }[]).find((l) => l.id === child)?.hidden).toBeUndefined()
     expect(readFileSync(join(runs, 'README.md'), 'utf8')).toBe(readFileSync(resolve(process.cwd(), 'packages/chronicle-lab/RUNS.md'), 'utf8'))
 
     const d = compareData(runs, id, child)

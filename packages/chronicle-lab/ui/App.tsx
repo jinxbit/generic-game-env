@@ -20,6 +20,7 @@ import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
+import { FileText, Markdown } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
 
 interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string }
@@ -176,17 +177,9 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
     if (text !== null) call('POST', `/api/runs/${enc(r.id)}/marks`, { note: text }).then(load, (e: Error) => setError(e.message))
   }
   const pick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)))
-  return (
-    <main>
-      <div className="bar">
-        <input placeholder="Filter: words in any column, or 'star'" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <button disabled={picked.length !== 2} onClick={() => (location.hash = `#/compare/${enc(picked[0])}/${enc(picked[1])}`)}>
-          Compare the two picked
-        </button>
-        <button onClick={() => setShowNew((s) => !s)}>{showNew ? 'Close' : 'New run'}</button>
-      </div>
-      <ErrorLine error={error} />
-      {showNew && <NewRunForm settings={settings} runs={runs} recipe={recipe} />}
+  const hide = (r: IndexLine) => call('POST', `/api/runs/${enc(r.id)}/marks`, { hidden: !r.hidden }).then(load, (e: Error) => setError(e.message))
+  const hidden = shown.filter((r) => r.hidden)
+  const table = (rows: IndexLine[]) => (
       <table className="runs">
         <thead>
           <tr>
@@ -204,10 +197,11 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
             <th>Errors / problems</th>
             <th>Game words</th>
             <th>Note</th>
+            <th />
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => (
+          {rows.map((r) => (
             <tr key={r.id} className={picked.includes(r.id) ? 'picked' : ''}>
               <td>
                 <input type="checkbox" checked={picked.includes(r.id)} onChange={() => pick(r.id)} title="Pick for a comparison" />
@@ -241,10 +235,34 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
                   {r.note || 'add'}
                 </button>
               </td>
+              <td>
+                <button className="link" onClick={() => hide(r)} title={r.hidden ? 'Back to the runs list' : 'Move to the Hidden section below (kept, just out of the way)'}>
+                  {r.hidden ? 'unhide' : 'hide'}
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+  )
+  return (
+    <main>
+      <div className="bar">
+        <input placeholder="Filter: words in any column, or 'star'" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <button disabled={picked.length !== 2} onClick={() => (location.hash = `#/compare/${enc(picked[0])}/${enc(picked[1])}`)}>
+          Compare the two picked
+        </button>
+        <button onClick={() => setShowNew((s) => !s)}>{showNew ? 'Close' : 'New run'}</button>
+      </div>
+      <ErrorLine error={error} />
+      {showNew && <NewRunForm settings={settings} runs={runs} recipe={recipe} />}
+      {table(shown.filter((r) => !r.hidden))}
+      {hidden.length > 0 && (
+        <details className="hidden-runs">
+          <summary>Hidden ({hidden.length})</summary>
+          {table(hidden)}
+        </details>
+      )}
       {!runs.length && <p className="muted">No runs yet. Start one with New run (the export "sample" is a recorded 5-turn game).</p>}
     </main>
   )
@@ -284,8 +302,9 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
     <div className="panel form">
       <label>
         Game export <input value={file} onChange={(e) => setFile(e.target.value)} />
-        <span className="muted small">A path to a "Copy game export" file, or sample</span>
+        <span className="muted small">A path to a "Copy game export" file, sample, or local:&lt;game id&gt; (a game on this machine, below)</span>
       </label>
+      <LocalGames onPick={(id) => setFile(`local:${id}`)} />
       <label>
         Label <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="what this run tries" />
       </label>
@@ -475,6 +494,10 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         <button onClick={fork}>Fork</button>
       </div>
       <Cli command={commandFor({ kind: 'resume', run: id, writer, from: writer === 'replay' ? from : undefined })} />
+      <details>
+        <summary>Write this run's annals into a game on this machine</summary>
+        <LocalGames push={id} />
+      </details>
       <div className="bar">
         <button onClick={rerun}>Rerun on the code as it is now</button>
         <span className="muted small">A new run of the same game and slices: game log, engine story and every brief built again. Where a brief comes out the same, this run's reply is reused for free; from the first brief that changed, it is written by</span>
@@ -502,7 +525,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           <div className="stage-title">2 · Base annals</div>
           {view.steps.map((s) => (
             <button key={s.step} className={`step ${pick.stage === 2 && pick.step === s.step ? 'active' : ''}`} onClick={() => setPick({ stage: 2, step: s.step })}>
-              <span>Turn {s.turn}</span>
+              <span>Turn {s.turn}{s.actor ? ` · ${s.actor}` : ''}</span>
               <span className={`status ${s.status}`}>{s.status}</span>
               {s.stale && <span className="tag stale">stale</span>}
               {marks.turns?.[itemKey(s.step)] && <span className="tag mark">your mark {marks.turns[itemKey(s.step)].mark}</span>}
@@ -602,7 +625,7 @@ function Files({ id, paths }: { id: string; paths: string[] }) {
   return (
     <div className="panel">
       <Tabs tabs={paths} active={tab} onPick={setTab} />
-      <pre className="text">{text ?? ''}</pre>
+      <FileText path={tab} text={text ?? ''} />
     </div>
   )
 }
@@ -630,7 +653,7 @@ function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: stri
   return (
     <div className="panel">
       <div className="bar">
-        <strong>{step.format !== undefined || step.step.startsWith('4-') ? `${itemLabel({ turn: step.turn, stage: 'formats', pass: step.step, ...(step.format?.about ? { subject: step.format.about } : {}) })}${step.recipe ? ` (recipe ${step.recipe})` : ''}` : step.subject ? `After turn ${step.turn}: sources for ${step.subject}` : `Turn ${step.turn}`}</strong>
+        <strong>{step.format !== undefined || step.step.startsWith('4-') ? `${itemLabel({ turn: step.turn, stage: 'formats', pass: step.step, ...(step.format?.about ? { subject: step.format.about } : {}) })}${step.recipe ? ` (recipe ${step.recipe})` : ''}` : step.subject ? `After turn ${step.turn}: sources for ${step.subject}` : `Turn ${step.turn}${step.actor ? ` · ${step.actor}` : ''}`}</strong>
         <span className={`status ${step.status}`}>{step.status}</span>
         {step.why && <span className="muted">{step.why}</span>}
         {(step.checks || step.sources || (step.format && !step.format.errors.length)) && <TurnMark run={id} turn={itemKey(step.step)} value={mark} onSaved={onMarked} />}
@@ -670,6 +693,7 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
   const editable = !llm && step.files.includes('output.md') && !transforms.find((t) => t.name === step.use)?.keeps
   const [outputOverride, reloadOverride] = useFile(id, editable ? path('output.override.md') : null)
   const [editingOutput, setEditingOutput] = useState(false)
+  const [editingReply, setEditingReply] = useState(false)
   return (
     <>
       {step.why && step.why !== '' && <p className="muted small">{step.why}</p>}
@@ -677,7 +701,16 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
       {step.files.includes('output.override.md') && <span className="tag">output edited</span>}
       <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
       {tab === 'brief.md' && text !== null && <Brief id={id} pass={pass} dir={dir} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
-      {tab === 'reply.md' && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (child ? onSaved(child) : (reload(), onSaved()))} />}
+      {tab === 'reply.md' && text && !editingReply && (
+        <>
+          <div className="bar">
+            <span className="muted">The reply as Claude wrote it (or as pasted).</span>
+            <button onClick={() => setEditingReply(true)}>Edit the reply</button>
+          </div>
+          <Markdown text={text} />
+        </>
+      )}
+      {tab === 'reply.md' && (!text || editingReply) && <Editor key={text ?? ''} id={id} path={path('reply.md')} initial={text ?? ''} what="reply" onSaved={(child) => (setEditingReply(false), child ? onSaved(child) : (reload(), onSaved()))} />}
       {tab === 'output.md' && editable && editingOutput && (
         <>
           <p className="muted small">The edited output is saved as output.override.md and handed to the next steps in place of what the engine made. Save it empty to go back to the engine&apos;s.</p>
@@ -690,10 +723,10 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
             <span className="muted">{outputOverride !== null ? 'This is the edited output, handed on in place of the engine’s.' : 'What this step hands to the next ones.'}</span>
             <button onClick={() => setEditingOutput(true)}>Edit the output</button>
           </div>
-          <pre className="text">{outputOverride ?? text ?? ''}</pre>
+          <Markdown text={outputOverride ?? text ?? ''} />
         </>
       )}
-      {tab !== 'brief.md' && tab !== 'reply.md' && !(tab === 'output.md' && editable) && <pre className="text">{text ?? ''}</pre>}
+      {tab !== 'brief.md' && tab !== 'reply.md' && !(tab === 'output.md' && editable) && <FileText path={tab} text={text ?? ''} />}
     </>
   )
 }
@@ -742,7 +775,7 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
             <span>{p.title}</span>
             <span className="muted small">{p.tokens} tokens</span>
           </summary>
-          <pre className="text">{p.text}</pre>
+          <Markdown text={p.text} />
         </details>
       ))}
     </>
@@ -1488,6 +1521,55 @@ function JudgePromptCopy({ a, b, pass }: { a: string; b: string; pass: string })
         B first
       </button>
       {copied && <span className="muted"> {copied === 'a-first' || copied === 'b-first' ? 'copied' : copied}</span>}
+    </div>
+  )
+}
+
+interface LocalGame { id: string; name: string; code: string | null; status: string; playMode: string; turn: number | null; annalsThrough: number; annals: number; lastEvent: number; hiddenInformation: boolean }
+
+/**
+ * The 7 Ages games on this machine's own Supabase (localGames.ts). `onPick`:
+ * a button per game that starts a run from it; `push`: a button per game that
+ * writes this run's kept annals into it.
+ */
+function LocalGames({ onPick, push }: { onPick?: (id: string) => void; push?: string }) {
+  const [games, setGames] = useState<LocalGame[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const load = () => call<LocalGame[]>('GET', '/api/local-games').then(setGames, (e: Error) => setError(e.message))
+  useEffect(() => {
+    void load()
+  }, [])
+  const write = (id: string) => {
+    setError(null)
+    setDone(null)
+    call<{ written: string[]; skipped: string[]; annalsThrough: number }>('POST', `/api/local-games/${enc(id)}/push`, { run: push }).then(
+      (r) => {
+        setDone(r.written.length ? `Wrote ${r.written.length} pass${r.written.length === 1 ? '' : 'es'} (${r.written.join(', ')}); the game's annals reach #${r.annalsThrough}.${r.skipped.length ? ` Skipped: ${r.skipped.join('; ')}.` : ''}` : `Nothing to write. ${r.skipped.join('; ')}`)
+        void load()
+      },
+      (e: Error) => setError(e.message),
+    )
+  }
+  return (
+    <div className="panel">
+      <h3>Games on this machine</h3>
+      <ErrorLine error={error} />
+      {done && <p className="small">{done}</p>}
+      {games && !games.length && <p className="muted small">No 7 Ages games on the local Supabase.</p>}
+      {games?.map((g) => (
+        <div key={g.id} className="bar">
+          <span>
+            <b>{g.name || g.code || g.id.slice(0, 8)}</b> <span className="muted small">{g.status}, {g.playMode}, turn {g.turn ?? '-'}; annals through #{g.annalsThrough} of #{g.lastEvent} ({g.annals} entries){g.hiddenInformation ? '; hidden information' : ''}</span>
+          </span>
+          {onPick && <button onClick={() => onPick(g.id)}>Start from this game</button>}
+          {push && (
+            <button disabled={g.hiddenInformation} title={g.hiddenInformation ? 'Its log is written only by the server.' : "Writes this run's kept annals into the game, through its own annals action, from where its annals stop."} onClick={() => write(g.id)}>
+              Write this run's annals into it
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   )
 }

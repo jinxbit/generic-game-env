@@ -90,3 +90,17 @@ a.step { border: 1px solid #d8d5cc; border-radius: 6px; padding: 4px 8px; backgr
 .format-pick { display: inline-flex; gap: 0.4rem; align-items: center; }
 .format-pick label { display: inline; margin: 0; }
 .add-format { margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; }
+details.hidden-runs { margin-top: 16px; }
+details.hidden-runs > summary { cursor: pointer; font-weight: 600; color: #666; }
+.md { line-height: 1.5; }
+.md-frame { position: relative; }
+.md-frame.narrow .md { max-width: 40em; margin: 0 auto; font-size: 1.05em; }
+.md-width { float: right; }
+.md h2, .md h3, .md h4, .md h5, .md h6 { margin: 14px 0 6px; }
+.md p { margin: 6px 0; }
+.md ul, .md ol { margin: 4px 0; padding-left: 22px; }
+.md blockquote { border-left: 3px solid #ddd; margin: 6px 0; padding-left: 10px; color: #555; }
+.md code { background: #f3f3f3; padding: 0 3px; border-radius: 3px; }
+.md table.md-table { border-collapse: collapse; margin: 6px 0; }
+.md table.md-table th, .md table.md-table td { border: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; }
+.md hr.cache-mark { border: none; border-top: 1px dashed #bbb; }

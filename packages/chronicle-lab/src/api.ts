@@ -24,6 +24,7 @@ import { TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
 import type { WriterName } from './writers.ts'
+import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status'] }
@@ -43,7 +44,8 @@ export interface RunView {
 }
 
 /** A pass as the page shows it: its record, files, and each step with its files and whether Run would redo it. */
-export type PassView = Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] }
+/** `actor`: the empire whose action a pass of the framed recipe tells (from its action step), for the run screen's list. */
+export type PassView = Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; actor?: string; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] }
 
 const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md'])
 
@@ -93,9 +95,13 @@ export function runView(runs: string, id: string): RunView {
       if (changed) stale = true
       return { ...c, files: filesOf(sdir), ...(changed ? { changed: true } : {}), ...(stale ? { stale: true } : {}) }
     })
-    return { ...base, files: filesOf(pdir), chain, ...(chain.some((c) => c.stale) ? { stale: true } : {}) }
+    const actionStep = chain.find((c) => c.files.includes('action.json') && c.files.includes('output.md'))
+    const actor = actionStep ? /^# The action: (.+?), period \d+/m.exec(readText(join(pdir, actionStep.folder, 'output.md')) ?? '')?.[1] : undefined
+    return { ...base, files: filesOf(pdir), chain, ...(actor ? { actor } : {}), ...(chain.some((c) => c.stale) ? { stale: true } : {}) }
   }
-  const steps = subfolders(dir).map((name) => passView(`2-annals/${name}`, Number(/turn-(\d+)/.exec(name)?.[1] ?? 0)))
+  // In the order they were told: by turn, then by how far each reaches (a framed turn has one pass per empire action, named by the empire, not in order).
+  const through = (name: string) => readJson<{ through?: number }>(join(dir, name, 'pass.json'))?.through ?? Infinity
+  const steps = subfolders(dir).sort((a, b) => Number(/turn-(\d+)/.exec(a)?.[1] ?? 0) - Number(/turn-(\d+)/.exec(b)?.[1] ?? 0) || through(a) - through(b) || a.localeCompare(b)).map((name) => passView(`2-annals/${name}`, Number(/turn-(\d+)/.exec(name)?.[1] ?? 0)))
   // The sources passes: stale when changed, after a changed sources pass, after an edited sources recipe,
   // or after a stale annals turn at or before theirs (the annals never read the sources, so not the other way).
   const staleTurn = Math.min(...steps.filter((s) => s.stale).map((s) => s.turn))
@@ -206,6 +212,13 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
         throw new HttpError(400, e instanceof Error ? e.message : String(e))
       }
     }
+    // The games on this machine's own Supabase (localGames.ts): list, start a run from one, write a run's annals into one.
+    if (head === 'local-games' && method === 'GET') return listLocalGames()
+    if (head === 'local-games' && id && sub === 'push' && method === 'POST') {
+      const { run } = ((await body()) ?? {}) as { run?: string }
+      if (!run) throw new HttpError(400, 'Which run?')
+      return pushRunToGame(join(runs, findRun(runs, run)), id)
+    }
     if (head === 'transforms') return Object.values(TRANSFORMS).map((t) => ({ name: t.name, description: t.description, stage: t.stage, keeps: Boolean(t.keeps), checks: Boolean(t.check) }))
     if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
     if (head === 'jobs' && id) {
@@ -239,6 +252,8 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       if (method === 'GET') return rebuildIndex(runs)
       if (method === 'POST') {
         const r = (await body()) as NewRun
+        // local:<game id>: the local game's state as it is now (localGames.ts).
+        if (r.file?.startsWith('local:')) r.file = (await importLocalGame(runs, r.file.slice(6))).file
         const config = createRun(runs, r)
         rebuildIndex(runs)
         return { config, job: start(config.id) }

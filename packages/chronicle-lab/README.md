@@ -42,12 +42,14 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
 npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
 npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>]
+npm run lab -- games
+npm run lab -- push <run> <game id>
 npm run lab -- recipes
 npm run lab -- fork <run> [--label <name>]
 npm run lab -- compare <run A> <run B>
 npm run lab -- judge <run A> <run B> [--writer api|manual] [--turn <n>]... [--model <model>]
 npm run lab -- list
-npm run lab -- mark <run> [--star] [--unstar] [--note <text>]
+npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
 npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
 ```
 
@@ -58,6 +60,20 @@ cmd means "read a file".
 
 A run is named by its id or any unique part of it (`kush` for
 `2026-12-10-0915-kush`).
+
+**The games on this machine.** `games` lists the 7 Ages games on this
+machine's own Supabase (`supabase start`): id, turn, and where their annals
+reach. `run local:<game id>` starts a run from one as it is now (its state
+saved as an export under `<runs>/games/`), with no "Copy game export" by
+hand. `push <run> <game id>` writes a run's kept annals into that game
+through the game's own annals action (`CHRONICLE_ANNALS`), one per kept
+pass in the order they were told, from where the game's annals stop, with
+the same compare-and-swap write as a move; open the game to read them
+there. It only ever talks to a Supabase on 127.0.0.1 or localhost
+(`VITE_SUPABASE_URL`), with the service-role key from `supabase status` (or
+`LAB_SUPABASE_SERVICE_KEY`); it refuses a game with hidden information (its
+log is the server's to write) and a game with an undone move waiting to be
+redone (writing would discard it). `src/localGames.ts`.
 
 **Slices** narrow what the annals tell, cut once at stage 1 so every later
 stage sees the same cut. Several narrow together.
@@ -178,6 +194,9 @@ folder, and everything it does the commands above also do.
 - **Runs**: every run, newest first, with its slice, writer, entries, cost,
   time, errors and problems. Filter by any word (`star` for starred runs),
   star a run, add a note, start a new run, pick two runs and compare them.
+  "hide" moves a run to the Hidden section under the list, collapsed until
+  opened ("unhide" brings it back; `marks.json`'s `hidden`). New run takes an
+  export path, `sample`, or a game on this machine ("Start from this game").
 - **A run**: the pipeline's five stages side by side (game logs, engine
   story, base annals turn by turn, the sources after each turn, the
   formats; under the formats, "Add a format" adds one to the run and runs
@@ -191,6 +210,12 @@ folder, and everything it does the commands above also do.
   "The whole annals, ledger, summary and recipe") can be edited the same way.
   "Rerun on the code as it is now" starts the rerun described above. Beside
   each action is the command line that does the same, to copy.
+  A framed turn has one pass per empire action: each is listed by its
+  empire ("Turn 5 · the Minoans"), in the order they were told.
+  Markdown files (briefs, replies, results, the annals) show formatted, and
+  as raw text only while edited; "Narrow" sets a reading-width column
+  (remembered in the browser). "Write this run's annals into a game on this
+  machine" is `push`, above.
   "Where each line comes from" shows the brief line by line, each marked as
   the engine's, carried from an earlier reply (ledger lines and annal
   entries, linked to the step that wrote them), or written by hand.

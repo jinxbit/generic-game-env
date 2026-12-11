@@ -1,0 +1,43 @@
+// The local-games link (localGames.ts): local only, and a run's kept passes read in order.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { keptPasses, localSupabase } from '../localGames.ts'
+
+describe('local games', () => {
+  const was = { url: process.env.VITE_SUPABASE_URL, key: process.env.LAB_SUPABASE_SERVICE_KEY }
+  afterEach(() => {
+    process.env.VITE_SUPABASE_URL = was.url
+    process.env.LAB_SUPABASE_SERVICE_KEY = was.key
+    if (was.url === undefined) delete process.env.VITE_SUPABASE_URL
+    if (was.key === undefined) delete process.env.LAB_SUPABASE_SERVICE_KEY
+  })
+
+  it('refuses any Supabase that is not on this machine', () => {
+    process.env.LAB_SUPABASE_SERVICE_KEY = 'k'
+    for (const url of ['https://abcd.supabase.co', 'http://192.168.20.50:54321', '']) {
+      process.env.VITE_SUPABASE_URL = url
+      const s = localSupabase()
+      expect(s.ok).toBe(false)
+    }
+    process.env.VITE_SUPABASE_URL = 'http://127.0.0.1:54321'
+    expect(localSupabase().ok).toBe(true)
+  })
+
+  it("reads a run's kept passes in order, from each pass's last step with a parsed reply", () => {
+    const run = mkdtempSync(join(tmpdir(), 'lab-local-'))
+    const pass = (name: string, through: number, entries: unknown[]) => {
+      mkdirSync(join(run, '2-annals', name, '9-keep'), { recursive: true })
+      writeFileSync(join(run, '2-annals', name, 'pass.json'), JSON.stringify({ through }))
+      writeFileSync(join(run, '2-annals', name, '9-keep', 'parsed.json'), JSON.stringify({ entries, ledger: `ledger ${through}` }))
+    }
+    pass('turn-05-e7', 40, [{ id: 'annal:40' }])
+    pass('turn-05-e27', 30, [{ id: 'annal:30' }])
+    pass('turn-06-e1', 50, [])
+    expect(keptPasses(run).map((p) => [p.pass, p.through, p.ledger])).toEqual([
+      ['turn-05-e27', 30, 'ledger 30'],
+      ['turn-05-e7', 40, 'ledger 40'],
+    ])
+  })
+})

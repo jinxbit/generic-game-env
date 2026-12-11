@@ -398,8 +398,8 @@ function ChangeEvent({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any', discard: 'discard' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any', discard: 'discard', retreat: 'manoeuvre' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire', retreat: 'A retreat' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {
@@ -415,10 +415,13 @@ function WindowFlow({ t }: { t: Table }) {
         },
       }
     : undefined
+  // A side retreating from a conflict (rules version 15): Rout is played now, on them.
+  const fight = w.moment === 'retreat' && t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
+  const retreating = fight?.pendingRetreat ? (t.g.empires[fight[fight.pendingRetreat.side].empireId as string]?.name ?? 'neutral kingdom') : null
   return (
     <div>
       <Question sub="Only the cards you could play now are shown. Pass when you are done.">
-        {w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
+        {retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />

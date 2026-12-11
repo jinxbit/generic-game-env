@@ -433,7 +433,7 @@ export interface EmpireSpecials {
 export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
 
 /** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'actionEnd' | 'discard'
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'actionEnd' | 'discard' | 'retreat'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
@@ -744,6 +744,8 @@ export interface Conflict {
   lastLost?: { active: string[]; defender: string[] }
   /** The round a card window was last offered at (rules version 12), so it is offered once a round. */
   offered?: number
+  /** A retreat waiting on a card window (rules version 15, `GameData.tighterAsks`): the side retreating, where its units go, and whether it ends the conflict as Treachery's does. Rout is asked here, not before every round. */
+  pendingRetreat?: { side: 'active' | 'defender'; to: Record<UnitId, AreaId>; treachery?: boolean }
   duringStart: boolean
   controllerBefore: EmpireId | 'kingdom' | null
 }
@@ -1224,6 +1226,8 @@ export interface GameData {
   deepReactions?: boolean
   /** The cards' area glory icons as printed (rules version 14): green on yellow-green is land areas, green on light blue is total areas, blue is sea. Under 1-13 a card scores its first transcription (`EmpireSide.gloryBeforeV14`), which had land and total swapped. */
   printedAreaIcons?: boolean
+  /** Card asks only when the card could matter (rules version 15): Rout is asked when a side retreats (window 'retreat'), not before every round; Reserves Forward!, Second Wind and Scorched Earth are asked only when a side lost units last round, has conflict disorder, or the defender can retreat (RULES.md AMBIG-24). */
+  tighterAsks?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

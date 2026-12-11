@@ -13,7 +13,6 @@ import { gameAge, startsOf } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { HotkeyOverlay, useHotkeys, type Hotkey } from '../hotkeys.tsx'
 import { keyHintsOn, setKeyHintsOn, useKeyHintsSetting } from '../keyHints.tsx'
-import { StanceWindow } from './Stances.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
@@ -44,7 +43,7 @@ function tableHotkeys(t: Table): Hotkey[] {
     { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },
     { key: 'Right-click', keyLabel: 'Right-click', label: 'On a button naming an area: centre the map on it', scope: 'Map' },
     { key: 'Right-click empire', keyLabel: 'Right-click', label: 'On an empire card or chip: centre the map on its oldest area', scope: 'Map' },
-    { key: 'Escape', keyLabel: 'Esc', label: 'Minimise the battle board', scope: 'Battle', run: () => t.setCombatOpen(false) },
+    { key: 'Escape', keyLabel: 'Esc', label: 'Minimise the battle board (close a finished battle’s result)', scope: 'Battle', run: () => (t.battleResult !== null ? t.setBattleResult(null) : t.setCombatOpen(false)) },
     { key: '0-5', keyLabel: '0–5', label: 'In the stance window (after an empire’s last move): set the highlighted empire’s stance (0 none, 1 threat, 2 existential threat, 3 shared interests, 4 shared + threat, 5 shared + existential) and go to the next', scope: 'Stances' },
     { key: 'Tab', keyLabel: 'Tab', label: 'Skip to the next empire unchanged (Shift+Tab back)', scope: 'Stances' },
     { key: 'B', keyLabel: 'B', label: 'Write the belief behind the stance', scope: 'Stances' },
@@ -146,8 +145,6 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
           ⌨ Keys {keysOn ? 'on' : 'off'}
         </button>
         {helpHeld && <HotkeyOverlay keys={keys} />}
-        {/* An empire's last move waits here for its stances (./Stances.tsx). */}
-        <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} submitting={t.submitting} />
         {platform?.nextGame}
         {platform?.history}
       </div>

@@ -1,4 +1,5 @@
-// Stances: what each empire thinks of every other player's empire — a
+// Stances: what each empire thinks of every other empire, its own player's
+// other empires included (Lior, 11 Dec 2026) — a
 // threat, an existential threat, shared interests (alone or with either
 // threat), or nothing (Lior, 11 Dec 2026). The player sets them for the
 // empire that is acting, before it finishes its action (the Orders' stance
@@ -71,11 +72,10 @@ export function stancesOf(g: Pick<GameData, 'stances' | 'empires'>, holder: Empi
   return out
 }
 
-/** The empires an empire can hold a stance toward: every standing empire of another player. */
+/** The empires an empire can hold a stance toward: every other standing empire, the same player's included (two empires of one player can still fear each other in the story). */
 export function stanceTargets(g: Pick<GameData, 'empires'>, holder: EmpireId): EmpireId[] {
-  const owner = g.empires[holder]?.owner
   return Object.values(g.empires)
-    .filter((e) => e.owner !== owner)
+    .filter((e) => e.id !== holder)
     .map((e) => e.id)
 }
 

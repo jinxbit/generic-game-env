@@ -31,13 +31,14 @@
 //
 // Keys are ignored while typing (notes, chat, any input), with Ctrl, Alt or
 // Meta held (browser and platform shortcuts keep working), and while a modal
-// window is open (aria-modal, such as the stance window, which catches its own
-// 0–5 first anyway, or anything marked `data-keys-pause`, such as the full
-// Harvest report). H stays the table's homeland key (../hotkeys.tsx) and K
-// turns the badges and keys on and off (also the ⌨ switch in the top bar;
-// remembered in this browser), so the grid skips both. Only one region is
-// keyed at a time: the last one mounted, so a window that opens over another
-// takes the keys and the one under it loses its badges until it closes.
+// window is open (aria-modal) or anything marked `data-keys-pause` shows (the
+// full Harvest report; the stance window in the plan, which catches its own
+// 0–5 and Enter first anyway). H stays the table's homeland key
+// (../hotkeys.tsx) and K turns the badges and keys on and off (also the ⌨
+// switch in the top bar; remembered in this browser), so the grid skips both.
+// Only one region is keyed at a time: the last one mounted, so a window that
+// opens over another takes the keys and the one under it loses its badges
+// until it closes.
 //
 // The badge is drawn by CSS from `data-key` (its label; `data-key-code` holds
 // the physical key) as a ::before inside the button, so a scrolling panel

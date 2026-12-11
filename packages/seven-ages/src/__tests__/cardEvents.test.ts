@@ -89,7 +89,7 @@ describe('the card table', () => {
   })
 
   it('every effect may be played at a moment its card’s letters allow', () => {
-    const letter = { civilise: 'C', destiny: 'D', production: 'P', setup: 'S', startEmpire: 'S', productionStart: 'P', manoeuvreStart: 'M', tradeStart: 'T', freeProgress: 'F', harvest: 'H', conflict: 'M', turnStart: 'B', markersPlaced: 'B', destinyStart: 'D', startStart: 'S', actionEnd: '∞', discard: 'E' } as const
+    const letter = { civilise: 'C', destiny: 'D', production: 'P', setup: 'S', startEmpire: 'S', productionStart: 'P', manoeuvreStart: 'M', tradeStart: 'T', freeProgress: 'F', harvest: 'H', conflict: 'M', turnStart: 'B', markersPlaced: 'B', destinyStart: 'D', startStart: 'S', actionEnd: '∞', discard: 'E', retreat: 'M' } as const
     for (const [no, family] of [...Object.entries(CE_EVENT_FAMILY), ...Object.entries(CE_EVENT_FAMILY_V9)]) {
       const when = PRINTED_CARDS.find((c) => c.no === Number(no))!.event.when
       for (const m of (CE_EVENT_EFFECTS[family] ?? CE_EVENT_EFFECTS_V9[family]).at) expect(when.includes(letter[m]) || when.includes('∞'), `c${no} at ${m}`).toBe(true)

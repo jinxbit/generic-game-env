@@ -55,7 +55,7 @@ import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
-import { useStances } from './Stances.tsx'
+import { StanceWindow, useStances } from './Stances.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { useKeyHints } from '../keyHints.tsx'
@@ -89,6 +89,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
   const [ambitionPeek, setAmbitionPeek] = useState<{ at: number; p: AmbitionPeek | null }>({ at, p: null })
   const [combatOpen, setCombatOpen] = useState(true)
+  const [battleResult, setBattleResult] = useState<number | null>(null)
   const [harvestView, setHarvestView] = useState<number | null>(null)
   const q = useMemo(() => makeQueries(state, players), [state, players])
   const moving = useMovePlan(state, myPlayerId, converting.at === at && converting.on ? 'christianity' : 'manoeuvre')
@@ -104,6 +105,16 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   useEffect(() => {
     if (conflictKey) setCombatOpen(true)
   }, [conflictKey])
+  // A battle that ends while the table is open keeps the board up with its
+  // result until it is closed (Lior, 11 Dec 2026: inspect the result in
+  // hotseat). Only battles fought from now on: loading the game, or an Undo
+  // taking the battle back, shows nothing.
+  const lastBattle = useMemo(() => g.chronicle.reduce((m, e) => (e.kind === 'battle' ? Math.max(m, e.seq) : m), -1), [g.chronicle])
+  const seenBattle = useRef(lastBattle)
+  useEffect(() => {
+    if (lastBattle > seenBattle.current) setBattleResult(lastBattle)
+    seenBattle.current = lastBattle
+  }, [lastBattle])
   // The map mode follows the question: markers are placed on the political map, trade partners are found by range.
   const stepKind = g.step.kind
   useEffect(() => {
@@ -174,6 +185,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     setPlacing: (p) => setPlacing({ at, p }),
     combatOpen,
     setCombatOpen,
+    battleResult,
+    setBattleResult,
     harvestView,
     setHarvestView,
     name: q.name,
@@ -439,10 +452,21 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
-        // The turn note sits under the Orders, by the button that sends the move.
+        // The turn note sits under the Orders, by the button that sends the move. An empire's last move, held for its stances, shows the stance window in the plan's place (./Stances.tsx).
         return (
           <div className="flex h-full min-h-0 flex-col gap-2">
-            <KeyedOrders t={t} />
+            {t.stances.holder ? (
+              <div className="min-h-0 flex-1 overflow-auto">
+                <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} isMine={(id) => Boolean(t.me) && t.g.empires[id]?.owner === t.me} submitting={t.submitting} />
+              </div>
+            ) : (
+              <KeyedOrders t={t} />
+            )}
+            {t.stances.canRate && (
+              <button type="button" className="shrink-0 self-start rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-800" onClick={t.stances.rate} title="How this empire sees the empires in reach: a threat, shared interests… (story only)">
+                ⚖ Rate empires
+              </button>
+            )}
             {t.me && t.state.status === 'active' && <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} />}
           </div>
         )

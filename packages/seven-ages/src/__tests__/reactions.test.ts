@@ -21,7 +21,7 @@ import { passWindow } from '../engine/windows.ts'
 import { move } from '../engine/manoeuvre.ts'
 import { tradeCard, tradeWith } from '../engine/trade.ts'
 import { harvestScoring } from '../engine/harvest.ts'
-import { commit, commitChoices, commitPending, previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
+import { commit, commitChoices, commitPending, pendingRetreatSide, previewCommit, resumeConflict, resumeRetreat, retreatDecision, startConflicts } from '../engine/conflict.ts'
 import { gloryPrice } from '../engine/turn.ts'
 import { empireGlory, leaderTypeCount } from '../engine/query.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
@@ -29,7 +29,7 @@ import { neighbours } from '../engine/cardEvents.ts'
 import { isLand } from '../engine/map.ts'
 import { ix } from '../engine/query.ts'
 import { askReaction, cancelClause, cancels, eventKey, reactionParts } from '../engine/reactions.ts'
-import { answerReaction as reactToEvent, contextFor, gameDefinition, gameDefinitionV10, pendingOf } from '../rules.ts'
+import { answerReaction as reactToEvent, contextFor, gameDefinition, gameDefinitionV10, gameDefinitionV14, pendingOf } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
@@ -385,8 +385,9 @@ describe('conflict cards (rules version 12)', () => {
 })
 
 describe('more conflict cards (rules version 12)', () => {
-  function fightWith(cardNo: number, holder = 'p2') {
+  function fightWith(cardNo: number, holder = 'p2', before?: (ctx: Ctx) => void) {
     const ctx = world()
+    before?.(ctx)
     const e = raise(ctx, 40, 'p1', ['palestine'])
     const x = raise(ctx, 41, 'p2', ['egypt'], ['spear', 'spear'])
     for (const id of ['a1', 'a2']) ctx.g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area: 'egypt', mp: 0 }
@@ -442,12 +443,14 @@ describe('more conflict cards (rules version 12)', () => {
   })
 
   it('Scorched Earth: the defender burns the area and falls back; the attacker loses half', () => {
-    const { ctx, x } = fightWith(160)
+    // Somewhere to fall back to, before the conflict (rules version 15 asks only a defender that could retreat).
+    const { ctx, x } = fightWith(160, 'p2', (cx) => {
+      const back = (ix(cx).neighbours.get('egypt') ?? []).find((a) => isLand(ix(cx), a) && a !== 'palestine' && !cx.g.areas[a].heldBy)!
+      cx.g.areas[back].heldBy = 'e41'
+      cx.g.units.back = { id: 'back', empireId: 'e41', type: 'spear', set: 'blue-dark', area: back, mp: 0 }
+    })
     ctx.g.areas.egypt.city = 3
     ctx.g.areas.egypt.fort = true
-    const back = (ix(ctx).neighbours.get('egypt') ?? []).find((a) => isLand(ix(ctx), a) && a !== 'palestine' && !ctx.g.areas[a].heldBy)!
-    ctx.g.areas[back].heldBy = x.id
-    ctx.g.units.back = { id: 'back', empireId: x.id, type: 'spear', set: x.counterSet, area: back, mp: 0 }
     playEvent(ctx, 'p2', card(160), x.id)
     expect(ctx.g.areas.egypt.city).toBe(0)
     expect(ctx.g.areas.egypt.fort).toBe(false)
@@ -457,12 +460,107 @@ describe('more conflict cards (rules version 12)', () => {
 
   it('Reserves Forward!: last round’s lost units stand again, set aside', () => {
     const { ctx, x, c, defenders } = fightWith(20)
-    passWindow(ctx, 'p2', (cx) => resumeConflict(cx))
+    // Rules version 15: nobody has lost a unit yet, so nobody is asked before the first round.
+    expect(ctx.g.window).toBeUndefined()
     c().lastLost = { active: [], defender: ['spear'] }
     ctx.g.window = { moment: 'conflict', marker: 'mm', empireId: 'e40', asked: ['p2'], played: [] } as never
     playEvent(ctx, 'p2', card(20), x.id)
     expect(c().defender.setAside).toHaveLength(1)
     void defenders
+  })
+})
+
+describe('Rout and the other conflict asks (rules version 15)', () => {
+  const ROUT = 48
+  // p1 attacks Egypt with three spears and holds Rout; p2 defends with two and has somewhere to fall back to.
+  function fight(old = false) {
+    const ctx = world()
+    if (old) delete ctx.g.tighterAsks
+    const e = raise(ctx, 40, 'p1', ['palestine'])
+    const x = raise(ctx, 41, 'p2', ['egypt'], ['spear', 'spear'])
+    const back = (ix(ctx).neighbours.get('egypt') ?? []).find((a) => isLand(ix(ctx), a) && a !== 'palestine' && !ctx.g.areas[a].heldBy)!
+    ctx.g.areas[back].heldBy = x.id
+    ctx.g.units.back = { id: 'back', empireId: x.id, type: 'spear', set: x.counterSet, area: back, mp: 0 }
+    for (const id of ['a1', 'a2', 'a3']) ctx.g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area: 'egypt', mp: 0 }
+    ctx.g.markers.push({ id: 'mm', owner: 'p1', face: 'manoeuvre', empireId: e.id, flipped: true, usedAs: null })
+    ctx.g.players.p1.hand.push(card(ROUT))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    const c = () => {
+      const st = ctx.g.step
+      if (st.kind !== 'conflicts' || !st.conflict) throw new Error('no conflict')
+      return st.conflict
+    }
+    return { ctx, e, x, back, c }
+  }
+  const resume = (cx: Ctx, w: { moment: string }) => (w.moment === 'retreat' ? resumeRetreat(cx) : resumeConflict(cx))
+
+  it('new games start at rules version 15, with the tighter asks', () => {
+    expect(gameDefinition.rulesVersion).toBe(15)
+    expect(world().g.tighterAsks).toBe(true)
+    expect(gameDefinitionV14.rulesVersion).toBe(14)
+  })
+
+  it('Rout is not offered when the battle starts', () => {
+    const { ctx } = fight()
+    expect(ctx.g.window).toBeUndefined()
+    // Nor can it be played before a round.
+    ctx.g.window = { moment: 'conflict', marker: 'mm', empireId: 'e40', asked: ['p1'], played: [] }
+    expect(() => playEvent(ctx, 'p1', card(ROUT), 'e41')).toThrow(/when a side retreats/)
+  })
+
+  it('Rout is offered when a side retreats, and costs the retreating side units', () => {
+    const { ctx, x, back, c } = fight()
+    // The attackers are in conflict disorder (06.046), so the defenders may retreat.
+    c().active.conflictDisorder = 1
+    c().retreatAsked = { active: true, defender: false }
+    c().sub = 'retreat'
+    expect(pendingRetreatSide(c())).toBe('defender')
+    retreatDecision(ctx, 'p2', true, undefined)
+    expect(ctx.g.window?.moment).toBe('retreat')
+    expect(ctx.g.window?.asked).toEqual(['p1'])
+    expect(c().pendingRetreat?.side).toBe('defender')
+    // The defenders haven't moved yet.
+    expect(Object.values(ctx.g.units).filter((u) => u.empireId === x.id && u.area === 'egypt')).toHaveLength(2)
+    expect(() => playEvent(ctx, 'p1', card(ROUT), 'e40')).toThrow(/side retreating/)
+    if (!ctx.g.players.p1.hand.includes(card(ROUT))) ctx.g.players.p1.hand.push(card(ROUT))
+    deckPicks(ctx, 1)
+    playEvent(ctx, 'p1', card(ROUT), x.id)
+    passWindow(ctx, 'p1', resume)
+    expect(ctx.g.window).toBeUndefined()
+    const left = Object.values(ctx.g.units).filter((u) => u.empireId === x.id && u.id !== 'back')
+    expect(left.every((u) => u.area === back)).toBe(true)
+    expect(left.length).toBeLessThan(2)
+    expect(ctx.g.lastEvents.some((l) => /Rout: the .* lose/.test(l))).toBe(true)
+  })
+
+  it('passing on Rout lets the retreat go ahead as before', () => {
+    const { ctx, x, back, c } = fight()
+    // The attackers are in conflict disorder (06.046), so the defenders may retreat.
+    c().active.conflictDisorder = 1
+    c().retreatAsked = { active: true, defender: false }
+    c().sub = 'retreat'
+    retreatDecision(ctx, 'p2', true, undefined)
+    passWindow(ctx, 'p1', resume)
+    expect(Object.values(ctx.g.units).filter((u) => u.empireId === x.id && u.area === 'egypt')).toEqual([])
+    expect(Object.values(ctx.g.units).filter((u) => u.empireId === x.id && u.area === back)).toHaveLength(3)
+    expect(ctx.g.step.kind === 'conflicts' && ctx.g.step.conflict).toBeFalsy()
+  })
+
+  it('a game started before version 15 still offers Rout before every round', () => {
+    const { ctx } = fight(true)
+    expect(ctx.g.window?.moment).toBe('conflict')
+    expect(ctx.g.window?.asked).toEqual(['p1'])
+  })
+
+  it('Second Wind is offered only to a side with conflict disorder', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['palestine'])
+    raise(ctx, 41, 'p2', ['egypt'])
+    for (const id of ['a1', 'a2']) ctx.g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area: 'egypt', mp: 0 }
+    ctx.g.markers.push({ id: 'mm', owner: 'p1', face: 'manoeuvre', empireId: e.id, flipped: true, usedAs: null })
+    ctx.g.players.p2.hand.push(card(114))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    expect(ctx.g.window).toBeUndefined()
   })
 })
 

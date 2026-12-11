@@ -59,6 +59,12 @@ function conflictNow(ctx: Ctx): Conflict {
   return st.conflict
 }
 
+/** The conflict being resolved, if any. */
+function conflictOrNull(ctx: Ctx): Conflict | null {
+  const st = ctx.g.step
+  return st.kind === 'conflicts' ? st.conflict ?? null : null
+}
+
 /** A card "played on one side resolving conflict": the target is that side's empire. */
 function onSide(ctx: Ctx, play: CeEventPlay): 'active' | 'defender' {
   const c = conflictNow(ctx)
@@ -251,7 +257,7 @@ function areaLabel(ctx: Ctx, area: string): string {
 
 // ---- Infiltration (c104): another empire's card event, played as if it were in hand.
 
-const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'actionEnd', 'discard']
+const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'actionEnd', 'discard', 'retreat']
 
 /** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. */
 function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
@@ -361,7 +367,21 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   trainedBands: sideCard('trainedBands', 'Trained Bands', '+1 front and support for the infantry'),
   backbone: sideCard('backbone', 'Backbone', '+1 front for every unit'),
   sauveQuiPeut: sideCard('sauveQuiPeut', 'Sauve Qui Peut!', 'free retreat at any time, with no further loss'),
-  rout: sideCard('rout', 'Rout', 'a card pick of extra losses if they retreat'),
+  // c48 Rout: up to version 14 armed before a round, on a side that may retreat; from version 15 (`GameData.tighterAsks`) played as a side retreats, on it.
+  rout: {
+    at: ['conflict', 'retreat'],
+    can: (ctx, _player, moment) => (moment === 'retreat' ? Boolean(ctx.g.tighterAsks && ctx.g.step.kind === 'conflicts' && ctx.g.step.conflict?.pendingRetreat) : !ctx.g.tighterAsks),
+    run(ctx, play) {
+      const key = onSide(ctx, play)
+      const c = conflictNow(ctx)
+      if (ctx.g.tighterAsks) {
+        if (play.moment !== 'retreat' || !c.pendingRetreat) fail('Play Rout when a side retreats.')
+        if (c.pendingRetreat.side !== key) fail('Play Rout on the side retreating.')
+      }
+      conflictEffect(c, 'rout', key)
+      announce(ctx, `Rout: a card pick of extra losses ${ctx.g.tighterAsks ? 'as they retreat' : 'if they retreat'} for the ${ctx.g.empires[c[key].empireId as string]?.name ?? 'kingdom'}${ctx.g.tighterAsks ? '' : ' for the rest of this conflict'}.`)
+    },
+  },
   outflank: sideCard('outflank', 'Outflank', 'uncommitted units may go round the flank each round'),
   austerlitz: sideCard('austerlitz', 'Sun of Austerlitz', 'they name 1-3 enemy units that must be committed each round'),
   deserter: sideCard('deserter', 'Deserter', 'the committed units are shown before the other side commits'),
@@ -372,6 +392,11 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // c20 Reserves Forward!: on a side that lost units last round; they are committed rather than lost.
   reservesForward: {
     at: ['conflict'],
+    // Version 15: asked only when a side lost units in the last round.
+    can(ctx) {
+      const c = conflictOrNull(ctx)
+      return !ctx.g.tighterAsks || Boolean(c?.lastLost && (['active', 'defender'] as const).some((k) => c[k].empireId !== 'kingdom' && c.lastLost![k].length > 0))
+    },
     run(ctx, play) {
       const key = onSide(ctx, play)
       const n = reservesForward(ctx, key)
@@ -381,6 +406,11 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // c160 Scorched Earth: on the defender, if it can retreat; it burns the area and retreats instead of fighting.
   scorchedEarth: {
     at: ['conflict'],
+    // Version 15: asked only when the defender could retreat.
+    can(ctx) {
+      const c = conflictOrNull(ctx)
+      return !ctx.g.tighterAsks || Boolean(c && defenderCanRetreat(ctx, c))
+    },
     run(ctx, play) {
       const c = conflictNow(ctx)
       if (play.target !== c.defender.empireId) fail('Play Scorched Earth on the defending empire.')
@@ -397,6 +427,11 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // c114 Second Wind: remove all that side's conflict disorder markers now.
   secondWind: {
     at: ['conflict'],
+    // Version 15: asked only when a side has conflict disorder.
+    can(ctx) {
+      const c = conflictOrNull(ctx)
+      return !ctx.g.tighterAsks || Boolean(c && (c.active.conflictDisorder || c.defender.conflictDisorder))
+    },
     run(ctx, play) {
       const key = onSide(ctx, play)
       const side = conflictNow(ctx)[key]

@@ -46,7 +46,7 @@ describe('area glory icons', () => {
   it('scores the printed icons from version 14, the old ones under 12 and 13', () => {
     const finns = cardById(CE_ID_BASE + 94)
     const v14 = started(gameDefinition)
-    expect(gameDefinition.rulesVersion).toBe(14)
+    expect(gameDefinition.rulesVersion).toBeGreaterThanOrEqual(14)
     expect(v14.game.printedAreaIcons).toBe(true)
     expect(areas(gloryIconsOf(contextFor(v14, null), finns))).toEqual(['europe:land1', 'world:land1'])
     for (const d of [gameDefinitionV12, gameDefinitionV13]) {

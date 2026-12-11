@@ -68,8 +68,10 @@ export function UnitShield({ type, set, front, support, role, value, tag, small,
   const t = TYPE[type]
   const base = set ? unitColour(set) : '#6b7280'
   const fg = ink(base)
-  const f = role === 'front' ? value : front
-  const s = role === 'support' ? value : support
+  // The counted value defaults to the counter's own value for that row: the
+  // commit board passes only the row, the combat log the value that counted.
+  const f = role === 'front' ? (value ?? front) : front
+  const s = role === 'support' ? (value ?? support) : support
   const halved = role === 'front' && value !== undefined && front !== undefined && value !== front
   const plate = (x: number, n: number | undefined, lit: boolean, label: string) => (
     <g opacity={role && !lit ? 0.75 : 1}>
@@ -82,7 +84,7 @@ export function UnitShield({ type, set, front, support, role, value, tag, small,
   )
   return (
     <svg viewBox="0 0 48 60" {...(box ? { x: box.x, y: box.y, width: box.width, height: (box.width * 60) / 48, overflow: 'visible' } : { className: small ? 'h-[34px] w-[27px] shrink-0 opacity-80' : 'h-[72px] w-[58px] shrink-0 drop-shadow' })} role="img" aria-label={`${t?.name ?? type}, front ${f ?? '?'}, support ${s ?? '?'}`}>
-      <title>{`${t?.name ?? type} — front ${f ?? '?'}, support ${s ?? '?'}${role ? `; counted ${role === 'front' ? 'in the front line' : 'as support'}: ${value}` : ''}${halved ? ' (front halved)' : ''}`}</title>
+      <title>{`${t?.name ?? type} — front ${f ?? '?'}, support ${s ?? '?'}${role ? `; counted ${role === 'front' ? 'in the front line' : 'as support'}: ${role === 'front' ? f : s}` : ''}${halved ? ' (front halved)' : ''}`}</title>
       <defs>
         <linearGradient id={`g${id}`} x1="0" y1="0" x2="0.35" y2="1">
           <stop offset="0" stopColor={shade(base, 0.35)} />

@@ -3,7 +3,8 @@
 // own-moment ones that needed the same engine work. Readings: RULES.md
 // AMBIG-22. Card numbers are the printed ones.
 
-import type { Empire } from '../types.ts'
+import type { Conflict, Empire } from '../types.ts'
+import { treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, type Ctx } from './context.ts'
 import { addMoney } from './query.ts'
@@ -44,7 +45,110 @@ function anyEmpire(ctx: Ctx, play: CeEventPlay): Empire {
   return targetEmpire(ctx, play)
 }
 
+/** The conflict being resolved, for a card played at its window. */
+function conflictNow(ctx: Ctx): Conflict {
+  const st = ctx.g.step
+  if (st.kind !== 'conflicts' || !st.conflict) fail('Play this during conflict resolution.')
+  return st.conflict
+}
+
+/** A card "played on one side resolving conflict": the target is that side's empire. */
+function onSide(ctx: Ctx, play: CeEventPlay): 'active' | 'defender' {
+  const c = conflictNow(ctx)
+  if (play.target && play.target === c.active.empireId) return 'active'
+  if (play.target && play.target === c.defender.empireId) return 'defender'
+  fail('Play this on one of the two sides in this conflict.')
+}
+
+/** A card "played on an area during conflict resolution": the area being fought over. */
+function onConflictArea(ctx: Ctx, play: CeEventPlay): Conflict {
+  const c = conflictNow(ctx)
+  if (play.target !== c.area) fail('Play this on the area being fought over.')
+  return c
+}
+
+function conflictEffect(c: Conflict, effect: string, side?: 'active' | 'defender'): void {
+  if (c.cards?.some((x) => x.effect === effect && x.side === side)) fail('That card is already in play in this conflict.')
+  c.cards = [...(c.cards ?? []), { effect, ...(side ? { side } : {}) }]
+}
+
+/** A side card for the rest of the conflict. */
+function sideCard(effect: string, name: string, what: string): CeEventEffect {
+  return {
+    at: ['conflict'],
+    run(ctx, play) {
+      const key = onSide(ctx, play)
+      const c = conflictNow(ctx)
+      conflictEffect(c, effect, key)
+      announce(ctx, `${name}: ${what} of the ${ctx.g.empires[c[key].empireId as string]?.name ?? 'kingdom'} for the rest of this conflict.`)
+    },
+  }
+}
+
+/** An area card for the rest of the conflict. */
+function areaCard(effect: string, name: string, what: string): CeEventEffect {
+  return {
+    at: ['conflict'],
+    run(ctx, play) {
+      conflictEffect(onConflictArea(ctx, play), effect)
+      announce(ctx, `${name}: ${what} for the rest of this conflict.`)
+    },
+  }
+}
+
 export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
+  // ---- Conflict (rules version 12): played before a round, by either side's player.
+  cataphracts: sideCard('cataphracts', 'Cataphracts', '+1 front and support for the cavalry'),
+  darkeningTheSun: sideCard('darkeningTheSun', 'Darkening the sun', '+1 front and support for the missile units'),
+  crossingTheT: sideCard('crossingTheT', 'Crossing the T', '+2 front and +1 support for the ships'),
+  trainedBands: sideCard('trainedBands', 'Trained Bands', '+1 front and support for the infantry'),
+  backbone: sideCard('backbone', 'Backbone', '+1 front for every unit'),
+  sauveQuiPeut: sideCard('sauveQuiPeut', 'Sauve Qui Peut!', 'free retreat at any time, with no further loss'),
+  amphibiousTraining: areaCard('amphibiousTraining', 'Amphibious Training', 'no river, crossing or invasion defence'),
+  sappers: areaCard('sappers', 'Sappers', 'any city and fort there are ignored'),
+  wrongHill: areaCard('wrongHill', 'Wrong Hill!', 'the terrain’s defence is doubled'),
+  stoutWalls: areaCard('stoutWalls', 'Stout Walls', 'the defence of any city and fort there is doubled'),
+  totalerKrieg: areaCard('totalerKrieg', 'Totaler Krieg', 'a round won by 1 is a tie, and a winner by 2 loses a unit'),
+  // c114 Second Wind: remove all that side's conflict disorder markers now.
+  secondWind: {
+    at: ['conflict'],
+    run(ctx, play) {
+      const key = onSide(ctx, play)
+      const side = conflictNow(ctx)[key]
+      if (!side.conflictDisorder) fail('That side has no conflict disorder to remove.')
+      side.conflictDisorder = 0
+      announce(ctx, 'Second Wind: the conflict disorder is gone.')
+    },
+  },
+  // c128 Secret Valley: on the manoeuvring empire; mountain, forest and jungle give no defence for the rest of its Manoeuvre.
+  secretValley: {
+    at: ['conflict'],
+    run(ctx, play) {
+      const c = conflictNow(ctx)
+      const e = targetEmpire(ctx, play)
+      if (e.id !== c.active.empireId) fail('Play Secret Valley on the empire manoeuvring.')
+      addActionEffect(e, 'secretValley', (ctx.g.step as { marker?: string }).marker ?? null)
+      announce(ctx, `Secret Valley: mountains, forests and jungles give no defence against the ${e.name} for the rest of this Manoeuvre.`, e)
+    },
+  },
+  // c62 Treachery: on the area; choose the side that wins; the other retreats at once (units lost if it can't).
+  treachery: {
+    at: ['conflict'],
+    choices(ctx, play) {
+      const st = ctx.g.step
+      if (st.kind !== 'conflicts' || !st.conflict || play.target !== st.conflict.area) return []
+      const c = st.conflict
+      const name = (s: typeof c.active) => (s.empireId === 'kingdom' ? 'the kingdom' : ctx.g.empires[s.empireId]?.name ?? s.empireId)
+      return [{ id: 'active', label: `${name(c.active)} win` }, { id: 'defender', label: `${name(c.defender)} win` }]
+    },
+    run(ctx, play) {
+      onConflictArea(ctx, play)
+      const key = play.choice === 'defender' ? 'defender' : 'active'
+      announce(ctx, 'Treachery! One side changes the outcome of the conflict.')
+      treachery(ctx, key)
+    },
+  },
+
   // ---- Harvest glory (rules version 12): played at the start of Harvest glory, by any player.
   // c12 Glory? Humbug!: no empire gets glory this action.
   gloryHumbug: { at: ['harvest'], run(ctx, play) { untargeted(play, 'Glory? Humbug!'); gloryMods(ctx).humbug = true; announce(ctx, 'Glory? Humbug!: no empire gets glory this Harvest.') } },

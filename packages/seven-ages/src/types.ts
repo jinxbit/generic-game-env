@@ -429,7 +429,7 @@ export interface EmpireSpecials {
 export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
 
 /** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest'
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
@@ -712,6 +712,10 @@ export interface Conflict {
   /** Pursuit losses owed by the retreating side (Option 6). */
   pursuitOwed?: { side: 'active' | 'defender'; losses: number }
   log: ConflictRound[]
+  /** Cards played on this conflict (rules version 12, engine/cardEventsReact.ts): each effect, and the side it is for (absent = the area). */
+  cards?: { effect: string; side?: 'active' | 'defender' }[]
+  /** The round a card window was last offered at (rules version 12), so it is offered once a round. */
+  offered?: number
   duringStart: boolean
   controllerBefore: EmpireId | 'kingdom' | null
 }

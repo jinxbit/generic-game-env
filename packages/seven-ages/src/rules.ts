@@ -35,7 +35,7 @@ import { COLOURS } from './data/units.ts'
 import { adopt, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
-import { bribeDecision, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
+import { bribeDecision, resumeConflict, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
 import { playEvent, runEventPlay } from './engine/events.ts'
 import { choosePlagueArea, sweepTributes } from './engine/cardEventsMore.ts'
@@ -537,7 +537,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAGUE_AREA':
       return choosePlagueArea(ctx, p, a.area)
     case 'PASS_WINDOW':
-      return passWindow(ctx, p, resumeWindow)
+      return passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : resumeWindow(c, w)))
     case 'ASK_REACTION':
       return askReaction(ctx, p, a.cardId, a.part, Boolean(a.ask))
     case 'REMOVE_LEADER':

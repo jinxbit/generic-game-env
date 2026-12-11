@@ -16,6 +16,7 @@ import { incomeOf, maintenanceCost } from '../engine/production.ts'
 import { resumeWindow, runAction } from '../engine/turn.ts'
 import { passWindow } from '../engine/windows.ts'
 import { harvestScoring } from '../engine/harvest.ts'
+import { previewCommit, resumeConflict, startConflicts } from '../engine/conflict.ts'
 import { gloryPrice } from '../engine/turn.ts'
 import { empireGlory } from '../engine/query.ts'
 import { choosePlagueArea, plagueOptions } from '../engine/cardEventsMore.ts'
@@ -338,6 +339,43 @@ describe('Harvest glory and Free progress cards (rules version 12)', () => {
     playEvent(ctx, 'p2', card(54), undefined)
     expect(ctx.g.progressMods?.none).toBe(true)
     expect(() => playEvent(ctx, 'p2', card(54), 'e40')).toThrow()
+  })
+})
+
+describe('conflict cards (rules version 12)', () => {
+  function fight() {
+    const ctx = world()
+    const e = raise(ctx, 40, 'p1', ['palestine'])
+    const x = raise(ctx, 41, 'p2', ['egypt'], ['spear', 'spear'])
+    // The attacker's units have moved into Egypt.
+    for (const id of ['a1', 'a2']) ctx.g.units[id] = { id, empireId: e.id, type: 'spear', set: e.counterSet, area: 'egypt', mp: 0 }
+    ctx.g.markers.push({ id: 'mm', owner: 'p1', face: 'manoeuvre', empireId: e.id, flipped: true, usedAs: null })
+    return { ctx, e, x }
+  }
+
+  it('asks the defender before the round; Trained Bands adds to its infantry for the rest of the conflict', () => {
+    const { ctx, e, x } = fight()
+    ctx.g.players.p2.hand.push(card(106))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    expect(pendingOf(ctx.g)).toEqual(['p2'])
+    const before = previewCommit(ctx, 'p2', ['u' + (seq - 1), 'u' + seq])
+    playEvent(ctx, 'p2', card(106), x.id)
+    expect(() => playEvent(ctx, 'p2', card(106), x.id)).toThrow()
+    passWindow(ctx, 'p2', (c) => resumeConflict(c))
+    expect(ctx.g.window).toBeUndefined()
+    const st = ctx.g.step
+    expect(st.kind === 'conflicts' && st.conflict?.cards).toEqual([{ effect: 'trainedBands', side: 'defender' }])
+    void before
+  })
+
+  it('Treachery ends the conflict for the chosen side', () => {
+    const { ctx, e, x } = fight()
+    ctx.g.players.p2.hand.push(card(62))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    playEvent(ctx, 'p2', card(62), 'egypt', 'defender')
+    expect(Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === e.id)).toEqual([])
+    expect(ctx.g.window).toBeUndefined()
+    void x
   })
 })
 

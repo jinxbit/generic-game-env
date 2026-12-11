@@ -36,6 +36,15 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
   const out: GameAction[] = []
   const add = (a: Body) => out.push({ ...a, playerId: player } as GameAction)
   const mine = empiresOf(ctx, player)
+  // A reaction or card window waits on the asked players: bots pass.
+  if (g.reaction) {
+    add({ type: 'REACT' })
+    return out
+  }
+  if (g.window) {
+    add({ type: 'PASS_WINDOW' })
+    return out
+  }
   switch (s.kind) {
     case 'subdeck': {
       const sub = g.subdecks?.[player] ?? []

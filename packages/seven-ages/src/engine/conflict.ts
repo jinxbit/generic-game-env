@@ -20,12 +20,14 @@ import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
 import type { AreaId, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
-import { chronicle, fail, halve, list, newId, nextPlayer, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
+import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
+import { openWindow } from './windows.ts'
 import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { afterStartConflicts } from './start.ts'
 import {
+  actionEffect,
   addGlory,
   addMoney,
   ageOfEmpire,
@@ -201,6 +203,8 @@ function tacticianIn(ctx: Ctx, c: Conflict, side: ConflictSide, adjacentToo: boo
 
 function mayRetreat(ctx: Ctx, c: Conflict, me: ConflictSide, them: ConflictSide): boolean {
   if (me.empireId === 'kingdom') return false
+  // Sauve Qui Peut! (c163, rules version 12): this side may retreat any time.
+  if (conflictCard(c, 'sauveQuiPeut', me)) return true
   if (c.evade && c.round === 1 && me === c.defender && evadeTo(ctx, c).length) return true
   if (ctx.opts.artefactEffects && machuPichuNear(ctx, c.area, me.empireId)) return true
   if (them.conflictDisorder > 0) return true
@@ -212,8 +216,15 @@ function machuPichuNear(ctx: Ctx, area: AreaId, empireId: EmpireId): boolean {
   return near.some((a) => ctx.g.areas[a]?.artefacts.some((mk) => mk.id === 'machuPichu' && mk.empireId === empireId))
 }
 
-function startRound(ctx: Ctx): void {
+function startRound(ctx: Ctx, windowDone = false): void {
   const c = current(ctx)
+  // Rules version 12 (hotseat): the two sides may play conflict cards before each round (./windows.ts).
+  if (!windowDone && c.offered !== c.round) {
+    c.offered = c.round
+    const players = playerOrder(ctx).filter((p) => p === c.active.player || (c.defender.empireId !== 'kingdom' && p === c.defender.player))
+    const step = ctx.g.step as { marker?: string }
+    if (openWindow(ctx, 'conflict', ctx.g.markers.find((m) => m.id === step.marker) ?? null, ctx.g.empires[c.active.empireId as string] ?? null, players)) return
+  }
   c.retreatAsked = { active: false, defender: false }
   c.active.ready = false
   c.defender.ready = false
@@ -225,6 +236,34 @@ function startRound(ctx: Ctx): void {
   delete c.defender.front
   c.sub = 'retreat'
   advanceRetreat(ctx)
+}
+
+/**
+ * Treachery (c62, rules version 12): the chosen side wins; the other retreats
+ * at once (suffering pursuit with option 6), its units lost where they can't
+ * retreat. Ends the conflict, and the card window it was played in.
+ */
+export function treachery(ctx: Ctx, winnerKey: 'active' | 'defender'): void {
+  const c = current(ctx)
+  const win = c[winnerKey]
+  const lose = winnerKey === 'active' ? c.defender : c.active
+  delete ctx.g.window
+  if (lose.empireId === 'kingdom') {
+    for (const u of unitsIn(ctx, c.area, 'kingdom')) loseUnit(ctx, lose, u.id)
+  } else doRetreat(ctx, c, lose, win, {})
+  for (const u of unitsIn(ctx, c.area, lose.empireId)) loseUnit(ctx, lose, u.id)
+  endConflict(ctx)
+}
+
+/** A conflict card window has closed: the round starts. */
+export function resumeConflict(ctx: Ctx): void {
+  startRound(ctx, true)
+}
+
+/** Whether a card effect is on this conflict, for this side (or the area). */
+export function conflictCard(c: Conflict, effect: string, side?: ConflictSide): boolean {
+  const key = side ? (side === c.active ? 'active' : 'defender') : undefined
+  return Boolean(c.cards?.some((x) => x.effect === effect && (key === undefined || x.side === key)))
 }
 
 function current(ctx: Ctx): Conflict {
@@ -309,6 +348,8 @@ export function retreatOptions(ctx: Ctx, area: AreaId, u: Unit): AreaId[] {
 function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, to: Record<UnitId, AreaId>, pursue = true): void {
   const g = ctx.g
   const m = ix(ctx)
+  // Sauve Qui Peut! (c163, rules version 12): this side retreats with no (further) loss.
+  if (conflictCard(c, 'sauveQuiPeut', side)) pursue = false
   let units = unitsIn(ctx, c.area, side.empireId)
   const pursued: string[] = []
   const stranded: string[] = []
@@ -558,6 +599,15 @@ export function modified(ctx: Ctx, c: Conflict, side: ConflictSide, u: Unit, oth
       }
     }
   }
+  // Conflict cards on this side (rules version 12): Cataphracts, Darkening the sun, Crossing the T, Trained Bands, Backbone.
+  if (c.cards?.length) {
+    const has = (effect: string) => conflictCard(c, effect, side)
+    if (has('cataphracts') && t.cls === 'cavalry') (front++, support++)
+    if (has('darkeningTheSun') && t.cls === 'missile') (front++, support++)
+    if (has('crossingTheT') && t.cls === 'ship') ((front += 2), support++)
+    if (has('trainedBands') && t.cls === 'infantry') (front++, support++)
+    if (has('backbone')) front++
+  }
   if ((t.cls === 'infantry' || t.cls === 'missile') && isWater(m, c.area)) {
     front = halve(front)
     support = halve(support)
@@ -597,15 +647,22 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const step = g.step
     const crossed = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.crossed.includes(c.area) : false
     const invaded = step.kind === 'conflicts' && g.moveMemory ? g.moveMemory.invaded.includes(c.area) : false
-    if (def.terrain) add(`terrain (${def.terrain})`, terrainRow(def.terrain, sideAge(ctx, side, other), g.climateCollapsed).defence)
-    if (crossed) add('river or crossing', RIVER_DEFENCE)
-    if (fortified(ctx, c.area, side)) add('fort', 2)
+    // Area cards (rules version 12): Amphibious Training, Sappers, Wrong Hill!, Stout Walls; Secret Valley on the attacker's Manoeuvre.
+    const amphibious = conflictCard(c, 'amphibiousTraining')
+    const sappers = conflictCard(c, 'sappers')
+    const walls = conflictCard(c, 'stoutWalls') ? 2 : 1
+    const valley = other.empireId !== 'kingdom' && actionEffect(ctx, g.empires[other.empireId], 'secretValley') && def.terrain && ['mountain', 'forest', 'jungle'].includes(effectiveTerrain(def.terrain, sideAge(ctx, side, other), g.climateCollapsed))
+    if (def.terrain && !valley) add(`terrain (${def.terrain})${conflictCard(c, 'wrongHill') ? ' ×2 (Wrong Hill!)' : ''}`, terrainRow(def.terrain, sideAge(ctx, side, other), g.climateCollapsed).defence * (conflictCard(c, 'wrongHill') ? 2 : 1))
+    if (crossed && !amphibious) add('river or crossing', RIVER_DEFENCE)
+    if (fortified(ctx, c.area, side) && !sappers) add(walls > 1 ? 'fort ×2 (Stout Walls)' : 'fort', 2 * walls)
     // Special (Irish, c87): the attacker ignores the invasion modifier in some ages.
     const ignoresInvasion = other.empireId !== 'kingdom' && specialsOf(ctx, g.empires[other.empireId]).ignoreInvasion?.includes(sideAge(ctx, other, side))
     if (invaded && ignoresInvasion) modifiers.push({ label: 'invasion ignored (attacker’s special)', value: 0 })
-    else if (invaded) add('invasion', 2)
+    else if (invaded && !amphibious) add('invasion', 2)
     const siege = theirs.some((u) => UNIT_TYPE[u.type].siege)
-    if (!siege) add('city', g.areas[c.area].city)
+    if (sappers) {
+      if (g.areas[c.area].city) modifiers.push({ label: 'city ignored (Sappers)', value: 0 })
+    } else if (!siege) add(walls > 1 ? 'city ×2 (Stout Walls)' : 'city', g.areas[c.area].city * walls)
     else if (g.areas[c.area].city) modifiers.push({ label: 'city ignored (siege unit)', value: 0 })
   }
   const total = cardValue + unitTotal + modifiers.reduce((t, x) => t + x.value, 0)
@@ -700,6 +757,10 @@ function resolveRound(ctx: Ctx): void {
     defender: { card: db.cardValue, units: d.committed.map((id) => g.units[id]?.type), total: d.total, tactician: d.tactician, detail: db },
     loser: (a.total < d.total ? 'active' : d.total < a.total ? 'defender' : 'both') as 'active' | 'defender' | 'both',
   }
+  // Totaler Krieg (c60, rules version 12): a round won by 1 is a tie; won by 2, the winner loses a unit too.
+  const totaler = conflictCard(c, 'totalerKrieg')
+  const margin = Math.abs(a.total - d.total)
+  if (totaler && margin === 1) round.loser = 'both'
   c.log.push(round)
   g.table = g.table.filter((x) => x !== a.card && x !== d.card)
   if (a.card !== null) g.discard.push(a.card)
@@ -718,6 +779,14 @@ function resolveRound(ctx: Ctx): void {
       if (t) loseLeader(ctx, t.id, 'fell leading the charge')
     }
     side.committed = []
+  }
+  if (totaler && margin === 2) {
+    const winner = round.loser === 'active' ? d : a
+    const weakest = [...winner.committed].sort((x, y) => statsOf(g.units[x]).front - statsOf(g.units[y]).front)[0]
+    if (weakest) {
+      loseUnit(ctx, winner, weakest)
+      winner.committed = winner.committed.filter((id) => id !== weakest)
+    }
   }
   for (const side of [a, d]) {
     side.setAside = [...side.setAside, ...side.committed.filter((id) => g.units[id])]

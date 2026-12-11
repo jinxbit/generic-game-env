@@ -37,7 +37,8 @@ import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
 import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { convertAction } from '../christianityPlan.ts'
-import { ProductionHover } from './ProductionTip.tsx'
+import { ProductionHover, productionNet } from './ProductionTip.tsx'
+import { StartHover, startChecks } from './StartTip.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
@@ -612,6 +613,7 @@ function MarkersFlow({ t }: { t: Table }) {
   // The keyboard (../keyHints.tsx): the first row still without a face takes the face letters as keys (S, P, T…); once all are set, the last row does.
   const rowKeys = [...mine.map((e) => ({ key: e.id, face: faces[e.id] ?? null })), ...loose.map((f, i) => ({ key: `loose-${i}`, face: f }))]
   const lettered = (rowKeys.find((r) => !r.face) ?? rowKeys[rowKeys.length - 1])?.key
+  const startNow = startChecks(t)
   const row = (key: string, label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode, below?: ReactNode) => (
     <div key={key} className="flex flex-col gap-1 rounded border border-neutral-800 p-1.5">
       <div className="flex items-center gap-1 text-xs text-neutral-300">
@@ -620,9 +622,15 @@ function MarkersFlow({ t }: { t: Table }) {
       </div>
       <div className="flex flex-wrap gap-1">
         {FACES.filter((f) => pool.includes(f.face)).map((f) => {
+          // Production on an empire shows what it would net (income less tithes and upkeep), green or red;
+          // Start turns red when no card in your hand can start now (./StartTip.tsx).
+          const net = f.face === 'production' && t.g.empires[key] ? productionNet(t, t.g.empires[key]) : null
+          const noStart = f.face === 'start' && !startNow.some((c) => 'age' in c)
+          const tone = value === f.face ? 'border-amber-300 bg-amber-600 text-white' : noStart ? 'border-rose-700 bg-rose-950/60 text-rose-300 hover:bg-rose-900/60' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
           const b = (
-            <button key={f.face} type="button" title={f.face === 'production' && t.g.empires[key] ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={`${f.label} (${left(f.face)} left)`} className={`h-8 w-8 rounded border text-sm font-bold ${value === f.face ? 'border-amber-300 bg-amber-600 text-white' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => set(value === f.face ? null : f.face)}>
+            <button key={f.face} type="button" title={net !== null || f.face === 'start' ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={`${f.label} (${left(f.face)} left)`} className={`h-8 ${net === null ? 'w-8' : 'min-w-8 px-1.5'} rounded border text-sm font-bold ${tone} disabled:opacity-25`} disabled={value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => set(value === f.face ? null : f.face)}>
               {f.letter}
+              {net !== null && <span className={`ml-1 text-xs ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-neutral-300'}`}>{net > 0 ? `+$${net}` : net < 0 ? `−$${-net}` : '$0'}</span>}
             </button>
           )
           // Production: hovering shows what it would bring this empire (income, upkeep, what's left).
@@ -630,6 +638,10 @@ function MarkersFlow({ t }: { t: Table }) {
             <ProductionHover key={f.face} t={t} empires={[t.g.empires[key]]}>
               {b}
             </ProductionHover>
+          ) : f.face === 'start' ? (
+            <StartHover key={f.face} checks={startNow}>
+              {b}
+            </StartHover>
           ) : (
             b
           )

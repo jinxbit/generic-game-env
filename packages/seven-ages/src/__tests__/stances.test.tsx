@@ -16,7 +16,8 @@ import { redact, type GameState } from '../rules.ts'
 import { stancesOf, stanceTargets } from '../stances.ts'
 import type { GameAction, StanceEntry } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { endsAction, stanceHolder } from '../view/table/Stances.tsx'
+import { endsAction, stanceHolder, stancePrompts } from '../view/table/Stances.tsx'
+import { stanceReach } from '../stanceReach.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -96,61 +97,96 @@ describe('stances in the rules', () => {
   })
 })
 
-describe('the stance window', () => {
-  it('opens on the empire’s last move with nothing to click: number keys set and move on, Tab skips, B writes a belief, Enter sends stances then the move', async () => {
-    const { s, me, holder, others } = civiliseTurn()
-    const sent: GameAction[] = []
-    let finish = () => {}
-    show(s, me, (a) => {
-      sent.push(a)
-      if (a.type === 'STANCE') return new Promise<void>((r) => (finish = r))
-    })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByText('End Civilise'))
-    // The move is held; the window is open with the first empire highlighted.
-    expect(sent).toEqual([])
-    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(`Stances of the ${s.game.empires[holder].name}`)
-    expect(screen.getAllByRole('option')[0].getAttribute('aria-selected')).toBe('true')
-    // 2 = existential threat for the first, then the second is highlighted.
-    fireEvent.keyDown(window, { key: '2' })
-    expect(screen.getAllByRole('option')[1].getAttribute('aria-selected')).toBe('true')
-    // Shift+Tab back to the first, B for its belief.
-    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
-    fireEvent.keyDown(window, { key: 'b' })
-    const belief = screen.getByPlaceholderText(/Why\?/)
-    fireEvent.change(belief, { target: { value: 'Their fleet grows every year.' } })
-    fireEvent.keyDown(belief, { key: 'Enter' })
-    expect(sent).toEqual([])
-    // Tab skips the second unchanged; 3 = shared interests for the third (if any).
-    fireEvent.keyDown(window, { key: 'Tab' })
-    fireEvent.keyDown(window, { key: 'Tab' })
-    if (others.length > 2) fireEvent.keyDown(window, { key: '3' })
-    fireEvent.keyDown(window, { key: 'Enter' })
-    expect(sent).toEqual([
-      {
-        type: 'STANCE',
-        playerId: me,
-        empireId: holder,
-        private: s.options.privateNotes,
-        set: [{ target: others[0], stance: 'existential', belief: 'Their fleet grows every year.' }, ...(others.length > 2 ? [{ target: others[2], stance: 'shared' }] : [])],
-      },
-    ])
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await act(async () => finish())
-    expect(sent.map((a) => a.type)).toEqual(['STANCE', 'CIVILISE'])
+/** The state with a battle this period between two empires (the window's second reason to ask). */
+function withBattle(s: GameState, a: string, b: string): GameState {
+  const seq = (s.game.chronicle[s.game.chronicle.length - 1]?.seq ?? 0) + 1
+  return { ...s, game: { ...s.game, chronicle: [...s.game.chronicle, { seq, turn: s.game.turn, when: 'manoeuvre', kind: 'battle', text: 'A battle.', empires: [a, b] }] } }
+}
+
+describe('when the stance window asks', () => {
+  it('an empire never rated, in reach; one fought this period and not rated a threat; nothing else', () => {
+    const { s, holder, others } = civiliseTurn()
+    const [a] = others
+    // Never rated: asked when in reach.
+    const reach = new Set(stanceReach(s, holder, others))
+    expect([...stancePrompts(s, holder).keys()]).toEqual(others.filter((t) => reach.has(t)))
+    // Everyone rated (none): nothing to ask.
+    const rated = { ...s, game: { ...s.game, stances: others.map((t, i) => ({ seq: i + 1, turn: 1, at: 0, author: 'x', holder, target: t, stance: 'none' as const, private: false })) } }
+    expect(stancePrompts(rated, holder).size).toBe(0)
+    // Fought this period, rated none: asked, whatever the reach.
+    expect(stancePrompts(withBattle(rated, holder, a), holder)).toEqual(new Map([[a, 'fought this period']]))
+    // Already a threat: not asked again.
+    const threat = { ...rated, game: { ...rated.game, stances: [...rated.game.stances, { seq: 99, turn: 1, at: 0, author: 'x', holder, target: a, stance: 'shared-threat' as const, private: false }] } }
+    expect(stancePrompts(withBattle(threat, holder, a), holder).size).toBe(0)
   })
 
-  it('unchanged, Enter sends the move alone; Esc goes back to the plan unsent', () => {
-    const { s, me } = civiliseTurn()
+  it('reach: an empire with a unit in the holder’s own area is in reach', () => {
+    const { s, holder, others } = civiliseTurn()
+    const g = structuredClone(s.game)
+    const t = others[0]
+    const myArea = Object.values(g.units).find((u) => u.empireId === holder)!.area
+    // Put one of t's land units on the holder's own area: certainly reached.
+    const u = Object.values(g.units).find((x) => x.empireId === t)!
+    g.units[u.id] = { ...u, area: myArea }
+    expect(stanceReach({ ...s, game: g }, holder, [t])).toEqual([t])
+  })
+})
+
+describe('the stance window', () => {
+  it('nothing to ask: the empire’s last move goes at once', () => {
+    const { s, me, holder, others } = civiliseTurn()
+    const rated = { ...s, game: { ...s.game, stances: others.map((t, i) => ({ seq: i + 1, turn: 1, at: 0, author: me, holder, target: t, stance: 'none' as const, private: false })) } }
     const sent: GameAction[] = []
-    show(s, me, (a) => void sent.push(a))
+    show(rated, me, (a) => void sent.push(a))
+    fireEvent.click(screen.getByText('End Civilise'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(sent.map((a) => a.type)).toEqual(['CIVILISE'])
+  })
+
+  it('after a battle with an empire not rated a threat: opens with nothing to click; number keys, B for a belief, Enter sends stances then the move', async () => {
+    const { s: s0, me, holder, others } = civiliseTurn()
+    const [a] = others
+    const rated = { ...s0, game: { ...s0.game, stances: others.map((t, i) => ({ seq: i + 1, turn: 1, at: 0, author: me, holder, target: t, stance: 'none' as const, private: false })) } }
+    const s = withBattle(rated, holder, a)
+    const sent: GameAction[] = []
+    let finish = () => {}
+    show(s, me, (x) => {
+      sent.push(x)
+      if (x.type === 'STANCE') return new Promise<void>((r) => (finish = r))
+    })
+    fireEvent.click(screen.getByText('End Civilise'))
+    expect(sent).toEqual([])
+    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(`Stances of the ${s.game.empires[holder].name}`)
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByText('fought this period')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'b' })
+    const belief = screen.getByPlaceholderText(/Why\?/)
+    fireEvent.change(belief, { target: { value: 'They struck first.' } })
+    fireEvent.keyDown(belief, { key: 'Enter' })
+    fireEvent.keyDown(window, { key: '2' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(sent).toEqual([{ type: 'STANCE', playerId: me, empireId: holder, private: s.options.privateNotes, set: [{ target: a, stance: 'existential', belief: 'They struck first.' }] }])
+    await act(async () => finish())
+    expect(sent.map((x) => x.type)).toEqual(['STANCE', 'CIVILISE'])
+  })
+
+  it('Esc goes back to the plan unsent; the Rate empires button opens it on demand and Enter saves only the stances', () => {
+    const { s: s0, me, holder, others } = civiliseTurn()
+    const rated = { ...s0, game: { ...s0.game, stances: others.map((t, i) => ({ seq: i + 1, turn: 1, at: 0, author: me, holder, target: t, stance: 'none' as const, private: false })) } }
+    const s = withBattle(rated, holder, others[0])
+    const sent: GameAction[] = []
+    show(s, me, (x) => void sent.push(x))
     fireEvent.click(screen.getByText('End Civilise'))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(sent).toEqual([])
-    fireEvent.click(screen.getByText('End Civilise'))
+    fireEvent.click(screen.getByText(/Rate empires/))
+    const listed = screen.queryAllByRole('option').length
+    expect(listed).toBe(stanceReach(s, holder, stanceTargets(s.game, holder)).length)
+    if (listed) fireEvent.keyDown(window, { key: '1' })
     fireEvent.keyDown(window, { key: 'Enter' })
-    expect(sent.map((a) => a.type)).toEqual(['CIVILISE'])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(sent.map((x) => x.type)).toEqual(listed ? ['STANCE'] : [])
   })
 })
 

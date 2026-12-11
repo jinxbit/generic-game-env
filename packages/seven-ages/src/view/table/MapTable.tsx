@@ -449,6 +449,11 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
             ) : (
               <KeyedOrders t={t} />
             )}
+            {t.stances.canRate && (
+              <button type="button" className="shrink-0 self-start rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-800" onClick={t.stances.rate} title="How this empire sees the empires in reach: a threat, shared interests… (story only)">
+                ⚖ Rate empires
+              </button>
+            )}
             {t.me && t.state.status === 'active' && <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} />}
           </div>
         )

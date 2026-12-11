@@ -1,27 +1,37 @@
-// The stance window: when an empire's last submit of its action is pressed
-// (the move that ends its action), the move is held and the plan (the Orders
-// panel) turns into the stance window — not a modal, so the map stays usable
-// (Lior, 11 Dec 2026) — with every other empire (the same player's too) and this empire's stance toward
-// it (Lior, 11 Dec 2026). Nothing needs a click or a focus: the first empire
-// is highlighted, a number key (0-5) sets its stance and moves on, Tab skips
-// one unchanged (Shift+Tab and the arrows go back), B (or ✎) opens a line
-// for the belief behind it, and Enter sends — the changed stances as one
-// STANCE action, then the held move. Esc goes back to the plan, move unsent.
+// The stance window: how an empire sees the others (../../stances.ts). It
+// is not asked every action (Lior, 11 Dec 2026). When an empire's last move of
+// its action is pressed (the move that ends it), the move is held and the
+// window takes the plan's place in the Orders panel — not a modal, so the map
+// stays usable — only if there is something to ask:
+// 1. an empire this one has never rated (a new one has appeared), or
+// 2. an empire it doesn't rate a threat that it fought this period.
+// Only those are listed. Otherwise the move goes at once; the "Rate empires"
+// button in the plan opens the window on demand with every empire in reach.
+// Only empires the holder could meet are ever asked about (../../stanceReach.ts:
+// Range, or the fastest unit that can get there), the same player's own
+// other empires included.
+//
+// Nothing needs a click or a focus: the first empire is highlighted, a number
+// key (0-5) sets its stance and moves on, Tab skips one unchanged (Shift+Tab
+// and the arrows go back), B (or ✎) opens a line for the belief behind it,
+// and Enter sends — the changed stances as one STANCE action, then the held
+// move (if any). Esc goes back to the plan, the move unsent.
 //
 // Which move is the last: the rules dry-run it on the current state (as
 // ../probe.ts does): when the game has moved past this empire's action marker
 // afterwards, its action is over (a battle commit, which only hands the turn
-// to the defender, is not). If the dry run can't tell (a hidden-state
-// throw), a move that says it ends (END_ACTION, `end: true`) counts.
+// to the defender, is not). If the dry run can't tell (a hidden-state throw),
+// a move that says it ends (END_ACTION, `end: true`) counts.
 //
-// Story only (../../stances.ts): it never adds a rules step. Private when the
-// game allows private notes.
+// Story only: it never adds a rules step. Private when the game allows
+// private notes.
 
 import { createRandom } from '@game-platform/sdk'
 import { useEffect, useRef, useState } from 'react'
 import type { EmpireId, GameAction, PlayerId, Stance } from '../../types.ts'
 import { gameDefinition, type GameState } from '../../rules.ts'
 import { MAX_BELIEF, STANCES, STANCE_LABEL, stancesOf, stanceTargets } from '../../stances.ts'
+import { stanceReach } from '../../stanceReach.ts'
 import { unitColour } from '../Board.tsx'
 
 type Draft = { stance: Stance; belief: string }
@@ -58,29 +68,58 @@ export function endsAction(state: GameState, me: PlayerId, holder: EmpireId, a: 
   }
 }
 
+/** Rated a threat (alone or with shared interests). */
+const isThreat = (s: Stance | undefined) => s === 'threat' || s === 'existential' || s === 'shared-threat' || s === 'shared-existential'
+
+/**
+ * What to ask `holder` at the end of its action (see the header): empire ->
+ * why. Empty: nothing to ask, the move goes at once.
+ */
+export function stancePrompts(state: GameState, holder: EmpireId): Map<EmpireId, string> {
+  const g = state.game
+  const rated = new Set((g.stances ?? []).filter((x) => x.holder === holder).map((x) => x.target))
+  const now = stancesOf(g, holder)
+  const fought = new Set(g.chronicle.filter((e) => e.kind === 'battle' && e.turn === g.turn && (e.empires ?? []).includes(holder)).flatMap((e) => e.empires ?? []))
+  const out = new Map<EmpireId, string>()
+  const targets = stanceTargets(g, holder)
+  for (const t of targets) if (fought.has(t) && !isThreat(now.get(t)?.stance)) out.set(t, 'fought this period')
+  const unrated = targets.filter((t) => !rated.has(t) && !out.has(t))
+  for (const t of unrated.length ? stanceReach(state, holder, unrated) : []) out.set(t, 'never rated')
+  // In the order of the table's empires.
+  return new Map(targets.filter((t) => out.has(t)).map((t) => [t, out.get(t)!]))
+}
+
 export interface Stances {
-  /** The empire whose stances the window shows while a move is held, else null. */
+  /** A move is waiting on the window (it opened by itself), else it was opened on demand. */
+  held: boolean
+  /** The empire whose stances the window shows, else null (closed). */
   holder: EmpireId | null
   targets: EmpireId[]
+  /** Why each listed empire is asked about, when the window opened by itself. */
+  why: (target: EmpireId) => string | null
+  /** The acting empire the "Rate empires" button would open the window for, else null. */
+  canRate: EmpireId | null
+  /** Open the window on demand: every empire in reach. */
+  rate: () => void
   /** The stance toward a target as the window shows it: the draft, else the stored one. */
   get: (target: EmpireId) => Draft & { changed: boolean }
   set: (target: EmpireId, change: Partial<Draft>) => void
   changes: number
   privateAllowed: boolean
-  /** Send the changed stances, then the held move. */
+  /** Send the changed stances, then the held move (if any). */
   submit: () => void
-  /** Back to the plan: the move is not sent (the stances set so far stay as drafts). */
+  /** Back to the plan: a held move is not sent (the stances set so far stay as drafts). */
   cancel: () => void
-  /** Submit an action; the empire's last one is held for the stance window. */
+  /** Submit an action; the empire's last one is held for the stance window when there is something to ask. */
   send: (a: GameAction) => unknown
 }
 
 export function useStances(state: GameState, me: PlayerId | null, onAction: OnAction): Stances {
   const g = state.game
   const acting = stanceHolder(state, me)
-  const [held, setHeld] = useState<{ action: GameAction; holder: EmpireId; at: GameState } | null>(null)
-  // A held move belongs to the state it was made on: once the game moves on, it is dropped.
-  const live = held && held.at === state ? held : null
+  const [open, setOpen] = useState<{ action: GameAction | null; holder: EmpireId; at: GameState; targets: EmpireId[]; why: Record<EmpireId, string> } | null>(null)
+  // The window belongs to the state it was opened on: once the game moves on, it closes.
+  const live = open && open.at === state ? open : null
   const holder = live?.holder ?? null
   const [drafts, setDrafts] = useState<Record<EmpireId, Record<EmpireId, Draft>>>({})
   const latest = useRef(onAction)
@@ -88,14 +127,22 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
     latest.current = onAction
   })
   const stored = holder ? stancesOf(g, holder) : new Map()
-  const targets = holder ? stanceTargets(g, holder) : []
+  const targets = live?.targets ?? []
   const storedOf = (t: EmpireId): Draft => ({ stance: stored.get(t)?.stance ?? 'none', belief: stored.get(t)?.belief ?? '' })
   const mine = (holder && drafts[holder]) || {}
   const changedList = targets.filter((t) => mine[t] && (mine[t].stance !== storedOf(t).stance || mine[t].belief.trim() !== storedOf(t).belief))
   const privateAllowed = Boolean(state.options.privateNotes)
   return {
+    held: Boolean(live?.action),
     holder,
     targets,
+    why: (t) => live?.why[t] ?? null,
+    canRate: acting && !live ? acting : null,
+    rate: () => {
+      if (!acting) return
+      const all = stanceTargets(g, acting)
+      setOpen({ action: null, holder: acting, at: state, targets: stanceReach(state, acting, all), why: {} })
+    },
     get: (t) => {
       const d = mine[t] ?? storedOf(t)
       const s = storedOf(t)
@@ -113,19 +160,22 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
     submit: () => {
       if (!live || !me) return
       const move = live.action
-      setHeld(null)
+      setOpen(null)
       setDrafts((d) => ({ ...d, [live.holder]: {} }))
-      if (!changedList.length) return void onAction(move)
+      if (!changedList.length) return void (move && onAction(move))
       const stance: GameAction = { type: 'STANCE', playerId: me, empireId: live.holder, private: privateAllowed, set: changedList.map((t) => ({ target: t, stance: mine[t].stance, ...(mine[t].belief.trim() ? { belief: mine[t].belief.trim().slice(0, MAX_BELIEF) } : {}) })) }
       // As the turn note does: the move once the stances are written (a host that returns no promise gets it straight away).
       const sent = onAction(stance)
+      if (!move) return
       if (sent instanceof Promise) void sent.then(() => latest.current(move))
       else onAction(move)
     },
-    cancel: () => setHeld(null),
+    cancel: () => setOpen(null),
     send: (a) => {
-      if (!me || !acting || isNarrative(a) || a.playerId !== me || !stanceTargets(g, acting).length || !endsAction(state, me, acting, a)) return onAction(a)
-      setHeld({ action: a, holder: acting, at: state })
+      if (!me || !acting || isNarrative(a) || a.playerId !== me || !endsAction(state, me, acting, a)) return onAction(a)
+      const ask = stancePrompts(state, acting)
+      if (!ask.size) return onAction(a)
+      setOpen({ action: a, holder: acting, at: state, targets: [...ask.keys()], why: Object.fromEntries(ask) })
     },
   }
 }
@@ -203,11 +253,12 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
   return (
     <div>
       <section role="dialog" data-keys-pause aria-label={`Stances of the ${empireName(holder)}`} className="rounded-lg border border-amber-700 bg-neutral-900 p-3 text-xs">
-        <h2 className="text-sm font-semibold text-neutral-100">Before the {empireName(holder)} finish: how do they see the others?</h2>
+        <h2 className="text-sm font-semibold text-neutral-100">{stances.targets.some((t) => stances.why(t)) ? `Before the ${empireName(holder)} finish: how do they see these empires?` : `How do the ${empireName(holder)} see the empires in reach?`}</h2>
+        {!targets.length && <p className="mt-2 text-neutral-400">No empire is in reach of the {empireName(holder)}.</p>}
         <p className="mt-1 text-[11px] text-neutral-400">
           {STANCES.map((s, i) => `${i} ${SHORT[s]}`).join(' · ')}
           <br />
-          Tab skip · B belief · <span className="text-neutral-200">Enter send</span> · Esc back to the plan{stances.privateAllowed ? ' · private until the game ends' : ''}
+          Tab skip · B belief · <span className="text-neutral-200">Enter {stances.held ? 'send' : 'save'}</span> · Esc back to the plan{stances.privateAllowed ? ' · private until the game ends' : ''}
         </p>
         <ul role="listbox" aria-activedescendant={current ? `stance-${current}` : undefined} className="mt-2 flex flex-col gap-0.5">
           {targets.map((t, i) => {
@@ -220,6 +271,7 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
                   <span className="flex min-w-0 flex-1 items-baseline gap-1">
                     <span className="truncate text-neutral-200">{empireName(t)}</span>
                     {isMine(t) && <span className="shrink-0 text-[10px] text-neutral-500">yours</span>}
+                    {stances.why(t) && <span className="shrink-0 text-[10px] text-amber-400/80">{stances.why(t)}</span>}
                   </span>
                   <span className="flex gap-0.5">
                     {STANCES.map((x, n) => (
@@ -263,7 +315,7 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
             Back to the plan
           </button>
           <button type="button" disabled={submitting} className={`rounded px-3 py-1 font-semibold text-neutral-950 disabled:opacity-40 ${row === targets.length ? 'bg-amber-400 ring-2 ring-amber-200' : 'bg-amber-600'}`} onClick={stances.submit}>
-            Send (Enter)
+            {stances.held ? 'Send (Enter)' : 'Save (Enter)'}
           </button>
         </div>
       </section>

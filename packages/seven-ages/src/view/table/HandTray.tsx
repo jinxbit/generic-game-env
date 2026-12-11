@@ -96,7 +96,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
           {focused.empire.specialText && (
             <div className="mt-1">
               <span className="text-amber-200">Special: </span>
-              <SpecialText card={focused} on={Boolean(t.g.specials)} />
+              <SpecialText card={focused} on={Boolean(t.g.specials)} v8={Boolean(t.g.moreSpecials)} />
             </div>
           )}
           <div className="mt-1 text-emerald-300">Artefact: {ARTEFACT_BY_ID[focused.artefact]?.name ?? focused.artefact}</div>

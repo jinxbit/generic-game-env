@@ -9,8 +9,8 @@ import type { Card } from '../types.ts'
 
 const MARK = { active: '✓', partial: '◐', text: '·' } as const
 
-export function SpecialText({ card, on, compact }: { card: Card; on: boolean; compact?: boolean }) {
-  const ce = cardSpecialClauses(card.id)
+export function SpecialText({ card, on, v8 = true, compact }: { card: Card; on: boolean; /** The game plays rules version 8's clauses (`GameData.moreSpecials`). */ v8?: boolean; compact?: boolean }) {
+  const ce = cardSpecialClauses(card.id, v8)
   if (!ce) return card.empire.specialText ? <span>{card.empire.specialText}</span> : null
   return (
     <span className={`flex flex-col ${compact ? 'gap-0' : 'gap-0.5'}`} data-testid="special-text">

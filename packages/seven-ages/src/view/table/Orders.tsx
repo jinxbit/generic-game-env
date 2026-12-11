@@ -17,10 +17,10 @@ import { cardById } from '../../data/cards/index.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
-import { areasOf, UNIT_TYPE } from '../../engine/query.ts'
+import { areasOf, specialsOfCard, UNIT_TYPE } from '../../engine/query.ts'
 import { pickable } from '../MovePanel.tsx'
 import { groupUnits } from '../groupUnits.ts'
-import { allowedCounterSets, startAge, startOptions } from '../../engine/start.ts'
+import { allowedCounterSets, artefactLabel, startAge, startOptions } from '../../engine/start.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
@@ -606,6 +606,8 @@ function StartFlow({ t }: { t: Table }) {
   const card = pick ? cardById(pick) : null
   const age = card ? startAge(t.ctx, card) : null
   const counterSet = set && sets.includes(set) ? set : sets[0]
+  // Hellenes, Novgorod (c5, c159): may start with democracy, with its glory (rules version 8).
+  const startWith = card ? specialsOfCard(t.g, card).mayStartWith : undefined
   return (
     <div>
       <Question sub="Pick a card — below or in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
@@ -632,10 +634,15 @@ function StartFlow({ t }: { t: Table }) {
           {card.empire.startRule && 'age' in age ? (
             <StartRulePicker key={card.id} t={t} card={card} counterSet={counterSet} />
           ) : (
-            <div className="mt-2">
+            <div className="mt-2 flex flex-wrap gap-1">
               <Act t={t} kind="primary" action={{ type: 'START_EMPIRE', cardId: card.id, counterSet }}>
                 Start {card.empire.name}
               </Act>
+              {startWith && 'age' in age && (!startWith.ages || startWith.ages.includes(age.age)) && (
+                <Act t={t} action={{ type: 'START_EMPIRE', cardId: card.id, counterSet, startsWith: startWith.artefact }}>
+                  Start with {artefactLabel(startWith.artefact)}
+                </Act>
+              )}
             </div>
           )}
         </div>

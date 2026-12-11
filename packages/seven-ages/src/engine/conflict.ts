@@ -128,7 +128,58 @@ function beginConflict(ctx: Ctx, area: AreaId): void {
     d.defendedAgainst = [...d.defendedAgainst.filter((x) => x.turn >= g.turn - 1), { empireId: e.id, turn: g.turn }]
   }
   say(ctx, `Conflict in ${ix(ctx).area.get(area)!.name}: ${e.name} against ${defender === 'kingdom' ? 'a neutral kingdom' : g.empires[defender].name}.`)
+  const briber = bribeSide(ctx, conflict)
+  if (briber) conflict.bribe = briber
   startRound(ctx)
+}
+
+/**
+ * Phoenicians (c9, rules version 8): in an area it controls, the side with the
+ * special may give the other empire 1 money per unit it has there to make it
+ * retreat before conflict resolution — offered once, before the first round,
+ * when it can pay. Never to a kingdom (it isn't an empire).
+ */
+function bribeSide(ctx: Ctx, c: Conflict): 'active' | 'defender' | null {
+  for (const key of ['defender', 'active'] as const) {
+    const me = c[key]
+    const them = key === 'active' ? c.defender : c.active
+    if (me.empireId === 'kingdom' || them.empireId === 'kingdom') continue
+    const e = ctx.g.empires[me.empireId]
+    if (!e || !specialsOf(ctx, e).bribe || c.controllerBefore !== e.id) continue
+    if (e.money >= bribePrice(ctx, c, them)) return key
+  }
+  return null
+}
+
+/** The side that may bribe now (Phoenicians, c9), and what it costs. */
+export function pendingBribe(ctx: Ctx, c: Conflict): { side: 'active' | 'defender'; price: number } | null {
+  if (c.sub !== 'retreat' || !c.bribe) return null
+  return { side: c.bribe, price: bribePrice(ctx, c, c.bribe === 'active' ? c.defender : c.active) }
+}
+
+/** What a Phoenician bribe costs: 1 money per unit of the other side in the area (c9). */
+export function bribePrice(ctx: Ctx, c: Conflict, them: ConflictSide): number {
+  return unitsIn(ctx, c.area, them.empireId).length
+}
+
+/** BRIBE: the Phoenician side pays the other to retreat before the conflict (c9), or lets the conflict go on. */
+export function bribeDecision(ctx: Ctx, player: PlayerId, pay: boolean): void {
+  const c = current(ctx)
+  if (c.sub !== 'retreat' || !c.bribe || c[c.bribe].player !== player) fail('You have no bribe to offer now.')
+  const me = c[c.bribe]
+  const them = c.bribe === 'active' ? c.defender : c.active
+  delete c.bribe
+  if (!pay) return advanceRetreat(ctx)
+  const e = ctx.g.empires[me.empireId as EmpireId]
+  const x = ctx.g.empires[them.empireId as EmpireId]
+  const n = bribePrice(ctx, c, them)
+  if (e.money < n) fail(`The bribe costs ${n} money.`)
+  addMoney(e, -n)
+  addMoney(x, n)
+  power(ctx, 'bribe', { text: `The ${e.name} pay the ${x.name} ${n} money to withdraw from ${ix(ctx).area.get(c.area)!.name}.`, empires: [e.id, x.id], areas: [c.area], data: { money: n } })
+  // A retreat before conflict resolution: no conflict was fought, so no pursuit (AMBIG-17).
+  doRetreat(ctx, c, them, me, {}, false)
+  endConflict(ctx)
 }
 
 // ---------------------------------------------------------------- per round
@@ -182,6 +233,8 @@ function current(ctx: Ctx): Conflict {
 /** Retreat offers, active first (06.046). */
 function advanceRetreat(ctx: Ctx): void {
   const c = current(ctx)
+  // A Phoenician bribe is decided first (c9).
+  if (c.bribe) return
   if (!c.retreatAsked.active && mayRetreat(ctx, c, c.active, c.defender)) return
   c.retreatAsked.active = true
   if (!c.retreatAsked.defender && mayRetreat(ctx, c, c.defender, c.active)) return
@@ -197,7 +250,7 @@ function advanceRetreat(ctx: Ctx): void {
 }
 
 export function pendingRetreatSide(c: Conflict): 'active' | 'defender' | null {
-  if (c.sub !== 'retreat') return null
+  if (c.sub !== 'retreat' || c.bribe) return null
   if (!c.retreatAsked.active) return 'active'
   if (!c.retreatAsked.defender) return 'defender'
   return null
@@ -228,7 +281,7 @@ export function retreatOptions(ctx: Ctx, area: AreaId, u: Unit): AreaId[] {
   })
 }
 
-function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, to: Record<UnitId, AreaId>): void {
+function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSide, to: Record<UnitId, AreaId>, pursue = true): void {
   const g = ctx.g
   const m = ix(ctx)
   let units = unitsIn(ctx, c.area, side.empireId)
@@ -236,7 +289,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   const stranded: string[] = []
   const went = new Map<AreaId, string[]>()
   // Pursuit (Option 6, 06.047).
-  if (ctx.opts.pursuit && other.empireId !== 'kingdom') {
+  if (pursue && ctx.opts.pursuit && other.empireId !== 'kingdom') {
     const pursuers = ctx.opts.quickConflict ? unitsIn(ctx, c.area, other.empireId).filter((u) => !other.committed.includes(u.id)) : unitsIn(ctx, c.area, other.empireId)
     let owed = 0
     let cavalry = 0
@@ -349,7 +402,7 @@ export function commitPending(c: Conflict): PlayerId[] {
  * only offers them when they do: a Tactician in the area, or a lone nuke that
  * Star Wars could destroy (06.045). Null when the player has nothing to commit.
  */
-export function commitChoices(ctx: Ctx, player: PlayerId): { tactician: boolean; destroyNuke: boolean } | null {
+export function commitChoices(ctx: Ctx, player: PlayerId): { tactician: boolean; destroyNuke: boolean; prize: boolean } | null {
   const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
   if (!c || c.sub !== 'commit') return null
   const side = !c.active.ready && c.active.player === player ? c.active : !c.defender.ready && c.defender.player === player ? c.defender : null
@@ -358,10 +411,11 @@ export function commitChoices(ctx: Ctx, player: PlayerId): { tactician: boolean;
   return {
     tactician: side.empireId !== 'kingdom' && hasLeaderIn(ctx, side.empireId, 'tactician', c.area),
     destroyNuke: free.length === 1 && UNIT_TYPE[free[0].type].cls === 'nuke',
+    prize: side.empireId !== 'kingdom' && !isLand(ix(ctx), c.area) && Boolean(specialsOf(ctx, ctx.g.empires[side.empireId]).prize),
   }
 }
 
-export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: UnitId[], tactician: boolean, destroyNuke: boolean, front?: UnitId[]): void {
+export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: UnitId[], tactician: boolean, destroyNuke: boolean, front?: UnitId[], prize?: 'ship' | 'money'): void {
   const g = ctx.g
   const c = current(ctx)
   if (c.sub !== 'commit' || prompt !== c.prompt) fail('There is nothing to commit now.')
@@ -400,6 +454,8 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
   else delete side.front
   side.tactician = tactician
   side.ready = true
+  // Pirate State (c98): the prize it would take for winning at sea — the last choice stands.
+  if (prize && side.empireId !== 'kingdom' && specialsOf(ctx, g.empires[side.empireId]).prize) c.prize = prize
   g.secrets[String(c.prompt)] = { ...(g.secrets[String(c.prompt)] ?? {}), [side === c.active ? 'active' : 'defender']: unitIds }
   maybeResolve(ctx)
 }
@@ -731,9 +787,11 @@ function endConflict(ctx: Ctx): void {
     areas: [c.area],
     data: { rounds: c.log, losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
   })
-  if (after && after !== before) changeControl(ctx, c, before, after)
+  const liberated = after && after !== before ? changeControl(ctx, c, before, after) : null
   g.areas[c.area].heldBy = after
+  if (liberated) liberationGlory(ctx, liberated)
   if (after && after !== 'kingdom') replaceLostEnemy(ctx, c, after)
+  if (g.moreSpecials) conflictWon(ctx, c, aLeft > 0 && !dLeft ? c.active : dLeft > 0 && !aLeft ? c.defender : null)
   step.conflict = null
   step.areas = step.areas.filter((a) => a !== c.area)
   // More empires still in the area? Fight the next one.
@@ -758,6 +816,74 @@ export function replaceLostEnemy(ctx: Ctx, c: Conflict, winnerId: EmpireId): voi
   if (!best) return
   placeFreeUnit(ctx, w, best.id, c.area)
   power(ctx, 'replaceLostEnemy', { text: `The ${w.name} take a captured ${best.name} into their ranks in ${ix(ctx).area.get(c.area)!.name}.`, empires: [w.id], areas: [c.area], data: { unitType: best.id } })
+}
+
+/**
+ * A conflict won — the winner holds the area and the loser has no units left
+ * there (rules version 8): immediate glory per land conflict won against
+ * another player (Steppe Nomads, Spartans: c19, c112) and per conflict won in
+ * a sea or ocean area (Pirate State, c98), and the Pirate State's prize: one
+ * of the loser's lost ships, or 3 money (COMMIT's `prize`; by default a ship
+ * when one it could build was lost, AMBIG-17).
+ */
+export function conflictWon(ctx: Ctx, c: Conflict, win: ConflictSide | null): void {
+  if (!win || win.empireId === 'kingdom') return
+  const g = ctx.g
+  const w = g.empires[win.empireId]
+  if (!w) return
+  const lose = win === c.active ? c.defender : c.active
+  const m = ix(ctx)
+  const land = isLand(m, c.area)
+  const otherPlayer = lose.empireId !== 'kingdom' && (g.empires[lose.empireId] ?? g.fallen.find((x) => x.id === lose.empireId))?.owner !== w.owner
+  if (land && otherPlayer) immediateGlory(ctx, w, 'landConflictWon')
+  if (land) return
+  immediateGlory(ctx, w, 'seaConflictWon')
+  const prize = specialsOf(ctx, w).prize
+  if (!prize) return
+  const ships = [...new Set(lose.lostTypes ?? [])].map((id) => UNIT_TYPE[id]).filter((t) => t && t.cls === 'ship' && mayBuildType(ctx, w, t) === null)
+  const ship = c.prize === 'money' ? undefined : ships.sort((a, b) => UNIT_COST[b.cls] - UNIT_COST[a.cls] || b.level - a.level)[0]
+  const name = m.area.get(c.area)!.name
+  if (ship) {
+    placeFreeUnit(ctx, w, ship.id, c.area)
+    power(ctx, 'prizeShip', { text: `The ${w.name} take a ${ship.name} as a prize in ${name}.`, empires: [w.id], areas: [c.area], data: { unitType: ship.id } })
+  } else {
+    addMoney(w, prize.money)
+    power(ctx, 'prizeMoney', { text: `The ${w.name} take ${prize.money} money in prizes in ${name}.`, empires: [w.id], areas: [c.area], data: { money: prize.money } })
+  }
+}
+
+/** What a change of control did, for the immediate glory that follows it once the area has its new controller. */
+export interface Liberation {
+  winner: Empire
+  loser: Empire
+  land: boolean
+  /** The city's value before the liberation reduced it (0 = no city). */
+  city: number
+  /** The loser's progress level and age before the liberation's own effects lowered them. */
+  levelBefore: number
+  ageBefore: number
+  winnerLevel: number
+}
+
+/**
+ * Immediate glory for liberating an area from another empire (13.001; CE
+ * boxes from rules version 8): per land from a more advanced empire (Celts,
+ * Goths, Sea People…), per land and city from a more advanced empire of
+ * another player (Mongols), the last area of another player's empire
+ * (Aryans), and a city's value, doubled when the liberation drops its empire
+ * an age (Huns). "More advanced" compares progress levels before the
+ * liberation's own effects (AMBIG-17).
+ */
+export function liberationGlory(ctx: Ctx, l: Liberation): void {
+  const { winner, loser, land, city } = l
+  if (!ctx.g.empires[winner.id]) return
+  const advanced = l.levelBefore > l.winnerLevel
+  const otherPlayer = loser.owner !== winner.owner
+  if (land && advanced) immediateGlory(ctx, winner, 'liberateLandAdvanced')
+  if (otherPlayer && advanced && land) immediateGlory(ctx, winner, 'liberateLandAdvancedOther')
+  if (otherPlayer && advanced && city > 0) immediateGlory(ctx, winner, 'liberateCityAdvancedOther')
+  if (otherPlayer && city > 0) immediateGlory(ctx, winner, 'liberateCityValue', city * (ageOfEmpire(loser) < l.ageBefore ? 2 : 1))
+  if (otherPlayer && areasOf(ctx, loser.id).length === 0) immediateGlory(ctx, winner, 'liberateLastArea')
 }
 
 /** A unit from the empire's pool, placed for free (specials). */
@@ -808,8 +934,8 @@ export function liberationSpecials(ctx: Ctx, c: Conflict, winner: Empire, loser:
   if (sp.elitesFromLiberation && land && !c.duringStart && loser.owner !== winner.owner) claimSpecialOnce(winner, `eliteFromLiberation:${marker}`)
 }
 
-/** Control changes hands (06.061-06.072). */
-function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): void {
+/** Control changes hands (06.061-06.072). Returns what was liberated from another empire, for its immediate glory. */
+function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): Liberation | null {
   const g = ctx.g
   const m = ix(ctx)
   const st = g.areas[c.area]
@@ -818,6 +944,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): v
   const winner = after === 'kingdom' ? null : g.empires[after]
   const loser = before && before !== 'kingdom' ? g.empires[before] : null
   const hadCity = st.city > 0
+  const liberation: Liberation | null = winner && loser && winner.id !== loser.id ? { winner, loser, land, city: st.city, levelBefore: loser.level, ageBefore: ageOfEmpire(loser), winnerLevel: winner.level } : null
   if (winner) {
     if (st.city > 0) immediateGlory(ctx, winner, 'liberateCity')
     if (land && before) immediateGlory(ctx, winner, 'takeArea')
@@ -845,7 +972,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): v
   st.fort = false
   if (loser) loser.lostAreaTurn = winner && winner.owner !== loser.owner ? g.turn : loser.lostAreaTurn
   if (winner && loser && winner.id !== loser.id) liberationSpecials(ctx, c, winner, loser, land, hadCity)
-  if (!winner || !land) return
+  if (!winner || !land) return liberation
   const fromEmpire = loser
   // Democracy penalty (06.069).
   if (fromEmpire && hasEffect(ctx, winner.id, 'democracy') && !winner.defendedAgainst.some((x) => x.empireId === fromEmpire.id && x.turn >= g.turn - 1)) empireGlory(ctx, winner, -1, 'a democracy conquers')
@@ -889,6 +1016,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): v
     // A Great Temple whose religion has fewer than 2 empires is discarded (13.019) — checked at harvest.
   }
   void cardOf
+  return liberation
 }
 
 function nextConflict(ctx: Ctx): void {

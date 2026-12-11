@@ -124,7 +124,9 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       const c = s.conflict
       if (!c) out.push({ type: 'RESOLVE_CONFLICT', label: 'Resolve a conflict', fields: [{ key: 'area', label: 'Area', kind: 'select', options: s.areas.map((a) => ({ value: a, label: g.map.areas.find((x) => x.id === a)?.name ?? a })) }] })
       // Only the side being asked sees each choice: a retreat is offered only to a side that may retreat (06.046).
-      else if (c.sub === 'retreat') {
+      else if (c.sub === 'retreat' && c.bribe) {
+        if (c[c.bribe].player === me) out.push({ type: 'BRIBE', label: 'Bribe them to retreat (Phoenicians)?', fields: [{ key: 'pay', label: 'Pay', kind: 'bool' }] })
+      } else if (c.sub === 'retreat') {
         const which = pendingRetreatSide(c)
         if (which && c[which].player === me) out.push({ type: 'RETREAT', label: 'Retreat?', fields: [{ key: 'retreat', label: 'Retreat', kind: 'bool' }] })
       } else if (c.sub === 'redraw') {

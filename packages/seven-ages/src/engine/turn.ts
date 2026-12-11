@@ -24,7 +24,7 @@ import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffec
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart } from './start.ts'
 import { beginTrade } from './trade.ts'
-import { discardEmpire, endOfAction } from './upkeep.ts'
+import { adjacentDiscardGlory, discardEmpire, endOfAction } from './upkeep.ts'
 
 export const ACTIONS: ActionKind[] = ['start', 'production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
 export const MARKER_SET: MarkerFace[] = [...ACTIONS, 'wild']
@@ -305,7 +305,10 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind): v
     case 'civilise':
       return beginCivilise(ctx, marker, e)
     case 'discard':
-      if (e) discardEmpire(ctx, e, 'discarded by its player')
+      if (e) {
+        adjacentDiscardGlory(ctx, e)
+        discardEmpire(ctx, e, 'discarded by its player')
+      }
       return finishMarker(ctx, marker)
   }
 }

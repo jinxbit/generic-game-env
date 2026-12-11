@@ -78,7 +78,7 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
       {e.specialText && (
         <div className="border-t border-neutral-800 pt-1">
           <span className="text-amber-200">Special: </span>
-          <SpecialText card={c} on={Boolean(t.g.specials)} compact />
+          <SpecialText card={c} on={Boolean(t.g.specials)} v8={Boolean(t.g.moreSpecials)} compact />
         </div>
       )}
       <div className="border-t border-neutral-800 pt-1 text-emerald-300">

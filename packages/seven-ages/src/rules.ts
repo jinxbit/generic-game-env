@@ -33,7 +33,7 @@ import { COLOURS } from './data/units.ts'
 import { adopt, builder, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
-import { commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
+import { bribeDecision, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard } from './engine/destiny.ts'
 import { playEvent } from './engine/events.ts'
 import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
@@ -215,6 +215,7 @@ export function pendingOf(g: GameData): PlayerId[] {
       const c = s.conflict
       if (!c) return [s.player]
       if (c.sub === 'pursuit' && c.pursuitOwed) return [c[c.pursuitOwed.side].player]
+      if (c.sub === 'retreat' && c.bribe) return [c[c.bribe].player]
       const retreat = pendingRetreatSide(c)
       if (retreat) return [c[retreat].player]
       const red = pendingRedrawSide(c)
@@ -453,7 +454,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'USE_PLUS_GO':
       return takePlusGo(ctx, p, a.as, a.empireId)
     case 'START_EMPIRE':
-      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts)
+      return startEmpire(ctx, p, a.cardId, a.counterSet, a.starts, a.startsWith)
     case 'SETUP_LEADER':
       return setupLeader(ctx, p, a.name, a.area)
     case 'SETUP_CAPITAL':
@@ -488,7 +489,9 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'REDRAW':
       return redraw(ctx, p, a.redraw)
     case 'COMMIT':
-      return commit(ctx, p, a.prompt, a.unitIds, a.tactician, Boolean(a.destroyNuke), a.front)
+      return commit(ctx, p, a.prompt, a.unitIds, a.tactician, Boolean(a.destroyNuke), a.front, a.prize)
+    case 'BRIBE':
+      return bribeDecision(ctx, p, a.pay)
     case 'PURSUIT_LOSSES':
       return fail('Pursuit losses are taken automatically (weakest units first).')
     case 'CENSURE':
@@ -1212,13 +1215,17 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Version 7 puts the CE card events in force at the player's own moments
  * (engine/cardEvents.ts, data/cards/ce/events.ts) and lets events be played
  * in their own Start empire set-up and Production — `GameData.cardEvents`;
- * under 1-6 CE events are text only. All run from this one code path and all
- * stay registered (`gameDefinitionV1`-`V4`, `V6`), so a game replays exactly
- * as it was played.
+ * under 1-6 CE events are text only. Version 8 puts the rest of the CE
+ * empire specials and every immediate-glory box in force — Pirate State's
+ * prize ships, Free / Successor State inheritance, Phoenician bribes, Celtic
+ * chariot riders, democracy at start (RULES.md AMBIG-17) —
+ * `GameData.moreSpecials`; under 1-7 they are text only. All run from this
+ * one code path and all stay registered (`gameDefinitionV1`-`V4`, `V6`,
+ * `V7`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 7,
+  rulesVersion: 8,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1239,6 +1246,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 4) game.stopAtConflict = true
     if (lobby.rulesVersion >= 6) game.leaveBehind = true
     if (lobby.rulesVersion >= 7) game.cardEvents = true
+    if (lobby.rulesVersion >= 8) game.moreSpecials = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1313,3 +1321,6 @@ export const gameDefinitionV4: GameDefinition<GameData, GameOptions, GameAction>
 
 /** Rules version 6 — CE card events were text only, and events could be played only in Civilise and Destiny. Kept registered so games started under it still replay. */
 export const gameDefinitionV6: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 6 }
+
+/** Rules version 7 — the specials RULES.md AMBIG-17 listed as text only, and every immediate-glory box but "N per trade won", did nothing. Kept registered so games started under it still replay. */
+export const gameDefinitionV7: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 7 }

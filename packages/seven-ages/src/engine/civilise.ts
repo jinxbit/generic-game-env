@@ -52,6 +52,7 @@ import {
   mayBuildType,
   religionsOf,
   specialsOf,
+  claimSpecialOnce,
   takeFromHand,
   unitsOf,
   unitType,
@@ -370,13 +371,34 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
   promoteRoom(ctx, step, e)
   const named = cardOf(e).empire.namedLeaders?.find((l) => l.name === name && l.age === ageOfEmpire(e))
   if (!named) fail(`${name} isn’t a leader of the ${e.name} in age ${ageOfEmpire(e)} (08.026).`)
-  if (g.namedUsed.includes(name)) fail(`${name} has already appeared in this game (08.026).`)
+  const why = namedUnavailable(ctx, e, name)
+  if (why) fail(why)
   const at = placeLeaderArea(ctx, e, area)
   step.used.push('promote')
+  if (specialsOf(ctx, e).repromote === name) claimSpecialOnce(e, repromoteKey(e, name))
   const id = newId(ctx, 'l')
   g.leaders[id] = { id, counter: name, name, types: named.types, named: true, empireId: e.id, area: at }
-  g.namedUsed.push(name)
+  if (!g.namedUsed.includes(name)) g.namedUsed.push(name)
   chronicle(ctx, { kind: 'leaderRises', text: `${name} rises among the ${e.name} in ${areaName(ctx, at)}.`, empires: [e.id], areas: [at], data: { leader: name, types: named.types, named: true } })
+}
+
+/** Il Papa, the Dalai Lama (c89, c148; rules version 10): promoted at most once per age of the empire. */
+function repromoteKey(e: Empire, name: string): string {
+  return `repromote:${name}:age${ageOfEmpire(e)}`
+}
+
+/**
+ * Why a named leader can't be promoted now: it appeared already this game
+ * (08.026), unless the empire's special lets it be promoted again once per
+ * age while it isn't on the map (Papal States, Tibet: c89, c148).
+ */
+export function namedUnavailable(ctx: Ctx, e: Empire, name: string): string | null {
+  if (specialsOf(ctx, e).repromote === name) {
+    if (Object.values(ctx.g.leaders).some((l) => l.named && l.name === name)) return `${name} is already on the map.`
+    if ((e.specialsUsed ?? []).includes(repromoteKey(e, name))) return `${name} may be promoted only once per age (special).`
+    return null
+  }
+  return ctx.g.namedUsed.includes(name) ? `${name} has already appeared in this game (08.026).` : null
 }
 
 /**
@@ -387,7 +409,7 @@ export function promoteNamed(ctx: Ctx, player: PlayerId, name: string, area: Are
  */
 export function leaderOutlook(ctx: Ctx, e: Empire): { named: { name: string; types: LeaderType[] }[]; have: number; number: number } {
   const age = ageOfEmpire(e)
-  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !ctx.g.namedUsed.includes(l.name)).map((l) => ({ name: l.name, types: l.types }))
+  const named = (cardOf(e).empire.namedLeaders ?? []).filter((l) => l.age === age && !namedUnavailable(ctx, e, l.name)).map((l) => ({ name: l.name, types: l.types }))
   return { named, have: leadersOf(ctx, e.id).length, number: leaderNumber(ctx, e) }
 }
 
@@ -440,6 +462,32 @@ export function keepLeader(ctx: Ctx, player: PlayerId, keep: boolean, area: Area
 }
 
 // ---------------------------------------------------------------- adopt / holy war
+
+/**
+ * Iran (c154, rules version 10): the religions it may adopt at the end of
+ * set-up — as in Civilise (08.031): one another empire in Range has, that it
+ * could adopt, with none of its areas disordered.
+ */
+export function adoptableAtSetup(ctx: Ctx, e: Empire): { artefact: string; from: EmpireId }[] {
+  if (areasOf(ctx, e.id).some((a) => ctx.g.areas[a].disordered)) return []
+  const out: { artefact: string; from: EmpireId }[] = []
+  for (const x of Object.values(ctx.g.empires)) {
+    if (x.id === e.id || !inRangeOfEmpire(ctx, e, x.id)) continue
+    for (const id of x.cardArtefacts) {
+      const def = ARTEFACT_BY_ID[id]
+      if (def?.kind !== 'religion' || e.cardArtefacts.includes(id) || out.some((o) => o.artefact === id)) continue
+      if (!artefactProblem(ctx, def, e, { adopting: true })) out.push({ artefact: id, from: x.id })
+    }
+  }
+  return out
+}
+
+/** Iran adopts at the end of set-up (c154): no Civilise step. */
+export function adoptAtSetup(ctx: Ctx, e: Empire, artefact: string, fromEmpireId: EmpireId): void {
+  const ok = adoptableAtSetup(ctx, e).some((o) => o.artefact === artefact) && ctx.g.empires[fromEmpireId]?.cardArtefacts.includes(artefact) && inRangeOfEmpire(ctx, e, fromEmpireId)
+  if (!ok) fail('Adopt a religion an empire in Range has (08.031).')
+  placeArtefact(ctx, ARTEFACT_BY_ID[artefact], e, undefined, 'adopt')
+}
 
 export function adopt(ctx: Ctx, player: PlayerId, artefact: string, fromEmpireId: EmpireId, order: string[] | undefined): void {
   const g = ctx.g

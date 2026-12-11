@@ -8,7 +8,7 @@
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { cardById } from './data/cards/index.ts'
 import { MARKER_SET } from './engine/turn.ts'
-import { allowedCounterSets, startAge, startOptions } from './engine/start.ts'
+import { allowedCounterSets, setupSpecialChoices, startAge, startOptions } from './engine/start.ts'
 import { candidates, markerFaces, nonEmpireAllowance } from './engine/turn.ts'
 import { maintenanceCost } from './engine/production.ts'
 import { tradePartners } from './engine/trade.ts'
@@ -113,6 +113,13 @@ export function candidateMoves(state: GameState, player: PlayerId, seed = 0): Ga
       const e = g.empires[s.empireId]
       if (s.stage === 'capital') {
         for (const a of startsOf(e)) add({ type: 'SETUP_CAPITAL', area: a })
+        break
+      }
+      if (s.stage === 'special') {
+        const c = setupSpecialChoices(ctx, e)
+        for (const a of c.disorder) add({ type: 'SETUP_SPECIAL', disorder: a })
+        for (const o of c.adopt) add({ type: 'SETUP_SPECIAL', adopt: o.artefact, fromEmpireId: o.from })
+        add({ type: 'END_ACTION' })
         break
       }
       const units = Object.values(g.units).filter((u) => u.empireId === e.id).length

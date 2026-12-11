@@ -90,7 +90,11 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       break
     case 'setup':
       if (s.stage === 'capital') out.push({ type: 'SETUP_CAPITAL', label: 'Place the capital', fields: [{ key: 'area', label: 'Area', kind: 'area' }] })
-      else {
+      else if (s.stage === 'special') {
+        out.push({ type: 'SETUP_SPECIAL', label: 'Disorder an adjacent area (special)', fields: [{ key: 'disorder', label: 'Area', kind: 'area' }] })
+        out.push({ type: 'SETUP_SPECIAL', label: 'Adopt a religion (special)', fields: [{ key: 'adopt', label: 'Religion', kind: 'select', options: Object.values(ARTEFACT_BY_ID).filter((x) => x.kind === 'religion').map((x) => ({ value: x.id, label: x.name })) }, { key: 'fromEmpireId', label: 'From empire', kind: 'empire' }] })
+        out.push({ type: 'END_ACTION', label: 'Done', fields: [] })
+      } else {
         out.push({ type: 'BUILD', label: 'Build starting units', fields: [{ key: 'unitType', label: 'Unit', kind: 'unitType' }, { key: 'area', label: 'Start area', kind: 'area' }, { key: 'count', label: 'How many', kind: 'number', default: 1 }] })
         out.push({ type: 'SETUP_LEADER', label: 'Set up the named leader', fields: [{ key: 'name', label: 'Leader', kind: 'text' }, { key: 'area', label: 'Area', kind: 'area' }] })
         out.push({ type: 'END_ACTION', label: 'Done building', fields: [] })

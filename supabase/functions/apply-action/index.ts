@@ -27,6 +27,7 @@ import {
   jsonResponse,
   loadGameContext,
   loadRandomSeed,
+  readRandomSeed,
   respondToWrite,
   requiresOwnerOverride,
   serviceRoleClient,
@@ -72,7 +73,11 @@ Deno.serve(async (req) => {
   }
 
   const supabase = serviceRoleClient()
-  const ctx = await loadGameContext(supabase, gameId, callerUserId)
+  // The seed is read alongside the game rather than after the checks below,
+  // saving a database round trip on every move; it never leaves the server,
+  // so reading it for a request that is then refused gives nothing away.
+  // Only a game without one yet makes it below (loadRandomSeed).
+  const [ctx, existingSeed] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), readRandomSeed(supabase, gameId)])
   if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
 
   // SET_ADMIN_MODE has no seat to check `isAuthorizedToActAs` against
@@ -107,7 +112,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  const randomSeed = await loadRandomSeed(supabase, gameId)
+  const randomSeed = existingSeed ?? (await loadRandomSeed(supabase, gameId))
   const result = applyActionEnforced(ctx.gameState.state, action, randomSeed, ctx)
   if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
 

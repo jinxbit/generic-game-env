@@ -4,7 +4,7 @@
 
 import { ARTEFACT_BY_ID, templeGlory } from '../data/artefacts.ts'
 import { effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion } from '../types.ts'
+import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKind, PlayerId, Religion, Resource } from '../types.ts'
 import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
@@ -295,50 +295,92 @@ export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
 
 /** Score one empire's categories (11.002-11.016, 11.020); returns the lines. */
 export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): HarvestLine[] {
-  const g = ctx.g
-  const m = ix(ctx)
   const lines: HarvestLine[] = []
   for (const cat of gloryCategoriesOf(ctx, e)) {
-    if (cat.kind === 'homeland') {
-      const held = e.homeland !== null && areasOf(ctx, e.id).includes(e.homeland)
-      lines.push({ empireId: e.id, what: 'homeland', glory: held ? 1 : -1, value: held ? 1 : 0 })
-      continue
-    }
-    if (cat.kind === 'resource') {
-      const anyAge7 = Object.values(g.empires).some((x) => ageOfEmpire(x) >= 7)
-      const n = gloryAreas(ctx, e).filter((a) => {
-        const def = m.area.get(a)!
-        if (!def.resources?.includes(cat.resource!)) return false
-        if (cat.resource === 'elephant') return !anyAge7
-        if (cat.resource === 'oil') return ageOfEmpire(e) >= 7
-        if (cat.resource === 'grain') return effectiveTerrain(def.terrain!, ageOfEmpire(e), g.climateCollapsed) === 'fertile' || ageOfEmpire(e) >= 5
-        return true
-      }).length
-      lines.push({ empireId: e.id, what: `${cat.resource}`, glory: n, value: n, ...(n ? {} : { missed: true }) })
-      continue
-    }
-    // Religion names the empire's own (dominant) one when the card doesn't.
-    const r = cat.kind === 'religion' ? (cat.religion ?? religionsOf(e)[0]) : undefined
-    const scored = r ? { ...cat, religion: r } : cat
-    const values = new Map<EmpireId, number>()
-    for (const x of Object.values(g.empires)) {
-      // Only empires sharing the religion compete (11.014).
-      if (cat.kind === 'religion' && (!r || !religionsOf(x).includes(r))) continue
-      const v = categoryValue(ctx, x, scored)
-      if (v !== null) values.set(x.id, v)
-    }
-    const rank = rankOf(ctx, e, values)
-    // Glory Plus / Glory Wilt (c33, c134; rules version 12): every numbered category one more / less this Harvest.
-    const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
-    const n = Math.max(0, (cat.n ?? 1) + (cat.n !== undefined ? gm?.plus ?? 0 : 0))
-    if (!values.has(e.id)) continue
-    const what = label(scored)
-    contest?.(what, scored, values)
-    const detail = { value: values.get(e.id)!, places: n, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}), contest: what }
-    if (rank !== null && rank < n) lines.push({ empireId: e.id, what, glory: n - rank, ...detail })
-    else lines.push({ empireId: e.id, what, glory: 0, missed: true, ...detail })
+    const line = scoreCategory(ctx, e, cat, contest)
+    if (line) lines.push(line)
   }
   return lines
+}
+
+/** Areas with the resource that would score for `e` if it held them (11.011): the same tests as scoreCategory's. */
+function resourceCounts(ctx: Ctx, e: Empire, resource: Resource, a: AreaId): boolean {
+  const g = ctx.g
+  const def = ix(ctx).area.get(a)!
+  if (!def.resources?.includes(resource)) return false
+  const anyAge7 = Object.values(g.empires).some((x) => ageOfEmpire(x) >= 7)
+  if (resource === 'elephant') return !anyAge7
+  if (resource === 'oil') return ageOfEmpire(e) >= 7
+  if (resource === 'grain') return effectiveTerrain(def.terrain!, ageOfEmpire(e), g.climateCollapsed) === 'fertile' || ageOfEmpire(e) >= 5
+  return true
+}
+
+/** One category's Harvest line for `e`, or null where it can't compete (a religion it doesn't hold, non-European areas without a European capital). */
+function scoreCategory(ctx: Ctx, e: Empire, cat: GloryCategory, contest?: ContestSink): HarvestLine | null {
+  const g = ctx.g
+  if (cat.kind === 'homeland') {
+    const held = e.homeland !== null && areasOf(ctx, e.id).includes(e.homeland)
+    return { empireId: e.id, what: 'homeland', glory: held ? 1 : -1, value: held ? 1 : 0 }
+  }
+  if (cat.kind === 'resource') {
+    const n = gloryAreas(ctx, e).filter((a) => resourceCounts(ctx, e, cat.resource!, a)).length
+    return { empireId: e.id, what: `${cat.resource}`, glory: n, value: n, ...(n ? {} : { missed: true }) }
+  }
+  // Religion names the empire's own (dominant) one when the card doesn't.
+  const r = cat.kind === 'religion' ? (cat.religion ?? religionsOf(e)[0]) : undefined
+  const scored = r ? { ...cat, religion: r } : cat
+  const values = new Map<EmpireId, number>()
+  for (const x of Object.values(g.empires)) {
+    // Only empires sharing the religion compete (11.014).
+    if (cat.kind === 'religion' && (!r || !religionsOf(x).includes(r))) continue
+    const v = categoryValue(ctx, x, scored)
+    if (v !== null) values.set(x.id, v)
+  }
+  const rank = rankOf(ctx, e, values)
+  // Glory Plus / Glory Wilt (c33, c134; rules version 12): every numbered category one more / less this Harvest.
+  const gm = g.gloryMods?.turn === g.turn ? g.gloryMods : null
+  const n = Math.max(0, (cat.n ?? 1) + (cat.n !== undefined ? gm?.plus ?? 0 : 0))
+  if (!values.has(e.id)) return null
+  const what = label(scored)
+  contest?.(what, scored, values)
+  const detail = { value: values.get(e.id)!, places: n, rivals: Object.fromEntries([...values].filter(([id]) => id !== e.id)), ...(rank !== null ? { rank: rank + 1 } : {}), contest: what }
+  if (rank !== null && rank < n) return { empireId: e.id, what, glory: n - rank, ...detail }
+  return { empireId: e.id, what, glory: 0, missed: true, ...detail }
+}
+
+/**
+ * How one of an empire's ambitions stands right now — what it would score if
+ * Harvest came now (view/Ambitions.tsx colours the chip and fills its dots):
+ * - `out`: it would score nothing (too low a place, a value of 0, a lost
+ *   homeland, no area with the resource, or it can't compete at all);
+ * - `scoring`: it would score, but not all it could;
+ * - `maxed`: it would score the most the category pays — 1st place in a
+ *   ranked one, the homeland held, every area of the map that would count
+ *   for the resource.
+ */
+export interface AmbitionStanding {
+  status: 'out' | 'scoring' | 'maxed'
+  /** Glory it would score (−1 for a lost homeland). */
+  glory: number
+  /** The most it could score: the places of a ranked category, 1 for homeland, the map's counting areas for a resource. */
+  most: number
+  /** Its place (1 = most) in a ranked category, when it has a value above 0. */
+  rank?: number
+  value?: number
+}
+
+/** `gloryCategoriesOf(ctx, e)`, each with its standing (AmbitionStanding), in the same order. */
+export function ambitionStandings(ctx: Ctx, e: Empire): AmbitionStanding[] {
+  return gloryCategoriesOf(ctx, e).map((cat) => ambitionStanding(ctx, e, cat))
+}
+
+/** How one of `e`'s categories stands now (AmbitionStanding). */
+export function ambitionStanding(ctx: Ctx, e: Empire, cat: GloryCategory): AmbitionStanding {
+  const l = scoreCategory(ctx, e, cat)
+  if (!l) return { status: 'out', glory: 0, most: cat.n ?? 1 }
+  const most = cat.kind === 'homeland' ? 1 : cat.kind === 'resource' ? [...ix(ctx).area.keys()].filter((a) => resourceCounts(ctx, e, cat.resource!, a)).length : l.places ?? 0
+  const status = l.glory <= 0 ? 'out' : l.glory >= most ? 'maxed' : 'scoring'
+  return { status, glory: l.glory, most, ...(l.rank ? { rank: l.rank } : {}), ...(l.value !== undefined ? { value: l.value } : {}) }
 }
 
 /** "cities 1st +2", "homeland lost −1", "grain +3". */

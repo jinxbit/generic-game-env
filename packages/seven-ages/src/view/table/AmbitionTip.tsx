@@ -4,16 +4,18 @@
 // empire lit, and the glory it took. Homeland and resources are not ranked:
 // they show held/lost or the count.
 //
-// Like the Harvest report (./HarvestReport.tsx) it reads only the last
-// 'harvest' chronicle event, never live state, so a redacted viewer sees
-// exactly what everyone saw then. The category is matched by the `what` the
+// Like the Harvest report (./HarvestReport.tsx) its standings read only the
+// last 'harvest' chronicle event, never live state, so a redacted viewer sees
+// exactly what everyone saw then. One line under the title says how the
+// category stands now, as the chip's colour does (engine/harvest.ts
+// ambitionStanding, from the viewer's state: nothing it reads is redacted). The category is matched by the `what` the
 // Harvest wrote for it (engine/harvest.ts harvestWhat). An empire started
 // since, or a category it gained since (a wonder's +1), says it wasn't scored.
 
 import type { MouseEvent } from 'react'
-import { harvestWhat, ordinal } from '../../engine/harvest.ts'
+import { ambitionStanding, harvestWhat, ordinal } from '../../engine/harvest.ts'
 import type { EmpireId, GloryCategory } from '../../types.ts'
-import { ambitionOf } from '../Ambitions.tsx'
+import { ambitionOf, standingText } from '../Ambitions.tsx'
 import type { Table } from './context.ts'
 import { harvestEvents, type HarvestData } from './HarvestReport.tsx'
 
@@ -65,11 +67,14 @@ export function AmbitionTipCard({ t, peek }: { t: Table; peek: AmbitionPeek }) {
   const a = ambitionOf(peek.cat, t.view.map)
   const s = lastStandings(t, peek.empire, peek.cat)
   const me = t.empireName(peek.empire)
+  const live = t.viewCtx.g.empires[peek.empire]
+  const now = live ? ambitionStanding(t.viewCtx, live, peek.cat) : null
   return (
     <div className="flex w-72 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`${a.label} standings`}>
       <div>
         <strong className="text-sm text-amber-200">{a.label}</strong>
         <div className="text-neutral-400">{a.pays}</div>
+        {now && <div className={now.status === 'maxed' ? 'text-amber-300' : now.status === 'scoring' ? 'text-emerald-300' : 'text-rose-400'}>{standingText(now, a)}</div>}
       </div>
       {s.kind === 'none' ? (
         <div className="text-neutral-400">No Harvest yet: standings show after the first one.</div>

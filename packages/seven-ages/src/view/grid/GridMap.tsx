@@ -393,7 +393,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     if (!el || !inn) return
     const t = tileW()
     const s = t / g.w
-    el.scrollTo({ left: inn.offsetLeft + t + (c[0] + 0.5) * s - el.clientWidth / 2, top: inn.offsetTop + (c[1] + 0.5) * s - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' })
+    el.scrollTo?.({ left: inn.offsetLeft + t + (c[0] + 0.5) * s - el.clientWidth / 2, top: inn.offsetTop + (c[1] + 0.5) * s - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' })
   }
   // First view: where the viewer can act, else their own pieces, else the middle of the world.
   const actHere = props.selected ?? props.rings?.[0] ?? props.highlight?.[0] ?? null

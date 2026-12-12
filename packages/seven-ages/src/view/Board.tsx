@@ -368,7 +368,7 @@ function ScrollableMap(props: MapProps) {
     if (!el || !inn) return
     const b = el.getBoundingClientRect()
     const r = inn.getBoundingClientRect()
-    el.scrollTo({ left: el.scrollLeft + r.left - b.left + fx * r.width - el.clientWidth / 2, top: el.scrollTop + r.top - b.top + fy * r.height - el.clientHeight / 2, behavior: 'smooth' })
+    el.scrollTo?.({ left: el.scrollLeft + r.left - b.left + fx * r.width - el.clientWidth / 2, top: el.scrollTop + r.top - b.top + fy * r.height - el.clientHeight / 2, behavior: 'smooth' })
   }
 
   useEffect(() => {
@@ -390,7 +390,7 @@ function ScrollableMap(props: MapProps) {
     const cx = areas.reduce((t, a) => t + a.x, 0) / areas.length / (map.width ?? 1000)
     const cy = areas.reduce((t, a) => t + a.y, 0) / areas.length / (map.height ?? 600)
     // Bring the map on screen first (a second smooth scroll would cancel the first), then pan inside it.
-    el.scrollIntoView({ block: 'nearest' })
+    el.scrollIntoView?.({ block: 'nearest' }) // absent in jsdom
     panTo(cx, cy)
   }, [props.focusKey])
 

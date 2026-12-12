@@ -86,6 +86,14 @@ export function oldestArea(t: Table, e: Empire): string | null {
   return startsOf(e).find((a) => held.has(a)) ?? [...held][0] ?? null
 }
 
+/**
+ * Where the map turns when an empire's turn comes (MapTable's MapStage): its
+ * homeland, else its capital, else its oldest area.
+ */
+export function turnFocusArea(t: Table, e: Empire): string | null {
+  return e.homeland ?? e.capital ?? oldestArea(t, e)
+}
+
 /** Right-click: centre the map on the empire's oldest area (the browser's menu stays shut). */
 function centreOnOldest(t: Table, e: Empire) {
   return (ev: MouseEvent) => {

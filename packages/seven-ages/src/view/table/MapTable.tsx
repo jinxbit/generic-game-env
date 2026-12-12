@@ -48,7 +48,7 @@ import { useBuildPlan } from './useBuildPlan.ts'
 import { useMovePlan } from '../useMovePlan.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
-import { EmpireChips, EmpiresPanel } from './EmpiresPanel.tsx'
+import { EmpireChips, EmpiresPanel, actingEmpire, turnFocusArea } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
@@ -533,12 +533,19 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false }
   const stage = useRef<HTMLDivElement>(null)
   const marks = stepMarks(t, focus)
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Where the map glides: a hand card's start areas, or an area asked for from an empire card.
+  // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
   const [glide, setGlide] = useState<{ areas: AreaId[]; key: number }>({ areas: [], key: 0 })
   useEffect(() => setGlide((x) => ({ areas: marks.focusAreas, key: x.key + 1 })), [focus]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (t.areaFocus) setGlide((x) => ({ areas: t.areaFocus!.areas, key: x.key + 1 }))
   }, [t.areaFocus]) // eslint-disable-line react-hooks/exhaustive-deps
+  // An empire's turn: the map turns to it (homeland, else capital, else oldest area) — once per change of acting empire, map or grid.
+  const acting = actingEmpire(t)
+  useEffect(() => {
+    const e = acting ? t.g.empires[acting] : null
+    const area = e ? turnFocusArea(t, e) : null
+    if (area) setGlide((x) => ({ areas: [area], key: x.key + 1 }))
+  }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
   const overlay = t.moving?.origin
     ? { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }

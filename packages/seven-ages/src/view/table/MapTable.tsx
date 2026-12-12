@@ -59,6 +59,7 @@ import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveS
 import { buildNow, Orders } from './Orders.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
+import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { useKeyHints } from '../keyHints.tsx'
@@ -504,6 +505,8 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
         )
       case 'empires':
         return <EmpiresPanel t={t} />
+      case 'progress':
+        return <ProgressTrack t={t} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -761,9 +764,9 @@ type SheetTab = { id: string; label: string; icon: string; side: Side; badge?: n
  * Under 900px: the top bar, the map filling the screen, and the panels in a
  * bottom sheet (Lior, 12 Dec 2026: first side drawers, then "opened in the
  * bottom of the screen… scrollable… compact"). Handles on the map's edges open
- * the sheet on a panel — on the left the Empires, the Log (with Combat and
- * Chat) and the Chronicle; on the right the Orders and the Hand, as the
- * desktop docks have them — and its tab row switches between all five. The
+ * the sheet on a panel — on the left the Empires, the Progress track
+ * (./ProgressTrack.tsx), the Log (with Combat and Chat) and the Chronicle; on the right the Orders and the Hand, as the
+ * desktop docks have them — and its tab row switches between all six. The
  * sheet takes the screen's lower part and the map shrinks above it, so it
  * stays in view and can be played while the Orders are open; its content
  * scrolls, and ▴ raises it. The hand is not laid over the map on a phone
@@ -786,6 +789,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'orders', label: 'Orders', icon: PANEL_ICON.orders, side: 'right', render: () => <div ref={ordersRef} className="h-full min-h-0">{render('orders')}</div> },
     { id: 'hand', label: 'Hand', icon: PANEL_ICON.cards, side: 'right', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
     { id: 'empires', label: 'Empires', icon: PANEL_ICON.empires, side: 'left', render: () => <EmpiresPanel t={t} compact /> },
+    { id: 'progress', label: 'Progress', icon: PANEL_ICON.progress, side: 'left', render: () => <ProgressTrack t={t} /> },
     { id: 'log', label: 'Log', icon: PANEL_ICON.log, side: 'left', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'chronicle', label: 'Chronicle', icon: PANEL_ICON.chronicle, side: 'left', render: () => render('chronicle') },
   ]

@@ -61,7 +61,7 @@ export interface RelationCue {
   met: number
 }
 
-function age(state: GameState, turn: number): number {
+export function age(state: GameState, turn: number): number {
   const harvest = state.game.chronicle.find((e) => e.turn === turn && e.kind === 'harvest') ?? [...state.game.chronicle].reverse().find((e) => e.turn <= turn && e.kind === 'harvest')
   return Number(/\(age (\d+)\)/.exec(harvest?.text ?? '')?.[1] ?? 1)
 }
@@ -73,7 +73,7 @@ function between(state: GameState, a: string, b: string, upTo: number): Chronicl
 }
 
 /** Whether the empire stands in this period: in its harvest (the roll of every standing people), else in any event of it. */
-function stands(state: GameState, empire: string, turn: number): boolean {
+export function stands(state: GameState, empire: string, turn: number): boolean {
   const harvest = state.game.chronicle.find((e) => e.turn === turn && e.kind === 'harvest')
   if (harvest) return (harvest.empires ?? []).includes(empire)
   return state.game.chronicle.some((e) => e.turn === turn && (e.empires ?? []).includes(empire))
@@ -95,7 +95,7 @@ export function relationPairs(state: GameState, turn: number): [string, string][
 }
 
 /** What each period was between them, from their first meeting through `turn`. */
-function phases(state: GameState, a: string, b: string, turn: number): { turn: number; phase: RelationPhase; events: number[]; betrayal: boolean }[] {
+export function phases(state: GameState, a: string, b: string, turn: number): { turn: number; phase: RelationPhase; events: number[]; betrayal: boolean }[] {
   const all = between(state, a, b, turn)
   if (!all.length) return []
   const met = Math.min(...all.map((e) => e.turn))
@@ -111,7 +111,7 @@ function phases(state: GameState, a: string, b: string, turn: number): { turn: n
 }
 
 /** A people's prizes, weightiest first, as glory kinds with their words filled in (region, resource). */
-function prizes(state: GameState, empire: string): { kind: string; weight: number; fill: (s: string) => string; word: string }[] {
+export function prizes(state: GameState, empire: string): { kind: string; weight: number; fill: (s: string) => string; word: string }[] {
   const e = state.game.empires[empire]
   if (!e || !hasCard(e.cardId)) return []
   return cardById(e.cardId).empire.glory.map((c) => ({
@@ -294,7 +294,7 @@ export function relationsMarkdown(state: GameState): string {
   for (const pair of [...new Set(all.map((r) => r.pair))]) {
     const [a, b] = pair.split('|')
     out.push(`## The ${empireName(state, a)} and the ${empireName(state, b)}`, '')
-    for (const r of all.filter((x) => x.pair === pair)) out.push(`**Period ${r.turn}, ${PHASE_WORDS[r.phase]}${r.year ? `, ${r.year}` : ''}.** ${r.text}`, '', ...(r.facts.length ? [r.facts.map((f) => `- ${f}`).join('\n'), ''] : []))
+    for (const r of all.filter((x) => x.pair === pair)) out.push(`**${r.covers ? `Periods ${r.covers[0] ?? r.turn} to ${r.turn}, looking back ${r.phase === 'crisis' ? 'from the war' : 'on a peace'}` : `Period ${r.turn}, ${PHASE_WORDS[r.phase]}`}${r.year ? `, ${r.year}` : ''}.** ${r.text}`, '', ...(r.facts.length ? [r.facts.map((f) => `- ${f}`).join('\n'), ''] : []))
   }
   return out.join('\n')
 }

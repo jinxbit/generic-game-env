@@ -42,7 +42,7 @@
 // pasted reply or can't be kept.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { UNTOLD_KINDS, ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, empireActions, nextPass, recordRolls, relationCues, relationsMarkdown, sourcesDue, type GameState } from '@game-platform/seven-ages/lab'
+import { UNTOLD_KINDS, ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, empireActions, nextPass, recordRolls, relationCues, relationsMarkdown, threadsDue, annalsCauseSection, sourcesDue, type GameState } from '@game-platform/seven-ages/lab'
 import { entryMarkdown, type StepChecks } from './annalsChecks.ts'
 import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
 import { ledgerNames, usd, type CallMetrics } from './metrics.ts'
@@ -384,14 +384,17 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   let status: RunSummary['status'] = 'done'
   const sliceTurns = slice ? [...new Set(state.game.chronicle.filter((e) => slice.includes(e.seq)).map((e) => e.turn))].sort((a, b) => a - b) : null
   // A recipe run by empire action: a pass per action (Translate's split), each told through `only` (the slice's events, else every told event), in order.
+  // The run's last period: the slice's, else the record's. A looking-back relations pass tells a rivalry still at peace there as a story of peace.
+  const lastRunTurn = sliceTurns?.at(-1) ?? Math.max(0, ...state.game.chronicle.map((e) => e.turn))
   const byAction = recipe.each === 'action' ? actionPasses(state, slice ?? prepared.story.map((s) => s.seq)) : null
 
   for (let i = 0; config.maxSteps === undefined || i < config.maxSteps; i++) {
     const only = byAction ? (byAction[i]?.only ?? null) : sliceTurns ? (i < sliceTurns.length ? slice!.filter((seq) => state.game.chronicle.find((e) => e.seq === seq)!.turn === sliceTurns[i]) : null) : undefined
     if (only === null) break
     // The engine's request, with every seeded roll that put words in it (rolls.json: what was chosen, from what).
-    const { result: request, rolls } = recordRolls(() => annalsRequest(state, { feed, ...(only ? { only } : {}) }))
-    if (!request) break
+    const { result: built, rolls } = recordRolls(() => annalsRequest(state, { feed, ...(only ? { only } : {}) }))
+    if (!built) break
+    let request = built
     const through = (request.context as { through: number }).through
     const turn = state.game.chronicle.find((e) => e.seq === through)!.turn
     const folder = byAction ? `turn-${pad(turn)}-${byAction[i].actor ?? 'world'}` : `turn-${pad(turn)}`
@@ -400,7 +403,13 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     visited.add(folder)
     const from = annalsThrough(state)
     const events = (only ?? state.game.chronicle.filter((e) => e.seq > from && e.seq <= through).map((e) => e.seq)).filter((seq) => prepared.story.some((s) => s.seq === seq))
-    const ctx: PassContext = { pass, turn, through, state, feed, ...(only ? { only } : {}), playerId, request, rolls, events }
+    // A hindsight relations recipe gives the annals each war's cause, for one plain line (Lior's notes, 11 Dec 2026, section 3); the live one gives them nothing.
+    if (relationsRecipe?.annalsCause) {
+      const causes = recordRolls(() => annalsCauseSection(state, turn, lastRunTurn, events))
+      rolls.push(...causes.rolls)
+      if (causes.result) request = { ...request, prompt: `${request.prompt.trimEnd()}\n\n${causes.result}` }
+    }
+    const ctx: PassContext = { pass, turn, through, state, feed, ...(only ? { only } : {}), playerId, request, rolls, events, lastTurn: lastRunTurn }
 
     const r = await runPass(recipe, pdir, ctx, writer, runApi(config), log)
     state = r.state
@@ -419,7 +428,8 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     // The relations, once the turn's annals are all kept (a run by empire action has several passes a turn): one pass for the turn, before its sources.
     const turnOf = (seq: number) => state.game.chronicle.find((e) => e.seq === seq)?.turn
     const turnDone = !prepared.story.some((s) => turnOf(s.seq) === turn && s.seq > annalsThrough(state) && (!slice || slice.includes(s.seq)))
-    if (relationsRecipe && turnDone && !visitedRelations.has(`turn-${pad(turn)}`) && relationCues(state, turn).length) {
+    const due = !relationsRecipe ? 0 : relationsRecipe.mode === 'hindsight' ? threadsDue(state, turn, lastRunTurn).length : relationCues(state, turn).length
+    if (relationsRecipe && turnDone && !visitedRelations.has(`turn-${pad(turn)}`) && due) {
       const rpass = `2-relations/turn-${pad(turn)}`
       visitedRelations.add(`turn-${pad(turn)}`)
       const rr = await runPass(relationsRecipe, join(dir, rpass), { ...ctx, pass: rpass, state }, writer, runApi(config), log)

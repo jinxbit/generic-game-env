@@ -69,6 +69,15 @@ export interface Recipe {
    * run asks for, after all the annals).
    */
   each: 'turn' | 'action' | 'subject' | FormatKind
+  /**
+   * A relations recipe's mode: `live` (the default) writes every pair each
+   * period as it happens (chronicleRelations.ts); `hindsight` writes a pair's
+   * thread once, looking back, when its war breaks out or its rivalry ends
+   * (chronicleThreads.ts), so a pass runs only in a period where one is due.
+   */
+  mode?: 'live' | 'hindsight'
+  /** A hindsight relations recipe: the annals brief names each war's cause, for one plain line in the annals. */
+  annalsCause?: boolean
   /** What one pass hands to the next (for the record: today the transforms carry it). */
   carry: string[]
   steps: StepDef[]
@@ -80,6 +89,8 @@ export const GAME_RECIPE = 'game'
 export const GAME_SOURCES_RECIPE = 'sources-game'
 /** The relations recipe: the engine's brief, Claude's entries, kept apart from the annals. */
 export const RELATIONS_RECIPE = 'relations'
+/** The relations recipe that looks back: a pair's thread written once its war breaks out or its rivalry ends. */
+export const HINDSIGHT_RECIPE = 'relations-hindsight'
 
 const BUILT_IN = join(import.meta.dirname, '..', 'recipes')
 const own = (runs: string) => join(runs, 'recipes')
@@ -151,6 +162,8 @@ export function checkRecipe(recipe: Recipe): void {
   if (recipe.stage !== 'annals' && recipe.stage !== 'relations' && recipe.stage !== 'sources' && recipe.stage !== 'formats') problems.push(`stage "${recipe.stage}": "annals", "relations", "sources" or "formats"`)
   const each: string[] = recipe.stage === 'relations' ? ['turn'] : recipe.stage === 'sources' ? ['subject'] : recipe.stage === 'formats' ? [...FORMAT_KINDS] : ['turn', 'action']
   if (!each.includes(recipe.each)) problems.push(`each "${recipe.each}": ${recipe.stage} passes are by ${each.map((e) => `"${e}"`).join(' or ')}`)
+  if (recipe.mode !== undefined && (recipe.stage !== 'relations' || (recipe.mode !== 'live' && recipe.mode !== 'hindsight'))) problems.push(`mode "${recipe.mode}": only a relations recipe has one, "live" or "hindsight"`)
+  if (recipe.annalsCause && recipe.mode !== 'hindsight') problems.push('annalsCause: only a hindsight relations recipe gives the annals a cause')
   const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage)
   if (!recipe.steps?.length) problems.push('it has no steps')
   const names = new Set<string>()

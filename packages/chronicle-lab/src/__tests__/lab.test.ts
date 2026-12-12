@@ -17,7 +17,7 @@ import { annalsRequest, CACHE_MARK } from '@game-platform/seven-ages/lab'
 import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
-import { checkRecipe, listRecipes, loadRecipe } from '../recipe.ts'
+import { checkRecipe, listRecipes, loadRecipe, type Recipe } from '../recipe.ts'
 import { executeRun, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
@@ -325,7 +325,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations-hindsight', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -455,7 +455,7 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
-    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'relationsBrief', 'keepRelations', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest', 'storyBrief', 'podcastBrief', 'articleBrief', 'keepFormat'])
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'relationsBrief', 'keepRelations', 'threadsBrief', 'keepThreads', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest', 'storyBrief', 'podcastBrief', 'articleBrief', 'keepFormat'])
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {
@@ -622,6 +622,35 @@ describe('chronicle lab', () => {
     expect(runView(runs, id).relations.map((p) => p.step)).toEqual(summary.relationPasses!.map((p) => p.step))
     expect(() => createRun(runs, { file: 'sample', recipe: 'relations' })).toThrow(/--relations/)
     expect(() => createRun(runs, { file: 'sample', relations: 'game' })).toThrow(/not a relations recipe/)
+  }, 60_000)
+
+  it('runs the relations looking back, next to the live ones: a thread only when a war breaks out or a rivalry ends, its cause in the annals', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-hindsight-'))
+    const asked: string[] = []
+    const claude: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        if (step.startsWith('2-annals')) return (asked.push(ask.prompt), fromFixture.write(ask, step))
+        const pairs = [...ask.prompt.matchAll(/^## .+ \(`([a-z0-9]+\|[a-z0-9]+)`\): ending in/gm)].map((m) => m[1])
+        const threads = pairs.map((pair) => ({ pair, year: 'c. 1700 BC', text: 'For a generation the envoys went between the courts, and what they carried grew heavier.', facts: [] }))
+        return { kind: 'reply', reply: '```json\n' + JSON.stringify({ threads }) + '\n```', metrics: { model: ask.model, effort: ask.effort, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, usd: 0.001, ms: 5, firstTokenMs: 1, fixRounds: 0, estimated: false } }
+      },
+    }
+    const id = createRun(runs, { file: 'sample', slices: ['turns:1-5'], relations: 'relations-hindsight' }).id
+    const summary = await executeRun(runs, id, claude, quiet)
+    expect(summary.status).toBe('done')
+    // Nothing in the quiet periods: the war of period 2, the war of period 4, and at the slice's end the two rivalries still at peace.
+    expect(summary.relationPasses!.map((p) => [p.step, p.relations?.phases])).toEqual([
+      ['2-relations/turn-02', { 'ending in war': 1 }],
+      ['2-relations/turn-04', { 'ending in war': 1 }],
+      ['2-relations/turn-05', { 'ending in peace': 2 }],
+    ])
+    expect(readFileSync(join(runs, id, '2-relations/turn-04/1-brief/output.md'), 'utf8')).toMatch(/the beats, one per quiet period/)
+    expect(readFileSync(join(runs, id, 'relations.md'), 'utf8')).toMatch(/Periods \d+ to 4, looking back from the war/)
+    // The annals of a period where a war breaks out are told its cause, for one line; the others are as without relations.
+    expect(asked.filter((p) => p.includes('# Why the wars of this stretch began')).length).toBe(2)
+    expect(readJson<Recipe>(join(runs, id, 'recipe.relations.json'))?.mode).toBe('hindsight')
+    expect(() => checkRecipe({ ...loadRecipe(runs, 'relations'), annalsCause: true })).toThrow(/annalsCause/)
   }, 60_000)
 
   it('runs stage 3: sources after each turn, as the game does, in two calls, one call or best of three', async () => {

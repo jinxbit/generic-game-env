@@ -317,6 +317,42 @@ annals (`game.relations`), so a run's annals are the same with or without
 them; `relations.md` collects them by pair. The game does not write them
 yet: they are for reading in the lab first.
 
+### Looking back: the second implementation
+
+`--relations relations-hindsight` (the same picker) is the other way to write
+the same story, to compare with the live one in Compare (Lior's
+implementation notes, 11 Dec 2026, section 3). Nothing is written while two
+peoples are at peace. The engine (packages/seven-ages/src/chronicleThreads.ts,
+its words in data/chronicleThreads.ts) rolls one beat per quiet period, in
+code and for free: a seed planted (a marriage proposed, tribute asked, a
+border marked...), a seed's next step (the marriage made, an heir born), a
+seed that goes nowhere (the proposal forgotten, the heir who never matters),
+or nothing. Seeds are picked by what the two peoples prize and by tags read
+from their identities (faith, sea, horse, trade, war), and a step can be told
+another way for a people whose identity asks for it (a daughter given to the
+shrine instead of wed).
+
+A pair's thread is written once, looking back, in the pass of the period that
+ends it:
+
+- **its war breaks out**: the seed that grew furthest is the cause (a
+  betrayal in the record forces it; with no seed left, a general cause is
+  rolled). The cause is known from the record before that period's annals,
+  so the annals brief gets a last section, "Why the wars of this stretch
+  began", asking for one plain line naming it (the recipe's `annalsCause`).
+  This is the one place the two implementations change the annals.
+- **its rivalry ends without one**: one people is gone, or the run's last
+  period (the record's, or the slice's) is reached. It is told as a story of
+  peace.
+
+Pairs are the live recipe's (two peoples that have met in the record), so the
+two differ only in how the story is written. The first thread reaches back to
+the first period both peoples stood, so a war at first meeting still has a
+peace behind it. After a war the aftermath (rolled as in the live pass) is
+the first beat of the next thread. Passes run only in periods where a thread
+ends; `cues.json` holds each thread's beats, seeds and cause. Not read yet:
+whether a pair still shares a border (the record keeps no borders by period).
+
 A contest has no rolled lens any more (it did until 12 Dec 2026, when a
 battle could be told as a trade, a marriage or a faith): the annals tell it
 as the armed clash the record shows, and why the peoples came to blows is

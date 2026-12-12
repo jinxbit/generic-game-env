@@ -197,6 +197,11 @@ keeping step (keepRelations) writes `parsed.json` (the entries),
 `result.md` and `checks.json` (entries, phases, words per entry, problems).
 The run's `recipe.relations.json` is the relations recipe it ran (editable
 like `recipe.json`); `relations.md` collects every entry by pair.
+With the looking-back recipe (`relations-hindsight`) a folder exists only for
+a period in which a thread ends (a war breaks out, or a rivalry ends at peace),
+its steps are `threadsBrief` and `keepThreads`, `cues.json` holds each
+thread's beats and seeds, and the annals brief of a period with a new war ends
+with the war's cause.
 
 ### 3-sources/turn-NN/<subject>: one sources pass
 

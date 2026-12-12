@@ -106,6 +106,21 @@ hours. The batch's id is kept in `<runs>/.batches/` until its reply is in,
 so a run stopped while it waits (Ctrl-C, the page's server restarted) finds
 the same batch again on `resume` and never pays twice.
 
+**Calls that don't depend on each other go together** (Lior, 12 Dec 2026).
+The batch writer puts every request asked at the same moment into one batch
+(one `custom_id` each), polls it once and hands each step its own result;
+each request keeps its own note in `.batches/` and its own row in the batch
+log, so Stop, resume and the Batches screen work per step. The api writer
+makes at most 4 calls at once. What a run asks at once: every format, and
+every judge verdict (each period, both orders); and, with the step option
+**Frames of a period in parallel** (`frameBrief.periodStart`, off by
+default), every Frame of a period before its first Tell. That option builds
+each Frame from the period as it began, so a later action's Frame misses the
+ledger lines the period's earlier Tells wrote about its peoples (the in-order
+default gives them); compare it like any other option. Tell stays in order:
+each one's brief carries the entries and ledger the period's earlier Tells
+kept. Relations and sources stay in order too.
+
 **Thinking.** The api and batch writers ask for Claude's thinking
 summarized and keep it beside the reply (`thinking.md`, `thinking.fixed.md`;
 a judge order's `thinking.md`), for debugging, e.g. to spot hindsight in

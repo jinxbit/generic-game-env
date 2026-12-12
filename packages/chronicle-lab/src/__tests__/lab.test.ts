@@ -525,6 +525,47 @@ describe('chronicle lab', () => {
     expect(compareData(runs, base.id, config.id).steps.map((s) => s.step)).toEqual(['2-annals/turn-04', '2-annals/turn-05'])
   }, 60_000)
 
+  it('Frames of a period in parallel (an option): every Frame of the period is asked before its first Tell, and the annals come out the same', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-frames-ahead-'))
+    // A frame for every event the brief lists, as above; the calls are noted as they start and end.
+    const calls: string[] = []
+    const framing: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        calls.push(`start ${step}`)
+        await new Promise((r) => setTimeout(r, 5))
+        const done = await fromFixture.write(ask, step)
+        calls.push(`end ${step}`)
+        if (!step.endsWith('5-frame')) return done
+        const scoped = [...ask.prompt.matchAll(/^## For event #(\d+): .*$/gm)].map((m) => ({ event: Number(m[1]), peoples: [...m[0].matchAll(/`(empire:[a-z0-9]+)`/g)].map((x) => x[1]) }))
+        const events = scoped.map((s) => ({ event: s.event, beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
+        return { ...done, reply: '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
+      },
+    }
+    const run = async (stepOptions?: Record<string, boolean>) => {
+      const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['turns:5-5'], recipe: 'translate-scope-frame-tell', ...(stepOptions ? { stepOptions } : {}) })
+      calls.length = 0
+      const summary = await executeRun(runs, config.id, framing, quiet)
+      return { summary, calls: [...calls], annals: readFileSync(join(runs, config.id, 'annals.md'), 'utf8') }
+    }
+    const inOrder = await run()
+    const ahead = await run({ 'frameBrief.periodStart': true })
+    expect(inOrder.summary.status).toBe('done')
+    expect(ahead.summary.status).toBe('done')
+    const passes = ahead.summary.steps.map((s) => s.step)
+    expect(passes.length).toBeGreaterThan(1)
+    // In order: frame, tell, frame, tell. Ahead: every Frame started before the first Tell, all at once; each kept Frame is then reused in its pass.
+    const firstTell = ahead.calls.findIndex((c) => c.startsWith('start') && c.endsWith('7-tell'))
+    const frames = ahead.calls.filter((c) => c.startsWith('start') && c.endsWith('5-frame'))
+    expect(frames).toHaveLength(passes.length)
+    expect(ahead.calls.findIndex((c) => c.startsWith('end'))).toBe(passes.length)
+    expect(ahead.calls.lastIndexOf(frames.at(-1)!)).toBeLessThan(firstTell)
+    expect(ahead.summary.steps.map((s) => s.chain!.find((c) => c.folder === '5-frame')!.status)).toEqual(passes.map(() => 'cached'))
+    expect(inOrder.calls.filter((c) => c.startsWith('start')).map((c) => c.split('/').at(-1))).toEqual(passes.flatMap(() => ['5-frame', '7-tell']))
+    // The kept annals: the same, in the same order.
+    expect(ahead.annals).toBe(inOrder.annals)
+  }, 120_000)
+
   it('no hindsight as options: "You write while it happens" on the annals brief, mistaken only from what was known then in Frame, both off by default', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-unfolding-'))
     const briefs = async (recipe: string) => {

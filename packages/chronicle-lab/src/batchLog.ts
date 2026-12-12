@@ -27,6 +27,10 @@ export interface BatchEvent {
   at: string
   /** The batch's id (msgbatch_…). */
   id: string
+  /** The request's custom_id in its batch (a batch can hold the requests of several steps asked at once); none: a one-request batch, its request `ask`. */
+  custom?: string
+  /** How many requests went out in its batch, when more than one. */
+  together?: number
   /** sent; resumed: waited on again (a resumed run); ended: its result came in; dropped: answered directly instead. */
   event: 'sent' | 'resumed' | 'ended' | 'dropped'
   /** The run it was sent for, when it was one (the judge's A run for the judge). */
@@ -47,8 +51,11 @@ export interface BatchEvent {
   ms?: number
 }
 
+/** One request sent through the Batches API: a batch, or one request of a batch that held several (`custom`, `together`). */
 export interface BatchRow {
   id: string
+  custom?: string
+  together?: number
   run?: string
   label?: string
   step?: string
@@ -78,15 +85,15 @@ export function logBatch(dir: string, event: Omit<BatchEvent, 'at'>): void {
   }
 }
 
-/** The batches noted as waited on (`<hash>.json`), by id: those sent before the log was kept show up too. */
-function pendingIds(dir: string): Map<string, { model?: string; submittedAt?: string }> {
-  const out = new Map<string, { model?: string; submittedAt?: string }>()
+/** The requests noted as waited on (`<hash>.json`), by batch id and custom id: those sent before the log was kept show up too. */
+function pendingIds(dir: string): Map<string, { id: string; customId?: string; model?: string; submittedAt?: string }> {
+  const out = new Map<string, { id: string; customId?: string; model?: string; submittedAt?: string }>()
   if (!existsSync(dir)) return out
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.json')) continue
     try {
-      const p = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { id?: string; model?: string; submittedAt?: string }
-      if (p.id) out.set(p.id, { model: p.model, submittedAt: p.submittedAt })
+      const p = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { id?: string; customId?: string; model?: string; submittedAt?: string }
+      if (p.id) out.set(rowKey(p.id, p.customId), { id: p.id, customId: p.customId, model: p.model, submittedAt: p.submittedAt })
     } catch {
       // not a note
     }
@@ -94,7 +101,9 @@ function pendingIds(dir: string): Map<string, { model?: string; submittedAt?: st
   return out
 }
 
-/** One row per batch, newest first. */
+const rowKey = (id: string, custom?: string) => `${id}#${custom ?? ''}`
+
+/** One row per request sent (a batch of one, or each request of a batch of several), newest first. */
 export function batchList(dir: string): BatchRow[] {
   const rows = new Map<string, BatchRow>()
   const text = existsSync(logFile(dir)) ? readFileSync(logFile(dir), 'utf8') : ''
@@ -106,19 +115,21 @@ export function batchList(dir: string): BatchRow[] {
     } catch {
       continue
     }
-    const row = rows.get(e.id) ?? { id: e.id, sentAt: null, status: 'unknown' }
+    const key = rowKey(e.id, e.custom)
+    const row = rows.get(key) ?? { id: e.id, ...(e.custom ? { custom: e.custom } : {}), sentAt: null, status: 'unknown' }
     for (const k of ['run', 'label', 'step', 'model', 'effort'] as const) if (e[k] && !row[k]) row[k] = e[k]
+    if (e.together) row.together = e.together
     if (e.event === 'resumed') row.resumed = (row.resumed ?? 0) + 1
     if (e.event === 'sent') row.sentAt = e.at
     if (e.event === 'ended') Object.assign(row, { status: e.result ?? 'ended', endedAt: e.at, ...(e.ms != null ? { ms: e.ms } : {}), ...(e.usd !== undefined ? { usd: e.usd } : {}), ...(e.input != null ? { input: e.input, output: e.output } : {}), ...(e.error ? { error: e.error } : {}) })
     if (e.event === 'dropped' && !row.endedAt) Object.assign(row, { status: 'dropped', endedAt: e.at, ms: row.sentAt ? Date.parse(e.at) - Date.parse(row.sentAt) : undefined })
-    rows.set(e.id, row)
+    rows.set(key, row)
   }
   const pending = pendingIds(dir)
-  for (const [id, p] of pending) {
-    const row = rows.get(id) ?? { id, model: p.model, sentAt: p.submittedAt ?? null, status: 'unknown' }
+  for (const [key, p] of pending) {
+    const row = rows.get(key) ?? { id: p.id, ...(p.customId ? { custom: p.customId } : {}), model: p.model, sentAt: p.submittedAt ?? null, status: 'unknown' }
     if (!row.endedAt) row.status = 'waiting'
-    rows.set(id, row)
+    rows.set(key, row)
   }
   return [...rows.values()].sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''))
 }

@@ -378,9 +378,9 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
   const dir = judgeDir(runs, a, b)
   const marksA = turnMarks(runs, a)
   const marksB = turnMarks(runs, b)
-  const turns: JudgedTurn[] = []
   const passes = [...new Set([...passesOf(runs, a), ...passesOf(runs, b)])].sort()
-  for (const pass of passes) {
+  // Every turn and both orders at once (one batch with the batch writer, Lior 12 Dec 2026): no verdict reads another; the turns keep their order.
+  const turns: JudgedTurn[] = await Promise.all(passes.map(async (pass): Promise<JudgedTurn> => {
     const name = itemKey(pass)
     const stage = stageOf(pass)
     const turn = Number(/turn-(\d+)/.exec(pass)?.[1] ?? 0)
@@ -394,26 +394,21 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
     const marks = Object.keys(m).length ? { marks: m } : {}
     const { x, y, briefsDiffer, prompts } = judgePrompts(runs, a, b, pass)
     if (x !== null && x === y) {
-      turns.push({ ...item, same: true, orders: [], winner: 'same', ...marks })
-      continue
+      return { ...item, same: true, orders: [], winner: 'same', ...marks }
     }
     if (!prompts.length) {
-      turns.push({ ...item, orders: [], winner: 'pending', ...marks })
-      continue
+      return { ...item, orders: [], winner: 'pending', ...marks }
     }
     const skip = options.only?.length && !options.only.some((o) => itemKey(pass) === o || pass.includes(`/${o}`))
-    const orders: OrderVerdict[] = []
-    for (const { order, system, prompt } of prompts) {
+    const orders = await Promise.all(prompts.map(async ({ order, system, prompt }): Promise<OrderVerdict> => {
       const odir = join(dir, name, order)
       const inputHash = settings ? promptHash(system, `${prompt}\n@${settings}`) : promptHash(system, prompt)
       const before = readJson<OrderVerdict & { inputHash?: string }>(join(odir, 'verdict.json'))
       if (before?.status === 'judged' && before.inputHash === inputHash) {
-        orders.push({ ...before, reused: true })
-        continue
+        return { ...before, reused: true }
       }
       if (skip) {
-        orders.push({ order, status: 'waiting', why: 'Not judged yet.' })
-        continue
+        return { order, status: 'waiting', why: 'Not judged yet.' }
       }
       writeText(join(odir, 'system.md'), system)
       writeText(join(odir, 'brief.md'), prompt)
@@ -432,8 +427,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
         const answer = await writer.write({ system, prompt, effort, maxTokens, model }, `judge/${name}/${order}`, (line) => log(`${name} (${order}): ${line}`))
         if (answer.kind === 'waiting') {
           writeJson(join(odir, 'step.json'), { status: 'waiting', inputHash, at: new Date().toISOString() })
-          orders.push({ order, status: 'waiting', why: `Paste the judge's reply into ${join(odir, 'reply.md')}, then judge again.` })
-          continue
+          return { order, status: 'waiting', why: `Paste the judge's reply into ${join(odir, 'reply.md')}, then judge again.` }
         }
         reply = answer.reply
         metrics = answer.metrics
@@ -452,10 +446,10 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
       }
       writeJson(join(odir, 'verdict.json'), { ...verdict, inputHash })
       writeJson(join(odir, 'step.json'), { status: verdict.status, inputHash, at: new Date().toISOString() })
-      orders.push(verdict)
-    }
-    turns.push({ ...item, ...(briefsDiffer ? { briefsDiffer: true } : {}), orders, winner: 'pending', ...marks })
-  }
+      return verdict
+    }))
+    return { ...item, ...(briefsDiffer ? { briefsDiffer: true } : {}), orders, winner: 'pending', ...marks }
+  }))
   const report = scoreReport({ a: { id: a, label: ca.label }, b: { id: b, label: cb.label }, model, turns })
   writeJson(join(dir, 'judge.json'), report)
   writeText(join(dir, 'judge.md'), judgeMarkdown(report))

@@ -1,0 +1,31 @@
+{
+  "description": "The relations, looking back (Lior's implementation notes, 11 Dec 2026, section 3): the engine rolls one beat per quiet period for each pair that has met (a seed planted, grown or gone nowhere); a pair's thread is written once, when its war breaks out (the seed that grew furthest is the cause, which the annals name in one line) or when its rivalry ends without one. Next to the live relations recipe, to compare.",
+  "stage": "relations",
+  "each": "turn",
+  "mode": "hindsight",
+  "annalsCause": true,
+  "carry": [
+    "annals",
+    "relations"
+  ],
+  "steps": [
+    {
+      "name": "brief",
+      "kind": "code",
+      "use": "threadsBrief",
+      "note": "The engine builds the looking-back brief: each pair whose thread ends this period, its beats, the war's cause, what the annals tell of them over those years."
+    },
+    {
+      "name": "write",
+      "kind": "llm",
+      "fixWith": "keepThreads",
+      "note": "Claude writes one thread per pair, with hindsight."
+    },
+    {
+      "name": "keep",
+      "kind": "code",
+      "use": "keepThreads",
+      "note": "One thread per pair, in the world's words; kept apart from the annals."
+    }
+  ]
+}

@@ -13,6 +13,7 @@ export { grudgeProblems, grudgesBetween, grudgesFed, grudgesText, toldGrudges, G
 export { actionFor, CACHE_MARK, empireActions, frameBrief, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, stakesText, withFrame, type EmpireAction, type EventGroup, type Frame, type ParsedFrame, type Scope } from './chronicleFrame.ts'
 export { narrativeFeed, type NarrativeFeed } from './chronicleFeed.ts'
 export { parseRelationsReply, relationCues, relationsBrief, relationsFixRequest, relationsMarkdown, RELATIONS_SYSTEM, withRelations, type ParsedRelations, type RelationCue } from './chronicleRelations.ts'
+export { annalsCauseSection, identityTags, lastTurn, parseThreadsReply, threadsBrief, threadsDue, threadsFixRequest, THREADS_SYSTEM, type ParsedThreads, type ThreadBeat, type ThreadCue, type ThreadSeedState } from './chronicleThreads.ts'
 export { eventText } from './chronicleHappenings.ts'
 export { companies, companyLine, veteransIn, type Company } from './chronicleUnits.ts'
 export { recordRolls, type Roll } from './chronicleRolls.ts'

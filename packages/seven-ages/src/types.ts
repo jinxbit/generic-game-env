@@ -887,6 +887,10 @@ export interface RelationEntry {
   bond: string
   /** The period's roll: the bond's step, the crisis's cause or the aftermath's shape. */
   roll?: string
+  /** Looking back (chronicleThreads.ts): the periods the thread covers, written once at its end; `phase` is `crisis` when it ends in war, `peace` when the rivalry ends. */
+  covers?: number[]
+  /** Looking back: the cause the engine gave the war (the annals name it in one line). */
+  cause?: string
 }
 
 /**

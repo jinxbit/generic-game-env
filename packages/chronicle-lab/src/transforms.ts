@@ -8,7 +8,7 @@
 // game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
 // Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
-import { grudgeProblems, grudgesFed, actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, parseRelationsReply, recordRolls, relationsBrief as relationsBriefOf, relationsFixRequest, withRelations, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
+import { grudgeProblems, grudgesFed, actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, parseRelationsReply, parseThreadsReply, threadsBrief as threadsBriefOf, threadsFixRequest, recordRolls, relationsBrief as relationsBriefOf, relationsFixRequest, withRelations, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 import { FORMAT_TRANSFORMS, type FormatChecks, type FormatContext } from './formats.ts'
 
@@ -44,6 +44,8 @@ export interface PassContext {
   format?: FormatContext
   /** The empires an empire slice narrows the run to (`empire:e69`). */
   sliceEmpires?: string[]
+  /** The run's last period (the record's, or its slice's): where a looking-back relations pass ends a rivalry that never came to war. */
+  lastTurn?: number
 }
 
 export interface TransformResult {
@@ -438,6 +440,36 @@ const keepRelationsT: Transform = {
   },
 }
 
+const threadsBriefT: Transform = {
+  name: 'threadsBrief',
+  stage: 'relations',
+  description: "The engine's looking-back brief (chronicleThreads.ts): each pair whose war breaks out this period, or whose rivalry ends, with the beats the engine rolled for each quiet period between them (seeds planted, grown, or gone nowhere), the war's cause, and what the annals tell of them over those years.",
+  run: (ctx): TransformResult => {
+    const { result: b, rolls } = recordRolls(() => threadsBriefOf(ctx.state, ctx.turn, ctx.lastTurn))
+    if (!b) return { output: { text: '' }, files: {}, failed: 'No thread ends this period.' }
+    return { output: { text: b.prompt, system: b.system, data: { effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': b.prompt, 'system.md': b.system, 'cues.json': json(b.cues), 'rolls.json': json(rolls) } }
+  },
+}
+
+const keepThreadsT: Transform = {
+  name: 'keepThreads',
+  stage: 'relations',
+  description: "Reads the reply it is given as the period's threads (one per pair the looking-back brief gave), checks them and keeps them apart from the annals (game.relations), with the periods each covers.",
+  keeps: true,
+  check: (ctx, reply) => threadsFixRequest(parseThreadsReply(reply, ctx.state, ctx.turn, ctx.lastTurn)),
+  run: (ctx, inputs): TransformResult => {
+    const p = parseThreadsReply(inputs.at(-1)?.text ?? '', ctx.state, ctx.turn, ctx.lastTurn)
+    const phases: Record<string, number> = {}
+    for (const e of p.entries) phases[e.phase === 'crisis' ? 'ending in war' : 'ending in peace'] = (phases[e.phase === 'crisis' ? 'ending in war' : 'ending in peace'] ?? 0) + 1
+    const words = p.entries.map((e) => e.text.split(/\s+/).filter(Boolean).length)
+    const checks: RelationsChecks = { pairs: new Set(p.entries.map((e) => e.pair)).size + p.errors.filter((e) => / no thread\.$/.test(e)).length, entries: p.entries.length, phases, wordsPerEntry: words.length ? Math.round(words.reduce((a, b) => a + b, 0) / words.length) : 0, problems: p.problems, errors: p.errors }
+    const result = ['# Threads ending in period ' + ctx.turn, '', ...p.entries.flatMap((e) => [`## ${e.pair}, ${e.phase === 'crisis' ? 'ending in war' : 'ending in peace'}, periods ${e.covers?.[0] ?? e.turn} to ${e.turn}${e.year ? `, ${e.year}` : ''}`, '', ...(e.cause ? [`_Cause: ${e.cause}_`, ''] : []), e.text, '', ...(e.facts.length ? [e.facts.map((f) => `- ${f}`).join('\n'), ''] : [])]), ...(p.problems.length ? ['## Problems', '', ...p.problems.map((x) => `- ${x}`), ''] : []), ...(p.errors.length ? ['## Errors', '', ...p.errors.map((x) => `- ${x}`), ''] : [])].join('\n')
+    const files = { 'parsed.json': json(p.entries), 'checks.json': json(checks), 'result.md': result }
+    if (p.errors.length) return { output: { text: result }, files, failed: p.errors.join(' '), relationsChecks: checks }
+    return { output: { text: result, data: { entries: p.entries.length } }, files, relationsChecks: checks, state: withRelations(ctx.state, ctx.turn, p.entries) }
+  },
+}
+
 const pickBest: Transform = {
   name: 'pickBest',
   stage: 'any',
@@ -453,4 +485,4 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, threadsBrief: threadsBriefT, keepThreads: keepThreadsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }

@@ -27,6 +27,7 @@ import { FollowPage } from './chronicle/FollowPage.tsx'
 import { askRequest, autoChronicleOn, autoSourcesOn } from '../chronicleAI.ts'
 import { identitiesOn } from '../chronicleIdentities.ts'
 import type { AskClaude } from './chronicle/autoChapter.ts'
+import { ClaudeSettings } from './chronicle/ClaudeSettings.tsx'
 import { AskBox } from './chronicle/AskBox.tsx'
 import { WikiWindow, type UploadImage } from './chronicle/WikiWindow.tsx'
 import { ConnectBox } from './chronicle/ConnectBox.tsx'
@@ -283,6 +284,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
               Records and their keepers
             </label>
           )}
+          {state.status === 'active' && askClaude && <ClaudeSettings state={state} me={me} submitting={submitting} onAction={onAction} />}
         </section>
       )}
       {askClaude && me && <AskBox key={state.gameId} ask={async (question, history) => askClaude(askRequest(state, question, history, { chat: loadChat ? await loadChat().catch(() => []) : [], feed: cachedFeed(state) }))} onOpen={open} />}

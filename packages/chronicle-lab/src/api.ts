@@ -191,7 +191,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     return job
   }
 
-  function judge(a: string, b: string, writer: 'api' | 'manual', only?: string[]): Job {
+  function judge(a: string, b: string, writer: 'api' | 'batch' | 'manual', only?: string[]): Job {
     const key = `${a}--${b}`
     const running = [...jobs.values()].find((j) => j.run === key && !j.done)
     if (running) return running
@@ -236,10 +236,10 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     // The llm steps a run of these recipes calls Claude in, each with the effort and budget it has when the run leaves it alone (its recipe's, else "as the brief says"), for the API settings on the page.
     if (head === 'api-steps' && method === 'GET') {
       const names = [url.searchParams.get('recipe') || GAME_RECIPE, url.searchParams.get('relations'), url.searchParams.get('sources'), ...(url.searchParams.get('formats') ?? '').split(',')].filter((n): n is string => Boolean(n))
-      const out: { key: string; recipe: string; step: string; stage: string; effort?: string; maxTokens?: number }[] = []
+      const out: { key: string; recipe: string; step: string; stage: string; model?: string; effort?: string; maxTokens?: number }[] = []
       for (const name of [...new Set(names)]) {
         const recipe = loadRecipe(runs, name)
-        for (const s of recipe.steps) if (s.kind === 'llm') out.push({ key: `${recipe.name}/${s.name}`, recipe: recipe.name, step: s.name, stage: recipe.stage ?? 'annals', ...(s.effort ? { effort: s.effort } : {}), ...(s.maxTokens ? { maxTokens: s.maxTokens } : {}) })
+        for (const s of recipe.steps) if (s.kind === 'llm') out.push({ key: `${recipe.name}/${s.name}`, recipe: recipe.name, step: s.name, stage: recipe.stage ?? 'annals', ...(s.model ? { model: s.model } : {}), ...(s.effort ? { effort: s.effort } : {}), ...(s.maxTokens ? { maxTokens: s.maxTokens } : {}) })
       }
       out.push({ key: 'judge', recipe: 'judge', step: 'judge', stage: 'judge', effort: 'medium', maxTokens: 8000 })
       return { model: model(), steps: out }
@@ -259,8 +259,8 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return job
     }
     if (head === 'judge' && method === 'POST') {
-      const { a, b, writer, turns } = (await body()) as { a: string; b: string; writer?: 'api' | 'manual'; turns?: string[] }
-      return judge(findRun(runs, a), findRun(runs, b), writer === 'api' ? 'api' : 'manual', turns?.map(turnKey))
+      const { a, b, writer, turns } = (await body()) as { a: string; b: string; writer?: 'api' | 'batch' | 'manual'; turns?: string[] }
+      return judge(findRun(runs, a), findRun(runs, b), writer === 'api' || writer === 'batch' ? writer : 'manual', turns?.map(turnKey))
     }
     if (head === 'judge-prompt' && method === 'GET') {
       // What the judge is sent for one pass, each order, for the page's "Copy judge prompt".
@@ -314,7 +314,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, relations, sources, formats, label, writer, api } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'manual'; api?: ApiSettings }
+      const { recipe, relations, sources, formats, label, writer, api } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings }
       const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}) })
       rebuildIndex(runs)
       return { config, job: start(config.id) }

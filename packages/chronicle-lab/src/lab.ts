@@ -8,7 +8,7 @@ import { formatPass, formatText, parseFormat, type FormatAsk, type FormatKind } 
 import { GAME_RECIPE, loadRecipe } from './recipe.ts'
 import { commit, findRun, newRunId, runConfig, withApi, writeJson, writeText, type RunConfig } from './store.ts'
 import type { ApiSettings } from './commands.ts'
-import { apiWriter, manualWriter, replayWriter, reuseWriter, type Writer, type WriterName } from './writers.ts'
+import { apiWriter, batchWriter, manualWriter, replayWriter, reuseWriter, type Writer, type WriterName } from './writers.ts'
 
 /** The recorded Ancient Citadel game (5 turns, 40 told events): `sample` in place of an export path. */
 export const SAMPLE_GAME = resolve(REPO_ROOT, 'packages/seven-ages/src/__tests__/fixtures/annals-game.json')
@@ -97,7 +97,7 @@ export function createRun(runs: string, r: NewRun): RunConfig {
 }
 
 export function writerFor(name: WriterName, from: string | undefined, runs: string, reuse?: string): Writer {
-  const writer = name === 'api' ? apiWriter() : name === 'replay' ? replayFrom(from, runs) : manualWriter()
+  const writer = name === 'api' ? apiWriter() : name === 'batch' ? batchWriter(join(runs, '.batches')) : name === 'replay' ? replayFrom(from, runs) : manualWriter()
   return reuse ? reuseWriter(join(runs, findRun(runs, reuse)), writer) : writer
 }
 
@@ -119,7 +119,7 @@ export function writerForRun(runs: string, config: RunConfig, name?: WriterName,
  * cost, and resuming with the api writer goes on). A different recipe can
  * be given: its steps reuse the replies of steps with the same name.
  */
-export function rerunRun(runs: string, id: string, options: { recipe?: string; relations?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'manual'; api?: ApiSettings } = {}): RunConfig {
+export function rerunRun(runs: string, id: string, options: { recipe?: string; relations?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings } = {}): RunConfig {
   const c = runConfig(runs, id)
   const recipe = options.recipe ?? c.recipe
   const relations = options.relations ?? c.relations

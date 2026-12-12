@@ -18,7 +18,7 @@
 //
 // Never part of the rules: nothing here changes what a move does.
 
-import type { ChronicleAI, ChronicleTool, ChronicleToolResult } from '@game-platform/sdk'
+import type { ChronicleAI, ChronicleAIEffort, ChronicleTool, ChronicleToolResult } from '@game-platform/sdk'
 import { chronicleExport, storyExport, type ChatLine } from './chronicle.ts'
 import { planOccasion } from './notePlan.ts'
 import type { NarrativeFeed } from './chronicleFeed.ts'
@@ -44,9 +44,13 @@ export interface AIRequest {
   system: string
   prompt: string
   context?: unknown
-  effort?: 'low' | 'medium' | 'high'
+  effort?: ChronicleAIEffort
   maxTokens?: number
+  /** The model (chronicleClaude.ts: the table's settings for this kind); left out, the deployment's. */
+  model?: string
   background?: boolean
+  /** Through the Message Batches API (chronicleClaude.ts). */
+  batch?: boolean
 }
 
 /**

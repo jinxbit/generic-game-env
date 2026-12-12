@@ -23,7 +23,7 @@ import type { StoredGameState } from '../../lib/gameStateCompression.ts'
 export type Row = Record<string, unknown>
 
 /** Only the tables the game write path touches, plus chat (0001_baseline.sql section 10) — anything else is a loud 404 from ./httpServer.ts. */
-export type TableName = 'profiles' | 'games' | 'players' | 'game_state' | 'game_state_meta' | 'app_config' | 'chat_messages' | 'chat_read_status' | 'game_secrets' | 'game_assets'
+export type TableName = 'profiles' | 'games' | 'players' | 'game_state' | 'game_state_meta' | 'app_config' | 'chat_messages' | 'chat_read_status' | 'game_secrets' | 'game_assets' | 'chronicle_batches'
 
 /**
  * Who a request runs as. `service_role` bypasses RLS entirely (Supabase's
@@ -89,6 +89,7 @@ const PRIMARY_KEY: Record<TableName, string> = {
   chat_read_status: 'id',
   game_secrets: 'game_id',
   game_assets: 'id',
+  chronicle_batches: 'id',
 }
 
 /** Tables that carry a `set_updated_at` BEFORE UPDATE trigger (0001_baseline.sql section 1, and game_assets in 0003_game_assets.sql). */
@@ -123,6 +124,7 @@ export class Database {
     chat_read_status: [],
     game_secrets: [],
     game_assets: [],
+    chronicle_batches: [],
   }
 
   /** `generated always as identity` on chat_messages.id (0001_baseline.sql section 10). */
@@ -262,6 +264,10 @@ export class Database {
       // 0002_game_secrets.sql: RLS on, no policy at all, grants revoked —
       // only the service role (the early return above) ever sees a row.
       case 'game_secrets':
+        return false
+
+      // 0007_chronicle_batches.sql: the same — server-only.
+      case 'chronicle_batches':
         return false
 
       // 0003_game_assets.sql: read public ones and your own (any, as an
@@ -576,13 +582,13 @@ export class Database {
    * `on delete cascade` from `games` — players, game_state, game_state_meta,
    * chat_messages and chat_read_status all reference `games (id)` with it
    * (0001_baseline.sql sections 4, 5, 6 and 10), as does game_secrets
-   * (0002_game_secrets.sql). Deleting a room really does
+   * (0002_game_secrets.sql) and chronicle_batches (0007). Deleting a room really does
    * take its rows with it — without this, anything that cleans up after
    * itself by deleting the room (the production smoke runner,
    * ../productionSmoke/) would look like it worked while leaving orphans.
    */
   private cascadeFromGame(gameId: string): void {
-    for (const table of ['players', 'game_state', 'game_state_meta', 'chat_messages', 'chat_read_status', 'game_secrets'] as const) {
+    for (const table of ['players', 'game_state', 'game_state_meta', 'chat_messages', 'chat_read_status', 'game_secrets', 'chronicle_batches'] as const) {
       this.rows[table] = this.rows[table].filter((row) => row.game_id !== gameId)
     }
   }
@@ -627,6 +633,8 @@ export class Database {
         return { id: globalThis.crypto.randomUUID(), last_read_id: 0, updated_at: now }
       case 'game_secrets':
         return { created_at: now }
+      case 'chronicle_batches':
+        return { id: globalThis.crypto.randomUUID(), context: null, fixed: false, status: 'pending', claims: 0, outcome: null, created_at: now, claimed_at: null, ended_at: null }
       // `created_by uuid not null default auth.uid()` isn't modeled — every
       // caller in this repo passes it, and RLS requires it to be the caller.
       case 'game_assets':

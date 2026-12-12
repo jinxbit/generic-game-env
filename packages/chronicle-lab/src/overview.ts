@@ -75,7 +75,15 @@ export interface ValueRow {
   decision?: Decision
 }
 
-export interface OptionCard { key: string; label: string; question: string; stage: OptionStage; baseline: string; values: ValueRow[] }
+/**
+ * `tryable`: a value of it can be tried on an input's baseline run ("Try this
+ * on", a rerun with that one change); `tryRecipe`: for a transform's switch
+ * the baseline recipe doesn't have, the plainest annals recipe that has it.
+ */
+export interface OptionCard { key: string; label: string; question: string; stage: OptionStage; baseline: string; values: ValueRow[]; tryable: boolean; tryRecipe?: string }
+
+/** One option's value to try on a run (`#/run/<id>/try/<json>`), with the recipe a switch needs when the run's lacks its transform. */
+export interface TryChange { key: string; value: string; recipe?: string }
 
 /** Everything New run needs to start a run on an input with some options: what a suggestion's button opens. */
 export interface Prefill { file: string; slices: string[]; steps?: number; label?: string; recipe?: string; relations?: string; sources?: string; stepOptions?: Record<string, boolean>; model?: string }
@@ -83,7 +91,13 @@ export interface Prefill { file: string; slices: string[]; steps?: number; label
 export type CellState = 'won' | 'lost' | 'noise' | 'run' | 'mixed' | 'not run'
 export interface CoverageCell { state: CellState; link: string; record?: Record5 }
 export interface CoverageRow { option: string; label: string; value: string; cells: CoverageCell[] }
-export interface InputColumn { key: string; label: string; runs: number; prefill: Prefill }
+/**
+ * `baseline`: the run "Try this on" starts from: the run on this input with
+ * the fewest options off their defaults (`off`; 0 is a defaults run), a
+ * finished one first, then the one with the most steps, then the newest; `transforms`: what its annals recipe uses, so a
+ * switch it already has keeps its recipe.
+ */
+export interface InputColumn { key: string; label: string; runs: number; prefill: Prefill; baseline?: { id: string; label: string; off: number; transforms: string[] } }
 
 export interface Suggestion {
   rule: 'a' | 'b' | 'c' | 'd' | 'e'
@@ -233,6 +247,14 @@ export function buildOverview(src: OverviewSource): Overview {
     return [{ value: d.baseline }]
   }
 
+  /** A switch's transform missing from the baseline recipe: the plainest annals recipe with it (the game's first, then one with no switches on). */
+  const tryRecipeFor = (key: string): string | undefined => {
+    if (!key.startsWith(OPT_PREFIX)) return undefined
+    const transform = key.slice(OPT_PREFIX.length).split('.')[0]
+    const base = known.get('recipe')?.baseline ?? 'game'
+    if (recipes.find((r) => r.name === base)?.transforms.includes(transform)) return undefined
+    return recipes.filter((r) => r.stage === 'annals' && r.transforms.includes(transform) && !r.switchesOn.length).sort((a, b) => Number(b.name === 'game') - Number(a.name === 'game'))[0]?.name
+  }
   const options: OptionCard[] = defs.map((d) => {
     const values = new Map<string, { value: string; description?: string }>()
     for (const v of catalog(d)) if (!values.has(v.value)) values.set(v.value, v)
@@ -249,6 +271,8 @@ export function buildOverview(src: OverviewSource): Overview {
       question: d.question,
       stage: d.stage,
       baseline: d.baseline,
+      tryable: CHOOSABLE(d.key),
+      ...(tryRecipeFor(d.key) ? { tryRecipe: tryRecipeFor(d.key) } : {}),
       values: [...values.values()].map((v) => {
         const using = lines.filter((l) => holds(d.key, l.options[d.key], v.value))
         const { rec, mixed } = recordOf(d.key, v.value)
@@ -260,7 +284,14 @@ export function buildOverview(src: OverviewSource): Overview {
 
   // Coverage: a value off its baseline that was run, or a declared switch, by input.
   const columns = inputsByUse.slice(0, 8)
-  const inputs: InputColumn[] = columns.map((g) => ({ key: g.input.key, label: inputLabel(g.input), runs: g.runs.length, prefill: prefillFor(g.input) }))
+  const offCount = (l: IndexLine) => Object.keys(differences(l.options, src.defs)).length
+  // A finished run first; on an input with none, the one that got furthest is still worth starting from (its finished steps are reused).
+  const baselineRun = (g: { runs: IndexLine[] }) => [...g.runs].sort((a, b) => Number(b.status === 'done') - Number(a.status === 'done') || offCount(a) - offCount(b) || b.steps - a.steps || b.createdAt.localeCompare(a.createdAt))[0]
+  const inputs: InputColumn[] = columns.map((g) => {
+    const base = baselineRun(g)
+    const transforms = recipes.find((r) => r.name === (base?.options.recipe ?? 'game'))?.transforms ?? []
+    return { key: g.input.key, label: inputLabel(g.input), runs: g.runs.length, prefill: prefillFor(g.input), ...(base ? { baseline: { id: base.id, label: base.label, off: offCount(base), transforms } } : {}) }
+  })
   const groupLink = (key: string) => `#/input/${encodeURIComponent(key)}`
   const coverage: CoverageRow[] = options
     .filter((o) => o.key !== 'edits')

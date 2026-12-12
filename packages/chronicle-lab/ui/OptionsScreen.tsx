@@ -5,7 +5,7 @@
 // that option alone, and your call on it; then the coverage, values by
 // input. All of it comes from GET /api/options/overview (src/overview.ts).
 import { useCallback, useEffect, useState } from 'react'
-import type { CellState, Overview, Record5, Suggestion, ValueRow } from '../src/overview.ts'
+import type { CellState, InputColumn, OptionCard, Overview, Record5, Suggestion, TryChange, ValueRow } from '../src/overview.ts'
 import type { OptionStage } from '../src/options.ts'
 import { prefillLink } from './prefill.ts'
 
@@ -47,6 +47,35 @@ const actionText = (s: Suggestion) => (s.action.kind === 'compare' ? 'Compare an
 const shown = (key: string, value: string) => (key === 'guide' && value === '?' ? 'unknown (never ran a turn)' : value)
 
 const CELL_TEXT: Record<CellState, string> = { won: 'won', lost: 'lost', noise: 'noise', run: 'run, not judged', mixed: 'mixed', 'not run': '' }
+
+/**
+ * "Try this on (input)": the input's baseline run (the fewest options off
+ * their defaults) opened with this one change set in its "Same input, other recipe
+ * or options" panel, ready to start (`#/run/<id>/try/<json>`).
+ */
+function TryOn({ card, value, inputs }: { card: OptionCard; value: string; inputs: InputColumn[] }) {
+  const usable = inputs.filter((i) => i.baseline)
+  if (!usable.length) return <span className="muted small" title="No input has a finished run">no finished run</span>
+  const go = (key: string) => {
+    const i = usable.find((x) => x.key === key)
+    if (!i?.baseline) return
+    // A switch whose step the baseline's recipe lacks comes with a recipe that has it.
+    const transform = card.key.startsWith('opt:') ? card.key.slice(4).split('.')[0] : ''
+    const recipe = transform && !i.baseline.transforms.includes(transform) ? card.tryRecipe : undefined
+    const change: TryChange = { key: card.key, value, ...(recipe ? { recipe } : {}) }
+    location.hash = `#/run/${enc(i.baseline.id)}/try/${enc(JSON.stringify(change))}`
+  }
+  return (
+    <select className="small" style={{ maxWidth: '9em' }} value="" onChange={(e) => go(e.target.value)} title={`Start from an input's baseline run with ${card.label} ${value}`}>
+      <option value="">Try this on…</option>
+      {usable.map((i) => (
+        <option key={i.key} value={i.key}>
+          {i.label.length > 40 ? `${i.label.slice(0, 38)}…` : i.label} (from {i.baseline!.label}{i.baseline!.off ? `, ${i.baseline!.off} option${i.baseline!.off === 1 ? '' : 's'} off default` : ''})
+        </option>
+      ))}
+    </select>
+  )
+}
 
 export function OptionsScreen() {
   const [data, setData] = useState<Overview | null>(null)
@@ -125,6 +154,7 @@ export function OptionsScreen() {
                           </td>
                           <td className="nowrap">{v.runs ? `${v.runs} run${v.runs === 1 ? '' : 's'} · ${v.inputs} input${v.inputs === 1 ? '' : 's'}` : 'not run yet'}</td>
                           <td className="nowrap">{v.record ? <RecordText r={v.record} /> : v.judgedOnlyMixed ? <span className="muted">judged only with other changes</span> : ''}</td>
+                          <td className="nowrap">{o.tryable && !v.baseline && <TryOn card={o} value={v.value} inputs={data.inputs} />}</td>
                           <td className="decide">
                             <button className="link small" onClick={() => decide(o.key, v, 'adopted')} title="Mark this value adopted">
                               adopt

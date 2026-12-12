@@ -42,7 +42,7 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ```bash
 npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
-npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
+npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>|none] [--sources <name>|none] [--format <format>]... [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- games
 npm run lab -- push <run> <game id>
 npm run lab -- recipes
@@ -106,12 +106,35 @@ hours. The batch's id is kept in `<runs>/.batches/` until its reply is in,
 so a run stopped while it waits (Ctrl-C, the page's server restarted) finds
 the same batch again on `resume` and never pays twice.
 
+**Calls that don't depend on each other go together** (Lior, 12 Dec 2026).
+The batch writer puts every request asked at the same moment into one batch
+(one `custom_id` each), polls it once and hands each step its own result;
+each request keeps its own note in `.batches/` and its own row in the batch
+log, so Stop, resume and the Batches screen work per step. The api writer
+makes at most 4 calls at once. What a run asks at once: every format, and
+every judge verdict (each period, both orders); and, with the step option
+**Frames of a period in parallel** (`frameBrief.periodStart`, off by
+default), every Frame of a period before its first Tell. That option builds
+each Frame from the period as it began, so a later action's Frame misses the
+ledger lines the period's earlier Tells wrote about its peoples (the in-order
+default gives them); compare it like any other option. Tell stays in order:
+each one's brief carries the entries and ledger the period's earlier Tells
+kept. Relations and sources stay in order too.
+
 **Thinking.** The api and batch writers ask for Claude's thinking
 summarized and keep it beside the reply (`thinking.md`, `thinking.fixed.md`;
 a judge order's `thinking.md`), for debugging, e.g. to spot hindsight in
 Frame. It is never fed into a later step (Lior, 11 Dec 2026): it is about
 the task rather than in-world, and its format can change. A later step that
-needs the reasoning gets an explicit output field instead.
+needs the reasoning gets an explicit output field instead. A reused or
+replayed reply brings its run's reasoning along (`thinking.md`, marked
+"reasoning copied from run X"), and the model advice keeps its own beside it
+(`model-advice.thinking.md`) when asked through the API. The step page shows
+the reasoning under the reply, the fix round's in a second panel, and the
+judge's under each verdict. A reply with none says why (`reasoning.ts`):
+pasted or replayed, reused, written before the lab kept reasoning (12 Dec
+2026), or Claude answered without thinking: thinking is adaptive, and Claude
+often skips it at a low effort or on a short brief.
 
 **Rerun on new code.** `rerun <run>` (or "Rerun on the code as it is now"
 on a run's page) starts a new run of the same game, slices and recipe and
@@ -243,6 +266,16 @@ folder, and everything it does the commands above also do.
   "The whole annals, ledger, summary and recipe") can be edited the same way.
   "Rerun on the code as it is now" starts the rerun described above. Beside
   each action is the command line that does the same, to copy.
+  **Same input, other recipe or options** (Lior, 12 Dec 2026: a fork changes
+  prompts, not recipes) is that rerun with other annals, relations, sources
+  or formats recipes and the step switches, ticked as this run has them: a
+  new run on this run's exact input, named by what changed ("… + Write while
+  it happens", which you can rename), its unchanged steps reused by prompt.
+  Its expected cost (at most what this run cost, half through Batches) shows
+  before it starts; the runs list says whose rerun it is. On the Options
+  page, each value's **Try this on…** opens an input's baseline run (the one
+  with the fewest options off their defaults) with that one change set here;
+  a switch whose step that run's recipe lacks brings a recipe that has it.
   A framed turn has one pass per empire action: each is listed by its
   empire ("Turn 5 · the Minoans"), in the order they were told.
   Markdown files (briefs, replies, results, the annals) show formatted, and
@@ -475,7 +508,7 @@ it prefers.
 
 A run can choose how it calls the API (run.json's `api`): the model for every step, and for each step that calls Claude (`<recipe>/<step>`, e.g. `game/write` for Tell, `translate-scope-frame-tell/frame`, `story/write`, or `judge` for the blind judge with the run as A) its own model, effort (low, medium, high, xhigh, max) and reply budget. A step left alone runs as its recipe, else its brief, says, as in the game: Tell and arcs at low, Frame, sources and formats at medium; its model is the recipe step's `model`, else the run's, else `CHRONICLE_MODEL`.
 
-On the page: New run's **API settings**, and on a run's page **Fork or rerun with other API settings**; the run's bar and Compare's settings show them. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork; a step's model goes after `@`: `--api game/write=@claude-haiku-5-5`, `--api translate-scope-frame-tell/frame=medium@claude-sonnet-5-5`. To compare models on one step, fork a run once per model and judge the forks against it: each fork writes only the steps whose settings changed, and the judge's report shows cost next to score. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
+On the page: New run's **Model per step** (open, under the recipes), and on a run's page **Fork or rerun with another model per step**; the run's bar and Compare's settings show them, and each llm step in a turn's chain shows the model and effort it ran with. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork; a step's model goes after `@`: `--api game/write=@claude-haiku-5-5`, `--api translate-scope-frame-tell/frame=medium@claude-sonnet-5-5`. To compare models on one step, fork a run once per model and judge the forks against it: each fork writes only the steps whose settings changed, and the judge's report shows cost next to score. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
 
 ## The Options page
 

@@ -57,6 +57,7 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       A step whose brief comes out the same gets that run's reply back, free. From the first brief that
       changed, the writer writes: manual (default) stops there and says what it would cost; resume with
       --writer api (or batch) to have Claude write it and everything after it. Then compare the two runs.
+      Another recipe on the same input: --recipe, --relations, --sources (none drops that stage), --option.
   npm run lab -- games
       The 7 Ages games on this machine's own Supabase (supabase start; refuses any other): id, turn, where
       their annals reach. A run can start from one: npm run lab -- run local:<game id> (its state as it is now).
@@ -148,7 +149,7 @@ async function main(): Promise<void> {
   }
   if (command === 'rerun') {
     const id = findRun(runs, rest[0] ?? '')
-    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}) })
+    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations') === 'none' ? '' : one('relations'), sources: one('sources') === 'none' ? '' : one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
     await report(runs, config.id, writerForRun(runs, config))
     console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)

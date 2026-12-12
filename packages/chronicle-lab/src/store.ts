@@ -210,6 +210,8 @@ export interface IndexLine {
   commit: string
   guide: string | null
   parent: string | null
+  /** The run this one is a rerun of (same input, its unchanged steps reused). */
+  rerunOf?: string
   steps: number
   entries: number
   usd: number | null
@@ -309,7 +311,7 @@ export function rebuildIndex(runs: string): IndexLine[] {
     const turnMarks = Object.values(m.turns ?? {}).map((t) => t.mark)
     const meanMark = turnMarks.length ? Math.round((turnMarks.reduce((a, b) => a + b, 0) / turnMarks.length) * 10) / 10 : undefined
     const options = optionVector(c, { guide: s?.guide ?? null, edits: handEdits(runs, id), recipeOptions: recipeStepOptions(runs, c) })
-    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}), ...(tallies.has(id) ? { judged: tallies.get(id) } : {}) })
+    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(c.writer.reuse ? { rerunOf: c.writer.reuse } : {}), ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}), ...(tallies.has(id) ? { judged: tallies.get(id) } : {}) })
   }
   writeText(join(runs, 'index.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''))
   return lines

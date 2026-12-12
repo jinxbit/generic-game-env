@@ -18,12 +18,13 @@ import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
 import { checkRecipe, listRecipes, loadRecipe, type Recipe } from '../recipe.ts'
-import { executeRun, type RunSummary, type StepRecord } from '../run.ts'
+import { actionPasses, executeRun, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
-import { parseAdvice } from '../modelAdvice.ts'
-import { contentOf, manualWriter, replayWriter, stoppable, type Ask, type Writer } from '../writers.ts'
+import { ADVICE_THINKING_FILE, keepAdvice, parseAdvice } from '../modelAdvice.ts'
+import { reasoningNote, REASONING_SINCE, stepReasoning } from '../reasoning.ts'
+import { contentOf, manualWriter, replayWriter, reuseWriter, stoppable, type Ask, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
@@ -347,6 +348,11 @@ describe('chronicle lab', () => {
     expect(stopped.steps.map((s) => s.chain!.map((c) => c.status).join(' '))).toEqual(['done reused reused done', 'done waiting not run not run'])
     expect(stopped.steps[1].why).toMatch(/about [\d,]+ tokens, about \$[\d.]+ to send/)
 
+    // Same input, another recipe: the parent's unchanged steps are still offered for reuse, and the runs list says whose rerun it is.
+    const other = rerunRun(runs, config.id, { recipe: 'reasons-then-write', label: `${config.label} → reasons-then-write` })
+    expect(other).toMatchObject({ recipe: 'reasons-then-write', label: `${config.label} → reasons-then-write`, slices: config.slices, writer: { name: 'manual', reuse: config.id } })
+    expect(rebuildIndex(runs).find((l) => l.id === other.id)).toMatchObject({ rerunOf: config.id })
+
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
@@ -356,6 +362,7 @@ describe('chronicle lab', () => {
   it('shows the command line for what the page does', () => {
     expect(commandFor({ kind: 'run', file: 'sample', slices: ['empire:e69'], recipe: 'draft-then-revise', writer: 'manual' })).toBe('npm run lab -- run sample --slice empire:e69 --recipe draft-then-revise --writer manual')
     expect(commandFor({ kind: 'rerun', run: '2026-12-10-0915-kush' })).toBe('npm run lab -- rerun 2026-12-10-0915-kush')
+    expect(commandFor({ kind: 'rerun', run: 'r', label: 'r + Write while it happens', recipe: 'translate-scope-frame-tell', relations: '', stepOptions: { 'frameBrief.noHindsight': true } })).toBe('npm run lab -- rerun r --label "r + Write while it happens" --recipe translate-scope-frame-tell --relations none --option frameBrief.noHindsight')
     expect(commandFor({ kind: 'run', file: 'C:\\dev\\my game.json', label: 'kush late' })).toBe('npm run lab -- run "C:\\dev\\my game.json" --label "kush late"')
   })
 
@@ -370,6 +377,67 @@ describe('chronicle lab', () => {
     const replay = newRun(runs, 'kush replayed', ['empire:e69', 'turns:4-5'])
     expect((await executeRun(runs, replay, replayWriter(join(runs, id)), quiet)).status).toBe('done')
   }, 60_000)
+
+  it('copies the reasoning of a replayed or reused reply: the fix round\'s with a fixed reply, marked with its run', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-reasoning-'))
+    const id = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, id, fromFixture, quiet)
+    const turn4 = join(runs, id, '2-annals', 'turn-04', '2-write')
+    const turn5 = join(runs, id, '2-annals', 'turn-05', '2-write')
+    // Turn 4 went through a fix round (its kept reply and that round's reasoning); turn 5 was answered with reasoning, no fix.
+    cpSync(join(turn4, 'reply.md'), join(turn4, 'reply.fixed.md'))
+    writeFileSync(join(turn4, 'thinking.md'), 'first round')
+    writeFileSync(join(turn4, 'thinking.fixed.md'), 'fix round')
+    writeFileSync(join(turn5, 'thinking.md'), 'turn five')
+    const replay = newRun(runs, 'kush replayed', ['empire:e69', 'turns:4-5'])
+    expect((await executeRun(runs, replay, replayWriter(join(runs, id)), quiet)).status).toBe('done')
+    const step = (run: string, turn: string) => join(runs, run, '2-annals', turn, '2-write')
+    expect(readFileSync(join(step(replay, 'turn-04'), 'thinking.md'), 'utf8')).toBe('fix round')
+    expect(readFileSync(join(step(replay, 'turn-05'), 'thinking.md'), 'utf8')).toBe('turn five')
+    expect(readJson<{ thinkingFrom?: string }>(join(step(replay, 'turn-05'), 'step.json'))?.thinkingFrom).toBe(id)
+    const view = runView(runs, replay).steps.find((s) => s.step === '2-annals/turn-05')!.chain.find((c) => c.kind === 'llm')!
+    expect(view.reasoning).toEqual({ from: id })
+    // Reused: the same prompt gets that run's reply back, its reasoning with it, and says where both came from.
+    const reused = newRun(runs, 'kush reused', ['empire:e69', 'turns:4-5'])
+    expect((await executeRun(runs, reused, reuseWriter(join(runs, id), manualWriter()), quiet)).status).toBe('done')
+    const record = readJson<{ status: string; reusedFrom?: string; thinkingFrom?: string }>(join(step(reused, 'turn-04'), 'step.json'))!
+    expect(record).toMatchObject({ status: 'reused', reusedFrom: id, thinkingFrom: id })
+    expect(readFileSync(join(step(reused, 'turn-04'), 'thinking.md'), 'utf8')).toBe('fix round')
+    // Kept on a resume: the step is cached, still from that run.
+    await executeRun(runs, reused, manualWriter(), quiet)
+    expect(readJson<{ thinkingFrom?: string }>(join(step(reused, 'turn-04'), 'step.json'))?.thinkingFrom).toBe(id)
+  }, 60_000)
+
+  it('an action whose events reach back into the pass before joins it, as the game does: the annals keep a stretch from where they stopped', () => {
+    // 12 Dec 2026: the Elamites' event 19 came between the Mitanni's 17 and 20, and its pass failed: "The annals already reach event 20".
+    const ev = (seq: number, empire: string) => ({ seq, turn: 2, kind: 'build', text: `event ${seq}`, empires: [empire], areas: [] })
+    const state = { game: { chronicle: [ev(13, 'e36'), ev(14, 'e36'), ev(17, 'e14'), ev(19, 'e20'), ev(20, 'e14')] } } as unknown as Parameters<typeof actionPasses>[0]
+    expect(actionPasses(state, [13, 14, 17, 19, 20])).toEqual([
+      { turn: 2, actor: 'e36', only: [13, 14] },
+      { turn: 2, actor: 'e14', only: [17, 19, 20] },
+    ])
+    // Actions that follow one another stay passes of their own.
+    expect(actionPasses(state, [13, 14, 17, 19]).map((p) => p.only)).toEqual([[13, 14], [17], [19]])
+  })
+
+  it('says why a reply has no reasoning: pasted or replayed, reused, sent before the lab kept it, or Claude chose not to think', () => {
+    const sdir = mkdtempSync(join(tmpdir(), 'lab-why-'))
+    writeFileSync(join(sdir, 'reply.md'), 'a reply')
+    const api = { model: 'claude-opus-5-5', effort: 'low', input: 10, output: 1234, cacheRead: 0, cacheWrite: 0, usd: 0.01, ms: 5, firstTokenMs: 1, fixRounds: 0, estimated: false }
+    const after = new Date(REASONING_SINCE + 3_600_000).toISOString()
+    expect(reasoningNote({ status: 'new', metrics: { ...api, estimated: true, usd: null }, at: after }, sdir)).toMatch(/^Written by hand \(pasted\) or replayed/)
+    expect(reasoningNote({ status: 'pasted', metrics: null, at: after }, sdir)).toMatch(/^Written by hand/)
+    expect(reasoningNote({ status: 'reused', reusedFrom: 'run-x', metrics: api, at: after }, sdir)).toBe('Reply reused from run run-x: its reasoning is copied when that run had one.')
+    expect(reasoningNote({ status: 'reused', metrics: api, at: after }, sdir, 'run-y')).toContain('from run run-y')
+    expect(reasoningNote({ status: 'new', metrics: api, at: '2026-12-10T17:08:41.683Z' }, sdir)).toMatch(/^Written before the lab kept Claude’s reasoning \(12 Dec\)/)
+    // The files were written just now (after 12 Dec), so the step's own time decides.
+    expect(reasoningNote({ status: 'new', metrics: api, at: after }, sdir)).toBe('Claude answered without reasoning. Thinking is adaptive: Claude decides when to think, and often doesn’t at low effort or on short briefs (this step: effort low, 1,234 output tokens). A higher effort for this step makes reasoning more likely.')
+    // From the files: a note only without thinking.md or thinking.fixed.md; a fix round's alone counts.
+    writeJson(join(sdir, 'step.json'), { status: 'new', metrics: api, at: after })
+    expect(stepReasoning(sdir).note).toMatch(/^Claude answered without reasoning/)
+    writeFileSync(join(sdir, 'thinking.fixed.md'), 'fix round')
+    expect(stepReasoning(sdir)).toEqual({})
+  })
 
   it('runs draft, checks, revise: the revise prompt carries what the checks found', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-check-'))
@@ -462,6 +530,47 @@ describe('chronicle lab', () => {
     expect(judged.x).toBe(judged.y)
     expect(compareData(runs, base.id, config.id).steps.map((s) => s.step)).toEqual(['2-annals/turn-04', '2-annals/turn-05'])
   }, 60_000)
+
+  it('Frames of a period in parallel (an option): every Frame of the period is asked before its first Tell, and the annals come out the same', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-frames-ahead-'))
+    // A frame for every event the brief lists, as above; the calls are noted as they start and end.
+    const calls: string[] = []
+    const framing: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        calls.push(`start ${step}`)
+        await new Promise((r) => setTimeout(r, 5))
+        const done = await fromFixture.write(ask, step)
+        calls.push(`end ${step}`)
+        if (!step.endsWith('5-frame')) return done
+        const scoped = [...ask.prompt.matchAll(/^## For event #(\d+): .*$/gm)].map((m) => ({ event: Number(m[1]), peoples: [...m[0].matchAll(/`(empire:[a-z0-9]+)`/g)].map((x) => x[1]) }))
+        const events = scoped.map((s) => ({ event: s.event, beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
+        return { ...done, reply: '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
+      },
+    }
+    const run = async (stepOptions?: Record<string, boolean>) => {
+      const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['turns:5-5'], recipe: 'translate-scope-frame-tell', ...(stepOptions ? { stepOptions } : {}) })
+      calls.length = 0
+      const summary = await executeRun(runs, config.id, framing, quiet)
+      return { summary, calls: [...calls], annals: readFileSync(join(runs, config.id, 'annals.md'), 'utf8') }
+    }
+    const inOrder = await run()
+    const ahead = await run({ 'frameBrief.periodStart': true })
+    expect(inOrder.summary.status).toBe('done')
+    expect(ahead.summary.status).toBe('done')
+    const passes = ahead.summary.steps.map((s) => s.step)
+    expect(passes.length).toBeGreaterThan(1)
+    // In order: frame, tell, frame, tell. Ahead: every Frame started before the first Tell, all at once; each kept Frame is then reused in its pass.
+    const firstTell = ahead.calls.findIndex((c) => c.startsWith('start') && c.endsWith('7-tell'))
+    const frames = ahead.calls.filter((c) => c.startsWith('start') && c.endsWith('5-frame'))
+    expect(frames).toHaveLength(passes.length)
+    expect(ahead.calls.findIndex((c) => c.startsWith('end'))).toBe(passes.length)
+    expect(ahead.calls.lastIndexOf(frames.at(-1)!)).toBeLessThan(firstTell)
+    expect(ahead.summary.steps.map((s) => s.chain!.find((c) => c.folder === '5-frame')!.status)).toEqual(passes.map(() => 'cached'))
+    expect(inOrder.calls.filter((c) => c.startsWith('start')).map((c) => c.split('/').at(-1))).toEqual(passes.flatMap(() => ['5-frame', '7-tell']))
+    // The kept annals: the same, in the same order.
+    expect(ahead.annals).toBe(inOrder.annals)
+  }, 120_000)
 
   it('no hindsight as options: "You write while it happens" on the annals brief, mistaken only from what was known then in Frame, both off by default', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-unfolding-'))
@@ -586,6 +695,13 @@ describe('chronicle lab', () => {
     const kept = (await ask('GET', at)) as View
     expect(kept.advice).toBe(answer)
     expect(kept.setting).toBe('game/write=medium:32000@claude-sonnet-5-5')
+    // Asked through the API: its reasoning is kept beside it and shown with it; a pasted answer drops it.
+    const sdir = join(runs, id, '2-annals/turn-04/2-write')
+    keepAdvice(sdir, answer, 'Weighed Sonnet against Opus.')
+    expect(((await ask('GET', at)) as View & { thinking: string | null }).thinking).toBe('Weighed Sonnet against Opus.')
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/model-advice.md`, { text: answer })
+    expect(existsSync(join(sdir, ADVICE_THINKING_FILE))).toBe(false)
+    expect(((await ask('GET', at)) as View & { thinking: string | null }).thinking).toBeNull()
     expect(((await ask('GET', `/api/runs/${id}`)) as RunView).steps.some((s) => s.stale)).toBe(false)
     await expect(ask('GET', `/api/runs/${id}/model-advice?pass=../x&folder=`)).rejects.toThrow(/Which step/)
     expect(parseAdvice('no block')).toBeNull()

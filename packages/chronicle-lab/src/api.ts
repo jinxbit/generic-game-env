@@ -27,9 +27,10 @@ import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecor
 import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
 import { stoppable, type WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
-import { ADVICE_FILE, ADVICE_SETTINGS, adviceView } from './modelAdvice.ts'
+import { ADVICE_FILE, ADVICE_SETTINGS, ADVICE_THINKING_FILE, adviceView, keepAdvice } from './modelAdvice.ts'
+import { stepReasoning, type StepReasoning } from './reasoning.ts'
 import { apiWriter, batchWriter, checkBatches } from './writers.ts'
-import { batchList, NTFY_TOPIC } from './batchLog.ts'
+import { batchLink, batchList, NTFY_TOPIC } from './batchLog.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 /** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
@@ -53,9 +54,11 @@ export interface RunView {
 
 /** A pass as the page shows it: its record, files, and each step with its files and whether Run would redo it. */
 /** `actor`: the empire whose action a pass of the framed recipe tells (from its action step), for the run screen's list. */
-export type PassView = Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; actor?: string; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] }
+/** `reasoning` (an llm step's): the run its reasoning summary was copied from, or why it has none (reasoning.ts). */
+export type PassView = Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; actor?: string; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean; reasoning?: StepReasoning })[] }
 
 // model-advice.md: Claude's view of which model fits the step (modelAdvice.ts), pasted when asked in a chat; no run reads it.
+// (Its reasoning, model-advice.thinking.md, is kept only when it was asked through the API, and is not editable.)
 const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md', ADVICE_FILE])
 
 /** A path inside the run's folder, or an error. */
@@ -102,7 +105,7 @@ export function runView(runs: string, id: string): RunView {
       const at = ranAt(join(sdir, c.folder ? 'step.json' : 'pass.json'))
       const changed = c.status !== 'not run' && ['reply.md', 'brief.override.md', 'output.override.md'].some((f) => newer(join(sdir, f), at))
       if (changed) stale = true
-      return { ...c, files: filesOf(sdir), ...(changed ? { changed: true } : {}), ...(stale ? { stale: true } : {}) }
+      return { ...c, files: filesOf(sdir), ...(changed ? { changed: true } : {}), ...(stale ? { stale: true } : {}), ...(c.kind === 'llm' ? { reasoning: stepReasoning(sdir, config.writer.reuse) } : {}) }
     })
     const actionStep = chain.find((c) => c.files.includes('action.json') && c.files.includes('output.md'))
     const actor = actionStep ? /^# The action: (.+?), period \d+/m.exec(readText(join(pdir, actionStep.folder, 'output.md')) ?? '')?.[1] : undefined
@@ -166,6 +169,8 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
   if (!EDITABLE.has(name) || !/^(2-annals|2-relations|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md, output.override.md or model-advice.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
   if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
+  // A pasted advice has no reasoning: the one kept for an earlier answer goes.
+  if (name === ADVICE_FILE) rmSync(join(file, '..', ADVICE_THINKING_FILE), { force: true })
 }
 
 /**
@@ -251,11 +256,13 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { model: model(), steps: out }
     }
     // Every batch the lab sent (batchLog.ts); POST check: ask the API about the ones no run is polling.
-    if (head === 'batches' && !id && method === 'GET') return { rows: batchList(join(runs, '.batches')), topic: NTFY_TOPIC }
+    // Each batch with a link to where its answer landed, or why there is none yet (batchLog.ts).
+    const batchRows = () => batchList(join(runs, '.batches')).map((r) => ({ ...r, ...batchLink(r, runs) }))
+    if (head === 'batches' && !id && method === 'GET') return { rows: batchRows(), topic: NTFY_TOPIC }
     if (head === 'batches' && id === 'check' && method === 'POST') {
       try {
         const r = await checkBatches(join(runs, '.batches'))
-        return { ...r, rows: batchList(join(runs, '.batches')), topic: NTFY_TOPIC }
+        return { ...r, rows: batchRows(), topic: NTFY_TOPIC }
       } catch (e) {
         throw new HttpError(400, e instanceof Error ? e.message : String(e))
       }
@@ -390,7 +397,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
               return
             }
             if (answer.kind !== 'reply') throw new Error(answer.why)
-            writeText(join(sdir, ADVICE_FILE), answer.reply)
+            keepAdvice(sdir, answer.reply, answer.thinking)
             job.lines.push(`Answered${answer.metrics.usd != null ? ` for $${answer.metrics.usd.toFixed(4)}` : ''}.`)
             job.status = 'done'
           } catch (e) {

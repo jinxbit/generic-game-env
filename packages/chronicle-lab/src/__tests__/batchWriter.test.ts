@@ -21,9 +21,15 @@ vi.mock('@anthropic-ai/sdk', () => ({
           return {}
         },
         retrieve: async () => ({ processing_status: ++api.polls >= api.endAfter ? 'ended' : 'in_progress' }),
+        // Each request of the batch its own result; with several, each reply names the prompt it answers.
         results: async (id: string) =>
           (async function* () {
-            yield { custom_id: 'ask', result: { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: `Weighing ${id}.`, signature: 'sig' }, { type: 'text', text: `reply from ${id}` }], usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } }
+            const requests = api.created[Number(id.replace('msgbatch_', '')) - 1] ?? [{ custom_id: 'ask', params: {} }]
+            for (const r of requests) {
+              const prompt = ((r.params.messages as { content: { text: string }[] | string }[] | undefined)?.[0]?.content as { text: string }[] | undefined)?.map((b) => b.text).join('') ?? ''
+              const text = requests.length > 1 ? `reply from ${id} to ${prompt}` : `reply from ${id}`
+              yield { custom_id: r.custom_id, result: { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: `Weighing ${id}.`, signature: 'sig' }, { type: 'text', text }], usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } }
+            }
           })(),
       },
     }
@@ -158,5 +164,103 @@ describe('batch writer', () => {
     expect(rows.map((r) => [r.id, r.status])).toEqual(expect.arrayContaining([['msgbatch_3', 'dropped'], ['msgbatch_2', 'succeeded'], ['msgbatch_1', 'succeeded']]))
     expect(notes(dir)).toEqual([])
     api.endAfter = 2
+  })
+})
+
+describe('several steps asked at once', () => {
+  beforeEach(() => {
+    api.created.length = 0
+    api.polls = 0
+  })
+
+  it('go out as one batch, one request each, polled once; each step gets its own reply, in its own order; the log has a row per step', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lab-batches-'))
+    api.endAfter = 3
+    const writer = batchWriter(dir, { apiKey: 'test', pollMs: 1, gatherMs: 20, run: 'run-1', label: 'kush' })
+    const lines: string[][] = [[], [], []]
+    const answers = await Promise.all(['Frame A.', 'Frame B.', 'Frame C.'].map((prompt, k) => writer.write({ ...ask, prompt }, `2-annals/turn-02-e${k}/5-frame`, (l) => lines[k].push(l))))
+    expect(api.created).toHaveLength(1)
+    expect(api.created[0]).toHaveLength(3)
+    expect(new Set(api.created[0].map((r) => r.custom_id)).size).toBe(3)
+    expect(answers.map((a) => a.kind === 'reply' && a.reply)).toEqual(['reply from msgbatch_1 to Frame A.', 'reply from msgbatch_1 to Frame B.', 'reply from msgbatch_1 to Frame C.'])
+    // Polled as one batch: a poll per round, not one per step.
+    expect(api.polls).toBeLessThanOrEqual(4)
+    expect(lines[0][0]).toMatch(/Sent as batch msgbatch_1 with 2 other steps asked at the same time/)
+    const rows = batchList(dir)
+    expect(rows).toHaveLength(3)
+    expect(rows.map((r) => [r.id, r.step, r.status, r.together])).toEqual(expect.arrayContaining([['msgbatch_1', '2-annals/turn-02-e0/5-frame', 'succeeded', 3], ['msgbatch_1', '2-annals/turn-02-e2/5-frame', 'succeeded', 3]]))
+    expect(notes(dir)).toEqual([])
+    api.endAfter = 2
+  })
+
+  it('stopped while waiting: each step waits on its own request; resumed, each finds its request again, and one asked directly drops only its own', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lab-batches-'))
+    api.endAfter = Infinity
+    api.cancelled.length = 0
+    let stop = false
+    const writer = stoppable(batchWriter(dir, { apiKey: 'test', pollMs: 5, gatherMs: 20 }), () => stop)
+    const asks = ['Tell A.', 'Tell B.'].map((prompt) => ({ ...ask, prompt }))
+    const waiting = await Promise.all(asks.map((a, k) => writer.write(a, `step-${k}`, (l) => {
+      if (/Sent as batch/.test(l)) stop = true
+    })))
+    expect(waiting.map((w) => w.kind)).toEqual(['waiting', 'waiting'])
+    expect(notes(dir)).toHaveLength(2)
+    expect(batchList(dir).filter((r) => r.status === 'waiting')).toHaveLength(2)
+    // One asked directly: its request is dropped, the batch is not cancelled (the other still waits on it).
+    await apiWriter('test', { batches: dir }).write(asks[0], 'step-0')
+    expect(api.cancelled).toEqual([])
+    expect(notes(dir)).toHaveLength(1)
+    // The other, resumed as batch, finds its request in the same batch.
+    api.endAfter = api.polls + 1
+    const lines: string[] = []
+    const again = await batchWriter(dir, { apiKey: 'test', pollMs: 1 }).write(asks[1], 'step-1', (l) => lines.push(l))
+    expect(api.created).toHaveLength(1)
+    expect(lines[0]).toMatch(/msgbatch_1 .* waiting for it again/)
+    expect(again.kind === 'reply' && again.reply).toBe('reply from msgbatch_1 to Tell B.')
+    expect(batchList(dir).map((r) => [r.step, r.status]).sort()).toEqual([['step-0', 'dropped'], ['step-1', 'succeeded']])
+    api.endAfter = 2
+  })
+
+  it('the direct API: at most four calls at once', async () => {
+    const { limiter } = await import('../writers.ts')
+    const slot = limiter(4)
+    let now = 0
+    let most = 0
+    await Promise.all(Array.from({ length: 10 }, () => slot(async () => {
+      most = Math.max(most, ++now)
+      await new Promise((r) => setTimeout(r, 5))
+      now--
+    })))
+    expect(most).toBe(4)
+  })
+})
+
+describe('the batch log links each batch to its result', () => {
+  it('a run step, its model advice or the judge, once kept; else why not', async () => {
+    const { batchLink } = await import('../batchLog.ts')
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    const runs = mkdtempSync(join(tmpdir(), 'lab-batch-links-'))
+    const row = (more: Record<string, unknown>) => ({ id: 'msgbatch_x', sentAt: '2026-12-12T12:00:00Z', status: 'succeeded', run: 'r1', step: '2-annals/turn-03/2-write', label: 'kush', ...more })
+    const keep = (path: string) => (mkdirSync(join(runs, path, '..'), { recursive: true }), writeFileSync(join(runs, path), 'x'))
+    // Not there yet, or never: no link, and why.
+    expect(batchLink(row({ status: 'waiting' }), runs)).toEqual({ why: 'no result yet' })
+    expect(batchLink(row({ status: 'dropped' }), runs)).toEqual({ why: 'dropped: answered directly instead' })
+    expect(batchLink(row({ status: 'errored' }), runs)).toEqual({ why: 'errored: no reply to keep' })
+    expect(batchLink(row({ status: 'unknown' }), runs)).toEqual({ why: 'no result logged' })
+    expect(batchLink(row({ run: undefined, step: undefined, label: undefined }), runs)).toEqual({ why: 'sent before the log named its step' })
+    // A run step: linked once its run kept the reply.
+    expect(batchLink(row({}), runs)).toEqual({ why: 'result in: kept when its run is resumed' })
+    keep('r1/2-annals/turn-03/2-write/reply.md')
+    expect(batchLink(row({}), runs)).toEqual({ href: '#/run/r1/2-annals/turn-03/2-write' })
+    // Model advice: the step, opened at its advice.
+    const advice = row({ step: '2-annals/turn-01-e14/5-frame', label: 'kush · model advice' })
+    expect(batchLink(advice, runs).href).toBeUndefined()
+    keep('r1/2-annals/turn-01-e14/5-frame/model-advice.md')
+    expect(batchLink(advice, runs)).toEqual({ href: '#/run/r1/2-annals/turn-01-e14/5-frame/advice' })
+    // The judge: the compare page of its two runs, once the verdict is kept.
+    const judge = row({ run: 'r1', step: 'judge/turn-03/a-first', label: 'judge r1 vs r2' })
+    expect(batchLink(judge, runs)).toEqual({ why: 'result in: kept when the judge runs again' })
+    keep('compares/r1--r2/judge/turn-03/a-first/verdict.json')
+    expect(batchLink(judge, runs)).toEqual({ href: '#/compare/r1/r2' })
   })
 })

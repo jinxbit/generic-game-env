@@ -47,6 +47,8 @@ export interface PassContext {
   sliceEmpires?: string[]
   /** The run's last period (the record's, or its slice's): where a looking-back relations pass ends a rivalry that never came to war. */
   lastTurn?: number
+  /** A pass of one empire action: the state at the start of its period, before any of the period's actions was kept (frameBrief.periodStart). */
+  periodState?: GameState
 }
 
 export interface TransformResult {
@@ -259,9 +261,11 @@ const frameBriefT: Transform = {
   options: [
     { name: 'noHindsight', label: 'No hindsight in Frame', question: 'A belief is judged mistaken only from what was known when the action was taken.' },
     { name: 'onlyKnownThen', label: 'Only what was known then', question: 'Frame gets nothing from after the action: no harvest of the period, only the season’s earlier events, only the acting people’s own notes.' },
+    { name: 'periodStart', label: 'Frames of a period in parallel', question: 'Every Frame of a period is built from the period as it began, so they are all asked at once (one batch); a later action’s Frame then misses the ledger lines the period’s earlier Tells wrote about its peoples.' },
   ],
   run: (ctx, _inputs, options = {}): TransformResult => {
-    const brief = frameBriefOf(ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight), onlyKnownThen: Boolean(options.onlyKnownThen) })
+    // Frames of a period in parallel (Lior, 12 Dec 2026, "parallelize llm calls that are not dependent on each other"): from the period's start, so the run can ask them all at once (run.ts).
+    const brief = frameBriefOf(options.periodStart && ctx.periodState ? ctx.periodState : ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight), onlyKnownThen: Boolean(options.onlyKnownThen) })
     if (!brief) return { output: { text: '' }, files: {}, failed: 'Nothing in this pass to frame.' }
     return { output: { text: brief.prompt, system: FRAME_SYSTEM, data: { events: brief.told.length, effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': brief.prompt, 'system.md': FRAME_SYSTEM } }
   },

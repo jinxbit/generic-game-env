@@ -146,6 +146,7 @@ function InputGroup({ group, twin, defs, open, focused, picked, pick, star, onNe
                   <div className="muted small">
                     {when(r.createdAt)}
                     {r.parent && <> · fork of {r.parent}</>}
+                    {r.rerunOf && <> · rerun of {r.rerunOf}</>}
                     {r.note && <> · {r.note}</>}
                   </div>
                 </td>

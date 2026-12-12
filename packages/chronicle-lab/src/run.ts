@@ -4,7 +4,11 @@
 // Claude, keepAnnals parses, checks and keeps the reply through the game's
 // own CHRONICLE_ANNALS action). A recipe with `"each": "action"` runs one
 // pass per empire action instead (actionPasses: Translate's split), each told
-// through `only`, in `2-annals/turn-05-e27/`.
+// through `only`, in `2-annals/turn-05-e27/`. With the step option
+// frameBrief.periodStart ("Frames of a period in parallel"), every pass of a
+// period first runs up to its Frame at once, each Frame built from the period
+// as it began; the passes then run in order, each finding its Frame kept.
+// The formats are made at once too, none reading another.
 //
 // Stage 3, the sources (the invented annals), runs when the run names a
 // sources recipe: as in the game, after each turn's annals are kept, every
@@ -105,7 +109,8 @@ type RunApi = { model: string; chosen: boolean; steps?: Record<string, StepApi>;
 const runApi = (c: RunConfig): RunApi => ({ model: c.model, chosen: Boolean(c.api?.model), ...(c.api?.steps ? { steps: c.api.steps } : {}), ...(c.stepOptions ? { stepOptions: c.stepOptions } : {}) })
 
 /** An llm step's step.json. */
-interface LlmRecord { name: string; kind: 'llm'; status: StepStatus; inputHash: string; replyHash?: string; metrics: CallMetrics | null; why?: string; at: string }
+/** `reusedFrom`: the run a reused reply came from; `thinkingFrom`: the run its thinking.md was copied from (a reused or replayed reply). */
+interface LlmRecord { name: string; kind: 'llm'; status: StepStatus; inputHash: string; replyHash?: string; metrics: CallMetrics | null; why?: string; reusedFrom?: string; thinkingFrom?: string; at: string }
 
 export interface RunSummary {
   id: string
@@ -204,10 +209,13 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
   let reply = readText(join(sdir, 'reply.md'))
   let metrics: CallMetrics
   let status: StepStatus
+  // Where a reused reply and its reasoning came from, kept while the step is kept.
+  let from: Pick<LlmRecord, 'reusedFrom' | 'thinkingFrom'> = {}
   if (reply !== null && prev?.inputHash === inputHash) {
     const fixed = readText(join(sdir, 'reply.fixed.md'))
     status = !prev.replyHash ? 'pasted' : hashOf(reply) === prev.replyHash ? 'cached' : 'edited'
     if (fixed !== null) reply = fixed
+    from = { ...(prev.reusedFrom ? { reusedFrom: prev.reusedFrom } : {}), ...(prev.thinkingFrom ? { thinkingFrom: prev.thinkingFrom } : {}) }
     metrics = status === 'pasted' || !prev.metrics ? { model: ask.model, effort, input: tokens, output: Math.round(reply.length / 4), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true } : prev.metrics
   } else {
     for (const f of ['reply.md', 'reply.fixed.md', 'fix.md', 'metrics.json', 'thinking.md', 'thinking.fixed.md']) rmSync(join(sdir, f), { force: true })
@@ -226,7 +234,8 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
     status = answer.reusedFrom ? 'reused' : 'new'
     log(answer.reusedFrom ? `${where(ctx)}, ${def.name}: same prompt as in ${answer.reusedFrom}, its reply reused.` : `${where(ctx)}, ${def.name}: written by the ${writer.name} writer (${tokens.toLocaleString('en')} tokens in the prompt).`)
     writeText(join(sdir, 'reply.md'), reply)
-    // What Claude thought, for debugging only: never read by a later step.
+    from = { ...(answer.reusedFrom ? { reusedFrom: answer.reusedFrom } : {}), ...(answer.thinkingFrom ? { thinkingFrom: answer.thinkingFrom } : {}) }
+    // What Claude thought, for debugging only: never read by a later step (a reused or replayed reply's is copied from its run).
     if (answer.thinking) writeText(join(sdir, 'thinking.md'), answer.thinking)
     const check = def.fixWith && !answer.reusedFrom ? TRANSFORMS[def.fixWith].check : undefined
     const message = check?.(ctx, reply)
@@ -241,7 +250,7 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
     }
   }
   writeJson(join(sdir, 'metrics.json'), metrics)
-  const record: LlmRecord = { name: def.name, kind: 'llm', status, inputHash, replyHash: hashOf(readText(join(sdir, 'reply.md')) ?? reply), metrics, at: at() }
+  const record: LlmRecord = { name: def.name, kind: 'llm', status, inputHash, replyHash: hashOf(readText(join(sdir, 'reply.md')) ?? reply), metrics, ...from, at: at() }
   writeJson(join(sdir, 'step.json'), record)
   return { kind: 'done', output: { text: reply, system }, record }
 }
@@ -251,7 +260,12 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
  * each in its own folder, until one waits or fails; writes pass.json. The
  * state comes back with whatever the keeping step kept.
  */
-async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: Writer, api: RunApi, log: (line: string) => void): Promise<{ record: StepRecord; ended: 'waiting' | 'failed' | null; why?: string; state: GameState }> {
+/**
+ * `until`: run only the steps up to that one (a Frame asked ahead of its
+ * pass, frameBrief.periodStart): its folders are written, the pass is not
+ * (no pass.json, no folder removed); the pass itself runs later, in order.
+ */
+async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: Writer, api: RunApi, log: (line: string) => void, opts: { until?: number } = {}): Promise<{ record: StepRecord; ended: 'waiting' | 'failed' | null; why?: string; state: GameState }> {
   const outputs = new Map<string, Output>()
   const chain: ChainStep[] = recipe.steps.map((s, k) => ({ name: s.name, kind: s.kind, ...(s.use ? { use: s.use } : {}), folder: stepFolder(recipe, k), status: 'not run' }))
   const llm: LlmRecord[] = []
@@ -262,6 +276,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
   let why: string | undefined
   let ended: 'waiting' | 'failed' | null = null
   for (const [k, def] of recipe.steps.entries()) {
+    if (opts.until !== undefined && k > opts.until) break
     const sdir = join(pdir, chain[k].folder)
     const inputs = readsOf(recipe, k).map((r) => outputs.get(r)!)
     if (def.kind === 'llm') {
@@ -303,6 +318,8 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
     }
     outputs.set(def.name, result.output)
   }
+  // Asked ahead: only its steps so far are written; the pass is kept when it runs in order.
+  if (opts.until !== undefined) return { record: { step: ctx.pass, turn: ctx.turn, through: ctx.through, status: ended ?? 'new', briefHash: '', briefTokens: 0, metrics: null, checks: null, at: new Date().toISOString(), chain }, ended, why, state: ctx.state }
   // Steps after the one the pass stopped at hold stale files: removed, so the folder shows what ran.
   for (const c of chain) if (c.status === 'not run') rmSync(join(pdir, c.folder), { recursive: true, force: true })
 
@@ -390,28 +407,58 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   const lastRunTurn = sliceTurns?.at(-1) ?? Math.max(0, ...state.game.chronicle.map((e) => e.turn))
   const byAction = recipe.each === 'action' ? actionPasses(state, slice ?? prepared.story.map((s) => s.seq)) : null
 
-  for (let i = 0; config.maxSteps === undefined || i < config.maxSteps; i++) {
-    const only = byAction ? (byAction[i]?.only ?? null) : sliceTurns ? (i < sliceTurns.length ? slice!.filter((seq) => state.game.chronicle.find((e) => e.seq === seq)!.turn === sliceTurns[i]) : null) : undefined
-    if (only === null) break
+  // Frames of a period in parallel (frameBrief.periodStart, off by default): each Frame is built from the period as it began, so all of a period's Frames are asked at once, then each Tell in order finds its Frame's reply kept.
+  const frameAt = recipe.steps.findIndex((s) => s.use === 'frameBrief')
+  const frameCall = frameAt < 0 ? -1 : recipe.steps.findIndex((s, k) => k > frameAt && s.kind === 'llm')
+  const periodFrames = Boolean(byAction && frameCall >= 0 && effectiveOptions('frameBrief', recipe.steps[frameAt].options, runApi(config).stepOptions).periodStart)
+  let periodTurn = -1
+  let periodState = state
+
+  /** The i-th annals pass on the state `st`: its folder and context, or null past the last. */
+  const annalsPass = (i: number, st: GameState) => {
+    const only = byAction ? (byAction[i]?.only ?? null) : sliceTurns ? (i < sliceTurns.length ? slice!.filter((seq) => st.game.chronicle.find((e) => e.seq === seq)!.turn === sliceTurns[i]) : null) : undefined
+    if (only === null) return null
     // The engine's request, with every seeded roll that put words in it (rolls.json: what was chosen, from what).
-    const { result: built, rolls } = recordRolls(() => annalsRequest(state, { feed, ...(only ? { only } : {}) }))
-    if (!built) break
+    const { result: built, rolls } = recordRolls(() => annalsRequest(st, { feed, ...(only ? { only } : {}) }))
+    if (!built) return null
     let request = built
     const through = (request.context as { through: number }).through
-    const turn = state.game.chronicle.find((e) => e.seq === through)!.turn
+    const turn = st.game.chronicle.find((e) => e.seq === through)!.turn
     const folder = byAction ? `turn-${pad(turn)}-${byAction[i].actor ?? 'world'}` : `turn-${pad(turn)}`
     const pass = `2-annals/${folder}`
-    const pdir = join(dir, pass)
-    visited.add(folder)
-    const from = annalsThrough(state)
-    const events = (only ?? state.game.chronicle.filter((e) => e.seq > from && e.seq <= through).map((e) => e.seq)).filter((seq) => prepared.story.some((s) => s.seq === seq))
+    const from = annalsThrough(st)
+    const events = (only ?? st.game.chronicle.filter((e) => e.seq > from && e.seq <= through).map((e) => e.seq)).filter((seq) => prepared.story.some((s) => s.seq === seq))
     // A hindsight relations recipe gives the annals each war's cause, for one plain line (Lior's notes, 11 Dec 2026, section 3); the live one gives them nothing.
     if (relationsRecipe?.annalsCause) {
-      const causes = recordRolls(() => annalsCauseSection(state, turn, lastRunTurn, events))
+      const causes = recordRolls(() => annalsCauseSection(st, turn, lastRunTurn, events))
       rolls.push(...causes.rolls)
       if (causes.result) request = { ...request, prompt: `${request.prompt.trimEnd()}\n\n${causes.result}` }
     }
-    const ctx: PassContext = { pass, turn, through, state, feed, ...(only ? { only } : {}), playerId, request, rolls, events, lastTurn: lastRunTurn }
+    const ctx: PassContext = { pass, turn, through, state: st, feed, ...(only ? { only } : {}), playerId, request, rolls, events, lastTurn: lastRunTurn, ...(byAction ? { periodState } : {}) }
+    return { folder, pass, pdir: join(dir, pass), turn, ctx }
+  }
+
+  for (let i = 0; config.maxSteps === undefined || i < config.maxSteps; i++) {
+    if (byAction?.[i] && byAction[i].turn !== periodTurn) {
+      periodTurn = byAction[i].turn
+      periodState = state
+      if (periodFrames) {
+        // Every pass of the period up to its Frame call, at once (one batch with the batch writer); the passes then run in order as always.
+        const ahead: number[] = []
+        for (let j = i; byAction[j]?.turn === periodTurn && (config.maxSteps === undefined || j < config.maxSteps); j++) ahead.push(j)
+        if (ahead.length > 1) {
+          log(`Period ${periodTurn}: asking its ${ahead.length} Frames at once (Frames of a period in parallel).`)
+          await Promise.all(ahead.map((j) => {
+            const p = annalsPass(j, state)
+            return p ? runPass(recipe, p.pdir, p.ctx, writer, runApi(config), log, { until: frameCall }) : null
+          }))
+        }
+      }
+    }
+    const next = annalsPass(i, state)
+    if (!next) break
+    const { folder, pdir, turn, ctx } = next
+    visited.add(folder)
 
     const r = await runPass(recipe, pdir, ctx, writer, runApi(config), log)
     state = r.state
@@ -474,13 +521,20 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   const formatTexts: { pass: string; recipe: string; text: string | null; why?: string }[] = []
   if (status === 'done') {
     const lastTurn = Math.max(0, ...passes.map((p) => p.turn))
-    for (const f of config.formats ?? []) {
+    // Every format at once (one batch with the batch writer): none reads another, each starts from the state the annals left.
+    const asked = (config.formats ?? []).map((f) => {
       const recipe = formatRecipes[f.recipe]
       const kind = recipe.each as FormatKind
       const fpass = formatPass(kind, f.about)
       visitedFormats.add(fpass)
       const fctx: PassContext = { pass: fpass, turn: lastTurn, through: annalsThrough(state), state, feed, playerId, request: { kind: 'format', system: '', prompt: '', context: {} } as unknown as PassContext['request'], rolls: [], events: [], format: { kind, recipe: f.recipe, ...(f.about ? { about: f.about } : {}) }, sliceEmpires }
-      const fr = await runPass(recipe, join(dir, fpass), fctx, writer, runApi(config), log)
+      return { f, fpass, run: runPass(recipe, join(dir, fpass), fctx, writer, runApi(config), log) }
+    })
+    if (asked.length > 1) log(`Formats: ${asked.length} made at once.`)
+    // Kept in the order the run names them, whatever order they finish in.
+    const ran = await Promise.all(asked.map((a) => a.run))
+    for (const [k, { f, fpass }] of asked.entries()) {
+      const fr = ran[k]
       formatPasses.push(fr.record)
       formatTexts.push({ pass: fpass, recipe: f.recipe, text: fr.ended ? null : readText(join(dir, fpass, fr.record.chain!.at(-1)!.folder, 'result.md')), ...(fr.why ? { why: fr.why } : {}) })
       if (fr.ended) {
@@ -510,13 +564,30 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   return summary
 }
 
-/** The passes of a recipe run by empire action: each action's told events (of `told`), in the order the actions came. */
+/**
+ * The passes of a recipe run by empire action: each action's told events (of
+ * `told`), in the order the actions came. The annals keep a stretch that
+ * starts where they stopped, so an action whose events reach back before the
+ * last event of the pass before it joins that pass (told together; only the
+ * first action is framed), as the game does (periodPasses, framedPeriod.ts).
+ * Without that, a period whose actions interleave (one people's events 17
+ * and 20, another's 19) failed at the later one: "The annals already reach
+ * event 20" (12 Dec 2026).
+ */
 export function actionPasses(state: GameState, told: number[]): { turn: number; actor: string | null; only: number[] }[] {
   const keep = new Set(told)
   const turns = [...new Set(state.game.chronicle.filter((e) => keep.has(e.seq)).map((e) => e.turn))].sort((a, b) => a - b)
-  return turns.flatMap((t) => empireActions(state.game.chronicle.filter((e) => e.turn === t && e.text && !UNTOLD_KINDS.has(e.kind)))
-    .map((a) => ({ turn: t, actor: a.actor, only: a.events.filter((s) => keep.has(s)) }))
-    .filter((a) => a.only.length))
+  return turns.flatMap((t) => {
+    const out: { turn: number; actor: string | null; only: number[] }[] = []
+    for (const a of empireActions(state.game.chronicle.filter((e) => e.turn === t && e.text && !UNTOLD_KINDS.has(e.kind)))) {
+      const only = a.events.filter((s) => keep.has(s))
+      if (!only.length) continue
+      const last = out.at(-1)
+      if (last && Math.min(...only) < Math.max(...last.only)) last.only = [...last.only, ...only].sort((x, y) => x - y)
+      else out.push({ turn: t, actor: a.actor, only })
+    }
+    return out
+  })
 }
 
 /** Folders directly inside a folder. */

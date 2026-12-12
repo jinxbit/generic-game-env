@@ -32,7 +32,7 @@ import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query.ts'
 import { tradeValue } from '../../engine/trade.ts'
-import { gloryCategoriesOf } from '../../engine/harvest.ts'
+import { ambitionStandings, gloryCategoriesOf } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
@@ -210,7 +210,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
           </span>
         </div>
         <div className="mt-0.5 text-[10px] leading-tight">
-          <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} />
+          <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} />
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
           <span>{markerText(t, e)}</span>
@@ -270,7 +270,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
-        <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} />
+        <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} />
       </div>
       {(card.kept.length + card.added.length + card.gone.length > 0) && (
         <div className="mt-1 text-xs text-neutral-300">

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById, hasCard } from '../data/cards/index.ts'
 import { CE_MAP } from '../data/maps/ce.ts'
-import { gloryCategoriesOf, harvestWhat, scoreEmpire, type HarvestContest, type HarvestLine } from '../engine/harvest.ts'
+import { ambitionStandings, gloryCategoriesOf, harvestWhat, scoreEmpire, type HarvestContest, type HarvestLine } from '../engine/harvest.ts'
 import { simplestMove } from '../bots.ts'
 import { contextFor } from '../rules.ts'
 import { play, scenarioGame } from '../testing.ts'
@@ -17,7 +17,7 @@ describe('empire ambitions', () => {
     // Pharaonic Egyptians: homeland AFR:all1 World:all2 artefacts2 (both area icons green on light blue: total areas).
     const egypt = cardById(CE_ID_BASE + 1)
     expect(egypt.empire.glory.map((c) => ambitionOf(c, CE_MAP))).toEqual([
-      { label: 'Hold its homeland', pays: '+1 held, −1 lost', places: 0 },
+      { label: 'Hold its homeland', pays: '+1 held, −1 lost', places: 0, homeland: true },
       { label: 'Most areas in Africa', pays: '1st +1', places: 1 },
       { label: 'Most areas in the world', pays: '1st +2 · 2nd +1', places: 2 },
       { label: 'Most artefacts', pays: '1st +2 · 2nd +1', places: 2 },
@@ -66,5 +66,30 @@ describe('empire ambitions', () => {
       }
     }
     expect(found).toBeGreaterThan(0)
+  })
+
+  it('says how each ambition stands now: red out, green scoring, gold the most it can', () => {
+    let s = scenarioGame('standard', { players: 3 })
+    for (let i = 0; i < 400; i++) s = play(s, simplestMove(s, 1), i)
+    const ctx = contextFor(s, null)
+    const seen = new Set<string>()
+    for (const e of Object.values(s.game.empires)) {
+      const cats = gloryCategoriesOf(ctx, e)
+      const st = ambitionStandings(ctx, e)
+      expect(st).toHaveLength(cats.length)
+      // The standing agrees with what a Harvest now would score.
+      const lines = scoreEmpire(ctx, e)
+      cats.forEach((c, i) => {
+        const x = st[i]
+        seen.add(x.status)
+        const line = lines.find((l) => l.what === harvestWhat(e, c))
+        expect(x.glory).toBe(line?.glory ?? 0)
+        if (x.status === 'out') expect(x.glory).toBeLessThanOrEqual(0)
+        if (x.status === 'scoring') expect(x.glory).toBeGreaterThan(0)
+        if (x.status === 'maxed') expect(x.glory).toBe(x.most)
+        if (c.kind !== 'homeland' && c.kind !== 'resource' && line) expect(x.status === 'maxed').toBe(line.rank === 1 && x.most > 0)
+      })
+    }
+    expect(seen.size).toBeGreaterThan(1)
   })
 })

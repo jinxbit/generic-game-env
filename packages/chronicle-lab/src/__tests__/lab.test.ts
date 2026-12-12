@@ -13,7 +13,7 @@ import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { decodeExport, hashOf, parseSlice, prepare, replayedSeqs, sliceEvents } from '../game.ts'
 import { companyLine, veteransIn } from '@game-platform/seven-ages/lab'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
-import { annalsRequest, CACHE_MARK, NO_HINDSIGHT, unfoldingBrief, UNFOLDING_GUIDE } from '@game-platform/seven-ages/lab'
+import { annalsRequest, CACHE_MARK, empireActions, frameBrief, NO_HINDSIGHT, unfoldingBrief, UNFOLDING_GUIDE } from '@game-platform/seven-ages/lab'
 import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
@@ -350,7 +350,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations-hindsight', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell-unfolding', true], ['translate-scope-frame-tell', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations-hindsight', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell-known-then', true], ['translate-scope-frame-tell-unfolding', true], ['translate-scope-frame-tell', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -484,6 +484,34 @@ describe('chronicle lab', () => {
     expect(unfolding.frame).toBe(old.frame.replace('Where the record (the stakes, what followed) shows it was wrong, say how in `mistaken`; otherwise leave it empty.', NO_HINDSIGHT).replace('how the record shows it wrong, or empty', 'how what was known then shows it wrong, or empty'))
     expect(() => unfoldingBrief('no task here')).toThrow(/no annals task/)
   }, 60_000)
+
+  it('only what was known then, an option of the frame brief: off, the brief as before; on, only what came after the action is left out', () => {
+    const { state, feed } = prepare(GAME, [])
+    let differ = 0
+    for (const turn of [...new Set(state.game.chronicle.map((e) => e.turn))]) {
+      for (const action of empireActions(state.game.chronicle.filter((e) => e.turn === turn && e.text))) {
+        const only = action.groups[0]?.events
+        if (!only?.length) continue
+        const before = frameBrief(state, { only, feed })?.prompt ?? ''
+        expect(frameBrief(state, { only, feed, onlyKnownThen: false })?.prompt ?? '').toBe(before)
+        const known = frameBrief(state, { only, feed, onlyKnownThen: true })?.prompt ?? ''
+        if (known === before) continue
+        differ++
+        const kept = new Set(known.split('\n'))
+        const was = new Set(before.split('\n'))
+        const first = Math.min(...only)
+        // Left out: how the period's harvest moved the stakes, the season's events after the told ones, other peoples' notes.
+        for (const line of before.split('\n').filter((l) => !kept.has(l))) {
+          const later = /^- #(\d+): /.exec(line)
+          expect(/by this period's harvest/.test(line) || line.startsWith('## Also in the same season') || (later !== null && Number(later[1]) > first) || /^- (the .*'s ruler|a ruler): /.test(line), line).toBe(true)
+        }
+        // Nothing new but what the shorter stakes leave: a stake line without its harvest, or "- none" for notes.
+        for (const line of known.split('\n').filter((l) => !was.has(l))) expect(line === '- none' || line === '' || /^- .*: /.test(line), line).toBe(true)
+        expect(known).not.toMatch(/by this period's harvest/)
+      }
+    }
+    expect(differ).toBeGreaterThan(0)
+  })
 
   it('shows, copies and saves recipes through the page, checking them first', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-recipes-'))

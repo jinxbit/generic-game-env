@@ -247,9 +247,9 @@ const scopeT: Transform = {
 const frameBriefT: Transform = {
   name: 'frameBrief',
   stage: 'annals',
-  description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season. Option noHindsight: true judges a belief mistaken only from what was known when the action was taken.",
+  description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season. Option noHindsight: true judges a belief mistaken only from what was known when the action was taken; option onlyKnownThen: true leaves out what came after the action (the period's harvest in the stakes, the season's later events, other peoples' notes of the period).",
   run: (ctx, _inputs, options = {}): TransformResult => {
-    const brief = frameBriefOf(ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight) })
+    const brief = frameBriefOf(ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight), onlyKnownThen: Boolean(options.onlyKnownThen) })
     if (!brief) return { output: { text: '' }, files: {}, failed: 'Nothing in this pass to frame.' }
     return { output: { text: brief.prompt, system: FRAME_SYSTEM, data: { events: brief.told.length, effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': brief.prompt, 'system.md': FRAME_SYSTEM } }
   },

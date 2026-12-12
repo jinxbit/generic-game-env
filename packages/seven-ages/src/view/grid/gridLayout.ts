@@ -2,7 +2,7 @@
 // squares, its anchor square (where its name, pieces and arrows go), and how
 // far apart two areas are on the grid, east-west wrap included.
 
-import { CE_GRID_CELLS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_W } from '../../data/maps/ceGrid.ts'
+import { CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
 
 export type Cell = readonly [number, number]
 
@@ -16,6 +16,10 @@ export interface GridLayout {
   islands: Map<string, Cell>
   /** Where an area's name, pieces and arrow ends go. */
   anchor: Map<string, Cell>
+  /** Each area's drawn shape: an SVG path in grid units (1 = a square). */
+  shapes: Map<string, string>
+  /** Borders whose areas share no edge on the grid, drawn as a dashed connector. */
+  connectors: [string, string][]
 }
 
 const parse = (s: string): Cell[] => s.trim().split(/\s+/).map((p) => p.split(',').map(Number) as unknown as Cell)
@@ -28,17 +32,19 @@ export function hasGrid(mapId: string): boolean {
 /** A grid by map id; only the CE world map ('ce-world') has one. */
 export function gridFor(mapId: string): GridLayout | null {
   if (mapId !== 'ce-world') return null
-  return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS))
+  return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_CONNECTORS))
 }
 let CE: GridLayout | null = null
 
-function build(w: number, h: number, raw: Record<string, string>, rawIslands: Record<string, string>): GridLayout {
+function build(w: number, h: number, raw: Record<string, string>, rawIslands: Record<string, string>, rawShapes: Record<string, string>, rawConnectors: string): GridLayout {
   const cells = new Map(Object.entries(raw).map(([id, s]) => [id, parse(s)]))
   const islands = new Map(Object.entries(rawIslands).map(([id, s]) => [id, parse(s)[0]]))
   const anchor = new Map<string, Cell>()
   for (const [id, cs] of cells) anchor.set(id, cs.length === 1 ? cs[0] : middleCell(cs, w))
   for (const [id, c] of islands) anchor.set(id, c)
-  return { w, h, cells, islands, anchor }
+  const shapes = new Map(Object.entries(rawShapes))
+  const connectors = rawConnectors.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
+  return { w, h, cells, islands, anchor, shapes, connectors }
 }
 
 /** The square of a sea nearest its middle (columns unwrapped round its first square), and in it. */
@@ -86,3 +92,8 @@ export function gridDistance(g: GridLayout, a: string, b: string): number {
 }
 
 const same = (p: Cell, q: Cell) => p[0] === q[0] && p[1] === q[1]
+
+/** A shape path ("Mx,y x,y …Z", grid units) in drawing units: after M the pairs are implicit line-tos. */
+export function scalePath(d: string, scale: number): string {
+  return d.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (_, x: string, y: string) => `${+(Number(x) * scale).toFixed(2)} ${+(Number(y) * scale).toFixed(2)}`)
+}

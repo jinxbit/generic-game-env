@@ -8,9 +8,9 @@
 // - each empire's presence outside contests (point 1): reach, distance,
 //   spread, commitment, share of its strength, balance of front and support,
 //   impression on its neighbours, and what became of earlier footholds;
-// - the lens of each contest (point 5): one per pair of empires per turn,
-//   weighted by mechanics that already name it and away from kinds the
-//   ledger used recently (history rhymes, point 9);
+// - (until 12 Dec 2026, the lens of each contest; Lior removed it: a contest
+//   is told as the armed clash the record shows, and what lies between two
+//   peoples in peace and war is the relations pass's, chronicleRelations.ts);
 // - an origin for each empire that starts (point 4), weighted by what the
 //   engine knows of its start;
 // - mechanics that are already a story (point 6): betrayals in the record.
@@ -22,13 +22,12 @@
 // Identities (point 3) stay out of the annals for now: Lior chose on
 // 8 Dec 2026 to keep the identity menus with the glory categories as their
 // core, read by the story pass only. PROVISIONAL: ask him again later
-// whether the annals should read identities and whether lenses should be
-// weighted by them.
+// whether the annals should read identities.
 
 import { noteRoll, rollKind } from './chronicleRolls.ts'
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
-import { BETRAYAL_EVENTS, CLOSING_RECENT, CLOSINGS, LENS_RECENT, LENSES, NAME_SOUNDS, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED, VENTURES } from './data/chronicleTerms.ts'
+import { BETRAYAL_EVENTS, CLOSING_RECENT, CLOSINGS, NAME_SOUNDS, ORIGINS, PRESENCE, START_YEAR, STORY_POWERS, TURN_SPANS, UNTRACKED, VENTURES } from './data/chronicleTerms.ts'
 import type { FeedRecord, TurnStart } from './chronicleFeed.ts'
 import { indexMap } from './engine/map.ts'
 import type { GameState } from './rules.ts'
@@ -246,52 +245,7 @@ export function footholdsBy(state: GameState, records: FeedRecord[], fromTurn: n
   return out
 }
 
-// ---------------------------------------------------------------- lenses
-
-/** Lenses the ledger used recently (its "Contests" lines, newest last), with the pairs they were used for. */
-function recentLenses(ledger: string): { lens: string; line: string }[] {
-  const section = /###\s*Contests\s*\n([\s\S]*?)(?=\n###|$)/i.exec(ledger)?.[1] ?? ''
-  const lines = section.split('\n').filter((l) => /lens:/i.test(l)).slice(-LENS_RECENT.lines)
-  return lines.map((line) => ({ lens: (/lens:\s*([^;|.)\n]+)/i.exec(line)?.[1] ?? '').trim().toLowerCase(), line }))
-}
-
-/** The game's own lenses, when the ledger's "Lenses" section lists three or more. */
-function ledgerLenses(ledger: string): string[] {
-  const section = /###\s*Lenses\s*\n([\s\S]*?)(?=\n###|$)/i.exec(ledger)?.[1] ?? ''
-  const items = section.split('\n').map((l) => /^\s*-\s*([^:(_\n]+)/.exec(l)?.[1]?.trim() ?? '').filter(Boolean)
-  return items.length >= 3 ? items : []
-}
-
-/**
- * The lens of each pair of empires that contested in `turn`: one per pair
- * per turn, every clash of theirs that turn being one struggle. A betrayal
- * in the record names it; otherwise a weighted roll away from recent kinds.
- */
-export function lensesOf(state: GameState, records: FeedRecord[], turn: number, ledger: string): Map<string, string> {
-  const out = new Map<string, string>()
-  const recs = records.filter((r) => r.turn === turn && !r.takenBack)
-  const pairs = new Set<string>()
-  for (const r of recs) for (const b of r.battles ?? []) pairs.add(pairKey(b.active.empire, b.defender.empire))
-  const betrayalAreas = new Set(state.game.chronicle.filter((e) => e.turn === turn && isBetrayal(e)).flatMap((e) => [...(e.areas ?? []), String(e.data?.target ?? '')]))
-  const recent = recentLenses(ledger)
-  const own = ledgerLenses(ledger)
-  const pool = own.length ? own.map((id) => ({ id, weight: 1 })) : LENSES
-  for (const pair of [...pairs].sort()) {
-    const battles = recs.flatMap((r) => r.battles ?? []).filter((b) => pairKey(b.active.empire, b.defender.empire) === pair)
-    if (battles.some((b) => betrayalAreas.has(b.area)) && pool.some((l) => l.id === 'betrayal')) {
-      out.set(pair, 'betrayal')
-      continue
-    }
-    const [a, b] = pair.split('|')
-    const items = pool.map((l) => {
-      const used = recent.filter((x) => x.lens === l.id.toLowerCase())
-      const echo = used.some((x) => x.line.includes(a) && x.line.includes(b))
-      return { item: l.id, weight: l.weight * (used.length && !echo ? LENS_RECENT.factor : 1) }
-    })
-    out.set(pair, weightedPick(items, `${state.gameId}:lens:${turn}:${pair}`) ?? 'war')
-  }
-  return out
-}
+// ---------------------------------------------------------------- pairs
 
 export function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`

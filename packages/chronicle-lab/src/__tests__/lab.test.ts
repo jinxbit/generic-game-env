@@ -206,9 +206,9 @@ describe('chronicle lab', () => {
     const marked = origins.lines.find((l) => l.rolls.some((m) => m.roll === span))!
     const m = marked.rolls.find((x) => x.roll === span)!
     expect(marked.text.slice(m.start, m.end)).toBe(origins.rolls[span].chosen)
-    const lens = origins.rolls.find((r) => r.what === 'lens' && r.shown)!
-    expect(lens.options.map((o) => o.item)).toContain('war')
-    expect(lens.options.map((o) => o.item)).toContain(lens.chosen)
+    // A roll keeps what it was chosen from (no contest lens is rolled since 12 Dec 2026).
+    expect(origins.rolls.some((r) => r.what === 'lens')).toBe(false)
+    expect(origins.rolls.filter((r) => r.options.length).every((r) => r.options.some((o) => r.chosen.includes(String(o.item))))).toBe(true)
 
     const child = ((await ask('POST', `/api/runs/${id}/fork`, { label: 'kush, KUSH' })) as { id: string }).id
     await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/2-write/brief.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })

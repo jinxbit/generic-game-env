@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeGameStateExport } from '../../../../src/lib/gameStateExport.ts'
 import { annalsBrief, UNTOLD_KINDS } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CACHE_MARK, empireActions, frameBrief, lensesOf, parseFrameReply, toldFixRequest, toldProblems, withFrame } from '../chronicleFrame.ts'
+import { CACHE_MARK, empireActions, frameBrief, parseFrameReply, toldFixRequest, toldProblems, withFrame } from '../chronicleFrame.ts'
 import type { GameState } from '../rules.ts'
 
 const GAME = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures/annals-game.json')
@@ -16,10 +16,8 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
   const turn = (t: number) => state.game.chronicle.filter((e) => e.turn === t && e.text && !UNTOLD_KINDS.has(e.kind))
   const only = [75, 77, 79]
   const reply = (events: unknown[], o: { season?: string } = {}) => '```json\n' + JSON.stringify({ season: o.season ?? 'A season of one blow, struck south.', events }) + '\n```'
-  // The Minoans and Kush contested in period 4, so period 5's contest is a later one: its lens is Frame's to decide.
-  const frame = (event: number, o: { beliefs?: Record<string, unknown[]>; lens?: unknown } = {}) => ({
+  const frame = (event: number, o: { beliefs?: Record<string, unknown[]> } = {}) => ({
     event,
-    lens: 'lens' in o ? o.lens : { lens: 'Trade or debt', why: 'the herds Kush owed for the gifts seized at Sakhet' },
     beliefs: o.beliefs ?? { 'empire:e27': [], 'empire:e69': [] },
     desires: { 'empire:e27': ['the river road', 'safety for the grain town, which pulls against the fleet'], 'empire:e69': ['its homeland'] },
     intention: { main: 'to end the threat from the south', secondary: ['the river road'], risk: 'Crete left with few defenders', tension: '', link: 'the clash at the walls last period' },
@@ -45,14 +43,8 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(fb.prompt).toContain('- the lands of Africa (the first place scores): 3rd (level with the Minoans), 2 behind the Bantu; not scoring')
     expect(fb.prompt).not.toMatch(/strength \d|bodies of troops|Standing intentions/)
     expect(fb.prompt).toMatch(/Also in the same season[^\n]*\n\n- #76: The Minoans sail from Crete/)
-    // The contest's lens, as the annals brief rolled it, binds the frame too.
-    const lenses = lensesOf(annalsBrief(state, { only, feed })!.prompt)
-    expect(Object.keys(lenses)).toEqual(['77'])
-    // Their second contest: not rolled; Frame decides it.
-    expect(frameBrief(state, { only, feed, lenses })!.prompt).toContain("- the contest's lens: **yours to decide** (they have contested before")
-    // Kush's first contest with the Minoans (period 4) keeps its rolled lens.
-    const first = { only: [59, 60], feed, lenses: lensesOf(annalsBrief(state, { only: [59, 60], feed })!.prompt) }
-    expect(frameBrief(state, first)!.prompt).toContain(`- the contest's lens: **${first.lenses[60]}** (binding`)
+    // No lens, rolled or decided: a contest is the armed clash the record shows (Lior, 12 Dec 2026).
+    expect(fb.prompt).not.toMatch(/lens/)
     // What the engine gathered (after the instructions) carries no game words.
     expect(fb.prompt.split(CACHE_MARK)[1]).not.toMatch(/Harvest|Manoeuvre|\bplayers?\b|\bturn\b/)
   })
@@ -65,7 +57,6 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(errors).toMatch(/beliefs for "empire:e14"/)
     expect(errors).toMatch(/No season/)
     expect(parseFrameReply(reply([]), state, { only, feed }).errors).toContain('Event #75 has no frame.')
-    expect(parseFrameReply(reply([frame(75, { lens: undefined })]), state, { only, feed }).errors.join('\n')).toMatch(/lens is yours to decide/)
   })
 
   it('tells from the frame', () => {
@@ -74,8 +65,7 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(parsed.errors).toEqual([])
     const brief = annalsBrief(state, { only, feed })!.prompt
     const told = withFrame(brief, state, parsed)
-    // The frame's lens replaces the rolled one on the contest's sheet.
-    expect(told).toMatch(/- Contest at Nubia [^\n]*\(event #77\), lens: trade or debt \(not rolled: they have contested before, and the frame decided it: the herds Kush owed/)
+    expect(told).toMatch(/- Contest at Nubia [^\n]*\(event #77\)\n/)
     expect(told).toContain('**Tell the frame.**')
     expect(told).not.toContain('No why beyond the record')
     expect(told).toMatch(/- #75 [^\n]*\n  - intention \(the frame\): to end the threat from the south; also: the river road; risk: Crete left with few defenders; the past: the clash at the walls last period\n  - desired by the Minoans: the river road; safety for the grain town, which pulls against the fleet\n  - desired by the Kingdom of Kush: its homeland\n  - believed by the Minoans: threat: Kush is beaten and cannot rise again \(mistaken: Kush still held its homeland\)\n  - the season: A season of one blow/)

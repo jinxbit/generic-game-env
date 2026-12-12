@@ -262,10 +262,10 @@ describe('the battle sheet', () => {
     rounds: [{ round: 1, loser: 'active', margin: 5, decidedBy: ['fort'], active: { card: 0, cardBetterThan: 0, total: 4, units: ['spear', 'spear', 'spear', 'spear'], tactician: false }, defender: { card: 4, cardBetterThan: 55, total: 9, units: ['spear', 'spear', 'spear'], tactician: false } }],
   } as unknown as BattleRecord
   const names = { player: (x: string) => x, empire: (x: string) => (x === 'e27' ? 'Kushites' : 'Minoans'), area: () => 'Egypt', unit: (x: string) => x, artefact: (x: string) => x, card: (x: string) => x } as unknown as FeedNames
-  const sheet = renderBattleSheet(b, names, 'trade or debt').join('\n')
+  const sheet = renderBattleSheet(b, names).join('\n')
 
-  it('gives the lens, proportions, bouts and losses in words, never the game’s numbers or unit names', () => {
-    expect(sheet).toContain('lens: trade or debt')
+  it('gives proportions, bouts and losses in words, never the game’s numbers, unit names or a rolled lens', () => {
+    expect(sheet).not.toMatch(/lens/)
     expect(sheet).toContain('about four for every three')
     expect(sheet).toContain('more lightly armed')
     expect(sheet).toContain('How it went, as one arc: it was settled in one clash: the Kushites were thrown back, clearly')

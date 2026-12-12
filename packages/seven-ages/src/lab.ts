@@ -10,7 +10,7 @@ export { annalsAction, annalsEnd, annalsFixRequest, annalsLedger, annalsThrough,
 export { ANNALS_GUIDE_VERSION, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesDue, SOURCES_GUIDE_VERSION, subjectName, type ParsedSources } from './chronicleSources.ts'
 export { parseReasonsReply, reasonsBrief, reasonsFixRequest, REASONS_SYSTEM, venturesOf, withReasons, type ParsedReasons, type Reason, type Venture } from './chronicleReasons.ts'
 export { grudgeProblems, grudgesBetween, grudgesFed, grudgesText, toldGrudges, GRUDGES, type Grudge, type Grievance } from './chronicleGrudges.ts'
-export { actionFor, CACHE_MARK, empireActions, frameBrief, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, stakesText, withFrame, type EmpireAction, type EventGroup, type Frame, type ParsedFrame, type Scope } from './chronicleFrame.ts'
+export { actionFor, CACHE_MARK, empireActions, frameBrief, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, stakesText, withFrame, type EmpireAction, type EventGroup, type Frame, type ParsedFrame, type Scope } from './chronicleFrame.ts'
 export { narrativeFeed, type NarrativeFeed } from './chronicleFeed.ts'
 export { eventText } from './chronicleHappenings.ts'
 export { companies, companyLine, veteransIn, type Company } from './chronicleUnits.ts'

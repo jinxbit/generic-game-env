@@ -5,7 +5,7 @@
 // than a narrator, so the engine (chronicleReadings.ts, chronicleBattleSheet.ts,
 // every word from data/chronicleTerms.ts) turns the record into cues, some
 // from the players' actions (where forces went, what they risked, contests,
-// notes), some rolled at random (the calendar, each contest's lens, origins,
+// notes), some rolled at random (the calendar, origins,
 // what lay outside anyone's control), and the annals pass interprets the
 // cues into LOCAL stories that make sense: dated entries, dry, one per
 // happening, readable by someone who has never seen the game. The historian
@@ -25,12 +25,12 @@
 // names the annals minted), the empires that would know of it ("known to")
 // and the earlier entries it follows from. What the annals fix once (the
 // calendar's years, every name, what each card became, origins, each
-// contest's lens and shape, threads, soft links) goes in their ledger, which
+// contest's shape, threads, soft links) goes in their ledger, which
 // every later pass reads, so the facts never drift and contests don't repeat.
 //
 // The brief (`annalsBrief`) carries the instructions, the ledger, the last
 // turn's entries, the engine's cues (calendar, origins, forces abroad as
-// qualities, footholds, contest sheets with their lens, betrayal tags),
+// qualities, footholds, contest sheets, betrayal tags),
 // rulers' notes and reach, all grouped turn by turn and happening by
 // happening (chronicleHappenings.ts), with no raw JSON record, and the arc
 // entries the engine asks for (chronicleArcs.ts: each people's ambition and
@@ -73,7 +73,7 @@ _What each circumstance, artefact, kind of leader and people's arrival became in
 _How each people came about (the engine's roll, or the one you chose instead), once told: binding._
 
 ### Contests
-_One line per contest: \`annal:<id>\` year, the two peoples, lens: <its kind>; shape: <how it went>; why: <what the record or a note gives>; outside their control: <what it was, if anything>. Never reused, except as a deliberate echo (say so)._
+_One line per contest: \`annal:<id>\` year, the two peoples; shape: <how it went>; why: <what the record or a note gives>; outside their control: <what it was, if anything>. Never reused, except as a deliberate echo (say so)._
 
 ### Threads
 _What carries on: wounds (a grievance, a loss, a debt), places that matter, people still alive with the year they came to prominence; when someone would be too old, an heir takes over, named here._
@@ -166,8 +166,8 @@ You write the **annals** of this world: the dry, dated record of what happened, 
 
 This is the heart of the work. The brief is an account of a historical simulation; the chronicle is annals. The narrator puts a historical fact in the place of every working of the simulation, keeping the record's proportions, causes and outcomes exactly. The test: **the annals can be read by someone who has no knowledge of how the simulation works**, and make full sense as history. Every entry reads as history, whole without the simulation's workings:
 - **A force is told by its qualities.** The engine reads them for you: how far they reach (by sea or overland), how advanced they are, what share of the people's strength went, the balance of front and support, spread or focus, distance from home, and what became of them. A force is whatever fits that reading, that people, that age and the kind of happening: a war band, settlers, traders, priests, an embassy, ships for carrying. Numbers only where size is the story.
-- **In a contest, front and support are roles:** the side that presses and the side that holds or sustains it. The contest's lens (war, trade or debt, faith, a marriage, succession, migration, revolt, diplomacy, betrayal) decides what they are.
-- **Circumstances are what lay outside the commander's control.** Where the engine says something went for or against a side, decide what it was, fitted to the lens, the people, the place and the time: a fresh circumstance each time, or a deliberate echo of one the ledger holds. Where the engine names nothing, the outcome rests on the forces and the ground alone.
+- **A contest is an armed clash, as the record shows it:** the side that presses and the side that holds or sustains it. Why the two peoples came to blows is not yours to invent: tell what the record gives (a betrayal, a note, a grudge in the scope), and leave the rest unsaid.
+- **Circumstances are what lay outside the commander's control.** Where the engine says something went for or against a side, decide what it was, fitted to the people, the place and the time: a fresh circumstance each time, or a deliberate echo of one the ledger holds. Where the engine names nothing, the outcome rests on the forces and the ground alone.
 - **Bouts** last whatever length fits; **committing forces** is a commander's decision; **a spent side** is one rallying for another effort.
 - **The ground and the works** are what the engine names as qualities.
 - **Unrest** is whatever a province out of anyone's hand was there and then.
@@ -199,14 +199,14 @@ This is the heart of the work. The brief is an account of a historical simulatio
 
 ## Contests
 
-A contest is two peoples meeting in force. Each one comes as a sheet under its event, and the **lens** says what kind of happening it was: war, trade or debt, faith or prophecy, a marriage, succession, migration, revolt, diplomacy, betrayal, or a lens of this world's own (the ledger's Lenses). It is binding: every clash of the same two peoples in one period is one struggle seen through it. The side that pressed and the side that held, a spearhead and what stood behind it, are what the lens makes them (the ones who paid, preached, argued, married or fled), and there is fighting only where the lens calls for it; the result (who prevailed, how narrowly, what each lost, what changed hands) is the record's and stands whatever the lens.
-- **The shape is yours, from the lens and this world's past.** Check the ledger's Contests: never give a contest the shape, the turning point or the outside circumstance of an earlier one, unless you echo it on purpose and say so in the ledger.
-- **What lay outside their control.** Where the sheet says something went for or against a side, decide what it was, fitted to the lens, the people, the place and the span of years; where it says nothing, say nothing of fortune. Never luck.
-- **A bout is no fixed time.** Judge it from the lens, the place and the calendar.
-- **Every quality on the sheet shows.** The numbers, an edge in arms and what it lay in, the spearhead and what stood behind it, what was at stake: each appears in the entry as something concrete a reader can see, in the lens's terms.
+A contest is two peoples meeting in arms: the simulation's record of a clash, and the annals tell it as one. Each one comes as a sheet under its event; every clash of the same two peoples in one period is one struggle. The result (who prevailed, how narrowly, what each lost, what changed hands) is the record's. The annals tell what happened, not the politics behind it: treaties, marriages, successions and betrayals between peoples are told elsewhere, over many periods, so never invent a cause the record does not give.
+- **The shape is yours, from the sheet and this world's past.** Check the ledger's Contests: never give a contest the shape, the turning point or the outside circumstance of an earlier one, unless you echo it on purpose and say so in the ledger.
+- **What lay outside their control.** Where the sheet says something went for or against a side, decide what it was, fitted to the people, the place and the span of years; where it says nothing, say nothing of fortune. Never luck.
+- **A bout is no fixed time.** Judge it from the place, the forces and the calendar.
+- **Every quality on the sheet shows.** The numbers, an edge in arms and what it lay in, the spearhead and what stood behind it, what was at stake: each appears in the entry as something concrete a reader can see.
 - **Losses are never none.** The sheet's words are the minimum.
 - **Happenings that are already a story** (a betrayal in the record) are tagged in the events: tell what is actually there.
-- Record each contest in the ledger's Contests: its lens, its shape, why, and what lay outside their control.
+- Record each contest in the ledger's Contests: its shape, why (only what the record gives), and what lay outside their control.
 
 ## Peoples, origins and links
 
@@ -247,7 +247,7 @@ const REPLY_SHAPE = `\`\`\`json
   "ledger": {
     "Calendar": ["Period 6: c. 1700 to 1680 BC, the years of ..."],
     "Names": ["\`char:tell-hadid\` Tell Hadid, the ford town on the Tigris, Assyria"],
-    "Contests": ["\`annal:21\` c. 1790 BC, Phoenicians and Babylonians, lens: ...; shape: ...; why: ...; outside their control: ..."]
+    "Contests": ["\`annal:21\` c. 1790 BC, Phoenicians and Babylonians; shape: ...; why: ...; outside their control: ..."]
   }
 }
 \`\`\``
@@ -376,7 +376,7 @@ export function annalsBrief(state: GameState, extras: AnnalsBriefExtras = {}): {
   out.push('- Veterans (a `unit:` id in the scope, with its history) are the same soldiers as before: where they matter, tell them as such (the men who held the fort, back again), give the company a name that fits its people and register it in the ledger’s Names under its `unit:` id, and reuse that name while it lives. A company that falls is told falling.')
   out.push('- Income (`income`) is what a people lives on: tell where its wealth came from (its cities, its rich lands) and what changed, a city that grew or one that no longer pays, and let it explain what the people could raise and dare; never the sum.')
   out.push('- `entities`: the simulation’s ids it is about (`empire:`, `leader:`, `unit:`, `area:`) and the names you minted (`char:<slug>` for a person, place, group or thing; `event:<slug>` for a named battle or event), each minted id registered in the ledger with its name and where it is. `knownTo`: `empire:` ids. `followsFrom`: `annal:` ids.')
-  out.push('- `ledger`: **only what this reply adds or changes**, by section (Calendar, Names, Translations, Origins, Contests, Threads, Links, or a section of the ledger’s own), each a list of lines: the calendar’s new periods, every new name and translation, origins told, each contest (lens, shape, why), threads and links. A line that starts with an id already in that section (`char:…`, `annal:…`) replaces that line; every other line is added. Never repeat the lines that stay as they are.')
+  out.push('- `ledger`: **only what this reply adds or changes**, by section (Calendar, Names, Translations, Origins, Contests, Threads, Links, or a section of the ledger’s own), each a list of lines: the calendar’s new periods, every new name and translation, origins told, each contest (shape, why), threads and links. A line that starts with an id already in that section (`char:…`, `annal:…`) replaces that line; every other line is added. Never repeat the lines that stay as they are.')
   out.push('- The engine checks the reply before keeping it (every event told, every word the world’s, known ids) and asks once for a fix.')
   out.push('')
   // Only what the told happenings touch (Lior, 9 Dec 2026: tokens and arrangement): the places, with their ground, and the cards and artefacts to translate; no empire cards, map borders or unit tables.

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { annalsBrief, ANNALS_GUIDE } from '../chronicleAnnals.ts'
 import { feedNames, narrativeFeed, recordsForViewer } from '../chronicleFeed.ts'
-import { annalWeight, calendar, closingsFor, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from '../chronicleReadings.ts'
-import { LENSES, START_YEAR, TURN_SPANS, UNTRACKED } from '../data/chronicleTerms.ts'
+import { annalWeight, calendar, closingsFor, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from '../chronicleReadings.ts'
+import { START_YEAR, TURN_SPANS, UNTRACKED } from '../data/chronicleTerms.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import type { GameState } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
@@ -42,14 +42,9 @@ describe('the engine’s readings for the annals', () => {
     for (const n of unitNames) expect(lines.toLowerCase()).not.toMatch(new RegExp(`\\b${n}\\b`))
   })
 
-  it('rolls one lens per pair per turn from the pool, and lets a game’s own list replace it', () => {
-    for (let t = 1; t <= 3; t++) {
-      const lenses = lensesOf(s, records, t, '')
-      for (const l of lenses.values()) expect(LENSES.map((x) => x.id)).toContain(l)
-      expect(lensesOf(s, records, t, '')).toEqual(lenses)
-      const own = lensesOf(s, records, t, '### Lenses\n- a feud of clans\n- a bride-price\n- a holy war\n')
-      for (const l of own.values()) expect(['a feud of clans', 'a bride-price', 'a holy war']).toContain(l)
-    }
+  it('rolls no lens for a contest: the annals tell the armed clash the record shows (Lior, 12 Dec 2026)', () => {
+    const brief = annalsBrief(s, { feed: narrativeFeed(s) })?.prompt ?? ''
+    expect(brief).not.toMatch(/lens:/)
     expect(pairKey('e2', 'e1')).toBe(pairKey('e1', 'e2'))
   })
 

@@ -7,10 +7,12 @@
 // round thousands everywhere. The sheet the annals brief sends instead is
 // written by the engine, every word from data/chronicleTerms.ts:
 //
-// - the LENS: what kind of happening the contest was (war, trade or debt,
-//   faith, a marriage, succession, ...), rolled per pair of empires per turn
-//   (chronicleReadings.ts lensesOf); front and support are roles the lens
-//   gives meaning to, never weapons, and no unit is ever named;
+// - an armed clash, as the record shows it: front and support are roles (the
+//   side that presses, the side that holds), never weapons, and no unit is
+//   ever named. (Until 12 Dec 2026 a rolled "lens" made a contest a trade,
+//   a marriage or a faith; Lior removed it: the annals tell what the
+//   simulation shows, and the relations pass, chronicleRelations.ts, lays the
+//   peace-time story between two peoples over them);
 // - forces as qualities: in proportion, by effective strength per force
 //   (better armed / more lightly armed), the balance of front and support,
 //   how much of each side's strength was there, matchups as qualities;
@@ -20,7 +22,7 @@
 //   the annals;
 // - a card only when it was well off the middle, as "something outside their
 //   control went ... their way": the narrator chooses what it was, fitted to
-//   the lens, the people and the place, never luck and never a cause from a
+//   the people and the place, never luck and never a cause from a
 //   shared menu (a fixed menu would repeat across games);
 // - losses in words, never none: a side that lost no force still paid.
 //
@@ -100,17 +102,16 @@ function balanceOf(s: BattleSide): string {
 
 /**
  * One contest as the annals' sheet: Markdown list lines, no game words, unit
- * names or numbers. `lens` is the kind of happening rolled for this pair this
- * turn (chronicleReadings.ts lensesOf); without one, it is war.
+ * names or numbers.
  */
-export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war', aftermath = true, seed = ''): string[] {
+export function renderBattleSheet(b: BattleRecord, names: FeedNames, aftermath = true, seed = ''): string[] {
   const out: string[] = []
   const attacker = names.empire(b.active.empire)
   const defender = names.empire(b.defender.empire)
   const sideName = (k: 'active' | 'defender') => (k === 'active' ? attacker : defender)
   const leaders = (s: BattleSide) => (s.leaderDetail?.length ? `, led by ${s.leaderDetail.map((l) => `${l.name} [${l.id}]`).join(', ')}` : '')
   const where = [b.terrain, b.city ? 'a city' : '', b.fort ? 'a fortified place' : ''].filter(Boolean).join(', ')
-  out.push(`- Contest at ${names.area(b.area)}${where ? ` (${where})` : ''} (event #${b.event}), lens: ${lens}`)
+  out.push(`- Contest at ${names.area(b.area)}${where ? ` (${where})` : ''} (event #${b.event})`)
   const quality = (s: BattleSide) => (s.army?.length ? s.army.reduce((t, u) => t + u.front + u.support, 0) / s.army.length : 0)
   const [qa, qd] = [quality(b.active), quality(b.defender)]
   const arms = (mine: number, theirs: number, k: 'active' | 'defender') => {
@@ -139,7 +140,7 @@ export function renderBattleSheet(b: BattleRecord, names: FeedNames, lens = 'war
   const arc = phases.length === 1 ? `${ARC.oneClash} ${phases[0]}` : phases.map((x, i) => `${i === 0 ? ARC.first : i === phases.length - 1 ? ARC.last : ARC.then} ${x}`).join(', ')
   const last = b.rounds.at(-1)
   const ending = !last ? '' : last.margin === 0 ? ARC.ending.tie : last.margin <= 2 ? ARC.ending.narrow : last.margin <= 6 ? ARC.ending.clear : ARC.ending.rout
-  out.push(`  - How it went, as one arc: ${arc}${ending ? `, ${ending}` : ''}. How long it took is yours to judge from the lens, the place and the forces.`)
+  out.push(`  - How it went, as one arc: ${arc}${ending ? `, ${ending}` : ''}. How long it took is yours to judge from the place and the forces.`)
   const spent = (k: 'active' | 'defender') => {
     const all = b.rounds.map((rd) => rd[k].units.length > 0 && !(rd[k].reserve?.length))
     if (all.every(Boolean)) return ARC.spent.allAlong

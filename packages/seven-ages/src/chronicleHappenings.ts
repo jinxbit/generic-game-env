@@ -9,7 +9,7 @@
 //   raised, moved or lost and where, control, towns and cities, a capital,
 //   strongholds, unrest, temples, learning, the treasury; never counts,
 //   prices or unit names;
-// - its contest sheet (chronicleBattleSheet.ts), with the pair's lens;
+// - its contest sheet (chronicleBattleSheet.ts);
 // - the origin of a people that rose in it;
 // - the forces abroad it was part of (chronicleReadings.ts presenceOf),
 //   under that people's last happening of the turn;
@@ -25,7 +25,7 @@
 import { renderBattleSheet } from './chronicleBattleSheet.ts'
 import type { FeedDiff, FeedNames, FeedRecord } from './chronicleFeed.ts'
 import type { AnnalEntry } from './types.ts'
-import { annalWeight, calendar, footholdsBy, lensesOf, originsOf, pairKey, presenceOf, storyTag, untracked, yearText } from './chronicleReadings.ts'
+import { annalWeight, calendar, footholdsBy, originsOf, presenceOf, storyTag, untracked, yearText } from './chronicleReadings.ts'
 import { DETAILS, UNTRACKED } from './data/chronicleTerms.ts'
 import { UNIT_TYPES } from './data/units.ts'
 import type { GameState } from './rules.ts'
@@ -198,7 +198,6 @@ export function happeningsSection(x: HappeningsInput): string[] {
     const recs = x.records.filter((r) => r.turn === turn && !r.takenBack)
     const happenings = happeningsOf(recs, tellBy)
     const origins = originsOf(state, allRecords, turn)
-    const lenses = lensesOf(state, allRecords, turn, x.ledger)
     const presence = presenceOf(state, allRecords, turn, names.area)
     const lastWith = new Map<string, Happening>()
     for (const h of happenings) for (const id of empiresIn(h)) if (presence.some((p) => p.empire === id)) lastWith.set(id, h)
@@ -218,10 +217,10 @@ export function happeningsSection(x: HappeningsInput): string[] {
           const tag = storyTag(ev)
           out.push(`- #${ev.seq} ${eventText(ev, state)}${tag ? ` [${tag}]` : ''} [weight: ${annalWeight(state, { events: [ev.seq] } as AnnalEntry)}]`)
           // A contest's sheet sits right under its own event.
-          for (const b of battles.filter((bb) => bb.event === ev.seq)) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false, state.gameId)) out.push(`  ${l}`)
+          for (const b of battles.filter((bb) => bb.event === ev.seq)) for (const l of renderBattleSheet(b, names, false, state.gameId)) out.push(`  ${l}`)
         }
       } else out.push('- Also, with no event of its own:')
-      for (const b of battles.filter((bb) => !h.events.some((ev) => ev.seq === bb.event))) for (const l of renderBattleSheet(b, names, lenses.get(pairKey(b.active.empire, b.defender.empire)) ?? 'war', false, state.gameId)) out.push(`  ${l}`)
+      for (const b of battles.filter((bb) => !h.events.some((ev) => ev.seq === bb.event))) for (const l of renderBattleSheet(b, names, false, state.gameId)) out.push(`  ${l}`)
       for (const l of details) out.push(`  - ${l}`)
       for (const r of h.records) for (const e of r.diff.empires?.rose ?? []) if (origins.has(e)) out.push(`  - how the ${x.empireName(e)} came about (the engine’s roll; tell it or choose another, then keep it): ${origins.get(e)}`)
       for (const [id, last] of lastWith) {

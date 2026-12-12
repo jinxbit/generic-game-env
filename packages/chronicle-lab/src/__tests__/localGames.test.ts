@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { keptPasses, localSupabase } from '../localGames.ts'
+import { keptPasses, localSupabase, onThisMachine } from '../localGames.ts'
 
 describe('local games', () => {
   const was = { url: process.env.VITE_SUPABASE_URL, key: process.env.LAB_SUPABASE_SERVICE_KEY }
@@ -23,6 +23,17 @@ describe('local games', () => {
     }
     process.env.VITE_SUPABASE_URL = 'http://127.0.0.1:54321'
     expect(localSupabase().ok).toBe(true)
+  })
+
+  it("accepts the machine's own network addresses, and only those", () => {
+    const own = ['127.0.0.1', '192.168.20.50', 'fe80::1']
+    expect(onThisMachine('http://192.168.20.50:54321', own)).toBe(true)
+    expect(onThisMachine('http://[fe80::1]:54321', own)).toBe(true)
+    expect(onThisMachine('http://localhost:54321/', own)).toBe(true)
+    expect(onThisMachine('http://192.168.20.51:54321', own)).toBe(false)
+    expect(onThisMachine('https://abcd.supabase.co', own)).toBe(false)
+    expect(onThisMachine('http://192.168.20.50:54321/rest', own)).toBe(false)
+    expect(onThisMachine('', own)).toBe(false)
   })
 
   it("reads a run's kept passes in order, from each pass's last step with a parsed reply", () => {

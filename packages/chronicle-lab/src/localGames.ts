@@ -9,13 +9,16 @@
 //   to the stored log with the same compare-and-swap write as a move, so the
 //   game replays them like annals Claude wrote in the game.
 //
-// Local only: it reads VITE_SUPABASE_URL and refuses anything but
-// 127.0.0.1 or localhost, and takes the service-role key from
+// Local only: it reads VITE_SUPABASE_URL and refuses any Supabase not on this
+// machine: 127.0.0.1, localhost, or one of the machine's own network
+// addresses (a dev box whose .env.local names its LAN address, such as nic's
+// 192.168.20.50, so phones on the network reach the game), and takes the service-role key from
 // LAB_SUPABASE_SERVICE_KEY or `supabase status`. A game with hidden
 // information is refused for writing: its log carries per-viewer patches
 // that only the Edge Functions record.
 import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { applyAction } from '@game-platform/sdk'
@@ -31,12 +34,29 @@ const fromStorage = (stored: Stored): GameState => ('__gz' in stored ? (JSON.par
 const forStorage = (s: GameState) => ({ __gz: gz(JSON.stringify(s)), status: s.status, phase: s.phase, turn: s.turn, pendingPlayerIds: s.pendingPlayerIds, activePlayerId: s.activePlayerId, turnOrder: s.turnOrder })
 const exportText = (s: GameState) => JSON.stringify({ schema: 'game-platform/game-state-export', version: 1, exportedAt: new Date().toISOString(), gameStateZipped: gz(JSON.stringify(s)) }, null, 2)
 
-const LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/
+/** This machine's own network addresses (every interface, IPv4 and IPv6). */
+function ownAddresses(): string[] {
+  return Object.values(networkInterfaces()).flatMap((list) => (list ?? []).map((a) => a.address))
+}
+
+/** Whether a Supabase URL points at this machine: loopback, or one of its own addresses (`own`, for tests). */
+export function onThisMachine(url: string, own: string[] = ownAddresses()): boolean {
+  let host: string
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+    if (u.pathname !== '/' && u.pathname !== '') return false
+    host = u.hostname.replace(/^\[|\]$/g, '')
+  } catch {
+    return false
+  }
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || own.includes(host)
+}
 
 /** The local Supabase, or why there is none. */
 export function localSupabase(): { ok: true; client: SupabaseClient; url: string } | { ok: false; error: string } {
   const url = process.env.VITE_SUPABASE_URL ?? ''
-  if (!LOCAL.test(url)) return { ok: false, error: `The lab only connects to a Supabase on this machine; VITE_SUPABASE_URL is ${url ? `"${url}"` : 'not set'}.` }
+  if (!onThisMachine(url)) return { ok: false, error: `The lab only connects to a Supabase on this machine; VITE_SUPABASE_URL is ${url ? `"${url}"` : 'not set'}.` }
   let key = process.env.LAB_SUPABASE_SERVICE_KEY ?? ''
   if (!key) {
     try {

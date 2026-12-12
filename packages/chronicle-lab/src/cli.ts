@@ -29,7 +29,7 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
                optionally =<what it is about>: story=annal:75, podcast="the fall of Kush",
                article=empire:e69. Left out, the engine picks: the slice's empire, else the one with the
                most entries; for a story, the entry about it with the most sources and links. Repeat it.
-      --slice  empire:<id> | kind:<event kind> | turns:<a>-<b> | events:<n>,<n>   (several narrow together)
+      --slice  empire:<id>[,<id>] | kind:<event kind> | turns:<a>-<b> | events:<n>,<n>   (several narrow together)
       --writer api (Claude through the API; needs ANTHROPIC_API_KEY), batch (the same through the Message
                Batches API: half the price, each step waits for its batch, minutes usually, up to 24 hours;
                a run stopped while waiting finds its batch again on resume), manual (default: write the

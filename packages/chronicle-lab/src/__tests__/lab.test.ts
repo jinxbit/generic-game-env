@@ -10,7 +10,7 @@ import { UNIT_TYPES } from '../../../seven-ages/src/data/units.ts'
 import { createApi, runView, type Job, type RunView } from '../api.ts'
 import type { BriefOrigins } from '../origins.ts'
 import { compareData, compareRuns, lineDiff } from '../compare.ts'
-import { hashOf, parseSlice, prepare, replayedSeqs } from '../game.ts'
+import { decodeExport, hashOf, parseSlice, prepare, replayedSeqs, sliceEvents } from '../game.ts'
 import { companyLine, veteransIn } from '@game-platform/seven-ages/lab'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
 import { annalsRequest, CACHE_MARK } from '@game-platform/seven-ages/lab'
@@ -64,11 +64,22 @@ const quiet = () => {}
 
 describe('chronicle lab', () => {
   it('reads slices', () => {
-    expect(parseSlice('empire:e69')).toEqual({ kind: 'empire', empire: 'e69' })
-    expect(parseSlice('empire:empire:e69')).toEqual({ kind: 'empire', empire: 'e69' })
+    expect(parseSlice('empire:e69')).toEqual({ kind: 'empire', empires: ['e69'] })
+    expect(parseSlice('empire:empire:e69')).toEqual({ kind: 'empire', empires: ['e69'] })
+    expect(parseSlice('empire:e7,e14,e7')).toEqual({ kind: 'empire', empires: ['e7', 'e14'] })
+    expect(() => parseSlice('empire:,')).toThrow(/Unknown slice/)
     expect(parseSlice('turns:4-5')).toEqual({ kind: 'turns', from: 4, to: 5 })
     expect(parseSlice('events:75,79')).toEqual({ kind: 'events', seqs: [75, 79] })
     expect(() => parseSlice('people:x')).toThrow(/Unknown slice/)
+  })
+
+  it('an empire slice of several takes the events of any of them', () => {
+    const state = decodeExport(GAME)
+    const [a, b] = Object.keys(state.game.empires)
+    const one = (id: string) => sliceEvents(state, [parseSlice(`empire:${id}`)])!
+    const both = sliceEvents(state, [parseSlice(`empire:${a},${b}`)])!
+    expect(one(a).length && one(b).length).toBeTruthy()
+    expect(both).toEqual([...new Set([...one(a), ...one(b)])].sort((x, y) => x - y))
   })
 
   it('tells the engine story without unit names; the game log keeps them', { timeout: 60_000 }, () => {

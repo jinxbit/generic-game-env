@@ -537,3 +537,35 @@ describe('the map turns to the empire whose turn it is', () => {
     expect(turnFocusArea(t, { ...e, homeland: null, capital: 'c' })).toBe('c')
   })
 })
+
+describe('placing markers: one empire highlighted at a time', () => {
+  it('highlights the top empire, pins its card, moves the highlight to a clicked row, and on to the next empire once an action is chosen', () => {
+    // A marker placement where the viewer and someone else both hold an empire.
+    let g = untilMarkers(newGame({ players: 3 }))
+    for (let i = 0; i < 2000; i++) {
+      const owners = new Set(Object.values(g.game.empires).map((e) => e.owner))
+      if (g.game.step.kind === 'markers' && owners.has(g.pendingPlayerIds[0]) && owners.size > 1) break
+      g = play(g, simplestMove(g, 1), 500 + i)
+    }
+    const s = structuredClone(g)
+    const me = s.pendingPlayerIds[0]
+    // Give the viewer a second empire, so there is a row to click.
+    const other = Object.values(s.game.empires).find((e) => e.owner !== me)!
+    other.owner = me
+    for (const m of s.game.markers) if (m.empireId === other.id) m.owner = me
+    const mine = Object.values(s.game.empires).filter((e) => e.owner === me)
+    render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    const pinned = () => screen.getByRole('region', { name: /^Current empire: / })
+    expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[0].name}`)
+    expect(within(pinned()).getByText('Choosing its action')).toBeTruthy()
+    expect(document.querySelectorAll('[aria-current="true"]').length).toBe(1)
+    fireEvent.click(screen.getAllByText(mine[1].name).find((el) => el.closest('[class*="cursor-pointer"]'))!)
+    expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[1].name}`)
+    // Back to the first, then choose its action: the highlight moves on to the second.
+    fireEvent.click(screen.getAllByText(mine[0].name).find((el) => el.closest('[class*="cursor-pointer"]'))!)
+    expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[0].name}`)
+    const firstRow = document.querySelector('[aria-current="true"]') as HTMLElement
+    fireEvent.click(within(firstRow).getAllByRole('button').find((b) => /^Destiny \(/.test(b.getAttribute('aria-label') ?? ''))!)
+    expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[1].name}`)
+  })
+})

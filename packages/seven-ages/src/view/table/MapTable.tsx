@@ -48,7 +48,7 @@ import { useBuildPlan } from './useBuildPlan.ts'
 import { useMovePlan } from '../useMovePlan.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
-import { EmpireChips, EmpiresPanel, actingEmpire, turnFocusArea } from './EmpiresPanel.tsx'
+import { EmpireChips, EmpiresPanel, focusEmpire, turnFocusArea } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
@@ -82,6 +82,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
   const [focus, setFocus] = useState<number | null>(null)
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
+  const [markerFocus, setMarkerFocus] = useState<{ at: number; id: EmpireId | null }>({ at, id: null })
   const [flash, setFlash] = useState<AreaId[]>([])
   useEffect(() => {
     if (!flash.length) return
@@ -177,6 +178,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     },
     flash,
     areaFocus,
+    markerFocus: markerFocus.at === at ? markerFocus.id : null,
+    setMarkerFocus: (id) => setMarkerFocus({ at, id }),
     // A new action (the button gone with the question) drops the peek.
     peek: peek.at === at ? peek.p : null,
     setPeek: (p) => setPeek({ at, p }),
@@ -539,8 +542,8 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false }
   useEffect(() => {
     if (t.areaFocus) setGlide((x) => ({ areas: t.areaFocus!.areas, key: x.key + 1 }))
   }, [t.areaFocus]) // eslint-disable-line react-hooks/exhaustive-deps
-  // An empire's turn: the map turns to it (homeland, else capital, else oldest area) — once per change of acting empire, map or grid.
-  const acting = actingEmpire(t)
+  // An empire's turn, or the empire picked while placing markers: the map turns to it (homeland, else capital, else oldest area) — once per change, map or grid.
+  const acting = focusEmpire(t)
   useEffect(() => {
     const e = acting ? t.g.empires[acting] : null
     const area = e ? turnFocusArea(t, e) : null

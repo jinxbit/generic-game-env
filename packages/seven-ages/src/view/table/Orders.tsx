@@ -28,6 +28,7 @@ import { assassinationTargets, pendingAssassinSide } from '../../engine/assassin
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
+import { markerEmpire, turnFocusArea } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
 import type { BuildChoice } from '../buildOptions.ts'
@@ -616,8 +617,17 @@ function MarkersFlow({ t }: { t: Table }) {
   const rowKeys = [...mine.map((e) => ({ key: e.id, face: faces[e.id] ?? null })), ...loose.map((f, i) => ({ key: `loose-${i}`, face: f }))]
   const lettered = (rowKeys.find((r) => !r.face) ?? rowKeys[rowKeys.length - 1])?.key
   const startNow = startChecks(t)
+  // The highlighted empire row (the top one until another is clicked; choosing a face moves it to the next empire without one): its card is pinned in the Empires dock and the map turns to it (./EmpiresPanel.tsx markerEmpire).
+  const lit = markerEmpire(t)
+  const pick = (key: string) => {
+    if (!t.g.empires[key]) return
+    if (key === lit) {
+      const area = turnFocusArea(t, t.g.empires[key])
+      if (area) t.centre(area)
+    } else t.setMarkerFocus(key)
+  }
   const row = (key: string, label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode, below?: ReactNode) => (
-    <div key={key} className="flex flex-col gap-1 rounded border border-neutral-800 p-1.5">
+    <div key={key} onClick={(ev) => !(ev.target as HTMLElement).closest('button, textarea, input') && pick(key)} aria-current={key === lit ? 'true' : undefined} className={`flex flex-col gap-1 rounded border p-1.5 ${key === lit ? 'border-amber-400 bg-amber-950/30 ring-1 ring-amber-400/40' : t.g.empires[key] ? 'cursor-pointer border-neutral-800 hover:border-neutral-600' : 'border-neutral-800'}`}>
       <div className="flex items-center gap-1 text-xs text-neutral-300">
         {label}
         {extra}
@@ -690,7 +700,14 @@ function MarkersFlow({ t }: { t: Table }) {
             e.id,
             <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
             faces[e.id] ?? null,
-            (f) => setFaces({ ...faces, [e.id]: f }),
+            (f) => {
+              setFaces({ ...faces, [e.id]: f })
+              // A face chosen: the highlight moves on to the next empire still without one (wrapping), if any.
+              if (!f) return
+              const i = mine.findIndex((x) => x.id === e.id)
+              const next = [...mine.slice(i + 1), ...mine.slice(0, i)].find((x) => !faces[x.id])
+              if (next) t.setMarkerFocus(next.id)
+            },
             undefined,
             <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />,
           ),

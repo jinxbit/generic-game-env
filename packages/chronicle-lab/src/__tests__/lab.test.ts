@@ -13,7 +13,7 @@ import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { decodeExport, hashOf, parseSlice, prepare, replayedSeqs, sliceEvents } from '../game.ts'
 import { companyLine, veteransIn } from '@game-platform/seven-ages/lab'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
-import { annalsRequest, CACHE_MARK } from '@game-platform/seven-ages/lab'
+import { annalsRequest, CACHE_MARK, NO_HINDSIGHT, unfoldingBrief, UNFOLDING_GUIDE } from '@game-platform/seven-ages/lab'
 import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
@@ -350,7 +350,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations-hindsight', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations-hindsight', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell-unfolding', true], ['translate-scope-frame-tell', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -461,6 +461,28 @@ describe('chronicle lab', () => {
     expect(judged.x).not.toBeNull()
     expect(judged.x).toBe(judged.y)
     expect(compareData(runs, base.id, config.id).steps.map((s) => s.step)).toEqual(['2-annals/turn-04', '2-annals/turn-05'])
+  }, 60_000)
+
+  it('no hindsight as options: "You write while it happens" on the annals brief, mistaken only from what was known then in Frame, both off by default', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-unfolding-'))
+    const briefs = async (recipe: string) => {
+      const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-4'], recipe, writer: 'manual' })
+      const summary = await executeRun(runs, config.id, manualWriter(), quiet)
+      const pass = join(runs, config.id, summary.steps[0].step)
+      return { brief: readFileSync(join(pass, '1-brief', 'output.md'), 'utf8'), frame: readFileSync(join(pass, '4-frame-brief', 'output.md'), 'utf8') }
+    }
+    const old = await briefs('translate-scope-frame-tell')
+    const unfolding = await briefs('translate-scope-frame-tell-unfolding')
+    // Off: the old wording.
+    expect(old.brief).not.toContain(UNFOLDING_GUIDE)
+    expect(old.frame).not.toContain(NO_HINDSIGHT)
+    expect(old.frame).toContain('Where the record (the stakes, what followed) shows it was wrong')
+    // On: the paragraph right after the task's first, and nothing else changed.
+    expect(unfolding.brief).toBe(unfoldingBrief(old.brief))
+    expect(unfolding.brief).toContain(`So be complete, concrete and exact.\n\n${UNFOLDING_GUIDE}\n\n`)
+    expect(unfolding.brief.replace(`${UNFOLDING_GUIDE}\n\n`, '')).toBe(old.brief)
+    expect(unfolding.frame).toBe(old.frame.replace('Where the record (the stakes, what followed) shows it was wrong, say how in `mistaken`; otherwise leave it empty.', NO_HINDSIGHT).replace('how the record shows it wrong, or empty', 'how what was known then shows it wrong, or empty'))
+    expect(() => unfoldingBrief('no task here')).toThrow(/no annals task/)
   }, 60_000)
 
   it('shows, copies and saves recipes through the page, checking them first', async () => {

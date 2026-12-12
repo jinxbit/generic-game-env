@@ -156,6 +156,25 @@ export function eventsToTell(state: GameState, through: number): { tell: Chronic
   return { tell: all.filter((e) => !UNTOLD_KINDS.has(e.kind)), context: all.filter((e) => UNTOLD_KINDS.has(e.kind)) }
 }
 
+/**
+ * "You write while it happens" (Lior, 12 Dec 2026: the teller should know it
+ * writes about events still in progress, so its knowledge may be
+ * incomplete). An option, off by default so the game's brief stays as it is:
+ * the lab's annalsBrief step turns it on (`options.unfolding`), to be tried
+ * against the old wording before it is the game's.
+ */
+export const UNFOLDING_GUIDE = `**You write while it happens.** These annals are kept as the periods pass, by chroniclers living through them: what is under way has no known outcome yet. Write what could be known then and no more. A war that has begun is not yet won or lost, a people that withdrew may come back, a peace may not hold. Give no verdict that needs hindsight ("the beginning of the end", "it would prove fatal", "for the last time"), and foretell nothing. Where the record leaves a matter open (what a people meant by a deed, what became of a force out of sight, who stood behind it), leave it open, or give it as what was said or believed at the time, and say whose belief it was: knowledge then was partial and sometimes wrong. Complete and exact still holds for what happened; only its meaning and its ending wait.`
+
+const UNFOLDING_AFTER = 'So be complete, concrete and exact.\n'
+
+/** An annals brief with UNFOLDING_GUIDE as the second paragraph of its task. */
+export function unfoldingBrief(prompt: string): string {
+  const at = prompt.indexOf(UNFOLDING_AFTER)
+  if (at < 0) throw new Error('This brief has no annals task to add "You write while it happens" to.')
+  const end = at + UNFOLDING_AFTER.length
+  return `${prompt.slice(0, end)}\n${UNFOLDING_GUIDE}\n${prompt.slice(end)}`
+}
+
 export const ANNALS_GUIDE = `## Your task
 
 You write the **annals** of this world: the dry, dated record of what happened, turned from the record of an actor-driven historical simulation into history. Actors steer the peoples; the simulation follows what they did and what befell them. Another writer, later, reads only your annals to tell the history with its causes and its people; what you leave out is lost to them, and what you invent binds them. So be complete, concrete and exact.

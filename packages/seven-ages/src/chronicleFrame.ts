@@ -313,6 +313,17 @@ export function scopeOf(state: GameState, actor: string | null, g: EventGroup, t
 }
 
 const KINDS = ['grievance', 'debt', 'alliance', 'victory', 'defeat', 'opportunity', 'threat', 'shared interest'] as const
+/**
+ * No hindsight in Frame (Lior, 12 Dec 2026, with the annals' "You write while
+ * it happens"): a belief is judged mistaken only from what was known when the
+ * action was taken. An option (`noHindsight`), off by default: the old
+ * sentence, MISTAKEN_RECORD, stays the game's until the two are compared.
+ */
+const MISTAKEN_RECORD = 'Where the record (the stakes, what followed) shows it was wrong, say how in `mistaken`; otherwise leave it empty.'
+export const NO_HINDSIGHT = 'Where what was already known when the action was taken (the events in scope, the stakes as they stood) shows it was wrong, say how in `mistaken`; never use what came after the action, which nobody yet knew. Otherwise leave it empty.'
+const MISTAKEN_SHAPE = 'how the record shows it wrong, or empty'
+const MISTAKEN_SHAPE_THEN = 'how what was known then shows it wrong, or empty'
+
 const TASK = `## Your task
 
 You frame **one people's action** before its annals are written, so that each told event knows why it happened and what came before it. You read it as a historian reads a ruler's deed: the action is fixed, and you work back to the intention behind it (plan recognition). The model is belief, desire, intention: what each people believed, what it wanted, and what it had committed to.
@@ -377,6 +388,8 @@ const SHAPE = `\`\`\`json
 export interface FrameBriefOptions {
   only: number[]
   feed: NarrativeFeed
+  /** `mistaken` only from what was known when the action was taken (NO_HINDSIGHT); off: from the record, what followed included, as before. */
+  noHindsight?: boolean
 }
 
 export interface FrameBrief {
@@ -483,12 +496,20 @@ function stancesText(state: GameState, action: EmpireAction, peoples: string[]):
 }
 
 /** The frame brief for one pass (one action's events in `only`), or null when it has nothing to frame. */
+/** `text` with `from` replaced by `to`, which must be there (a guide edited without its option would else go unnoticed). */
+function swap(text: string, from: string, to: string): string {
+  if (!text.includes(from)) throw new Error(`The frame guide no longer says: ${from}`)
+  return text.replace(from, to)
+}
+
 export function frameBrief(state: GameState, o: FrameBriefOptions): FrameBrief | null {
   const found = actionFor(state, o.only)
   if (!found || !found.told.length) return null
   const { action, told } = found
   const scopes = told.map((g) => scopeOf(state, action.actor, g, action.turn))
-  const out = ['# Frame brief', '', TASK, '', '## How to reply', '', 'Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:', '', SHAPE, '', CACHE_MARK.trimEnd(), '']
+  const task = o.noHindsight ? swap(TASK, MISTAKEN_RECORD, NO_HINDSIGHT) : TASK
+  const shape = o.noHindsight ? swap(SHAPE, MISTAKEN_SHAPE, MISTAKEN_SHAPE_THEN) : SHAPE
+  const out = ['# Frame brief', '', task, '', '## How to reply', '', 'Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:', '', shape, '', CACHE_MARK.trimEnd(), '']
   out.push(scopeText(state, o.feed, action, scopes), CACHE_MARK.trimEnd(), '', actionText(state, action, told))
   const peoples = [...new Set(scopes.flatMap((s) => s.peoples))]
   return { prompt: out.join('\n'), action, told, scopes, grudges: grudgesBetween(state, o.feed, peoples, action.turn) }

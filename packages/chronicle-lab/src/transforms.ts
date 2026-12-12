@@ -8,6 +8,7 @@
 // game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
 // Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
+import { unfoldingBrief } from '@game-platform/seven-ages/lab'
 import { grudgeProblems, grudgesFed, actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, parseRelationsReply, parseThreadsReply, threadsBrief as threadsBriefOf, threadsFixRequest, recordRolls, relationsBrief as relationsBriefOf, relationsFixRequest, withRelations, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 import { FORMAT_TRANSFORMS, type FormatChecks, type FormatContext } from './formats.ts'
@@ -84,15 +85,18 @@ const json = (v: unknown) => JSON.stringify(v, null, 2) + '\n'
 const annalsBrief: Transform = {
   name: 'annalsBrief',
   stage: 'annals',
-  description: "The engine's annals brief for the turn, as the game builds it (annalsRequest), with its system prompt and the rolls that put words in it.",
-  run: (ctx) => ({
-    output: { text: ctx.request.prompt, system: ctx.request.system, data: { effort: ctx.request.effort ?? 'medium', maxTokens: ctx.request.maxTokens ?? 32000 } },
+  description: "The engine's annals brief for the turn, as the game builds it (annalsRequest), with its system prompt and the rolls that put words in it. Option unfolding: true adds \"You write while it happens\" (no hindsight; what is under way has no known outcome) to its task.",
+  run: (ctx, _inputs, options = {}) => {
+    const prompt = options.unfolding ? unfoldingBrief(ctx.request.prompt) : ctx.request.prompt
+    return {
+    output: { text: prompt, system: ctx.request.system, data: { effort: ctx.request.effort ?? 'medium', maxTokens: ctx.request.maxTokens ?? 32000 } },
     files: {
-      'output.md': ctx.request.prompt,
+      'output.md': prompt,
       'system.md': ctx.request.system,
       'rolls.json': json([...new Map(ctx.rolls.map((r) => [`${r.seed}|${r.chosen}`, r])).values()]),
     },
-  }),
+    }
+  },
 }
 
 const kept = (ctx: PassContext, reply: string) => annalsAction(reply, ctx.state, ctx.through, ctx.playerId, ctx.feed, false, ctx.only)
@@ -243,9 +247,9 @@ const scopeT: Transform = {
 const frameBriefT: Transform = {
   name: 'frameBrief',
   stage: 'annals',
-  description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season.",
-  run: (ctx): TransformResult => {
-    const brief = frameBriefOf(ctx.state, frameScope(ctx))
+  description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season. Option noHindsight: true judges a belief mistaken only from what was known when the action was taken.",
+  run: (ctx, _inputs, options = {}): TransformResult => {
+    const brief = frameBriefOf(ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight) })
     if (!brief) return { output: { text: '' }, files: {}, failed: 'Nothing in this pass to frame.' }
     return { output: { text: brief.prompt, system: FRAME_SYSTEM, data: { events: brief.told.length, effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': brief.prompt, 'system.md': FRAME_SYSTEM } }
   },

@@ -42,7 +42,7 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ```bash
 npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
-npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
+npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>|none] [--sources <name>|none] [--format <format>]... [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- games
 npm run lab -- push <run> <game id>
 npm run lab -- recipes
@@ -266,6 +266,16 @@ folder, and everything it does the commands above also do.
   "The whole annals, ledger, summary and recipe") can be edited the same way.
   "Rerun on the code as it is now" starts the rerun described above. Beside
   each action is the command line that does the same, to copy.
+  **Same input, other recipe or options** (Lior, 12 Dec 2026: a fork changes
+  prompts, not recipes) is that rerun with other annals, relations, sources
+  or formats recipes and the step switches, ticked as this run has them: a
+  new run on this run's exact input, named by what changed ("… + Write while
+  it happens", which you can rename), its unchanged steps reused by prompt.
+  Its expected cost (at most what this run cost, half through Batches) shows
+  before it starts; the runs list says whose rerun it is. On the Options
+  page, each value's **Try this on…** opens an input's baseline run (the one
+  with the fewest options off their defaults) with that one change set here;
+  a switch whose step that run's recipe lacks brings a recipe that has it.
   A framed turn has one pass per empire action: each is listed by its
   empire ("Turn 5 · the Minoans"), in the order they were told.
   Markdown files (briefs, replies, results, the annals) show formatted, and

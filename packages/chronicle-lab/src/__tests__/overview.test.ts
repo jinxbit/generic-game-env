@@ -41,6 +41,15 @@ describe('the Options page', () => {
   })
   afterAll(() => rmSync(runs, { recursive: true, force: true }))
 
+  it('"Try this on": each input names its baseline run, and a switch the baseline recipe lacks names a recipe that has it', () => {
+    expect(Object.fromEntries(o.inputs.map((i) => [i.label.split(' · ')[1], i.baseline && [i.baseline.id, i.baseline.off]]))).toEqual({ 'whole game': ['d1', 0], 'empire:e1': ['d2', 0] })
+    expect(o.inputs[0].baseline!.transforms).not.toContain('frameBrief')
+    const card = (key: string) => o.options.find((x) => x.key === key)!
+    expect(card('recipe').tryable).toBe(true)
+    expect(card('opt:frameBrief.noHindsight')).toMatchObject({ tryable: true, tryRecipe: FRAME })
+    expect(card('formats').tryable).toBe(false)
+  })
+
   it('a switch a run lacks is off: a game run and a Frame run with it off differ only in their recipe', () => {
     expect(diffKeys({ recipe: 'game' }, { recipe: FRAME, 'opt:frameBrief.noHindsight': 'off' })).toEqual(['recipe'])
   })

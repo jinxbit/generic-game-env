@@ -13,7 +13,7 @@
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
 // page keeps no state of its own. Beside each action the page shows the
 // command line that does the same (commands.ts).
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
 import { apiSettingText, commandFor, EFFORTS, MODELS, stepChosen, type ApiSettings, type StepApi } from '../src/commands.ts'
@@ -23,7 +23,7 @@ import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
-import type { Prefill } from '../src/overview.ts'
+import type { Prefill, TryChange } from '../src/overview.ts'
 import { OptionsScreen } from './OptionsScreen.tsx'
 import { readPrefill } from './prefill.ts'
 import { RunGroups } from './RunGroups.tsx'
@@ -612,11 +612,38 @@ type Pick = { stage: 0 | 1 } | { stage: 2 | 3 | 4; step: string } | { stage: 'ru
  * Batches screen links a batch's result so), its reply shown, or with a last
  * `advice` its brief and model advice.
  */
+/** A run's recipes as "Same input, other recipe or options" picks them (formats as `recipe=about`). */
+interface Recipes { recipe: string; relations: string; sources: string; formats: string[] }
+const recipesOf = (c: RunView['config']): Recipes => ({ recipe: c.recipe ?? 'game', relations: c.relations ?? '', sources: c.sources ?? '', formats: (c.formats ?? []).map((f) => (f.about ? `${f.recipe}=${f.about}` : f.recipe)) })
+
+function readTry(text: string): TryChange | undefined {
+  try {
+    const t = JSON.parse(text) as TryChange
+    return typeof t.key === 'string' && typeof t.value === 'string' ? t : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * What a rerun is expected to cost, before it starts: at most what this run
+ * cost (every step written again), half that through Batches, less every
+ * step whose prompt is unchanged. A stage this run didn't have adds its own.
+ */
+function expectedCost(usd: number | null, writer: string, changed: boolean): string {
+  const reuse = 'Steps whose prompt comes out the same are reused free; a change early in a pass (a recipe, a switch in Frame) changes nearly every step after it.'
+  if (usd === null || usd === 0) return `Expected cost: not known from this run (${writer === 'manual' || writer === 'replay' ? 'its replies were pasted or replayed' : 'it has no cost yet'}). ${reuse} "Nobody yet" stops at the first new step and shows its cost before anything is paid.`
+  return `Expected cost: up to about $${usd.toFixed(2)} through the API, $${(usd / 2).toFixed(2)} through Batches (what this run cost${changed ? ', plus any stage it didn\'t have' : ''}). ${reuse}`
+}
+
 function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings | null; at?: string[] }) {
   const [view, setView] = useState<RunView | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const advice = at.at(-1) === 'advice'
-  const target = (advice ? at.slice(0, -1) : at).join('/')
+  // `#/run/<id>/try/<json>`: one option's value to try on this run, from the Options page.
+  const tried = at[0] === 'try' && at[1] ? readTry(at[1]) : undefined
+  const deep = at[0] === 'try' ? [] : at
+  const advice = deep.at(-1) === 'advice'
+  const target = (advice ? deep.slice(0, -1) : deep).join('/')
   const [pick, setPick] = useState<Pick>(target ? { stage: target.startsWith('4-') ? 4 : target.startsWith('3-') ? 3 : 2, step: target } : { stage: 'run' })
   const [addFormat, setAddFormat] = useState<string[]>([])
   const recipes = useRecipes()
@@ -629,6 +656,10 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
   // Other step options for Fork and Rerun (null: the run's own), as New run shows them; what is sent is only what differs from the run.
   const [otherOptions, setOtherOptions] = useState<Record<string, boolean> | null>(null)
   const [optionRows, setOptionRows] = useState<StepOptionRow[]>([])
+  // Other recipes for "Same input, other recipe or options" (null: the run's own), and the new run's name (empty: named by what changed).
+  const [otherRecipes, setOtherRecipes] = useState<Recipes | null>(null)
+  const [newLabel, setNewLabel] = useState('')
+  const triedOnce = useRef(false)
   const load = useCallback(() => {
     call<RunView>('GET', `/api/runs/${enc(id)}`).then(
       (v) => {
@@ -654,6 +685,21 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
     }, 1000)
     return () => clearTimeout(t)
   }, [job, load])
+  // A change to try (from the Options page), set once the run is known.
+  useEffect(() => {
+    if (!tried || !view || triedOnce.current) return
+    triedOnce.current = true
+    const c = view.config
+    const base = recipesOf(c)
+    const { key, value } = tried
+    if (key === 'recipe') setOtherRecipes({ ...base, recipe: value })
+    else if (key === 'relations' || key === 'sources') setOtherRecipes({ ...base, [key]: value === 'off' ? '' : value })
+    else if (key === 'model') setOtherApi({ ...(c.api ?? {}), model: value })
+    else if (key.startsWith('opt:')) {
+      if (tried.recipe && tried.recipe !== base.recipe) setOtherRecipes({ ...base, recipe: tried.recipe })
+      setOtherOptions({ ...(c.stepOptions ?? {}), [key.slice(4)]: value === 'on' })
+    }
+  }, [tried, view])
   if (!view) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
   const { config, summary, marks } = view
   const resume = () => {
@@ -667,9 +713,28 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
     return was === now ? [] : [[r.key, now]]
   })) : {}
   const optionsAsked = Object.keys(changedOptions).length ? { stepOptions: changedOptions } : {}
+  // Same input, other recipes: only what differs from the run's is sent (an empty relations or sources drops that stage).
+  const ownRecipes = recipesOf(config)
+  const chosen = otherRecipes ?? ownRecipes
+  const recipesAsked = {
+    ...(chosen.recipe !== ownRecipes.recipe ? { recipe: chosen.recipe } : {}),
+    ...(chosen.relations !== ownRecipes.relations ? { relations: chosen.relations } : {}),
+    ...(chosen.sources !== ownRecipes.sources ? { sources: chosen.sources } : {}),
+    ...(chosen.formats.join('|') !== ownRecipes.formats.join('|') ? { formats: chosen.formats } : {}),
+  }
+  // The new run named by what changed: "<this run> + Write while it happens".
+  const changes = [
+    ...('recipe' in recipesAsked ? [`→ ${chosen.recipe}`] : []),
+    ...('relations' in recipesAsked ? [chosen.relations ? `→ relations ${chosen.relations}` : '− relations'] : []),
+    ...('sources' in recipesAsked ? [chosen.sources ? `→ sources ${chosen.sources}` : '− sources'] : []),
+    ...('formats' in recipesAsked ? [chosen.formats.length ? `→ formats ${chosen.formats.map((f) => f.split('=')[0]).join(', ')}` : '− formats'] : []),
+    ...Object.entries(changedOptions).map(([k, on]) => `${on ? '+' : '−'} ${optionRows.find((r) => r.key === k)?.label ?? k}`),
+    ...(otherApi && apiChosen(otherApi) ? [`→ ${apiSummary(otherApi)}`] : []),
+  ]
+  const autoLabel = changes.length ? `${config.label} ${changes.join(' ')}` : `${config.label} (rerun)`
   const rerun = () => {
     setError(null)
-    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
+    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, label: newLabel.trim() || autoLabel, ...recipesAsked, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
   }
   const fork = () => {
     const label = prompt('Label for the fork', `${config.label} (fork)`)
@@ -774,19 +839,37 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
         <summary>Write this run's annals into a game on this machine</summary>
         <LocalGames push={id} />
       </details>
-      <div className="bar">
-        <button onClick={rerun}>Rerun on the code as it is now</button>
-        <span className="muted small">A new run of the same game and slices: game log, engine story and every brief built again. Where a brief comes out the same, this run's reply is reused for free; from the first brief that changed, it is written by</span>
-        <select value={rerunWriter} onChange={(e) => setRerunWriter(e.target.value as 'manual' | 'api' | 'batch')}>
-          <option value="manual">nobody yet: stop there and show what it would cost</option>
-          <option value="api" disabled={!settings?.hasKey}>
-            Claude through the API{settings?.hasKey ? '' : ' (needs ANTHROPIC_API_KEY)'}
-          </option>
-          <option value="batch" disabled={!settings?.hasKey}>
-            Claude through the Batches API, half price, slower
-          </option>
-        </select>
-      </div>
+      <details className="panel" open={changes.length > 0 || tried !== undefined}>
+        <summary>Same input, other recipe or options{changes.length ? `: ${changes.join(' ')}` : ' (now: the same as this run)'}</summary>
+        {tried && (
+          <p className="small">
+            From the Options page: {tried.key.replace(/^opt:/, '')} {tried.value}
+            {tried.recipe && tried.recipe !== ownRecipes.recipe ? ` (on ${tried.recipe}, a recipe that has its step)` : ''}, set below. Check it and start.
+          </p>
+        )}
+        <p className="muted small">A new run on this run&apos;s exact input (its game, events and steps), with the recipes and switches below. Every step whose prompt comes out the same as here gets this run&apos;s reply back, free; from the first step that changed, it is written by the writer you pick.</p>
+        <div className="form">
+          <label>
+            Annals <RecipePick value={chosen.recipe} onChange={(r) => setOtherRecipes({ ...chosen, recipe: r })} recipes={recipes} />
+          </label>
+          <label>
+            Relations <RecipePick value={chosen.relations} onChange={(r) => setOtherRecipes({ ...chosen, relations: r })} recipes={recipes} stage="relations" none="none" />
+          </label>
+          <label>
+            Sources <RecipePick value={chosen.sources} onChange={(r) => setOtherRecipes({ ...chosen, sources: r })} recipes={recipes} stage="sources" none="none" />
+          </label>
+          <div>
+            Formats <FormatsPick value={chosen.formats} onChange={(f) => setOtherRecipes({ ...chosen, formats: f })} recipes={recipes} />
+          </div>
+        </div>
+        <p className="muted small">Step options, ticked as this run has them (the ones the recipes above have). Fork uses these too.</p>
+        <StepOptionsForm value={otherOptions ?? config.stepOptions ?? {}} onChange={setOtherOptions} recipe={chosen.recipe} relations={chosen.relations} sources={chosen.sources} onRows={setOptionRows} />
+        {(otherRecipes || otherOptions) && (
+          <button className="link small" onClick={() => { setOtherRecipes(null); setOtherOptions(null) }}>
+            back to this run&apos;s recipes and step options
+          </button>
+        )}
+      </details>
       <details>
         <summary>Fork or rerun with another model per step (effort, max tokens){otherApi ? `: ${apiChosen(otherApi) ? apiSummary(otherApi) : 'each step as its brief says'}` : ' (now: the same as this run)'}</summary>
         <p className="muted small">Set here, Fork and Rerun above use these instead of this run&apos;s. A step whose settings change is written again (its reply is not reused).</p>
@@ -797,17 +880,24 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
           </button>
         )}
       </details>
-      <details>
-        <summary>Fork or rerun with other step options{Object.keys(changedOptions).length ? `: ${stepOptionsSummary(changedOptions)}` : ' (now: the same as this run)'}</summary>
-        <p className="muted small">Ticked as this run has them. Set here, Fork and Rerun above switch these; the step a switch changes and every step after it are written again.</p>
-        <StepOptionsForm value={otherOptions ?? config.stepOptions ?? {}} onChange={setOtherOptions} recipe={config.recipe ?? 'game'} relations={config.relations ?? ''} sources={config.sources ?? ''} onRows={setOptionRows} />
-        {otherOptions && (
-          <button className="link small" onClick={() => setOtherOptions(null)}>
-            back to this run&apos;s step options
-          </button>
-        )}
-      </details>
-      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked })} />
+      <div className="bar">
+        <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder={autoLabel} size={Math.min(70, Math.max(30, autoLabel.length))} title="The new run's name; empty: named by what changed" />
+        <button onClick={rerun}>{changes.length ? 'Start on the same input' : 'Rerun on the code as it is now'}</button>
+        <span className="muted small">written by</span>
+        <select value={rerunWriter} onChange={(e) => setRerunWriter(e.target.value as 'manual' | 'api' | 'batch')}>
+          <option value="manual">nobody yet: stop at the first new step and show what it would cost</option>
+          <option value="api" disabled={!settings?.hasKey}>
+            Claude through the API{settings?.hasKey ? '' : ' (needs ANTHROPIC_API_KEY)'}
+          </option>
+          <option value="batch" disabled={!settings?.hasKey}>
+            Claude through the Batches API, half price, slower
+          </option>
+        </select>
+      </div>
+      <p className="muted small">
+        {expectedCost(summary?.totals.usd ?? null, config.writer.name, changes.length > 0)}
+      </p>
+      <Cli command={commandFor({ kind: 'rerun', run: id, label: newLabel.trim() || autoLabel, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...recipesAsked, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked })} />
       <ErrorLine error={error} />
       {job && (
         <details className="panel" open={running}>

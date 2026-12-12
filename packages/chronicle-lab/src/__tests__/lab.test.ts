@@ -348,6 +348,11 @@ describe('chronicle lab', () => {
     expect(stopped.steps.map((s) => s.chain!.map((c) => c.status).join(' '))).toEqual(['done reused reused done', 'done waiting not run not run'])
     expect(stopped.steps[1].why).toMatch(/about [\d,]+ tokens, about \$[\d.]+ to send/)
 
+    // Same input, another recipe: the parent's unchanged steps are still offered for reuse, and the runs list says whose rerun it is.
+    const other = rerunRun(runs, config.id, { recipe: 'reasons-then-write', label: `${config.label} → reasons-then-write` })
+    expect(other).toMatchObject({ recipe: 'reasons-then-write', label: `${config.label} → reasons-then-write`, slices: config.slices, writer: { name: 'manual', reuse: config.id } })
+    expect(rebuildIndex(runs).find((l) => l.id === other.id)).toMatchObject({ rerunOf: config.id })
+
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
@@ -357,6 +362,7 @@ describe('chronicle lab', () => {
   it('shows the command line for what the page does', () => {
     expect(commandFor({ kind: 'run', file: 'sample', slices: ['empire:e69'], recipe: 'draft-then-revise', writer: 'manual' })).toBe('npm run lab -- run sample --slice empire:e69 --recipe draft-then-revise --writer manual')
     expect(commandFor({ kind: 'rerun', run: '2026-12-10-0915-kush' })).toBe('npm run lab -- rerun 2026-12-10-0915-kush')
+    expect(commandFor({ kind: 'rerun', run: 'r', label: 'r + Write while it happens', recipe: 'translate-scope-frame-tell', relations: '', stepOptions: { 'frameBrief.noHindsight': true } })).toBe('npm run lab -- rerun r --label "r + Write while it happens" --recipe translate-scope-frame-tell --relations none --option frameBrief.noHindsight')
     expect(commandFor({ kind: 'run', file: 'C:\\dev\\my game.json', label: 'kush late' })).toBe('npm run lab -- run "C:\\dev\\my game.json" --label "kush late"')
   })
 

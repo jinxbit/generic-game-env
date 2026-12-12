@@ -8,7 +8,7 @@
 // game's own CHRONICLE_ANNALS action, keepSources through CHRONICLE_SOURCES.
 // Later, one at a time, they take their inputs explicitly.
 import { applyAction } from '@game-platform/sdk'
-import { grudgeProblems, grudgesFed, actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
+import { grudgeProblems, grudgesFed, actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, parseRelationsReply, recordRolls, relationsBrief as relationsBriefOf, relationsFixRequest, withRelations, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 import { FORMAT_TRANSFORMS, type FormatChecks, type FormatContext } from './formats.ts'
 
@@ -55,6 +55,8 @@ export interface TransformResult {
   checks?: StepChecks
   /** A kept sources pass's checks. */
   sourcesChecks?: SourcesChecks
+  /** A kept relations pass's checks. */
+  relationsChecks?: RelationsChecks
   /** The state carried to the next pass (a step that keeps the annals). */
   state?: GameState
   /** A kept format's checks. */
@@ -66,7 +68,7 @@ export interface TransformResult {
 export interface Transform {
   name: string
   /** The stage whose recipes may use it (`any`: every stage). */
-  stage: 'annals' | 'sources' | 'formats' | 'any'
+  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'any'
   description: string
   /** Keeps a pass's result: a recipe ends with one. */
   keeps?: boolean
@@ -107,14 +109,14 @@ const keepAnnals: Transform = {
     const ledgerBefore = annalsLedger(ctx.state)
     const k = kept(ctx, reply)
     if (!k.ok) {
-      const checks = checksOf(k.parsed, ctx.events, ledgerBefore, ledgerBefore, ctx.request.prompt)
+      const checks = checksOf(k.parsed, ctx.events, ledgerBefore, ledgerBefore)
       const result = resultMarkdown(ctx.pass, k.parsed, checks)
       return { output: { text: result }, files: { 'checks.json': json(checks), 'result.md': result }, failed: k.error, checks }
     }
     const applied = applyAction(ctx.state, k.action as GameAction)
     if (!applied.ok) return { output: { text: '' }, files: {}, failed: `The game refused the annals: ${applied.error}` }
     const state = applied.state as GameState
-    const checks = checksOf(k.parsed, ctx.events, ledgerBefore, annalsLedger(state), ctx.request.prompt)
+    const checks = checksOf(k.parsed, ctx.events, ledgerBefore, annalsLedger(state))
     const result = resultMarkdown(ctx.pass, k.parsed, checks)
     return {
       output: { text: result, data: { entries: k.parsed.entries.length } },
@@ -145,7 +147,7 @@ const annalsChecks: Transform = {
     const reply = inputs.at(-1)?.text ?? ''
     const k = kept(ctx, reply)
     const ledger = annalsLedger(ctx.state)
-    const checks = checksOf(k.parsed, ctx.events, ledger, k.ok ? ledger + '\n' + (k.parsed.ledger ?? '') : ledger, ctx.request.prompt)
+    const checks = checksOf(k.parsed, ctx.events, ledger, k.ok ? ledger + '\n' + (k.parsed.ledger ?? '') : ledger)
     const lines = checkLines(checks)
     const text = lines.length ? `The checks found:\n\n${lines.join('\n')}\n` : 'The checks found nothing to fix.\n'
     return { output: { text, data: { found: lines.length } }, files: { 'output.md': text, 'checks.json': json(checks) } }
@@ -394,6 +396,48 @@ const keepSources: Transform = {
   },
 }
 
+/** A relations pass's kept result: its pairs and their phases, length and the problems found. */
+export interface RelationsChecks {
+  pairs: number
+  entries: number
+  /** How many pairs were in each phase. */
+  phases: Record<string, number>
+  wordsPerEntry: number
+  problems: string[]
+  errors: string[]
+}
+
+const relationsBriefT: Transform = {
+  name: 'relationsBrief',
+  stage: 'relations',
+  description: "The engine's relations brief for the period (chronicleRelations.ts): every pair of peoples that has met, with what each prizes, the rolled bond (a means to an end, by era), the period's phase (peace, war breaks out, war, aftermath) and its roll, what the annals tell of them, and their story so far.",
+  run: (ctx): TransformResult => {
+    // Every roll that put words in it (the bonds, the steps, the causes, the aftermaths), kept beside the brief.
+    const { result: b, rolls } = recordRolls(() => relationsBriefOf(ctx.state, ctx.turn))
+    if (!b) return { output: { text: '' }, files: {}, failed: 'No pair of peoples has met yet.' }
+    return { output: { text: b.prompt, system: b.system, data: { effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': b.prompt, 'system.md': b.system, 'cues.json': json(b.cues), 'rolls.json': json(rolls) } }
+  },
+}
+
+const keepRelationsT: Transform = {
+  name: 'keepRelations',
+  stage: 'relations',
+  description: "Reads the reply it is given as the period's relation entries (one per pair the brief gave), checks them and keeps them apart from the annals (game.relations), which the annals never read.",
+  keeps: true,
+  check: (ctx, reply) => relationsFixRequest(parseRelationsReply(reply, ctx.state, ctx.turn)),
+  run: (ctx, inputs): TransformResult => {
+    const p = parseRelationsReply(inputs.at(-1)?.text ?? '', ctx.state, ctx.turn)
+    const phases: Record<string, number> = {}
+    for (const e of p.entries) phases[e.phase] = (phases[e.phase] ?? 0) + 1
+    const words = p.entries.map((e) => e.text.split(/\s+/).filter(Boolean).length)
+    const checks: RelationsChecks = { pairs: new Set([...p.entries.map((e) => e.pair)]).size + p.errors.filter((e) => / no entry\.$/.test(e)).length, entries: p.entries.length, phases, wordsPerEntry: words.length ? Math.round(words.reduce((a, b) => a + b, 0) / words.length) : 0, problems: p.problems, errors: p.errors }
+    const result = ['# Relations, period ' + ctx.turn, '', ...p.entries.flatMap((e) => [`## ${e.pair}, ${e.phase}${e.year ? `, ${e.year}` : ''}`, '', e.text, '', ...(e.facts.length ? [e.facts.map((f) => `- ${f}`).join('\n'), ''] : [])]), ...(p.problems.length ? ['## Problems', '', ...p.problems.map((x) => `- ${x}`), ''] : []), ...(p.errors.length ? ['## Errors', '', ...p.errors.map((x) => `- ${x}`), ''] : [])].join('\n')
+    const files = { 'parsed.json': json(p.entries), 'checks.json': json(checks), 'result.md': result }
+    if (p.errors.length) return { output: { text: result }, files, failed: p.errors.join(' '), relationsChecks: checks }
+    return { output: { text: result, data: { entries: p.entries.length } }, files, relationsChecks: checks, state: withRelations(ctx.state, ctx.turn, p.entries) }
+  },
+}
+
 const pickBest: Transform = {
   name: 'pickBest',
   stage: 'any',
@@ -409,4 +453,4 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }

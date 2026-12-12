@@ -96,10 +96,10 @@ type ApiStep = { key: string; recipe: string; step: string; stage: string; effor
  * A) its effort and reply budget. Left alone, a step runs as its recipe or
  * brief says, as in the game.
  */
-function ApiSettingsForm({ value, onChange, recipe, sources, formats }: { value: ApiSettings; onChange: (a: ApiSettings) => void; recipe: string; sources: string; formats: string[] }) {
+function ApiSettingsForm({ value, onChange, recipe, relations = '', sources, formats }: { value: ApiSettings; onChange: (a: ApiSettings) => void; recipe: string; relations?: string; sources: string; formats: string[] }) {
   const [steps, setSteps] = useState<{ model: string; steps: ApiStep[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const query = `recipe=${enc(recipe)}&sources=${enc(sources)}&formats=${enc(formats.join(','))}`
+  const query = `recipe=${enc(recipe)}&relations=${enc(relations)}&sources=${enc(sources)}&formats=${enc(formats.join(','))}`
   useEffect(() => {
     call<{ model: string; steps: ApiStep[] }>('GET', `/api/api-steps?${query}`).then(setSteps, (e: Error) => setError(e.message))
   }, [query])
@@ -205,7 +205,7 @@ function FormatsPick({ value, onChange, recipes }: { value: string[]; onChange: 
   )
 }
 
-function RecipePick({ value, onChange, recipes, stage = 'annals', none }: { value: string; onChange: (r: string) => void; recipes: RecipeListing[]; stage?: 'annals' | 'sources'; none?: string }) {
+function RecipePick({ value, onChange, recipes, stage = 'annals', none }: { value: string; onChange: (r: string) => void; recipes: RecipeListing[]; stage?: 'annals' | 'relations' | 'sources'; none?: string }) {
   const picked = recipes.find((r) => r.name === value)
   return (
     <>
@@ -353,8 +353,9 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
   const [steps, setSteps] = useState('')
   // A run started from a sources recipe's page runs the game's annals with it.
   const startsSources = initialRecipe?.startsWith('sources-') ?? false
-  const [recipe, setRecipe] = useState(initialRecipe && !startsSources ? initialRecipe : 'game')
+  const [recipe, setRecipe] = useState(initialRecipe && !startsSources && !initialRecipe.startsWith('relations') ? initialRecipe : 'game')
   const [sources, setSources] = useState(startsSources ? initialRecipe! : '')
+  const [relations, setRelations] = useState(initialRecipe && initialRecipe.startsWith('relations') ? initialRecipe : '')
   const recipes = useRecipes()
   // A run started from a formats recipe's page runs the game's annals and that format.
   const startsFormat = !!initialRecipe && recipes.find((r) => r.name === initialRecipe)?.stage === 'formats'
@@ -367,7 +368,7 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
   }, [startsFormat, initialRecipe])
   const [error, setError] = useState<string | null>(null)
   const [api, setApi] = useState<ApiSettings>({})
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}) }
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -391,6 +392,10 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
       </label>
       <label>
         Recipe <RecipePick value={recipe} onChange={setRecipe} recipes={recipes} />
+      </label>
+      <label>
+        Relations <RecipePick value={relations} onChange={setRelations} recipes={recipes} stage="relations" none="none" />
+        <span className="muted small">After each turn&apos;s annals: one entry per pair of peoples that has met, laid over the annals and never read by them (the bond between them in peace, the crisis that breaks it, the war, the aftermath).</span>
       </label>
       <label>
         Sources <RecipePick value={sources} onChange={setSources} recipes={recipes} stage="sources" none="none (annals only)" />
@@ -423,7 +428,7 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
       </label>
       <details>
         <summary>API settings{apiChosen(api) ? `: ${apiSummary(api)}` : ' (as the game: each step as its brief says)'}</summary>
-        <ApiSettingsForm value={api} onChange={setApi} recipe={recipe} sources={sources} formats={formats.map((f) => f.split('=')[0])} />
+        <ApiSettingsForm value={api} onChange={setApi} recipe={recipe} relations={relations} sources={sources} formats={formats.map((f) => f.split('=')[0])} />
       </details>
       <button onClick={submit}>Start the run</button>
       <Cli command={commandFor({ kind: 'run', ...asked })} />
@@ -447,6 +452,7 @@ function WriterPick({ value, onChange, hasKey }: { value: WriterName; onChange: 
 // ---------------------------------------------------------------- one run
 
 type Pick = { stage: 0 | 1 } | { stage: 2 | 3 | 4; step: string } | { stage: 'run' }
+// A relations pass is picked as stage 2: it belongs to its turn's annals.
 
 function RunScreen({ id, settings }: { id: string; settings: Settings | null }) {
   const [view, setView] = useState<RunView | null>(null)
@@ -505,7 +511,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     if (text !== null) call('POST', `/api/runs/${enc(id)}/marks`, { note: text }).then(load)
   }
   const running = job !== null && !job.done
-  const step = pick.stage === 2 ? view.steps.find((s) => s.step === pick.step) : pick.stage === 3 ? view.sources.find((s) => s.step === pick.step) : pick.stage === 4 ? view.formats.find((s) => s.step === pick.step) : undefined
+  const step = pick.stage === 2 ? (view.steps.find((s) => s.step === pick.step) ?? view.relations.find((s) => s.step === pick.step)) : pick.stage === 3 ? view.sources.find((s) => s.step === pick.step) : pick.stage === 4 ? view.formats.find((s) => s.step === pick.step) : undefined
   const addFormats = () => {
     if (!addFormat.length) return
     setError(null)
@@ -542,6 +548,12 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
             <>
               {' '}
               · sources <a href={`#/recipe/${enc(config.sources)}`}>{config.sources}</a>
+            </>
+          )}
+          {config.relations && (
+            <>
+              {' '}
+              · relations <a href={`#/recipe/${enc(config.relations)}`}>{config.relations}</a>
             </>
           )}
         </span>
@@ -599,7 +611,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       <details>
         <summary>Fork or rerun with other API settings{otherApi ? `: ${apiChosen(otherApi) ? apiSummary(otherApi) : 'each step as its brief says'}` : ' (now: the same as this run)'}</summary>
         <p className="muted small">Set here, Fork and Rerun above use these instead of this run&apos;s. A step whose settings change is written again (its reply is not reused).</p>
-        <ApiSettingsForm value={otherApi ?? config.api ?? {}} onChange={setOtherApi} recipe={config.recipe ?? 'game'} sources={config.sources ?? ''} formats={(config.formats ?? []).map((f) => f.recipe)} />
+        <ApiSettingsForm value={otherApi ?? config.api ?? {}} onChange={setOtherApi} recipe={config.recipe ?? 'game'} relations={config.relations ?? ''} sources={config.sources ?? ''} formats={(config.formats ?? []).map((f) => f.recipe)} />
         {otherApi && (
           <button className="link small" onClick={() => setOtherApi(null)}>
             back to this run&apos;s settings
@@ -636,6 +648,21 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           <button className={`step ${pick.stage === 'run' ? 'active' : ''}`} onClick={() => setPick({ stage: 'run' })}>
             The whole annals, ledger, summary and recipe
           </button>
+        </div>
+        <div className={`stage ${view.relations.length || config.relations ? '' : 'disabled'}`}>
+          <div className="stage-title">2b · Relations</div>
+          {view.relations.map((s) => (
+            <button key={s.step} className={`step ${pick.stage === 2 && pick.step === s.step ? 'active' : ''}`} onClick={() => setPick({ stage: 2, step: s.step })}>
+              <span>After turn {s.turn}</span>
+              <span className={`status ${s.status}`}>{s.status}</span>
+              {s.stale && <span className="tag stale">stale</span>}
+              <span className="muted small">
+                {s.relations ? `${s.relations.entries} entries · ${Object.entries(s.relations.phases).map(([k, n]) => `${n} ${k}`).join(', ')} · ${s.relations.problems.length + s.relations.errors.length} issues` : (s.why ?? '')}
+                {s.metrics?.usd != null ? ` · ${money(s.metrics.usd)}` : ''}
+              </span>
+            </button>
+          ))}
+          {!view.relations.length && <p className="muted small">{config.relations ? 'No relations yet: they come once two peoples have met.' : 'No relations in this run: start one with a relations recipe.'}</p>}
         </div>
         <div className={`stage ${view.sources.length || config.sources ? '' : 'disabled'}`}>
           <div className="stage-title">3 · Invented annals</div>
@@ -685,8 +712,9 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       </div>
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
-      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md', 'relations.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+      {pick.stage === 'run' && config.relations && <RunRecipe key={`r${view.summary?.relationPasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.relations.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.sources && <RunRecipe key={`s${view.summary?.sourcePasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.sources.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} mark={marks.turns?.[itemKey(step.step)]} onMarked={load} onOpenStep={(s) => setPick({ stage: s.startsWith('4-') ? 4 : s.startsWith('3-') ? 3 : 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
     </main>
@@ -751,10 +779,10 @@ function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: stri
   return (
     <div className="panel">
       <div className="bar">
-        <strong>{step.format !== undefined || step.step.startsWith('4-') ? `${itemLabel({ turn: step.turn, stage: 'formats', pass: step.step, ...(step.format?.about ? { subject: step.format.about } : {}) })}${step.recipe ? ` (recipe ${step.recipe})` : ''}` : step.subject ? `After turn ${step.turn}: sources for ${step.subject}` : `Turn ${step.turn}${step.actor ? ` · ${step.actor}` : ''}`}</strong>
+        <strong>{step.format !== undefined || step.step.startsWith('4-') ? `${itemLabel({ turn: step.turn, stage: 'formats', pass: step.step, ...(step.format?.about ? { subject: step.format.about } : {}) })}${step.recipe ? ` (recipe ${step.recipe})` : ''}` : step.subject ? `After turn ${step.turn}: sources for ${step.subject}` : step.step.startsWith('2-relations/') ? `After turn ${step.turn}: relations` : `Turn ${step.turn}${step.actor ? ` · ${step.actor}` : ''}`}</strong>
         <span className={`status ${step.status}`}>{step.status}</span>
         {step.why && <span className="muted">{step.why}</span>}
-        {(step.checks || step.sources || (step.format && !step.format.errors.length)) && <TurnMark run={id} turn={itemKey(step.step)} value={mark} onSaved={onMarked} />}
+        {(step.checks || step.sources || step.relations || (step.format && !step.format.errors.length)) && <TurnMark run={id} turn={itemKey(step.step)} value={mark} onSaved={onMarked} />}
       </div>
       {step.chain.length > 1 && (
         <div className="chain">
@@ -837,7 +865,7 @@ function RunRecipe({ id, onSaved, path = 'recipe.json' }: { id: string; onSaved:
   return (
     <div className="panel">
       <div className="bar">
-        <strong>This run&apos;s {path === 'recipe.json' ? 'annals' : 'sources'} recipe</strong>
+        <strong>This run&apos;s {path === 'recipe.json' ? 'annals' : path === 'recipe.relations.json' ? 'relations' : 'sources'} recipe</strong>
         <span className="muted small">A copy taken when the run first ran. Edit it here to try other templates or settings on this run alone (the recipe file stays as it is); then Run, and the steps whose prompts change run again.</span>
         {!editing && <button onClick={() => setEditing(true)}>Edit this run&apos;s recipe</button>}
       </div>
@@ -1437,7 +1465,7 @@ function RecipesScreen() {
               <td>
                 <a href={`#/recipe/${enc(r.name)}`}>{r.name}</a>
               </td>
-              <td className="small">{r.stage === 'formats' ? '4 · formats' : r.stage === 'sources' ? '3 · sources' : r.stage === 'annals' ? '2 · annals' : '–'}</td>
+              <td className="small">{r.stage === 'formats' ? '4 · formats' : r.stage === 'sources' ? '3 · sources' : r.stage === 'relations' ? '2b · relations' : r.stage === 'annals' ? '2 · annals' : '–'}</td>
               <td>{r.builtIn ? <span className="muted small">built in</span> : <span className="tag">yours</span>}</td>
               <td className="small">{r.steps.join(' → ') || '–'}</td>
               <td className="small">{r.description}</td>

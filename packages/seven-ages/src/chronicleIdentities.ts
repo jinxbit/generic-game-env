@@ -112,7 +112,7 @@ export function identityLine(x: EmpireIdentity): string {
 }
 
 /** One glory category as what a people prizes (data/chronicleTerms.ts GLORY_CORE). */
-function gloryWord(c: GloryCategory): string {
+export function gloryWord(c: GloryCategory): string {
   const w = GLORY_CORE[c.kind] ?? c.kind
   const region = c.region === 'world' ? 'land and sea everywhere' : c.region ?? 'its region'
   return w.replace('{region}', `${region}${c.areaKind && c.areaKind !== 'all' ? ` (${c.areaKind})` : ''}`).replace('{resource}', c.resource ?? 'a resource').replace('{religion}', c.religion ?? 'its own')

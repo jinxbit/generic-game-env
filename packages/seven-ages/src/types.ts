@@ -866,6 +866,30 @@ export interface ChronicleEvent {
 }
 
 /**
+ * One period of the story between two peoples (chronicleRelations.ts): the
+ * politics the annals leave untold, over what they tell. Narrative only.
+ */
+export interface RelationEntry {
+  /** `relation:<turn>:<pair>`. */
+  id: string
+  turn: number
+  /** `e14|e21`: the two empire ids, sorted. */
+  pair: string
+  empires: [EmpireId, EmpireId]
+  phase: 'peace' | 'crisis' | 'war' | 'aftermath'
+  year: string
+  text: string
+  /** What the entry fixed for later periods (a treaty, a marriage, a debt). */
+  facts: string[]
+  /** The record's events between them that period. */
+  events: number[]
+  /** The bond (the rolled means to an end) it was told under. */
+  bond: string
+  /** The period's roll: the bond's step, the crisis's cause or the aftermath's shape. */
+  roll?: string
+}
+
+/**
  * One entity's story told as a single account (a "retelling"): Claude re-weaves
  * the scenes tagged with it into one narrative, from a brief the follow page
  * copies (chronicleRetelling.ts). Narrative only: it never affects the rules.
@@ -1345,6 +1369,8 @@ export interface GameData {
   annalsThroughEvent?: number
   /** The annals' ledger (Markdown): the facts they fixed (calendar, each empire's scale, names, translations), carried to the next pass. */
   annalsLedger?: string
+  /** The relations pass's entries (chronicleRelations.ts): what lay between two peoples, period by period, laid over the annals and never read by them. Only the chronicle lab writes them so far. Absent until the first. */
+  relations?: RelationEntry[]
   /** What critics found weak in each empire's annals (chronicleSources.ts), oldest first. */
   annalCritiques?: AnnalCritiquePoint[]
   /** Sources that came to light about the annals (chronicleSources.ts), oldest first. The annals themselves never change. */

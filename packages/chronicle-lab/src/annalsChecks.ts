@@ -16,7 +16,7 @@ export interface StepChecks {
   repeated6gramPct: number
   duplicateLines: number
   newNames: string[]
-  /** Contests whose ledger line names another lens than the engine's sheet gave (older runs lack this). */
+  /** Contests whose ledger line named another lens than the engine's sheet gave: runs made before 12 Dec 2026, when a contest still had a rolled lens. */
   lensMismatches?: string[]
 }
 
@@ -27,40 +27,7 @@ export function entryMarkdown(e: AnnalEntry): string {
   return `### ${head}\n\n${e.text}\n\n_${meta}_\n`
 }
 
-/** The lines of one ledger section (`### <title>`). */
-function ledgerSection(ledger: string, title: string): string[] {
-  const out: string[] = []
-  let inside = false
-  for (const line of ledger.split('\n')) {
-    if (line.startsWith('### ')) inside = line.slice(4).trim() === title
-    else if (inside && line.startsWith('- ')) out.push(line)
-  }
-  return out
-}
-
-/**
- * The ledger's new Contests lines against the engine's contest sheets: the
- * lens is the engine's roll and binding, so a line that names another one
- * ("lens: battle" where the sheet said war) is flagged.
- */
-export function lensMismatches(prompt: string, entries: { id: string; events: number[] }[], ledgerBefore: string, ledgerAfter: string): string[] {
-  const engine = new Map([...prompt.matchAll(/\(event #(\d+)\), lens: ([^\n]+)/g)].map((m) => [Number(m[1]), m[2].trim().toLowerCase()]))
-  const before = new Set(ledgerSection(ledgerBefore, 'Contests'))
-  const out: string[] = []
-  for (const line of ledgerSection(ledgerAfter, 'Contests')) {
-    if (before.has(line)) continue
-    const id = /`(annal:\d+)`/.exec(line)?.[1]
-    const said = /lens:\s*([^;]+)/.exec(line)?.[1]?.trim().toLowerCase()
-    const entry = entries.find((e) => e.id === id)
-    const lens = entry?.events.map((n) => engine.get(n)).find(Boolean)
-    if (!id || !said || !lens) continue
-    const fits = said === lens || lens.split(' or ').includes(said) || said.includes(lens)
-    if (!fits) out.push(`${id}: the ledger says lens "${said}", the engine's sheet gave "${lens}"`)
-  }
-  return out
-}
-
-export function checksOf(parsed: ParsedAnnals, stepEvents: number[], ledgerBefore: string, ledgerAfter: string, prompt = ''): StepChecks {
+export function checksOf(parsed: ParsedAnnals, stepEvents: number[], ledgerBefore: string, ledgerAfter: string): StepChecks {
   const entries = parsed.entries
   const text = entries.map((e) => e.text).join('\n')
   const told = new Set(entries.flatMap((e) => e.events))
@@ -79,7 +46,6 @@ export function checksOf(parsed: ParsedAnnals, stepEvents: number[], ledgerBefor
     repeated6gramPct: repeated6gramPct(text),
     duplicateLines: duplicateLines(text),
     newNames: ledgerNames(ledgerAfter).filter((n) => !before.has(n)),
-    lensMismatches: lensMismatches(prompt, entries, ledgerBefore, ledgerAfter),
   }
 }
 

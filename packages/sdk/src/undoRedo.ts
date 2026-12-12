@@ -1,6 +1,7 @@
 import { resolveHistory, undoTarget } from './historyFold.ts'
 import { definitionFor } from './registry.ts'
-import { replayActions } from './replay.ts'
+import { replayActions, type ReplayOptions } from './replay.ts'
+import type { LoggedAction } from './actions.ts'
 import type { ActionResult, GameState } from './types.ts'
 
 /** Same `viaAdminMode` stamp applyActionWithSteps gives every other entry logged while admin mode is on. */
@@ -21,21 +22,34 @@ export { resolveHistory } from './historyFold.ts'
  * One call always reverts exactly one log entry, including any forced
  * follow-ups folded into it (see applyAction's doc comment).
  */
-export function applyUndoAction(genesis: GameState, state: GameState, playerId: string | null): ActionResult {
+export function applyUndoAction(genesis: GameState, state: GameState, playerId: string | null, options?: ReplayOptions): ActionResult {
   if (!resolveHistory(state.actionHistory).canUndo) {
     return { ok: false, error: 'Nothing left to undo.' }
   }
-  const history = [...state.actionHistory, { action: { type: 'UNDO_ACTION' as const, playerId }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
-  return { ok: true, state: replayActions(genesis, history) }
+  return { ok: true, state: replayActions(genesis, historyWithUndo(state, playerId), options) }
+}
+
+/**
+ * The raw history an Undo by `playerId` would leave — `state`'s plus the
+ * UNDO_ACTION entry — for a caller that wants to know what it will replay
+ * before it does (the undo-action Edge Function picks a replay checkpoint for
+ * it, ./replayCheckpoints.ts).
+ */
+export function historyWithUndo(state: GameState, playerId: string | null): LoggedAction[] {
+  return [...state.actionHistory, { action: { type: 'UNDO_ACTION' as const, playerId }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
+}
+
+/** historyWithUndo's mirror for Redo. */
+export function historyWithRedo(state: GameState, playerId: string | null): LoggedAction[] {
+  return [...state.actionHistory, { action: { type: 'REDO_ACTION' as const, playerId }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
 }
 
 /** Submits one REDO_ACTION against `state` — the mirror of applyUndoAction above. */
-export function applyRedoAction(genesis: GameState, state: GameState, playerId: string | null): ActionResult {
+export function applyRedoAction(genesis: GameState, state: GameState, playerId: string | null, options?: ReplayOptions): ActionResult {
   if (!resolveHistory(state.actionHistory).canRedo) {
     return { ok: false, error: 'Nothing left to redo.' }
   }
-  const history = [...state.actionHistory, { action: { type: 'REDO_ACTION' as const, playerId }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
-  return { ok: true, state: replayActions(genesis, history) }
+  return { ok: true, state: replayActions(genesis, historyWithRedo(state, playerId), options) }
 }
 
 /**

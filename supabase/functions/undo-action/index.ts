@@ -17,7 +17,7 @@
 //
 // Request body: `{ gameId: string }` — no action payload, by design. The
 // response's `state` is redacted the same way apply-action's is.
-import { applyUndoAction, isUndoLockedByReveal } from '@game-platform/sdk'
+import { applyUndoAction, historyWithUndo, isUndoLockedByReveal, type GameState as EngineGameState } from '@game-platform/sdk'
 import {
   buildGenesisState,
   corsHeaders,
@@ -25,6 +25,9 @@ import {
   jsonResponse,
   loadFullGameAndPlayers,
   loadGameContext,
+  loadReplayCheckpoints,
+  keepReplayCheckpointsLater,
+  replayCheckpointFor,
   respondToWrite,
   withViewLog,
   serviceRoleClient,
@@ -63,7 +66,9 @@ Deno.serve(async (req) => {
   if (!gameId) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
 
   const supabase = serviceRoleClient()
-  const ctx = await loadGameContext(supabase, gameId, callerUserId)
+  // The game's replay checkpoints are read alongside it: the replay below
+  // starts from the furthest one that fits instead of from genesis.
+  const [ctx, storedCheckpoints] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), loadReplayCheckpoints(supabase, gameId)])
   if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
 
   const isSeated = ctx.players.some((p) => p.user_id === callerUserId)
@@ -84,7 +89,14 @@ Deno.serve(async (req) => {
   // the game is replayed from genesis once, not twice: two replays of a long
   // 7 Ages game went over the Edge Runtime's CPU hard limit, which kills the
   // worker and answers 500 (see isUndoLockedByReveal's doc comment).
-  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId)
+  // Replays from the furthest replay checkpoint that fits rather than from
+  // genesis (packages/sdk/src/replayCheckpoints.ts): a full replay of a long
+  // 7 Ages game went past the Edge Runtime's CPU hard limit, which kills the
+  // worker and answers 500. Checkpoints the replay passes are kept, so the
+  // next undo is cheap even when this one had to start from genesis.
+  const from = await replayCheckpointFor(storedCheckpoints, historyWithUndo(ctx.gameState.state, callerPlayerId))
+  const passed: EngineGameState[] = []
+  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId, { from, onCheckpoint: (checkpoint) => passed.push(checkpoint) })
   if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
 
   const ownerOverrideAvailable = ctx.isOwnerOrAdmin && Boolean(ctx.gameState.state.adminModeActive)
@@ -101,6 +113,8 @@ Deno.serve(async (req) => {
   if (newVersion === null) {
     return jsonResponse(409, { ok: false, error: 'Game state changed concurrently — refetch and retry.' })
   }
+  // Only the furthest two: the ones an undo from here will reach first.
+  if (passed.length > 0) keepReplayCheckpointsLater(supabase, gameId, passed.slice(-2))
 
   // Same write-side redaction as apply-action — see redactedResponseState.
   return respondToWrite('undo-action', ctx, callerUserId, written, newVersion, { sinceActionIndex, protocol, fallbackReason, viewLog })

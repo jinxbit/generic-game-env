@@ -26,6 +26,9 @@ export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  // Lets the browser reuse a preflight instead of sending an OPTIONS before
+  // every move (Chrome keeps it at most 2 hours, Firefox 24).
+  'Access-Control-Max-Age': '86400',
 }
 
 export function jsonResponse(status: number, body: unknown, extraHeaders: Record<string, string> = {}): Response {
@@ -94,18 +97,19 @@ export interface GameContext {
 
 /** Loads everything apply-action/undo-action/redo-action/get-game-state need about one game in one place, or null if the game/its state doesn't exist. */
 export async function loadGameContext(supabase: SupabaseClient, gameId: string, callerUserId: string): Promise<GameContext | null> {
-  const [{ data: game, error: gameError }, { data: players, error: playersError }, { data: gameState, error: stateError }] = await Promise.all([
+  // All four reads at once: each is a round trip to the database, and every
+  // move waits for this before anything else can happen.
+  const [{ data: game, error: gameError }, { data: players, error: playersError }, { data: gameState, error: stateError }, { data: profile, error: profileError }] = await Promise.all([
     supabase.from('games').select('id, play_mode, created_by, status').eq('id', gameId).maybeSingle(),
     supabase.from('players').select('id, user_id').eq('game_id', gameId),
     supabase.from('game_state').select('state, version').eq('game_id', gameId).maybeSingle(),
+    supabase.from('profiles').select('is_admin').eq('user_id', callerUserId).maybeSingle(),
   ])
   if (gameError) throw gameError
   if (playersError) throw playersError
   if (stateError) throw stateError
-  if (!game || !players || !gameState) return null
-
-  const { data: profile, error: profileError } = await supabase.from('profiles').select('is_admin').eq('user_id', callerUserId).maybeSingle()
   if (profileError) throw profileError
+  if (!game || !players || !gameState) return null
 
   const isAdmin = profile?.is_admin ?? false
   const rawGameState = gameState as RawGameStateRow
@@ -246,11 +250,7 @@ export function moveRandomSource(randomSeed: string, state: GameState, action: A
  * end up with whichever insert won.
  */
 export async function loadRandomSeed(supabase: SupabaseClient, gameId: string): Promise<string> {
-  const read = async () => {
-    const { data, error } = await supabase.from('game_secrets').select('random_seed').eq('game_id', gameId).maybeSingle()
-    if (error) throw error
-    return (data as { random_seed: string } | null)?.random_seed ?? null
-  }
+  const read = () => readRandomSeed(supabase, gameId)
   const existing = await read()
   if (existing) return existing
   const { error } = await supabase.from('game_secrets').insert({ game_id: gameId, random_seed: generateRandomSeed() })
@@ -258,6 +258,13 @@ export async function loadRandomSeed(supabase: SupabaseClient, gameId: string): 
   const created = await read()
   if (!created) throw new Error("Could not create the game's random seed.")
   return created
+}
+
+/** The game's secret random seed if it has one yet — loadRandomSeed without the create. */
+export async function readRandomSeed(supabase: SupabaseClient, gameId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('game_secrets').select('random_seed').eq('game_id', gameId).maybeSingle()
+  if (error) throw error
+  return (data as { random_seed: string } | null)?.random_seed ?? null
 }
 
 /**
@@ -456,7 +463,7 @@ export function respondWithViewLog(
   if ((request.protocol ?? 1) < 3 || !hasViewLog(trueState.actionHistory)) return null
   const history = trueState.actionHistory
   const view = viewOf(trueState, viewerId)
-  const stateHash = hashGameStateView({ ...view, actionHistory: history })
+  const stateHash = viewHash(trueState, viewerId)
   const tagged = (shape: string, body: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
     logStateResponse({ fn, shape, reason: 'view-log', protocol: 3, ...extra })
     return jsonResponse(200, { ok: true, viewLog: true, ...body, version }, { 'x-state-shape': shape, 'x-state-reason': 'view-log' })
@@ -474,6 +481,24 @@ export function respondWithViewLog(
 
   return tagged('view-full', { view, entries: history.map((entry) => viewerEntry(entry, trueState, viewerId, false)), stateHash })
 }
+
+/**
+ * The hash of `viewerId`'s view of `state` that a view-log response carries
+ * (hashGameStateView over viewOf), once per state and viewer: the write's own
+ * response and the caller's view push need the same one, and hashing a whole
+ * view is one of a move's bigger server costs.
+ */
+function viewHash(state: GameState, viewerId: string | null): string {
+  const key = viewerId ?? ''
+  let byViewer = viewHashes.get(state)
+  const cached = byViewer?.get(key)
+  if (cached !== undefined) return cached
+  const hash = hashGameStateView({ ...viewOf(state, viewerId), actionHistory: state.actionHistory })
+  if (!byViewer) viewHashes.set(state, (byViewer = new Map()))
+  byViewer.set(key, hash)
+  return hash
+}
+const viewHashes = new WeakMap<GameState, Map<string, string>>()
 
 /** A view-delta's entries from `from` on, in `viewerId`'s form, and the earlier entries whose secrecy for them has flipped since. */
 function viewDeltaParts(trueState: GameState, viewerId: string | null, from: number) {
@@ -533,7 +558,7 @@ export function viewPushMessages(ctx: Pick<GameContext, 'game' | 'players'>, sta
   const messages: { topic: string; event: string; payload: unknown; private: true }[] = []
   for (const [userId, viewerId] of seatOf) {
     const { entries, revised } = viewDeltaParts(state, viewerId, from)
-    const stateHash = hashGameStateView({ ...viewOf(state, viewerId), actionHistory: state.actionHistory })
+    const stateHash = viewHash(state, viewerId)
     const payload = { ok: true, viewLog: true, from, entries, ...(revised.length > 0 ? { revised } : {}), stateHash, version }
     if (JSON.stringify(payload).length > VIEW_PUSH_MAX_BYTES) continue
     messages.push({ topic: viewPushTopic(ctx.game.id, userId), event: VIEW_PUSH_EVENT, payload, private: true })
@@ -583,7 +608,10 @@ export function respondToWrite(fn: string, ctx: GameContext, callerUserId: strin
   const response = viewLogResponse ?? respondWithState(fn, state, redactedResponseState(ctx, callerUserId, state), version, request)
   // `ctx.gameState` is the row this write replaced, so its log length is
   // where every caught-up client's cursor stands.
-  inBackground(Promise.resolve().then(() => sendViewPush(viewPushMessages(ctx, state, version, ctx.gameState.state.actionHistory.length))))
+  // Built on a later macrotask, not a microtask, so the response is handed
+  // over first: building every seat's push (a view and a hash each) cost as
+  // much again as the response, and the mover used to wait for it.
+  inBackground(new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => sendViewPush(viewPushMessages(ctx, state, version, ctx.gameState.state.actionHistory.length))))
   return response
 }
 

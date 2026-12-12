@@ -86,11 +86,29 @@ export function viewersOf(state: GameState): (string | null)[] {
  * setup drew never need to reach them (and setup may deal secrets).
  */
 export function viewOf(state: GameState, viewerId: string | null): PlayerView {
+  const key = viewerKey(viewerId)
+  let byViewer = viewCache.get(state)
+  const cached = byViewer?.get(key)
+  if (cached) return cached
   const { actionHistory, setupRandom, ...rest } = state
   void actionHistory
   void setupRandom
-  return { ...rest, game: definitionFor(state).redactGame(state, viewerId) }
+  const view = { ...rest, game: definitionFor(state).redactGame(state, viewerId) }
+  if (!byViewer) viewCache.set(state, (byViewer = new Map()))
+  byViewer.set(key, view)
+  return view
 }
+
+/**
+ * viewOf's answers, per state object. A write to a hidden-information game
+ * asks for the same views several times — recordEntryViews for the entry's
+ * patches, then the response and every seat's view push for the hash — and
+ * a game's redactGame copies the whole game, so computing each once roughly
+ * halves a move's server time. Safe because a GameState is never mutated
+ * once made (event sourcing, see applyAction.ts), and callers only read the
+ * views. Weak, so a state and its views go together.
+ */
+const viewCache = new WeakMap<GameState, Map<string, PlayerView>>()
 
 /** Whether every entry of a log carries a recorded view — what the view protocol needs; a game started before it has none. */
 export function hasViewLog(history: LoggedAction[]): boolean {

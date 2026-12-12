@@ -15,29 +15,37 @@
 // leaves the middle one, so the map scrolls round without end. Neighbours that
 // sit one square apart (or across a crossing arrow) are joined by a dashed
 // connector: a connector means you can cross.
+//
+// It zooms like the map: see GridScroller.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaId, MapArea } from '../../types.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridFor, scalePath, type Cell, type GridLayout } from './gridLayout.ts'
 
 /** A square, in drawing units. */
 const S = 24
-/** On-screen pixels per square, smallest to largest. */
-const ZOOMS = [18, 26, 36, 48, 64, 84]
-const ZOOM_KEY = 'seven-ages:gridZoom'
+const MAX_ZOOM = 8
+/** The zoom (1 = one copy of the world as wide as the view), remembered per browser. */
+const ZOOM_KEY = 'seven-ages:gridZoomX'
+/** Wheel pixels to zoom factor, as on the map: one mouse-wheel notch (~100 px) is about ×1.2. */
+const WHEEL_RATE = 0.0018
+/** The +/− buttons' factor. */
+const STEP = 1.5
 const SEA_SHADES = ['#0369a1', '#0e7490', '#1d4ed8', '#0284c7']
 const OCEAN_SHADES = ['#0c4a6e', '#164e63', '#1e3a8a']
 
-function savedZoom(): number {
+/** The saved zoom, if any (the first view then sizes squares for the screen, see GridScroller). */
+function savedZoom(): number | null {
   try {
     const z = Number(localStorage.getItem(ZOOM_KEY))
-    if (ZOOMS.includes(z)) return z
+    if (z > 0 && z <= MAX_ZOOM) return z
   } catch {
     // private mode
   }
-  return typeof window !== 'undefined' && window.innerWidth < 900 ? 48 : 36
+  return null
 }
 
 /** Everything about the layout that doesn't change with the game: shades, sea outlines, connectors. */
@@ -101,78 +109,329 @@ export function GridMap(props: MapProps) {
   return <GridScroller {...props} grid={g} />
 }
 
+/**
+ * The zoom works as on the map (../Board.tsx ScrollableMap): continuous, the
+ * wheel or a trackpad pinch zooms around the pointer (a mouse-wheel notch
+ * glides there, a trackpad follows 1:1), a sideways swipe pans, − / + / Fit
+ * buttons with the zoom shown between them, the arrow keys pan and + / −
+ * zoom, and the zoom is remembered per browser. On a touch screen two fingers
+ * pinch round their midpoint (one finger scrolls natively). 1× is one copy
+ * of the world as wide as the view; the smallest zoom shows the whole height.
+ * While a gesture runs only the drawing's width and the scroll position
+ * change, straight on the DOM; React catches up (and the level of detail
+ * follows) once it stops.
+ */
 function GridScroller(props: MapProps & { grid: GridLayout }) {
   const g = props.grid
   const box = useRef<HTMLDivElement>(null)
-  const [zoom, setZoom] = useState(savedZoom)
-  const tile = g.w * zoom
-  // Keep the middle of the view where it was across a zoom.
-  const keep = useRef<{ fx: number; fy: number } | null>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const readout = useRef<HTMLSpanElement>(null)
+  const saved = useRef(savedZoom())
+  const [zoom, setZoom] = useState(saved.current ?? 1)
+  // The zoom on screen, ahead of `zoom` while a gesture runs.
+  const live = useRef(zoom)
+  const settle = useRef<number | null>(null)
+  const anim = useRef<number | null>(null)
+  const glide = useRef<{ to: number; vx: number; vy: number; last: number } | null>(null)
+  const pinch = useRef<{ dist: number; mx: number; my: number } | null>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
   const swallowClick = useRef(false)
+  const [px, setPx] = useState(0)
 
-  const changeZoom = (next: number) => {
+  /** One copy of the world, in screen pixels. */
+  const tileW = () => (inner.current?.getBoundingClientRect().width ?? 0) / 3
+  /** The zoom at which the whole height is in view. */
+  const fitZoom = () => {
     const el = box.current
-    if (el) keep.current = { fx: (el.scrollLeft + el.clientWidth / 2) / (3 * tile), fy: (el.scrollTop + el.clientHeight / 2) / (g.h * zoom) }
-    setZoom(next)
+    if (!el || !el.clientWidth || !el.clientHeight) return 1
+    return Math.min(1, (el.clientHeight * g.w) / (g.h * el.clientWidth))
+  }
+  const clamp = (z: number) => Math.max(fitZoom(), Math.min(MAX_ZOOM, z))
+  // Round the world: leaving the middle copy jumps back by one copy, which looks the same.
+  const wrap = () => {
+    const el = box.current
+    const t = tileW()
+    if (!el || !t) return
+    if (el.scrollLeft < t * 0.5) el.scrollLeft += t
+    else if (el.scrollLeft > t * 1.5) el.scrollLeft -= t
+  }
+  /** Show zoom `next` now, keeping the point at viewport point (vx, vy) where it is. */
+  const apply = (next: number, vx?: number, vy?: number) => {
+    const el = box.current
+    const inn = inner.current
+    if (!el || !inn) return
+    const z = clamp(next)
+    const b = el.getBoundingClientRect()
+    const r = inn.getBoundingClientRect()
+    const cx = b.left + (vx ?? el.clientWidth / 2)
+    const cy = b.top + (vy ?? el.clientHeight / 2)
+    const fx = r.width ? (cx - r.left) / r.width : 0.5
+    const fy = r.height ? (cy - r.top) / r.height : 0.5
+    live.current = z
+    inn.style.width = `${z * 300}%`
+    const r2 = inn.getBoundingClientRect()
+    el.scrollLeft += r2.left - (cx - fx * r2.width)
+    el.scrollTop += r2.top - (cy - fy * r2.height)
+    wrap()
+    if (readout.current) readout.current.textContent = `${z.toFixed(1)}×`
+  }
+  /** React catches up with the zoom on screen. */
+  const commit = () => {
+    settle.current = null
+    setZoom(live.current)
+    setPx(tileW() / g.w)
+    // Only a zoom the player chose is remembered.
     try {
-      localStorage.setItem(ZOOM_KEY, String(next))
+      localStorage.setItem(ZOOM_KEY, String(live.current))
     } catch {
-      // private mode
+      // private mode: the zoom just isn't remembered
     }
   }
-  useLayoutEffect(() => {
+  /** No saved zoom: once the view has a size, squares about 48 px on a phone, 36 px on a desktop. */
+  const sizeFirst = () => {
     const el = box.current
-    if (!el || !keep.current) return
-    el.scrollLeft = keep.current.fx * 3 * tile - el.clientWidth / 2
-    el.scrollTop = keep.current.fy * g.h * zoom - el.clientHeight / 2
-    keep.current = null
-  }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (saved.current !== null || !el?.clientWidth) return false
+    saved.current = ((window.innerWidth < 900 ? 48 : 36) * g.w) / el.clientWidth
+    apply(saved.current)
+    setZoom(live.current)
+    return true
+  }
+  const later = () => {
+    if (settle.current !== null) window.clearTimeout(settle.current)
+    settle.current = window.setTimeout(commit, 140)
+  }
+  /** Glide to a zoom (the buttons, Fit, the keys). */
+  const animateTo = (target: number, vx?: number, vy?: number) => {
+    glide.current = null
+    if (anim.current !== null) cancelAnimationFrame(anim.current)
+    const from = live.current
+    const to = clamp(target)
+    const t0 = performance.now()
+    const frame = (now: number) => {
+      const p = Math.min(1, (now - t0) / 180)
+      const ease = 1 - (1 - p) ** 3
+      apply(from * (to / from) ** ease, vx, vy)
+      if (p < 1) anim.current = requestAnimationFrame(frame)
+      else {
+        anim.current = null
+        commit()
+      }
+    }
+    anim.current = requestAnimationFrame(frame)
+  }
+
+  // The wheel needs a non-passive listener to keep the page from scrolling.
+  const latestWheel = useRef<(e: WheelEvent) => void>(() => {})
+  latestWheel.current = (e: WheelEvent) => {
+    const el = box.current
+    if (!el) return
+    // A sideways trackpad swipe (no Ctrl) pans.
+    if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+    e.preventDefault()
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1
+    // A pinch sends small deltas: give it more weight.
+    const rate = e.ctrlKey ? WHEEL_RATE * 5 : WHEEL_RATE
+    const b = el.getBoundingClientRect()
+    if (anim.current !== null) {
+      cancelAnimationFrame(anim.current)
+      anim.current = null
+    }
+    const vx = e.clientX - b.left
+    const vy = e.clientY - b.top
+    const factor = Math.exp(-e.deltaY * unit * rate)
+    // A mouse-wheel notch (a big step, or lines/pages) glides there; a trackpad (small pixel steps, a pinch) follows 1:1.
+    const notch = e.deltaMode !== 0 || (!e.ctrlKey && Math.abs(e.deltaY) >= 40)
+    if (!notch) {
+      glide.current = null
+      apply(live.current * factor, vx, vy)
+      later()
+      return
+    }
+    const to = clamp((glide.current?.to ?? live.current) * factor)
+    const running = glide.current !== null
+    glide.current = { to, vx, vy, last: glide.current?.last ?? performance.now() }
+    if (!running) requestAnimationFrame(glideFrame)
+  }
+  // The wheel's glide: the zoom eases toward its target (each notch moves the target), ~120 ms to settle.
+  const glideFrame = (now: number) => {
+    const gl = glide.current
+    if (!gl) return
+    const dt = Math.max(0, now - gl.last)
+    gl.last = now
+    const gap = Math.log(gl.to / live.current)
+    if (Math.abs(gap) < 0.003) {
+      apply(gl.to, gl.vx, gl.vy)
+      glide.current = null
+      later()
+      return
+    }
+    apply(live.current * Math.exp(gap * (1 - Math.exp(-dt / 45))), gl.vx, gl.vy)
+    requestAnimationFrame(glideFrame)
+  }
+  // Two fingers pinch (and pan) round their midpoint; touch events, so the browser's own page zoom stays out.
+  const latestTouch = useRef<(e: TouchEvent) => void>(() => {})
+  latestTouch.current = (e: TouchEvent) => {
+    const el = box.current
+    if (!el) return
+    if (e.touches.length !== 2) {
+      if (pinch.current) later()
+      pinch.current = null
+      return
+    }
+    const [p, q] = [e.touches[0], e.touches[1]]
+    const b = el.getBoundingClientRect()
+    const dist = Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY)
+    const mx = (p.clientX + q.clientX) / 2 - b.left
+    const my = (p.clientY + q.clientY) / 2 - b.top
+    if (e.cancelable) e.preventDefault()
+    const was = pinch.current
+    pinch.current = { dist, mx, my }
+    if (!was || e.type === 'touchstart' || !was.dist) return
+    el.scrollLeft -= mx - was.mx
+    el.scrollTop -= my - was.my
+    apply(live.current * (dist / was.dist), mx, my)
+  }
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => latestWheel.current(e)
+    const onTouch = (e: TouchEvent) => latestTouch.current(e)
+    el.addEventListener('wheel', onWheel, { passive: false })
+    el.addEventListener('touchstart', onTouch, { passive: false })
+    el.addEventListener('touchmove', onTouch, { passive: false })
+    el.addEventListener('touchend', onTouch)
+    el.addEventListener('touchcancel', onTouch)
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('touchstart', onTouch)
+      el.removeEventListener('touchmove', onTouch)
+      el.removeEventListener('touchend', onTouch)
+      el.removeEventListener('touchcancel', onTouch)
+    }
+  }, [])
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      // A bigger viewport may need a bigger smallest zoom.
+      if (!sizeFirst() && live.current < fitZoom()) apply(fitZoom())
+      setPx(tileW() / g.w)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => () => {
+      if (settle.current !== null) window.clearTimeout(settle.current)
+      if (anim.current !== null) cancelAnimationFrame(anim.current)
+    },
+    [],
+  )
+  // The keyboard: arrows held pan (a glide per frame, about a screen width a
+  // second), + / − zoom. Only a map on screen listens.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const held = new Set<string>()
+    let frame: number | null = null
+    let last = 0
+    const shown = () => {
+      const check = (el as HTMLElement & { checkVisibility?: () => boolean }).checkVisibility
+      return el.clientWidth > 0 && (typeof check !== 'function' || check.call(el))
+    }
+    const step = (now: number) => {
+      const dt = Math.min(50, now - last)
+      last = now
+      const ddx = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0)
+      const ddy = (held.has('ArrowDown') ? 1 : 0) - (held.has('ArrowUp') ? 1 : 0)
+      if (!ddx && !ddy) {
+        frame = null
+        return
+      }
+      const speed = Math.max(500, el.clientWidth) / 1000
+      el.scrollLeft += ddx * speed * dt
+      el.scrollTop += ddy * speed * dt
+      wrap()
+      frame = requestAnimationFrame(step)
+    }
+    const down = (e: KeyboardEvent) => {
+      if (keyBlocked(e) || !shown()) return
+      if (e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        held.add(e.key)
+        if (frame === null) {
+          last = performance.now() - 16
+          frame = requestAnimationFrame(step)
+        }
+      } else if ((e.key === '+' || e.key === '=') && !e.repeat) {
+        e.preventDefault()
+        animateTo(live.current * STEP)
+      } else if ((e.key === '-' || e.key === '_') && !e.repeat) {
+        e.preventDefault()
+        animateTo(live.current / STEP)
+      }
+    }
+    const up = (e: KeyboardEvent) => {
+      held.delete(e.key)
+    }
+    const stop = () => held.clear()
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', stop)
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Bring a square to the middle of the view (in the middle copy). */
   const centreOn = (c: Cell, smooth: boolean) => {
     const el = box.current
-    if (!el) return
-    el.scrollTo({ left: tile + (c[0] + 0.5) * zoom - el.clientWidth / 2, top: (c[1] + 0.5) * zoom - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' })
+    const inn = inner.current
+    if (!el || !inn) return
+    const t = tileW()
+    const s = t / g.w
+    el.scrollTo({ left: inn.offsetLeft + t + (c[0] + 0.5) * s - el.clientWidth / 2, top: inn.offsetTop + (c[1] + 0.5) * s - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' })
   }
   // First view: where the viewer can act, else their own pieces, else the middle of the world.
   const actHere = props.selected ?? props.rings?.[0] ?? props.highlight?.[0] ?? null
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!sizeFirst() && live.current < fitZoom()) apply(fitZoom())
+    if (live.current !== zoom) setZoom(live.current)
+    setPx(tileW() / g.w)
     const mine = props.game && props.me ? Object.values(props.game.units).find((u) => u.empireId !== 'kingdom' && props.game!.empires[u.empireId]?.owner === props.me && u.area) : undefined
     centreOn((actHere && g.anchor.get(actHere)) || (mine?.area && g.anchor.get(mine.area)) || [Math.floor(g.w / 2), Math.floor(g.h / 2)], false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // A new place to act that is out of view: glide there.
   useEffect(() => {
     const el = box.current
+    const inn = inner.current
     const c = actHere ? g.anchor.get(actHere) : undefined
-    if (!el || !c) return
-    const x = (c[0] + 0.5) * zoom
-    const y = (c[1] + 0.5) * zoom
+    if (!el || !inn || !c) return
+    const t = tileW()
+    const s = t / g.w
+    const x = inn.offsetLeft + (c[0] + 0.5) * s
+    const y = inn.offsetTop + (c[1] + 0.5) * s
     const inView = (left: number) => x + left >= el.scrollLeft && x + left <= el.scrollLeft + el.clientWidth
-    if (!(inView(0) || inView(tile) || inView(2 * tile)) || y < el.scrollTop || y > el.scrollTop + el.clientHeight) centreOn(c, true)
+    if (!(inView(0) || inView(t) || inView(2 * t)) || y < el.scrollTop || y > el.scrollTop + el.clientHeight) centreOn(c, true)
   }, [actHere]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const first = props.focus?.map((a) => g.anchor.get(a)).find(Boolean)
     if (first && props.focusKey) centreOn(first, true)
   }, [props.focusKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Round the world: leaving the middle copy jumps back by one copy, which looks the same.
-  const onScroll = () => {
-    const el = box.current
-    if (!el) return
-    if (el.scrollLeft < tile * 0.5) el.scrollLeft += tile
-    else if (el.scrollLeft > tile * 1.5) el.scrollLeft -= tile
-  }
-
-  const detail: Detail = zoom < 30 ? 'far' : zoom >= 64 ? 'close' : 'normal'
-  const i = ZOOMS.indexOf(zoom)
+  // Detail follows the size of a square on screen (names need room, stacks open up close).
+  const detail: Detail = !px || px < 30 ? 'far' : px >= 64 ? 'close' : 'normal'
+  const button = 'h-8 min-w-8 rounded bg-neutral-800 px-2 text-sm text-neutral-100 hover:bg-neutral-700 disabled:opacity-40'
   return (
     <div className="relative h-full w-full bg-sky-950">
       <div
         ref={box}
-        className="h-full w-full overflow-auto overscroll-contain"
-        style={{ scrollbarWidth: 'thin' }}
-        onScroll={onScroll}
+        className="flex h-full w-full cursor-grab overflow-auto overscroll-contain active:cursor-grabbing"
+        style={{ scrollbarWidth: 'thin', touchAction: 'pan-x pan-y' }}
+        onScroll={wrap}
         onPointerDown={(e) => {
           if (e.pointerType !== 'mouse' || e.button !== 0 || !box.current) return
           drag.current = { x: e.clientX, y: e.clientY, left: box.current.scrollLeft, top: box.current.scrollTop, moved: false }
@@ -184,11 +443,14 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
           d.moved = true
           box.current.scrollLeft = d.left - (e.clientX - d.x)
           box.current.scrollTop = d.top - (e.clientY - d.y)
-          onScroll()
+          wrap()
           if (Math.abs(box.current.scrollLeft - (d.left - (e.clientX - d.x))) > 1) d.left = box.current.scrollLeft + (e.clientX - d.x)
         }}
         onPointerUp={() => {
           swallowClick.current = Boolean(drag.current?.moved)
+          drag.current = null
+        }}
+        onPointerCancel={() => {
           drag.current = null
         }}
         onClickCapture={(e) => {
@@ -198,25 +460,44 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
           }
         }}
       >
-        <svg width={3 * tile} height={g.h * zoom} viewBox={`0 0 ${3 * g.w * S} ${g.h * S}`} className="block select-none" role="img" aria-label={`Grid map: ${props.map.name}`} onMouseLeave={() => props.onHover?.(null)}>
-          {[0, 1, 2].map((n) => (
-            <g key={n} transform={`translate(${n * g.w * S} 0)`}>
-              <GridDrawing {...props} grid={g} detail={detail} />
-            </g>
-          ))}
-        </svg>
+        {/* Auto margins centre a grid lower than the view, and give way when it is bigger. */}
+        <div ref={inner} className="my-auto shrink-0" style={{ width: `${zoom * 300}%` }}>
+          <svg viewBox={`0 0 ${3 * g.w * S} ${g.h * S}`} className="block h-auto w-full select-none" role="img" aria-label={`Grid map: ${props.map.name}`} onMouseLeave={() => props.onHover?.(null)}>
+            <MemoTiles {...props} grid={g} detail={detail} />
+          </svg>
+        </div>
       </div>
-      <div className="absolute right-2 bottom-2 z-10 flex flex-col overflow-hidden rounded border border-neutral-700 bg-neutral-900/90 text-sm text-neutral-200">
-        <button type="button" className="px-2.5 py-1 hover:bg-neutral-800 disabled:opacity-40" disabled={i >= ZOOMS.length - 1} onClick={() => changeZoom(ZOOMS[i + 1])} aria-label="Zoom in">
+      <div className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded bg-neutral-900/80 p-1">
+        <button type="button" className={button} onClick={() => animateTo(live.current / STEP)} aria-label="Zoom out">
+          −
+        </button>
+        <span ref={readout} className="w-10 text-center text-xs text-neutral-300 tabular-nums">
+          {zoom.toFixed(1)}×
+        </span>
+        <button type="button" className={button} onClick={() => animateTo(live.current * STEP)} aria-label="Zoom in">
           +
         </button>
-        <button type="button" className="border-t border-neutral-700 px-2.5 py-1 hover:bg-neutral-800 disabled:opacity-40" disabled={i <= 0} onClick={() => changeZoom(ZOOMS[i - 1])} aria-label="Zoom out">
-          −
+        <button type="button" className={button} onClick={() => animateTo(fitZoom())}>
+          Fit
         </button>
       </div>
     </div>
   )
 }
+
+/** The three copies re-render only when their props change (not on every scroll or zoom tick). */
+const MemoTiles = memo(function MemoTiles(props: MapProps & { grid: GridLayout; detail: Detail }) {
+  const g = props.grid
+  return (
+    <>
+      {[0, 1, 2].map((n) => (
+        <g key={n} transform={`translate(${n * g.w * S} 0)`}>
+          <GridDrawing {...props} />
+        </g>
+      ))}
+    </>
+  )
+})
 
 /** A name that fits its square: shorter text gets the full size. */
 function fitName(name: string, width: number, max: number): number {

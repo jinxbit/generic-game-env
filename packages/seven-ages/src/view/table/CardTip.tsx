@@ -14,7 +14,6 @@
 // may be played, its text, and whether this version runs it).
 
 import type { MouseEvent } from 'react'
-import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
@@ -23,6 +22,7 @@ import { conditionalStarts, onlyIfText } from '../startConditionsText.ts'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, cardLimits } from '../Limits.tsx'
+import { ArtefactDetails } from '../ArtefactBadge.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 
 export interface CardPeek {
@@ -52,7 +52,6 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
   } catch {
     start = null
   }
-  const art = ARTEFACT_BY_ID[c.artefact]
   const starts = e.starts.map((a) => t.areaName(a)).join(', ')
   const nameOf = (a: string) => {
     const grid = t.g.map.areas.find((x) => x.id === a)?.grid
@@ -103,14 +102,7 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
           <SpecialText card={c} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
         </div>
       )}
-      <div className="border-t border-neutral-800 pt-1 text-emerald-300">
-        Artefact: {art?.name ?? c.artefact}
-        <span className="text-neutral-400">
-          {art?.kind ? ` · ${art.kind}` : ''}
-          {art?.ages ? ` · ages ${art.ages.join(', ')}` : ''}
-          {art?.condition ? ` · ${art.condition}` : ''}
-        </span>
-      </div>
+      <ArtefactDetails id={c.artefact} className="border-t border-neutral-800 pt-1" />
       <div className="border-t border-neutral-800 pt-1">
         <div className="text-sky-300">
           Event: {c.event.name} <span className="text-neutral-500">({c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})</span>

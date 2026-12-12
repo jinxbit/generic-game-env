@@ -25,6 +25,7 @@ import { CombatRounds } from '../CombatLog.tsx'
 import { problem } from '../probe.ts'
 import { LeaderChip } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
+import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
 import { areaHover } from './areaHover.ts'
 import { undone } from '../undone.ts'
@@ -140,8 +141,9 @@ export function CombatBoard({ t }: { t: Table }) {
     return (
       <div className={`flex flex-col gap-2 rounded-lg border p-2 ${me ? 'border-amber-500/70 bg-amber-950/20' : 'border-neutral-700 bg-neutral-900/60'}`}>
         <div className="flex items-center gap-2">
-          <div className={`flex h-14 w-10 shrink-0 items-center justify-center rounded text-xl font-bold ${card ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`} title={card ? `#${card.id} ${card.empire.name}` : 'Face-down'}>
+          <div className={`relative flex h-14 w-10 shrink-0 items-center justify-center rounded text-xl font-bold ${card ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`} title={card ? `#${card.id} ${card.empire.name}` : 'Face-down'}>
             {card ? card.value : '?'}
+            {card ? <ArtefactBadge id={card.artefact} iconOnly className="absolute top-0.5 right-0.5 text-[10px]" /> : null}
           </div>
           <div className="min-w-0">
             <div className="text-[10px] text-neutral-500 uppercase">{role}</div>

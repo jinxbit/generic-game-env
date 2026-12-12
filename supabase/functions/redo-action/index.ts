@@ -62,9 +62,10 @@ Deno.serve(async (req) => {
   if (!gameId) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
 
   const supabase = serviceRoleClient()
-  // The game's replay checkpoints are read alongside it: the replay below
-  // starts from the furthest one that fits instead of from genesis.
-  const [ctx, storedCheckpoints] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), loadReplayCheckpoints(supabase, gameId)])
+  // Genesis's inputs and the game's replay checkpoints are read alongside
+  // the game rather than after the checks below: the replay then starts from
+  // the furthest checkpoint that fits instead of from genesis.
+  const [ctx, genesisInputs, storedCheckpoints] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), loadFullGameAndPlayers(supabase, gameId), loadReplayCheckpoints(supabase, gameId)])
   if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
 
   const isSeated = ctx.players.some((p) => p.user_id === callerUserId)
@@ -72,7 +73,6 @@ Deno.serve(async (req) => {
     return jsonResponse(403, { ok: false, error: 'Only a seated player (or the room owner/an admin) may redo.' })
   }
 
-  const genesisInputs = await loadFullGameAndPlayers(supabase, gameId)
   if (!genesisInputs) return jsonResponse(404, { ok: false, error: 'Game not found.' })
   const genesis = buildGenesisState(genesisInputs.game, genesisInputs.players, ctx.gameState.state.setupRandom)
 

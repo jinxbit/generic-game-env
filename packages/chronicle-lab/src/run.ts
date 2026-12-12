@@ -515,13 +515,30 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   return summary
 }
 
-/** The passes of a recipe run by empire action: each action's told events (of `told`), in the order the actions came. */
+/**
+ * The passes of a recipe run by empire action: each action's told events (of
+ * `told`), in the order the actions came. The annals keep a stretch that
+ * starts where they stopped, so an action whose events reach back before the
+ * last event of the pass before it joins that pass (told together; only the
+ * first action is framed), as the game does (periodPasses, framedPeriod.ts).
+ * Without that, a period whose actions interleave (one people's events 17
+ * and 20, another's 19) failed at the later one: "The annals already reach
+ * event 20" (12 Dec 2026).
+ */
 export function actionPasses(state: GameState, told: number[]): { turn: number; actor: string | null; only: number[] }[] {
   const keep = new Set(told)
   const turns = [...new Set(state.game.chronicle.filter((e) => keep.has(e.seq)).map((e) => e.turn))].sort((a, b) => a - b)
-  return turns.flatMap((t) => empireActions(state.game.chronicle.filter((e) => e.turn === t && e.text && !UNTOLD_KINDS.has(e.kind)))
-    .map((a) => ({ turn: t, actor: a.actor, only: a.events.filter((s) => keep.has(s)) }))
-    .filter((a) => a.only.length))
+  return turns.flatMap((t) => {
+    const out: { turn: number; actor: string | null; only: number[] }[] = []
+    for (const a of empireActions(state.game.chronicle.filter((e) => e.turn === t && e.text && !UNTOLD_KINDS.has(e.kind)))) {
+      const only = a.events.filter((s) => keep.has(s))
+      if (!only.length) continue
+      const last = out.at(-1)
+      if (last && Math.min(...only) < Math.max(...last.only)) last.only = [...last.only, ...only].sort((x, y) => x - y)
+      else out.push({ turn: t, actor: a.actor, only })
+    }
+    return out
+  })
 }
 
 /** Folders directly inside a folder. */

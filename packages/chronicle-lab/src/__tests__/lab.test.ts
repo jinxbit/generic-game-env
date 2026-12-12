@@ -18,7 +18,7 @@ import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
 import { checkRecipe, listRecipes, loadRecipe, type Recipe } from '../recipe.ts'
-import { executeRun, type RunSummary, type StepRecord } from '../run.ts'
+import { actionPasses, executeRun, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
@@ -401,6 +401,18 @@ describe('chronicle lab', () => {
     await executeRun(runs, reused, manualWriter(), quiet)
     expect(readJson<{ thinkingFrom?: string }>(join(step(reused, 'turn-04'), 'step.json'))?.thinkingFrom).toBe(id)
   }, 60_000)
+
+  it('an action whose events reach back into the pass before joins it, as the game does: the annals keep a stretch from where they stopped', () => {
+    // 12 Dec 2026: the Elamites' event 19 came between the Mitanni's 17 and 20, and its pass failed: "The annals already reach event 20".
+    const ev = (seq: number, empire: string) => ({ seq, turn: 2, kind: 'build', text: `event ${seq}`, empires: [empire], areas: [] })
+    const state = { game: { chronicle: [ev(13, 'e36'), ev(14, 'e36'), ev(17, 'e14'), ev(19, 'e20'), ev(20, 'e14')] } } as unknown as Parameters<typeof actionPasses>[0]
+    expect(actionPasses(state, [13, 14, 17, 19, 20])).toEqual([
+      { turn: 2, actor: 'e36', only: [13, 14] },
+      { turn: 2, actor: 'e14', only: [17, 19, 20] },
+    ])
+    // Actions that follow one another stay passes of their own.
+    expect(actionPasses(state, [13, 14, 17, 19]).map((p) => p.only)).toEqual([[13, 14], [17], [19]])
+  })
 
   it('says why a reply has no reasoning: pasted or replayed, reused, sent before the lab kept it, or Claude chose not to think', () => {
     const sdir = mkdtempSync(join(tmpdir(), 'lab-why-'))

@@ -143,6 +143,19 @@ describe('isUndoLockedByReveal', () => {
     expect(isUndoLockedByReveal(chanceGenesis(), move(chanceGenesis(), 'p1', 3))).toBe(false)
   })
 
+  it('gives the same answer from an undo the caller already replayed, without replaying it again', () => {
+    const genesis = { ...newGame({ players: 3 }), lockRevealedInformationEnabled: true }
+    const twoIn = pick(pick(genesis, 'p1', 3), 'p2', 4)
+    const resolved = pick(twoIn, 'p3', 5)
+    for (const state of [twoIn, resolved]) {
+      const undone = applyUndoAction(genesis, state, 'p1')
+      if (!undone.ok) throw new Error(undone.error)
+      // A genesis that would throw if replayed proves the passed state is used as is.
+      const unreplayable = { ...genesis, gameType: 'no-such-game' }
+      expect(isUndoLockedByReveal(unreplayable as GameState, state, undone.state)).toBe(isUndoLockedByReveal(genesis, state))
+    }
+  })
+
   it('is not locked with nothing to undo', () => {
     const genesis = chanceGenesis({ lockRevealedInformationEnabled: true })
     expect(isUndoLockedByReveal(genesis, genesis)).toBe(false)

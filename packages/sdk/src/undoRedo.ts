@@ -60,8 +60,15 @@ export function applyRedoAction(genesis: GameState, state: GameState, playerId: 
  *
  * Only players count as viewers: a spectator seeing something re-hidden gives
  * no one at the table an edge they didn't already have.
+ *
+ * Check 2 needs the state the undo would land on, which is a whole replay
+ * from genesis. A caller that is about to undo anyway should run
+ * applyUndoAction first and pass its state as `undone`, so the game is
+ * replayed once rather than twice: on a long game one replay is most of the
+ * Edge Function's CPU budget, and two pushed undo-action past the runtime's
+ * hard limit (a 500 with no error of ours in the log).
  */
-export function isUndoLockedByReveal(genesis: GameState, state: GameState): boolean {
+export function isUndoLockedByReveal(genesis: GameState, state: GameState, undone?: GameState): boolean {
   if (!state.lockRevealedInformationEnabled) return false
   const target = undoTarget(state.actionHistory)
   if (!target) return false
@@ -70,9 +77,12 @@ export function isUndoLockedByReveal(genesis: GameState, state: GameState): bool
 
   if (target.random && target.random.length > 0 && viewers.some((viewer) => !game.isActionSecret(target, state, viewer))) return true
 
-  const undone = applyUndoAction(genesis, state, null)
-  if (!undone.ok) return false
-  const after = undone.state
+  let after = undone
+  if (!after) {
+    const result = applyUndoAction(genesis, state, null)
+    if (!result.ok) return false
+    after = result.state
+  }
   return resolveHistory(after.actionHistory).effective.some((entry) =>
     viewers.some((viewer) => !game.isActionSecret(entry, state, viewer) && game.isActionSecret(entry, after, viewer)),
   )

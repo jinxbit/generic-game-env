@@ -657,10 +657,12 @@ export function GamePage() {
       const override = adminModeActive && canAdminOverride
       const result = await writeWithRetry((state) => {
         const genesisForState = buildGenesisState(game, players, state.setupRandom)
-        if (!isHotseat && !override && isUndoLockedByReveal(genesisForState, state)) {
+        // Replayed once and handed to the lock check, which would otherwise replay it again.
+        const undone = applyUndoAction(genesisForState, state, me?.id ?? null)
+        if (undone.ok && !isHotseat && !override && isUndoLockedByReveal(genesisForState, state, undone.state)) {
           return { ok: false, error: 'That move revealed information to the players, so undoing it takes the room owner or an admin, with room admin mode on.' }
         }
-        return applyUndoAction(genesisForState, state, me?.id ?? null)
+        return undone
       })
       setActionError(result.ok ? null : simpleError(result.error))
     } catch (err) {

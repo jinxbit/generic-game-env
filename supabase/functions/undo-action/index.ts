@@ -75,21 +75,26 @@ Deno.serve(async (req) => {
   if (!genesisInputs) return jsonResponse(404, { ok: false, error: 'Game not found.' })
   const genesis = buildGenesisState(genesisInputs.game, genesisInputs.players, ctx.gameState.state.setupRandom)
 
+  // Narration-only (never checked for legality) — the caller's own seat if
+  // they have one, otherwise null (e.g. an owner/admin undoing without
+  // being seated themselves), same as GamePage.tsx's `me?.id ?? null`.
+  const callerPlayerId = ctx.players.find((p) => p.user_id === callerUserId)?.id ?? null
+
+  // The undo is replayed before the reveal-lock check and handed to it, so
+  // the game is replayed from genesis once, not twice: two replays of a long
+  // 7 Ages game went over the Edge Runtime's CPU hard limit, which kills the
+  // worker and answers 500 (see isUndoLockedByReveal's doc comment).
+  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId)
+  if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
+
   const ownerOverrideAvailable = ctx.isOwnerOrAdmin && Boolean(ctx.gameState.state.adminModeActive)
-  if (ctx.game.play_mode !== 'hotseat' && !ownerOverrideAvailable && isUndoLockedByReveal(genesis, ctx.gameState.state)) {
+  if (ctx.game.play_mode !== 'hotseat' && !ownerOverrideAvailable && isUndoLockedByReveal(genesis, ctx.gameState.state, result.state)) {
     return jsonResponse(403, {
       ok: false,
       error: 'That move revealed information to the players, so undoing it takes the room owner or an admin, with room admin mode on.',
     })
   }
 
-  // Narration-only (never checked for legality) — the caller's own seat if
-  // they have one, otherwise null (e.g. an owner/admin undoing without
-  // being seated themselves), same as GamePage.tsx's `me?.id ?? null`.
-  const callerPlayerId = ctx.players.find((p) => p.user_id === callerUserId)?.id ?? null
-
-  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId)
-  if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
   const written = withViewLog(ctx, ctx.gameState.state, result.state)
 
   const newVersion = await writeGameStateCAS(supabase, gameId, written, ctx.gameState.version)

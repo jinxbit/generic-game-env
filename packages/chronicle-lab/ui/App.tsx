@@ -390,7 +390,13 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
         Game export <input value={file} onChange={(e) => setFile(e.target.value)} />
         <span className="muted small">A path to a "Copy game export" file, sample, or local:&lt;game id&gt; (a game on this machine, below)</span>
       </label>
-      <LocalGames onPick={(id) => setFile(`local:${id}`)} />
+      <LocalGames
+        onPick={(id) => setFile(`local:${id}`)}
+        onEmpire={(id, empire) => {
+          setFile(`local:${id}`)
+          setSlices((s) => [...s.split(/\s+/).filter((t) => t && !t.startsWith('empire:')), `empire:${empire}`].join(' '))
+        }}
+      />
       <label>
         Label <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="what this run tries" />
       </label>
@@ -1648,14 +1654,16 @@ function JudgePromptCopy({ a, b, pass }: { a: string; b: string; pass: string })
   )
 }
 
-interface LocalGame { id: string; name: string; code: string | null; status: string; playMode: string; turn: number | null; annalsThrough: number; annals: number; lastEvent: number; hiddenInformation: boolean }
+interface LocalGame { id: string; name: string; code: string | null; status: string; playMode: string; turn: number | null; annalsThrough: number; annals: number; lastEvent: number; hiddenInformation: boolean; empires?: { id: string; name: string; player: string; fallen: boolean }[] }
 
 /**
  * The 7 Ages games on this machine's own Supabase (localGames.ts). `onPick`:
  * a button per game that starts a run from it; `push`: a button per game that
- * writes this run's kept annals into it.
+ * writes this run's kept annals into it. Each game lists its empires with
+ * their codes (the `empire:e69` of a slice); with `onEmpire`, a code starts
+ * from that game sliced to that empire.
  */
-function LocalGames({ onPick, push }: { onPick?: (id: string) => void; push?: string }) {
+function LocalGames({ onPick, onEmpire, push }: { onPick?: (id: string) => void; onEmpire?: (id: string, empire: string) => void; push?: string }) {
   const [games, setGames] = useState<LocalGame[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -1690,6 +1698,22 @@ function LocalGames({ onPick, push }: { onPick?: (id: string) => void; push?: st
             <button disabled={g.hiddenInformation} title={g.hiddenInformation ? 'Its log is written only by the server.' : "Writes this run's kept annals into the game, through its own annals action, from where its annals stop."} onClick={() => write(g.id)}>
               Write this run's annals into it
             </button>
+          )}
+          {!!g.empires?.length && (
+            <span className="small" style={{ flexBasis: '100%' }}>
+              {g.empires.map((e) => (
+                <span key={e.id} className={e.fallen ? 'muted' : undefined} style={{ marginRight: 12, whiteSpace: 'nowrap' }} title={`${e.name}, ${e.player}${e.fallen ? ' (fallen)' : ''}`}>
+                  {onEmpire ? (
+                    <button className="small" title={`Start from this game, sliced to empire:${e.id}`} onClick={() => onEmpire(g.id, e.id)}>
+                      <code>{e.id}</code>
+                    </button>
+                  ) : (
+                    <code>{e.id}</code>
+                  )}{' '}
+                  {e.name} <span className="muted">({e.player}{e.fallen ? ', fallen' : ''})</span>
+                </span>
+              ))}
+            </span>
           )}
         </div>
       ))}

@@ -23,7 +23,7 @@ import type { AreaId, MapArea } from '../../types.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
-import { cellsOf, dx, gridFor, scalePath, type Cell, type GridLayout } from './gridLayout.ts'
+import { cellsOf, dx, gridFor, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 
 /** A square, in drawing units. */
 const S = 24
@@ -34,8 +34,9 @@ const ZOOM_KEY = 'seven-ages:gridZoomX'
 const WHEEL_RATE = 0.0018
 /** The +/− buttons' factor. */
 const STEP = 1.5
-const SEA_SHADES = ['#0369a1', '#0e7490', '#1d4ed8', '#0284c7']
-const OCEAN_SHADES = ['#0c4a6e', '#164e63', '#1e3a8a']
+/** The map's own sea and ocean colours (../Board.tsx). */
+const SEA = '#0369a1'
+const OCEAN = '#0c4a6e'
 
 /** The saved zoom, if any (the first view then sizes squares for the screen, see GridScroller). */
 function savedZoom(): number | null {
@@ -48,27 +49,10 @@ function savedZoom(): number | null {
   return null
 }
 
-/** Everything about the layout that doesn't change with the game: shades, sea outlines, connectors. */
+/** Everything about the layout that doesn't change with the game: outlines, connectors, rivers. */
 function useStatic(g: GridLayout, map: MapProps['map']) {
   return useMemo(() => {
     const byId = new Map(map.areas.map((a) => [a.id, a]))
-    const owner = new Map<string, string>()
-    for (const [id, cs] of g.cells) for (const [x, y] of cs) owner.set(`${x},${y}`, id)
-    const at = (x: number, y: number) => owner.get(`${((x % g.w) + g.w) % g.w},${y}`)
-    // Seas next to each other get different shades, so where one ends shows.
-    const shade = new Map<string, string>()
-    const seas = [...g.cells.keys()].filter((id) => byId.get(id)?.kind !== 'land')
-    for (const id of seas) {
-      const near = new Set<string>()
-      for (const [x, y] of g.cells.get(id)!)
-        for (let i = -2; i <= 2; i++)
-          for (let j = -2; j <= 2; j++) {
-            const o = at(x + i, y + j)
-            if (o && o !== id && shade.has(o)) near.add(shade.get(o)!)
-          }
-      const pal = byId.get(id)?.kind === 'ocean' ? OCEAN_SHADES : SEA_SHADES
-      shade.set(id, pal.find((c) => !near.has(c)) ?? pal[0])
-    }
     // Each area's drawn shape (squares with 45° cuts and wedges, ceGrid.ts), in drawing units.
     const outline = new Map<string, string>()
     for (const [id, d] of g.shapes) outline.set(id, scalePath(d, S))
@@ -99,7 +83,17 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
         arrow: Boolean(b.arrow),
       })
     }
-    return { byId, shade, outline, connectors }
+    // Rivers run along the two areas' shared edge, as on the map; a river between areas that don't touch colours its connector.
+    const rivers: string[] = []
+    const riverPairs = new Set<string>()
+    for (const b of map.borders) {
+      if (!b.river) continue
+      riverPairs.add(`${b.a}|${b.b}`)
+      riverPairs.add(`${b.b}|${b.a}`)
+      const segs = sharedEdges(g, b.a, b.b)
+      if (segs.length) rivers.push(segs.map(([x1, y1, x2, y2]) => `M${+(x1 * S).toFixed(2)} ${+(y1 * S).toFixed(2)}L${+(x2 * S).toFixed(2)} ${+(y2 * S).toFixed(2)}`).join(''))
+    }
+    return { byId, outline, connectors, rivers, riverPairs }
   }, [g, map])
 }
 
@@ -422,6 +416,14 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     if (first && props.focusKey) centreOn(first, true)
   }, [props.focusKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Stable callbacks for the memoised copies, calling the latest ones.
+  const latest = useRef(props)
+  latest.current = props
+  const [onSelect] = useState(() => (id: AreaId) => latest.current.onSelect?.(id))
+  const [onHover] = useState(() => (id: AreaId | null) => latest.current.onHover?.(id))
+  const [onArrowClick] = useState(() => (i: number) => latest.current.onArrowClick?.(i))
+  const overlayAt = props.overlay ? g.anchor.get(props.overlay.area) : undefined
+
   // Detail follows the size of a square on screen (names need room, stacks open up close).
   const detail: Detail = !px || px < 30 ? 'far' : px >= 64 ? 'close' : 'normal'
   const button = 'h-8 min-w-8 rounded bg-neutral-800 px-2 text-sm text-neutral-100 hover:bg-neutral-700 disabled:opacity-40'
@@ -463,7 +465,13 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
         {/* Auto margins centre a grid lower than the view, and give way when it is bigger. */}
         <div ref={inner} className="my-auto shrink-0" style={{ width: `${zoom * 300}%` }}>
           <svg viewBox={`0 0 ${3 * g.w * S} ${g.h * S}`} className="block h-auto w-full select-none" role="img" aria-label={`Grid map: ${props.map.name}`} onMouseLeave={() => props.onHover?.(null)}>
-            <MemoTiles {...props} grid={g} detail={detail} />
+            <MemoTiles {...props} overlay={undefined} onSelect={props.onSelect && onSelect} onHover={props.onHover && onHover} onArrowClick={props.onArrowClick && onArrowClick} onArrowDrop={undefined} grid={g} detail={detail} />
+            {overlayAt &&
+              [0, 1, 2].map((n) => (
+                <g key={n} transform={`translate(${(n * g.w + overlayAt[0] + 0.5) * S} ${(overlayAt[1] + 0.5) * S})`}>
+                  {props.overlay!.render(0.75)}
+                </g>
+              ))}
           </svg>
         </div>
       </div>
@@ -485,7 +493,25 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
   )
 }
 
-/** The three copies re-render only when their props change (not on every scroll or zoom tick). */
+/** Props compared by content: the table rebuilds these lists and maps on every render (a hover, say). */
+const BY_CONTENT = new Set(['highlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'arrows', 'layers'])
+
+/**
+ * The three copies are hundreds of shapes each, so they re-render only when
+ * what they show changes: lists and maps are compared by content, the
+ * callbacks are stable (they call the latest ones, see GridScroller), and the
+ * overlay (the radial menu) is drawn outside them.
+ */
+function sameTiles(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+  for (const k of keys) {
+    if (a[k] === b[k]) continue
+    if (!BY_CONTENT.has(k) || a[k] === undefined || b[k] === undefined) return false
+    if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false
+  }
+  return true
+}
+
 const MemoTiles = memo(function MemoTiles(props: MapProps & { grid: GridLayout; detail: Detail }) {
   const g = props.grid
   return (
@@ -497,15 +523,15 @@ const MemoTiles = memo(function MemoTiles(props: MapProps & { grid: GridLayout; 
       ))}
     </>
   )
-})
+}, sameTiles as (a: object, b: object) => boolean)
 
 /** A name that fits its square: shorter text gets the full size. */
 function fitName(name: string, width: number, max: number): number {
   return Math.min(max, (width * 1.75) / Math.max(4, name.length))
 }
 
-function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, shade, outline, connectors } = useStatic(g, map)
+function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+  const { byId, outline, connectors, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -568,9 +594,9 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
     <g>
-      {/* Seas in a shade of their own, a quiet dashed line where two seas meet. */}
+      {/* Seas and oceans in the map's colours, a quiet dashed line where two meet. */}
       {seaIds.map((id) => (
-        <path key={id} {...handlers(id)} d={outline.get(id)} fill={shade.get(id)} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
+        <path key={id} {...handlers(id)} d={outline.get(id)} fill={byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
       ))}
       {/* Land, coloured by its terrain; islands sit on their sea with sea all round. */}
       {[...landIds, ...g.islands.keys()].map((id) => {
@@ -590,10 +616,16 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           {Object.entries(tint).map(([id, colour]) => (outline.has(id) ? <path key={id} d={outline.get(id)} fill={colour} opacity={0.45} /> : null))}
         </g>
       )}
+      {/* Rivers along the shared edge, as on the map. */}
+      <g pointerEvents="none">
+        {rivers.map((d, i) => (
+          <path key={i} d={d} stroke="#38bdf8" strokeWidth={1.6} strokeLinecap="round" opacity={0.9} fill="none" />
+        ))}
+      </g>
       {/* Neighbours one square apart, or across a crossing arrow. */}
       <g pointerEvents="none">
         {connectors.map((c, i) => (
-          <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={c.arrow ? '#e5e7eb' : '#fde68a'} strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinecap="round" />
+          <line key={i} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={riverPairs.has(`${c.a}|${c.b}`) ? '#38bdf8' : c.arrow ? '#e5e7eb' : '#fde68a'} strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinecap="round" />
         ))}
       </g>
       {rings?.length ? (
@@ -672,7 +704,6 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           })}
         </g>
       )}
-      {overlay && centre(overlay.area) && <g transform={`translate(${centre(overlay.area)!.x} ${centre(overlay.area)!.y})`}>{overlay.render(0.75)}</g>}
     </g>
   )
 }

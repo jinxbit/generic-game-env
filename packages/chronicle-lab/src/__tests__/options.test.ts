@@ -74,7 +74,7 @@ describe('options', () => {
       // Only a switch away from off is a difference.
       const all = [...defs, ...declaredOptions().map(transformOptionDef)]
       expect(differences(by.get('override')!, all)).toEqual({ recipe: 'translate-scope-frame-tell', guide: '?', 'opt:frameBrief.noHindsight': 'on' })
-      expect(all.find((d) => d.key === 'opt:frameBrief.noHindsight')).toMatchObject({ label: 'noHindsight', stage: 'annals', baseline: 'off' })
+      expect(all.find((d) => d.key === 'opt:frameBrief.noHindsight')).toMatchObject({ label: 'No hindsight in Frame', stage: 'annals', baseline: 'off' })
       // The run's off wins over the recipe's on.
       expect(optionVector({ ...base, stepOptions: { 'frameBrief.onlyKnownThen': false } }, { guide: null, edits: [], recipeOptions: { 'frameBrief.onlyKnownThen': true } })['opt:frameBrief.onlyKnownThen']).toBe('off')
     } finally {

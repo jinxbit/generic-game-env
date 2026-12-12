@@ -70,11 +70,11 @@ describe('the Options page', () => {
     expect(by('a')).toEqual([expect.objectContaining({ text: expect.stringContaining('Judge c1 vs defaults'), action: { kind: 'compare', a: 'd1', b: 'c1' } })])
     // (b) d1 vs m1 changed the recipe, the relations and the model; the recipe is isolated by f1, the other two are not.
     expect(by('b').map((s) => s.action)).toEqual([expect.objectContaining({ prefill: expect.objectContaining({ file: 'sample', slices: [], model: 'claude-sonnet-5-5' }) }), expect.objectContaining({ prefill: expect.objectContaining({ relations: 'relations' }) })])
-    expect(by('b')[1].text).toBe('Split: run Relations=relations alone on Ancient Citadel (sample) · whole game')
+    expect(by('b')[1].text).toBe('Split: run Relations relations alone on Ancient Citadel (sample) · whole game')
     // (c) noHindsight=on was judged only within the noise band: the other input, with the Frame recipe it needs.
     expect(by('c')[0].action).toMatchObject({ kind: 'new', prefill: { slices: ['empire:e1'], recipe: FRAME, stepOptions: { 'frameBrief.noHindsight': true } } })
     // (d) a declared switch never run comes before the recipes never run.
-    expect(by('d').slice(0, 2).map((s) => s.text)).toEqual(['Try unfolding=on on Ancient Citadel (sample) · whole game', 'Try onlyKnownThen=on on Ancient Citadel (sample) · whole game'])
+    expect(by('d').slice(0, 2).map((s) => s.text)).toEqual(['Try “Write while it happens” on Ancient Citadel (sample) · whole game', 'Try “Only what was known then” on Ancient Citadel (sample) · whole game'])
     expect(by('d')[1].action).toMatchObject({ prefill: { recipe: FRAME, stepOptions: { 'frameBrief.onlyKnownThen': true } } })
     expect(o.suggestions.length).toBeLessThanOrEqual(8)
     expect(o.suggestions.map((s) => s.rule).join('')).toMatch(/^a*b*c*d*e*$/)

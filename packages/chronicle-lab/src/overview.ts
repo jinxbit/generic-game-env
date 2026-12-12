@@ -165,6 +165,8 @@ export function buildOverview(src: OverviewSource): Overview {
   const stepKeys = [...new Set(lines.flatMap((l) => Object.keys(l.options).filter((k) => k.startsWith(STEP_PREFIX))))].sort()
   const defs = [...src.defs, ...stepKeys.map(stepOptionDef)]
   const label = (key: string) => known.get(key)?.label ?? key
+  /** A value in words: a switch by its name ("Write while it happens", or "… off"), any other as `Annals recipe draft-then-revise`. */
+  const said = (key: string, value: string) => (key.startsWith(OPT_PREFIX) ? (value === 'on' ? `“${label(key)}”` : `“${label(key)}” off`) : `${label(key)} ${value}`)
 
   // The inputs, the most runs first.
   const inputRuns = new Map<string, { input: RunInput; runs: IndexLine[] }>()
@@ -284,7 +286,7 @@ export function buildOverview(src: OverviewSource): Overview {
   const isDefaults = (l: IndexLine) => Object.keys(differences(l.options, src.defs)).length === 0
   /** New run on this input with this one option (an opt: switch keeps the run's recipe, which has its transform). */
   const withOption = (i: RunInput, key: string, value: string, run?: IndexLine): Prefill => {
-    const p: Prefill = { ...prefillFor(i), label: `${label(key)}=${value} alone` }
+    const p: Prefill = { ...prefillFor(i), label: `${said(key, value)} alone` }
     if (key === 'recipe') p.recipe = value
     else if (key === 'relations' && value !== 'off') p.relations = value
     else if (key === 'sources' && value !== 'off') p.sources = value
@@ -323,7 +325,7 @@ export function buildOverview(src: OverviewSource): Overview {
       if (value === undefined || value === base || split.has(`${key}=${value}|${s.run.input.key}`)) continue
       split.add(`${key}=${value}|${s.run.input.key}`)
       if (inputRuns.get(s.run.input.key)!.runs.some((r) => holds(key, r.options[key], value) && alone(r, key))) continue
-      suggestions.push({ rule: 'b', text: `Split: run ${label(key)}=${value} alone on ${inputLabel(s.run.input)}`, reason: `${s.run.label} vs ${s.other.label} was judged, but they differ in ${s.diff.length} options (${s.diff.map(label).join(', ')}): the verdict can't say which one did it.`, action: { kind: 'new', prefill: withOption(s.run.input, key, value, side) } })
+      suggestions.push({ rule: 'b', text: `Split: run ${said(key, value)} alone on ${inputLabel(s.run.input)}`, reason: `${s.run.label} vs ${s.other.label} was judged, but they differ in ${s.diff.length} options (${s.diff.map(label).join(', ')}): the verdict can't say which one did it.`, action: { kind: 'new', prefill: withOption(s.run.input, key, value, side) } })
     }
   }
   // (c) judged only inside the noise band: try it on another input.
@@ -332,7 +334,7 @@ export function buildOverview(src: OverviewSource): Overview {
       const ran = new Set(lines.filter((l) => holds(o.key, l.options[o.key], v.value)).map((l) => l.input?.key))
       const next = inputsByUse.find((g) => !ran.has(g.input.key))
       if (!next) continue
-      suggestions.push({ rule: 'c', text: `Run ${o.label}=${v.value} on another input: ${inputLabel(next.input)}`, reason: `Judged only inside the noise band (${v.record!.noise} items) on ${ran.size} input${ran.size === 1 ? '' : 's'}.`, action: { kind: 'new', prefill: withOption(next.input, o.key, v.value) } })
+      suggestions.push({ rule: 'c', text: `Run ${said(o.key, v.value)} on another input: ${inputLabel(next.input)}`, reason: `Judged only inside the noise band (${v.record!.noise} items) on ${ran.size} input${ran.size === 1 ? '' : 's'}.`, action: { kind: 'new', prefill: withOption(next.input, o.key, v.value) } })
     }
   }
   // (d) a declared switch, or a recipe, never run.
@@ -340,7 +342,7 @@ export function buildOverview(src: OverviewSource): Overview {
   if (top) {
     for (const o of [...options.filter((x) => x.key.startsWith(OPT_PREFIX)), ...options.filter((x) => x.key === 'recipe')]) {
       for (const v of o.values.filter((x) => !x.baseline && !x.runs && (o.key === 'recipe' || x.value === 'on'))) {
-        suggestions.push({ rule: 'd', text: `Try ${o.label}=${v.value} on ${inputLabel(top)}`, reason: o.key === 'recipe' ? 'A recipe never run.' : 'A declared switch never run.', action: { kind: 'new', prefill: withOption(top, o.key, v.value) } })
+        suggestions.push({ rule: 'd', text: `Try ${said(o.key, v.value)} on ${inputLabel(top)}`, reason: o.key === 'recipe' ? 'A recipe never run.' : 'A declared switch never run.', action: { kind: 'new', prefill: withOption(top, o.key, v.value) } })
       }
     }
   }

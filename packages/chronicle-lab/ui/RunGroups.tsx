@@ -149,7 +149,9 @@ function InputGroup({ group, twin, defs, open, focused, picked, pick, star, onNe
                     {r.note && <> · {r.note}</>}
                   </div>
                 </td>
-                <td className={`status ${r.status}`}>{r.status}</td>
+                <td>
+                  <span className={`status ${r.status}`}>{r.status}</span>
+                </td>
                 {cols.map((c) => (diff[c.key] !== undefined ? <td key={c.key} className="differs-cell">{diff[c.key]}</td> : <td key={c.key} className="blank">·</td>))}
                 <td>{money(r.usd)}</td>
                 <td className="small">

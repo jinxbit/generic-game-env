@@ -74,10 +74,10 @@ export function stepOptionDef(key: string): OptionDef {
 
 export const OPT_PREFIX = 'opt:'
 
-/** A transform's declared switch as an option (`opt:frameBrief.noHindsight`, label noHindsight, baseline off). */
-export function transformOptionDef(d: { key: string; name: string; question: string; stage: string }): OptionDef {
+/** A transform's declared switch as an option (`opt:frameBrief.noHindsight`, labelled in plain words, "No hindsight in Frame", baseline off). */
+export function transformOptionDef(d: { key: string; name: string; label?: string; question: string; stage: string }): OptionDef {
   const stage: OptionStage = d.stage === 'relations' || d.stage === 'sources' || d.stage === 'formats' ? d.stage : 'annals'
-  return { key: OPT_PREFIX + d.key, label: d.name, question: d.question, stage, baseline: 'off' }
+  return { key: OPT_PREFIX + d.key, label: d.label ?? d.name, question: d.question, stage, baseline: 'off' }
 }
 
 const shortModel = (m: string) => m.replace(/^claude-/, '')

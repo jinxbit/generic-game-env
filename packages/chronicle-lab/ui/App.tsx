@@ -271,6 +271,8 @@ function ErrorLine({ error }: { error: string | null }) {
 
 function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings | null; recipe?: string; prefill?: Prefill; focus?: string }) {
   const [runs, setRuns] = useState<IndexLine[]>([])
+  // Until the list comes, "no runs yet" would be wrong.
+  const [loaded, setLoaded] = useState(false)
   const [filter, setFilter] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -298,7 +300,10 @@ function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings |
     window.scrollTo(0, 0)
   }
   const load = useCallback(() => {
-    call<IndexLine[]>('GET', '/api/runs').then(setRuns, (e: Error) => setError(e.message))
+    call<IndexLine[]>('GET', '/api/runs').then((r) => {
+      setRuns(r)
+      setLoaded(true)
+    }, (e: Error) => setError(e.message))
   }, [])
   useEffect(load, [load])
   const shown = useMemo(() => {
@@ -353,7 +358,9 @@ function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings |
                 </div>
               </td>
               <td>{when(r.createdAt)}</td>
-              <td className={`status ${r.status}`}>{r.status}</td>
+              <td>
+                <span className={`status ${r.status}`}>{r.status}</span>
+              </td>
               <td>{r.slices.join(' ') || 'whole game'}</td>
               <td>{r.writer}</td>
               <td>{r.steps}</td>
@@ -405,13 +412,14 @@ function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings |
           {table(hidden)}
         </details>
       )}
-      {!runs.length && <p className="muted">No runs yet. Start one with New run (the export "sample" is a recorded 5-turn game).</p>}
+      {!loaded && !error && <p className="muted">Loading the runs…</p>}
+      {loaded && !runs.length && <p className="muted">No runs yet. Start one with New run (the export "sample" is a recorded 5-turn game).</p>}
     </main>
   )
 }
 
 /** A transform's switch a run of the chosen recipes can turn (GET /api/step-options). */
-interface StepOptionRow { key: string; transform: string; name: string; question: string; inRecipe: boolean }
+interface StepOptionRow { key: string; transform: string; name: string; label: string; question: string; inRecipe: boolean }
 
 /**
  * New run's step options: one checkbox per switch a transform of the chosen
@@ -443,14 +451,15 @@ function StepOptionsForm({ value, onChange, recipe, relations, sources, onRows }
     onChange(on === r.inRecipe ? rest : { ...rest, [r.key]: on })
   }
   return (
-    <span className="formats">
+    <div className="step-option-list">
       {rows.map((r) => (
-        <label key={r.key} title={r.question} className={value[r.key] !== undefined ? 'differs-cell' : ''}>
-          <input type="checkbox" checked={value[r.key] ?? r.inRecipe} onChange={(e) => set(r, e.target.checked)} /> {r.key}
+        <label key={r.key} title={`${r.question} (${r.key})`} className={value[r.key] !== undefined ? 'differs-cell' : ''}>
+          <input type="checkbox" checked={value[r.key] ?? r.inRecipe} onChange={(e) => set(r, e.target.checked)} /> {r.label}
           {r.inRecipe && <span className="muted small"> (on in this recipe)</span>}
+          {value[r.key] !== undefined && <span className="small"> (changed)</span>}
         </label>
       ))}
-    </span>
+    </div>
   )
 }
 
@@ -557,7 +566,9 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
         </label>
       )}
       <label>
-        Stop after <input value={steps} onChange={(e) => setSteps(e.target.value.replace(/\D/g, ''))} size={3} /> annals turns
+        <span>
+          Stop after <input value={steps} onChange={(e) => setSteps(e.target.value.replace(/\D/g, ''))} size={3} className="narrow" /> annals turns
+        </span>
         <span className="muted small">Empty = all; 0 = the engine story only.</span>
       </label>
       <details>

@@ -82,7 +82,7 @@ export interface Transform {
    * switch one without a recipe of its own, and the runs page can show it
    * as an option of its own (options.ts, `opt:<transform>.<name>`).
    */
-  options?: { name: string; question: string }[]
+  options?: { name: string; label: string; question: string }[]
   /** For an llm step's `fixWith`: a fix request when the reply can't be kept, else null. */
   check?(ctx: PassContext, reply: string): string | null
 }
@@ -93,7 +93,7 @@ const annalsBrief: Transform = {
   name: 'annalsBrief',
   stage: 'annals',
   description: "The engine's annals brief for the turn, as the game builds it (annalsRequest), with its system prompt and the rolls that put words in it. Option unfolding: true adds \"You write while it happens\" (no hindsight; what is under way has no known outcome) to its task.",
-  options: [{ name: 'unfolding', question: 'Write while it happens: no hindsight; what is under way has no known outcome.' }],
+  options: [{ name: 'unfolding', label: 'Write while it happens', question: 'Write while it happens: no hindsight; what is under way has no known outcome.' }],
   run: (ctx, _inputs, options = {}) => {
     const prompt = options.unfolding ? unfoldingBrief(ctx.request.prompt) : ctx.request.prompt
     return {
@@ -257,8 +257,8 @@ const frameBriefT: Transform = {
   stage: 'annals',
   description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season. Option noHindsight: true judges a belief mistaken only from what was known when the action was taken; option onlyKnownThen: true leaves out what came after the action (the period's harvest in the stakes, the season's later events, other peoples' notes of the period).",
   options: [
-    { name: 'noHindsight', question: 'A belief is judged mistaken only from what was known when the action was taken.' },
-    { name: 'onlyKnownThen', question: 'Frame gets nothing from after the action: no harvest of the period, only the season’s earlier events, only the acting people’s own notes.' },
+    { name: 'noHindsight', label: 'No hindsight in Frame', question: 'A belief is judged mistaken only from what was known when the action was taken.' },
+    { name: 'onlyKnownThen', label: 'Only what was known then', question: 'Frame gets nothing from after the action: no harvest of the period, only the season’s earlier events, only the acting people’s own notes.' },
   ],
   run: (ctx, _inputs, options = {}): TransformResult => {
     const brief = frameBriefOf(ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight), onlyKnownThen: Boolean(options.onlyKnownThen) })
@@ -504,11 +504,11 @@ const pickBest: Transform = {
 export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, threadsBrief: threadsBriefT, keepThreads: keepThreadsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }
 
 /** A declared transform option, by its key `<transform>.<name>` (e.g. `frameBrief.noHindsight`). */
-export interface DeclaredOption { key: string; transform: string; name: string; question: string; stage: Transform['stage'] }
+export interface DeclaredOption { key: string; transform: string; name: string; label: string; question: string; stage: Transform['stage'] }
 
 /** Every option a transform declares, in the registry's order. */
 export function declaredOptions(): DeclaredOption[] {
-  return Object.values(TRANSFORMS).flatMap((t) => (t.options ?? []).map((o) => ({ key: `${t.name}.${o.name}`, transform: t.name, name: o.name, question: o.question, stage: t.stage })))
+  return Object.values(TRANSFORMS).flatMap((t) => (t.options ?? []).map((o) => ({ key: `${t.name}.${o.name}`, transform: t.name, name: o.name, label: o.label, question: o.question, stage: t.stage })))
 }
 
 /**

@@ -314,7 +314,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       const steps = [...new Set(names)].flatMap((n) => loadRecipe(runs, n).steps).filter((s) => s.kind === 'code')
       return declaredOptions().flatMap((d) => {
         const using = steps.filter((s) => s.use === d.transform)
-        return using.length ? [{ key: d.key, transform: d.transform, name: d.name, question: d.question, inRecipe: using.some((s) => Boolean(s.options?.[d.name])) }] : []
+        return using.length ? [{ key: d.key, transform: d.transform, name: d.name, label: d.label, question: d.question, inRecipe: using.some((s) => Boolean(s.options?.[d.name])) }] : []
       })
     }
     if (head === 'compare') {

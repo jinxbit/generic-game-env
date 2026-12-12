@@ -43,6 +43,9 @@ function RecordText({ r }: { r: Record5 }) {
 const actionHref = (s: Suggestion) => (s.action.kind === 'compare' ? `#/compare/${enc(s.action.a)}/${enc(s.action.b)}` : s.action.kind === 'run' ? `#/run/${enc(s.action.id)}` : prefillLink(s.action.prefill))
 const actionText = (s: Suggestion) => (s.action.kind === 'compare' ? 'Compare and judge' : s.action.kind === 'run' ? 'Open the run' : 'New run, prefilled')
 
+/** A value as the page shows it: an unknown guide (the run never finished a turn) says so. */
+const shown = (key: string, value: string) => (key === 'guide' && value === '?' ? 'unknown (never ran a turn)' : value)
+
 const CELL_TEXT: Record<CellState, string> = { won: 'won', lost: 'lost', noise: 'noise', run: 'run, not judged', mixed: 'mixed', 'not run': '' }
 
 export function OptionsScreen() {
@@ -88,28 +91,29 @@ export function OptionsScreen() {
           <p className="muted small">Nothing to suggest: every run that differs from a defaults run in one option is judged against it.</p>
         )}
       </div>
+      <div className="option-sections">
       {STAGES.map(({ stage, title }) => {
         const cards = data.options.filter((o) => o.stage === stage)
         if (!cards.length) return null
         return (
-          <section key={stage}>
+          <section key={stage} className={`option-stage${cards.length > 1 ? ' wide' : ''}`}>
             <h2>{title}</h2>
             <div className="option-cards">
               {cards.map((o) => (
-                <div key={o.key} className="panel option-card">
+                <div key={o.key} className={`panel option-card${o.values.some((v) => v.value.length > 22) ? ' wide' : ''}`}>
                   <div>
-                    <strong>{o.label}</strong> <span className="muted small">{o.key}</span>
+                    <strong title={`Option key: ${o.key}`}>{o.label}</strong>
                   </div>
                   <div className="muted small">{o.question}</div>
                   <div className="small">
-                    baseline: <b>{o.baseline}</b>
+                    baseline: <b>{shown(o.key, o.baseline)}</b>
                   </div>
                   <table className="grid small">
                     <tbody>
                       {o.values.map((v) => (
                         <tr key={v.value} className={v.runs ? '' : 'muted'}>
                           <td title={v.description}>
-                            {v.baseline ? <b>{v.value}</b> : v.value}
+                            {v.baseline ? <b>{shown(o.key, v.value)}</b> : shown(o.key, v.value)}
                             {v.decision && (
                               <>
                                 {' '}
@@ -119,8 +123,8 @@ export function OptionsScreen() {
                               </>
                             )}
                           </td>
-                          <td>{v.runs ? `${v.runs} run${v.runs === 1 ? '' : 's'} · ${v.inputs} input${v.inputs === 1 ? '' : 's'}` : 'not run yet'}</td>
-                          <td>{v.record ? <RecordText r={v.record} /> : v.judgedOnlyMixed ? <span className="muted">judged only with other changes</span> : ''}</td>
+                          <td className="nowrap">{v.runs ? `${v.runs} run${v.runs === 1 ? '' : 's'} · ${v.inputs} input${v.inputs === 1 ? '' : 's'}` : 'not run yet'}</td>
+                          <td className="nowrap">{v.record ? <RecordText r={v.record} /> : v.judgedOnlyMixed ? <span className="muted">judged only with other changes</span> : ''}</td>
                           <td className="decide">
                             <button className="link small" onClick={() => decide(o.key, v, 'adopted')} title="Mark this value adopted">
                               adopt
@@ -147,6 +151,7 @@ export function OptionsScreen() {
           </section>
         )
       })}
+      </div>
       <section>
         <h2>Coverage</h2>
         <p className="muted small">Each value off its baseline that was run, and each declared switch, by input (the {data.inputs.length} with the most runs). mixed: run on that input only together with other changes.</p>
@@ -156,8 +161,9 @@ export function OptionsScreen() {
               <tr>
                 <th>Option = value</th>
                 {data.inputs.map((i) => (
-                  <th key={i.key} title={`${i.runs} runs`}>
-                    <a href={`#/input/${enc(i.key)}`}>{i.label}</a>
+                  <th key={i.key} title={`${i.label} · ${i.runs} runs`}>
+                    <a href={`#/input/${enc(i.key)}`}>{i.label.length > 48 ? `${i.label.slice(0, 46)}…` : i.label}</a>
+                    <div className="muted small">{i.runs} runs</div>
                   </th>
                 ))}
               </tr>
@@ -165,9 +171,7 @@ export function OptionsScreen() {
             <tbody>
               {data.coverage.map((row) => (
                 <tr key={`${row.option}=${row.value}`}>
-                  <td>
-                    {row.label} = {row.value}
-                  </td>
+                  <td title={`${row.option}=${row.value}`}>{row.option.startsWith('opt:') ? `${row.label}: ${row.value}` : `${row.label}: ${shown(row.option, row.value)}`}</td>
                   {row.cells.map((c, k) => (
                     <td key={k}>
                       <a href={c.link} title={c.record ? `${c.record.won}–${c.record.lost}, ${c.record.noise} noise` : c.state}>

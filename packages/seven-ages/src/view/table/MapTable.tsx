@@ -15,11 +15,11 @@
 // the step being played adds its own marks: pink outlines where you can act,
 // "n left" badges while building, movement costs while moving, conflicts in red.
 //
-// Under 900px wide the same parts stack: the map, then a bottom sheet with
-// tabs (Orders, Hand, Empires, Log, Chronicle) — MobileTable.
+// Under 900px wide the map fills the screen under the top bar and the panels
+// become drawers that slide in from its sides on a tap — MobileTable.
 
 import type { GameViewProps, PlatformSlots } from '@game-platform/sdk/ui'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
@@ -59,7 +59,7 @@ import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveS
 import { buildNow, Orders } from './Orders.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
-import { DockContent, FloatingPanels, PopoutWindow, Tabs, type RenderPanel } from './Panels.tsx'
+import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -382,11 +382,20 @@ function mapViewOf(t: Table, api: TableLayoutApi): MapView {
   return api.layout.mapView ?? (typeof window !== 'undefined' && window.innerWidth < 900 ? 'grid' : 'map')
 }
 
-function MapModeBar({ t, api }: { t: Table; api: TableLayoutApi }) {
+/** The map's view, mode and layers; on a phone (compact) folded into one button so the map keeps the screen. */
+function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi; compact?: boolean }) {
+  const [unfolded, setUnfolded] = useState(false)
   const layers = api.layout.layers
   const seg = (on: boolean) => `px-2 py-1 text-xs ${on ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`
+  const fold = compact && (
+    <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title="Map view, mode and layers">
+      🗺 {MODES.find((m) => m.id === t.mode)?.label ?? 'Map'} {unfolded ? '▴' : '▾'}
+    </button>
+  )
+  if (compact && !unfolded) return <div className="pointer-events-auto flex">{fold}</div>
   return (
     <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+      {fold}
       {hasGrid(t.g.map.id) && (
         <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map or grid">
           {VIEWS.map((v) => (
@@ -515,7 +524,7 @@ function MapOrGrid({ grid, ...props }: Parameters<typeof MapSvg>[0] & { grid: bo
 }
 
 /** The map and everything drawn over it. */
-function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; setFocus: (id: number | null) => void }) {
+function MapStage({ t, api, platform, render, focus, setFocus, compact = false }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; setFocus: (id: number | null) => void; compact?: boolean }) {
   const [hover, setHover] = useState<AreaId | null>(null)
   const [pointer, setPointer] = useState({ x: 0, y: 0 })
   const stage = useRef<HTMLDivElement>(null)
@@ -578,7 +587,7 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
         onHover={setHover}
       />
       <div className="pointer-events-none absolute top-2 left-2 z-20 flex max-w-[calc(100%-14rem)] flex-col gap-2">
-        <MapModeBar t={t} api={api} />
+        <MapModeBar t={t} api={api} compact={compact} />
         {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
       </div>
@@ -742,47 +751,171 @@ export function MapTable(props: Props) {
 
 // ------------------------------------------------------------------ mobile
 
-type MobileTab = 'orders' | 'hand' | 'empires' | 'log' | 'chronicle'
+type Side = 'left' | 'right'
+type DrawerTab = { id: string; label: string; icon: string; badge?: number; render: () => ReactNode }
 
-/** Under 900px: the map, and a bottom sheet with tabs. */
+/**
+ * Under 900px: the top bar and the map, which takes the whole screen below
+ * it (Lior, 12 Dec 2026). The panels are drawers that slide in over the map
+ * from its sides, each opened by a handle on that edge: on the left the
+ * Empires, the Log (with Combat and Chat) and the Chronicle; on the right the
+ * Orders and the Hand — the desktop "map table" docks, folded away.
+ *
+ * The drawers stay mounted while closed (only moved off screen), so a plan
+ * being made in the Orders keeps its state. The button that sends it is
+ * mirrored on the right edge while the Orders are shut (useSubmitMirror), so
+ * a manoeuvre can be planned on the full map and sent without opening them.
+ */
 function MobileTable({ t, api, platform, render }: { t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
-  const [tab, setTab] = useState<MobileTab>('orders')
-  const [tall, setTall] = useState(false)
-  const tabs: { id: MobileTab; label: string }[] = [
-    { id: 'orders', label: t.myTurn ? 'Orders •' : 'Orders' },
-    { id: 'hand', label: 'Hand' },
-    { id: 'empires', label: 'Empires' },
-    { id: 'log', label: 'Log' },
-    { id: 'chronicle', label: 'Chronicle' },
-  ]
+  const [open, setOpen] = useState<{ side: Side; tab: string } | null>(null)
+  const [lastTab, setLastTab] = useState<Record<Side, string>>({ left: 'empires', right: 'orders' })
+  const ordersRef = useRef<HTMLDivElement>(null)
+  const submit = useSubmitMirror(ordersRef)
+  const chatUnread = platform?.chatUnread ?? 0
+  const tabs: Record<Side, DrawerTab[]> = {
+    left: [
+      { id: 'empires', label: 'Empires', icon: PANEL_ICON.empires, render: () => render('empires') },
+      { id: 'log', label: 'Log', icon: PANEL_ICON.log, badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
+      { id: 'chronicle', label: 'Chronicle', icon: PANEL_ICON.chronicle, render: () => render('chronicle') },
+    ],
+    right: [
+      { id: 'orders', label: 'Orders', icon: PANEL_ICON.orders, render: () => <div ref={ordersRef} className="h-full min-h-0">{render('orders')}</div> },
+      { id: 'hand', label: 'Hand', icon: PANEL_ICON.cards, render: () => render('cards') },
+    ],
+  }
+  const show = (side: Side, tab: string) => {
+    setLastTab((x) => ({ ...x, [side]: tab }))
+    setOpen(open?.side === side && open.tab === tab ? null : { side, tab })
+  }
+  const ordersOpen = open?.side === 'right' && open.tab === 'orders'
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TopBar t={t} platform={platform} />
-      <div className="relative min-h-0 flex-1">
-        <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} />
-      </div>
-      <div className={`flex shrink-0 flex-col border-t border-neutral-800 bg-neutral-950 ${tall ? 'h-[70dvh]' : 'h-[40dvh]'}`}>
-        <div className="flex items-center gap-0.5 border-b border-neutral-800 px-1">
-          {tabs.map((x) => (
-            <button key={x.id} type="button" onClick={() => setTab(x.id)} className={`px-2 py-1.5 text-xs ${tab === x.id ? 'text-amber-200' : 'text-neutral-400'}`}>
-              {x.label}
-            </button>
-          ))}
-          <button type="button" className="ml-auto px-2 text-xs text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the sheet' : 'Raise the sheet'}>
-            {tall ? '▾' : '▴'}
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto p-2">
-          {tab === 'orders' && render('orders')}
-          {tab === 'hand' && render('cards')}
-          {tab === 'empires' && render('empires')}
-          {tab === 'log' && (
-            <Tabs dock="bottom" ids={['log', 'combat', 'chat']} api={api} render={render} badges={{ chat: platform?.chatUnread ?? 0 }} />
-          )}
-          {tab === 'chronicle' && render('chronicle')}
-        </div>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} compact />
+        {(['left', 'right'] as const).map((side) => (
+          <div key={side} className={`absolute top-1/2 z-30 flex -translate-y-1/2 flex-col gap-1.5 ${side === 'left' ? 'left-0 items-start' : 'right-0 items-end'}`} aria-label={side === 'left' ? 'Left panels' : 'Right panels'}>
+            {tabs[side].map((x) => {
+              const hot = x.id === 'orders' && t.myTurn
+              const on = open?.side === side && open.tab === x.id
+              return (
+                <button
+                  key={x.id}
+                  type="button"
+                  onClick={() => show(side, x.id)}
+                  aria-label={`${on ? 'Close' : 'Open'} ${x.label}`}
+                  aria-expanded={on}
+                  className={`relative flex h-12 w-10 flex-col items-center justify-center border border-neutral-700 text-base leading-none shadow-lg ${side === 'left' ? 'rounded-r-lg border-l-0' : 'rounded-l-lg border-r-0'} ${on ? 'bg-amber-900 text-amber-100' : hot ? 'bg-amber-700/90 text-white' : 'bg-neutral-900/90 text-neutral-200'}`}
+                >
+                  <span aria-hidden>{x.icon}</span>
+                  <span className="mt-0.5 text-[9px]">{x.label}</span>
+                  {x.badge ? <span className="absolute -top-1 right-0 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{x.badge}</span> : null}
+                  {hot && !on ? <span className="absolute -top-1 left-0 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
+                </button>
+              )
+            })}
+            {side === 'right' && !ordersOpen && submit && (
+              <button
+                type="button"
+                disabled={submit.disabled || t.submitting}
+                onClick={submit.press}
+                title={submit.label}
+                className="mt-2 mr-1 max-w-[60vw] truncate rounded-lg border border-amber-400 bg-amber-600 px-3 py-2.5 text-sm font-semibold text-white shadow-xl disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-400"
+              >
+                ↵ {submit.label}
+              </button>
+            )}
+          </div>
+        ))}
+        {open && <div className="absolute inset-0 z-40 bg-black/40" onClick={() => setOpen(null)} aria-hidden />}
+        {(['left', 'right'] as const).map((side) => {
+          const shown = open?.side === side
+          const active = shown ? open.tab : lastTab[side]
+          return (
+            <aside
+              key={side}
+              aria-label={side === 'left' ? 'Empires, log and chronicle' : 'Orders and hand'}
+              aria-hidden={!shown}
+              className={`absolute inset-y-0 z-50 flex w-[min(88vw,24rem)] flex-col bg-neutral-950 shadow-2xl transition-transform duration-200 ${side === 'left' ? 'left-0 border-r' : 'right-0 border-l'} border-neutral-800 ${shown ? 'translate-x-0' : side === 'left' ? '-translate-x-full' : 'translate-x-full'}`}
+            >
+              <div className="flex shrink-0 items-center gap-0.5 border-b border-neutral-800 px-1" role="tablist">
+                {tabs[side].map((x) => (
+                  <button key={x.id} type="button" role="tab" aria-selected={x.id === active} onClick={() => show(side, x.id)} className={`px-2.5 py-2 text-sm ${x.id === active ? 'text-amber-200' : 'text-neutral-400'}`}>
+                    {x.label}
+                    {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
+                  </button>
+                ))}
+                <button type="button" className="ml-auto px-3 py-2 text-base text-neutral-400" onClick={() => setOpen(null)} aria-label="Close the panel">
+                  {side === 'left' ? '◂' : '▸'}
+                </button>
+              </div>
+              {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the active one shows. */}
+              {tabs[side].map((x) => (
+                <div key={x.id} hidden={x.id !== active} className="min-h-0 flex-1 overflow-auto p-2">
+                  {x.render()}
+                </div>
+              ))}
+            </aside>
+          )
+        })}
       </div>
     </div>
   )
 }
 
+/** The Log tab of the left drawer: the log, the combat rounds and the chat. */
+function LogTabs({ render, chatUnread }: { render: RenderPanel; chatUnread: number }) {
+  const [tab, setTab] = useState<PanelId>('log')
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 gap-0.5 border-b border-neutral-800" role="tablist">
+        {(['log', 'combat', 'chat'] as const).map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => setTab(id)} className={`rounded-t px-2 py-1 text-xs ${id === tab ? 'bg-neutral-800 text-amber-200' : 'text-neutral-400'}`}>
+            {PANEL_TITLE[id]}
+            {id === 'chat' && chatUnread ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto pt-2">{render(tab)}</div>
+    </div>
+  )
+}
+
+/**
+ * The Orders' send button (the one Enter presses, ../keyHints.tsx), mirrored:
+ * its label, whether it is enabled, and a press that clicks the real one — so
+ * the mirror can never send anything the Orders themselves would not.
+ */
+function useSubmitMirror(ref: RefObject<HTMLDivElement | null>): { label: string; disabled: boolean; press: () => void } | null {
+  const [seen, setSeen] = useState<{ label: string; disabled: boolean } | null>(null)
+  useEffect(() => {
+    const root = ref.current
+    if (!root) return
+    const read = () => {
+      const el = sendButton(root)
+      const next = el ? { label: (el.textContent ?? '').replace(/\s+/g, ' ').trim() || 'Send', disabled: el.disabled || el.getAttribute('aria-disabled') === 'true' } : null
+      setSeen((x) => (x?.label === next?.label && x?.disabled === next?.disabled ? x : next))
+    }
+    read()
+    const observer = new MutationObserver(read)
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'hidden'] })
+    return () => observer.disconnect()
+  }, [ref])
+  if (!seen) return null
+  return {
+    ...seen,
+    press: () => {
+      const root = ref.current
+      const el = root && sendButton(root)
+      if (el && !el.disabled) el.click()
+    },
+  }
+}
+
+/** The first send button in the Orders, skipping any folded away inside them (the drawer itself may be shut). */
+function sendButton(root: HTMLElement): HTMLButtonElement | undefined {
+  return [...root.querySelectorAll<HTMLButtonElement>('[data-key-submit] button, button[data-key-submit]')].find((b) => {
+    const h = b.closest('[hidden]')
+    return !h || !root.contains(h)
+  })
+}

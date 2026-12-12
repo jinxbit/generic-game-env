@@ -380,7 +380,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   const visited = new Set<string>()
   const visitedSources = new Set<string>()
   // An empire slice narrows the sources too: only those peoples' meta-annals get passes (the game would reinforce every people the entries were known to).
-  const sliceEmpires = slices.flatMap((s) => (s.kind === 'empire' ? [`empire:${s.empire}`] : []))
+  const sliceEmpires = slices.flatMap((s) => (s.kind === 'empire' ? s.empires.map((id) => `empire:${id}`) : []))
   let status: RunSummary['status'] = 'done'
   const sliceTurns = slice ? [...new Set(state.game.chronicle.filter((e) => slice.includes(e.seq)).map((e) => e.turn))].sort((a, b) => a - b) : null
   // A recipe run by empire action: a pass per action (Translate's split), each told through `only` (the slice's events, else every told event), in order.

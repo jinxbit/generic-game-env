@@ -51,28 +51,32 @@ export function freshState(state: GameState): GameState {
   return { ...state, game: g }
 }
 
-export type Slice = { kind: 'empire'; empire: string } | { kind: 'kind'; eventKind: string } | { kind: 'turns'; from: number; to: number } | { kind: 'events'; seqs: number[] }
+/** `empire:e7,e14`: the events of any of these empires (an empire slice of several picks them all). */
+export type Slice = { kind: 'empire'; empires: string[] } | { kind: 'kind'; eventKind: string } | { kind: 'turns'; from: number; to: number } | { kind: 'events'; seqs: number[] }
 
 export function parseSlice(text: string): Slice {
   const [head, ...rest] = text.split(':')
   const body = rest.join(':').trim()
-  if (head === 'empire' && body) return { kind: 'empire', empire: body.replace(/^empire:/, '') }
+  if (head === 'empire' && body) {
+    const empires = [...new Set(body.split(',').map((x) => x.trim().replace(/^empire:/, '')).filter(Boolean))]
+    if (empires.length) return { kind: 'empire', empires }
+  }
   if (head === 'kind' && body) return { kind: 'kind', eventKind: body }
   if (head === 'turns' && /^\d+(-\d+)?$/.test(body)) {
     const [a, b] = body.split('-').map(Number)
     return { kind: 'turns', from: a, to: b ?? a }
   }
   if (head === 'events' && /^\d+(,\d+)*$/.test(body)) return { kind: 'events', seqs: body.split(',').map(Number) }
-  throw new Error(`Unknown slice "${text}". Use empire:<id>, kind:<event kind>, turns:<a>-<b> or events:<n>,<n>.`)
+  throw new Error(`Unknown slice "${text}". Use empire:<id>[,<id>], kind:<event kind>, turns:<a>-<b> or events:<n>,<n>.`)
 }
 
 export function sliceLabel(slices: Slice[]): string {
   if (!slices.length) return 'whole game'
-  return slices.map((s) => (s.kind === 'empire' ? `empire:${s.empire}` : s.kind === 'kind' ? `kind:${s.eventKind}` : s.kind === 'turns' ? `turns:${s.from}-${s.to}` : `events:${s.seqs.join(',')}`)).join(' + ')
+  return slices.map((s) => (s.kind === 'empire' ? `empire:${s.empires.join(',')}` : s.kind === 'kind' ? `kind:${s.eventKind}` : s.kind === 'turns' ? `turns:${s.from}-${s.to}` : `events:${s.seqs.join(',')}`)).join(' + ')
 }
 
 function matches(e: ChronicleEvent, s: Slice): boolean {
-  if (s.kind === 'empire') return (e.empires ?? []).includes(s.empire)
+  if (s.kind === 'empire') return (e.empires ?? []).some((id) => s.empires.includes(id))
   if (s.kind === 'kind') return e.kind === s.eventKind
   if (s.kind === 'turns') return e.turn >= s.from && e.turn <= s.to
   return s.seqs.includes(e.seq)

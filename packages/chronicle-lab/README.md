@@ -83,6 +83,7 @@ stage sees the same cut. Several narrow together.
 | Slice | Tells |
 | --- | --- |
 | `empire:e69` | the events of one empire |
+| `empire:e7,e14` | the events of any of these empires |
 | `kind:battle` | one kind of event (the kinds are listed in `1-story/events.md`) |
 | `turns:2-4` | a range of turns |
 | `events:75,76,79` | chosen events |

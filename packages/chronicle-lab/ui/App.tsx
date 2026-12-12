@@ -393,16 +393,20 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
       </label>
       <LocalGames
         onPick={(id) => setFile(`local:${id}`)}
+        picked={file.startsWith('local:') ? { game: file.slice(6), empires: slicedEmpires(slices) } : undefined}
         onEmpire={(id, empire) => {
+          // Toggles the empire in the one empire slice (empire:e7,e14: any of them); another game's pick starts over.
+          const was = file === `local:${id}` ? slicedEmpires(slices) : []
+          const empires = was.includes(empire) ? was.filter((e) => e !== empire) : [...was, empire]
           setFile(`local:${id}`)
-          setSlices((s) => [...s.split(/\s+/).filter((t) => t && !t.startsWith('empire:')), `empire:${empire}`].join(' '))
+          setSlices((s) => [...s.split(/\s+/).filter((t) => t && !t.startsWith('empire:')), ...(empires.length ? [`empire:${empires.join(',')}`] : [])].join(' '))
         }}
       />
       <label>
         Label <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="what this run tries" />
       </label>
       <label>
-        Slices <input value={slices} onChange={(e) => setSlices(e.target.value)} placeholder="empire:e69 turns:4-5 kind:battle events:59,60" />
+        Slices <input value={slices} onChange={(e) => setSlices(e.target.value)} placeholder="empire:e69,e7 turns:4-5 kind:battle events:59,60" />
         <span className="muted small">Space-separated; all must match. Empty = the whole game.</span>
       </label>
       <label>
@@ -1682,6 +1686,11 @@ function JudgePromptCopy({ a, b, pass }: { a: string; b: string; pass: string })
   )
 }
 
+/** The empires in a slices line's empire slices (`empire:e7,e14`). */
+function slicedEmpires(slices: string): string[] {
+  return slices.split(/\s+/).filter((t) => t.startsWith('empire:')).flatMap((t) => t.slice(7).split(',')).filter(Boolean)
+}
+
 interface LocalGame { id: string; name: string; code: string | null; status: string; playMode: string; turn: number | null; annalsThrough: number; annals: number; lastEvent: number; hiddenInformation: boolean; empires?: { id: string; name: string; player: string; fallen: boolean }[] }
 
 /**
@@ -1689,9 +1698,10 @@ interface LocalGame { id: string; name: string; code: string | null; status: str
  * a button per game that starts a run from it; `push`: a button per game that
  * writes this run's kept annals into it. Each game lists its empires with
  * their codes (the `empire:e69` of a slice); with `onEmpire`, a code starts
- * from that game sliced to that empire.
+ * from that game and picks that empire into the slice, or drops it again
+ * (several: `empire:e7,e14`); `picked` marks the ones picked.
  */
-function LocalGames({ onPick, onEmpire, push }: { onPick?: (id: string) => void; onEmpire?: (id: string, empire: string) => void; push?: string }) {
+function LocalGames({ onPick, onEmpire, picked, push }: { onPick?: (id: string) => void; onEmpire?: (id: string, empire: string) => void; picked?: { game: string; empires: string[] }; push?: string }) {
   const [games, setGames] = useState<LocalGame[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -1732,9 +1742,14 @@ function LocalGames({ onPick, onEmpire, push }: { onPick?: (id: string) => void;
               {g.empires.map((e) => (
                 <span key={e.id} className={e.fallen ? 'muted' : undefined} style={{ marginRight: 12, whiteSpace: 'nowrap' }} title={`${e.name}, ${e.player}${e.fallen ? ' (fallen)' : ''}`}>
                   {onEmpire ? (
-                    <button className="small" title={`Start from this game, sliced to empire:${e.id}`} onClick={() => onEmpire(g.id, e.id)}>
-                      <code>{e.id}</code>
-                    </button>
+                    (() => {
+                      const on = picked?.game === g.id && picked.empires.includes(e.id)
+                      return (
+                        <button className={on ? 'small picked' : 'small'} aria-pressed={on} title={on ? `Drop ${e.id} from the empire slice` : `Start from this game and add ${e.id} to the empire slice (several: the events of any of them)`} onClick={() => onEmpire(g.id, e.id)}>
+                          <code>{e.id}</code>
+                        </button>
+                      )
+                    })()
                   ) : (
                     <code>{e.id}</code>
                   )}{' '}

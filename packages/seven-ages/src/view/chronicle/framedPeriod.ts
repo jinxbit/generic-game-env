@@ -21,7 +21,7 @@
 import type { ChronicleAIResponse } from '@game-platform/sdk'
 import { annalsEnd, annalsThrough, UNTOLD_KINDS } from '../../chronicleAnnals.ts'
 import { annalsRequest } from '../../chronicleAI.ts'
-import { empireActions, frameBrief, frameFixRequest, FRAME_SYSTEM, lensesOf, parseFrameReply, withFrame } from '../../chronicleFrame.ts'
+import { empireActions, frameBrief, frameFixRequest, FRAME_SYSTEM, parseFrameReply, withFrame } from '../../chronicleFrame.ts'
 import type { GameState } from '../../rules.ts'
 import { cachedFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
@@ -80,7 +80,7 @@ export async function framedPass(state: GameState, pass: PeriodPass, askClaude: 
   const feed = cachedFeed(state)
   const tell = annalsRequest(state, { feed, only: pass.only })
   if (!tell) return { ok: false, error: 'Nothing in this action to tell.' }
-  const o = { only: pass.only, feed, lenses: lensesOf(tell.prompt) }
+  const o = { only: pass.only, feed }
   const brief = frameBrief(state, o)
   let prompt = tell.prompt
   if (brief && pass.actor) {

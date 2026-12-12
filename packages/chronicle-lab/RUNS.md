@@ -58,9 +58,10 @@ game words) and its star and note.
   0-game/           stage 0: game logs
   1-story/          stage 1: engine story
   2-annals/         stage 2: base annals, one folder per turn
+  2-relations/      the relations laid over the annals, one folder per turn (with --relations)
   3-sources/        stage 3: sources, one folder per subject due after a turn (with --sources)
   4-formats/        stage 4: formats players read, one folder per format (with --format)
-  sources.md, formats.md   every kept source, and every kept format as a reader sees it
+  relations.md, sources.md, formats.md   every kept relation entry by pair, every kept source, and every kept format as a reader sees it
 ```
 
 **run.json** is the run's recipe:
@@ -184,6 +185,18 @@ lens than the engine's sheet).
 `estimated`. `estimated` is true when the tokens are counted from the text
 (manual and replay replies), not reported by the API; dollars and time are
 then empty.
+
+### 2-relations/turn-NN: one relations pass
+
+With `--relations <recipe>`, after each turn's annals (all its passes, for a
+run by empire action) and before its sources, one folder for the turn, once
+two peoples have met: `pass.json` and a folder per step (`1-brief`,
+`2-write`, `3-keep` for `relations`). The brief step writes `cues.json`
+(each pair's phase, bond and roll) beside the brief and its `rolls.json`. The
+keeping step (keepRelations) writes `parsed.json` (the entries),
+`result.md` and `checks.json` (entries, phases, words per entry, problems).
+The run's `recipe.relations.json` is the relations recipe it ran (editable
+like `recipe.json`); `relations.md` collects every entry by pair.
 
 ### 3-sources/turn-NN/<subject>: one sources pass
 

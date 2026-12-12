@@ -42,18 +42,18 @@
 // pasted reply or can't be kept.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { UNTOLD_KINDS, ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, empireActions, nextPass, recordRolls, sourcesDue, type GameState } from '@game-platform/seven-ages/lab'
+import { UNTOLD_KINDS, ANNALS_GUIDE_VERSION, annalsLedger, annalsThrough, annalsRequest, empireActions, nextPass, recordRolls, relationCues, relationsMarkdown, sourcesDue, type GameState } from '@game-platform/seven-ages/lab'
 import { entryMarkdown, type StepChecks } from './annalsChecks.ts'
 import { hashOf, parseSlice, prepare, sliceLabel, storyMarkdown } from './game.ts'
 import { ledgerNames, usd, type CallMetrics } from './metrics.ts'
 import { fill, GAME_RECIPE, loadRecipe, readsOf, stepFolder, type Recipe, type StepDef } from './recipe.ts'
 import { listRuns, readJson, readText, runConfig, writeJson, writeText, type RunConfig } from './store.ts'
 import { formatPass, formatsMarkdownAll, formatText, type FormatChecks, type FormatKind } from './formats.ts'
-import { TRANSFORMS, type Output, type PassContext, type SourcesChecks } from './transforms.ts'
+import { TRANSFORMS, type Output, type PassContext, type RelationsChecks, type SourcesChecks } from './transforms.ts'
 import { addMetrics, askHash, type Writer } from './writers.ts'
 import type { StepApi } from './commands.ts'
 
-export { lensMismatches, type StepChecks } from './annalsChecks.ts'
+export type { StepChecks } from './annalsChecks.ts'
 
 /** `reused`: the reply of the run being rerun, whose step had the same prompt. */
 export type StepStatus = 'new' | 'cached' | 'edited' | 'pasted' | 'reused' | 'waiting' | 'failed'
@@ -89,6 +89,8 @@ export interface StepRecord {
   at: string
   /** The recipe's steps as this pass ran them. */
   chain?: ChainStep[]
+  /** A relations pass's kept result's checks. */
+  relations?: RelationsChecks | null
   /** A sources pass: its subject, and its kept result's checks. */
   subject?: string
   sources?: SourcesChecks | null
@@ -111,6 +113,9 @@ export interface RunSummary {
   guide: string
   /** The recipe the run ran (older runs: none, which is the game's). */
   recipe?: string
+  /** The relations recipe, and its passes (after each turn's annals), when the run has one. */
+  relationsRecipe?: string
+  relationPasses?: StepRecord[]
   /** The sources recipe, and its passes (stage 3), when the run has one. */
   sourcesRecipe?: string
   sourcePasses?: StepRecord[]
@@ -119,7 +124,7 @@ export interface RunSummary {
   slice: string
   steps: StepRecord[]
   /** Cost, time and tokens cover every stage; `sources` = sources kept (stage 3), `formats` = formats kept (stage 4). */
-  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean; sources?: number; formats?: number }
+  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean; sources?: number; relations?: number; formats?: number }
   names: string[]
   reusedNames: { name: string; runs: string[] }[]
 }
@@ -252,6 +257,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
   const llm: LlmRecord[] = []
   let checks: StepChecks | null = null
   let sourcesChecks: SourcesChecks | null = null
+  let relationsChecks: RelationsChecks | null = null
   let formatChecks: FormatChecks | null = null
   let why: string | undefined
   let ended: 'waiting' | 'failed' | null = null
@@ -285,6 +291,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
     if (result.checks) checks = result.checks
     if (result.state) ctx.state = result.state
     if (result.sourcesChecks) sourcesChecks = result.sourcesChecks
+    if (result.relationsChecks) relationsChecks = result.relationsChecks
     if (result.formatChecks) formatChecks = result.formatChecks
     if (result.request) ctx.request = result.request
     if (result.failed) {
@@ -311,6 +318,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
     ...(why ? { why } : {}),
     at: new Date().toISOString(),
     chain,
+    ...(recipe.stage === 'relations' ? { relations: relationsChecks } : {}),
     ...(ctx.subject ? { subject: ctx.subject, sources: sourcesChecks } : {}),
     ...(ctx.format ? { recipe: recipe.name, asked: formatText({ recipe: recipe.name, ...(ctx.format.about ? { about: ctx.format.about } : {}) }), format: formatChecks } : {}),
   }
@@ -338,6 +346,13 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     if (sourcesRecipe.stage !== 'sources') throw new Error(`"${config.sources}" is not a sources recipe.`)
     writeJson(join(dir, 'recipe.sources.json'), sourcesRecipe)
   }
+  // The relations recipe, the same way.
+  let relationsRecipe = config.relations ? readJson<Recipe>(join(dir, 'recipe.relations.json')) : null
+  if (config.relations && !relationsRecipe) {
+    relationsRecipe = loadRecipe(runs, config.relations)
+    if (relationsRecipe.stage !== 'relations') throw new Error(`"${config.relations}" is not a relations recipe.`)
+    writeJson(join(dir, 'recipe.relations.json'), relationsRecipe)
+  }
   // The formats' recipes (stage 4), the same way: the run's own copies once it has run them.
   const formatRecipes = readJson<Record<string, Recipe>>(join(dir, 'recipe.formats.json')) ?? {}
   for (const f of config.formats ?? []) {
@@ -360,6 +375,8 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   const playerId = state.players[0].id
   const passes: StepRecord[] = []
   const sourcePasses: StepRecord[] = []
+  const relationPasses: StepRecord[] = []
+  const visitedRelations = new Set<string>()
   const visited = new Set<string>()
   const visitedSources = new Set<string>()
   // An empire slice narrows the sources too: only those peoples' meta-annals get passes (the game would reinforce every people the entries were known to).
@@ -398,6 +415,24 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
       break
     }
     log(`Turn ${turn}: ${record.status}, ${checks?.entries ?? 0} entries${metrics?.usd != null ? `, $${metrics.usd.toFixed(4)}` : ''}${checks?.problems.length ? `, ${checks.problems.length} problems` : ''}.`)
+
+    // The relations, once the turn's annals are all kept (a run by empire action has several passes a turn): one pass for the turn, before its sources.
+    const turnOf = (seq: number) => state.game.chronicle.find((e) => e.seq === seq)?.turn
+    const turnDone = !prepared.story.some((s) => turnOf(s.seq) === turn && s.seq > annalsThrough(state) && (!slice || slice.includes(s.seq)))
+    if (relationsRecipe && turnDone && !visitedRelations.has(`turn-${pad(turn)}`) && relationCues(state, turn).length) {
+      const rpass = `2-relations/turn-${pad(turn)}`
+      visitedRelations.add(`turn-${pad(turn)}`)
+      const rr = await runPass(relationsRecipe, join(dir, rpass), { ...ctx, pass: rpass, state }, writer, runApi(config), log)
+      state = rr.state
+      relationPasses.push(rr.record)
+      if (rr.ended) {
+        status = rr.ended
+        if (rr.ended === 'failed') log(`Turn ${turn} relations: failed: ${rr.why} Edit the reply.md of a step in ${join(dir, rpass)} and resume.`)
+        break
+      }
+      const c = rr.record.relations
+      log(`Turn ${turn} relations: ${rr.record.status}, ${c?.entries ?? 0} entries (${Object.entries(c?.phases ?? {}).map(([k, n]) => `${n} ${k}`).join(', ')})${rr.record.metrics?.usd != null ? `, $${rr.record.metrics.usd.toFixed(4)}` : ''}${c?.problems.length ? `, ${c.problems.length} problems` : ''}.`)
+    }
 
     // Stage 3, as the game does after a round's annals: each subject with a first pass due (one turn late), one at a time.
     if (!sourcesRecipe) continue
@@ -451,11 +486,13 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   if (annalsDone) for (const f of passFolders(dir)) if (!visited.has(f)) rmSync(join(dir, '2-annals', f), { recursive: true, force: true })
   if (annalsDone) for (const t of subfolders(join(dir, '3-sources'))) for (const x of subfolders(join(dir, '3-sources', t))) if (!visitedSources.has(`${t}/${x}`)) rmSync(join(dir, '3-sources', t, x), { recursive: true, force: true })
   if (status === 'done') for (const k of subfolders(join(dir, '4-formats'))) for (const x of subfolders(join(dir, '4-formats', k))) if (!visitedFormats.has(`4-formats/${k}/${x}`)) rmSync(join(dir, '4-formats', k, x), { recursive: true, force: true })
+  if (annalsDone) for (const t of subfolders(join(dir, '2-relations'))) if (!visitedRelations.has(t)) rmSync(join(dir, '2-relations', t), { recursive: true, force: true })
+  if (relationsRecipe) writeText(join(dir, 'relations.md'), relationsMarkdown(state))
   if (sourcesRecipe) writeText(join(dir, 'sources.md'), sourcesMarkdownAll(state))
   if (config.formats?.length) writeText(join(dir, 'formats.md'), formatsMarkdownAll(formatTexts))
   writeText(join(dir, 'annals.md'), `# Annals\n\n${(state.game.annals ?? []).map(entryMarkdown).join('\n')}`)
   writeText(join(dir, 'ledger.md'), annalsLedger(state))
-  const summary = { ...summarize(runs, id, status, sliceLabel(slices), passes, state, sourcePasses, formatPasses), recipe: recipe.name, ...(sourcesRecipe ? { sourcesRecipe: sourcesRecipe.name, sourcePasses } : {}), ...(formatPasses.length ? { formatPasses } : {}) }
+  const summary = { ...summarize(runs, id, status, sliceLabel(slices), passes, state, sourcePasses, formatPasses, relationPasses), recipe: recipe.name, ...(relationsRecipe ? { relationsRecipe: relationsRecipe.name, relationPasses } : {}), ...(sourcesRecipe ? { sourcesRecipe: sourcesRecipe.name, sourcePasses } : {}), ...(formatPasses.length ? { formatPasses } : {}) }
   writeJson(join(dir, 'summary.json'), summary)
   writeText(join(dir, 'summary.md'), summaryMarkdown(config.label, summary))
   return summary
@@ -487,10 +524,10 @@ function sourcesMarkdownAll(state: GameState): string {
   return out.join('\n') + '\n'
 }
 
-function summarize(runs: string, id: string, status: RunSummary['status'], slice: string, steps: StepRecord[], state: GameState, sourcePasses: StepRecord[] = [], formatPasses: StepRecord[] = []): RunSummary {
+function summarize(runs: string, id: string, status: RunSummary['status'], slice: string, steps: StepRecord[], state: GameState, sourcePasses: StepRecord[] = [], formatPasses: StepRecord[] = [], relationPasses: StepRecord[] = []): RunSummary {
   const annalsKept = steps.filter((s) => s.checks)
   // Cost and time cover every pass that ran, annals, sources and formats alike.
-  const kept = [...annalsKept, ...sourcePasses.filter((s) => s.sources), ...formatPasses.filter((s) => s.format && !s.format.errors.length)]
+  const kept = [...annalsKept, ...relationPasses.filter((s) => s.relations && !s.relations.errors.length), ...sourcePasses.filter((s) => s.sources), ...formatPasses.filter((s) => s.format && !s.format.errors.length)]
   const money = kept.map((s) => s.metrics?.usd ?? null)
   const secs = kept.map((s) => s.metrics?.ms ?? null)
   const names = ledgerNames(annalsLedger(state))
@@ -517,6 +554,7 @@ function summarize(runs: string, id: string, status: RunSummary['status'], slice
       problems: annalsKept.reduce((t, s) => t + (s.checks?.problems.length ?? 0), 0),
       gameWords: annalsKept.reduce((t, s) => t + (s.checks?.gameWords.length ?? 0), 0),
       estimated: kept.some((s) => s.metrics?.estimated),
+      ...(relationPasses.length ? { relations: relationPasses.reduce((t, s) => t + (s.relations?.entries ?? 0), 0) } : {}),
       ...(sourcePasses.length ? { sources: sourcePasses.reduce((t, s) => t + (s.sources?.sources ?? 0), 0) } : {}),
       ...(formatPasses.length ? { formats: formatPasses.filter((s) => s.format && !s.format.errors.length).length } : {}),
     },
@@ -537,6 +575,13 @@ export function summaryMarkdown(label: string, s: RunSummary): string {
     const c = st.checks
     const m = st.metrics
     out.push(`| ${st.step} | ${st.status} | ${c?.entries ?? '–'} | ${c ? `${c.eventsTold}/${c.eventsInStep}` : '–'} | ${num(st.briefTokens)} | ${num(m ? m.input + m.cacheRead + m.cacheWrite : null)}${m?.estimated ? '~' : ''} | ${num(m?.output)}${m?.estimated ? '~' : ''} | ${money(m?.usd)} | ${m?.ms != null ? Math.round(m.ms / 1000) : '–'} | ${c?.wordsPerEntry ?? '–'} | ${c ? `${c.repeated6gramPct}%` : '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${c?.gameWords.length ?? '–'} | ${c?.newNames.length ?? '–'} |`)
+  }
+  if (s.relationPasses?.length) {
+    out.push('', `## Relations (recipe ${s.relationsRecipe})`, '', `${t.relations ?? 0} entries kept.`, '', '| Pass | Status | Entries | Phases | Words/entry | Problems | Cost |', '| --- | --- | --- | --- | --- | --- | --- |')
+    for (const st of s.relationPasses) {
+      const c = st.relations
+      out.push(`| ${st.step} | ${st.status} | ${c?.entries ?? '–'} | ${c ? Object.entries(c.phases).map(([k, n]) => `${n} ${k}`).join(', ') : '–'} | ${c?.wordsPerEntry ?? '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${money(st.metrics?.usd)} |`)
+    }
   }
   if (s.sourcePasses?.length) {
     out.push('', `## Sources (stage 3, recipe ${s.sourcesRecipe})`, '', `${t.sources ?? 0} sources kept.`, '', '| Pass | Status | Critique points | Kept | Rejected | Unanswered | Words/source | Problems | Cost |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |')

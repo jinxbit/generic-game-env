@@ -35,6 +35,8 @@ export interface RunConfig {
   api?: ApiSettings
   /** The recipe the annals run (recipe.ts); the game's when left out. */
   recipe?: string
+  /** The relations recipe (after each turn's annals, before its sources): the story between peoples laid over the annals; none when left out. */
+  relations?: string
   /** The sources recipe (stage 3, after each turn's annals); no sources when left out. */
   sources?: string
   /** The formats (stage 4) made after all the annals: each a formats recipe and what it is about (the engine picks when left out). */

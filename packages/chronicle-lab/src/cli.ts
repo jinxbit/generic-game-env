@@ -15,9 +15,13 @@ import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]...
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]...
       Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
       --recipe the chain of steps each turn runs (default: game, what the game runs); see "recipes"
+      --relations a relations recipe (relations is the built-in one): after each turn's annals, one entry per
+               pair of peoples that has met, laid over the annals and never read by them: the rolled bond
+               between them (a means to an end, from what they prize and the era) in peace, the crisis
+               that breaks it, the war, the aftermath. No relations without it.
       --sources a sources recipe (sources-game is what the game runs): after each turn's annals, every subject
                due a pass (one turn late) gets sources, as in the game. No sources without it.
       --format a format players read, made after all the annals (stage 4), from the base annals and the
@@ -40,7 +44,7 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
   npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
       Continue a run: after pasting a reply, editing a reply.md, or adding a brief.override.md.
       --format adds a format to the run (its annals stay as they are; formats never change them).
-  npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>]
+  npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--label <name>]
       Run the same game and slices again on the code as it is now (game log, engine story, every brief).
       A step whose brief comes out the same gets that run's reply back, free. From the first brief that
       changed, the writer writes: manual (default) stops there and says what it would cost; resume with
@@ -117,7 +121,7 @@ async function main(): Promise<void> {
     if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), "sample", or local:<game id>.')
     const steps = one('steps')
     const file = rest[0].startsWith('local:') ? (await importLocalGame(runs, rest[0].slice(6))).file : rest[0]
-    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}), ...(apiAsked() ? { api: apiAsked() } : {}) })
+    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), relations: one('relations'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}), ...(apiAsked() ? { api: apiAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}`)
     await report(runs, config.id, writerForRun(runs, config))
     return
@@ -131,7 +135,7 @@ async function main(): Promise<void> {
   }
   if (command === 'rerun') {
     const id = findRun(runs, rest[0] ?? '')
-    const config = rerunRun(runs, id, { recipe: one('recipe'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}) })
+    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
     await report(runs, config.id, writerForRun(runs, config))
     console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)

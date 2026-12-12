@@ -29,6 +29,8 @@ export interface NewRun {
   steps?: number
   /** The recipe the annals run (recipe.ts); the game's when left out. */
   recipe?: string
+  /** A relations recipe: after each turn's annals, the story between peoples laid over them (none when left out). */
+  relations?: string
   /** A sources recipe: stage 3 runs after each turn's annals (none when left out). */
   sources?: string
   /** Formats (stage 4), after all the annals: `story`, `podcast=the fall of Kush`, `article=empire:e69`. */
@@ -78,14 +80,16 @@ export function createRun(runs: string, r: NewRun): RunConfig {
   slices.forEach(parseSlice)
   const recipe = r.recipe?.trim() || GAME_RECIPE
   const stage = loadRecipe(runs, recipe).stage
-  if (stage !== 'annals') throw new Error(`"${recipe}" is a ${stage} recipe: give it as ${stage === 'sources' ? 'the sources recipe (--sources)' : 'a format (--format)'}.`)
+  if (stage !== 'annals') throw new Error(`"${recipe}" is a ${stage} recipe: give it as ${stage === 'sources' ? 'the sources recipe (--sources)' : stage === 'relations' ? 'the relations recipe (--relations)' : 'a format (--format)'}.`)
+  const relations = r.relations?.trim() || undefined
+  if (relations && loadRecipe(runs, relations).stage !== 'relations') throw new Error(`"${relations}" is not a relations recipe.`)
   const sources = r.sources?.trim() || undefined
   if (sources && loadRecipe(runs, sources).stage !== 'sources') throw new Error(`"${sources}" is not a sources recipe.`)
   const formats = checkFormats(runs, r.formats ?? [])
-  const label = r.label?.trim() || [slices.length ? slices.join(' ') : 'whole game', recipe !== GAME_RECIPE ? recipe : '', sources ?? '', formats.map((f) => f.recipe).join(' ')].filter(Boolean).join(', ')
+  const label = r.label?.trim() || [slices.length ? slices.join(' ') : 'whole game', recipe !== GAME_RECIPE ? recipe : '', relations ?? '', sources ?? '', formats.map((f) => f.recipe).join(' ')].filter(Boolean).join(', ')
   const id = newRunId(runs, label)
   const writer = r.writer ?? 'manual'
-  const base: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: file, gameHash: hashOf(text), slices, writer: { name: writer, ...(r.from ? { from: findRun(runs, r.from) } : {}) }, model: model(), ...(r.steps !== undefined && Number.isFinite(r.steps) ? { maxSteps: r.steps } : {}), ...(recipe !== GAME_RECIPE ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), commit: commit() }
+  const base: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: file, gameHash: hashOf(text), slices, writer: { name: writer, ...(r.from ? { from: findRun(runs, r.from) } : {}) }, model: model(), ...(r.steps !== undefined && Number.isFinite(r.steps) ? { maxSteps: r.steps } : {}), ...(recipe !== GAME_RECIPE ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), commit: commit() }
   const config = r.api ? withApi(base, r.api) : base
   writeJson(join(runs, id, 'run.json'), config)
   writeText(join(runs, id, '0-game', 'game.json'), text)
@@ -115,12 +119,13 @@ export function writerForRun(runs: string, config: RunConfig, name?: WriterName,
  * cost, and resuming with the api writer goes on). A different recipe can
  * be given: its steps reuse the replies of steps with the same name.
  */
-export function rerunRun(runs: string, id: string, options: { recipe?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings } = {}): RunConfig {
+export function rerunRun(runs: string, id: string, options: { recipe?: string; relations?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings } = {}): RunConfig {
   const c = runConfig(runs, id)
   const recipe = options.recipe ?? c.recipe
+  const relations = options.relations ?? c.relations
   const sources = options.sources ?? c.sources
   const formats = options.formats ?? c.formats
-  const config = createRun(runs, { file: join(runs, id, '0-game', 'game.json'), label: options.label?.trim() || `${c.label} (rerun)`, slices: c.slices, writer: options.writer ?? 'manual', ...(c.maxSteps !== undefined ? { steps: c.maxSteps } : {}), ...(recipe ? { recipe } : {}), ...(sources ? { sources } : {}), ...(formats?.length ? { formats } : {}), ...((options.api ?? c.api) ? { api: options.api ?? c.api } : {}) })
+  const config = createRun(runs, { file: join(runs, id, '0-game', 'game.json'), label: options.label?.trim() || `${c.label} (rerun)`, slices: c.slices, writer: options.writer ?? 'manual', ...(c.maxSteps !== undefined ? { steps: c.maxSteps } : {}), ...(recipe ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats?.length ? { formats } : {}), ...((options.api ?? c.api) ? { api: options.api ?? c.api } : {}) })
   const full: RunConfig = { ...config, gameFile: c.gameFile, writer: { ...config.writer, reuse: id } }
   writeJson(join(runs, config.id, 'run.json'), full)
   return full

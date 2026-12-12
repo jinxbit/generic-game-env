@@ -285,6 +285,43 @@ A run made before recipes kept a turn's files in one folder; the page and
 compare still read it, and resuming it moves its files into the `game`
 recipe's step folders, its replies kept.
 
+## The relations, laid over the annals
+
+`--relations relations` (or the Relations picker on the new-run form) adds a
+pass after each turn's annals, before its sources (Lior, 12 Dec 2026): the
+annals tell only what the simulation shows (the marches, the battles, the
+harvests), and the relations tell what lay between two peoples, in peace
+and in war. One pass a turn, in `2-relations/turn-NN/`, with one entry per
+pair of peoples that has met in the record (a march on the other, a battle,
+a trade, a betrayal), every turn from their first meeting while both stand.
+The engine decides (packages/seven-ages/src/chronicleRelations.ts, its words
+in data/chronicleRelations.ts); Claude tells:
+
+- **The bond**: one means to an end per pair (a treaty, a royal marriage, a
+  debt, a shared shrine, a division of a region...), rolled from what the two
+  peoples prize (their cards' glory categories) and the era (ages 1-2, 3-4,
+  5-6, 7). It holds until a war ends it; the aftermath brings a new one.
+- **The phase**, read from the record: war breaks out (the crisis) the first
+  turn they clash after peace; war while the clashes go on; the aftermath the
+  turn after; peace otherwise.
+- **The roll** of the turn: the bond's step in peace (sought, sworn, bearing
+  fruit for one side, tested, strained, renewed, quiet; sought when they
+  first meet), the crisis's cause (from the bond's own crises or a general
+  one; a betrayal in the record forces it), the aftermath's shape.
+
+The brief also gives what the annals tell of the two together that turn, the
+opening of what they tell of each otherwise, and the pair's story and facts
+so far. The keep step checks one entry per pair, every pair, and flags game
+words and entries past their length. The entries are kept apart from the
+annals (`game.relations`), so a run's annals are the same with or without
+them; `relations.md` collects them by pair. The game does not write them
+yet: they are for reading in the lab first.
+
+A contest has no rolled lens any more (it did until 12 Dec 2026, when a
+battle could be told as a trade, a marriage or a faith): the annals tell it
+as the armed clash the record shows, and why the peoples came to blows is
+the relations' to tell.
+
 ## Stage 3: the sources
 
 `--sources <recipe>` (or the Sources picker on the new-run form) adds

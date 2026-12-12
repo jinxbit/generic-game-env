@@ -37,6 +37,8 @@ export interface RunView {
   /** The passes (one per turn), each with its chain of steps and their files. */
   /** `changed`: saved since it ran (Run redoes it); `stale`: changed, or after a changed step. */
   steps: PassView[]
+  /** The relations passes (`2-relations/turn-05`), one per turn, laid over the annals. */
+  relations: PassView[]
   /** Stage 3: the sources passes (`3-sources/turn-05/empire-e69`), in the order they ran. */
   sources: PassView[]
   /** Stage 4: the formats (`4-formats/story/picked`), in the order the run asks for them. */
@@ -103,9 +105,16 @@ export function runView(runs: string, id: string): RunView {
   // In the order they were told: by turn, then by how far each reaches (a framed turn has one pass per empire action, named by the empire, not in order).
   const through = (name: string) => readJson<{ through?: number }>(join(dir, name, 'pass.json'))?.through ?? Infinity
   const steps = subfolders(dir).sort((a, b) => Number(/turn-(\d+)/.exec(a)?.[1] ?? 0) - Number(/turn-(\d+)/.exec(b)?.[1] ?? 0) || through(a) - through(b) || a.localeCompare(b)).map((name) => passView(`2-annals/${name}`, Number(/turn-(\d+)/.exec(name)?.[1] ?? 0)))
+  // The relations passes: stale when changed, after an edited relations recipe, or after a stale annals turn at or before theirs.
+  const staleTurn = Math.min(...steps.filter((s) => s.stale).map((s) => s.turn))
+  stale = newer(join(runs, id, 'recipe.relations.json'), Date.parse(summary?.relationPasses?.at(-1)?.at ?? '') || Infinity)
+  const relations = subfolders(join(runs, id, '2-relations')).map((t) => {
+    const turn = Number(t.replace(/\D/g, '')) || 0
+    if (turn >= staleTurn) stale = true
+    return passView(`2-relations/${t}`, turn)
+  })
   // The sources passes: stale when changed, after a changed sources pass, after an edited sources recipe,
   // or after a stale annals turn at or before theirs (the annals never read the sources, so not the other way).
-  const staleTurn = Math.min(...steps.filter((s) => s.stale).map((s) => s.turn))
   stale = newer(join(runs, id, 'recipe.sources.json'), Date.parse(summary?.sourcePasses?.at(-1)?.at ?? '') || Infinity)
   const sdir = join(runs, id, '3-sources')
   const sources = subfolders(sdir).flatMap((t) => subfolders(join(sdir, t)).map((x) => ({ step: `3-sources/${t}/${x}`, turn: Number(t.replace(/\D/g, '')) || 0 })))
@@ -124,7 +133,7 @@ export function runView(runs: string, id: string): RunView {
     .sort((a, b) => asked.indexOf(a.rec?.recipe ?? '') - asked.indexOf(b.rec?.recipe ?? '') || a.step.localeCompare(b.step))
     .map((p) => passView(p.step, p.rec?.turn ?? 0))
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
-  return { config, summary, marks, steps, sources, formats, files }
+  return { config, summary, marks, steps, relations, sources, formats, files }
 }
 
 /**
@@ -134,12 +143,13 @@ export function runView(runs: string, id: string): RunView {
  */
 export function saveFile(runs: string, id: string, path: string, text: string): void {
   const file = inside(runs, id, path)
-  if (path === 'recipe.json' || path === 'recipe.sources.json') {
+  if (path === 'recipe.json' || path === 'recipe.sources.json' || path === 'recipe.relations.json') {
     let recipe: Recipe
     try {
       recipe = JSON.parse(text) as Recipe
       checkRecipe(recipe)
-      if (recipe.stage !== (path === 'recipe.json' ? 'annals' : 'sources')) throw new Error(`${path} holds a ${path === 'recipe.json' ? 'annals' : 'sources'} recipe.`)
+      const stage = path === 'recipe.json' ? 'annals' : path === 'recipe.relations.json' ? 'relations' : 'sources'
+      if (recipe.stage !== stage) throw new Error(`${path} holds a ${stage} recipe.`)
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : String(e))
     }
@@ -147,7 +157,7 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
     return
   }
   const name = path.split('/').pop() ?? ''
-  if (!EDITABLE.has(name) || !/^(2-annals|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
+  if (!EDITABLE.has(name) || !/^(2-annals|2-relations|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
   if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
 }
@@ -225,7 +235,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     // A page opened again (or reloaded) while its run or judge is still going finds that job here, its log so far included, and polls it on (Lior, 11 Dec 2026: the log vanished on leaving the page).
     // The llm steps a run of these recipes calls Claude in, each with the effort and budget it has when the run leaves it alone (its recipe's, else "as the brief says"), for the API settings on the page.
     if (head === 'api-steps' && method === 'GET') {
-      const names = [url.searchParams.get('recipe') || GAME_RECIPE, url.searchParams.get('sources'), ...(url.searchParams.get('formats') ?? '').split(',')].filter((n): n is string => Boolean(n))
+      const names = [url.searchParams.get('recipe') || GAME_RECIPE, url.searchParams.get('relations'), url.searchParams.get('sources'), ...(url.searchParams.get('formats') ?? '').split(',')].filter((n): n is string => Boolean(n))
       const out: { key: string; recipe: string; step: string; stage: string; model?: string; effort?: string; maxTokens?: number }[] = []
       for (const name of [...new Set(names)]) {
         const recipe = loadRecipe(runs, name)
@@ -304,8 +314,8 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, sources, formats, label, writer, api } = ((await body()) ?? {}) as { recipe?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings }
-      const config = rerunRun(runs, run, { recipe, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}) })
+      const { recipe, relations, sources, formats, label, writer, api } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings }
+      const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}) })
       rebuildIndex(runs)
       return { config, job: start(config.id) }
     }

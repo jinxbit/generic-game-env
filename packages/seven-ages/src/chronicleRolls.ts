@@ -2,7 +2,7 @@
 // that the engine randomizes, is there perhaps an easy way to see from which
 // words they were randomized, in the context of where they appear?").
 //
-// Every roll that puts words in a brief (a lens, an edge in arms, what lay
+// Every roll that puts words in a brief (an edge in arms, what lay
 // outside a side's control, a venture, an origin, a closing, the calendar's
 // spans, a people's customs, the first sounds of new names) reports here what
 // it chose, from which options with which weights, and its seed. Nothing
@@ -11,7 +11,7 @@
 // never changes a roll.
 
 export interface Roll {
-  /** What was rolled: lens, edge, outside, form, venture, origin, closing, span, custom, names. */
+  /** What was rolled: edge, outside, form, venture, origin, closing, span, custom, names. */
   what: string
   seed: string
   /** The words the roll put in the brief. */
@@ -40,7 +40,7 @@ export function noteRoll(roll: Roll | (() => Roll)): void {
   if (recording) recording.push(typeof roll === 'function' ? roll() : roll)
 }
 
-/** A seed's kind: the word after the game id (`<game>:lens:3:e1|e2` is a lens). */
+/** A seed's kind: the word after the game id (`<game>:edge:59:active` is an edge). */
 export function rollKind(seed: string): string {
   return seed.split(':')[1] ?? 'roll'
 }

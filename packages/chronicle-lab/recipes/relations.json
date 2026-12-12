@@ -1,0 +1,29 @@
+{
+  "description": "The relations laid over the annals (Lior, 12 Dec 2026): after each turn's annals, the engine reads every pair of peoples that has met, rolls their bond (a means to an end from what they prize and the era) and the period's phase and roll; Claude tells one entry per pair; the engine checks them and keeps them apart from the annals.",
+  "stage": "relations",
+  "each": "turn",
+  "carry": [
+    "annals",
+    "relations"
+  ],
+  "steps": [
+    {
+      "name": "brief",
+      "kind": "code",
+      "use": "relationsBrief",
+      "note": "The engine builds the relations brief: each pair, its bond, phase and roll, what the annals tell of them, their story so far."
+    },
+    {
+      "name": "write",
+      "kind": "llm",
+      "fixWith": "keepRelations",
+      "note": "Claude writes one entry per pair."
+    },
+    {
+      "name": "keep",
+      "kind": "code",
+      "use": "keepRelations",
+      "note": "One entry per pair, in the world's words; kept apart from the annals."
+    }
+  ]
+}

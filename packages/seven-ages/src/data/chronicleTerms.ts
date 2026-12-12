@@ -68,36 +68,12 @@ export const PRESENCE = {
 
 // ---------------------------------------------------------------- contests (points 1, 5, 7)
 
-/**
- * What kind of happening a contest between two empires was. One is rolled per
- * pair of empires per turn: all their clashes that turn are one struggle. The
- * weight is the base chance; chronicleReadings.ts lowers kinds used recently
- * and follows mechanics that already name the kind. A game may write its own
- * list in the ledger's "Lenses" section, which then replaces this one.
- */
-export const LENSES: { id: string; weight: number }[] = [
-  { id: 'war', weight: 3 },
-  { id: 'trade or debt', weight: 2 },
-  { id: 'faith or prophecy', weight: 1.5 },
-  { id: 'a marriage', weight: 1 },
-  { id: 'succession', weight: 1 },
-  { id: 'migration', weight: 1.5 },
-  { id: 'revolt', weight: 1 },
-  { id: 'diplomacy', weight: 1.5 },
-  { id: 'betrayal', weight: 1 },
-]
-
-/** A lens used this recently (in the ledger's Contests, newest last) weighs this much less, unless it is the same pair (an echo). */
-export const LENS_RECENT = { lines: 8, factor: 0.25 }
-
 /** In a contest, how much better one side's forces were (effective strength per force). */
 export const ARMS = { even: 'about as well armed', better: 'better armed and trained', far: 'far better armed and trained: things the other side had never seen', lighter: 'more lightly armed' }
 
 /**
  * What a side's edge in arms consisted of, rolled per contest (round 3 of the
- * annals loop: "better armed" alone was dropped by every writer). The lens
- * still decides what the edge looks like: in a faith contest an edge in
- * knowledge may be a written rite.
+ * annals loop: "better armed" alone was dropped by every writer).
  */
 export const EDGES: { id: string; weight: number }[] = [
   { id: 'metal and what it makes', weight: 1 },

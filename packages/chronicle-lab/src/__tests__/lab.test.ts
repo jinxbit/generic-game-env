@@ -18,8 +18,8 @@ import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
 import { checkRecipe, listRecipes, loadRecipe } from '../recipe.ts'
-import { executeRun, lensMismatches, type RunSummary, type StepRecord } from '../run.ts'
-import { forkRun, newRunId, readJson, readMarks, rebuildIndex, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
+import { executeRun, type RunSummary, type StepRecord } from '../run.ts'
+import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
 import { contentOf, manualWriter, replayWriter, type Ask, type Writer } from '../writers.ts'
@@ -87,15 +87,6 @@ describe('chronicle lab', () => {
       ['unit:u28', 2, 'crossed by sea from Crete to Egypt (period 2, #25); fought at Egypt and lived (period 4, #77)'],
       ['unit:u114', 1, 'raised in Egypt (period 4, #58); fought at Egypt and lived (period 4, #77)'],
     ])
-  })
-
-  it('flags a ledger contest lens that is not the engine\'s', () => {
-    const prompt = '  - Contest at Egypt (fertile) (event #77), lens: war\n'
-    const entries = [{ id: 'annal:76', events: [76, 77] }]
-    const ledger = (line: string) => `### Contests\n_One line per contest._\n${line}\n\n### Threads\n`
-    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:76` c. 1660 BC, Kush and Minoans, lens: battle; shape: a fight'))).toEqual(['annal:76: the ledger says lens "battle", the engine\'s sheet gave "war"'])
-    expect(lensMismatches(prompt, entries, ledger(''), ledger('- `annal:76` c. 1660 BC, Kush and Minoans, lens: war; shape: a fight'))).toEqual([])
-    expect(lensMismatches('(event #77), lens: trade or debt\n', entries, ledger(''), ledger('- `annal:76` x, lens: debt; shape: y'))).toEqual([])
   })
 
   it('measures briefs and text', () => {
@@ -232,9 +223,9 @@ describe('chronicle lab', () => {
     const marked = origins.lines.find((l) => l.rolls.some((m) => m.roll === span))!
     const m = marked.rolls.find((x) => x.roll === span)!
     expect(marked.text.slice(m.start, m.end)).toBe(origins.rolls[span].chosen)
-    const lens = origins.rolls.find((r) => r.what === 'lens' && r.shown)!
-    expect(lens.options.map((o) => o.item)).toContain('war')
-    expect(lens.options.map((o) => o.item)).toContain(lens.chosen)
+    // A roll keeps what it was chosen from (no contest lens is rolled since 12 Dec 2026).
+    expect(origins.rolls.some((r) => r.what === 'lens')).toBe(false)
+    expect(origins.rolls.filter((r) => r.options.length).every((r) => r.options.some((o) => r.chosen.includes(String(o.item))))).toBe(true)
 
     const child = ((await ask('POST', `/api/runs/${id}/fork`, { label: 'kush, KUSH' })) as { id: string }).id
     await ask('PUT', `/api/runs/${child}/file?path=2-annals/turn-04/2-write/brief.override.md`, { text: brief.replace('Kingdom of Kush', 'Kingdom of KUSH') })
@@ -334,7 +325,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -415,8 +406,7 @@ describe('chronicle lab', () => {
         const done = await fromFixture.write(ask, step)
         if (!step.endsWith('5-frame')) return done
         const scoped = [...ask.prompt.matchAll(/^## For event #(\d+): .*$/gm)].map((m) => ({ event: Number(m[1]), peoples: [...m[0].matchAll(/`(empire:[a-z0-9]+)`/g)].map((x) => x[1]) }))
-        const decide = (n: number) => (ask.prompt.split(`## Event #${n}`)[1] ?? '').split('\n## ')[0].includes('yours to decide')
-        const events = scoped.map((s) => ({ event: s.event, ...(decide(s.event) ? { lens: { lens: 'trade or debt', why: 'the debt from their last meeting' } } : {}), beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
+        const events = scoped.map((s) => ({ event: s.event, beliefs: {}, desires: Object.fromEntries(s.peoples.map((p) => [p, ['the river road']])), intention: { main: 'to hold the river road', secondary: [], risk: 'the homeland left bare', tension: '', link: '' } }))
         return { ...done, reply: '```json\n' + JSON.stringify({ season: 'One blow, struck north.', events }) + '\n```\n' } as Awaited<ReturnType<Writer['write']>>
       },
     }
@@ -465,7 +455,7 @@ describe('chronicle lab', () => {
     await expect(ask('PUT', '/api/recipes/broken', { recipe: { ...mine, steps: mine.steps.slice(0, 2) } })).rejects.toThrow(/last step must keep/)
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
-    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest', 'storyBrief', 'podcastBrief', 'articleBrief', 'keepFormat'])
+    expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'relationsBrief', 'keepRelations', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest', 'storyBrief', 'podcastBrief', 'articleBrief', 'keepFormat'])
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {
@@ -598,6 +588,42 @@ describe('chronicle lab', () => {
     expect(calls).toBe(5)
     expect(report.turns[0].briefsDiffer).toBe(true)
   }, 60_000)
+  it('runs the relations after each turn\'s annals: one entry per pair that has met, kept apart from the annals', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-relations-'))
+    const claude: Writer = {
+      name: 'replay',
+      write: async (ask, step) => {
+        if (step.startsWith('2-annals')) return fromFixture.write(ask, step)
+        const pairs = [...ask.prompt.matchAll(/^## .+ \(`([a-z0-9]+\|[a-z0-9]+)`\)$/gm)].map((m) => m[1])
+        const relations = pairs.map((pair) => ({ pair, year: 'c. 1700 BC', text: 'Envoys went between the courts with gifts, and the oath held.', facts: [`an oath between ${pair}`] }))
+        return { kind: 'reply', reply: '```json\n' + JSON.stringify({ relations }) + '\n```', metrics: { model: ask.model, effort: ask.effort, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, usd: 0.001, ms: 5, firstTokenMs: 1, fixRounds: 0, estimated: false } }
+      },
+    }
+    const id = createRun(runs, { file: 'sample', slices: ['turns:1-5'], relations: 'relations' }).id
+    expect(runConfig(runs, id).label).toContain('relations')
+    const summary = await executeRun(runs, id, claude, quiet)
+    expect(summary.status).toBe('done')
+    // Period 1 has no pair yet; from period 2 the Phoenicians and Babylonians, then Kush and the Minoans, then the Oxus.
+    expect(summary.relationPasses!.map((p) => [p.step, p.relations?.entries, p.relations?.phases])).toEqual([
+      ['2-relations/turn-02', 1, { crisis: 1 }],
+      ['2-relations/turn-03', 1, { aftermath: 1 }],
+      ['2-relations/turn-04', 2, { peace: 1, crisis: 1 }],
+      ['2-relations/turn-05', 3, { peace: 2, war: 1 }],
+    ])
+    expect(summary.totals.relations).toBe(7)
+    expect(readFileSync(join(runs, id, '2-relations/turn-05/1-brief/output.md'), 'utf8')).toMatch(/- their story so far:\n  - period 4/)
+    expect(readFileSync(join(runs, id, 'relations.md'), 'utf8')).toContain('## The Minoans and the Kingdom of Kush')
+    expect(readFileSync(join(runs, id, 'summary.md'), 'utf8')).toContain('## Relations (recipe relations)')
+    // The annals are the same as without relations: they never read them.
+    const plain = createRun(runs, { file: 'sample', slices: ['turns:1-5'] }).id
+    await executeRun(runs, plain, claude, quiet)
+    expect(readFileSync(join(runs, plain, 'annals.md'), 'utf8')).toBe(readFileSync(join(runs, id, 'annals.md'), 'utf8'))
+    // The page lists them; a relations recipe is not an annals one.
+    expect(runView(runs, id).relations.map((p) => p.step)).toEqual(summary.relationPasses!.map((p) => p.step))
+    expect(() => createRun(runs, { file: 'sample', recipe: 'relations' })).toThrow(/--relations/)
+    expect(() => createRun(runs, { file: 'sample', relations: 'game' })).toThrow(/not a relations recipe/)
+  }, 60_000)
+
   it('runs stage 3: sources after each turn, as the game does, in two calls, one call or best of three', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-sources-'))
     // A stand-in Claude: annals from the fixture; a critique pointing at the first [WINDOW] entry; sources attached to it; a pick of draft 2.

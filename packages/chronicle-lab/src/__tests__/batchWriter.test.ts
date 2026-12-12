@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ created: [] as { custom_id: string; params: Record<string, unknown> }[][], polls: 0, endAfter: 2 }))
+const api = vi.hoisted(() => ({ created: [] as { custom_id: string; params: Record<string, unknown> }[][], polls: 0, endAfter: 2, cancelled: [] as string[], streamed: 0 }))
 
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
@@ -16,6 +16,10 @@ vi.mock('@anthropic-ai/sdk', () => ({
           api.created.push(JSON.parse(JSON.stringify(requests)))
           return { id: `msgbatch_${api.created.length}` }
         },
+        cancel: async (id: string) => {
+          api.cancelled.push(id)
+          return {}
+        },
         retrieve: async () => ({ processing_status: ++api.polls >= api.endAfter ? 'ended' : 'in_progress' }),
         results: async (id: string) =>
           (async function* () {
@@ -23,10 +27,22 @@ vi.mock('@anthropic-ai/sdk', () => ({
           })(),
       },
     }
+    beta = {
+      messages: {
+        stream: () => {
+          api.streamed++
+          return { on: () => {}, finalMessage: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'direct reply' }], usage: { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }) }
+        },
+      },
+    }
   },
 }))
 
-const { batchWriter } = await import('../writers.ts')
+const { apiWriter, batchWriter, checkBatches, stoppable } = await import('../writers.ts')
+const { batchList } = await import('../batchLog.ts')
+
+/** The batch notes waited on, without the batch log beside them. */
+const notes = (dir: string) => readdirSync(dir).filter((f) => f !== 'log.jsonl')
 
 const ask = { system: 'You write annals.', prompt: 'The brief.', effort: 'low', maxTokens: 32000, model: 'claude-opus-5-5' }
 
@@ -51,7 +67,7 @@ describe('batch writer', () => {
     expect(params).not.toHaveProperty('fallbacks')
     expect(lines[0]).toMatch(/Sent as batch msgbatch_1/)
     // Done: nothing is left waiting.
-    expect(readdirSync(dir)).toEqual([])
+    expect(notes(dir)).toEqual([])
     // A fix round is a batch of its own, the conversation so far in it.
     const fixed = await answer.fix!('Fix the dates.')
     expect(fixed.reply).toBe('reply from msgbatch_2')
@@ -69,14 +85,78 @@ describe('batch writer', () => {
       .catch((e: unknown) => e)
     expect(await first).toBe(stop)
     expect(api.created).toHaveLength(1)
-    expect(readdirSync(dir)).toHaveLength(1)
+    expect(notes(dir)).toHaveLength(1)
     api.endAfter = api.polls + 1
     const lines: string[] = []
     const again = await batchWriter(dir, { apiKey: 'test', pollMs: 1 }).write(ask, 'step', (l) => lines.push(l))
     expect(api.created).toHaveLength(1)
     expect(lines[0]).toMatch(/msgbatch_1 .* waiting for it again/)
     expect(again.kind === 'reply' && again.reply).toBe('reply from msgbatch_1')
-    expect(existsSync(join(dir, readdirSync(dir)[0] ?? 'none'))).toBe(false)
+    expect(existsSync(join(dir, notes(dir)[0] ?? 'none'))).toBe(false)
+    api.endAfter = 2
+  })
+
+  it('a run stopped while waiting on its batch waits; resumed directly, it asks now and drops the batch', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lab-batches-'))
+    api.endAfter = Infinity
+    api.cancelled.length = 0
+    let stop = false
+    const waiting = await stoppable(batchWriter(dir, { apiKey: 'test', pollMs: 5 }), () => stop).write(ask, 'step', (l) => {
+      if (/Sent as batch/.test(l)) stop = true
+    })
+    expect(waiting).toMatchObject({ kind: 'waiting', why: expect.stringMatching(/Stopped while batch msgbatch_1 .*as api to ask now/) })
+    expect(notes(dir)).toHaveLength(1)
+    const lines: string[] = []
+    const direct = await apiWriter('test', { batches: dir }).write(ask, 'step', (l) => lines.push(l))
+    expect(direct.kind === 'reply' && direct.reply).toBe('direct reply')
+    expect(notes(dir)).toEqual([])
+    expect(api.cancelled).toEqual(['msgbatch_1'])
+    expect(lines[0]).toMatch(/batch msgbatch_1, sent for this step before, is dropped/)
+    api.endAfter = 2
+  })
+
+  it('logs every batch: sent, waited on again, its result with time and cost, dropped; and notifies when a result comes in', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lab-batches-'))
+    const notified: { result?: string; run?: string; usd?: number | null }[] = []
+    const notify = async (e: { result?: string; run?: string; usd?: number | null }) => void notified.push(e)
+    const about = { apiKey: 'test', pollMs: 1, run: 'run-1', label: 'kush', notify }
+    await batchWriter(dir, about).write(ask, '2-annals/turn-01/2-write')
+    let rows = batchList(dir)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ id: 'msgbatch_1', run: 'run-1', label: 'kush', step: '2-annals/turn-01/2-write', model: 'claude-opus-5-5', effort: 'low', status: 'succeeded', usd: 3, input: 1_000_000, output: 100_000 })
+    expect(rows[0].ms).toBeGreaterThanOrEqual(0)
+    expect(notified).toEqual([expect.objectContaining({ result: 'succeeded', run: 'run-1', usd: 3 })])
+
+    // Stopped while waiting: it stays waiting; a resume waits on it again; then the direct writer drops another.
+    api.endAfter = Infinity
+    let stop = false
+    await stoppable(batchWriter(dir, about), () => stop).write(ask, 'step-2', (l) => {
+      if (/Sent as batch/.test(l)) stop = true
+    })
+    expect(batchList(dir)[0]).toMatchObject({ id: 'msgbatch_2', status: 'waiting', step: 'step-2' })
+    // "Check now" while it still runs: nothing ended.
+    expect(await checkBatches(dir, 'test', notify)).toEqual({ checked: 1, ended: 0 })
+    // It ends while nobody polls: "Check now" logs its result and notifies, and the note stays for a resume.
+    api.endAfter = api.polls + 1
+    expect(await checkBatches(dir, 'test', notify)).toEqual({ checked: 1, ended: 1 })
+    expect(batchList(dir)[0]).toMatchObject({ id: 'msgbatch_2', status: 'succeeded', usd: 3 })
+    expect(notes(dir)).toHaveLength(1)
+    expect(notified).toHaveLength(2)
+    // The resume picks its reply up, logged as waited on again, and is not notified twice.
+    const resumed = await batchWriter(dir, about).write(ask, 'step-2')
+    expect(resumed.kind === 'reply' && resumed.reply).toBe('reply from msgbatch_2')
+    expect(batchList(dir)[0]).toMatchObject({ id: 'msgbatch_2', status: 'succeeded', resumed: 1 })
+    expect(notified).toHaveLength(2)
+
+    api.endAfter = Infinity
+    stop = false
+    await stoppable(batchWriter(dir, about), () => stop).write({ ...ask, prompt: 'Another brief.' }, 'step-3', (l) => {
+      if (/Sent as batch/.test(l)) stop = true
+    })
+    await apiWriter('test', { batches: dir }).write({ ...ask, prompt: 'Another brief.' }, 'step-3')
+    rows = batchList(dir)
+    expect(rows.map((r) => [r.id, r.status])).toEqual(expect.arrayContaining([['msgbatch_3', 'dropped'], ['msgbatch_2', 'succeeded'], ['msgbatch_1', 'succeeded']]))
+    expect(notes(dir)).toEqual([])
     api.endAfter = 2
   })
 })

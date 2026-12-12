@@ -16,19 +16,24 @@ import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
 import { loadEnv, model, runsDir } from './env.ts'
+import { allOptionDefs, decide, optionsOverview } from './overview.ts'
 import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
 import { checkRecipe, GAME_RECIPE, listRecipes, loadRecipe, recipeView, saveRecipe, type Recipe } from './recipe.ts'
 import type { ApiSettings } from './commands.ts'
-import { TRANSFORMS } from './transforms.ts'
+import { declaredOptions, TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
-import type { WriterName } from './writers.ts'
+import { stoppable, type WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
+import { ADVICE_FILE, ADVICE_SETTINGS, adviceView } from './modelAdvice.ts'
+import { apiWriter, batchWriter, checkBatches } from './writers.ts'
+import { batchList, NTFY_TOPIC } from './batchLog.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
-export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status'] }
+/** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
+export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status']; stopping?: boolean }
 
 export interface RunView {
   config: ReturnType<typeof runConfig>
@@ -50,7 +55,8 @@ export interface RunView {
 /** `actor`: the empire whose action a pass of the framed recipe tells (from its action step), for the run screen's list. */
 export type PassView = Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; actor?: string; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] }
 
-const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md'])
+// model-advice.md: Claude's view of which model fits the step (modelAdvice.ts), pasted when asked in a chat; no run reads it.
+const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md', ADVICE_FILE])
 
 /** A path inside the run's folder, or an error. */
 export function inside(runs: string, id: string, path: string): string {
@@ -157,7 +163,7 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
     return
   }
   const name = path.split('/').pop() ?? ''
-  if (!EDITABLE.has(name) || !/^(2-annals|2-relations|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
+  if (!EDITABLE.has(name) || !/^(2-annals|2-relations|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md, output.override.md or model-advice.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
   if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
 }
@@ -179,7 +185,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     jobs.set(job.id, job)
     void (async () => {
       try {
-        const summary = await executeRun(runs, run, writerForRun(runs, runConfig(runs, run), writer, from), (line) => job.lines.push(line))
+        const summary = await executeRun(runs, run, stoppable(writerForRun(runs, runConfig(runs, run), writer, from), () => !!job.stopping), (line) => job.lines.push(line))
         job.status = summary.status
       } catch (e) {
         job.error = e instanceof Error ? e.message : String(e)
@@ -199,7 +205,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     jobs.set(job.id, job)
     void (async () => {
       try {
-        const report = await runJudge(runs, a, b, writerFor(writer, undefined, runs), { ...(only?.length ? { only } : {}) }, (line) => job.lines.push(line))
+        const report = await runJudge(runs, a, b, stoppable(writerFor(writer, undefined, runs, undefined, { run: a, label: `judge ${a} vs ${b}` }), () => !!job.stopping), { ...(only?.length ? { only } : {}) }, (line) => job.lines.push(line))
         job.status = report.turns.some((t) => t.orders.some((o) => o.status === 'waiting')) ? 'waiting' : report.turns.some((t) => t.orders.some((o) => o.status === 'failed')) ? 'failed' : 'done'
       } catch (e) {
         job.error = e instanceof Error ? e.message : String(e)
@@ -244,6 +250,16 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       out.push({ key: 'judge', recipe: 'judge', step: 'judge', stage: 'judge', effort: 'medium', maxTokens: 8000 })
       return { model: model(), steps: out }
     }
+    // Every batch the lab sent (batchLog.ts); POST check: ask the API about the ones no run is polling.
+    if (head === 'batches' && !id && method === 'GET') return { rows: batchList(join(runs, '.batches')), topic: NTFY_TOPIC }
+    if (head === 'batches' && id === 'check' && method === 'POST') {
+      try {
+        const r = await checkBatches(join(runs, '.batches'))
+        return { ...r, rows: batchList(join(runs, '.batches')), topic: NTFY_TOPIC }
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+    }
     if (head === 'jobs' && !id && method === 'GET') {
       const run = url.searchParams.get('run')
       const a = url.searchParams.get('a')
@@ -256,6 +272,13 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (head === 'jobs' && id) {
       const job = jobs.get(id)
       if (!job) throw new HttpError(404, 'No such job.')
+      // Stop: the step under way finishes, the next one that calls Claude waits (stoppable).
+      if (sub === 'stop' && method === 'POST') {
+        if (!job.done && !job.stopping) {
+          job.stopping = true
+          job.lines.push('Stopping: the step under way finishes, then the run waits. Resume to go on.')
+        }
+      }
       return job
     }
     if (head === 'judge' && method === 'POST') {
@@ -272,6 +295,27 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       inside(runs, ra, pass)
       const { briefsDiffer, prompts } = judgePrompts(runs, ra, findRun(runs, b), pass)
       return { briefsDiffer, prompts }
+    }
+    // The fixed options, then each transform's declared switch as an option of its own (opt:<transform>.<name>, off by default).
+    // The Options page (overview.ts): every option's values, runs, isolated judge record, your decisions, coverage and what to do next.
+    if (head === 'options' && id === 'overview' && method === 'GET') return optionsOverview(runs)
+    if (head === 'options' && id === 'decide' && method === 'POST') {
+      const { value, decision, note } = ((await body()) ?? {}) as { value?: string; decision?: 'adopted' | 'rejected' | 'clear'; note?: string }
+      try {
+        return decide(runs, value ?? '', decision ?? 'clear', note)
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+    }
+    if (head === 'options' && !id && method === 'GET') return { defs: allOptionDefs() }
+    // The switches a run of these recipes can turn (New run's step options): each declared option whose transform a code step of them uses, and whether a step of them already turns it on.
+    if (head === 'step-options' && method === 'GET') {
+      const names = [url.searchParams.get('recipe') || GAME_RECIPE, url.searchParams.get('relations'), url.searchParams.get('sources')].filter((n): n is string => Boolean(n))
+      const steps = [...new Set(names)].flatMap((n) => loadRecipe(runs, n).steps).filter((s) => s.kind === 'code')
+      return declaredOptions().flatMap((d) => {
+        const using = steps.filter((s) => s.use === d.transform)
+        return using.length ? [{ key: d.key, transform: d.transform, name: d.name, label: d.label, question: d.question, inRecipe: using.some((s) => Boolean(s.options?.[d.name])) }] : []
+      })
     }
     if (head === 'compare') {
       const a = url.searchParams.get('a')
@@ -307,15 +351,66 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       inside(runs, run, step)
       return briefOrigins(runs, run, step, runView(runs, run).steps.map((s) => s.step))
     }
+    // Which model fits one llm step's brief (modelAdvice.ts): the prompt to copy (GET), or asked through the
+    // Batches API (the default, half price) or directly (POST), as a job the page polls; the answer is kept as model-advice.md.
+    if (sub === 'model-advice') {
+      const params = method === 'GET' ? { pass: url.searchParams.get('pass') ?? '', folder: url.searchParams.get('folder') ?? '' } : (((await body()) ?? {}) as { pass?: string; folder?: string; writer?: string })
+      const pass = params.pass ?? ''
+      const folder = params.folder ?? ''
+      if (!/^(2-annals|2-relations|3-sources|4-formats)\//.test(pass)) throw new HttpError(400, 'Which step?')
+      const sdir = inside(runs, run, folder ? `${pass}/${folder}` : pass)
+      const key = `${run}#advice:${pass}/${folder}`
+      const asking = () => [...jobs.values()].find((j) => j.run === key && !j.done && !j.stopping) ?? null
+      let view: ReturnType<typeof adviceView>
+      try {
+        view = adviceView(runs, run, pass, folder)
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+      if (method === 'GET') return { ...view, job: asking() }
+      if (method === 'POST') {
+        const writerName = (params as { writer?: string }).writer === 'api' ? 'api' : 'batch'
+        // Asked directly while a batch is waited on (Lior, 12 Dec 2026: change from batch to direct): the batch's wait stops, and the direct answer drops the batch.
+        const running = asking()
+        if (running && writerName === 'batch') return { ...view, job: running }
+        if (running) {
+          running.stopping = true
+          running.lines.push('Asked directly instead: this batch is dropped.')
+        }
+        const writer = writerName === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : batchWriter(join(runs, '.batches'), { run, label: `${runConfig(runs, run).label} · model advice` })
+        const job: Job = { id: String(jobs.size + 1), run: key, lines: [`Asking ${ADVICE_SETTINGS.model} ${writerName === 'api' ? 'directly' : 'through the Batches API'}.`], done: false }
+        jobs.set(job.id, job)
+        void (async () => {
+          try {
+            const answer = await writer.write({ system: view.system, prompt: view.prompt, ...ADVICE_SETTINGS }, `${pass}/${folder}`, (line) => job.lines.push(line), () => !!job.stopping)
+            // Stopped, or asked directly instead: whatever this ask got is dropped.
+            if (job.stopping) {
+              job.status = 'waiting'
+              job.lines.push(answer.kind === 'reply' ? 'Its answer came, and is dropped.' : 'Stopped.')
+              return
+            }
+            if (answer.kind !== 'reply') throw new Error(answer.why)
+            writeText(join(sdir, ADVICE_FILE), answer.reply)
+            job.lines.push(`Answered${answer.metrics.usd != null ? ` for $${answer.metrics.usd.toFixed(4)}` : ''}.`)
+            job.status = 'done'
+          } catch (e) {
+            job.error = e instanceof Error ? e.message : String(e)
+          } finally {
+            job.done = true
+          }
+        })()
+        return { ...view, job }
+      }
+    }
     if (sub === 'fork' && method === 'POST') {
-      const { label, api } = ((await body()) ?? {}) as { label?: string; api?: ApiSettings }
-      const child = forkRun(runs, run, label?.trim() || `${runConfig(runs, run).label} (fork)`, api)
+      const { label, api, stepOptions } = ((await body()) ?? {}) as { label?: string; api?: ApiSettings; stepOptions?: Record<string, boolean> }
+      const child = forkRun(runs, run, label?.trim() || `${runConfig(runs, run).label} (fork)`, api, stepOptions)
       rebuildIndex(runs)
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, relations, sources, formats, label, writer, api } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings }
-      const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}) })
+      const { recipe, relations, sources, formats, label, writer, api, stepOptions } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean> }
+      const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}), ...(stepOptions ? { stepOptions } : {}) })
       rebuildIndex(runs)
       return { config, job: start(config.id) }
     }

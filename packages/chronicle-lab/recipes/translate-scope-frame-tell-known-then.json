@@ -1,0 +1,16 @@
+{
+  "description": "translate-scope-frame-tell with no hindsight at all (Lior, 12 Dec 2026), the third of three to compare (translate-scope-frame-tell, -unfolding, -known-then): as translate-scope-frame-tell-unfolding (options.unfolding on the brief step, options.noHindsight on frame-brief), and Frame's brief also leaves out what came after the action (options.onlyKnownThen on frame-brief: no harvest of the period in the stakes, only the season's events before the told ones, only the acting people's own notes of the period).",
+  "stage": "annals",
+  "each": "action",
+  "carry": ["annals", "ledger"],
+  "steps": [
+    {"name": "brief", "kind": "code", "use": "annalsBrief", "options": {"unfolding": true}, "note": "The engine builds the annals brief for the action's events, with \"You write while it happens\" (option unfolding)."},
+    {"name": "action", "kind": "code", "use": "action", "reads": [], "note": "The action: its told events (from Translate, stage 1) grouped by opponent or purpose."},
+    {"name": "scope", "kind": "code", "use": "scope", "reads": [], "note": "Scope (no AI): last period's events between the same peoples or in the same lands, with their annals; the stakes (holdings; place in glory and in each glory icon, gaps, and the period's harvest), notes, strivings."},
+    {"name": "frame-brief", "kind": "code", "use": "frameBrief", "reads": ["brief"], "options": {"noHindsight": true, "onlyKnownThen": true}, "note": "The frame brief from what was known then: a belief judged mistaken only from what was known then (option noHindsight), and nothing from after the action (option onlyKnownThen): the instructions (cached), the scope, the action, with each contest's lens from the annals brief."},
+    {"name": "frame", "kind": "llm", "reads": ["frame-brief"], "fixWith": "withFrame", "note": "Frame (belief, desire, intention): what each side believes and desires; the intention carried out, inferred from the deed; risk, tension, link to the past; the season; and the lens of a later contest between the same peoples (only their first is rolled)."},
+    {"name": "with-frame", "kind": "code", "use": "withFrame", "reads": ["brief", "frame"], "note": "The frame goes into the annals brief, under each event."},
+    {"name": "tell", "kind": "llm", "reads": ["with-frame"], "fixWith": "keepTold", "note": "Tell: Claude writes the action's annals from the brief with the frame; a strength ratio, a stock sickness, the dead left nowhere or a person acting long past their time is sent back to fix."},
+    {"name": "keep", "kind": "code", "use": "keepAnnals", "reads": ["tell"], "note": "The reply is parsed, checked and kept."}
+  ]
+}

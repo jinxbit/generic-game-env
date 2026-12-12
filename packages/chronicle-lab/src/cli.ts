@@ -7,15 +7,17 @@ import { loadEnv, runsDir } from './env.ts'
 import { judgeDir, judgeMarkdown, judgePlan, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, writerFor, writerForRun } from './lab.ts'
 import { listRecipes } from './recipe.ts'
+import { decide } from './overview.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
 import { findRun, forkRun, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
 import { parseApiSetting, type ApiSettings } from './commands.ts'
+import { parseStepOption } from './transforms.ts'
 import type { Writer, WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]...
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]... [--option <transform>.<option>[=on|off]]...
       Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
       --recipe the chain of steps each turn runs (default: game, what the game runs); see "recipes"
       --relations a relations recipe (relations is the built-in one): after each turn's annals, one entry per
@@ -41,10 +43,16 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
                judge=:12000 (the blind judge, this run as A), game/write=@claude-haiku-5-5.
                Left out, a step runs as its recipe or brief says, on the run's model. Also on rerun and
                fork; a step whose settings changed is written again. See them all on a run's page.
+      --option a transform's switch, on (or =off) for this run whatever its recipe says:
+               annalsBrief.unfolding (write while it happens), frameBrief.noHindsight (a belief is
+               mistaken only from what was known then), frameBrief.onlyKnownThen (Frame gets nothing
+               from after the action). Off unless the recipe turns it on. Repeat it. Also on rerun and
+               fork, laid over the run's own; the step it switches and every step after it are written again.
+               The runs page shows each as a column of its own (noHindsight: on) where a run changed it.
   npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
       Continue a run: after pasting a reply, editing a reply.md, or adding a brief.override.md.
       --format adds a format to the run (its annals stay as they are; formats never change them).
-  npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--label <name>]
+  npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--label <name>] [--model <model>] [--api ...]... [--option <transform>.<option>[=on|off]]...
       Run the same game and slices again on the code as it is now (game log, engine story, every brief).
       A step whose brief comes out the same gets that run's reply back, free. From the first brief that
       changed, the writer writes: manual (default) stops there and says what it would cost; resume with
@@ -57,7 +65,7 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       game's annals stop (a game with hidden information is refused). Open the game to read them there.
   npm run lab -- recipes
       The recipes you can run: the built-in ones, and your own in <runs>/recipes/.
-  npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]...
+  npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]... [--option <transform>.<option>[=on|off]]...
       Copy a run to edit it; resume the copy to re-run what follows your edit.
   npm run lab -- compare <run A> <run B>
       Write the two runs side by side to <runs>/compares/.
@@ -73,6 +81,9 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
   npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
       (--turn also takes a pass's name: sources/turn-05/empire-e69, formats/story/picked)
       Your mark for one turn of a run (0 removes it): the judge's report says how often it agreed with you.
+  npm run lab -- decide <option>=<value> adopted|rejected|clear [--note <text>]
+      Your call on an option's value (opt:frameBrief.noHindsight=on, recipe=translate-scope-frame-tell),
+      kept in <runs>/options.json and shown on the Options page. It changes no baseline: that is the code's.
 
 Runs are kept in ${'${CHRONICLE_RUNS_DIR}'} (default: chronicle-runs beside the repo). A run name can be any unique part of its id.`
 
@@ -117,11 +128,13 @@ async function main(): Promise<void> {
   }
   // --model and --api <recipe>/<step>=[<effort>][:<max tokens>][@<model>]: the run's own API settings (run, rerun, fork).
   const apiAsked = (): ApiSettings | undefined => (opts.has('api') || (one('model') && command !== 'judge') ? { ...(one('model') ? { model: one('model') } : {}), steps: Object.fromEntries((opts.get('api') ?? []).map(parseApiSetting)) } : undefined)
+  // --option <transform>.<option>[=on|off]: the run's own switches for its transforms (run, rerun, fork); an unknown one is refused.
+  const optionsAsked = (): Record<string, boolean> | undefined => (opts.has('option') ? Object.fromEntries(opts.get('option')!.map(parseStepOption)) : undefined)
   if (command === 'run') {
     if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), "sample", or local:<game id>.')
     const steps = one('steps')
     const file = rest[0].startsWith('local:') ? (await importLocalGame(runs, rest[0].slice(6))).file : rest[0]
-    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), relations: one('relations'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}), ...(apiAsked() ? { api: apiAsked() } : {}) })
+    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), relations: one('relations'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}), ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}`)
     await report(runs, config.id, writerForRun(runs, config))
     return
@@ -135,7 +148,7 @@ async function main(): Promise<void> {
   }
   if (command === 'rerun') {
     const id = findRun(runs, rest[0] ?? '')
-    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}) })
+    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
     await report(runs, config.id, writerForRun(runs, config))
     console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)
@@ -147,7 +160,7 @@ async function main(): Promise<void> {
   }
   if (command === 'fork') {
     const id = findRun(runs, rest[0] ?? '')
-    const child = forkRun(runs, id, one('label') ?? `${runConfig(runs, id).label} (fork)`, apiAsked())
+    const child = forkRun(runs, id, one('label') ?? `${runConfig(runs, id).label} (fork)`, apiAsked(), optionsAsked())
     rebuildIndex(runs)
     console.log(`Forked ${id} as ${child}.\nEdit any reply.md (or add a brief.override.md) under ${join(runs, child)}, then: npm run lab -- resume ${child}`)
     return
@@ -183,6 +196,12 @@ async function main(): Promise<void> {
       setMarks(runs, id, { turn: one('turn')!, ...(mark !== undefined ? { mark: Number(mark) } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
     } else setMarks(runs, id, { ...(opts.has('star') ? { starred: true } : opts.has('unstar') ? { starred: false } : {}), ...(opts.has('hide') ? { hidden: true } : opts.has('unhide') ? { hidden: false } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
     console.log(`Marked ${id}.`)
+    return
+  }
+  if (command === 'decide') {
+    if (!rest[0] || !rest[1]) throw new Error('decide needs <option>=<value> and adopted, rejected or clear.')
+    decide(runs, rest[0], rest[1] as 'adopted' | 'rejected' | 'clear', one('note'))
+    console.log(rest[1] === 'clear' ? `Cleared your call on ${rest[0]}.` : `${rest[0]}: ${rest[1]}.`)
     return
   }
   throw new Error(`Unknown command "${command}". Try: npm run lab -- help`)

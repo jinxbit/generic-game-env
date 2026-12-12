@@ -13,7 +13,7 @@ import { compareData, compareRuns, lineDiff } from '../compare.ts'
 import { decodeExport, hashOf, parseSlice, prepare, replayedSeqs, sliceEvents } from '../game.ts'
 import { companyLine, veteransIn } from '@game-platform/seven-ages/lab'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
-import { annalsRequest, CACHE_MARK } from '@game-platform/seven-ages/lab'
+import { annalsRequest, CACHE_MARK, empireActions, frameBrief, NO_HINDSIGHT, unfoldingBrief, UNFOLDING_GUIDE } from '@game-platform/seven-ages/lab'
 import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
@@ -22,7 +22,8 @@ import { executeRun, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
-import { contentOf, manualWriter, replayWriter, type Ask, type Writer } from '../writers.ts'
+import { parseAdvice } from '../modelAdvice.ts'
+import { contentOf, manualWriter, replayWriter, stoppable, type Ask, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
@@ -71,6 +72,19 @@ describe('chronicle lab', () => {
     expect(parseSlice('turns:4-5')).toEqual({ kind: 'turns', from: 4, to: 5 })
     expect(parseSlice('events:75,79')).toEqual({ kind: 'events', seqs: [75, 79] })
     expect(() => parseSlice('people:x')).toThrow(/Unknown slice/)
+  })
+
+  it('a stopped run lets the step under way finish and waits before the next ask', async () => {
+    let stop = false
+    const asked: string[] = []
+    const inner: Writer = { name: 'api', write: async (_ask, step) => (asked.push(step), (stop = true), { kind: 'reply', reply: 'ok', metrics: null as never }) }
+    const writer = stoppable(inner, () => stop)
+    const ask = { system: '', prompt: '', effort: 'low', maxTokens: 1, model: 'm' }
+    expect((await writer.write(ask, 'a')).kind).toBe('reply')
+    const next = await writer.write(ask, 'b')
+    expect(next).toMatchObject({ kind: 'waiting', why: expect.stringMatching(/Stopped/) })
+    expect(asked).toEqual(['a'])
+    expect(writer.name).toBe('api')
   })
 
   it('an empire slice of several takes the events of any of them', () => {
@@ -336,7 +350,7 @@ describe('chronicle lab', () => {
     // Your own recipes live in <runs>/recipes and are checked before a run starts.
     writeText(join(runs, 'recipes', 'bad.json'), JSON.stringify({ description: 'x', stage: 'annals', each: 'turn', carry: [], steps: [{ name: 'brief', kind: 'code', use: 'annalBrief' }, { name: 'write', kind: 'llm', reads: ['later'] }] }))
     expect(() => createRun(runs, { file: 'sample', recipe: 'bad' })).toThrow(/no transform "annalBrief".*reads "later".*last step must keep/)
-    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations-hindsight', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell', true]])
+    expect(listRecipes(runs).map((r) => [r.name, r.builtIn])).toEqual([['bad', false], ['article', true], ['draft-check-revise', true], ['draft-then-revise', true], ['game', true], ['podcast', true], ['reasons-then-write', true], ['relations-hindsight', true], ['relations', true], ['sources-best-of-3', true], ['sources-game', true], ['sources-one-call', true], ['story-draft-then-revise', true], ['story', true], ['translate-scope-frame-tell-known-then', true], ['translate-scope-frame-tell-unfolding', true], ['translate-scope-frame-tell', true]])
   }, 60_000)
 
   it('shows the command line for what the page does', () => {
@@ -449,6 +463,85 @@ describe('chronicle lab', () => {
     expect(compareData(runs, base.id, config.id).steps.map((s) => s.step)).toEqual(['2-annals/turn-04', '2-annals/turn-05'])
   }, 60_000)
 
+  it('no hindsight as options: "You write while it happens" on the annals brief, mistaken only from what was known then in Frame, both off by default', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-unfolding-'))
+    const briefs = async (recipe: string) => {
+      const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-4'], recipe, writer: 'manual' })
+      const summary = await executeRun(runs, config.id, manualWriter(), quiet)
+      const pass = join(runs, config.id, summary.steps[0].step)
+      return { brief: readFileSync(join(pass, '1-brief', 'output.md'), 'utf8'), frame: readFileSync(join(pass, '4-frame-brief', 'output.md'), 'utf8') }
+    }
+    const old = await briefs('translate-scope-frame-tell')
+    const unfolding = await briefs('translate-scope-frame-tell-unfolding')
+    // Off: the old wording.
+    expect(old.brief).not.toContain(UNFOLDING_GUIDE)
+    expect(old.frame).not.toContain(NO_HINDSIGHT)
+    expect(old.frame).toContain('Where the record (the stakes, what followed) shows it was wrong')
+    // On: the paragraph right after the task's first, and nothing else changed.
+    expect(unfolding.brief).toBe(unfoldingBrief(old.brief))
+    expect(unfolding.brief).toContain(`So be complete, concrete and exact.\n\n${UNFOLDING_GUIDE}\n\n`)
+    expect(unfolding.brief.replace(`${UNFOLDING_GUIDE}\n\n`, '')).toBe(old.brief)
+    expect(unfolding.frame).toBe(old.frame.replace('Where the record (the stakes, what followed) shows it was wrong, say how in `mistaken`; otherwise leave it empty.', NO_HINDSIGHT).replace('how the record shows it wrong, or empty', 'how what was known then shows it wrong, or empty'))
+    expect(() => unfoldingBrief('no task here')).toThrow(/no annals task/)
+  }, 60_000)
+
+  it('a step option switched by the run, not the recipe: its brief changes, so the step that reads it is written again; rerun and fork lay theirs over the run\'s', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-step-option-'))
+    try {
+      const frameHash = async (id: string) => {
+        const summary = await executeRun(runs, id, writerForRun(runs, runConfig(runs, id)), quiet)
+        const pass = join(runs, id, summary.steps[0].step)
+        return { hash: readJson<{ inputHash: string }>(join(pass, '5-frame', 'step.json'))!.inputHash, brief: readFileSync(join(pass, '4-frame-brief', 'output.md'), 'utf8'), step: readJson<{ options?: Record<string, unknown> }>(join(pass, '4-frame-brief', 'step.json'))! }
+      }
+      const a = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-4'], recipe: 'translate-scope-frame-tell', writer: 'manual' })
+      const off = await frameHash(a.id)
+      expect(off.brief).not.toContain(NO_HINDSIGHT)
+      const same = rerunRun(runs, a.id)
+      expect((await frameHash(same.id)).hash).toBe(off.hash)
+      const b = rerunRun(runs, a.id, { stepOptions: { 'frameBrief.noHindsight': true } })
+      expect(b.stepOptions).toEqual({ 'frameBrief.noHindsight': true })
+      const on = await frameHash(b.id)
+      expect(on.brief).toContain(NO_HINDSIGHT)
+      expect(on.step.options).toEqual({ noHindsight: true })
+      expect(on.hash).not.toBe(off.hash)
+      // A fork keeps the run's step options and adds its own; an unknown one is refused.
+      const f = forkRun(runs, b.id, 'fork', undefined, { 'frameBrief.onlyKnownThen': true })
+      expect(runConfig(runs, f).stepOptions).toEqual({ 'frameBrief.noHindsight': true, 'frameBrief.onlyKnownThen': true })
+      expect(() => createRun(runs, { file: 'sample', stepOptions: { 'frameBrief.nope': true } })).toThrow(/has no option "nope"/)
+      expect(commandFor({ kind: 'rerun', run: a.id, stepOptions: { 'frameBrief.noHindsight': true, 'annalsBrief.unfolding': false } })).toBe(`npm run lab -- rerun ${a.id} --option frameBrief.noHindsight --option "annalsBrief.unfolding=off"`)
+    } finally {
+      rmSync(runs, { recursive: true, force: true })
+    }
+  }, 60_000)
+
+  it('only what was known then, an option of the frame brief: off, the brief as before; on, only what came after the action is left out', () => {
+    const { state, feed } = prepare(GAME, [])
+    let differ = 0
+    for (const turn of [...new Set(state.game.chronicle.map((e) => e.turn))]) {
+      for (const action of empireActions(state.game.chronicle.filter((e) => e.turn === turn && e.text))) {
+        const only = action.groups[0]?.events
+        if (!only?.length) continue
+        const before = frameBrief(state, { only, feed })?.prompt ?? ''
+        expect(frameBrief(state, { only, feed, onlyKnownThen: false })?.prompt ?? '').toBe(before)
+        const known = frameBrief(state, { only, feed, onlyKnownThen: true })?.prompt ?? ''
+        if (known === before) continue
+        differ++
+        const kept = new Set(known.split('\n'))
+        const was = new Set(before.split('\n'))
+        const first = Math.min(...only)
+        // Left out: how the period's harvest moved the stakes, the season's events after the told ones, other peoples' notes.
+        for (const line of before.split('\n').filter((l) => !kept.has(l))) {
+          const later = /^- #(\d+): /.exec(line)
+          expect(/by this period's harvest/.test(line) || line.startsWith('## Also in the same season') || (later !== null && Number(later[1]) > first) || /^- (the .*'s ruler|a ruler): /.test(line), line).toBe(true)
+        }
+        // Nothing new but what the shorter stakes leave: a stake line without its harvest, or "- none" for notes.
+        for (const line of known.split('\n').filter((l) => !was.has(l))) expect(line === '- none' || line === '' || /^- .*: /.test(line), line).toBe(true)
+        expect(known).not.toMatch(/by this period's harvest/)
+      }
+    }
+    expect(differ).toBeGreaterThan(0)
+  })
+
   it('shows, copies and saves recipes through the page, checking them first', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-recipes-'))
     const api = createApi({ runs })
@@ -467,6 +560,37 @@ describe('chronicle lab', () => {
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
     expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'relationsBrief', 'keepRelations', 'threadsBrief', 'keepThreads', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest', 'storyBrief', 'podcastBrief', 'articleBrief', 'keepFormat'])
+  })
+
+  it('asks which model fits a step: the prompt to copy, a pasted answer kept beside the step, the suggestion read from it', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-advice-'))
+    const api = createApi({ runs })
+    const ask = (method: string, path: string, body?: unknown) => api.route(method, new URL(path, 'http://localhost'), async () => body ?? null)
+    const id = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, id, fromFixture, quiet)
+    const at = `/api/runs/${id}/model-advice?pass=2-annals/turn-04&folder=2-write`
+    type View = { key: string; system: string; prompt: string; advice: string | null; setting: string | null; job: Job | null }
+    const view = (await ask('GET', at)) as View
+    expect(view.key).toBe('game/write')
+    expect(view.advice).toBeNull()
+    expect(view.job).toBeNull()
+    const brief = readFileSync(join(runs, id, '2-annals/turn-04/2-write/brief.md'), 'utf8')
+    const reply = readFileSync(join(runs, id, '2-annals/turn-04/2-write/reply.md'), 'utf8')
+    expect(view.prompt).toContain(brief)
+    expect(view.prompt).toContain(reply.trim())
+    expect(view.prompt).toContain('claude-haiku-5-5')
+    expect(view.system).toContain('"maxTokens"')
+    // An answer from a chat, pasted: kept as model-advice.md, which never makes the step stale.
+    const answer = 'Sonnet will do.\n\n```json\n{"model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 32000, "why": "A careful but bounded task."}\n```\n'
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/model-advice.md`, { text: answer })
+    const kept = (await ask('GET', at)) as View
+    expect(kept.advice).toBe(answer)
+    expect(kept.setting).toBe('game/write=medium:32000@claude-sonnet-5-5')
+    expect(((await ask('GET', `/api/runs/${id}`)) as RunView).steps.some((s) => s.stale)).toBe(false)
+    await expect(ask('GET', `/api/runs/${id}/model-advice?pass=../x&folder=`)).rejects.toThrow(/Which step/)
+    expect(parseAdvice('no block')).toBeNull()
+    expect(parseAdvice('```json\n{"model": "x y", "effort": "huge"}\n```')).toBeNull()
+    expect(parseAdvice('```json\n{"effort": "low"}\n```\nthen\n```json\n{"effort": "high", "maxTokens": 8000.4}\n```')).toEqual({ effort: 'high', maxTokens: 8000 })
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {

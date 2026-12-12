@@ -31,6 +31,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { CACHE_MARK } from '@game-platform/seven-ages/lab'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { batchList, logBatch, notifyBatch } from './batchLog.ts'
 import { hashOf } from './game.ts'
 import { estimateTokens, usd, type CallMetrics, type Usage } from './metrics.ts'
 
@@ -60,12 +61,25 @@ export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; think
 
 export interface Writer {
   name: WriterName
-  /** `step` names the step (its folder under the run), for replay; `log` gets what the writer has to say while it works (a batch waiting). */
-  write(ask: Ask, step: string, log?: (line: string) => void): Promise<Answer>
+  /**
+   * `step` names the step (its folder under the run), for replay; `log` gets
+   * what the writer has to say while it works (a batch waiting); `stopping`
+   * says the run was asked to stop, which a batch being waited on heeds.
+   */
+  write(ask: Ask, step: string, log?: (line: string) => void, stopping?: () => boolean): Promise<Answer>
 }
 
 function pasted(ask: Ask, reply: string): CallMetrics {
   return { model: ask.model, effort: ask.effort, input: estimateTokens(ask.system + ask.prompt), output: estimateTokens(reply), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true }
+}
+
+/**
+ * Stops a run before its next ask once `stopping()` says so (Lior, 12 Dec
+ * 2026: a Stop that lets the step under way finish): the step waits, as with
+ * the manual writer, and resuming goes on from it.
+ */
+export function stoppable(writer: Writer, stopping: () => boolean): Writer {
+  return { name: writer.name, write: (ask, step, log) => (stopping() ? Promise.resolve({ kind: 'waiting', why: 'Stopped from the page before this step. Resume to go on.' }) : writer.write(ask, step, log, stopping)) }
 }
 
 export function manualWriter(): Writer {
@@ -96,7 +110,7 @@ export function replyFile(from: string, step: string): string | null {
 export function reuseWriter(from: string, then: Writer): Writer {
   return {
     name: then.name,
-    write: async (ask, step, log) => {
+    write: async (ask, step, log, stopping) => {
       const file = replyFile(from, step)
       if (file) {
         const dir = dirname(file)
@@ -107,7 +121,7 @@ export function reuseWriter(from: string, then: Writer): Writer {
           return { kind: 'reply', reply, metrics: pasted(ask, reply), reusedFrom: basename(from) }
         }
       }
-      return then.write(ask, step, log)
+      return then.write(ask, step, log, stopping)
     },
   }
 }
@@ -172,16 +186,25 @@ function sdkLoader(apiKey: string | undefined, writer: string): () => Promise<An
 }
 
 type Call = { reply: string; thinking: string; usage: Usage; ms: number; firstTokenMs: number | null }
-type Caller = (ask: Ask, messages: Anthropic.Beta.BetaMessageParam[], log: (line: string) => void) => Promise<Call>
+type Caller = (ask: Ask, messages: Anthropic.Beta.BetaMessageParam[], log: (line: string) => void, stopping: () => boolean, step: string) => Promise<Call>
+
+/** A batch left waiting because the run was stopped: the step waits, and a resume picks the batch up again (batch) or asks now and drops it (api). */
+class StoppedWaiting extends Error {}
 
 /** A writer from one way of calling Claude: the first reply, and a fix round in the same conversation. */
 function claudeWriter(name: 'api' | 'batch', call: Caller): Writer {
   const metricsOf = (ask: Ask, r: Call, fixRounds: number): CallMetrics => ({ model: ask.model, effort: ask.effort, ...r.usage, usd: usd(ask.model, r.usage, name === 'batch'), ms: r.ms, firstTokenMs: r.firstTokenMs, fixRounds, estimated: false, ...(name === 'batch' ? { batch: true } : {}) })
   return {
     name,
-    write: async (ask, _step, log = () => {}) => {
+    write: async (ask, step, log = () => {}, stopping = () => false) => {
       const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: contentOf(ask.prompt) }]
-      const first = await call(ask, messages, log)
+      let first: Call
+      try {
+        first = await call(ask, messages, log, stopping, step)
+      } catch (e) {
+        if (e instanceof StoppedWaiting) return { kind: 'waiting', why: e.message }
+        throw e
+      }
       return {
         kind: 'reply',
         reply: first.reply,
@@ -190,7 +213,7 @@ function claudeWriter(name: 'api' | 'batch', call: Caller): Writer {
         fix: async (message) => {
           // The fix round replays this step's own conversation, thinking blocks included, as the API asks; nothing of it reaches another step.
           messages.push({ role: 'user', content: message })
-          const again = await call(ask, messages, log)
+          const again = await call(ask, messages, log, () => false, `${step} (fix round)`)
           return { reply: again.reply, metrics: metricsOf(ask, again, 1), ...(again.thinking ? { thinking: again.thinking } : {}) }
         },
       }
@@ -209,9 +232,19 @@ function replyOf(message: { stop_reason: string | null; content: Anthropic.Beta.
 
 const usageOf = (u: Anthropic.Usage | Anthropic.Beta.BetaUsage): Usage => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 })
 
-export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API_KEY): Writer {
+/** Where the batch writer notes the batch it waits on for a request: `.batches/<request hash>.json`. */
+const pendingFile = (dir: string, params: unknown) => join(dir, `${hashOf(JSON.stringify(params))}.json`)
+
+/**
+ * The api writer. `batches`: the batch writer's folder; a request answered
+ * here that a batch was still sent for (a run stopped while waiting on its
+ * batch, resumed with the api writer: Lior, 12 Dec 2026) drops that batch:
+ * its note is removed, so no later resume picks it up, and it is cancelled.
+ */
+export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API_KEY, options: { batches?: string } = {}): Writer {
   const sdk = sdkLoader(apiKey, 'api')
-  return claudeWriter('api', async (ask, messages) => {
+  return claudeWriter('api', async (ask, messages, log, _stopping, step) => {
+    const pending = options.batches ? pendingFile(options.batches, requestOf(ask, messages)) : null
     const client = await sdk()
     const started = Date.now()
     let first: number | null = null
@@ -223,7 +256,15 @@ export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API
       if (first === null) first = Date.now() - started
     })
     const message = await stream.finalMessage()
-    return { ...replyOf(message, messages), usage: usageOf(message.usage), ms: Date.now() - started, firstTokenMs: first }
+    const answer = { ...replyOf(message, messages), usage: usageOf(message.usage), ms: Date.now() - started, firstTokenMs: first }
+    if (pending && existsSync(pending)) {
+      const { id } = JSON.parse(readFileSync(pending, 'utf8')) as PendingBatch
+      rmSync(pending, { force: true })
+      logBatch(options.batches!, { id, event: 'dropped', step })
+      log(`Answered directly: batch ${id}, sent for this step before, is dropped.`)
+      await client.messages.batches.cancel(id).catch(() => {})
+    }
+    return answer
   })
 }
 
@@ -236,32 +277,52 @@ interface PendingBatch { id: string; model: string; submittedAt: string }
  * ids of the batches still waited on, so a resumed run picks its batch up
  * again instead of sending the request twice.
  */
-export function batchWriter(dir: string, options: { apiKey?: string; pollMs?: number } = {}): Writer {
+/**
+ * `run` and `label`: what the batches are sent for, for the batch log and
+ * the ntfy notices (batchLog.ts); `notify`: how a notice is sent (tests).
+ */
+export function batchWriter(dir: string, options: { apiKey?: string; pollMs?: number; run?: string; label?: string; notify?: typeof notifyBatch } = {}): Writer {
+  const about = { ...(options.run ? { run: options.run } : {}), ...(options.label ? { label: options.label } : {}) }
+  const notify = options.notify ?? notifyBatch
   const sdk = sdkLoader(options.apiKey ?? process.env.ANTHROPIC_API_KEY, 'batch')
   const pollMs = options.pollMs ?? Number(process.env.CHRONICLE_BATCH_POLL_MS || 30_000)
-  return claudeWriter('batch', async (ask, messages, log) => {
+  return claudeWriter('batch', async (ask, messages, log, stopping, step) => {
     const client = await sdk()
     const started = Date.now()
     const params = requestOf(ask, messages) as unknown as Anthropic.Messages.MessageCreateParamsNonStreaming
-    const file = join(dir, `${hashOf(JSON.stringify(params))}.json`)
+    const file = pendingFile(dir, params)
     let pending = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as PendingBatch) : null
-    if (pending) log(`Batch ${pending.id} (sent ${pending.submittedAt}) is this request: waiting for it again.`)
-    else {
+    if (pending) {
+      log(`Batch ${pending.id} (sent ${pending.submittedAt}) is this request: waiting for it again.`)
+      logBatch(dir, { id: pending.id, event: 'resumed', ...about, step, model: ask.model, effort: ask.effort })
+    } else {
       const batch = await client.messages.batches.create({ requests: [{ custom_id: 'ask', params }] })
       pending = { id: batch.id, model: ask.model, submittedAt: new Date().toISOString() }
       mkdirSync(dir, { recursive: true })
       writeFileSync(file, JSON.stringify(pending, null, 2) + '\n')
+      logBatch(dir, { id: batch.id, event: 'sent', ...about, step, model: ask.model, effort: ask.effort })
       log(`Sent as batch ${batch.id}; checking every ${Math.round(pollMs / 1000)} s (most end within minutes, all within 24 hours).`)
     }
     for (let polls = 1; ; polls++) {
       const batch = await client.messages.batches.retrieve(pending.id)
       if (batch.processing_status === 'ended') break
       if (polls % 10 === 0) log(`Batch ${pending.id} still ${batch.processing_status} after ${Math.round((Date.now() - Date.parse(pending.submittedAt)) / 60_000)} min.`)
-      await new Promise((r) => setTimeout(r, pollMs))
+      // Stopped while waiting: the batch stays noted; resuming as batch waits for it again, resuming as api asks now and drops it.
+      for (let waited = 0; waited < pollMs; waited += 1000) {
+        if (stopping()) throw new StoppedWaiting(`Stopped while batch ${pending.id} was still ${batch.processing_status}. Resume as batch to wait for it again, or as api to ask now (the batch is then dropped).`)
+        await new Promise((r) => setTimeout(r, Math.min(1000, pollMs - waited)))
+      }
     }
     let result: Anthropic.Messages.MessageBatchResult | null = null
     for await (const r of await client.messages.batches.results(pending.id)) if (r.custom_id === 'ask') result = r.result
     rmSync(file, { force: true })
+    const waitedMs = Date.now() - Math.min(started, Date.parse(pending.submittedAt))
+    const used = result?.type === 'succeeded' ? usageOf(result.message.usage) : null
+    const ended = { id: pending.id, ...about, step, model: ask.model, effort: ask.effort, result: result?.type ?? 'missing', ms: waitedMs, ...(used ? { usd: usd(ask.model, used, true), input: used.input + used.cacheRead + used.cacheWrite, output: used.output } : {}), ...(result?.type === 'errored' ? { error: result.error.error.message } : {}) }
+    // A result already seen by "Check now" was notified then.
+    const seen = Boolean(batchList(dir).find((r) => r.id === pending.id)?.endedAt)
+    logBatch(dir, { event: 'ended', ...ended })
+    if (!seen) void notify(ended)
     if (!result) throw new Error(`Batch ${pending.id} ended with no result.`)
     if (result.type === 'errored') throw new Error(`Batch ${pending.id}: ${result.error.error.message}`)
     if (result.type !== 'succeeded') throw new Error(`Batch ${pending.id} was ${result.type}; resume the run to send it again.`)
@@ -273,4 +334,30 @@ export function batchWriter(dir: string, options: { apiKey?: string; pollMs?: nu
 export function addMetrics(a: CallMetrics, b: CallMetrics): CallMetrics {
   const sum = (x: number | null, y: number | null) => (x === null || y === null ? null : Math.round((x + y) * 10000) / 10000)
   return { ...a, input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, usd: sum(a.usd, b.usd), ms: sum(a.ms, b.ms), fixRounds: a.fixRounds + b.fixRounds, ...(a.batch || b.batch ? { batch: true } : {}) }
+}
+
+/**
+ * "Check now" on the Batches screen: the batches noted as waited on that no
+ * run is polling (stopped, or the lab restarted) are asked for their status;
+ * one that has ended gets its end in the log (and a notice), but its note
+ * stays and its reply is not kept: a resume of its run picks the reply up.
+ */
+export async function checkBatches(dir: string, apiKey: string | undefined = process.env.ANTHROPIC_API_KEY, notify: typeof notifyBatch = notifyBatch): Promise<{ checked: number; ended: number }> {
+  const waiting = batchList(dir).filter((r) => r.status === 'waiting')
+  if (!waiting.length) return { checked: 0, ended: 0 }
+  const client = await sdkLoader(apiKey, 'batch')()
+  let ended = 0
+  for (const row of waiting) {
+    const batch = await client.messages.batches.retrieve(row.id)
+    if (batch.processing_status !== 'ended') continue
+    let result: Anthropic.Messages.MessageBatchResult | null = null
+    for await (const r of await client.messages.batches.results(row.id)) if (r.custom_id === 'ask') result = r.result
+    const used = result?.type === 'succeeded' ? usageOf(result.message.usage) : null
+    const at = batch.ended_at ? Date.parse(batch.ended_at) : Date.now()
+    const e = { id: row.id, ...(row.run ? { run: row.run } : {}), ...(row.label ? { label: row.label } : {}), ...(row.step ? { step: row.step } : {}), ...(row.model ? { model: row.model } : {}), result: result?.type ?? 'missing', ...(row.sentAt ? { ms: at - Date.parse(row.sentAt) } : {}), ...(used && row.model ? { usd: usd(row.model, used, true), input: used.input + used.cacheRead + used.cacheWrite, output: used.output } : {}), ...(result?.type === 'errored' ? { error: result.error.error.message } : {}) }
+    logBatch(dir, { event: 'ended', ...e })
+    void notify(e)
+    ended++
+  }
+  return { checked: waiting.length, ended }
 }

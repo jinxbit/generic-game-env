@@ -1,0 +1,143 @@
+// Every batch the lab sends, in one log (Lior, 12 Dec 2026: "a consolidated
+// batch logs section, in which I can see all queued executions, if a result
+// came in, and how much time it took"), and a notice on ntfy when a batch's
+// result comes in ("notify me for batch results arriving on ntfy; it doesn't
+// need to be configurable for now").
+//
+// The log is `<runs>/.batches/log.jsonl`, beside the notes the batch writer
+// keeps for the batches it waits on: one line per event (sent, ended,
+// dropped), never rewritten. The page folds it into one row per batch.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+/**
+ * The ntfy topic the lab posts to. Made up and not configurable for now
+ * (Lior, 12 Dec 2026); anyone who knows it can read it, so the notices say
+ * only what ran and how it went. Subscribe to it in the ntfy app.
+ */
+export const NTFY_TOPIC = 'seven-ages-lab-q7m3x9'
+/** Where a notice's click leads: the lab on nic. */
+export const LAB_URL = 'http://192.168.20.50:5190'
+
+export interface BatchEvent {
+  at: string
+  /** The batch's id (msgbatch_…). */
+  id: string
+  /** sent; resumed: waited on again (a resumed run); ended: its result came in; dropped: answered directly instead. */
+  event: 'sent' | 'resumed' | 'ended' | 'dropped'
+  /** The run it was sent for, when it was one (the judge's A run for the judge). */
+  run?: string
+  /** What it was sent for: the run's label, `judge <a> vs <b>`, `<run> · model advice`. */
+  label?: string
+  /** The step: its folder under the run. */
+  step?: string
+  model?: string
+  effort?: string
+  /** How it ended: succeeded, errored, canceled, expired. */
+  result?: string
+  error?: string
+  usd?: number | null
+  input?: number
+  output?: number
+  /** From sent to its result, in ms. */
+  ms?: number
+}
+
+export interface BatchRow {
+  id: string
+  run?: string
+  label?: string
+  step?: string
+  model?: string
+  effort?: string
+  sentAt: string | null
+  /** waiting: sent, no result yet and still noted; succeeded, errored, canceled, expired: its result; dropped: answered directly instead; unknown: no result logged and no longer waited on. */
+  status: string
+  endedAt?: string
+  ms?: number
+  usd?: number | null
+  input?: number
+  output?: number
+  error?: string
+  /** How many times a resume waited on it again. */
+  resumed?: number
+}
+
+export const logFile = (dir: string) => join(dir, 'log.jsonl')
+
+export function logBatch(dir: string, event: Omit<BatchEvent, 'at'>): void {
+  try {
+    mkdirSync(dir, { recursive: true })
+    appendFileSync(logFile(dir), JSON.stringify({ at: new Date().toISOString(), ...event }) + '\n')
+  } catch {
+    // The log is for reading: a batch never fails over it.
+  }
+}
+
+/** The batches noted as waited on (`<hash>.json`), by id: those sent before the log was kept show up too. */
+function pendingIds(dir: string): Map<string, { model?: string; submittedAt?: string }> {
+  const out = new Map<string, { model?: string; submittedAt?: string }>()
+  if (!existsSync(dir)) return out
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue
+    try {
+      const p = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { id?: string; model?: string; submittedAt?: string }
+      if (p.id) out.set(p.id, { model: p.model, submittedAt: p.submittedAt })
+    } catch {
+      // not a note
+    }
+  }
+  return out
+}
+
+/** One row per batch, newest first. */
+export function batchList(dir: string): BatchRow[] {
+  const rows = new Map<string, BatchRow>()
+  const text = existsSync(logFile(dir)) ? readFileSync(logFile(dir), 'utf8') : ''
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    let e: BatchEvent
+    try {
+      e = JSON.parse(line) as BatchEvent
+    } catch {
+      continue
+    }
+    const row = rows.get(e.id) ?? { id: e.id, sentAt: null, status: 'unknown' }
+    for (const k of ['run', 'label', 'step', 'model', 'effort'] as const) if (e[k] && !row[k]) row[k] = e[k]
+    if (e.event === 'resumed') row.resumed = (row.resumed ?? 0) + 1
+    if (e.event === 'sent') row.sentAt = e.at
+    if (e.event === 'ended') Object.assign(row, { status: e.result ?? 'ended', endedAt: e.at, ...(e.ms != null ? { ms: e.ms } : {}), ...(e.usd !== undefined ? { usd: e.usd } : {}), ...(e.input != null ? { input: e.input, output: e.output } : {}), ...(e.error ? { error: e.error } : {}) })
+    if (e.event === 'dropped' && !row.endedAt) Object.assign(row, { status: 'dropped', endedAt: e.at, ms: row.sentAt ? Date.parse(e.at) - Date.parse(row.sentAt) : undefined })
+    rows.set(e.id, row)
+  }
+  const pending = pendingIds(dir)
+  for (const [id, p] of pending) {
+    const row = rows.get(id) ?? { id, model: p.model, sentAt: p.submittedAt ?? null, status: 'unknown' }
+    if (!row.endedAt) row.status = 'waiting'
+    rows.set(id, row)
+  }
+  return [...rows.values()].sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''))
+}
+
+const minutes = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 6000) / 10} min`)
+
+/**
+ * A notice on ntfy that a batch's result came in: fire and forget, a short
+ * timeout, never in tests (VITEST), and never failing or holding up the run.
+ */
+export function notifyBatch(e: Omit<BatchEvent, 'at' | 'event'>, send: typeof fetch = fetch): Promise<void> {
+  if (process.env.VITEST && send === fetch) return Promise.resolve()
+  const ok = e.result === 'succeeded'
+  const title = `${ok ? 'Batch done' : `Batch ${e.result ?? 'ended'}`}: ${e.label ?? e.run ?? e.id}`
+  const body = [e.step, e.model, e.ms != null ? minutes(e.ms) : null, e.usd != null ? `$${e.usd.toFixed(4)}` : null].filter(Boolean).join(' · ') + (e.error ? `\n${e.error}` : '')
+  // Published as JSON: a header (Title) carries no Unicode, and the run's labels may.
+  return send('https://ntfy.sh/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ topic: NTFY_TOPIC, title, message: body, tags: [ok ? 'white_check_mark' : 'warning'], click: e.run ? `${LAB_URL}/#/run/${encodeURIComponent(e.run)}` : `${LAB_URL}/#/batches` }),
+    signal: AbortSignal.timeout(5_000),
+  }).then(
+    () => {},
+    () => {},
+  )
+}

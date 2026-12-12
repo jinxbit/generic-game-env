@@ -206,7 +206,21 @@ function harvestOf(state: GameState, turn: number): StakeLine[] | null {
  * win); and how this period's harvest moved it, the plainest sign of what an
  * action was for (another land taken in the region it scores in).
  */
-export function stakesText(state: GameState, feed: NarrativeFeed, turn: number, peoples: string[]): string[] {
+/**
+ * Only what was known when the action was taken (Lior, 12 Dec 2026: a
+ * separate option beside noHindsight, so each can be compared on its own).
+ * Frame's brief otherwise carries three things from after the action: how
+ * the period's harvest (at its end) moved each people's stakes, the same
+ * people's other events of the season that came after the told ones, and
+ * every ruler's note of the period. A note has its own numbering, not the
+ * chronicle's, so nothing says whether it was written before the action:
+ * with this option only the acting people's own notes stay (its plan for
+ * the season among them), and the others' notes of the period are left out.
+ * Off by default (`onlyKnownThen`): the brief is as before, byte for byte.
+ */
+export type KnownThen = { onlyKnownThen?: boolean }
+
+export function stakesText(state: GameState, feed: NarrativeFeed, turn: number, peoples: string[], o: KnownThen = {}): string[] {
   const out: string[] = ['# The stakes (the engine\'s reading: what each people prizes and where it stands; never the figures in the prose)', '']
   const fared = faredByHarvest(state)
   const lastTurn = [...fared.keys()].filter((t) => t < turn).sort((a, b) => a - b).at(-1)
@@ -243,7 +257,7 @@ export function stakesText(state: GameState, feed: NarrativeFeed, turn: number, 
     const now = new Map(mine(after).map((l) => [l.what, l]))
     const was = mine(before)
     // The homeland is in what it holds.
-    const whats = [...new Set([...was.map((l) => l.what), ...now.keys()])].filter((w) => w !== 'homeland')
+    const whats = [...new Set([...was.map((l) => l.what), ...(o.onlyKnownThen ? [] : now.keys())])].filter((w) => w !== 'homeland')
     for (const what of whats) {
       const l = was.find((x) => x.what === what)
       const n = now.get(what)
@@ -259,7 +273,7 @@ export function stakesText(state: GameState, feed: NarrativeFeed, turn: number, 
         return `${x.rank ? ordinal(x.rank) : 'unplaced'}${level.length ? ` (level with ${levelWith(level)})` : ''}${ahead ? `, ${ahead[1] - x.value} behind ${name(ahead[0])}` : ''}${behind ? `, ${x.value - behind[1]} ahead of ${name(behind[0])}` : ''}; ${x.glory > 0 ? 'scoring' : 'not scoring'}`
       }
       const could = l?.places ? ` (the first ${l.places === 1 ? 'place scores' : `${l.places} places score`})` : ''
-      const moved = n && l && n.value !== undefined && l.value !== undefined && n.value !== l.value ? `; by this period's harvest: ${n.value > l.value ? 'more' : 'less'}, now ${standing(n)}` : n && !l ? `; by this period's harvest: ${standing(n)}` : ''
+      const moved = o.onlyKnownThen ? '' : n && l && n.value !== undefined && l.value !== undefined && n.value !== l.value ? `; by this period's harvest: ${n.value > l.value ? 'more' : 'less'}, now ${standing(n)}` : n && !l ? `; by this period's harvest: ${standing(n)}` : ''
       out.push(`- ${prize}${could}: ${standing(l)}${moved}`)
     }
     out.push('')
@@ -313,6 +327,17 @@ export function scopeOf(state: GameState, actor: string | null, g: EventGroup, t
 }
 
 const KINDS = ['grievance', 'debt', 'alliance', 'victory', 'defeat', 'opportunity', 'threat', 'shared interest'] as const
+/**
+ * No hindsight in Frame (Lior, 12 Dec 2026, with the annals' "You write while
+ * it happens"): a belief is judged mistaken only from what was known when the
+ * action was taken. An option (`noHindsight`), off by default: the old
+ * sentence, MISTAKEN_RECORD, stays the game's until the two are compared.
+ */
+const MISTAKEN_RECORD = 'Where the record (the stakes, what followed) shows it was wrong, say how in `mistaken`; otherwise leave it empty.'
+export const NO_HINDSIGHT = 'Where what was already known when the action was taken (the events in scope, the stakes as they stood) shows it was wrong, say how in `mistaken`; never use what came after the action, which nobody yet knew. Otherwise leave it empty.'
+const MISTAKEN_SHAPE = 'how the record shows it wrong, or empty'
+const MISTAKEN_SHAPE_THEN = 'how what was known then shows it wrong, or empty'
+
 const TASK = `## Your task
 
 You frame **one people's action** before its annals are written, so that each told event knows why it happened and what came before it. You read it as a historian reads a ruler's deed: the action is fixed, and you work back to the intention behind it (plan recognition). The model is belief, desire, intention: what each people believed, what it wanted, and what it had committed to.
@@ -377,6 +402,10 @@ const SHAPE = `\`\`\`json
 export interface FrameBriefOptions {
   only: number[]
   feed: NarrativeFeed
+  /** `mistaken` only from what was known when the action was taken (NO_HINDSIGHT); off: from the record, what followed included, as before. */
+  noHindsight?: boolean
+  /** Leave out what the brief would carry from after the action (KnownThen). */
+  onlyKnownThen?: boolean
 }
 
 export interface FrameBrief {
@@ -394,7 +423,7 @@ export interface FrameBrief {
  * scope; and the action's stakes, notes and strivings. Read by the frame brief, and
  * written out by the lab's action and scope steps.
  */
-export function actionText(state: GameState, action: EmpireAction, told: EventGroup[]): string {
+export function actionText(state: GameState, action: EmpireAction, told: EventGroup[], o: KnownThen = {}): string {
   const ev = (s: number) => state.game.chronicle.find((e) => e.seq === s)!
   const out = [`# The action: ${action.actor ? the(state, action.actor) : 'no people'}, period ${action.turn}`, '']
   for (const g of told) {
@@ -403,7 +432,8 @@ export function actionText(state: GameState, action: EmpireAction, told: EventGr
     out.push('')
   }
   // The action's other events (not this pass's): what else the people did that season.
-  const rest = action.groups.filter((g) => !told.some((t) => g.events.some((s) => t.events.includes(s)))).flatMap((g) => g.events)
+  const first = Math.min(...told.flatMap((g) => g.events))
+  const rest = action.groups.filter((g) => !told.some((t) => g.events.some((s) => t.events.includes(s)))).flatMap((g) => g.events).filter((s) => !o.onlyKnownThen || s < first)
   if (rest.length) {
     out.push('## Also in the same season (not told here; for the season line)', '')
     for (const s of rest) out.push(`- #${s}: ${eventText(ev(s), state)}`)
@@ -412,7 +442,7 @@ export function actionText(state: GameState, action: EmpireAction, told: EventGr
   return out.join('\n')
 }
 
-export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireAction, scopes: Scope[]): string {
+export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireAction, scopes: Scope[], o: KnownThen = {}): string {
   const out: string[] = ['# The scope (the engine\'s: the only past you may use)', '']
   for (const s of scopes) {
     out.push(`## For event #${s.event}: last period, ${s.peoples.map((p) => `${the(state, p)} (\`empire:${p}\`)`).join(' and ')}`, '')
@@ -436,10 +466,10 @@ export function scopeText(state: GameState, feed: NarrativeFeed, action: EmpireA
   }
   const peoples = [...new Set(scopes.flatMap((s) => s.peoples))]
   if (!peoples.length && action.actor) peoples.push(action.actor)
-  out.push(...stakesText(state, feed, action.turn, peoples))
+  out.push(...stakesText(state, feed, action.turn, peoples, o))
   // A note written for one of these peoples; a note for no people (from before notes named one) only when it names a land the action touched (Lior, 10 Dec 2026).
   const lands = [...new Set(action.groups.flatMap((g) => g.areas))].map((a) => areaName(state, a).toLowerCase())
-  const notes = state.game.journal.filter((n) => n.turn === action.turn && (n.empireId ? peoples.includes(n.empireId) : lands.some((l) => n.text.toLowerCase().includes(l))))
+  const notes = state.game.journal.filter((n) => n.turn === action.turn && (n.empireId ? peoples.includes(n.empireId) : lands.some((l) => n.text.toLowerCase().includes(l))) && (!o.onlyKnownThen || (action.actor !== null && n.empireId === action.actor)))
   out.push('# The rulers\' notes this period', '')
   out.push(...(notes.length ? notes.map((n) => `- ${n.empireId ? `${the(state, n.empireId)}'s ruler` : 'a ruler'}: ${n.text}`) : ['- none']), '')
   out.push(...grudgesText(state, grudgesBetween(state, feed, peoples, action.turn)))
@@ -483,13 +513,21 @@ function stancesText(state: GameState, action: EmpireAction, peoples: string[]):
 }
 
 /** The frame brief for one pass (one action's events in `only`), or null when it has nothing to frame. */
+/** `text` with `from` replaced by `to`, which must be there (a guide edited without its option would else go unnoticed). */
+function swap(text: string, from: string, to: string): string {
+  if (!text.includes(from)) throw new Error(`The frame guide no longer says: ${from}`)
+  return text.replace(from, to)
+}
+
 export function frameBrief(state: GameState, o: FrameBriefOptions): FrameBrief | null {
   const found = actionFor(state, o.only)
   if (!found || !found.told.length) return null
   const { action, told } = found
   const scopes = told.map((g) => scopeOf(state, action.actor, g, action.turn))
-  const out = ['# Frame brief', '', TASK, '', '## How to reply', '', 'Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:', '', SHAPE, '', CACHE_MARK.trimEnd(), '']
-  out.push(scopeText(state, o.feed, action, scopes), CACHE_MARK.trimEnd(), '', actionText(state, action, told))
+  const task = o.noHindsight ? swap(TASK, MISTAKEN_RECORD, NO_HINDSIGHT) : TASK
+  const shape = o.noHindsight ? swap(SHAPE, MISTAKEN_SHAPE, MISTAKEN_SHAPE_THEN) : SHAPE
+  const out = ['# Frame brief', '', task, '', '## How to reply', '', 'Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:', '', shape, '', CACHE_MARK.trimEnd(), '']
+  out.push(scopeText(state, o.feed, action, scopes, o), CACHE_MARK.trimEnd(), '', actionText(state, action, told, o))
   const peoples = [...new Set(scopes.flatMap((s) => s.peoples))]
   return { prompt: out.join('\n'), action, told, scopes, grudges: grudgesBetween(state, o.feed, peoples, action.turn) }
 }

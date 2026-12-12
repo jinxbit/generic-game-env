@@ -49,7 +49,7 @@ import { ledgerNames, usd, type CallMetrics } from './metrics.ts'
 import { fill, GAME_RECIPE, loadRecipe, readsOf, stepFolder, type Recipe, type StepDef } from './recipe.ts'
 import { listRuns, readJson, readText, runConfig, writeJson, writeText, type RunConfig } from './store.ts'
 import { formatPass, formatsMarkdownAll, formatText, type FormatChecks, type FormatKind } from './formats.ts'
-import { TRANSFORMS, type Output, type PassContext, type RelationsChecks, type SourcesChecks } from './transforms.ts'
+import { effectiveOptions, TRANSFORMS, type Output, type PassContext, type RelationsChecks, type SourcesChecks } from './transforms.ts'
 import { addMetrics, askHash, type Writer } from './writers.ts'
 import type { StepApi } from './commands.ts'
 
@@ -100,9 +100,9 @@ export interface StepRecord {
   format?: FormatChecks | null
 }
 
-/** The run's API settings as its steps read them: the model, whether the run chose it, and each step's (`<recipe>/<step>`). */
-type RunApi = { model: string; chosen: boolean; steps?: Record<string, StepApi> }
-const runApi = (c: RunConfig): RunApi => ({ model: c.model, chosen: Boolean(c.api?.model), ...(c.api?.steps ? { steps: c.api.steps } : {}) })
+/** The run's settings as its steps read them: the model, whether the run chose it, each llm step's (`<recipe>/<step>`), and its step options (the transforms' switches, over the recipe's). */
+type RunApi = { model: string; chosen: boolean; steps?: Record<string, StepApi>; stepOptions?: Record<string, boolean> }
+const runApi = (c: RunConfig): RunApi => ({ model: c.model, chosen: Boolean(c.api?.model), ...(c.api?.steps ? { steps: c.api.steps } : {}), ...(c.stepOptions ? { stepOptions: c.stepOptions } : {}) })
 
 /** An llm step's step.json. */
 interface LlmRecord { name: string; kind: 'llm'; status: StepStatus; inputHash: string; replyHash?: string; metrics: CallMetrics | null; why?: string; at: string }
@@ -277,7 +277,9 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
       continue
     }
     const t = TRANSFORMS[def.use!]
-    const result = t.run(ctx, inputs, def.options ?? {})
+    // The run's step options win over the recipe's. Nothing more is needed to re-run what follows a switch: code steps run every time, and an llm step reading a changed brief has another prompt hash, so it is written again.
+    const options = effectiveOptions(def.use!, def.options, api.stepOptions)
+    const result = t.run(ctx, inputs, options)
     // An edited output (output.override.md) is handed on in place of the transform's; a keeping step's output is its result, never edited.
     const override = t.keeps ? null : readText(join(sdir, 'output.override.md'))
     if (override !== null && !result.failed) result.output = { ...result.output, text: override }
@@ -286,7 +288,7 @@ async function runPass(recipe: Recipe, pdir: string, ctx: PassContext, writer: W
     for (const [f, text] of Object.entries(result.files)) writeText(join(sdir, f), text)
     if (override !== null) writeText(join(sdir, 'output.override.md'), override)
     const done = result.failed ? 'failed' : override !== null ? 'edited' : 'done'
-    writeJson(join(sdir, 'step.json'), { name: def.name, kind: 'code', use: def.use, status: done, ...(result.failed ? { why: result.failed } : {}), at: new Date().toISOString() })
+    writeJson(join(sdir, 'step.json'), { name: def.name, kind: 'code', use: def.use, ...(Object.keys(options).length ? { options } : {}), status: done, ...(result.failed ? { why: result.failed } : {}), at: new Date().toISOString() })
     Object.assign(chain[k], { status: done, ...(result.failed ? { why: result.failed } : {}) })
     if (result.checks) checks = result.checks
     if (result.state) ctx.state = result.state

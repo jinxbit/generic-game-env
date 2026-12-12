@@ -1,10 +1,12 @@
 // The chronicle lab's workbench page: the runs folder made browsable.
 // Three screens, by the address's hash:
-// - #/            every run (history), filter, star, note, start a run, pick two to compare;
+// - #/            every run (history), grouped by input with the options each changed (RunGroups.tsx)
+//                  or as a list; filter, star, note, start a run, pick two to compare;
 // - #/run/<id>    one run as the pipeline's five stages; each annals turn as its recipe's chain of
 //                  steps, each step's files in tabs; edit, re-run, rerun on the code as it is now;
 // - #/compare/<a>/<b>  two runs side by side: the blind judge (run it, verdict per turn, your marks),
 //                  each turn's recipe steps by name, brief sections, annal entries;
+// - #/batches     every batch the lab sent (batchLog.ts): waiting, result in, how long, what it cost;
 // - #/recipes     every recipe and transform; #/recipe/<name> one recipe's steps and templates,
 //                  copy and edit into your own; #/new/<recipe> starts a run with it.
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
@@ -20,8 +22,13 @@ import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
+import type { Prefill } from '../src/overview.ts'
+import { OptionsScreen } from './OptionsScreen.tsx'
+import { readPrefill } from './prefill.ts'
+import { RunGroups } from './RunGroups.tsx'
 import { CopyText, FileText, Markdown, copyToClipboard } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
+import type { BatchRow } from '../src/batchLog.ts'
 
 interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string }
 
@@ -58,6 +65,8 @@ export function App() {
         <a href="#/">Chronicle lab</a>
         <a href="#/">Runs</a>
         <a href="#/recipes">Recipes</a>
+        <a href="#/options">Options</a>
+        <a href="#/batches">Batches</a>
         {settings && (
           <span className="muted">
             Runs in {settings.runsDir} · {settings.model} · {settings.hasKey ? 'API key found' : 'no API key (manual and replay only)'}
@@ -68,12 +77,16 @@ export function App() {
         <RunScreen key={route[1]} id={route[1]} settings={settings} />
       ) : route[0] === 'compare' && route[1] && route[2] ? (
         <CompareScreen a={route[1]} b={route[2]} settings={settings} />
+      ) : route[0] === 'batches' ? (
+        <BatchesScreen />
       ) : route[0] === 'recipes' ? (
         <RecipesScreen />
+      ) : route[0] === 'options' ? (
+        <OptionsScreen />
       ) : route[0] === 'recipe' && route[1] ? (
         <RecipeScreen key={route[1]} name={route[1]} />
       ) : (
-        <RunsScreen key={route.join('/')} settings={settings} recipe={route[0] === 'new' ? (route[1] ?? 'game') : undefined} />
+        <RunsScreen key={route.join('/')} settings={settings} recipe={route[0] === 'new' ? (route[1] ?? 'game') : undefined} prefill={route[0] === 'prefill' && route[1] ? readPrefill(route[1]) : undefined} focus={route[0] === 'input' ? route[1] : undefined} />
       )}
     </div>
   )
@@ -166,6 +179,20 @@ function ApiSettingsForm({ value, onChange, recipe, relations = '', sources, for
   )
 }
 
+/**
+ * Stop (Lior, 12 Dec 2026): the step under way (a Claude call, a batch being
+ * waited on) finishes and is kept; the next step that calls Claude waits
+ * instead, as with the manual writer, and Resume goes on from there.
+ */
+function StopButton({ job, onStopped }: { job: Job; onStopped: (j: Job) => void }) {
+  if (job.done) return null
+  return (
+    <button disabled={job.stopping} title="The step under way finishes and is kept; the run then waits before its next Claude call. Resume goes on from there." onClick={() => call<Job>('POST', `/api/jobs/${job.id}/stop`).then(onStopped)}>
+      {job.stopping ? 'Stopping after this step…' : 'Stop after this step'}
+    </button>
+  )
+}
+
 /** The command line that does what the button next to it does. */
 function Cli({ command }: { command: string }) {
   return (
@@ -242,14 +269,41 @@ function ErrorLine({ error }: { error: string | null }) {
 
 // ---------------------------------------------------------------- runs
 
-function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: string }) {
+function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings | null; recipe?: string; prefill?: Prefill; focus?: string }) {
   const [runs, setRuns] = useState<IndexLine[]>([])
+  // Until the list comes, "no runs yet" would be wrong.
+  const [loaded, setLoaded] = useState(false)
   const [filter, setFilter] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [showNew, setShowNew] = useState(recipe !== undefined)
+  const [showNew, setShowNew] = useState(recipe !== undefined || prefill !== undefined)
+  // By input (Lior, 12 Dec 2026): runs grouped by the game and events they read, each as the options it changed.
+  const [byInput, setByInput] = useState(() => {
+    try {
+      return localStorage.getItem('lab.runsView') !== 'list'
+    } catch {
+      return true
+    }
+  })
+  const [newOn, setNewOn] = useState<Prefill | null>(prefill ?? null)
+  const showByInput = (on: boolean) => {
+    setByInput(on)
+    try {
+      localStorage.setItem('lab.runsView', on ? 'input' : 'list')
+    } catch {
+      // the view is only a convenience
+    }
+  }
+  const newOnInput = (r: IndexLine) => {
+    setNewOn({ file: r.gameFile === settings?.sample ? 'sample' : r.gameFile, slices: r.slices, ...(r.input.maxSteps !== undefined ? { steps: r.input.maxSteps } : {}) })
+    setShowNew(true)
+    window.scrollTo(0, 0)
+  }
   const load = useCallback(() => {
-    call<IndexLine[]>('GET', '/api/runs').then(setRuns, (e: Error) => setError(e.message))
+    call<IndexLine[]>('GET', '/api/runs').then((r) => {
+      setRuns(r)
+      setLoaded(true)
+    }, (e: Error) => setError(e.message))
   }, [])
   useEffect(load, [load])
   const shown = useMemo(() => {
@@ -304,7 +358,9 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
                 </div>
               </td>
               <td>{when(r.createdAt)}</td>
-              <td className={`status ${r.status}`}>{r.status}</td>
+              <td>
+                <span className={`status ${r.status}`}>{r.status}</span>
+              </td>
               <td>{r.slices.join(' ') || 'whole game'}</td>
               <td>{r.writer}</td>
               <td>{r.steps}</td>
@@ -337,34 +393,96 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
         <button disabled={picked.length !== 2} onClick={() => (location.hash = `#/compare/${enc(picked[0])}/${enc(picked[1])}`)}>
           Compare the two picked
         </button>
-        <button onClick={() => setShowNew((s) => !s)}>{showNew ? 'Close' : 'New run'}</button>
+        <button onClick={() => (showNew ? (setShowNew(false), setNewOn(null)) : setShowNew(true))}>{showNew ? 'Close' : 'New run'}</button>
+        <span className="toggle">
+          <button className={byInput ? 'on' : ''} onClick={() => showByInput(true)} title="Runs grouped by the game and events they read; each run as the options it changed">
+            By input
+          </button>
+          <button className={byInput ? '' : 'on'} onClick={() => showByInput(false)} title="Every run, newest first">
+            List
+          </button>
+        </span>
       </div>
       <ErrorLine error={error} />
-      {showNew && <NewRunForm settings={settings} runs={runs} recipe={recipe} />}
-      {table(shown.filter((r) => !r.hidden))}
+      {showNew && <NewRunForm key={newOn ? JSON.stringify(newOn) : 'new'} settings={settings} runs={runs} recipe={recipe} input={newOn ?? undefined} />}
+      {byInput ? <RunGroups runs={shown.filter((r) => !r.hidden)} picked={picked} pick={pick} star={star} onNew={newOnInput} focus={focus} /> : table(shown.filter((r) => !r.hidden))}
       {hidden.length > 0 && (
         <details className="hidden-runs">
           <summary>Hidden ({hidden.length})</summary>
           {table(hidden)}
         </details>
       )}
-      {!runs.length && <p className="muted">No runs yet. Start one with New run (the export "sample" is a recorded 5-turn game).</p>}
+      {!loaded && !error && <p className="muted">Loading the runs…</p>}
+      {loaded && !runs.length && <p className="muted">No runs yet. Start one with New run (the export "sample" is a recorded 5-turn game).</p>}
     </main>
   )
 }
 
-function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Settings | null; runs: IndexLine[]; recipe?: string }) {
-  const [file, setFile] = useState('sample')
-  const [label, setLabel] = useState('')
-  const [slices, setSlices] = useState('')
+/** A transform's switch a run of the chosen recipes can turn (GET /api/step-options). */
+interface StepOptionRow { key: string; transform: string; name: string; label: string; question: string; inRecipe: boolean }
+
+/**
+ * New run's step options: one checkbox per switch a transform of the chosen
+ * recipes declares (transforms.ts), ticked as the recipe has it until you
+ * change it. Only what you changed is sent, so a run says what it switched
+ * and the rest follows the recipe; a switch the recipes no longer use is
+ * dropped from what you changed.
+ */
+function StepOptionsForm({ value, onChange, recipe, relations, sources, onRows }: { value: Record<string, boolean>; onChange: (v: Record<string, boolean>) => void; recipe: string; relations: string; sources: string; onRows?: (rows: StepOptionRow[]) => void }) {
+  const [rows, setRows] = useState<StepOptionRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const query = `recipe=${enc(recipe)}&relations=${enc(relations)}&sources=${enc(sources)}`
+  useEffect(() => {
+    call<StepOptionRow[]>('GET', `/api/step-options?${query}`).then((r) => {
+      setRows(r)
+      onRows?.(r)
+    }, (e: Error) => setError(e.message))
+  }, [query, onRows])
+  useEffect(() => {
+    if (!rows) return
+    const kept = Object.fromEntries(Object.entries(value).filter(([k]) => rows.some((r) => r.key === k)))
+    if (Object.keys(kept).length !== Object.keys(value).length) onChange(kept)
+  }, [rows, value, onChange])
+  if (!rows) return error ? <ErrorLine error={error} /> : <span className="muted small">Loading…</span>
+  if (!rows.length) return <span className="muted small">None: no step of these recipes takes a switch.</span>
+  const set = (r: StepOptionRow, on: boolean) => {
+    const { [r.key]: _was, ...rest } = value
+    void _was
+    onChange(on === r.inRecipe ? rest : { ...rest, [r.key]: on })
+  }
+  return (
+    <div className="step-option-list">
+      {rows.map((r) => (
+        <label key={r.key} title={`${r.question} (${r.key})`} className={value[r.key] !== undefined ? 'differs-cell' : ''}>
+          <input type="checkbox" checked={value[r.key] ?? r.inRecipe} onChange={(e) => set(r, e.target.checked)} /> {r.label}
+          {r.inRecipe && <span className="muted small"> (on in this recipe)</span>}
+          {value[r.key] !== undefined && <span className="small"> (changed)</span>}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+const stepOptionsSummary = (o: Record<string, boolean>) => Object.entries(o).map(([k, on]) => `${k} ${on ? 'on' : 'off'}`).join(', ')
+
+/**
+ * New run. `input` prefills it: an input from the runs page ("Run another
+ * option on this input"), or a suggestion from the Options page, which also
+ * sets the recipes, step options and model it asks for.
+ */
+function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings: Settings | null; runs: IndexLine[]; recipe?: string; input?: Prefill }) {
+  const initialRecipe = input?.recipe ?? input?.relations ?? input?.sources ?? prefillRecipe
+  const [file, setFile] = useState(input?.file ?? 'sample')
+  const [label, setLabel] = useState(input?.label ?? '')
+  const [slices, setSlices] = useState(input?.slices.join(' ') ?? '')
   const [writer, setWriter] = useState<WriterName>(settings?.hasKey ? 'api' : 'manual')
   const [from, setFrom] = useState('')
-  const [steps, setSteps] = useState('')
+  const [steps, setSteps] = useState(input?.steps !== undefined ? String(input.steps) : '')
   // A run started from a sources recipe's page runs the game's annals with it.
   const startsSources = initialRecipe?.startsWith('sources-') ?? false
-  const [recipe, setRecipe] = useState(initialRecipe && !startsSources && !initialRecipe.startsWith('relations') ? initialRecipe : 'game')
-  const [sources, setSources] = useState(startsSources ? initialRecipe! : '')
-  const [relations, setRelations] = useState(initialRecipe && initialRecipe.startsWith('relations') ? initialRecipe : '')
+  const [recipe, setRecipe] = useState(input?.recipe ?? (initialRecipe && !startsSources && !initialRecipe.startsWith('relations') ? initialRecipe : 'game'))
+  const [sources, setSources] = useState(input?.sources ?? (startsSources ? initialRecipe! : ''))
+  const [relations, setRelations] = useState(input?.relations ?? (initialRecipe && initialRecipe.startsWith('relations') ? initialRecipe : ''))
   const recipes = useRecipes()
   // A run started from a formats recipe's page runs the game's annals and that format.
   const startsFormat = !!initialRecipe && recipes.find((r) => r.name === initialRecipe)?.stage === 'formats'
@@ -376,8 +494,9 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
     }
   }, [startsFormat, initialRecipe])
   const [error, setError] = useState<string | null>(null)
-  const [api, setApi] = useState<ApiSettings>({})
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}) }
+  const [api, setApi] = useState<ApiSettings>(input?.model ? { model: input.model } : {})
+  const [stepOptions, setStepOptions] = useState<Record<string, boolean>>(input?.stepOptions ?? {})
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -424,6 +543,11 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
         Formats <FormatsPick value={formats} onChange={setFormats} recipes={recipes} />
         <span className="muted small">Stage 4: what players read, made after all the annals, from the base annals (and the sources, when the run has them). About: an entry (annal:75) or words for a story, a request for a podcast, a subject (empire:e69 or a name) for an article.</span>
       </label>
+      <fieldset className="step-options">
+        <legend>Step options</legend>
+        <StepOptionsForm value={stepOptions} onChange={setStepOptions} recipe={recipe} relations={relations} sources={sources} />
+        <span className="muted small">A transform&apos;s switch, for this run whatever its recipe says (hover one for what it does). Each one you change is an option of its own on the runs page, and compares against the recipe&apos;s.</span>
+      </fieldset>
       <label>
         Writer{' '}
         <WriterPick value={writer} onChange={setWriter} hasKey={settings?.hasKey ?? false} />
@@ -442,7 +566,9 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
         </label>
       )}
       <label>
-        Stop after <input value={steps} onChange={(e) => setSteps(e.target.value.replace(/\D/g, ''))} size={3} /> annals turns
+        <span>
+          Stop after <input value={steps} onChange={(e) => setSteps(e.target.value.replace(/\D/g, ''))} size={3} className="narrow" /> annals turns
+        </span>
         <span className="muted small">Empty = all; 0 = the engine story only.</span>
       </label>
       <details>
@@ -488,6 +614,9 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
   const [rerunWriter, setRerunWriter] = useState<'manual' | 'api' | 'batch'>('manual')
   // Other API settings for a fork or rerun of this run (null: the same as this run's).
   const [otherApi, setOtherApi] = useState<ApiSettings | null>(null)
+  // Other step options for Fork and Rerun (null: the run's own), as New run shows them; what is sent is only what differs from the run.
+  const [otherOptions, setOtherOptions] = useState<Record<string, boolean> | null>(null)
+  const [optionRows, setOptionRows] = useState<StepOptionRow[]>([])
   const load = useCallback(() => {
     call<RunView>('GET', `/api/runs/${enc(id)}`).then(
       (v) => {
@@ -519,13 +648,20 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     setError(null)
     call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined }).then(setJob, (e: Error) => setError(e.message))
   }
+  // The step options that differ from the run's own (a rerun or fork lays them over the run's).
+  const changedOptions = otherOptions ? Object.fromEntries(optionRows.flatMap((r) => {
+    const was = config.stepOptions?.[r.key] ?? r.inRecipe
+    const now = otherOptions[r.key] ?? r.inRecipe
+    return was === now ? [] : [[r.key, now]]
+  })) : {}
+  const optionsAsked = Object.keys(changedOptions).length ? { stepOptions: changedOptions } : {}
   const rerun = () => {
     setError(null)
-    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}) }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
+    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
   }
   const fork = () => {
     const label = prompt('Label for the fork', `${config.label} (fork)`)
-    if (label !== null) call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label, ...(otherApi ? { api: cleanApi(otherApi) } : {}) }).then((r) => (location.hash = `#/run/${enc(r.id)}`), (e: Error) => setError(e.message))
+    if (label !== null) call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked }).then((r) => (location.hash = `#/run/${enc(r.id)}`), (e: Error) => setError(e.message))
   }
   const star = () => call('POST', `/api/runs/${enc(id)}/marks`, { starred: !marks.starred }).then(load)
   const note = () => {
@@ -587,6 +723,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         )}
         <span>{config.model}</span>
         <span title="This run's own API settings; every other step runs as its brief says">API: {config.api?.steps ? apiSummary(config.api) : 'as each brief says'}</span>
+        {config.stepOptions && Object.keys(config.stepOptions).length > 0 && <span title="This run's own switches for its transforms, over its recipe's">step options: {stepOptionsSummary(config.stepOptions)}</span>}
         <span>code {config.commit}</span>
         {summary && (
           <>
@@ -613,6 +750,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         <button disabled={running} onClick={resume}>
           {running ? 'Running…' : 'Run'}
         </button>
+        {job && <StopButton job={job} onStopped={setJob} />}
         <button onClick={fork}>Fork</button>
       </div>
       <Cli command={commandFor({ kind: 'resume', run: id, writer, from: writer === 'replay' ? from : undefined })} />
@@ -643,12 +781,22 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           </button>
         )}
       </details>
-      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}) })} />
+      <details>
+        <summary>Fork or rerun with other step options{Object.keys(changedOptions).length ? `: ${stepOptionsSummary(changedOptions)}` : ' (now: the same as this run)'}</summary>
+        <p className="muted small">Ticked as this run has them. Set here, Fork and Rerun above switch these; the step a switch changes and every step after it are written again.</p>
+        <StepOptionsForm value={otherOptions ?? config.stepOptions ?? {}} onChange={setOtherOptions} recipe={config.recipe ?? 'game'} relations={config.relations ?? ''} sources={config.sources ?? ''} onRows={setOptionRows} />
+        {otherOptions && (
+          <button className="link small" onClick={() => setOtherOptions(null)}>
+            back to this run&apos;s step options
+          </button>
+        )}
+      </details>
+      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked })} />
       <ErrorLine error={error} />
       {job && (
         <details className="panel" open={running}>
           <summary>
-            {running ? 'Running' : job.error ? `Failed: ${job.error}` : `Finished: ${job.status}`} ({job.lines.length} lines)
+            {running ? (job.stopping ? 'Stopping' : 'Running') : job.error ? `Failed: ${job.error}` : `Finished: ${job.status}`} ({job.lines.length} lines)
           </summary>
           <pre className="log">{job.lines.join('\n')}</pre>
         </details>
@@ -839,6 +987,8 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
   const path = (f: string) => `${dir}/${f}`
   const [text, reload] = useFile(id, path(tab))
   const [override] = useFile(id, llm ? path('brief.override.md') : null)
+  // Claude's reasoning summary (thinking.md: kept for reading only, never fed to a later step), shown under the reply too (Lior, 12 Dec 2026).
+  const [reasoning] = useFile(id, llm && tab === 'reply.md' && step.files.includes('thinking.md') ? path('thinking.md') : null)
   const transforms = useTransforms()
   // A code step's output can be edited (output.override.md), except the step that keeps the turn: its output is the result.
   const editable = !llm && step.files.includes('output.md') && !transforms.find((t) => t.name === step.use)?.keeps
@@ -850,7 +1000,7 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
       {step.why && step.why !== '' && <p className="muted small">{step.why}</p>}
       {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
       {step.files.includes('output.override.md') && <span className="tag">output edited</span>}
-      <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
+      <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => (t === 'thinking.md' ? 'reasoning' : t === 'thinking.fixed.md' ? 'reasoning (fix round)' : t.replace(/\.(md|json)$/, ''))} />
       {tab === 'brief.md' && text !== null && <Brief id={id} pass={pass} dir={dir} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
       {tab === 'reply.md' && text && !editingReply && (
         <>
@@ -858,6 +1008,14 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
             <span className="muted">The reply as Claude wrote it (or as pasted).</span>
             <button onClick={() => setEditingReply(true)}>Edit the reply</button>
           </div>
+          {reasoning ? (
+            <details className="panel">
+              <summary>Claude&apos;s reasoning (summary)</summary>
+              <Markdown text={reasoning} />
+            </details>
+          ) : (
+            <p className="muted small">No reasoning summary for this reply: pasted, replayed or reused from another run, written before the lab kept them, or Claude answered without thinking.</p>
+          )}
           <Markdown text={text} />
         </>
       )}
@@ -877,6 +1035,7 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
           <Markdown text={outputOverride ?? text ?? ''} />
         </>
       )}
+      {(tab === 'thinking.md' || tab === 'thinking.fixed.md') && <p className="muted small">Claude&apos;s reasoning summary for this reply, kept for reading only: no later step ever reads it.</p>}
       {tab !== 'brief.md' && tab !== 'reply.md' && !(tab === 'output.md' && editable) && <FileText path={tab} text={text ?? ''} />}
     </>
   )
@@ -902,6 +1061,7 @@ function RunRecipe({ id, onSaved, path = 'recipe.json' }: { id: string; onSaved:
 function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: string; pass: string; dir: string; brief: string; override: string | null; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const [editing, setEditing] = useState(false)
   const [tracing, setTracing] = useState(false)
+  const [advising, setAdvising] = useState(false)
   const shown = override ?? brief
   const parts = briefParts(shown)
   if (editing)
@@ -920,7 +1080,9 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
         <button onClick={() => setTracing((t) => !t)}>{tracing ? 'By section' : 'Where each line and word comes from'}</button>
         <CopyText text={shown} label="Copy the whole brief" />
         <button onClick={() => setEditing(true)}>Edit the brief</button>
+        <button onClick={() => setAdvising((a) => !a)}>{advising ? 'Hide the model advice' : 'Which model fits this brief?'}</button>
       </div>
+      {advising && <ModelAdvice id={id} pass={pass} folder={dir === pass ? '' : dir.slice(pass.length + 1)} />}
       {tracing ? <Origins id={id} step={pass} onOpenStep={onOpenStep} /> : parts.map((p, i) => (
         <details key={i} className="section">
           <summary>
@@ -931,6 +1093,118 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
         </details>
       ))}
     </>
+  )
+}
+
+interface AdviceView { key: string; system: string; prompt: string; tokens: number; advice: string | null; parsed: { model?: string; effort?: string; maxTokens?: number; why?: string } | null; setting: string | null; job: Job | null }
+
+/**
+ * Claude's view of which model, effort and reply budget fit this step's brief
+ * (modelAdvice.ts): copy the prompt to ask it in a chat and paste the answer,
+ * or ask through the API: by default as a batch (half price, can take
+ * minutes), or directly from the button's side menu. The answer is kept
+ * beside the step as model-advice.md; no run reads it.
+ */
+function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: string }) {
+  const [view, setView] = useState<AdviceView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [how, setHow] = useState<'batch' | 'api'>('batch')
+  const [pasting, setPasting] = useState<string | null>(null)
+  const [job, setJob] = useState<Job | null>(null)
+  const query = `pass=${enc(pass)}&folder=${enc(folder)}`
+  const load = () =>
+    call<AdviceView>('GET', `/api/runs/${enc(id)}/model-advice?${query}`).then(
+      (v) => (setView(v), setJob((j) => v.job ?? (j?.done ? j : null))),
+      (e: Error) => setError(e.message),
+    )
+  useEffect(() => {
+    void load()
+  }, [id, pass, folder])
+  // While Claude is asked, the job is polled; when it ends, the advice is read again.
+  useEffect(() => {
+    if (!job || job.done) return
+    const t = setInterval(() => {
+      call<Job>('GET', `/api/jobs/${enc(job.id)}`).then(
+        (j) => {
+          setJob(j)
+          if (j.done) void load()
+        },
+        (e: Error) => setError(e.message),
+      )
+    }, 2000)
+    return () => clearInterval(t)
+  }, [job?.id, job?.done])
+  const ask = async (writer: 'batch' | 'api' = how) => {
+    setError(null)
+    try {
+      const v = await call<AdviceView>('POST', `/api/runs/${enc(id)}/model-advice`, { pass, folder, writer })
+      setView(v)
+      setJob(v.job)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const savePasted = async () => {
+    setError(null)
+    try {
+      await call('PUT', `/api/runs/${enc(id)}/file?path=${enc(`${folder ? `${pass}/${folder}` : pass}/model-advice.md`)}`, { text: pasting ?? '' })
+      setPasting(null)
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  if (!view) return <div className="panel">{error ? <ErrorLine error={error} /> : <span className="muted">Building the prompt…</span>}</div>
+  const asking = Boolean(job && !job.done)
+  const batchWaited = asking && Boolean(job?.lines[0]?.includes('Batches API'))
+  return (
+    <div className="panel">
+      <div className="bar">
+        <strong>Which model fits {view.key}?</strong>
+        <span className="muted small">About {view.tokens} tokens: the brief, its system prompt, what it last ran with and cost, and its reply.</span>
+        <CopyText text={`${view.system}\n\n---\n\n${view.prompt}`} label="Copy the prompt" />
+        <span className="split">
+          <button onClick={() => ask()} disabled={asking}>
+            {asking ? 'Asking Claude…' : `${view.advice ? 'Ask again' : 'Ask Claude'} ${how === 'batch' ? 'as a batch' : 'directly'}`}
+          </button>
+          <select value={how} onChange={(e) => setHow(e.target.value as 'batch' | 'api')} disabled={asking} title="How to send it: a batch is half price and can take minutes; directly answers in a minute or so">
+            <option value="batch">batch</option>
+            <option value="api">direct</option>
+          </select>
+        </span>
+        {job && asking && <StopButton job={job} onStopped={setJob} />}
+        {batchWaited && (
+          <button onClick={() => ask('api')} title="Ask now, directly; the batch being waited on is dropped, its answer too if it comes">
+            Ask directly instead
+          </button>
+        )}
+        <button onClick={() => setPasting(pasting === null ? '' : null)}>{pasting === null ? 'Paste an answer' : 'Cancel pasting'}</button>
+      </div>
+      {job && (asking || job.error || job.status === 'waiting') && <p className="muted small">{job.lines.at(-1)}</p>}
+      <ErrorLine error={error ?? job?.error ?? null} />
+      {pasting !== null && (
+        <div className="editor">
+          <textarea value={pasting} onChange={(e) => setPasting(e.target.value)} rows={12} spellCheck={false} placeholder="The answer from a chat, ending with its json block" />
+          <div className="bar">
+            <button onClick={savePasted} disabled={!pasting.trim()}>Keep this answer</button>
+          </div>
+        </div>
+      )}
+      {view.setting && (
+        <p>
+          Suggested: <code>{view.setting}</code> <CopyText text={`--api ${view.setting}`} label="copy as --api" />
+          <span className="muted small"> Set it under API settings when you start, fork or rerun a run.</span>
+        </p>
+      )}
+      {view.advice ? <Markdown text={view.advice} /> : <p className="muted small">No advice for this step yet.</p>}
+      <details className="section">
+        <summary>
+          <span>The prompt</span>
+        </summary>
+        <FileText path="system.txt" text={view.system} />
+        <FileText path="prompt.txt" text={view.prompt} />
+      </details>
+    </div>
   )
 }
 
@@ -1074,6 +1348,108 @@ function Editor({ id, path, initial, what, onSaved, onCancel }: { id: string; pa
   )
 }
 
+// ---------------------------------------------------------------- batches
+
+const duration = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : ms < 3_600_000 ? `${Math.round(ms / 6000) / 10} min` : `${Math.round(ms / 360_000) / 10} h`)
+const BATCH_STATE: Record<string, string> = { waiting: 'waiting', succeeded: 'result in', errored: 'errored', expired: 'expired', canceled: 'canceled', dropped: 'dropped (answered directly)', missing: 'ended, no result', unknown: 'not waited on, no result logged' }
+
+/**
+ * Every batch the lab sent, newest first (Lior, 12 Dec 2026): what for, its
+ * state, when it was sent, how long it took or has waited so far, what it
+ * cost. Refreshes on its own while one waits; "Check now" asks the API about
+ * the ones no run is polling (a stopped run, a restarted lab).
+ */
+function BatchesScreen() {
+  const [data, setData] = useState<{ rows: BatchRow[]; topic: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState<string | null>(null)
+  const [now, setNow] = useState(Date.now())
+  const load = useCallback(() => call<{ rows: BatchRow[]; topic: string }>('GET', '/api/batches').then(setData, (e: Error) => setError(e.message)), [])
+  useEffect(() => {
+    void load()
+  }, [load])
+  const waiting = data?.rows.some((r) => r.status === 'waiting') ?? false
+  useEffect(() => {
+    if (!waiting) return
+    const t = setInterval(() => (setNow(Date.now()), void load()), 15_000)
+    return () => clearInterval(t)
+  }, [waiting, load])
+  const check = async () => {
+    setError(null)
+    setChecking(true)
+    try {
+      const r = await call<{ rows: BatchRow[]; topic: string; checked: number; ended: number }>('POST', '/api/batches/check')
+      setData(r)
+      setNow(Date.now())
+      setChecked(`Asked about ${r.checked} waiting batch${r.checked === 1 ? '' : 'es'}: ${r.ended} had ended.`)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
+  if (!data) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
+  const total = data.rows.reduce((n, r) => n + (r.usd ?? 0), 0)
+  return (
+    <main>
+      <div className="bar">
+        <h1>Batches</h1>
+        <span className="muted">
+          {data.rows.length} sent · {data.rows.filter((r) => r.status === 'waiting').length} waiting · {money(total)} in all
+        </span>
+        <button onClick={check} disabled={checking || !waiting} title="Ask the API about the batches still waiting: a stopped run or a restarted lab no longer polls them. An ended one is logged; its reply is kept when its run is resumed.">
+          {checking ? 'Checking…' : 'Check now'}
+        </button>
+        {checked && <span className="muted small">{checked}</span>}
+      </div>
+      <p className="muted small">
+        A notice goes to ntfy when a batch&apos;s result comes in: subscribe to <a href={`https://ntfy.sh/${data.topic}`}>ntfy.sh/{data.topic}</a> in the ntfy app.
+      </p>
+      <ErrorLine error={error} />
+      {data.rows.length === 0 ? (
+        <p className="muted">No batches yet.</p>
+      ) : (
+        <table className="runs">
+          <thead>
+            <tr>
+              <th>Sent</th>
+              <th>For</th>
+              <th>Step</th>
+              <th>Model</th>
+              <th>State</th>
+              <th>Took</th>
+              <th>Tokens</th>
+              <th>Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r) => (
+              <tr key={r.id} title={r.id}>
+                <td>{r.sentAt ? when(r.sentAt) : '–'}</td>
+                <td>{r.run ? <a href={`#/run/${enc(r.run)}`}>{r.label ?? r.run}</a> : (r.label ?? <span className="muted">(sent before the log)</span>)}</td>
+                <td className="small">{r.step ?? '–'}</td>
+                <td className="small">
+                  {r.model ?? '–'}
+                  {r.effort ? ` · ${r.effort}` : ''}
+                </td>
+                <td>
+                  <span className={`status ${r.status === 'succeeded' ? 'done' : r.status === 'waiting' ? 'waiting' : r.status === 'dropped' ? '' : 'failed'}`}>{BATCH_STATE[r.status] ?? r.status}</span>
+                  {r.resumed ? <span className="muted small"> · waited on again {r.resumed}×</span> : null}
+                  {r.error && <div className="muted small">{r.error}</div>}
+                </td>
+                <td>{r.ms != null ? duration(r.ms) : r.status === 'waiting' && r.sentAt ? `${duration(now - Date.parse(r.sentAt))} so far` : '–'}</td>
+                <td className="small">{r.input != null ? `${r.input} in · ${r.output} out` : '–'}</td>
+                <td>{r.usd != null ? money(r.usd) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </main>
+  )
+}
+
 // ---------------------------------------------------------------- marks and the judge
 
 type TurnMarkValue = { mark: number; note?: string }
@@ -1166,6 +1542,7 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
         <button disabled={running || plan.calls === 0} onClick={start}>
           {running ? 'Judging…' : j ? 'Judge again (changed turns only)' : 'Run the judge'}
         </button>
+        {job && <StopButton job={job} onStopped={setJob} />}
       </div>
       <Cli command={commandFor({ kind: 'judge', a: data.a.id, b: data.b.id, writer: writer === 'manual' ? undefined : writer })} />
       <ErrorLine error={error ?? job?.error ?? null} />

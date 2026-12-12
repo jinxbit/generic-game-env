@@ -1303,16 +1303,53 @@ async function invokeStartGame(gameId: string): Promise<{ ok: true } | { ok: fal
   return { ok: false, error: await functionErrorMessage(error) }
 }
 
+/** How often a request sent as a batch is asked after, while someone waits on it or any of the game's batches is out. */
+export const CHRONICLE_BATCH_POLL_MS = 30_000
+
+/** A chronicle-ai answer body as a ChronicleAIResponse. */
+function chronicleResponse(data: unknown): ChronicleAIResponse {
+  const body = (data ?? {}) as { ok?: unknown; error?: unknown; text?: unknown; stored?: unknown; note?: unknown; pending?: unknown; batch?: unknown }
+  if (body.ok === false) return { ok: false, error: typeof body.error === 'string' ? body.error : 'Claude couldn’t answer.' }
+  return { ok: true, text: typeof body.text === 'string' ? body.text : '', stored: body.stored === true, ...(typeof body.note === 'string' ? { note: body.note } : {}), ...(body.pending === true ? { pending: true } : {}), ...(body.batch === true ? { batch: true } : {}) }
+}
+
 /**
  * Send a request to Claude about a game's chronicle (supabase/functions/chronicle-ai):
  * the game's view built the prompt; the server answers with Claude's text and
  * keeps what the game says to keep, which then reaches everyone as a move does.
+ *
+ * A request sent as a batch (`batch`) is accepted at once. A background one
+ * answers `pending` then, like any background request (its result arrives as
+ * a move; `useChronicleBatches` collects it). Any other is waited on here:
+ * the server is asked every CHRONICLE_BATCH_POLL_MS until the batch ended and
+ * was kept, and its answer comes back as a live call's would, minutes later.
  */
-export async function askChronicleAI(gameId: string, request: ChronicleAIRequest): Promise<ChronicleAIResponse> {
+export async function askChronicleAI(gameId: string, request: ChronicleAIRequest, options: { pollMs?: number; onBatchSent?: () => void } = {}): Promise<ChronicleAIResponse> {
   const { data, error } = await supabase.functions.invoke('chronicle-ai', { body: { gameId, ...request } })
   if (error) return { ok: false, error: await functionErrorMessage(error) }
-  const body = (data ?? {}) as { text?: unknown; stored?: unknown; note?: unknown; pending?: unknown }
-  return { ok: true, text: typeof body.text === 'string' ? body.text : '', stored: body.stored === true, ...(typeof body.note === 'string' ? { note: body.note } : {}), ...(body.pending === true ? { pending: true } : {}) }
+  const batchRequest = (data as { batchRequest?: unknown } | null)?.batchRequest
+  if (typeof batchRequest !== 'string') return chronicleResponse(data)
+  options.onBatchSent?.()
+  if (request.background) return chronicleResponse(data)
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, options.pollMs ?? CHRONICLE_BATCH_POLL_MS))
+    const r = await collectChronicleBatches(gameId, batchRequest)
+    if (!r.ok) return r
+    if (r.request?.status === 'missing') return { ok: false, error: 'The batch was lost on the server.' }
+    if (r.request?.outcome) return chronicleResponse(r.request.outcome.body)
+  }
+}
+
+/**
+ * Collects a game's chronicle batches that ended (chronicle-ai `collect`):
+ * how many are still out, and for `wait`, that request's status and, once it
+ * ended, the outcome the server kept for it.
+ */
+export async function collectChronicleBatches(gameId: string, wait?: string): Promise<{ ok: true; pending: number; request?: { status: string; outcome: { status: number; body: unknown } | null } } | { ok: false; error: string }> {
+  const { data, error } = await supabase.functions.invoke('chronicle-ai', { body: { gameId, collect: true, ...(wait ? { wait } : {}) } })
+  if (error) return { ok: false, error: await functionErrorMessage(error) }
+  const body = (data ?? {}) as { pending?: unknown; request?: { status: string; outcome: { status: number; body: unknown } | null } }
+  return { ok: true, pending: typeof body.pending === 'number' ? body.pending : 0, ...(body.request ? { request: body.request } : {}) }
 }
 
 /** A picture for a game's chronicle (migration 0005's public bucket): uploaded under the game's folder, its public URL back. */

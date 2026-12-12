@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
-import { apiSettingText, commandFor, type ApiSettings, type StepApi } from '../src/commands.ts'
+import { apiSettingText, commandFor, EFFORTS, MODELS, stepChosen, type ApiSettings, type StepApi } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
 import { itemKey, itemLabel } from '../src/items.ts'
 import type { JudgeReport } from '../src/judge.ts'
@@ -79,22 +79,20 @@ export function App() {
   )
 }
 
-const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
-const EFFORTS = ['low', 'medium', 'high'] as const
 const cleanApi = (api: ApiSettings): ApiSettings => {
-  const steps = Object.fromEntries(Object.entries(api.steps ?? {}).filter(([, s]) => s.effort || s.maxTokens))
+  const steps = Object.fromEntries(Object.entries(api.steps ?? {}).filter(([, s]) => stepChosen(s)))
   return { ...(api.model ? { model: api.model } : {}), ...(Object.keys(steps).length ? { steps } : {}) }
 }
 const apiChosen = (api: ApiSettings) => Object.keys(cleanApi(api)).length > 0
 const apiSummary = (api: ApiSettings) => [api.model, ...Object.entries(cleanApi(api).steps ?? {}).map(([k, s]) => apiSettingText(k, s))].filter(Boolean).join(', ')
 
-type ApiStep = { key: string; recipe: string; step: string; stage: string; effort?: string; maxTokens?: number }
+type ApiStep = { key: string; recipe: string; step: string; stage: string; model?: string; effort?: string; maxTokens?: number }
 
 /**
- * A run's API settings (Lior, 11 Dec 2026): the model, and for each step
- * that calls Claude in the run's recipes (and the blind judge, this run as
- * A) its effort and reply budget. Left alone, a step runs as its recipe or
- * brief says, as in the game.
+ * A run's API settings (Lior, 11 Dec 2026; the model per step, 12 Dec): the
+ * run's model, and for each step that calls Claude in the run's recipes (and
+ * the blind judge, this run as A) its own model, effort and reply budget.
+ * Left alone, a step runs as its recipe or brief says, as in the game.
  */
 function ApiSettingsForm({ value, onChange, recipe, relations = '', sources, formats }: { value: ApiSettings; onChange: (a: ApiSettings) => void; recipe: string; relations?: string; sources: string; formats: string[] }) {
   const [steps, setSteps] = useState<{ model: string; steps: ApiStep[] } | null>(null)
@@ -122,6 +120,7 @@ function ApiSettingsForm({ value, onChange, recipe, relations = '', sources, for
         <thead>
           <tr>
             <th>Step</th>
+            <th>Model</th>
             <th>Effort</th>
             <th>Max tokens</th>
           </tr>
@@ -133,6 +132,16 @@ function ApiSettingsForm({ value, onChange, recipe, relations = '', sources, for
               <tr key={s.key}>
                 <td>
                   {s.stage === 'judge' ? 'blind judge (this run as A)' : `${s.stage}: ${s.recipe} / ${s.step}`}
+                </td>
+                <td>
+                  <select value={mine.model ?? ''} onChange={(e) => setStep(s.key, { ...mine, model: e.target.value || undefined })}>
+                    <option value="">{s.model ? `the recipe's (${s.model})` : `the run's (${value.model ?? steps.model})`}</option>
+                    {MODELS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
                 </td>
                 <td>
                   <button className={!mine.effort ? 'picked' : ''} onClick={() => setStep(s.key, { ...mine, effort: undefined })}>
@@ -152,7 +161,7 @@ function ApiSettingsForm({ value, onChange, recipe, relations = '', sources, for
           })}
         </tbody>
       </table>
-      <span className="muted small">In the game, Tell (the annals) runs at low effort, Frame and the rest at medium; nothing at high. A higher effort thinks longer and costs more.</span>
+      <span className="muted small">In the game, Tell (the annals) runs at low effort, Frame and the rest at medium; nothing at high. A higher effort thinks longer and costs more. A cheaper model per step (Sonnet, Haiku) is the other lever; the batch writer halves every price.</span>
     </div>
   )
 }
@@ -382,7 +391,13 @@ function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Setti
         Game export <input value={file} onChange={(e) => setFile(e.target.value)} />
         <span className="muted small">A path to a "Copy game export" file, sample, or local:&lt;game id&gt; (a game on this machine, below)</span>
       </label>
-      <LocalGames onPick={(id) => setFile(`local:${id}`)} />
+      <LocalGames
+        onPick={(id) => setFile(`local:${id}`)}
+        onEmpire={(id, empire) => {
+          setFile(`local:${id}`)
+          setSlices((s) => [...s.split(/\s+/).filter((t) => t && !t.startsWith('empire:')), `empire:${empire}`].join(' '))
+        }}
+      />
       <label>
         Label <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="what this run tries" />
       </label>
@@ -443,6 +458,9 @@ function WriterPick({ value, onChange, hasKey }: { value: WriterName; onChange: 
       <option value="api" disabled={!hasKey}>
         api: Claude through the API{hasKey ? '' : ' (needs ANTHROPIC_API_KEY in .env.local)'}
       </option>
+      <option value="batch" disabled={!hasKey}>
+        batch: the same through the Batches API, half price, each step waits for its batch{hasKey ? '' : ' (needs ANTHROPIC_API_KEY)'}
+      </option>
       <option value="manual">manual: stop at each brief, paste the reply</option>
       <option value="replay">replay: reuse another run's replies</option>
     </select>
@@ -463,7 +481,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
   const [job, setJob] = useState<Job | null>(null)
   const [writer, setWriter] = useState<WriterName>('manual')
   const [from, setFrom] = useState('')
-  const [rerunWriter, setRerunWriter] = useState<'manual' | 'api'>('manual')
+  const [rerunWriter, setRerunWriter] = useState<'manual' | 'api' | 'batch'>('manual')
   // Other API settings for a fork or rerun of this run (null: the same as this run's).
   const [otherApi, setOtherApi] = useState<ApiSettings | null>(null)
   const load = useCallback(() => {
@@ -601,10 +619,13 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       <div className="bar">
         <button onClick={rerun}>Rerun on the code as it is now</button>
         <span className="muted small">A new run of the same game and slices: game log, engine story and every brief built again. Where a brief comes out the same, this run's reply is reused for free; from the first brief that changed, it is written by</span>
-        <select value={rerunWriter} onChange={(e) => setRerunWriter(e.target.value as 'manual' | 'api')}>
+        <select value={rerunWriter} onChange={(e) => setRerunWriter(e.target.value as 'manual' | 'api' | 'batch')}>
           <option value="manual">nobody yet: stop there and show what it would cost</option>
           <option value="api" disabled={!settings?.hasKey}>
             Claude through the API{settings?.hasKey ? '' : ' (needs ANTHROPIC_API_KEY)'}
+          </option>
+          <option value="batch" disabled={!settings?.hasKey}>
+            Claude through the Batches API, half price, slower
           </option>
         </select>
       </div>
@@ -618,7 +639,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           </button>
         )}
       </details>
-      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'api' ? 'api' : undefined, ...(otherApi ? { api: cleanApi(otherApi) } : {}) })} />
+      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}) })} />
       <ErrorLine error={error} />
       {job && (
         <details className="panel" open={running}>
@@ -768,7 +789,7 @@ function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string 
   )
 }
 
-const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'output.md', 'result.md', 'setup.md', 'material.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
+const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'thinking.md', 'output.md', 'result.md', 'setup.md', 'material.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'thinking.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
 
 /** One annals turn: its recipe's chain of steps, then the picked step's files. */
 function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; mark?: TurnMarkValue; onMarked: () => void; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
@@ -1084,7 +1105,7 @@ const verdictText = (t: JudgeReport['turns'][number]) =>
 
 /** The blind judge on the compare page: run it (with its cost first), then the verdict per turn, beside your marks. */
 function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings: Settings | null; onChanged: () => void }) {
-  const [writer, setWriter] = useState<'manual' | 'api'>(settings?.hasKey ? 'api' : 'manual')
+  const [writer, setWriter] = useState<'manual' | 'api' | 'batch'>(settings?.hasKey ? 'api' : 'manual')
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
   // A judge still going when the compare page is opened again.
@@ -1129,9 +1150,12 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
         <span>
           {plan.turns} turns differ · {plan.calls} calls · {plan.todo ? `${plan.todo} not judged yet, about ${plan.todoTokens.toLocaleString()} prompt tokens (~$${estimate.toFixed(2)})` : 'all judged'}
         </span>
-        <select value={writer} onChange={(e) => setWriter(e.target.value as 'manual' | 'api')}>
+        <select value={writer} onChange={(e) => setWriter(e.target.value as 'manual' | 'api' | 'batch')}>
           <option value="api" disabled={!settings?.hasKey}>
             Claude through the API{settings?.hasKey ? '' : ' (needs ANTHROPIC_API_KEY)'}
+          </option>
+          <option value="batch" disabled={!settings?.hasKey}>
+            Claude through the Batches API, half price, slower
           </option>
           <option value="manual">by hand: write the briefs, I paste the replies</option>
         </select>
@@ -1139,7 +1163,7 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
           {running ? 'Judging…' : j ? 'Judge again (changed turns only)' : 'Run the judge'}
         </button>
       </div>
-      <Cli command={commandFor({ kind: 'judge', a: data.a.id, b: data.b.id, writer: writer === 'api' ? 'api' : undefined })} />
+      <Cli command={commandFor({ kind: 'judge', a: data.a.id, b: data.b.id, writer: writer === 'manual' ? undefined : writer })} />
       <ErrorLine error={error ?? job?.error ?? null} />
       {job && <pre className="log">{job.lines.join('\n') || (running ? 'Starting…' : 'Nothing new to judge.')}</pre>}
       {j && (
@@ -1658,14 +1682,16 @@ function JudgePromptCopy({ a, b, pass }: { a: string; b: string; pass: string })
   )
 }
 
-interface LocalGame { id: string; name: string; code: string | null; status: string; playMode: string; turn: number | null; annalsThrough: number; annals: number; lastEvent: number; hiddenInformation: boolean }
+interface LocalGame { id: string; name: string; code: string | null; status: string; playMode: string; turn: number | null; annalsThrough: number; annals: number; lastEvent: number; hiddenInformation: boolean; empires?: { id: string; name: string; player: string; fallen: boolean }[] }
 
 /**
  * The 7 Ages games on this machine's own Supabase (localGames.ts). `onPick`:
  * a button per game that starts a run from it; `push`: a button per game that
- * writes this run's kept annals into it.
+ * writes this run's kept annals into it. Each game lists its empires with
+ * their codes (the `empire:e69` of a slice); with `onEmpire`, a code starts
+ * from that game sliced to that empire.
  */
-function LocalGames({ onPick, push }: { onPick?: (id: string) => void; push?: string }) {
+function LocalGames({ onPick, onEmpire, push }: { onPick?: (id: string) => void; onEmpire?: (id: string, empire: string) => void; push?: string }) {
   const [games, setGames] = useState<LocalGame[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -1700,6 +1726,22 @@ function LocalGames({ onPick, push }: { onPick?: (id: string) => void; push?: st
             <button disabled={g.hiddenInformation} title={g.hiddenInformation ? 'Its log is written only by the server.' : "Writes this run's kept annals into the game, through its own annals action, from where its annals stop."} onClick={() => write(g.id)}>
               Write this run's annals into it
             </button>
+          )}
+          {!!g.empires?.length && (
+            <span className="small" style={{ flexBasis: '100%' }}>
+              {g.empires.map((e) => (
+                <span key={e.id} className={e.fallen ? 'muted' : undefined} style={{ marginRight: 12, whiteSpace: 'nowrap' }} title={`${e.name}, ${e.player}${e.fallen ? ' (fallen)' : ''}`}>
+                  {onEmpire ? (
+                    <button className="small" title={`Start from this game, sliced to empire:${e.id}`} onClick={() => onEmpire(g.id, e.id)}>
+                      <code>{e.id}</code>
+                    </button>
+                  ) : (
+                    <code>{e.id}</code>
+                  )}{' '}
+                  {e.name} <span className="muted">({e.player}{e.fallen ? ', fallen' : ''})</span>
+                </span>
+              ))}
+            </span>
           )}
         </div>
       ))}

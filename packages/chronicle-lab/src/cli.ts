@@ -15,7 +15,7 @@ import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--writer api|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=<effort>[:<max tokens>]]...
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]...
       Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
       --recipe the chain of steps each turn runs (default: game, what the game runs); see "recipes"
       --relations a relations recipe (relations is the built-in one): after each turn's annals, one entry per
@@ -30,22 +30,25 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
                article=empire:e69. Left out, the engine picks: the slice's empire, else the one with the
                most entries; for a story, the entry about it with the most sources and links. Repeat it.
       --slice  empire:<id> | kind:<event kind> | turns:<a>-<b> | events:<n>,<n>   (several narrow together)
-      --writer api (Claude through the API; needs ANTHROPIC_API_KEY), manual (default: write the brief, wait
-               for a pasted reply.md), replay (reuse the replies of the run named by --from)
+      --writer api (Claude through the API; needs ANTHROPIC_API_KEY), batch (the same through the Message
+               Batches API: half the price, each step waits for its batch, minutes usually, up to 24 hours;
+               a run stopped while waiting finds its batch again on resume), manual (default: write the
+               brief, wait for a pasted reply.md), replay (reuse the replies of the run named by --from)
       --steps  stop after this many turns (0 = the engine story only)
       --model  the model for every step (default: the game's, claude-opus-5-5); also on rerun and fork
-      --api    one llm step's effort (low | medium | high) and reply budget: game/write=medium:48000,
-               translate-scope-frame-tell/frame=high, judge=:12000 (the blind judge, this run as A).
-               Left out, a step runs as its brief says. Also on rerun and fork; a step whose settings
-               changed is written again. See them all on a run's page.
+      --api    one llm step's effort (low | medium | high | xhigh | max), reply budget and model:
+               game/write=medium:48000, translate-scope-frame-tell/frame=high@claude-sonnet-5-5,
+               judge=:12000 (the blind judge, this run as A), game/write=@claude-haiku-5-5.
+               Left out, a step runs as its recipe or brief says, on the run's model. Also on rerun and
+               fork; a step whose settings changed is written again. See them all on a run's page.
   npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
       Continue a run: after pasting a reply, editing a reply.md, or adding a brief.override.md.
       --format adds a format to the run (its annals stay as they are; formats never change them).
-  npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--label <name>]
+  npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--label <name>]
       Run the same game and slices again on the code as it is now (game log, engine story, every brief).
       A step whose brief comes out the same gets that run's reply back, free. From the first brief that
       changed, the writer writes: manual (default) stops there and says what it would cost; resume with
-      --writer api to have Claude write it and everything after it. Then compare the two runs.
+      --writer api (or batch) to have Claude write it and everything after it. Then compare the two runs.
   npm run lab -- games
       The 7 Ages games on this machine's own Supabase (supabase start; refuses any other): id, turn, where
       their annals reach. A run can start from one: npm run lab -- run local:<game id> (its state as it is now).
@@ -54,11 +57,11 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       game's annals stop (a game with hidden information is refused). Open the game to read them there.
   npm run lab -- recipes
       The recipes you can run: the built-in ones, and your own in <runs>/recipes/.
-  npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=<effort>[:<max tokens>]]...
+  npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]...
       Copy a run to edit it; resume the copy to re-run what follows your edit.
   npm run lab -- compare <run A> <run B>
       Write the two runs side by side to <runs>/compares/.
-  npm run lab -- judge <run A> <run B> [--writer api|manual] [--turn <n>]... [--model <model>]
+  npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]... [--model <model>]
       The blind judge: each turn's annals of A and B scored on the annals rubric (of 50), each sources pass
       on the sources rubric and each format on the formats rubric, twice with the order swapped. A winner only when both orders agree by more than the noise band. Writes
       <runs>/compares/<A>--<B>/judge/ (judge.md). manual (default) writes each brief and waits for a
@@ -112,7 +115,7 @@ async function main(): Promise<void> {
     for (const s of r.skipped) console.log(`Skipped ${s}.`)
     return
   }
-  // --model and --api <recipe>/<step>=<effort>[:<max tokens>]: the run's own API settings (run, rerun, fork).
+  // --model and --api <recipe>/<step>=[<effort>][:<max tokens>][@<model>]: the run's own API settings (run, rerun, fork).
   const apiAsked = (): ApiSettings | undefined => (opts.has('api') || (one('model') && command !== 'judge') ? { ...(one('model') ? { model: one('model') } : {}), steps: Object.fromEntries((opts.get('api') ?? []).map(parseApiSetting)) } : undefined)
   if (command === 'run') {
     if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), "sample", or local:<game id>.')
@@ -132,7 +135,7 @@ async function main(): Promise<void> {
   }
   if (command === 'rerun') {
     const id = findRun(runs, rest[0] ?? '')
-    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' ? 'api' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}) })
+    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations'), sources: one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}) })
     console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
     await report(runs, config.id, writerForRun(runs, config))
     console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)
@@ -164,7 +167,7 @@ async function main(): Promise<void> {
   if (command === 'judge') {
     const [a, b] = rest.map((r) => findRun(runs, r))
     if (!a || !b) throw new Error('judge needs two runs.')
-    const name = one('writer') === 'api' ? 'api' : 'manual'
+    const name = one('writer') === 'api' || one('writer') === 'batch' ? (one('writer') as 'api' | 'batch') : 'manual'
     const plan = judgePlan(runs, a, b, opts.get('turn')?.map(turnKey))
     console.log(`${plan.turns} turns to judge, ${plan.calls} calls (both orders), about ${plan.tokens} prompt tokens; ${plan.todo} calls not judged yet (${plan.todoTokens} tokens).`)
     const report = await runJudge(runs, a, b, writerFor(name, undefined, runs), { only: opts.get('turn')?.map(turnKey), ...(one('model') ? { model: one('model') } : {}) })

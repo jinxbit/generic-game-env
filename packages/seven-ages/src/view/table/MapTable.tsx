@@ -31,6 +31,7 @@ import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../
 import { MapSvg } from '../Board.tsx'
 import { buildOptions, type BuildChoice } from '../buildOptions.ts'
 import { useAutoChapter } from '../chronicle/autoChapter.ts'
+import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
 import { HandList } from '../HandCard.tsx'
@@ -598,8 +599,10 @@ function hasDock(api: TableLayoutApi, dock: 'left' | 'right' | 'bottom'): boolea
 export function MapTable(props: Props) {
   const t = useTable(props)
   const api = useTableLayout(GAME_TYPE)
-  const platform = props.platform
-  useAutoChapter(t.state, t.me, platform?.askClaude ?? null, platform?.chatLines ?? null)
+  // Every request to Claude goes out with the table's settings for its step (chronicleClaude.ts).
+  const askClaude = useTableClaude(t.state, props.platform?.askClaude ?? null)
+  const platform = props.platform && { ...props.platform, askClaude }
+  useAutoChapter(t.state, t.me, askClaude, platform?.chatLines ?? null)
   const render = usePanelRenderer(t, platform)
   const badges = { chat: platform?.chatUnread ?? 0 }
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)

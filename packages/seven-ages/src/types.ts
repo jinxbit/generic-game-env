@@ -1367,6 +1367,8 @@ export interface GameData {
   annalSourcesAutoOff?: true
   /** Records and their keepers switched off by the table (CHRONICLE_SETTINGS; chronicleRecords.ts): every source counts as kept. Absent = on. */
   annalRecordsOff?: true
+  /** How the chronicle calls Claude, per step (request kind; chronicleClaude.ts), set by the table (CHRONICLE_SETTINGS `claude`). Absent = every step as the game sets it. */
+  chronicleClaude?: Partial<Record<string, ClaudeStepSettings>>
   /** The annals (AnnalEntry, chronicleAnnals.ts), oldest first. Absent until the first, so older states are unchanged. */
   annals?: AnnalEntry[]
   /** The last chronicle event the annals have told. */
@@ -1404,6 +1406,14 @@ export interface GameData {
 
 interface Base {
   playerId: PlayerId
+}
+
+/** One chronicle step's Claude settings (chronicleClaude.ts): its model, effort and reply budget, and whether it goes through the Message Batches API. Left out, as the game sets it. */
+export interface ClaudeStepSettings {
+  model?: string
+  effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  maxTokens?: number
+  batch?: true
 }
 
 export type GameAction =
@@ -1539,7 +1549,7 @@ export type GameAction =
   /** Clear the whole chronicle: every chapter, retelling and article, and the notebook back to its template. Notes stay. */
   | (Base & { type: 'CHRONICLE_CLEAR'; /** 'chapters': only the chapters, their retellings and the notebook; the annals and the wiki stay. 'annals': only the annals and their ledger; the chapters, the notebook and the wiki stay. Default: everything. */ only?: 'chapters' | 'annals' })
   /** Chronicle settings, changeable mid-game and shared by the table: `identities` turns empire identities in the chronicle on or off (chronicleIdentities.ts). */
-  | (Base & { type: 'CHRONICLE_SETTINGS'; identities?: boolean; autoSources?: boolean; records?: boolean })
+  | (Base & { type: 'CHRONICLE_SETTINGS'; identities?: boolean; autoSources?: boolean; records?: boolean; /** The chronicle's Claude settings per step, replacing the table's (chronicleClaude.ts); `{}` puts every step back as the game sets it. */ claude?: Partial<Record<string, ClaudeStepSettings>> })
   | (Base & { type: 'NOTEBOOK'; text: string })
   | (Base & { type: 'CHRONICLE_IMAGE'; entityId: string; media: number; url: string })
   | (Base & { type: 'CHRONICLE_RETELLING'; entityId: string; coversSegments: string[]; title: string; text: string })

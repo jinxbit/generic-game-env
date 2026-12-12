@@ -275,7 +275,7 @@ than that user may see.
   The history was squashed into `0001_baseline.sql` when this platform was
   extracted from its first game; later ones follow it (`0002_game_secrets.sql`,
   `0003_game_assets.sql`, `0004_view_push.sql`, `0005_chronicle_images.sql`,
-  `0006_hotseat_pass_gate_toggle.sql`).
+  `0006_hotseat_pass_gate_toggle.sql`, `0007_chronicle_batches.sql`).
   Add new migrations after them, and never edit one
   once a project has applied it. `audit-and-fix-migrations.yml` verifies each
   migration's actual effect against a real schema dump — read its header
@@ -285,7 +285,9 @@ than that user may see.
   `game_secrets` (0002 — server-only: RLS on, no policies; the random
   seed of each rule-enforced game) and `game_assets` (0003 — reusable things
   a game can start from, like a saved map; payload opaque to the platform,
-  public ones admin-curated).
+  public ones admin-curated) and `chronicle_batches` (0007 — server-only like
+  game_secrets; a chronicle request sent through the Message Batches API
+  until `chronicle-ai`'s collect keeps its reply).
   A room's chosen assets are **copied** into `games.assets` (a column, not a
   `settings` key, so listings never carry them), and a random choice is
   picked at Start and written back before genesis — genesis stays a function

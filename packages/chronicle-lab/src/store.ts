@@ -17,7 +17,8 @@ import { dirname, join } from 'node:path'
 import { execSync } from 'node:child_process'
 import { REPO_ROOT } from './env.ts'
 import type { FormatAsk } from './formats.ts'
-import type { ApiSettings } from './commands.ts'
+import type { WriterName } from './writers.ts'
+import { stepChosen, type ApiSettings } from './commands.ts'
 
 export interface RunConfig {
   id: string
@@ -28,7 +29,7 @@ export interface RunConfig {
   gameHash: string
   slices: string[]
   /** `reuse`: a run whose replies are reused where a step's prompt is unchanged (a rerun); the writer writes the rest. */
-  writer: { name: 'api' | 'manual' | 'replay'; from?: string; reuse?: string }
+  writer: { name: WriterName; from?: string; reuse?: string }
   model: string
   /** The API settings chosen for this run (commands.ts): its model (then also \`model\`) and each llm step's effort and reply budget. */
   api?: ApiSettings
@@ -128,7 +129,7 @@ export function forkRun(runs: string, id: string, label: string, api?: ApiSettin
 
 /** A run's config with these API settings (empty ones dropped); its model follows the settings' model. */
 export function withApi(c: RunConfig, api: ApiSettings): RunConfig {
-  const steps = Object.fromEntries(Object.entries(api.steps ?? {}).filter(([, s]) => s.effort || s.maxTokens))
+  const steps = Object.fromEntries(Object.entries(api.steps ?? {}).filter(([, s]) => stepChosen(s)))
   const clean: ApiSettings = { ...(api.model ? { model: api.model } : {}), ...(Object.keys(steps).length ? { steps } : {}) }
   const { api: _old, ...rest } = c
   void _old

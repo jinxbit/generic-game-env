@@ -2,32 +2,44 @@
 // its actions, so the page also teaches the CLI. No Node imports: the page
 // imports this module too.
 
-/** An llm step's API settings in a run: its effort and reply budget. */
+/** The effort levels the API takes (output_config.effort). */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = (typeof EFFORTS)[number]
+
+/** The models offered by the page (any model id can be given on the command line). */
+export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']
+
+/** An llm step's API settings in a run: its model, effort and reply budget (Lior, 12 Dec 2026: a model per step). */
 export interface StepApi {
-  effort?: 'low' | 'medium' | 'high'
+  model?: string
+  effort?: Effort
   maxTokens?: number
 }
 
 /**
- * How a run calls the API (Lior, 11 Dec 2026: configure the API per run):
- * the model, and per llm step (`<recipe>/<step>`, e.g. `game/write`, or
- * `judge` for the blind judge with this run as A) its effort and reply
- * budget. What is left out is as the step's brief or recipe says.
+ * How a run calls the API (Lior, 11 Dec 2026: configure the API per run;
+ * 12 Dec: and the model per step): the run's model, and per llm step
+ * (`<recipe>/<step>`, e.g. `game/write`, or `judge` for the blind judge with
+ * this run as A) its own model, effort and reply budget. What is left out is
+ * as the step's recipe or brief says, then the run's model.
  */
 export interface ApiSettings {
   model?: string
   steps?: Record<string, StepApi>
 }
 
-/** `--api game/write=medium:48000` (or `=high`, `=:64000`) into its step and settings. */
+/** `--api game/write=medium:48000@claude-sonnet-5-5` (or `=high`, `=:64000`, `=@claude-haiku-5-5`) into its step and settings. */
 export function parseApiSetting(text: string): [string, StepApi] {
-  const m = text.trim().match(/^([\w./-]+)=(low|medium|high)?(?::(\d+))?$/)
-  if (!m || (!m[2] && !m[3])) throw new Error(`"${text}" is not an API setting: <recipe>/<step>=<low|medium|high>[:<max tokens>], e.g. game/write=medium:48000.`)
-  return [m[1], { ...(m[2] ? { effort: m[2] as StepApi['effort'] } : {}), ...(m[3] ? { maxTokens: Number(m[3]) } : {}) }]
+  const m = text.trim().match(/^([\w./-]+)=(low|medium|high|xhigh|max)?(?::(\d+))?(?:@([\w.-]+))?$/)
+  if (!m || (!m[2] && !m[3] && !m[4])) throw new Error(`"${text}" is not an API setting: <recipe>/<step>=[<effort>][:<max tokens>][@<model>], e.g. game/write=medium:48000 or frame/frame=@claude-sonnet-5-5.`)
+  return [m[1], { ...(m[4] ? { model: m[4] } : {}), ...(m[2] ? { effort: m[2] as Effort } : {}), ...(m[3] ? { maxTokens: Number(m[3]) } : {}) }]
 }
 
 /** A step's settings as the command line gives them. */
-export const apiSettingText = (key: string, s: StepApi) => `${key}=${s.effort ?? ''}${s.maxTokens ? `:${s.maxTokens}` : ''}`
+export const apiSettingText = (key: string, s: StepApi) => `${key}=${s.effort ?? ''}${s.maxTokens ? `:${s.maxTokens}` : ''}${s.model ? `@${s.model}` : ''}`
+
+/** A step's settings that say something (an empty one is dropped). */
+export const stepChosen = (s: StepApi) => Boolean(s.effort || s.maxTokens || s.model)
 
 const apiOpts = (api: ApiSettings | undefined, opt: (name: string, v: string | undefined) => string[]) => [...opt('model', api?.model), ...Object.entries(api?.steps ?? {}).flatMap(([k, s]) => opt('api', apiSettingText(k, s)))]
 

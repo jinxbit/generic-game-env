@@ -277,6 +277,9 @@ export interface ChronicleChatLine {
   at: string
 }
 
+/** The effort levels Claude takes (`output_config.effort`). */
+export type ChronicleAIEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
 /** A request to Claude about the chronicle (PlatformSlots.askClaude). */
 export interface ChronicleAIRequest {
   /** What it is, for GameDefinition.chronicleAI.keep ('chapter', 'ask', ...). */
@@ -285,14 +288,23 @@ export interface ChronicleAIRequest {
   prompt: string
   /** Whatever `keep` needs to know about the state the prompt was built from. */
   context?: unknown
-  effort?: 'low' | 'medium' | 'high'
+  effort?: ChronicleAIEffort
   maxTokens?: number
+  /** The model, one the deployment allows (supabase/functions/_shared/claude.ts); left out, the deployment's default. */
+  model?: string
   /** Answer at once and do the work in the background. */
   background?: boolean
+  /**
+   * Send it through the Message Batches API: half the price, the reply
+   * minutes later (at most a day). A background request answers `pending`
+   * at once and its result arrives as a move; the platform waits for any
+   * other (polling the server), so the caller still gets the reply.
+   */
+  batch?: boolean
 }
 
-/** `pending`: a background request was accepted; what it writes arrives later as a move. */
-export type ChronicleAIResponse = { ok: true; text: string; stored: boolean; note?: string; pending?: boolean } | { ok: false; error: string }
+/** `pending`: a background request was accepted; what it writes arrives later as a move. `batch`: it went as a batch. */
+export type ChronicleAIResponse = { ok: true; text: string; stored: boolean; note?: string; pending?: boolean; batch?: boolean } | { ok: false; error: string }
 
 /** A definition of any game — what the registry holds. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -173,7 +173,15 @@ the server: a chapter after every round, answers to "Ask the chronicler",
 API key: `supabase secrets set ANTHROPIC_API_KEY=...` (or the dashboard: Edge
 Functions → Secrets). Without it the `chronicle-ai` function answers 503 and
 the game falls back to its copy-a-brief buttons. `CHRONICLE_MODEL` (default
-`claude-opus-5-5`) picks the model. For the local stack, put the key in
+`claude-opus-5-5`) is the default model; a table can run each step of its
+chronicle on its own model, effort and token limit, and send it through the
+Message Batches API at half the price (7 Ages: Chronicle tab, "Claude
+settings"). A request may name only a model in `CHRONICLE_MODELS`
+(comma-separated; default Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2,
+plus `CHRONICLE_MODEL`). A batch's reply comes minutes later: it waits in
+the server-only `chronicle_batches` table (migration 0007) and is kept by
+the next `chronicle-ai` collect call, which every open view of the game
+makes (GamePage's `useChronicleBatches`). For the local stack, put the key in
 `supabase/functions/.env` (git-ignored) and restart `supabase start`.
 
 The player's own view builds each prompt from the state it already holds

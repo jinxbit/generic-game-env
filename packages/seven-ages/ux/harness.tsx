@@ -3,6 +3,7 @@
 // of the app — open it from the dev server (npm run dev):
 //
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
+//   (&view=grid or &view=map picks the grid map or the outlined map; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, combat, trade, tradePartner, upkeep, civilise, stacks,
 // leaders, limits, busy, busy-far. The bot prefers starting empires, building and moving, so
@@ -151,7 +152,7 @@ else if (scene === 'busy-far') localStorage.setItem('seven-ages:mapZoom', '1')
 else if (scene === 'stacks' || scene === 'leaders') localStorage.setItem('seven-ages:mapZoom', '4')
 else localStorage.setItem('seven-ages:mapZoom', '2')
 const layout = JSON.parse(localStorage.getItem('seven-ages:tableLayout:v2') ?? '{}')
-localStorage.setItem('seven-ages:tableLayout:v2', JSON.stringify({ ...layout, openStacks: scene === 'stacks' || scene === 'leaders' }))
+localStorage.setItem('seven-ages:tableLayout:v2', JSON.stringify({ ...layout, openStacks: scene === 'stacks' || scene === 'leaders', mapView: params.get('view') ?? undefined }))
 
 const chip = 'rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200'
 const platform: PlatformSlots = {
@@ -222,6 +223,8 @@ function centreOn(id: string) {
   const a = state.game.map.areas.find((x) => x.id === id)
   const box = [...document.querySelectorAll('div')].find((d) => d.classList.contains('overflow-auto') && d.querySelector('svg [data-area]'))
   if (!a || !box) return
+  // The grid map: bring the area's square in the middle copy into view.
+  if (box.querySelector('svg[aria-label^="Grid map"]')) return document.querySelectorAll(`[data-area="${id}"]`)[1]?.scrollIntoView({ block: 'center', inline: 'center' })
   const w = state.game.map.width ?? 1000
   const h = state.game.map.height ?? 600
   box.scrollLeft = (a.x / w) * box.scrollWidth - box.clientWidth / 2

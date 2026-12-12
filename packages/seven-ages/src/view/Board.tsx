@@ -38,7 +38,7 @@ import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, Site, StackFan, StackPeek, st
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 
-const TERRAIN_FILL: Record<string, string> = {
+export const TERRAIN_FILL: Record<string, string> = {
   fertile: '#4d7c0f',
   forest: '#166534',
   jungle: '#065f46',
@@ -54,7 +54,7 @@ export function unitColour(set: string): string {
   return COLOUR_HEX[colour]?.[shade] ?? '#999'
 }
 
-type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
+export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
   /** Areas given a faint ring under any highlight (e.g. where a Manoeuvre can still start). */

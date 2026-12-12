@@ -29,6 +29,8 @@ import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
 import { MapSvg } from '../Board.tsx'
+import { GridMap } from '../grid/GridMap.tsx'
+import { hasGrid } from '../grid/gridLayout.ts'
 import { buildOptions, type BuildChoice } from '../buildOptions.ts'
 import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { useTableClaude } from '../chronicle/useTableClaude.ts'
@@ -53,7 +55,7 @@ import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandTray } from './HandTray.tsx'
 import { HarvestOverlay } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
-import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
+import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
@@ -369,11 +371,31 @@ const LAYERS: { key: keyof Layers; label: string }[] = [
   { key: 'homelands', label: 'Homelands' },
 ]
 
+const VIEWS: { id: MapView; label: string; title: string }[] = [
+  { id: 'map', label: 'Map', title: 'The printed map' },
+  { id: 'grid', label: 'Grid', title: 'Every area a square, kept where it lies: easier to tap and read' },
+]
+
+/** Map or grid: the player's choice, else the grid on a phone and the map on a desktop (only maps with a grid). */
+function mapViewOf(t: Table, api: TableLayoutApi): MapView {
+  if (!hasGrid(t.g.map.id)) return 'map'
+  return api.layout.mapView ?? (typeof window !== 'undefined' && window.innerWidth < 900 ? 'grid' : 'map')
+}
+
 function MapModeBar({ t, api }: { t: Table; api: TableLayoutApi }) {
   const layers = api.layout.layers
   const seg = (on: boolean) => `px-2 py-1 text-xs ${on ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`
   return (
     <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+      {hasGrid(t.g.map.id) && (
+        <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map or grid">
+          {VIEWS.map((v) => (
+            <button key={v.id} type="button" className={seg(mapViewOf(t, api) === v.id)} aria-pressed={mapViewOf(t, api) === v.id} onClick={() => api.setMapView(v.id)} title={v.title}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map mode">
         {MODES.map((m) => (
           <button key={m.id} type="button" className={seg(t.mode === m.id)} aria-pressed={t.mode === m.id} onClick={() => t.setMode(m.id)}>
@@ -487,6 +509,11 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
   }
 }
 
+/** The outlined map, or the same props drawn as the grid of squares. */
+function MapOrGrid({ grid, ...props }: Parameters<typeof MapSvg>[0] & { grid: boolean }) {
+  return grid ? <GridMap {...props} /> : <MapSvg {...props} />
+}
+
 /** The map and everything drawn over it. */
 function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; setFocus: (id: number | null) => void }) {
   const [hover, setHover] = useState<AreaId | null>(null)
@@ -526,7 +553,8 @@ function MapStage({ t, api, platform, render, focus, setFocus }: { t: Table; api
       onMouseMove={(e) => setPointer({ x: e.clientX, y: e.clientY })}
       onMouseLeave={() => setHover(null)}
     >
-      <MapSvg
+      <MapOrGrid
+        grid={mapViewOf(t, api) === 'grid'}
         fill
         map={t.g.map}
         game={t.view}

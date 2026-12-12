@@ -78,7 +78,11 @@ export interface TableLayout {
   layers: Layers
   /** Keep my stacks fanned out on the map. */
   openStacks: boolean
+  /** The outlined map or the grid of squares (../grid/GridMap.tsx); left out, the phone shows the grid and a desktop the map. */
+  mapView?: MapView
 }
+
+export type MapView = 'map' | 'grid'
 
 // v2: the tabs moved from the right dock to the left; an older saved layout
 // is left behind, so everyone starts from the new default.
@@ -150,10 +154,11 @@ export function useTableLayout(gameType: string) {
   const setFloat = useCallback((id: PanelId, rect: FloatRect) => setLayout((l) => ({ ...l, float: { ...l.float, [id]: rect } })), [])
   const setLayers = useCallback((layers: Layers) => setLayout((l) => ({ ...l, layers })), [])
   const setOpenStacks = useCallback((openStacks: boolean) => setLayout((l) => ({ ...l, openStacks })), [])
+  const setMapView = useCallback((mapView: MapView) => setLayout((l) => ({ ...l, mapView })), [])
   const applyPreset = useCallback(
     (preset: Preset) => {
       clearSizes(gameType)
-      setLayout((l) => ({ ...initial(preset), layers: l.layers, openStacks: l.openStacks }))
+      setLayout((l) => ({ ...initial(preset), layers: l.layers, openStacks: l.openStacks, mapView: l.mapView }))
       setGeneration((n) => n + 1)
     },
     [gameType],
@@ -163,7 +168,7 @@ export function useTableLayout(gameType: string) {
     setLayout(initial())
     setGeneration((n) => n + 1)
   }, [gameType])
-  return { layout, generation, move, showTab, setFloat, setLayers, setOpenStacks, applyPreset, reset }
+  return { layout, generation, move, showTab, setFloat, setLayers, setOpenStacks, setMapView, applyPreset, reset }
 }
 
 export type TableLayoutApi = ReturnType<typeof useTableLayout>

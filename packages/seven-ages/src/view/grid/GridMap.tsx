@@ -20,7 +20,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { AreaId, MapArea } from '../../types.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
-import { cellsOf, dx, gridDistance, gridFor, type Cell, type GridLayout } from './gridLayout.ts'
+import { cellsOf, dx, gridFor, scalePath, type Cell, type GridLayout } from './gridLayout.ts'
 
 /** A square, in drawing units. */
 const S = 24
@@ -61,35 +61,14 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       const pal = byId.get(id)?.kind === 'ocean' ? OCEAN_SHADES : SEA_SHADES
       shade.set(id, pal.find((c) => !near.has(c)) ?? pal[0])
     }
-    // Each area's outline (where its squares meet another area's or nothing), as one path.
+    // Each area's drawn shape (squares with 45° cuts and wedges, ceGrid.ts), in drawing units.
     const outline = new Map<string, string>()
-    for (const [id, cs] of g.cells) {
-      let d = ''
-      for (const [x, y] of cs) {
-        const X = x * S
-        const Y = y * S
-        if (at(x, y - 1) !== id) d += `M${X} ${Y}h${S}`
-        if (at(x + 1, y) !== id) d += `M${X + S} ${Y}v${S}`
-        if (at(x, y + 1) !== id) d += `M${X} ${Y + S}h${S}`
-        if (at(x - 1, y) !== id) d += `M${X} ${Y}v${S}`
-      }
-      outline.set(id, d)
-    }
-    // Where two seas meet: a quiet dashed line along the shared edges.
-    let seams = ''
-    for (const [id, cs] of g.cells) {
-      if (byId.get(id)?.kind === 'land') continue
-      for (const [x, y] of cs) {
-        const r = at(x + 1, y)
-        const b = at(x, y + 1)
-        if (r && r !== id && byId.get(r)?.kind !== 'land') seams += `M${(x + 1) * S} ${y * S}v${S}`
-        if (b && b !== id && byId.get(b)?.kind !== 'land') seams += `M${x * S} ${(y + 1) * S}h${S}`
-      }
-    }
+    for (const [id, d] of g.shapes) outline.set(id, scalePath(d, S))
     // Neighbours that don't touch: a connector between their nearest squares (the far end unwrapped).
     const connectors: { a: string; b: string; x1: number; y1: number; x2: number; y2: number; arrow: boolean }[] = []
-    for (const b of map.borders) {
-      if (gridDistance(g, b.a, b.b) <= 1) continue
+    const arrows = new Set(map.borders.filter((b) => b.arrow).map((b) => `${b.a}|${b.b}`))
+    for (const [ba, bb] of g.connectors) {
+      const b = { a: ba, b: bb, arrow: arrows.has(`${ba}|${bb}`) || arrows.has(`${bb}|${ba}`) }
       let best: { p: Cell; q: Cell; d: number } | null = null
       for (const p of cellsOf(g, b.a))
         for (const q of cellsOf(g, b.b)) {
@@ -112,7 +91,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
         arrow: Boolean(b.arrow),
       })
     }
-    return { byId, shade, outline, seams, connectors }
+    return { byId, shade, outline, connectors }
   }, [g, map])
 }
 
@@ -245,7 +224,7 @@ function fitName(name: string, width: number, max: number): number {
 }
 
 function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, shade, outline, seams, connectors } = useStatic(g, map)
+  const { byId, shade, outline, connectors } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -308,43 +287,26 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
     <g>
-      {/* Seas: their squares in a shade of their own, seams where two seas meet. */}
+      {/* Seas in a shade of their own, a quiet dashed line where two seas meet. */}
       {seaIds.map((id) => (
-        <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-          {g.cells.get(id)!.map(([x, y]) => (
-            <rect key={`${x},${y}`} x={x * S} y={y * S} width={S} height={S} fill={shade.get(id)} stroke={shade.get(id)} strokeWidth={0.8} />
-          ))}
-        </g>
+        <path key={id} {...handlers(id)} d={outline.get(id)} fill={shade.get(id)} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
       ))}
-      <path d={seams} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" fill="none" pointerEvents="none" />
-      {/* Land: one square each, coloured by its terrain. */}
-      {landIds.map((id) => {
-        const [x, y] = g.cells.get(id)![0]
-        const a = byId.get(id)!
-        const hc = political ? holderColour(id) : null
-        return (
-          <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <rect x={x * S + 0.6} y={y * S + 0.6} width={S - 1.2} height={S - 1.2} rx={1.5} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} stroke="#0f172a" strokeWidth={0.5} />
-            {hc && <rect x={x * S + 0.6} y={y * S + 0.6} width={S - 1.2} height={S - 1.2} rx={1.5} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={1.6} pointerEvents="none" />}
-          </g>
-        )
-      })}
-      {/* Islands: a smaller square on their sea, sea all round. */}
-      {[...g.islands].map(([id, [x, y]]) => {
+      {/* Land, coloured by its terrain; islands sit on their sea with sea all round. */}
+      {[...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
         if (!a) return null
         const hc = political ? holderColour(id) : null
-        const m = S * 0.12
+        const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <rect x={x * S + m} y={y * S + m} width={S - 2 * m} height={S - 2 * m} rx={2} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} stroke="#e0f2fe" strokeOpacity={0.6} strokeWidth={0.5} />
-            {hc && <rect x={x * S + m} y={y * S + m} width={S - 2 * m} height={S - 2 * m} rx={2} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={1.4} pointerEvents="none" />}
+            <path d={outline.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={1.4} strokeLinejoin="round" pointerEvents="none" />}
           </g>
         )
       })}
       {tint && (
         <g pointerEvents="none">
-          {Object.entries(tint).map(([id, colour]) => cellsOf(g, id).map(([x, y]) => <rect key={`${id}-${x},${y}`} x={x * S} y={y * S} width={S} height={S} fill={colour} opacity={0.45} />))}
+          {Object.entries(tint).map(([id, colour]) => (outline.has(id) ? <path key={id} d={outline.get(id)} fill={colour} opacity={0.45} /> : null))}
         </g>
       )}
       {/* Neighbours one square apart, or across a crossing arrow. */}
@@ -355,20 +317,16 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
       </g>
       {rings?.length ? (
         <g pointerEvents="none">
-          {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => (g.islands.has(id) ? <rect key={id} x={g.islands.get(id)![0] * S + 2} y={g.islands.get(id)![1] * S + 2} width={S - 4} height={S - 4} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" /> : <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" />))}
+          {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" strokeLinejoin="round" />)}
         </g>
       ) : null}
       {/* Selected, where you can act, what's done. */}
       <g pointerEvents="none">
-        {[...g.cells.keys(), ...g.islands.keys()].map((id) => {
+        {[...g.shapes.keys()].map((id) => {
           const colour = ring(id)
           if (!colour) return null
           const dash = dimmed?.includes(id) && selected !== id ? '2 1.5' : undefined
-          if (g.islands.has(id)) {
-            const [x, y] = g.islands.get(id)!
-            return <rect key={id} data-lit={id} x={x * S + 2} y={y * S + 2} width={S - 4} height={S - 4} rx={2} fill="none" stroke={colour} strokeWidth={1.6} strokeDasharray={dash} />
-          }
-          return <path key={id} data-lit={id} d={outline.get(id)} fill="none" stroke={colour} strokeWidth={selected === id ? 2 : 1.5} strokeDasharray={dash} strokeLinecap="square" />
+          return <path key={id} data-lit={id} d={outline.get(id)} fill="none" stroke={colour} strokeWidth={selected === id ? 2 : 1.5} strokeDasharray={dash} strokeLinejoin="round" />
         })}
       </g>
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {

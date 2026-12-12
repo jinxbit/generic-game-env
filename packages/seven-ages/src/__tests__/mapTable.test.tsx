@@ -539,7 +539,7 @@ describe('the map turns to the empire whose turn it is', () => {
 })
 
 describe('placing markers: one empire highlighted at a time', () => {
-  it('highlights the top empire, pins its card, and moves the highlight to a clicked row', () => {
+  it('highlights the top empire, pins its card, moves the highlight to a clicked row, and on to the next empire once an action is chosen', () => {
     // A marker placement where the viewer and someone else both hold an empire.
     let g = untilMarkers(newGame({ players: 3 }))
     for (let i = 0; i < 2000; i++) {
@@ -560,6 +560,12 @@ describe('placing markers: one empire highlighted at a time', () => {
     expect(within(pinned()).getByText('Choosing its action')).toBeTruthy()
     expect(document.querySelectorAll('[aria-current="true"]').length).toBe(1)
     fireEvent.click(screen.getAllByText(mine[1].name).find((el) => el.closest('[class*="cursor-pointer"]'))!)
+    expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[1].name}`)
+    // Back to the first, then choose its action: the highlight moves on to the second.
+    fireEvent.click(screen.getAllByText(mine[0].name).find((el) => el.closest('[class*="cursor-pointer"]'))!)
+    expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[0].name}`)
+    const firstRow = document.querySelector('[aria-current="true"]') as HTMLElement
+    fireEvent.click(within(firstRow).getAllByRole('button').find((b) => /^Destiny \(/.test(b.getAttribute('aria-label') ?? ''))!)
     expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[1].name}`)
   })
 })

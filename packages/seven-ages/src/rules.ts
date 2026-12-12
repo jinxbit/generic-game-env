@@ -302,12 +302,32 @@ export function withEnvelope(state: GameState, game: GameData): GameState {
  * index by the map's identity on that assumption), and it is most of the
  * state: cloning it on every action made replay slow on the CE map, and gave
  * every action a fresh map to index again. Keys keep their order.
+ *
+ * The chronicle's logs (APPEND_ONLY) are copied as new arrays holding the
+ * same entries: they only ever grow, are filtered or are replaced, and no
+ * entry is changed once written (appendOnly.test.ts freezes them to hold
+ * that), so a copy of the array is all a handler's push needs. They are the
+ * part of the game that grows all game long — the events, and with Claude's
+ * annals, sources, chapters, stories and podcasts often more than the rest of
+ * the game together — and deep-copying them on every action was most of an
+ * undo's replay and of a move's server time.
  */
 function cloneGame(game: GameData): GameData {
   const { map, ...rest } = game
+  const logs: Record<string, unknown> = {}
+  for (const k of APPEND_ONLY) {
+    const log = rest[k]
+    if (Array.isArray(log)) {
+      logs[k] = log.slice()
+      delete rest[k]
+    }
+  }
   const copy = clone(rest) as Record<string, unknown>
-  return Object.fromEntries(Object.keys(game).map((k) => [k, k === 'map' ? map : copy[k]])) as unknown as GameData
+  return Object.fromEntries(Object.keys(game).map((k) => [k, k === 'map' ? map : k in logs ? logs[k] : copy[k]])) as unknown as GameData
 }
+
+/** The game's append-only logs, which cloneGame copies shallowly: see there. */
+export const APPEND_ONLY = ['chronicle', 'chronicleEntries', 'chronicleRetellings', 'chronicleArticles', 'chroniclePodcasts', 'chronicleStories', 'annals', 'annalCritiques', 'annalSources', 'relations'] as const satisfies readonly (keyof GameData)[]
 
 /** A context over the state's game (a COPY — mutate freely, except the shared map: see cloneGame). For the view and tests too. */
 export function contextFor(state: GameState, random: Random | null): Ctx {
@@ -1161,7 +1181,9 @@ function eliminate(state: GameState, playerId: PlayerId, random: Random): GameSt
 const HIDDEN_CARD = 0
 
 export function redact(state: GameState, viewer: PlayerId | null): GameData {
-  const g = clone(state.game)
+  // The map is shared, as in every action's copy (cloneGame): nothing here
+  // hides any of it, and it is the biggest part of the game to copy per viewer.
+  const g = cloneGame(state.game)
   if (state.status === 'completed') return g
   for (const p of Object.values(g.players)) {
     if (p.id === viewer) continue

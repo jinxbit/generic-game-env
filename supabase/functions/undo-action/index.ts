@@ -63,7 +63,9 @@ Deno.serve(async (req) => {
   if (!gameId) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
 
   const supabase = serviceRoleClient()
-  const ctx = await loadGameContext(supabase, gameId, callerUserId)
+  // Genesis's inputs are read alongside the game rather than after the
+  // checks below: one database round trip fewer on every undo/redo.
+  const [ctx, genesisInputs] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), loadFullGameAndPlayers(supabase, gameId)])
   if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
 
   const isSeated = ctx.players.some((p) => p.user_id === callerUserId)
@@ -71,7 +73,6 @@ Deno.serve(async (req) => {
     return jsonResponse(403, { ok: false, error: 'Only a seated player (or the room owner/an admin) may undo.' })
   }
 
-  const genesisInputs = await loadFullGameAndPlayers(supabase, gameId)
   if (!genesisInputs) return jsonResponse(404, { ok: false, error: 'Game not found.' })
   const genesis = buildGenesisState(genesisInputs.game, genesisInputs.players, ctx.gameState.state.setupRandom)
 

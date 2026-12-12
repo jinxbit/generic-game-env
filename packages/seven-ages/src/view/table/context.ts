@@ -76,6 +76,9 @@ export interface Table {
   flash: AreaId[]
   /** The last areas asked for (goTo, centre, showAreas); `n` counts the asks, so the same area glides again. */
   areaFocus: { areas: AreaId[]; n: number } | null
+  /** While placing markers: the empire row clicked last (./Orders.tsx MarkersFlow); its card is pinned and the map turns to it. Resets when the game moves on. */
+  markerFocus: EmpireId | null
+  setMarkerFocus: (id: EmpireId | null) => void
   /** An area hovered outside the map (any button or row naming one, ./areaHover.ts): lit on the map, its hover card at the cursor. */
   peek: { area: AreaId; x: number; y: number } | null
   setPeek: (peek: { area: AreaId; x: number; y: number } | null) => void

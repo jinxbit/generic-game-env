@@ -8,8 +8,8 @@
 // plan, your cards show the empire as the plan leaves it (treasury, level,
 // areas, leaders), the figures it changes marked. Other
 // players are folded to one line (glory, cards, empires) and open on a click.
-// On a desktop the current empire — the one acting right now, else your own
-// first empire — is pinned as a full card at the top of the dock (its player
+// On a desktop the current empire — the one acting right now, else the one
+// highlighted while you place markers, else your own first empire — is pinned as a full card at the top of the dock (its player
 // block keeps a one-line pointer to it), and the dock scrolls back up whenever
 // the current empire changes, so it is always in view without unfolding a
 // player or scrolling. In hotseat that is the empire acting, whoever's seat.
@@ -56,10 +56,28 @@ export function actingEmpire(t: Table): EmpireId | null {
   return null
 }
 
-/** The empire the desktop dock pins at its top: the one acting, else the viewer's first empire. */
-export function currentEmpire(t: Table): EmpireId | null {
+/**
+ * While you place markers: the empire whose row is highlighted — the one you
+ * clicked, else your top one (./Orders.tsx MarkersFlow lists them in this order).
+ */
+export function markerEmpire(t: Table): EmpireId | null {
+  const s = t.g.step
+  if (s.kind !== 'markers' || !t.me || !s.waiting.includes(t.me)) return null
+  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me)
+  return mine.find((e) => e.id === t.markerFocus)?.id ?? mine[0]?.id ?? null
+}
+
+/** The empire the map turns to and the dock pins: the one acting, else the one highlighted while placing markers. */
+export function focusEmpire(t: Table): EmpireId | null {
   const acting = actingEmpire(t)
   if (acting && t.g.empires[acting]) return acting
+  return markerEmpire(t)
+}
+
+/** The empire the desktop dock pins at its top: the one acting or highlighted (focusEmpire), else the viewer's first empire. */
+export function currentEmpire(t: Table): EmpireId | null {
+  const focus = focusEmpire(t)
+  if (focus) return focus
   if (!t.me) return null
   return Object.values(t.g.empires).find((e) => e.owner === t.me)?.id ?? null
 }
@@ -362,7 +380,7 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
       {pinnedEmpire && (
         <section aria-label={`Current empire: ${pinnedEmpire.name}`} className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 px-0.5 text-[10px] tracking-wide text-amber-200/80 uppercase">
-            <span>{pinned === acting ? 'Acting now' : 'Your empire'}</span>
+            <span>{pinned === acting ? 'Acting now' : pinned === markerEmpire(t) ? 'Choosing its action' : 'Your empire'}</span>
             <span className="ml-auto truncate normal-case text-neutral-400">{t.name(pinnedEmpire.owner)}{pinnedEmpire.owner === t.me ? ' (you)' : ''}</span>
           </div>
           <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} />

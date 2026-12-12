@@ -54,6 +54,7 @@ import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, resumeWindow, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
+import { claudeSettingsText, cleanClaudeSettings } from './chronicleClaude.ts'
 import { MAX_CHAPTER, sanitizeChapterParts, segmentsText } from './chronicleReply.ts'
 import { NOTEBOOK_TEMPLATE } from './chronicleGuide.ts'
 import { isStance, MAX_BELIEF, nextStanceSeq, STANCE_WORDS } from './stances.ts'
@@ -1037,7 +1038,8 @@ function deletePodcast(ctx: Ctx, seq: number): void {
  * The table's chronicle settings: empire identities on or off
  * (chronicleIdentities.ts); empires' annals reinforced with sources after
  * each round, or not (chronicleSources.ts); records and their keepers on or
- * off (chronicleRecords.ts). Narrative only.
+ * off (chronicleRecords.ts); how each step calls Claude (chronicleClaude.ts).
+ * Narrative only.
  */
 function chronicleSettings(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_SETTINGS' }>): void {
   const g = ctx.g
@@ -1059,6 +1061,12 @@ function chronicleSettings(ctx: Ctx, a: Extract<GameAction, { type: 'CHRONICLE_S
     if (on) delete g.annalRecordsOff
     else g.annalRecordsOff = true
     g.lastEvents.push(on ? 'Records and their keepers are on in the chronicle: lost records hide their sources.' : 'Records and their keepers are off in the chronicle: every source is kept.')
+  } else if (a.claude && typeof a.claude === 'object') {
+    const settings = cleanClaudeSettings(a.claude)
+    if (JSON.stringify(settings) === JSON.stringify(cleanClaudeSettings(g.chronicleClaude))) fail('The chronicle’s Claude settings are already so.')
+    if (Object.keys(settings).length) g.chronicleClaude = settings
+    else delete g.chronicleClaude
+    g.lastEvents.push(`The chronicle’s Claude settings: ${claudeSettingsText(g.chronicleClaude)}.`)
   } else fail('Which setting?')
 }
 

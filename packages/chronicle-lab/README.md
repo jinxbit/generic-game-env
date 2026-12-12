@@ -35,19 +35,20 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 | `ANTHROPIC_API_KEY` | the `api` writer | none: use the `manual` writer |
 | `CHRONICLE_RUNS_DIR` | where runs are kept | `chronicle-runs` beside the repo |
 | `CHRONICLE_MODEL` | the model | `claude-opus-5-5`, as the game |
+| `CHRONICLE_BATCH_POLL_MS` | how often the `batch` writer checks its batch | `30000` |
 
 ## Commands
 
 ```bash
-npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|manual|replay] [--from <run>] [--steps <n>]
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>]
 npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
-npm run lab -- rerun <run> [--writer manual|api] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>]
+npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>]
 npm run lab -- games
 npm run lab -- push <run> <game id>
 npm run lab -- recipes
 npm run lab -- fork <run> [--label <name>]
 npm run lab -- compare <run A> <run B>
-npm run lab -- judge <run A> <run B> [--writer api|manual] [--turn <n>]... [--model <model>]
+npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]... [--model <model>]
 npm run lab -- list
 npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
 npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
@@ -95,6 +96,20 @@ fallback, one fix round) and records tokens, dollars and time. `manual`
 writes the brief and stops: paste the reply (from Claude Code or claude.ai)
 into the step's `reply.md` and `resume`. `replay` reuses the replies the
 run named by `--from` kept (its fixed reply where it had a fix round).
+`batch` sends the same request through the Message Batches API at half the
+price and waits for it (polled every 30 s, `CHRONICLE_BATCH_POLL_MS`; most
+batches end within minutes, all within 24 hours). Steps that depend on each
+other (Frame before Tell) go in separate batches, so a whole run can take
+hours. The batch's id is kept in `<runs>/.batches/` until its reply is in,
+so a run stopped while it waits (Ctrl-C, the page's server restarted) finds
+the same batch again on `resume` and never pays twice.
+
+**Thinking.** The api and batch writers ask for Claude's thinking
+summarized and keep it beside the reply (`thinking.md`, `thinking.fixed.md`;
+a judge order's `thinking.md`), for debugging, e.g. to spot hindsight in
+Frame. It is never fed into a later step (Lior, 11 Dec 2026): it is about
+the task rather than in-world, and its format can change. A later step that
+needs the reasoning gets an explicit output field instead.
 
 **Rerun on new code.** `rerun <run>` (or "Rerun on the code as it is now"
 on a run's page) starts a new run of the same game, slices and recipe and
@@ -368,9 +383,9 @@ it prefers.
 
 ## API settings per run
 
-A run can choose how it calls the API (run.json's `api`): the model for every step, and for each step that calls Claude (`<recipe>/<step>`, e.g. `game/write` for Tell, `translate-scope-frame-tell/frame`, `story/write`, or `judge` for the blind judge with the run as A) its effort (low, medium, high) and reply budget. A step left alone runs as its recipe, else its brief, says, as in the game: Tell and arcs at low, Frame, sources and formats at medium.
+A run can choose how it calls the API (run.json's `api`): the model for every step, and for each step that calls Claude (`<recipe>/<step>`, e.g. `game/write` for Tell, `translate-scope-frame-tell/frame`, `story/write`, or `judge` for the blind judge with the run as A) its own model, effort (low, medium, high, xhigh, max) and reply budget. A step left alone runs as its recipe, else its brief, says, as in the game: Tell and arcs at low, Frame, sources and formats at medium; its model is the recipe step's `model`, else the run's, else `CHRONICLE_MODEL`.
 
-On the page: New run's **API settings**, and on a run's page **Fork or rerun with other API settings**; the run's bar and Compare's settings show them. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
+On the page: New run's **API settings**, and on a run's page **Fork or rerun with other API settings**; the run's bar and Compare's settings show them. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork; a step's model goes after `@`: `--api game/write=@claude-haiku-5-5`, `--api translate-scope-frame-tell/frame=medium@claude-sonnet-5-5`. To compare models on one step, fork a run once per model and judge the forks against it: each fork writes only the steps whose settings changed, and the judge's report shows cost next to score. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
 
 ## Metrics (always recorded)
 

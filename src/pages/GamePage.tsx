@@ -7,6 +7,7 @@ import { applyAction, buildGameLog, type ChronicleChatLine, findGameDefinition, 
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameUiFor } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
+import { useChronicleBatches } from '../hooks/useChronicleBatches'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
 import { useTrafficStats } from '../hooks/useTrafficStats'
@@ -413,6 +414,8 @@ export function GamePage() {
       : players.find((p) => p.user_id === session?.user.id)
   /** The signed-in user's own seat, regardless of admin mode — who SET_ADMIN_MODE is narrated as. */
   const ownSeat = players.find((p) => p.user_id === session?.user.id)
+  // Chronicle requests sent as batches are collected while the game is open (useChronicleBatches).
+  const chronicleBatches = useChronicleBatches(game?.id ?? null, !!ownSeat && !!game && !!findGameDefinition(game.game_type, game.settings.rulesVersion)?.chronicleAI)
   const canConcede = !!me && gameState?.status === 'active' && !gameState.players.find((p) => p.id === me.id)?.eliminated
 
   /**
@@ -1356,7 +1359,7 @@ export function GamePage() {
       chatUnread: chatUnreadCount,
       chatLines: chatEnabled ? loadChatLines : null,
       // Every game with a chronicle, enforced or not: an imported (client-trusted) hotseat game needs Claude for its chapters and wiki too. The chronicle-ai function stores what Claude writes as a move through the server's own compare-and-swap write, which both write paths read.
-      askClaude: ownSeat && gameDefinition?.chronicleAI ? (request) => askChronicleAI(game.id, request) : null,
+      askClaude: ownSeat && gameDefinition?.chronicleAI ? (request) => askChronicleAI(game.id, request, { onBatchSent: chronicleBatches.sent }) : null,
       uploadImage: ownSeat ? (image) => uploadChronicleImage(game.id, image) : null,
       // Like askClaude: imported (client-trusted) games too; the link is the player's own, for all their games.
       connectorLink: ownSeat && gameDefinition?.chronicleAI?.tools?.length ? () => chronicleConnectorLink() : null,

@@ -902,6 +902,7 @@ function RunRecipe({ id, onSaved, path = 'recipe.json' }: { id: string; onSaved:
 function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: string; pass: string; dir: string; brief: string; override: string | null; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const [editing, setEditing] = useState(false)
   const [tracing, setTracing] = useState(false)
+  const [advising, setAdvising] = useState(false)
   const shown = override ?? brief
   const parts = briefParts(shown)
   if (editing)
@@ -920,7 +921,9 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
         <button onClick={() => setTracing((t) => !t)}>{tracing ? 'By section' : 'Where each line and word comes from'}</button>
         <CopyText text={shown} label="Copy the whole brief" />
         <button onClick={() => setEditing(true)}>Edit the brief</button>
+        <button onClick={() => setAdvising((a) => !a)}>{advising ? 'Hide the model advice' : 'Which model fits this brief?'}</button>
       </div>
+      {advising && <ModelAdvice id={id} pass={pass} folder={dir === pass ? '' : dir.slice(pass.length + 1)} />}
       {tracing ? <Origins id={id} step={pass} onOpenStep={onOpenStep} /> : parts.map((p, i) => (
         <details key={i} className="section">
           <summary>
@@ -931,6 +934,111 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
         </details>
       ))}
     </>
+  )
+}
+
+interface AdviceView { key: string; system: string; prompt: string; tokens: number; advice: string | null; parsed: { model?: string; effort?: string; maxTokens?: number; why?: string } | null; setting: string | null; job: Job | null }
+
+/**
+ * Claude's view of which model, effort and reply budget fit this step's brief
+ * (modelAdvice.ts): copy the prompt to ask it in a chat and paste the answer,
+ * or ask through the API: by default as a batch (half price, can take
+ * minutes), or directly from the button's side menu. The answer is kept
+ * beside the step as model-advice.md; no run reads it.
+ */
+function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: string }) {
+  const [view, setView] = useState<AdviceView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [how, setHow] = useState<'batch' | 'api'>('batch')
+  const [pasting, setPasting] = useState<string | null>(null)
+  const [job, setJob] = useState<Job | null>(null)
+  const query = `pass=${enc(pass)}&folder=${enc(folder)}`
+  const load = () =>
+    call<AdviceView>('GET', `/api/runs/${enc(id)}/model-advice?${query}`).then(
+      (v) => (setView(v), setJob((j) => v.job ?? (j?.done ? j : null))),
+      (e: Error) => setError(e.message),
+    )
+  useEffect(() => {
+    void load()
+  }, [id, pass, folder])
+  // While Claude is asked, the job is polled; when it ends, the advice is read again.
+  useEffect(() => {
+    if (!job || job.done) return
+    const t = setInterval(() => {
+      call<Job>('GET', `/api/jobs/${enc(job.id)}`).then(
+        (j) => {
+          setJob(j)
+          if (j.done) void load()
+        },
+        (e: Error) => setError(e.message),
+      )
+    }, 2000)
+    return () => clearInterval(t)
+  }, [job?.id, job?.done])
+  const ask = async () => {
+    setError(null)
+    try {
+      const v = await call<AdviceView>('POST', `/api/runs/${enc(id)}/model-advice`, { pass, folder, writer: how })
+      setView(v)
+      setJob(v.job)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const savePasted = async () => {
+    setError(null)
+    try {
+      await call('PUT', `/api/runs/${enc(id)}/file?path=${enc(`${folder ? `${pass}/${folder}` : pass}/model-advice.md`)}`, { text: pasting ?? '' })
+      setPasting(null)
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  if (!view) return <div className="panel">{error ? <ErrorLine error={error} /> : <span className="muted">Building the prompt…</span>}</div>
+  const asking = Boolean(job && !job.done)
+  return (
+    <div className="panel">
+      <div className="bar">
+        <strong>Which model fits {view.key}?</strong>
+        <span className="muted small">About {view.tokens} tokens: the brief, its system prompt, what it last ran with and cost, and its reply.</span>
+        <CopyText text={`${view.system}\n\n---\n\n${view.prompt}`} label="Copy the prompt" />
+        <span className="split">
+          <button onClick={ask} disabled={asking}>
+            {asking ? 'Asking Claude…' : `${view.advice ? 'Ask again' : 'Ask Claude'} ${how === 'batch' ? 'as a batch' : 'directly'}`}
+          </button>
+          <select value={how} onChange={(e) => setHow(e.target.value as 'batch' | 'api')} disabled={asking} title="How to send it: a batch is half price and can take minutes; directly answers in a minute or so">
+            <option value="batch">batch</option>
+            <option value="api">direct</option>
+          </select>
+        </span>
+        <button onClick={() => setPasting(pasting === null ? '' : null)}>{pasting === null ? 'Paste an answer' : 'Cancel pasting'}</button>
+      </div>
+      {job && (asking || job.error) && <p className="muted small">{job.lines.at(-1)}</p>}
+      <ErrorLine error={error ?? job?.error ?? null} />
+      {pasting !== null && (
+        <div className="editor">
+          <textarea value={pasting} onChange={(e) => setPasting(e.target.value)} rows={12} spellCheck={false} placeholder="The answer from a chat, ending with its json block" />
+          <div className="bar">
+            <button onClick={savePasted} disabled={!pasting.trim()}>Keep this answer</button>
+          </div>
+        </div>
+      )}
+      {view.setting && (
+        <p>
+          Suggested: <code>{view.setting}</code> <CopyText text={`--api ${view.setting}`} label="copy as --api" />
+          <span className="muted small"> Set it under API settings when you start, fork or rerun a run.</span>
+        </p>
+      )}
+      {view.advice ? <Markdown text={view.advice} /> : <p className="muted small">No advice for this step yet.</p>}
+      <details className="section">
+        <summary>
+          <span>The prompt</span>
+        </summary>
+        <FileText path="system.txt" text={view.system} />
+        <FileText path="prompt.txt" text={view.prompt} />
+      </details>
+    </div>
   )
 }
 

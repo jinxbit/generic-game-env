@@ -26,6 +26,8 @@ import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecor
 import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
 import type { WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
+import { ADVICE_FILE, ADVICE_SETTINGS, adviceView } from './modelAdvice.ts'
+import { apiWriter, batchWriter } from './writers.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status'] }
@@ -50,7 +52,8 @@ export interface RunView {
 /** `actor`: the empire whose action a pass of the framed recipe tells (from its action step), for the run screen's list. */
 export type PassView = Omit<StepRecord, 'chain'> & { files: string[]; stale?: boolean; actor?: string; chain: (ChainStep & { files: string[]; changed?: boolean; stale?: boolean })[] }
 
-const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md'])
+// model-advice.md: Claude's view of which model fits the step (modelAdvice.ts), pasted when asked in a chat; no run reads it.
+const EDITABLE = new Set(['reply.md', 'brief.override.md', 'output.override.md', ADVICE_FILE])
 
 /** A path inside the run's folder, or an error. */
 export function inside(runs: string, id: string, path: string): string {
@@ -157,7 +160,7 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
     return
   }
   const name = path.split('/').pop() ?? ''
-  if (!EDITABLE.has(name) || !/^(2-annals|2-relations|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md or output.override.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
+  if (!EDITABLE.has(name) || !/^(2-annals|2-relations|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md, output.override.md or model-advice.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
   if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
 }
@@ -306,6 +309,46 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       const step = url.searchParams.get('step') ?? ''
       inside(runs, run, step)
       return briefOrigins(runs, run, step, runView(runs, run).steps.map((s) => s.step))
+    }
+    // Which model fits one llm step's brief (modelAdvice.ts): the prompt to copy (GET), or asked through the
+    // Batches API (the default, half price) or directly (POST), as a job the page polls; the answer is kept as model-advice.md.
+    if (sub === 'model-advice') {
+      const params = method === 'GET' ? { pass: url.searchParams.get('pass') ?? '', folder: url.searchParams.get('folder') ?? '' } : (((await body()) ?? {}) as { pass?: string; folder?: string; writer?: string })
+      const pass = params.pass ?? ''
+      const folder = params.folder ?? ''
+      if (!/^(2-annals|2-relations|3-sources|4-formats)\//.test(pass)) throw new HttpError(400, 'Which step?')
+      const sdir = inside(runs, run, folder ? `${pass}/${folder}` : pass)
+      const key = `${run}#advice:${pass}/${folder}`
+      const asking = () => [...jobs.values()].find((j) => j.run === key && !j.done) ?? null
+      let view: ReturnType<typeof adviceView>
+      try {
+        view = adviceView(runs, run, pass, folder)
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+      if (method === 'GET') return { ...view, job: asking() }
+      if (method === 'POST') {
+        const running = asking()
+        if (running) return { ...view, job: running }
+        const writerName = (params as { writer?: string }).writer === 'api' ? 'api' : 'batch'
+        const writer = writerName === 'api' ? apiWriter() : batchWriter(join(runs, '.batches'))
+        const job: Job = { id: String(jobs.size + 1), run: key, lines: [`Asking ${ADVICE_SETTINGS.model} ${writerName === 'api' ? 'directly' : 'through the Batches API'}.`], done: false }
+        jobs.set(job.id, job)
+        void (async () => {
+          try {
+            const answer = await writer.write({ system: view.system, prompt: view.prompt, ...ADVICE_SETTINGS }, `${pass}/${folder}`, (line) => job.lines.push(line))
+            if (answer.kind !== 'reply') throw new Error(answer.why)
+            writeText(join(sdir, ADVICE_FILE), answer.reply)
+            job.lines.push(`Answered${answer.metrics.usd != null ? ` for $${answer.metrics.usd.toFixed(4)}` : ''}.`)
+            job.status = 'done'
+          } catch (e) {
+            job.error = e instanceof Error ? e.message : String(e)
+          } finally {
+            job.done = true
+          }
+        })()
+        return { ...view, job }
+      }
     }
     if (sub === 'fork' && method === 'POST') {
       const { label, api } = ((await body()) ?? {}) as { label?: string; api?: ApiSettings }

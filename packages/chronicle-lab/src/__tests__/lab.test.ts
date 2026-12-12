@@ -22,6 +22,7 @@ import { executeRun, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
+import { parseAdvice } from '../modelAdvice.ts'
 import { contentOf, manualWriter, replayWriter, type Ask, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
@@ -467,6 +468,37 @@ describe('chronicle lab', () => {
     expect(existsSync(join(runs, 'recipes', 'broken.json'))).toBe(false)
     await expect(ask('PUT', '/api/recipes/Bad Name', { recipe: mine })).rejects.toThrow(/lowercase/)
     expect(((await ask('GET', '/api/transforms')) as { name: string }[]).map((t) => t.name)).toEqual(['annalsBrief', 'annalsChecks', 'keepAnnals', 'keepTold', 'reasonsBrief', 'withReasons', 'action', 'scope', 'frameBrief', 'withFrame', 'relationsBrief', 'keepRelations', 'threadsBrief', 'keepThreads', 'critiqueBrief', 'sourcesBrief', 'expandBrief', 'keepSources', 'pickBest', 'storyBrief', 'podcastBrief', 'articleBrief', 'keepFormat'])
+  })
+
+  it('asks which model fits a step: the prompt to copy, a pasted answer kept beside the step, the suggestion read from it', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-advice-'))
+    const api = createApi({ runs })
+    const ask = (method: string, path: string, body?: unknown) => api.route(method, new URL(path, 'http://localhost'), async () => body ?? null)
+    const id = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, id, fromFixture, quiet)
+    const at = `/api/runs/${id}/model-advice?pass=2-annals/turn-04&folder=2-write`
+    type View = { key: string; system: string; prompt: string; advice: string | null; setting: string | null; job: Job | null }
+    const view = (await ask('GET', at)) as View
+    expect(view.key).toBe('game/write')
+    expect(view.advice).toBeNull()
+    expect(view.job).toBeNull()
+    const brief = readFileSync(join(runs, id, '2-annals/turn-04/2-write/brief.md'), 'utf8')
+    const reply = readFileSync(join(runs, id, '2-annals/turn-04/2-write/reply.md'), 'utf8')
+    expect(view.prompt).toContain(brief)
+    expect(view.prompt).toContain(reply.trim())
+    expect(view.prompt).toContain('claude-haiku-5-5')
+    expect(view.system).toContain('"maxTokens"')
+    // An answer from a chat, pasted: kept as model-advice.md, which never makes the step stale.
+    const answer = 'Sonnet will do.\n\n```json\n{"model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 32000, "why": "A careful but bounded task."}\n```\n'
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/model-advice.md`, { text: answer })
+    const kept = (await ask('GET', at)) as View
+    expect(kept.advice).toBe(answer)
+    expect(kept.setting).toBe('game/write=medium:32000@claude-sonnet-5-5')
+    expect(((await ask('GET', `/api/runs/${id}`)) as RunView).steps.some((s) => s.stale)).toBe(false)
+    await expect(ask('GET', `/api/runs/${id}/model-advice?pass=../x&folder=`)).rejects.toThrow(/Which step/)
+    expect(parseAdvice('no block')).toBeNull()
+    expect(parseAdvice('```json\n{"model": "x y", "effort": "huge"}\n```')).toBeNull()
+    expect(parseAdvice('```json\n{"effort": "low"}\n```\nthen\n```json\n{"effort": "high", "maxTokens": 8000.4}\n```')).toEqual({ effort: 'high', maxTokens: 8000 })
   })
 
   it('forks at any arrow: an edited code step output, or the run\'s own recipe, and marks what Run redoes', async () => {

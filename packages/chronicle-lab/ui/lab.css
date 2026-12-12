@@ -105,3 +105,7 @@ details.hidden-runs > summary { cursor: pointer; font-weight: 600; color: #666; 
 .md table.md-table th, .md table.md-table td { border: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; }
 .md hr.cache-mark { border: none; border-top: 1px dashed #bbb; }
 button.picked { background: #2f5d8a; color: #fff; border-color: #2f5d8a; }
+/* A button with a small menu on its side (the model advice: batch, or direct). */
+.split { display: inline-flex; }
+.split button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split select { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }

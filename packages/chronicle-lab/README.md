@@ -111,7 +111,15 @@ summarized and keep it beside the reply (`thinking.md`, `thinking.fixed.md`;
 a judge order's `thinking.md`), for debugging, e.g. to spot hindsight in
 Frame. It is never fed into a later step (Lior, 11 Dec 2026): it is about
 the task rather than in-world, and its format can change. A later step that
-needs the reasoning gets an explicit output field instead.
+needs the reasoning gets an explicit output field instead. A reused or
+replayed reply brings its run's reasoning along (`thinking.md`, marked
+"reasoning copied from run X"), and the model advice keeps its own beside it
+(`model-advice.thinking.md`) when asked through the API. The step page shows
+the reasoning under the reply, the fix round's in a second panel, and the
+judge's under each verdict. A reply with none says why (`reasoning.ts`):
+pasted or replayed, reused, written before the lab kept reasoning (12 Dec
+2026), or Claude answered without thinking: thinking is adaptive, and Claude
+often skips it at a low effort or on a short brief.
 
 **Rerun on new code.** `rerun <run>` (or "Rerun on the code as it is now"
 on a run's page) starts a new run of the same game, slices and recipe and

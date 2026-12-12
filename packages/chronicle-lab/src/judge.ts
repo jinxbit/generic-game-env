@@ -179,6 +179,8 @@ export interface OrderVerdict {
   reason?: string
   metrics?: CallMetrics | null
   reused?: boolean
+  /** The judge's reasoning summary, as read for the page (never stored in judge.json). */
+  thinking?: string
 }
 
 export type Winner = 'A' | 'B' | 'noise' | 'split' | 'same' | 'pending'
@@ -509,8 +511,17 @@ export function scoreReport(r: { a: JudgeReport['a']; b: JudgeReport['b']; model
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000
 
+/** The judge's report, each order's verdict with the judge's reasoning summary when it was kept (thinking.md beside its reply). */
 export function readJudge(runs: string, a: string, b: string): JudgeReport | null {
-  return readJson<JudgeReport>(join(judgeDir(runs, a, b), 'judge.json'))
+  const dir = judgeDir(runs, a, b)
+  const report = readJson<JudgeReport>(join(dir, 'judge.json'))
+  if (!report) return null
+  for (const t of report.turns)
+    for (const o of t.orders) {
+      const thinking = o.status === 'judged' ? readText(join(dir, itemKey(t.pass), o.order, 'thinking.md')) : null
+      if (thinking) o.thinking = thinking
+    }
+  return report
 }
 
 export const winnerText = (t: JudgedTurn): string =>

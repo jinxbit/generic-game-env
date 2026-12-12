@@ -6,7 +6,11 @@
 //
 // The log is `<runs>/.batches/log.jsonl`, beside the notes the batch writer
 // keeps for the batches it waits on: one line per event (sent, ended,
-// dropped), never rewritten. The page folds it into one row per batch.
+// dropped), never rewritten. The page folds it into one row per batch, each
+// linked to where its answer landed (Lior, 12 Dec 2026: "in the batches
+// screen, can you link back to the batch result?"): the run step, the step's
+// model advice, or the judge's verdict; or, while there is nothing to open,
+// why not.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -140,4 +144,27 @@ export function notifyBatch(e: Omit<BatchEvent, 'at' | 'event'>, send: typeof fe
     () => {},
     () => {},
   )
+}
+
+/**
+ * Where a batch's answer landed, as a page link (`#/run/<run>/<pass>/<step>`,
+ * with `/advice` for model advice; `#/compare/<a>/<b>` for the judge), or why
+ * there is none yet: still waiting, ended without a reply, answered directly
+ * instead, or in but not kept until its run is resumed. `runs` is the runs
+ * folder, to see whether the answer was kept.
+ */
+export function batchLink(row: BatchRow, runs: string): { href?: string; why?: string } {
+  if (row.status === 'waiting') return { why: 'no result yet' }
+  if (row.status === 'dropped') return { why: 'dropped: answered directly instead' }
+  if (row.status !== 'succeeded') return { why: row.status === 'unknown' ? 'no result logged' : `${row.status}: no reply to keep` }
+  if (!row.run || !row.step) return { why: 'sent before the log named its step' }
+  const enc = (path: string) => path.split('/').map(encodeURIComponent).join('/')
+  // The judge: `judge <a> vs <b>`, its step `judge/<turn>/<order>`.
+  const judge = /^judge (\S+) vs (\S+)$/.exec(row.label ?? '')
+  if (judge && row.step.startsWith('judge/')) {
+    const verdict = join(runs, 'compares', `${judge[1]}--${judge[2]}`, row.step, 'verdict.json')
+    return existsSync(verdict) ? { href: `#/compare/${enc(judge[1])}/${enc(judge[2])}` } : { why: 'result in: kept when the judge runs again' }
+  }
+  if (row.label?.endsWith('· model advice')) return existsSync(join(runs, row.run, row.step, 'model-advice.md')) ? { href: `#/run/${enc(row.run)}/${enc(row.step)}/advice` } : { why: 'result in, but no advice kept' }
+  return existsSync(join(runs, row.run, row.step, 'reply.md')) ? { href: `#/run/${enc(row.run)}/${enc(row.step)}` } : { why: 'result in: kept when its run is resumed' }
 }

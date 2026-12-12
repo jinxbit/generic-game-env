@@ -7,16 +7,26 @@
 // that cost, and the reply it got. The page copies the prompt (to ask in a
 // chat, then paste the answer) or sends it through the API; either way the
 // answer is kept beside the step as model-advice.md, which nothing in a run
-// reads, so asking never makes a step stale.
-import { existsSync } from 'node:fs'
+// reads, so asking never makes a step stale. Asked through the API (or a
+// batch), Claude's reasoning summary is kept beside it as
+// model-advice.thinking.md and shown under the advice, like a step's reply.
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { EFFORTS, MODELS, apiSettingText, type StepApi } from './commands.ts'
 import { DEFAULT_MODEL } from './env.ts'
 import { estimateTokens, PRICES, type CallMetrics } from './metrics.ts'
 import { GAME_RECIPE } from './recipe.ts'
-import { readJson, readText, runConfig } from './store.ts'
+import { readJson, readText, runConfig, writeText } from './store.ts'
 
 export const ADVICE_FILE = 'model-advice.md'
+export const ADVICE_THINKING_FILE = 'model-advice.thinking.md'
+
+/** Keeps an answer asked through the API in the step folder `sdir`, with its reasoning summary (or none: an older one goes). */
+export function keepAdvice(sdir: string, reply: string, thinking?: string) {
+  writeText(join(sdir, ADVICE_FILE), reply)
+  if (thinking) writeText(join(sdir, ADVICE_THINKING_FILE), thinking)
+  else rmSync(join(sdir, ADVICE_THINKING_FILE), { force: true })
+}
 
 /** How the advice is asked for through the API: a short judgement, not a long piece of writing. */
 export const ADVICE_SETTINGS = { model: DEFAULT_MODEL, effort: 'medium', maxTokens: 8000 } as const
@@ -119,7 +129,7 @@ type PassRecord = { recipe?: string; metrics?: CallMetrics | null; chain?: { nam
  * ran), the prompt to copy, and the advice kept so far. `folder` is the
  * step's folder in the pass (`2-write`), empty for a run made before recipes.
  */
-export function adviceView(runs: string, id: string, pass: string, folder: string): { key: string; system: string; prompt: string; tokens: number; advice: string | null; parsed: ReturnType<typeof parseAdvice>; setting: string | null } {
+export function adviceView(runs: string, id: string, pass: string, folder: string): { key: string; system: string; prompt: string; tokens: number; advice: string | null; thinking: string | null; parsed: ReturnType<typeof parseAdvice>; setting: string | null } {
   const pdir = join(runs, id, pass)
   const sdir = folder ? join(pdir, folder) : pdir
   const override = join(sdir, 'brief.override.md')
@@ -136,5 +146,5 @@ export function adviceView(runs: string, id: string, pass: string, folder: strin
   const prompt = advicePrompt({ key, brief, system: readText(join(sdir, 'system.md')) ?? '', reply: readText(join(sdir, 'reply.md')), metrics, edited })
   const advice = readText(join(sdir, ADVICE_FILE))
   const parsed = advice ? parseAdvice(advice) : null
-  return { key, system: ADVICE_SYSTEM, prompt, tokens: estimateTokens(ADVICE_SYSTEM + prompt), advice, parsed, setting: parsed ? apiSettingText(key, parsed) : null }
+  return { key, system: ADVICE_SYSTEM, prompt, tokens: estimateTokens(ADVICE_SYSTEM + prompt), advice, thinking: advice ? readText(join(sdir, ADVICE_THINKING_FILE)) : null, parsed, setting: parsed ? apiSettingText(key, parsed) : null }
 }

@@ -160,3 +160,33 @@ describe('batch writer', () => {
     api.endAfter = 2
   })
 })
+
+describe('the batch log links each batch to its result', () => {
+  it('a run step, its model advice or the judge, once kept; else why not', async () => {
+    const { batchLink } = await import('../batchLog.ts')
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    const runs = mkdtempSync(join(tmpdir(), 'lab-batch-links-'))
+    const row = (more: Record<string, unknown>) => ({ id: 'msgbatch_x', sentAt: '2026-12-12T12:00:00Z', status: 'succeeded', run: 'r1', step: '2-annals/turn-03/2-write', label: 'kush', ...more })
+    const keep = (path: string) => (mkdirSync(join(runs, path, '..'), { recursive: true }), writeFileSync(join(runs, path), 'x'))
+    // Not there yet, or never: no link, and why.
+    expect(batchLink(row({ status: 'waiting' }), runs)).toEqual({ why: 'no result yet' })
+    expect(batchLink(row({ status: 'dropped' }), runs)).toEqual({ why: 'dropped: answered directly instead' })
+    expect(batchLink(row({ status: 'errored' }), runs)).toEqual({ why: 'errored: no reply to keep' })
+    expect(batchLink(row({ status: 'unknown' }), runs)).toEqual({ why: 'no result logged' })
+    expect(batchLink(row({ run: undefined, step: undefined, label: undefined }), runs)).toEqual({ why: 'sent before the log named its step' })
+    // A run step: linked once its run kept the reply.
+    expect(batchLink(row({}), runs)).toEqual({ why: 'result in: kept when its run is resumed' })
+    keep('r1/2-annals/turn-03/2-write/reply.md')
+    expect(batchLink(row({}), runs)).toEqual({ href: '#/run/r1/2-annals/turn-03/2-write' })
+    // Model advice: the step, opened at its advice.
+    const advice = row({ step: '2-annals/turn-01-e14/5-frame', label: 'kush · model advice' })
+    expect(batchLink(advice, runs).href).toBeUndefined()
+    keep('r1/2-annals/turn-01-e14/5-frame/model-advice.md')
+    expect(batchLink(advice, runs)).toEqual({ href: '#/run/r1/2-annals/turn-01-e14/5-frame/advice' })
+    // The judge: the compare page of its two runs, once the verdict is kept.
+    const judge = row({ run: 'r1', step: 'judge/turn-03/a-first', label: 'judge r1 vs r2' })
+    expect(batchLink(judge, runs)).toEqual({ why: 'result in: kept when the judge runs again' })
+    keep('compares/r1--r2/judge/turn-03/a-first/verdict.json')
+    expect(batchLink(judge, runs)).toEqual({ href: '#/compare/r1/r2' })
+  })
+})

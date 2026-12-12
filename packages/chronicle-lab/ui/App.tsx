@@ -4,9 +4,10 @@
 //                  or as a list; filter, star, note, start a run, pick two to compare;
 // - #/run/<id>    one run as the pipeline's five stages; each annals turn as its recipe's chain of
 //                  steps, each step's files in tabs; edit, re-run, rerun on the code as it is now;
+//                  #/run/<id>/<pass>/<step>[/advice] opens a step at its reply or model advice (the Batches screen's links);
 // - #/compare/<a>/<b>  two runs side by side: the blind judge (run it, verdict per turn, your marks),
 //                  each turn's recipe steps by name, brief sections, annal entries;
-// - #/batches     every batch the lab sent (batchLog.ts): waiting, result in, how long, what it cost;
+// - #/batches     every batch the lab sent (batchLog.ts): waiting, result in, how long, what it cost, a link to its result;
 // - #/recipes     every recipe and transform; #/recipe/<name> one recipe's steps and templates,
 //                  copy and edit into your own; #/new/<recipe> starts a run with it.
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
@@ -74,7 +75,7 @@ export function App() {
         )}
       </header>
       {route[0] === 'run' && route[1] ? (
-        <RunScreen key={route[1]} id={route[1]} settings={settings} />
+        <RunScreen key={route.join('/')} id={route[1]} settings={settings} at={route.slice(2)} />
       ) : route[0] === 'compare' && route[1] && route[2] ? (
         <CompareScreen a={route[1]} b={route[2]} settings={settings} />
       ) : route[0] === 'batches' ? (
@@ -602,10 +603,17 @@ function WriterPick({ value, onChange, hasKey }: { value: WriterName; onChange: 
 type Pick = { stage: 0 | 1 } | { stage: 2 | 3 | 4; step: string } | { stage: 'run' }
 // A relations pass is picked as stage 2: it belongs to its turn's annals.
 
-function RunScreen({ id, settings }: { id: string; settings: Settings | null }) {
+/**
+ * `at`: a step to open, from the link `#/run/<id>/<pass>/<step folder>` (the
+ * Batches screen links a batch's result so), its reply shown, or with a last
+ * `advice` its brief and model advice.
+ */
+function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings | null; at?: string[] }) {
   const [view, setView] = useState<RunView | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [pick, setPick] = useState<Pick>({ stage: 'run' })
+  const advice = at.at(-1) === 'advice'
+  const target = (advice ? at.slice(0, -1) : at).join('/')
+  const [pick, setPick] = useState<Pick>(target ? { stage: target.startsWith('4-') ? 4 : target.startsWith('3-') ? 3 : 2, step: target } : { stage: 'run' })
   const [addFormat, setAddFormat] = useState<string[]>([])
   const recipes = useRecipes()
   const [job, setJob] = useState<Job | null>(null)
@@ -669,7 +677,11 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     if (text !== null) call('POST', `/api/runs/${enc(id)}/marks`, { note: text }).then(load)
   }
   const running = job !== null && !job.done
-  const step = pick.stage === 2 ? (view.steps.find((s) => s.step === pick.step) ?? view.relations.find((s) => s.step === pick.step)) : pick.stage === 3 ? view.sources.find((s) => s.step === pick.step) : pick.stage === 4 ? view.formats.find((s) => s.step === pick.step) : undefined
+  // A linked step (`at`) names the pass and the step's folder in it: the pass is the one it starts with.
+  const picked = 'step' in pick ? pick.step : null
+  const isPick = (s: { step: string }) => s.step === picked || (picked === target && target.startsWith(`${s.step}/`))
+  const step = pick.stage === 2 ? (view.steps.find(isPick) ?? view.relations.find(isPick)) : pick.stage === 3 ? view.sources.find(isPick) : pick.stage === 4 ? view.formats.find(isPick) : undefined
+  const linked = step && target && picked === target ? { folder: target.slice(step.step.length + 1), advice } : undefined
   const addFormats = () => {
     if (!addFormat.length) return
     setError(null)
@@ -889,7 +901,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.relations && <RunRecipe key={`r${view.summary?.relationPasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.relations.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.sources && <RunRecipe key={`s${view.summary?.sourcePasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.sources.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
-      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} mark={marks.turns?.[itemKey(step.step)]} onMarked={load} onOpenStep={(s) => setPick({ stage: s.startsWith('4-') ? 4 : s.startsWith('3-') ? 3 : 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
+      {step && <StepPanel key={`${step.step}-${step.at}`} id={id} step={step} open={linked} mark={marks.turns?.[itemKey(step.step)]} onMarked={load} onOpenStep={(s) => setPick({ stage: s.startsWith('4-') ? 4 : s.startsWith('3-') ? 3 : 2, step: s })} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
     </main>
   )
 }
@@ -944,10 +956,12 @@ function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string 
 const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'thinking.md', 'output.md', 'result.md', 'setup.md', 'material.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'thinking.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
 
 /** One annals turn: its recipe's chain of steps, then the picked step's files. */
-function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; mark?: TurnMarkValue; onMarked: () => void; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
+/** `open`: the step a link opened (its folder in the pass), its reply shown, or its brief and model advice (`advice`). */
+function StepPanel({ id, step, open, mark, onMarked, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; open?: { folder: string; advice: boolean }; mark?: TurnMarkValue; onMarked: () => void; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const firstLlm = step.chain.find((c) => c.kind === 'llm')
   const stopped = step.chain.find((c) => c.status === 'waiting' || c.status === 'failed')
-  const [pick, setPick] = useState((stopped ?? firstLlm ?? step.chain[0]).folder)
+  const opened = open ? step.chain.find((c) => c.folder === open.folder) : undefined
+  const [pick, setPick] = useState((opened ?? stopped ?? firstLlm ?? step.chain[0]).folder)
   const current = step.chain.find((c) => c.folder === pick) ?? step.chain[0]
   return (
     <div className="panel">
@@ -974,21 +988,24 @@ function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: stri
           ))}
         </div>
       )}
-      <StepFiles key={`${current.folder}-${step.at}`} id={id} pass={step.step} step={current} onSaved={onSaved} onOpenStep={onOpenStep} />
+      <StepFiles key={`${current.folder}-${step.at}`} id={id} pass={step.step} step={current} show={opened && current === opened ? (open?.advice ? 'advice' : 'reply') : undefined} onSaved={onSaved} onOpenStep={onOpenStep} />
     </div>
   )
 }
 
-function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: string; step: RunView['steps'][number]['chain'][number]; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
+/** `show`: what a link opened the step for: its reply, or its brief with the model advice. */
+function StepFiles({ id, pass, step, show, onSaved, onOpenStep }: { id: string; pass: string; step: RunView['steps'][number]['chain'][number]; show?: 'reply' | 'advice'; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const llm = step.kind === 'llm'
   const tabs = STEP_TABS.filter((t) => step.files.includes(t) || (llm && t === 'reply.md'))
-  const [tab, setTab] = useState(llm ? (step.status === 'waiting' ? 'reply.md' : 'brief.md') : step.files.includes('result.md') ? 'result.md' : (tabs[0] ?? 'step.json'))
+  const [tab, setTab] = useState(llm ? (show === 'reply' || (!show && step.status === 'waiting') ? 'reply.md' : 'brief.md') : step.files.includes('result.md') ? 'result.md' : (tabs[0] ?? 'step.json'))
   const dir = step.folder ? `${pass}/${step.folder}` : pass
   const path = (f: string) => `${dir}/${f}`
   const [text, reload] = useFile(id, path(tab))
   const [override] = useFile(id, llm ? path('brief.override.md') : null)
-  // Claude's reasoning summary (thinking.md: kept for reading only, never fed to a later step), shown under the reply too (Lior, 12 Dec 2026).
+  // Claude's reasoning summary (thinking.md: kept for reading only, never fed to a later step), shown under the reply too (Lior, 12 Dec 2026),
+  // with the fix round's (thinking.fixed.md) when the step had one; without either, the line says why this step has none (reasoning.ts).
   const [reasoning] = useFile(id, llm && tab === 'reply.md' && step.files.includes('thinking.md') ? path('thinking.md') : null)
+  const [fixReasoning] = useFile(id, llm && tab === 'reply.md' && step.files.includes('thinking.fixed.md') ? path('thinking.fixed.md') : null)
   const transforms = useTransforms()
   // A code step's output can be edited (output.override.md), except the step that keeps the turn: its output is the result.
   const editable = !llm && step.files.includes('output.md') && !transforms.find((t) => t.name === step.use)?.keeps
@@ -1001,21 +1018,27 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
       {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
       {step.files.includes('output.override.md') && <span className="tag">output edited</span>}
       <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => (t === 'thinking.md' ? 'reasoning' : t === 'thinking.fixed.md' ? 'reasoning (fix round)' : t.replace(/\.(md|json)$/, ''))} />
-      {tab === 'brief.md' && text !== null && <Brief id={id} pass={pass} dir={dir} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
+      {tab === 'brief.md' && text !== null && <Brief id={id} pass={pass} dir={dir} brief={text} override={override} advise={show === 'advice'} onSaved={onSaved} onOpenStep={onOpenStep} />}
       {tab === 'reply.md' && text && !editingReply && (
         <>
           <div className="bar">
             <span className="muted">The reply as Claude wrote it (or as pasted).</span>
             <button onClick={() => setEditingReply(true)}>Edit the reply</button>
           </div>
-          {reasoning ? (
+          {reasoning && (
             <details className="panel">
               <summary>Claude&apos;s reasoning (summary)</summary>
               <Markdown text={reasoning} />
             </details>
-          ) : (
-            <p className="muted small">No reasoning summary for this reply: pasted, replayed or reused from another run, written before the lab kept them, or Claude answered without thinking.</p>
           )}
+          {fixReasoning && (
+            <details className="panel">
+              <summary>Claude&apos;s reasoning in the fix round</summary>
+              <Markdown text={fixReasoning} />
+            </details>
+          )}
+          {(reasoning || fixReasoning) && step.reasoning?.from && <p className="muted small">Reasoning copied from run {step.reasoning.from}.</p>}
+          {!reasoning && !fixReasoning && !step.files.includes('thinking.md') && !step.files.includes('thinking.fixed.md') && <p className="muted small">No reasoning summary for this reply. {step.reasoning?.note ?? 'It was pasted, replayed or reused, written before the lab kept them, or Claude answered without thinking.'}</p>}
           <Markdown text={text} />
         </>
       )}
@@ -1058,10 +1081,11 @@ function RunRecipe({ id, onSaved, path = 'recipe.json' }: { id: string; onSaved:
   )
 }
 
-function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: string; pass: string; dir: string; brief: string; override: string | null; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
+/** `advise`: the model advice open from the start (a link to it). */
+function Brief({ id, pass, dir, brief, override, advise = false, onSaved, onOpenStep }: { id: string; pass: string; dir: string; brief: string; override: string | null; advise?: boolean; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {
   const [editing, setEditing] = useState(false)
   const [tracing, setTracing] = useState(false)
-  const [advising, setAdvising] = useState(false)
+  const [advising, setAdvising] = useState(advise)
   const shown = override ?? brief
   const parts = briefParts(shown)
   if (editing)
@@ -1096,7 +1120,7 @@ function Brief({ id, pass, dir, brief, override, onSaved, onOpenStep }: { id: st
   )
 }
 
-interface AdviceView { key: string; system: string; prompt: string; tokens: number; advice: string | null; parsed: { model?: string; effort?: string; maxTokens?: number; why?: string } | null; setting: string | null; job: Job | null }
+interface AdviceView { key: string; system: string; prompt: string; tokens: number; advice: string | null; thinking: string | null; parsed: { model?: string; effort?: string; maxTokens?: number; why?: string } | null; setting: string | null; job: Job | null }
 
 /**
  * Claude's view of which model, effort and reply budget fit this step's brief
@@ -1195,6 +1219,12 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
           Suggested: <code>{view.setting}</code> <CopyText text={`--api ${view.setting}`} label="copy as --api" />
           <span className="muted small"> Set it under API settings when you start, fork or rerun a run.</span>
         </p>
+      )}
+      {view.thinking && (
+        <details className="panel">
+          <summary>Claude&apos;s reasoning (summary)</summary>
+          <Markdown text={view.thinking} />
+        </details>
       )}
       {view.advice ? <Markdown text={view.advice} /> : <p className="muted small">No advice for this step yet.</p>}
       <details className="section">
@@ -1353,19 +1383,22 @@ function Editor({ id, path, initial, what, onSaved, onCancel }: { id: string; pa
 const duration = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : ms < 3_600_000 ? `${Math.round(ms / 6000) / 10} min` : `${Math.round(ms / 360_000) / 10} h`)
 const BATCH_STATE: Record<string, string> = { waiting: 'waiting', succeeded: 'result in', errored: 'errored', expired: 'expired', canceled: 'canceled', dropped: 'dropped (answered directly)', missing: 'ended, no result', unknown: 'not waited on, no result logged' }
 
+/** A batch with where its answer landed (batchLog.ts's batchLink): a link, or why there is none yet. */
+type LinkedBatch = BatchRow & { href?: string; why?: string }
+
 /**
  * Every batch the lab sent, newest first (Lior, 12 Dec 2026): what for, its
  * state, when it was sent, how long it took or has waited so far, what it
- * cost. Refreshes on its own while one waits; "Check now" asks the API about
+ * cost, and a link to its result (the step, its model advice, or the judge). Refreshes on its own while one waits; "Check now" asks the API about
  * the ones no run is polling (a stopped run, a restarted lab).
  */
 function BatchesScreen() {
-  const [data, setData] = useState<{ rows: BatchRow[]; topic: string } | null>(null)
+  const [data, setData] = useState<{ rows: LinkedBatch[]; topic: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
-  const load = useCallback(() => call<{ rows: BatchRow[]; topic: string }>('GET', '/api/batches').then(setData, (e: Error) => setError(e.message)), [])
+  const load = useCallback(() => call<{ rows: LinkedBatch[]; topic: string }>('GET', '/api/batches').then(setData, (e: Error) => setError(e.message)), [])
   useEffect(() => {
     void load()
   }, [load])
@@ -1379,7 +1412,7 @@ function BatchesScreen() {
     setError(null)
     setChecking(true)
     try {
-      const r = await call<{ rows: BatchRow[]; topic: string; checked: number; ended: number }>('POST', '/api/batches/check')
+      const r = await call<{ rows: LinkedBatch[]; topic: string; checked: number; ended: number }>('POST', '/api/batches/check')
       setData(r)
       setNow(Date.now())
       setChecked(`Asked about ${r.checked} waiting batch${r.checked === 1 ? '' : 'es'}: ${r.ended} had ended.`)
@@ -1421,6 +1454,7 @@ function BatchesScreen() {
               <th>Took</th>
               <th>Tokens</th>
               <th>Cost</th>
+              <th>Result</th>
             </tr>
           </thead>
           <tbody>
@@ -1441,6 +1475,7 @@ function BatchesScreen() {
                 <td>{r.ms != null ? duration(r.ms) : r.status === 'waiting' && r.sentAt ? `${duration(now - Date.parse(r.sentAt))} so far` : '–'}</td>
                 <td className="small">{r.input != null ? `${r.input} in · ${r.output} out` : '–'}</td>
                 <td>{r.usd != null ? money(r.usd) : '–'}</td>
+                <td className="small">{r.href ? <a href={r.href}>{r.href.startsWith('#/compare/') ? 'open the verdict' : r.href.endsWith('/advice') ? 'open the advice' : 'open the reply'}</a> : <span className="muted">{r.why ?? '–'}</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -1587,6 +1622,12 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
                               {x}
                             </div>
                           ))}
+                          {o.thinking && (
+                            <details>
+                              <summary className="muted">the judge&apos;s reasoning ({o.order === 'a-first' ? 'A shown first' : 'B shown first'})</summary>
+                              <Markdown text={o.thinking} />
+                            </details>
+                          )}
                         </div>
                       ))}
                     </td>

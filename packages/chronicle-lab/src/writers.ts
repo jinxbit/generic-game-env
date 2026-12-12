@@ -22,6 +22,8 @@
 // - `replay`: reuses the reply the same step kept in an earlier run (its
 //   fixed reply when it had a fix round), so a change to a parser or a
 //   check is re-tested at no cost.
+// A reused or replayed reply brings its reasoning summary along (the fixed
+// round's with a fixed reply), when the run it comes from kept one.
 // Any of them can be wrapped by `reuseWriter`: a step whose prompt is the
 // same as in an earlier run gets that run's reply back; the first step whose
 // prompt changed, and every later one that changed too, goes to the wrapped
@@ -55,9 +57,10 @@ export const askHash = (ask: Pick<Ask, 'system' | 'prompt' | 'settings'>) => has
  * debugging only (thinking.md; e.g. to spot hindsight in Frame). It is never
  * fed into a later step (Lior, 11 Dec 2026): it is written about the task,
  * not in-world, and its format can change; a later step that needs the
- * reasoning gets an explicit output field instead.
+ * reasoning gets an explicit output field instead. `thinkingFrom`: the run
+ * a reused or replayed reply's `thinking` was copied from.
  */
-export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; thinking?: string; fix?: (message: string) => Promise<{ reply: string; metrics: CallMetrics; thinking?: string }>; reusedFrom?: string } | { kind: 'waiting'; why: string }
+export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; thinking?: string; thinkingFrom?: string; fix?: (message: string) => Promise<{ reply: string; metrics: CallMetrics; thinking?: string }>; reusedFrom?: string } | { kind: 'waiting'; why: string }
 
 export interface Writer {
   name: WriterName
@@ -102,10 +105,23 @@ export function replyFile(from: string, step: string): string | null {
 }
 
 /**
+ * The reply a step of another run kept, from its reply.md at `file`: the
+ * fixed one when its first reply needed a fix round, with the reasoning
+ * summary of the same round when that run kept one.
+ */
+export function keptReply(file: string): { reply: string; thinking?: string } {
+  const dir = dirname(file)
+  const fixed = existsSync(join(dir, 'reply.fixed.md'))
+  const reply = readFileSync(fixed ? join(dir, 'reply.fixed.md') : file, 'utf8')
+  const thinking = join(dir, fixed ? 'thinking.fixed.md' : 'thinking.md')
+  return { reply, ...(existsSync(thinking) ? { thinking: readFileSync(thinking, 'utf8') } : {}) }
+}
+
+/**
  * Reuses the reply of the run at `from` (its folder) for a step whose prompt
  * hashes the same as that run's (its step.json `inputHash`, or `briefHash`
  * in a run made before recipes); asks `then` otherwise. The reply reused is
- * the one that run kept (its fixed reply when it had one).
+ * the one that run kept (its fixed reply when it had one), with its reasoning.
  */
 export function reuseWriter(from: string, then: Writer): Writer {
   return {
@@ -117,8 +133,8 @@ export function reuseWriter(from: string, then: Writer): Writer {
         const record = JSON.parse(existsSync(join(dir, 'step.json')) ? readFileSync(join(dir, 'step.json'), 'utf8') : '{}') as { inputHash?: string; briefHash?: string }
         const hash = record.inputHash ?? record.briefHash
         if (hash && hash === askHash(ask)) {
-          const reply = readFileSync(existsSync(join(dir, 'reply.fixed.md')) ? join(dir, 'reply.fixed.md') : file, 'utf8')
-          return { kind: 'reply', reply, metrics: pasted(ask, reply), reusedFrom: basename(from) }
+          const { reply, thinking } = keptReply(file)
+          return { kind: 'reply', reply, metrics: pasted(ask, reply), reusedFrom: basename(from), ...(thinking ? { thinking, thinkingFrom: basename(from) } : {}) }
         }
       }
       return then.write(ask, step, log, stopping)
@@ -126,7 +142,7 @@ export function reuseWriter(from: string, then: Writer): Writer {
   }
 }
 
-/** Replays the replies of the run at `from` (its folder), step by step. */
+/** Replays the replies of the run at `from` (its folder), step by step, with their reasoning. */
 export function replayWriter(from: string): Writer {
   return {
     name: 'replay',
@@ -134,9 +150,8 @@ export function replayWriter(from: string): Writer {
       const file = replyFile(from, step)
       if (!file) return { kind: 'waiting', why: `The run being replayed has no reply for ${step}. Paste one into reply.md, then resume.` }
       // The reply that run kept: the fixed one when its first reply needed a fix round.
-      const fixed = join(dirname(file), 'reply.fixed.md')
-      const reply = readFileSync(existsSync(fixed) ? fixed : file, 'utf8')
-      return { kind: 'reply', reply, metrics: pasted(ask, reply) }
+      const { reply, thinking } = keptReply(file)
+      return { kind: 'reply', reply, metrics: pasted(ask, reply), ...(thinking ? { thinking, thinkingFrom: basename(from) } : {}) }
     },
   }
 }

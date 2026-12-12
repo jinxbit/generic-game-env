@@ -105,7 +105,8 @@ type RunApi = { model: string; chosen: boolean; steps?: Record<string, StepApi>;
 const runApi = (c: RunConfig): RunApi => ({ model: c.model, chosen: Boolean(c.api?.model), ...(c.api?.steps ? { steps: c.api.steps } : {}), ...(c.stepOptions ? { stepOptions: c.stepOptions } : {}) })
 
 /** An llm step's step.json. */
-interface LlmRecord { name: string; kind: 'llm'; status: StepStatus; inputHash: string; replyHash?: string; metrics: CallMetrics | null; why?: string; at: string }
+/** `reusedFrom`: the run a reused reply came from; `thinkingFrom`: the run its thinking.md was copied from (a reused or replayed reply). */
+interface LlmRecord { name: string; kind: 'llm'; status: StepStatus; inputHash: string; replyHash?: string; metrics: CallMetrics | null; why?: string; reusedFrom?: string; thinkingFrom?: string; at: string }
 
 export interface RunSummary {
   id: string
@@ -204,10 +205,13 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
   let reply = readText(join(sdir, 'reply.md'))
   let metrics: CallMetrics
   let status: StepStatus
+  // Where a reused reply and its reasoning came from, kept while the step is kept.
+  let from: Pick<LlmRecord, 'reusedFrom' | 'thinkingFrom'> = {}
   if (reply !== null && prev?.inputHash === inputHash) {
     const fixed = readText(join(sdir, 'reply.fixed.md'))
     status = !prev.replyHash ? 'pasted' : hashOf(reply) === prev.replyHash ? 'cached' : 'edited'
     if (fixed !== null) reply = fixed
+    from = { ...(prev.reusedFrom ? { reusedFrom: prev.reusedFrom } : {}), ...(prev.thinkingFrom ? { thinkingFrom: prev.thinkingFrom } : {}) }
     metrics = status === 'pasted' || !prev.metrics ? { model: ask.model, effort, input: tokens, output: Math.round(reply.length / 4), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true } : prev.metrics
   } else {
     for (const f of ['reply.md', 'reply.fixed.md', 'fix.md', 'metrics.json', 'thinking.md', 'thinking.fixed.md']) rmSync(join(sdir, f), { force: true })
@@ -226,7 +230,8 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
     status = answer.reusedFrom ? 'reused' : 'new'
     log(answer.reusedFrom ? `${where(ctx)}, ${def.name}: same prompt as in ${answer.reusedFrom}, its reply reused.` : `${where(ctx)}, ${def.name}: written by the ${writer.name} writer (${tokens.toLocaleString('en')} tokens in the prompt).`)
     writeText(join(sdir, 'reply.md'), reply)
-    // What Claude thought, for debugging only: never read by a later step.
+    from = { ...(answer.reusedFrom ? { reusedFrom: answer.reusedFrom } : {}), ...(answer.thinkingFrom ? { thinkingFrom: answer.thinkingFrom } : {}) }
+    // What Claude thought, for debugging only: never read by a later step (a reused or replayed reply's is copied from its run).
     if (answer.thinking) writeText(join(sdir, 'thinking.md'), answer.thinking)
     const check = def.fixWith && !answer.reusedFrom ? TRANSFORMS[def.fixWith].check : undefined
     const message = check?.(ctx, reply)
@@ -241,7 +246,7 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
     }
   }
   writeJson(join(sdir, 'metrics.json'), metrics)
-  const record: LlmRecord = { name: def.name, kind: 'llm', status, inputHash, replyHash: hashOf(readText(join(sdir, 'reply.md')) ?? reply), metrics, at: at() }
+  const record: LlmRecord = { name: def.name, kind: 'llm', status, inputHash, replyHash: hashOf(readText(join(sdir, 'reply.md')) ?? reply), metrics, ...from, at: at() }
   writeJson(join(sdir, 'step.json'), record)
   return { kind: 'done', output: { text: reply, system }, record }
 }

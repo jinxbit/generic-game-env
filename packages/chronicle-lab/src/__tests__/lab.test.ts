@@ -22,8 +22,9 @@ import { executeRun, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
-import { parseAdvice } from '../modelAdvice.ts'
-import { contentOf, manualWriter, replayWriter, stoppable, type Ask, type Writer } from '../writers.ts'
+import { ADVICE_THINKING_FILE, keepAdvice, parseAdvice } from '../modelAdvice.ts'
+import { reasoningNote, REASONING_SINCE, stepReasoning } from '../reasoning.ts'
+import { contentOf, manualWriter, replayWriter, reuseWriter, stoppable, type Ask, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
@@ -371,6 +372,55 @@ describe('chronicle lab', () => {
     expect((await executeRun(runs, replay, replayWriter(join(runs, id)), quiet)).status).toBe('done')
   }, 60_000)
 
+  it('copies the reasoning of a replayed or reused reply: the fix round\'s with a fixed reply, marked with its run', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-reasoning-'))
+    const id = newRun(runs, 'kush', ['empire:e69', 'turns:4-5'])
+    await executeRun(runs, id, fromFixture, quiet)
+    const turn4 = join(runs, id, '2-annals', 'turn-04', '2-write')
+    const turn5 = join(runs, id, '2-annals', 'turn-05', '2-write')
+    // Turn 4 went through a fix round (its kept reply and that round's reasoning); turn 5 was answered with reasoning, no fix.
+    cpSync(join(turn4, 'reply.md'), join(turn4, 'reply.fixed.md'))
+    writeFileSync(join(turn4, 'thinking.md'), 'first round')
+    writeFileSync(join(turn4, 'thinking.fixed.md'), 'fix round')
+    writeFileSync(join(turn5, 'thinking.md'), 'turn five')
+    const replay = newRun(runs, 'kush replayed', ['empire:e69', 'turns:4-5'])
+    expect((await executeRun(runs, replay, replayWriter(join(runs, id)), quiet)).status).toBe('done')
+    const step = (run: string, turn: string) => join(runs, run, '2-annals', turn, '2-write')
+    expect(readFileSync(join(step(replay, 'turn-04'), 'thinking.md'), 'utf8')).toBe('fix round')
+    expect(readFileSync(join(step(replay, 'turn-05'), 'thinking.md'), 'utf8')).toBe('turn five')
+    expect(readJson<{ thinkingFrom?: string }>(join(step(replay, 'turn-05'), 'step.json'))?.thinkingFrom).toBe(id)
+    const view = runView(runs, replay).steps.find((s) => s.step === '2-annals/turn-05')!.chain.find((c) => c.kind === 'llm')!
+    expect(view.reasoning).toEqual({ from: id })
+    // Reused: the same prompt gets that run's reply back, its reasoning with it, and says where both came from.
+    const reused = newRun(runs, 'kush reused', ['empire:e69', 'turns:4-5'])
+    expect((await executeRun(runs, reused, reuseWriter(join(runs, id), manualWriter()), quiet)).status).toBe('done')
+    const record = readJson<{ status: string; reusedFrom?: string; thinkingFrom?: string }>(join(step(reused, 'turn-04'), 'step.json'))!
+    expect(record).toMatchObject({ status: 'reused', reusedFrom: id, thinkingFrom: id })
+    expect(readFileSync(join(step(reused, 'turn-04'), 'thinking.md'), 'utf8')).toBe('fix round')
+    // Kept on a resume: the step is cached, still from that run.
+    await executeRun(runs, reused, manualWriter(), quiet)
+    expect(readJson<{ thinkingFrom?: string }>(join(step(reused, 'turn-04'), 'step.json'))?.thinkingFrom).toBe(id)
+  }, 60_000)
+
+  it('says why a reply has no reasoning: pasted or replayed, reused, sent before the lab kept it, or Claude chose not to think', () => {
+    const sdir = mkdtempSync(join(tmpdir(), 'lab-why-'))
+    writeFileSync(join(sdir, 'reply.md'), 'a reply')
+    const api = { model: 'claude-opus-5-5', effort: 'low', input: 10, output: 1234, cacheRead: 0, cacheWrite: 0, usd: 0.01, ms: 5, firstTokenMs: 1, fixRounds: 0, estimated: false }
+    const after = new Date(REASONING_SINCE + 3_600_000).toISOString()
+    expect(reasoningNote({ status: 'new', metrics: { ...api, estimated: true, usd: null }, at: after }, sdir)).toMatch(/^Written by hand \(pasted\) or replayed/)
+    expect(reasoningNote({ status: 'pasted', metrics: null, at: after }, sdir)).toMatch(/^Written by hand/)
+    expect(reasoningNote({ status: 'reused', reusedFrom: 'run-x', metrics: api, at: after }, sdir)).toBe('Reply reused from run run-x: its reasoning is copied when that run had one.')
+    expect(reasoningNote({ status: 'reused', metrics: api, at: after }, sdir, 'run-y')).toContain('from run run-y')
+    expect(reasoningNote({ status: 'new', metrics: api, at: '2026-12-10T17:08:41.683Z' }, sdir)).toMatch(/^Written before the lab kept Claude’s reasoning \(12 Dec\)/)
+    // The files were written just now (after 12 Dec), so the step's own time decides.
+    expect(reasoningNote({ status: 'new', metrics: api, at: after }, sdir)).toBe('Claude answered without reasoning. Thinking is adaptive: Claude decides when to think, and often doesn’t at low effort or on short briefs (this step: effort low, 1,234 output tokens). A higher effort for this step makes reasoning more likely.')
+    // From the files: a note only without thinking.md or thinking.fixed.md; a fix round's alone counts.
+    writeJson(join(sdir, 'step.json'), { status: 'new', metrics: api, at: after })
+    expect(stepReasoning(sdir).note).toMatch(/^Claude answered without reasoning/)
+    writeFileSync(join(sdir, 'thinking.fixed.md'), 'fix round')
+    expect(stepReasoning(sdir)).toEqual({})
+  })
+
   it('runs draft, checks, revise: the revise prompt carries what the checks found', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-check-'))
     const config = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'], recipe: 'draft-check-revise' })
@@ -586,6 +636,13 @@ describe('chronicle lab', () => {
     const kept = (await ask('GET', at)) as View
     expect(kept.advice).toBe(answer)
     expect(kept.setting).toBe('game/write=medium:32000@claude-sonnet-5-5')
+    // Asked through the API: its reasoning is kept beside it and shown with it; a pasted answer drops it.
+    const sdir = join(runs, id, '2-annals/turn-04/2-write')
+    keepAdvice(sdir, answer, 'Weighed Sonnet against Opus.')
+    expect(((await ask('GET', at)) as View & { thinking: string | null }).thinking).toBe('Weighed Sonnet against Opus.')
+    await ask('PUT', `/api/runs/${id}/file?path=2-annals/turn-04/2-write/model-advice.md`, { text: answer })
+    expect(existsSync(join(sdir, ADVICE_THINKING_FILE))).toBe(false)
+    expect(((await ask('GET', at)) as View & { thinking: string | null }).thinking).toBeNull()
     expect(((await ask('GET', `/api/runs/${id}`)) as RunView).steps.some((s) => s.stale)).toBe(false)
     await expect(ask('GET', `/api/runs/${id}/model-advice?pass=../x&folder=`)).rejects.toThrow(/Which step/)
     expect(parseAdvice('no block')).toBeNull()

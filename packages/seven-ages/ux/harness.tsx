@@ -115,6 +115,12 @@ if (scene === 'limits') {
   // And a hand card that shows them on its tooltip: the Toltecs (c10, no cavalry, no ships).
   state.game.players[viewer]?.hand.unshift(CE_ID_BASE + 10)
 }
+// Dark scene: every other empire on a Dark age space (src/view/DarkAge.tsx).
+if (scene === 'dark') {
+  Object.values(state.game.empires).forEach((e, i) => {
+    if (i % 2 === 0) e.level = 7
+  })
+}
 // Leaders scene: the bots seldom raise any, so put a few counters on the map —
 // a named and an unnamed one with a stack, three on one stack, one alone.
 if (scene === 'leaders') {

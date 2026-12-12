@@ -493,3 +493,36 @@ describe('map table', () => {
 
 
 const UNIT_NAME = (s: GameState, id: string) => UNIT_TYPE[s.game.units[id].type]?.name ?? s.game.units[id].type
+
+describe('empires dock on a desktop', () => {
+  it('pins the empire acting now at the top, even when another player owns it', () => {
+    let s = newGame({ players: 3 })
+    const actingOf = (x: GameState) => {
+      const st = x.game.step as { empireId?: unknown }
+      return typeof st.empireId === 'string' ? st.empireId : null
+    }
+    for (let i = 0; i < 400 && !actingOf(s); i++) s = play(s, simplestMove(s, 1), i)
+    const acting = actingOf(s)!
+    expect(acting).toBeTruthy()
+    const owner = s.game.empires[acting].owner
+    const viewer = s.players.find((p) => p.id !== owner)!.id
+    render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={viewer} submitting={false} onAction={() => {}} platform={platform} />)
+    const pinned = screen.getByRole('region', { name: `Current empire: ${s.game.empires[acting].name}` })
+    expect(within(pinned).getByText('Acting now')).toBeTruthy()
+    expect(within(pinned).getByText('acting')).toBeTruthy()
+  })
+})
+
+describe('dark ages on the empire card', () => {
+  it('tags an empire on a Dark age space and says it gets no Free progress without a Scientist', () => {
+    const s = structuredClone(untilMarkers(newGame({ players: 3 })))
+    const me = s.pendingPlayerIds[0]
+    const mine = Object.values(s.game.empires).find((e) => e.owner === me)
+    if (!mine) return
+    s.game.empires[mine.id].level = 7
+    for (const l of Object.values(s.game.leaders)) if (l.empireId === mine.id) l.types = l.types.filter((x) => x !== 'scientist')
+    render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    expect(screen.getAllByText(/☾ Dark age/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Level 7 is a Dark age space: no Free progress without a Scientist/)).toBeTruthy()
+  })
+})

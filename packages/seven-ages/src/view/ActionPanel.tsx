@@ -13,6 +13,7 @@ import { CombatRounds, TroopsLine } from './CombatLog.tsx'
 import { groupUnits } from './groupUnits.ts'
 import { UnitShield } from './UnitShield.tsx'
 import { statsOf } from '../engine/query.ts'
+import { nonEmpireAllowance } from '../engine/turn.ts'
 import { buildOptions, type BuildChoice, type BuildOptions } from './buildOptions.ts'
 import { cardLabel, FACE_OPTIONS, RELIGION_OPTIONS, specsFor, UNIT_TYPE_OPTIONS, type ActionSpec, type Field } from './actionForms.ts'
 import { createRandom } from '@game-platform/sdk'
@@ -426,7 +427,9 @@ function MarkerForm({ state, me, prompt, submitting, onAction }: { state: GameSt
   const g = state.game
   const mine = Object.values(g.empires).filter((e) => e.owner === me)
   const [faces, setFaces] = useState<Record<string, MarkerFace>>({})
-  const [loose, setLoose] = useState<MarkerFace[]>(['start'])
+  // Only as many markers in front of you as the rules allow: none once you hold your maximum of empires (01.003).
+  const allowance = nonEmpireAllowance(contextFor(state, null), me)
+  const [loose, setLoose] = useState<MarkerFace[]>(allowance > 0 ? ['start'] : [])
   const placements = [...mine.map((e) => ({ empireId: e.id as string | null, face: faces[e.id] ?? 'production' })), ...loose.map((f) => ({ empireId: null, face: f }))]
   return (
     <fieldset className="rounded border border-neutral-800 p-2">
@@ -448,9 +451,11 @@ function MarkerForm({ state, me, prompt, submitting, onAction }: { state: GameSt
           </div>
         ))}
         <div className="flex gap-2">
-          <button className="rounded border border-neutral-600 px-2 text-xs text-neutral-300" onClick={() => setLoose([...loose, 'destiny'])}>
-            + marker in front of you
-          </button>
+          {loose.length < allowance && (
+            <button className="rounded border border-neutral-600 px-2 text-xs text-neutral-300" onClick={() => setLoose([...loose, 'destiny'])}>
+              + marker in front of you
+            </button>
+          )}
           <button className={button} disabled={submitting} onClick={() => onAction({ type: 'PLACE_MARKERS', playerId: me, prompt, placements })}>
             Place markers
           </button>

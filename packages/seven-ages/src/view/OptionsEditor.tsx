@@ -111,7 +111,7 @@ export function OptionsEditor({ value, onChange, disabled = false }: GameOptions
       </fieldset>
 
       <fieldset className="flex flex-wrap items-center gap-1.5">
-        <legend className="mb-1 text-neutral-400">Maximum empires per player</legend>
+        <legend className="mb-1 text-neutral-400">Maximum empires each player may hold (not the number of players)</legend>
         {MAX_EMPIRE_CHOICES.map(([n, label]) => (
           <button
             key={n}
@@ -123,7 +123,7 @@ export function OptionsEditor({ value, onChange, disabled = false }: GameOptions
             className={`rounded-md border px-2 py-1 disabled:opacity-50 ${value.maxEmpires === n ? 'border-amber-500 bg-amber-900/60 font-semibold text-amber-100' : 'border-neutral-700 bg-neutral-900 text-neutral-100 hover:border-neutral-500'}`}
             onClick={() => set('maxEmpires', n)}
           >
-            {label}
+            {n === 0 ? `${label}: ${value.colours * 3} empires ÷ players` : `${label} each`}
           </button>
         ))}
       </fieldset>

@@ -10,6 +10,7 @@ import { newGame, play, rejection, simplestMove } from '../testing.ts'
 import { NEW_ROOM_OPTIONS, normalizeGameOptions, type GameState } from '../rules.ts'
 import type { GameOptions } from '../types.ts'
 import { OptionsEditor } from '../view/OptionsEditor.tsx'
+import { ActionPanel } from '../view/ActionPanel.tsx'
 
 afterEach(cleanup)
 
@@ -50,14 +51,27 @@ describe('maximum empires per player', () => {
   it('the room form sets the cap with a button and shows only that one chosen', () => {
     const changes: GameOptions[] = []
     const { rerender } = render(createElement(OptionsEditor, { value: NEW_ROOM_OPTIONS, onChange: (o: GameOptions) => changes.push(o) }))
-    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    fireEvent.click(screen.getByRole('button', { name: '2 each' }))
     expect(changes.at(-1)!.maxEmpires).toBe(2)
     rerender(createElement(OptionsEditor, { value: changes.at(-1)!, onChange: (o: GameOptions) => changes.push(o) }))
-    const two = screen.getByRole('button', { name: '2' })
+    const two = screen.getByRole('button', { name: '2 each' })
     expect(two.getAttribute('aria-pressed')).toBe('true')
     // The chosen look must not sit beside the plain one's colours: Tailwind's stylesheet order, not class order, would pick neutral.
     expect(two.className).toContain('border-amber-500')
     expect(two.className).not.toContain('border-neutral-700')
-    expect(screen.getByRole('button', { name: 'Rulebook' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: `Rulebook: ${NEW_ROOM_OPTIONS.colours * 3} empires ÷ players` }).getAttribute('aria-pressed')).toBe('false')
+    // The cap is per player, not a player count (a room with 5 players once picked "5" meaning that).
+    expect(screen.getByText(/not the number of players/)).toBeTruthy()
+  })
+
+  it('the classic action panel offers no marker in front of a player at the cap', () => {
+    const capped = markersWithEmpire({ maxEmpires: 1 })
+    render(createElement(ActionPanel, { state: capped.s, me: capped.me, submitting: false, onAction: () => {}, selected: null, onSelect: () => {} }))
+    expect(screen.queryByText('In front of you')).toBeNull()
+    expect(screen.queryByRole('button', { name: '+ marker in front of you' })).toBeNull()
+    cleanup()
+    const free = markersWithEmpire({})
+    render(createElement(ActionPanel, { state: free.s, me: free.me, submitting: false, onAction: () => {}, selected: null, onSelect: () => {} }))
+    expect(screen.getByText('In front of you')).toBeTruthy()
   })
 })

@@ -544,6 +544,14 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
         Formats <FormatsPick value={formats} onChange={setFormats} recipes={recipes} />
         <span className="muted small">Stage 4: what players read, made after all the annals, from the base annals (and the sources, when the run has them). About: an entry (annal:75) or words for a story, a request for a podcast, a subject (empire:e69 or a name) for an article.</span>
       </label>
+      {/* Open, right under the recipes it lists the steps of (Lior, 12 Dec 2026: "I want to be able to configure each step differently"). */}
+      <details open>
+        <summary>
+          <strong>Model per step</strong>
+          {apiChosen(api) ? `: ${apiSummary(api)}` : ': each step as its recipe or brief says, on the run’s model'}
+        </summary>
+        <ApiSettingsForm value={api} onChange={setApi} recipe={recipe} relations={relations} sources={sources} formats={formats.map((f) => f.split('=')[0])} />
+      </details>
       <fieldset className="step-options">
         <legend>Step options</legend>
         <StepOptionsForm value={stepOptions} onChange={setStepOptions} recipe={recipe} relations={relations} sources={sources} />
@@ -572,10 +580,6 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
         </span>
         <span className="muted small">Empty = all; 0 = the engine story only.</span>
       </label>
-      <details>
-        <summary>API settings{apiChosen(api) ? `: ${apiSummary(api)}` : ' (as the game: each step as its brief says)'}</summary>
-        <ApiSettingsForm value={api} onChange={setApi} recipe={recipe} relations={relations} sources={sources} formats={formats.map((f) => f.split('=')[0])} />
-      </details>
       <button onClick={submit}>Start the run</button>
       <Cli command={commandFor({ kind: 'run', ...asked })} />
       <ErrorLine error={error} />
@@ -784,7 +788,7 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
         </select>
       </div>
       <details>
-        <summary>Fork or rerun with other API settings{otherApi ? `: ${apiChosen(otherApi) ? apiSummary(otherApi) : 'each step as its brief says'}` : ' (now: the same as this run)'}</summary>
+        <summary>Fork or rerun with another model per step (effort, max tokens){otherApi ? `: ${apiChosen(otherApi) ? apiSummary(otherApi) : 'each step as its brief says'}` : ' (now: the same as this run)'}</summary>
         <p className="muted small">Set here, Fork and Rerun above use these instead of this run&apos;s. A step whose settings change is written again (its reply is not reused).</p>
         <ApiSettingsForm value={otherApi ?? config.api ?? {}} onChange={setOtherApi} recipe={config.recipe ?? 'game'} relations={config.relations ?? ''} sources={config.sources ?? ''} formats={(config.formats ?? []).map((f) => f.recipe)} />
         {otherApi && (
@@ -982,6 +986,7 @@ function StepPanel({ id, step, open, mark, onMarked, onSaved, onOpenStep }: { id
                 </span>
                 <span className={`status ${c.status}`}>{c.status}</span>
                 {c.changed ? <span className="tag">edited since it ran</span> : c.stale && <span className="tag stale">stale: Run redoes it</span>}
+                {c.kind === 'llm' && c.metrics?.model && <span className="muted small" title={`What this step ran with: ${c.metrics.model}, effort ${c.metrics.effort}`}>{c.metrics.model.replace(/^claude-/, '')} · {c.metrics.effort}</span>}
                 {c.metrics?.usd != null && <span className="muted small">{money(c.metrics.usd)}</span>}
               </button>
             </span>
@@ -1037,6 +1042,7 @@ function StepFiles({ id, pass, step, show, onSaved, onOpenStep }: { id: string; 
               <Markdown text={fixReasoning} />
             </details>
           )}
+          {!step.files.includes('thinking.md') && step.files.includes('thinking.fixed.md') && <p className="muted small">The first reply came without reasoning (Claude chose not to think); only the fix round&apos;s was kept.</p>}
           {(reasoning || fixReasoning) && step.reasoning?.from && <p className="muted small">Reasoning copied from run {step.reasoning.from}.</p>}
           {!reasoning && !fixReasoning && !step.files.includes('thinking.md') && !step.files.includes('thinking.fixed.md') && <p className="muted small">No reasoning summary for this reply. {step.reasoning?.note ?? 'It was pasted, replayed or reused, written before the lab kept them, or Claude answered without thinking.'}</p>}
           <Markdown text={text} />
@@ -1217,7 +1223,7 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
       {view.setting && (
         <p>
           Suggested: <code>{view.setting}</code> <CopyText text={`--api ${view.setting}`} label="copy as --api" />
-          <span className="muted small"> Set it under API settings when you start, fork or rerun a run.</span>
+          <span className="muted small"> Set it under Model per step when you start a run, or under "another model per step" to fork or rerun one.</span>
         </p>
       )}
       {view.thinking && (

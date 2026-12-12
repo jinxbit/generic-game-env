@@ -10,10 +10,12 @@
 // The third layer, a blind judge, comes with the workbench's next step.
 
 /** Dollars per million tokens. Check against https://platform.claude.com/docs/en/about-claude/pricing when a price changes. */
-export const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
+type Price = { input: number; output: number; cacheRead: number; cacheWrite: number }
+/** `long`: the price of a call whose prompt (input, cache reads and writes) is over `over` tokens (Haiku 5.5: five times as much above 100K). */
+export const PRICES: Record<string, Price & { long?: Price & { over: number } }> = {
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
-  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, long: { over: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 } },
   'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
 }
 
@@ -46,8 +48,9 @@ export const estimateTokens = (text: string): number => Math.round(text.length /
 
 /** What these tokens cost on `model`, at half price when they went through a batch. */
 export function usd(model: string, u: Usage, batch = false): number | null {
-  const p = PRICES[model]
-  if (!p) return null
+  const price = PRICES[model]
+  if (!price) return null
+  const p = price.long && u.input + u.cacheRead + u.cacheWrite > price.long.over ? price.long : price
   return Math.round(((u.input * p.input + u.output * p.output + u.cacheRead * p.cacheRead + u.cacheWrite * p.cacheWrite) / 1e6) * (batch ? BATCH_DISCOUNT : 1) * 10000) / 10000
 }
 

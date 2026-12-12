@@ -19,7 +19,7 @@ vi.mock('@anthropic-ai/sdk', () => ({
         retrieve: async () => ({ processing_status: ++api.polls >= api.endAfter ? 'ended' : 'in_progress' }),
         results: async (id: string) =>
           (async function* () {
-            yield { custom_id: 'ask', result: { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: `reply from ${id}` }], usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } }
+            yield { custom_id: 'ask', result: { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: `Weighing ${id}.`, signature: 'sig' }, { type: 'text', text: `reply from ${id}` }], usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } }
           })(),
       },
     }
@@ -43,9 +43,11 @@ describe('batch writer', () => {
     expect(answer.kind).toBe('reply')
     if (answer.kind !== 'reply') return
     expect(answer.reply).toBe('reply from msgbatch_1')
+    // The thinking summary comes back for the step's thinking.md, apart from the reply.
+    expect(answer.thinking).toBe('Weighing msgbatch_1.')
     expect(answer.metrics).toMatchObject({ batch: true, usd: 3, input: 1_000_000, effort: 'low' })
     const params = api.created[0][0].params
-    expect(params).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort: 'low' } })
+    expect(params).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 32000, thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'low' } })
     expect(params).not.toHaveProperty('fallbacks')
     expect(lines[0]).toMatch(/Sent as batch msgbatch_1/)
     // Done: nothing is left waiting.

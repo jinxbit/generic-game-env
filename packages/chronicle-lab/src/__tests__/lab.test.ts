@@ -186,6 +186,9 @@ describe('chronicle lab', () => {
     const u = { input: 1_000_000, output: 100_000, cacheRead: 0, cacheWrite: 0 }
     expect(usd('claude-opus-5-5', u, true)).toBe(3)
     expect(usd('claude-sonnet-5-5', u)).toBe(3)
+    // Haiku 5.5 costs five times as much for a prompt over 100K tokens.
+    expect(usd('claude-haiku-5-5', { input: 50_000, output: 10_000, cacheRead: 0, cacheWrite: 0 })).toBe(0.01)
+    expect(usd('claude-haiku-5-5', { input: 150_000, output: 10_000, cacheRead: 0, cacheWrite: 0 })).toBe(0.1)
   })
 
   it('serves the workbench page: start, paste, resume, fork with an edited brief, compare, and stays inside the run', async () => {

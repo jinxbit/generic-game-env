@@ -755,7 +755,7 @@ function Tabs({ tabs, active, onPick, label }: { tabs: string[]; active: string 
   )
 }
 
-const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'output.md', 'result.md', 'setup.md', 'material.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
+const STEP_TABS = ['brief.md', 'system.md', 'reply.md', 'thinking.md', 'output.md', 'result.md', 'setup.md', 'material.md', 'checks.json', 'metrics.json', 'fix.md', 'reply.fixed.md', 'thinking.fixed.md', 'parsed.json', 'rolls.json', 'step.json']
 
 /** One annals turn: its recipe's chain of steps, then the picked step's files. */
 function StepPanel({ id, step, mark, onMarked, onSaved, onOpenStep }: { id: string; step: RunView['steps'][number]; mark?: TurnMarkValue; onMarked: () => void; onSaved: (child?: string) => void; onOpenStep: (step: string) => void }) {

@@ -205,7 +205,7 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
     if (fixed !== null) reply = fixed
     metrics = status === 'pasted' || !prev.metrics ? { model: ask.model, effort, input: tokens, output: Math.round(reply.length / 4), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true } : prev.metrics
   } else {
-    for (const f of ['reply.md', 'reply.fixed.md', 'fix.md', 'metrics.json']) rmSync(join(sdir, f), { force: true })
+    for (const f of ['reply.md', 'reply.fixed.md', 'fix.md', 'metrics.json', 'thinking.md', 'thinking.fixed.md']) rmSync(join(sdir, f), { force: true })
     const answer = await writer.write(ask, stepPath, (line) => log(`${where(ctx)}, ${def.name}: ${line}`))
     if (answer.kind === 'waiting') {
       // What asking Claude would cost: the prompt is known, the reply is not.
@@ -221,6 +221,8 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
     status = answer.reusedFrom ? 'reused' : 'new'
     log(answer.reusedFrom ? `${where(ctx)}, ${def.name}: same prompt as in ${answer.reusedFrom}, its reply reused.` : `${where(ctx)}, ${def.name}: written by the ${writer.name} writer (${tokens.toLocaleString('en')} tokens in the prompt).`)
     writeText(join(sdir, 'reply.md'), reply)
+    // What Claude thought, for debugging only: never read by a later step.
+    if (answer.thinking) writeText(join(sdir, 'thinking.md'), answer.thinking)
     const check = def.fixWith && !answer.reusedFrom ? TRANSFORMS[def.fixWith].check : undefined
     const message = check?.(ctx, reply)
     if (message && answer.fix) {
@@ -228,6 +230,7 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
       log(`${where(ctx)}, ${def.name}: the reply doesn't pass ${def.fixWith}; asking for a fix…`)
       const again = await answer.fix(message)
       writeText(join(sdir, 'reply.fixed.md'), again.reply)
+      if (again.thinking) writeText(join(sdir, 'thinking.fixed.md'), again.thinking)
       metrics = addMetrics(metrics, again.metrics)
       reply = again.reply
     }

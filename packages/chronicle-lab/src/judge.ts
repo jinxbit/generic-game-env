@@ -436,6 +436,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
         reply = answer.reply
         metrics = answer.metrics
         writeText(join(odir, 'reply.md'), reply)
+        if (answer.thinking) writeText(join(odir, 'thinking.md'), answer.thinking)
         writeJson(join(odir, 'metrics.json'), metrics)
       }
       let verdict: OrderVerdict

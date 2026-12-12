@@ -49,7 +49,14 @@ export interface Ask {
 /** What a reply answers: the prompt, and the run's own API settings when it has any (so a run made before them hashes as it did). */
 export const askHash = (ask: Pick<Ask, 'system' | 'prompt' | 'settings'>) => hashOf(ask.system + '\n' + ask.prompt + (ask.settings ? `\n@${ask.settings}` : ''))
 
-export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; fix?: (message: string) => Promise<{ reply: string; metrics: CallMetrics }>; reusedFrom?: string } | { kind: 'waiting'; why: string }
+/**
+ * `thinking`: the summary of Claude's thinking for this reply, kept for
+ * debugging only (thinking.md; e.g. to spot hindsight in Frame). It is never
+ * fed into a later step (Lior, 11 Dec 2026): it is written about the task,
+ * not in-world, and its format can change; a later step that needs the
+ * reasoning gets an explicit output field instead.
+ */
+export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; thinking?: string; fix?: (message: string) => Promise<{ reply: string; metrics: CallMetrics; thinking?: string }>; reusedFrom?: string } | { kind: 'waiting'; why: string }
 
 export interface Writer {
   name: WriterName
@@ -141,7 +148,8 @@ export function requestOf(ask: Ask, messages: Anthropic.Beta.BetaMessageParam[])
   return {
     model: ask.model,
     max_tokens: ask.maxTokens,
-    thinking: { type: 'adaptive' as const },
+    // Summarized, so the lab can keep what Claude thought (thinking.md); billed the same as omitted.
+    thinking: { type: 'adaptive' as const, display: 'summarized' as const },
     output_config: { effort: ask.effort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' },
     cache_control: { type: 'ephemeral' as const },
     // The system prompt is the first layer: always the same for a step, so marked too.
@@ -163,7 +171,7 @@ function sdkLoader(apiKey: string | undefined, writer: string): () => Promise<An
     ))
 }
 
-type Call = { reply: string; usage: Usage; ms: number; firstTokenMs: number | null }
+type Call = { reply: string; thinking: string; usage: Usage; ms: number; firstTokenMs: number | null }
 type Caller = (ask: Ask, messages: Anthropic.Beta.BetaMessageParam[], log: (line: string) => void) => Promise<Call>
 
 /** A writer from one way of calling Claude: the first reply, and a fix round in the same conversation. */
@@ -178,22 +186,25 @@ function claudeWriter(name: 'api' | 'batch', call: Caller): Writer {
         kind: 'reply',
         reply: first.reply,
         metrics: metricsOf(ask, first, 0),
+        ...(first.thinking ? { thinking: first.thinking } : {}),
         fix: async (message) => {
+          // The fix round replays this step's own conversation, thinking blocks included, as the API asks; nothing of it reaches another step.
           messages.push({ role: 'user', content: message })
           const again = await call(ask, messages, log)
-          return { reply: again.reply, metrics: metricsOf(ask, again, 1) }
+          return { reply: again.reply, metrics: metricsOf(ask, again, 1), ...(again.thinking ? { thinking: again.thinking } : {}) }
         },
       }
     },
   }
 }
 
-/** The reply's text, after checking it wasn't refused or cut off; Claude's turn is added to `messages` for a fix round. */
-function replyOf(message: { stop_reason: string | null; content: Anthropic.Beta.BetaContentBlock[] | Anthropic.ContentBlock[] }, messages: Anthropic.Beta.BetaMessageParam[]): string {
+/** The reply's text and thinking summary, after checking it wasn't refused or cut off; Claude's turn is added to `messages` for a fix round. */
+function replyOf(message: { stop_reason: string | null; content: Anthropic.Beta.BetaContentBlock[] | Anthropic.ContentBlock[] }, messages: Anthropic.Beta.BetaMessageParam[]): { reply: string; thinking: string } {
   if (message.stop_reason === 'refusal') throw new Error('Claude declined to answer.')
   if (message.stop_reason === 'max_tokens') throw new Error('The answer ran past the token limit.')
   messages.push({ role: 'assistant', content: message.content as Anthropic.Beta.BetaContentBlock[] })
-  return (message.content as { type: string; text?: string }[]).flatMap((b) => (b.type === 'text' ? [b.text ?? ''] : [])).join('')
+  const blocks = message.content as { type: string; text?: string; thinking?: string }[]
+  return { reply: blocks.flatMap((b) => (b.type === 'text' ? [b.text ?? ''] : [])).join(''), thinking: blocks.flatMap((b) => (b.type === 'thinking' && b.thinking ? [b.thinking] : [])).join('\n\n') }
 }
 
 const usageOf = (u: Anthropic.Usage | Anthropic.Beta.BetaUsage): Usage => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 })
@@ -212,8 +223,7 @@ export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API
       if (first === null) first = Date.now() - started
     })
     const message = await stream.finalMessage()
-    const reply = replyOf(message, messages)
-    return { reply, usage: usageOf(message.usage), ms: Date.now() - started, firstTokenMs: first }
+    return { ...replyOf(message, messages), usage: usageOf(message.usage), ms: Date.now() - started, firstTokenMs: first }
   })
 }
 
@@ -255,8 +265,7 @@ export function batchWriter(dir: string, options: { apiKey?: string; pollMs?: nu
     if (!result) throw new Error(`Batch ${pending.id} ended with no result.`)
     if (result.type === 'errored') throw new Error(`Batch ${pending.id}: ${result.error.error.message}`)
     if (result.type !== 'succeeded') throw new Error(`Batch ${pending.id} was ${result.type}; resume the run to send it again.`)
-    const reply = replyOf(result.message, messages)
-    return { reply, usage: usageOf(result.message.usage), ms: Date.now() - Math.min(started, Date.parse(pending.submittedAt)), firstTokenMs: null }
+    return { ...replyOf(result.message, messages), usage: usageOf(result.message.usage), ms: Date.now() - Math.min(started, Date.parse(pending.submittedAt)), firstTokenMs: null }
   })
 }
 

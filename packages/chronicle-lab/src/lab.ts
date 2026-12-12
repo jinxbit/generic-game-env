@@ -96,8 +96,9 @@ export function createRun(runs: string, r: NewRun): RunConfig {
   return config
 }
 
-export function writerFor(name: WriterName, from: string | undefined, runs: string, reuse?: string): Writer {
-  const writer = name === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : name === 'batch' ? batchWriter(join(runs, '.batches')) : name === 'replay' ? replayFrom(from, runs) : manualWriter()
+/** `about`: what its batches are sent for, for the batch log and the ntfy notices (batchLog.ts). */
+export function writerFor(name: WriterName, from: string | undefined, runs: string, reuse?: string, about: { run?: string; label?: string } = {}): Writer {
+  const writer = name === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : name === 'batch' ? batchWriter(join(runs, '.batches'), about) : name === 'replay' ? replayFrom(from, runs) : manualWriter()
   return reuse ? reuseWriter(join(runs, findRun(runs, reuse)), writer) : writer
 }
 
@@ -108,7 +109,7 @@ function replayFrom(from: string | undefined, runs: string): Writer {
 
 /** A run's writer as its run.json says, or with another name (resume --writer). */
 export function writerForRun(runs: string, config: RunConfig, name?: WriterName, from?: string): Writer {
-  return writerFor(name ?? config.writer.name, from ?? config.writer.from, runs, config.writer.reuse)
+  return writerFor(name ?? config.writer.name, from ?? config.writer.from, runs, config.writer.reuse, { run: config.id, label: config.label })
 }
 
 /**

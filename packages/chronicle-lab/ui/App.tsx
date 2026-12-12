@@ -5,6 +5,7 @@
 //                  steps, each step's files in tabs; edit, re-run, rerun on the code as it is now;
 // - #/compare/<a>/<b>  two runs side by side: the blind judge (run it, verdict per turn, your marks),
 //                  each turn's recipe steps by name, brief sections, annal entries;
+// - #/batches     every batch the lab sent (batchLog.ts): waiting, result in, how long, what it cost;
 // - #/recipes     every recipe and transform; #/recipe/<name> one recipe's steps and templates,
 //                  copy and edit into your own; #/new/<recipe> starts a run with it.
 // Everything shown is a file in the run's folder (src/api.ts reads them); the
@@ -22,6 +23,7 @@ import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
 import { CopyText, FileText, Markdown, copyToClipboard } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
+import type { BatchRow } from '../src/batchLog.ts'
 
 interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string }
 
@@ -58,6 +60,7 @@ export function App() {
         <a href="#/">Chronicle lab</a>
         <a href="#/">Runs</a>
         <a href="#/recipes">Recipes</a>
+        <a href="#/batches">Batches</a>
         {settings && (
           <span className="muted">
             Runs in {settings.runsDir} · {settings.model} · {settings.hasKey ? 'API key found' : 'no API key (manual and replay only)'}
@@ -68,6 +71,8 @@ export function App() {
         <RunScreen key={route[1]} id={route[1]} settings={settings} />
       ) : route[0] === 'compare' && route[1] && route[2] ? (
         <CompareScreen a={route[1]} b={route[2]} settings={settings} />
+      ) : route[0] === 'batches' ? (
+        <BatchesScreen />
       ) : route[0] === 'recipes' ? (
         <RecipesScreen />
       ) : route[0] === 'recipe' && route[1] ? (
@@ -1212,6 +1217,108 @@ function Editor({ id, path, initial, what, onSaved, onCancel }: { id: string; pa
       </div>
       <ErrorLine error={error} />
     </div>
+  )
+}
+
+// ---------------------------------------------------------------- batches
+
+const duration = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : ms < 3_600_000 ? `${Math.round(ms / 6000) / 10} min` : `${Math.round(ms / 360_000) / 10} h`)
+const BATCH_STATE: Record<string, string> = { waiting: 'waiting', succeeded: 'result in', errored: 'errored', expired: 'expired', canceled: 'canceled', dropped: 'dropped (answered directly)', missing: 'ended, no result', unknown: 'not waited on, no result logged' }
+
+/**
+ * Every batch the lab sent, newest first (Lior, 12 Dec 2026): what for, its
+ * state, when it was sent, how long it took or has waited so far, what it
+ * cost. Refreshes on its own while one waits; "Check now" asks the API about
+ * the ones no run is polling (a stopped run, a restarted lab).
+ */
+function BatchesScreen() {
+  const [data, setData] = useState<{ rows: BatchRow[]; topic: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState<string | null>(null)
+  const [now, setNow] = useState(Date.now())
+  const load = useCallback(() => call<{ rows: BatchRow[]; topic: string }>('GET', '/api/batches').then(setData, (e: Error) => setError(e.message)), [])
+  useEffect(() => {
+    void load()
+  }, [load])
+  const waiting = data?.rows.some((r) => r.status === 'waiting') ?? false
+  useEffect(() => {
+    if (!waiting) return
+    const t = setInterval(() => (setNow(Date.now()), void load()), 15_000)
+    return () => clearInterval(t)
+  }, [waiting, load])
+  const check = async () => {
+    setError(null)
+    setChecking(true)
+    try {
+      const r = await call<{ rows: BatchRow[]; topic: string; checked: number; ended: number }>('POST', '/api/batches/check')
+      setData(r)
+      setNow(Date.now())
+      setChecked(`Asked about ${r.checked} waiting batch${r.checked === 1 ? '' : 'es'}: ${r.ended} had ended.`)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
+  if (!data) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
+  const total = data.rows.reduce((n, r) => n + (r.usd ?? 0), 0)
+  return (
+    <main>
+      <div className="bar">
+        <h1>Batches</h1>
+        <span className="muted">
+          {data.rows.length} sent · {data.rows.filter((r) => r.status === 'waiting').length} waiting · {money(total)} in all
+        </span>
+        <button onClick={check} disabled={checking || !waiting} title="Ask the API about the batches still waiting: a stopped run or a restarted lab no longer polls them. An ended one is logged; its reply is kept when its run is resumed.">
+          {checking ? 'Checking…' : 'Check now'}
+        </button>
+        {checked && <span className="muted small">{checked}</span>}
+      </div>
+      <p className="muted small">
+        A notice goes to ntfy when a batch&apos;s result comes in: subscribe to <a href={`https://ntfy.sh/${data.topic}`}>ntfy.sh/{data.topic}</a> in the ntfy app.
+      </p>
+      <ErrorLine error={error} />
+      {data.rows.length === 0 ? (
+        <p className="muted">No batches yet.</p>
+      ) : (
+        <table className="runs">
+          <thead>
+            <tr>
+              <th>Sent</th>
+              <th>For</th>
+              <th>Step</th>
+              <th>Model</th>
+              <th>State</th>
+              <th>Took</th>
+              <th>Tokens</th>
+              <th>Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r) => (
+              <tr key={r.id} title={r.id}>
+                <td>{r.sentAt ? when(r.sentAt) : '–'}</td>
+                <td>{r.run ? <a href={`#/run/${enc(r.run)}`}>{r.label ?? r.run}</a> : (r.label ?? <span className="muted">(sent before the log)</span>)}</td>
+                <td className="small">{r.step ?? '–'}</td>
+                <td className="small">
+                  {r.model ?? '–'}
+                  {r.effort ? ` · ${r.effort}` : ''}
+                </td>
+                <td>
+                  <span className={`status ${r.status === 'succeeded' ? 'done' : r.status === 'waiting' ? 'waiting' : r.status === 'dropped' ? '' : 'failed'}`}>{BATCH_STATE[r.status] ?? r.status}</span>
+                  {r.resumed ? <span className="muted small"> · waited on again {r.resumed}×</span> : null}
+                  {r.error && <div className="muted small">{r.error}</div>}
+                </td>
+                <td>{r.ms != null ? duration(r.ms) : r.status === 'waiting' && r.sentAt ? `${duration(now - Date.parse(r.sentAt))} so far` : '–'}</td>
+                <td className="small">{r.input != null ? `${r.input} in · ${r.output} out` : '–'}</td>
+                <td>{r.usd != null ? money(r.usd) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </main>
   )
 }
 

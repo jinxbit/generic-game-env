@@ -27,7 +27,8 @@ import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfi
 import { stoppable, type WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 import { ADVICE_FILE, ADVICE_SETTINGS, adviceView } from './modelAdvice.ts'
-import { apiWriter, batchWriter } from './writers.ts'
+import { apiWriter, batchWriter, checkBatches } from './writers.ts'
+import { batchList, NTFY_TOPIC } from './batchLog.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 /** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
@@ -203,7 +204,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     jobs.set(job.id, job)
     void (async () => {
       try {
-        const report = await runJudge(runs, a, b, stoppable(writerFor(writer, undefined, runs), () => !!job.stopping), { ...(only?.length ? { only } : {}) }, (line) => job.lines.push(line))
+        const report = await runJudge(runs, a, b, stoppable(writerFor(writer, undefined, runs, undefined, { run: a, label: `judge ${a} vs ${b}` }), () => !!job.stopping), { ...(only?.length ? { only } : {}) }, (line) => job.lines.push(line))
         job.status = report.turns.some((t) => t.orders.some((o) => o.status === 'waiting')) ? 'waiting' : report.turns.some((t) => t.orders.some((o) => o.status === 'failed')) ? 'failed' : 'done'
       } catch (e) {
         job.error = e instanceof Error ? e.message : String(e)
@@ -247,6 +248,16 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       }
       out.push({ key: 'judge', recipe: 'judge', step: 'judge', stage: 'judge', effort: 'medium', maxTokens: 8000 })
       return { model: model(), steps: out }
+    }
+    // Every batch the lab sent (batchLog.ts); POST check: ask the API about the ones no run is polling.
+    if (head === 'batches' && !id && method === 'GET') return { rows: batchList(join(runs, '.batches')), topic: NTFY_TOPIC }
+    if (head === 'batches' && id === 'check' && method === 'POST') {
+      try {
+        const r = await checkBatches(join(runs, '.batches'))
+        return { ...r, rows: batchList(join(runs, '.batches')), topic: NTFY_TOPIC }
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
     }
     if (head === 'jobs' && !id && method === 'GET') {
       const run = url.searchParams.get('run')
@@ -344,7 +355,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
           running.stopping = true
           running.lines.push('Asked directly instead: this batch is dropped.')
         }
-        const writer = writerName === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : batchWriter(join(runs, '.batches'))
+        const writer = writerName === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : batchWriter(join(runs, '.batches'), { run, label: `${runConfig(runs, run).label} · model advice` })
         const job: Job = { id: String(jobs.size + 1), run: key, lines: [`Asking ${ADVICE_SETTINGS.model} ${writerName === 'api' ? 'directly' : 'through the Batches API'}.`], done: false }
         jobs.set(job.id, job)
         void (async () => {

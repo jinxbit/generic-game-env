@@ -1,0 +1,128 @@
+// The Progress track, as printed on the 7 Ages CE map: seven ages of seven
+// levels, the Dark age spaces shaded, with each empire's progress marker on
+// its level (Lior, 12 Dec 2026: "show the progress chart with the empires on
+// it"). A marker past level 49 sits in the "50+" box at the end (05.014).
+// Option 16's blue artefact markers and the World war marker sit on their
+// levels too. While a plan changes an empire's level (a Civilise, a trade),
+// its marker shows where the plan leaves it, and a faint copy where it stands
+// now. Under the track, the empires in order of level, so a phone can read it
+// without picking out the chips. Hovering a marker shows the empire card
+// (./EmpireTip.tsx); a click glides the map to its capital.
+//
+// The numbers (levels per age, the dark spaces) come from data/progress.ts,
+// like everything else that reads the track.
+
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { ageOf, BEYOND, isDark, LAST_LEVEL, LEVELS_PER_AGE, maxCityValue } from '../../data/progress.ts'
+import type { Empire } from '../../types.ts'
+import { unitColour } from '../Board.tsx'
+import type { Table } from './context.ts'
+import { actingEmpire } from './EmpiresPanel.tsx'
+import { empireHover } from './EmpireTip.tsx'
+
+/** Black or white, whichever reads on a counter colour. */
+function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex)
+  if (!m) return '#000'
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16))
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? '#000' : '#fff'
+}
+
+/** Two letters for a marker: the empire's name, skipping "the". */
+function initials(name: string): string {
+  const words = name.replace(/\(.*?\)/g, '').replace(/^the\s+/i, '').split(/[^\p{L}]+/u).filter(Boolean)
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
+  return (words[0] ?? '?').slice(0, 2)
+}
+
+/** The cell a level is drawn in: 1-49 as printed, anything beyond in the 50+ box. */
+const cellOf = (level: number) => Math.min(Math.max(level, 1), BEYOND)
+
+export function ProgressTrack({ t }: { t: Table }) {
+  const acting = actingEmpire(t)
+  const empires = t.state.turnOrder.flatMap((p) => Object.values(t.view.empires).filter((e) => e.owner === p))
+  const now = (e: Empire) => t.g.empires[e.id]?.level ?? e.level
+  const at = new Map<number, Empire[]>()
+  const ghosts = new Map<number, Empire[]>()
+  for (const e of empires) {
+    at.set(cellOf(e.level), [...(at.get(cellOf(e.level)) ?? []), e])
+    if (now(e) !== e.level) ghosts.set(cellOf(now(e)), [...(ghosts.get(cellOf(now(e))) ?? []), e])
+  }
+  const blue = new Map<number, string[]>()
+  for (const [id, level] of Object.entries(t.g.blueMarkers)) blue.set(cellOf(level), [...(blue.get(cellOf(level)) ?? []), ARTEFACT_BY_ID[id]?.name ?? id])
+  const worldWar = t.g.worldWar === null ? null : cellOf(t.g.worldWar)
+
+  const chip = (e: Empire, ghost: boolean) => {
+    const bg = unitColour(e.counterSet)
+    const mine = Boolean(t.me) && e.owner === t.me
+    const home = e.capital
+    return (
+      <button
+        key={`${e.id}${ghost ? ':was' : ''}`}
+        type="button"
+        {...(ghost ? {} : empireHover(t, e.id))}
+        onClick={() => home && t.goTo(home)}
+        aria-label={`${e.name} (${t.name(e.owner)}), ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
+        title={ghost ? `${e.name} now, before the plan` : undefined}
+        className={`flex h-4 min-w-4 items-center justify-center rounded-sm px-0.5 text-[9px] leading-none font-bold ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : e.id === acting ? 'ring-2 ring-amber-300' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
+        style={{ background: bg, color: inkOn(bg) }}
+      >
+        {initials(e.name)}
+      </button>
+    )
+  }
+
+  const cell = (level: number, label: string, dark: boolean) => {
+    const here = at.get(level) ?? []
+    const was = ghosts.get(level) ?? []
+    const blues = blue.get(level) ?? []
+    return (
+      <div
+        key={level}
+        className={`relative flex min-h-7 flex-wrap content-start items-start gap-0.5 rounded-sm border p-0.5 pt-2.5 ${dark ? 'border-neutral-700 bg-neutral-800 [background-image:repeating-linear-gradient(135deg,transparent_0_4px,rgba(0,0,0,0.35)_4px_6px)]' : 'border-neutral-800 bg-neutral-900'}`}
+        title={dark ? `Level ${label}: Dark age space` : `Level ${label}`}
+      >
+        <span className={`absolute top-0 left-0.5 text-[8px] leading-tight ${dark ? 'text-neutral-400' : 'text-neutral-500'}`}>{label}</span>
+        {here.map((e) => chip(e, false))}
+        {was.map((e) => chip(e, true))}
+        {blues.map((name) => (
+          <span key={name} className="h-2.5 w-2.5 rounded-full bg-sky-500 ring-1 ring-black/60" title={`${name} (blue marker)`} aria-label={`${name} blue marker`} />
+        ))}
+        {worldWar === level && <span className="h-2.5 w-2.5 rounded-full bg-black ring-1 ring-neutral-400" title="World war marker" aria-label="World war marker" />}
+      </div>
+    )
+  }
+
+  const ranked = [...empires].sort((a, b) => b.level - a.level || (a.passed49At ?? Infinity) - (b.passed49At ?? Infinity))
+  return (
+    <div className="flex flex-col gap-2 text-xs" aria-label="Progress track">
+      <div className="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] gap-0.5">
+        {Array.from({ length: 7 }, (_, i) => i + 1).map((age) => (
+          <div key={age} className="contents">
+            <div className="flex flex-col justify-center pr-1 text-right leading-tight" title={`Age ${age}: cities up to ${maxCityValue(age)}`}>
+              <span className="text-[10px] font-semibold text-neutral-300">Age {age}</span>
+              <span className="text-[8px] text-neutral-500">city {maxCityValue(age)}</span>
+            </div>
+            {Array.from({ length: LEVELS_PER_AGE }, (_, j) => (age - 1) * LEVELS_PER_AGE + j + 1).map((level) => cell(level, String(level), isDark(level)))}
+          </div>
+        ))}
+        <div className="flex items-center justify-end pr-1 text-[10px] text-neutral-500">Beyond</div>
+        <div className="col-span-7">{cell(BEYOND, `${LAST_LEVEL + 1}+`, false)}</div>
+      </div>
+      <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-neutral-400">
+        {ranked.map((e) => (
+          <li key={e.id} className="flex items-center gap-1">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm ring-1 ring-black/60" style={{ background: unitColour(e.counterSet) }} />
+            <span className="text-neutral-200">{e.name}</span>
+            <span>
+              {now(e) !== e.level ? `${now(e)}→` : ''}
+              {e.level > LAST_LEVEL ? `${LAST_LEVEL}+` : e.level} · A{ageOf(e.level)}
+            </span>
+          </li>
+        ))}
+        {ranked.length === 0 && <li className="text-neutral-500">No empires on the track yet.</li>}
+      </ol>
+      <p className="text-[10px] text-neutral-500">Shaded spaces are Dark ages. A ringed marker is acting now.</p>
+    </div>
+  )
+}

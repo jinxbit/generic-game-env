@@ -6,7 +6,7 @@
 // code's commit) is shown beside it, never counted as a difference.
 import { useEffect, useMemo, useState } from 'react'
 import { differences, inputText, stepOptionDef, STEP_PREFIX, type OptionDef, type RunInput } from '../src/options.ts'
-import type { IndexLine } from '../src/store.ts'
+import type { IndexLine, JudgeTally } from '../src/store.ts'
 
 const enc = encodeURIComponent
 const money = (usd: number | null) => (usd === null ? '–' : `$${usd.toFixed(2)}`)
@@ -75,6 +75,10 @@ function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { gr
   const steps = [...changed].filter((k) => k.startsWith(STEP_PREFIX)).sort().map((k) => known.get(k) ?? stepOptionDef(k))
   const cols = [...fixed, ...steps]
   const sorted = [...rows].sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))
+  // The judge's verdicts between runs of this input, those against a run with the default options first.
+  const here = new Map(group.runs.map((r) => [r.id, r]))
+  const baselines = new Set(rows.filter((r) => Object.keys(r.diff).length === 0).map((r) => r.run.id))
+  const judgedHere = (r: IndexLine) => (r.judged ?? []).filter((t) => here.has(t.other)).sort((a, b) => Number(baselines.has(b.other)) - Number(baselines.has(a.other)))
   return (
     <details className="panel group" open={open}>
       <summary>
@@ -105,6 +109,7 @@ function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { gr
                 </th>
               ))}
               <th>Cost</th>
+              <th title="The blind judge against other runs on this input (items won–lost; noise = inside the noise band)">Judge</th>
               <th title="The mean of your turn marks">Mark</th>
               <th>Entries</th>
               <th>Errors / problems</th>
@@ -133,6 +138,11 @@ function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { gr
                 <td className={`status ${r.status}`}>{r.status}</td>
                 {cols.map((c) => (diff[c.key] !== undefined ? <td key={c.key} className="differs-cell">{diff[c.key]}</td> : <td key={c.key} className="blank">·</td>))}
                 <td>{money(r.usd)}</td>
+                <td className="small">
+                  {judgedHere(r).map((t) => (
+                    <Verdict key={t.compare} t={t} other={here.get(t.other)!} baseline={baselines.has(t.other)} />
+                  ))}
+                </td>
                 <td>{r.meanMark ?? ''}</td>
                 <td>{r.entries}</td>
                 <td>
@@ -151,5 +161,22 @@ function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { gr
         <button onClick={() => onNew(group.runs[0])}>Run another option on this input</button>
       </div>
     </details>
+  )
+}
+
+/** One judge report seen from a run: "won 2–1 vs baseline · 1 noise", linked to the comparison. */
+function Verdict({ t, other, baseline }: { t: JudgeTally; other: IndexLine; baseline: boolean }) {
+  const lean = t.won > t.lost ? 'won' : t.lost > t.won ? 'lost' : 'even'
+  const rest = [t.noise ? `${t.noise} noise` : '', t.split ? `${t.split} split` : '', t.pending ? `${t.pending} waiting` : ''].filter(Boolean).join(' · ')
+  return (
+    <div>
+      <a href={`#/compare/${t.compare.split('/').map(enc).join('/')}`} className={`verdict ${lean}`} title={`Items this run won and lost against ${other.label}`}>
+        {lean} {t.won}–{t.lost}
+      </a>{' '}
+      <span className="muted">
+        vs {baseline ? 'defaults' : other.label}
+        {rest && ` · ${rest}`}
+      </span>
+    </div>
   )
 }

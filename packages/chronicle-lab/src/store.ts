@@ -208,6 +208,28 @@ export interface IndexLine {
   options: Record<string, string>
   /** The mean of the run's turn marks, when it has any. */
   meanMark?: number
+  /** The blind judge's verdicts between this run and others (compares/<a>--<b>/judge/judge.json), seen from this run. */
+  judged?: JudgeTally[]
+}
+
+/** One judge report between two runs, from one of them: the items it won, lost, left within the noise band or split on. */
+export interface JudgeTally { other: string; compare: string; won: number; lost: number; noise: number; split: number; pending: number }
+
+/** Every judge report in the runs folder, as a tally for each of its two runs. */
+export function judgeTallies(runs: string): Map<string, JudgeTally[]> {
+  const out = new Map<string, JudgeTally[]>()
+  const dir = join(runs, 'compares')
+  if (!existsSync(dir)) return out
+  for (const d of readdirSync(dir, { withFileTypes: true })) {
+    if (!d.isDirectory()) continue
+    const r = readJson<{ a: { id: string }; b: { id: string }; totals: { a: number; b: number; noise: number; split: number; pending: number } }>(join(dir, d.name, 'judge', 'judge.json'))
+    if (!r?.a?.id || !r.b?.id || !r.totals) continue
+    const t = r.totals
+    const add = (id: string, tally: JudgeTally) => out.set(id, [...(out.get(id) ?? []), tally])
+    add(r.a.id, { other: r.b.id, compare: `${r.a.id}/${r.b.id}`, won: t.a, lost: t.b, noise: t.noise, split: t.split, pending: t.pending })
+    add(r.b.id, { other: r.a.id, compare: `${r.a.id}/${r.b.id}`, won: t.b, lost: t.a, noise: t.noise, split: t.split, pending: t.pending })
+  }
+  return out
 }
 
 /** The places in a run edited by hand: each folder holding a `*.override.*` file (a brief or reply override), relative to the run. */
@@ -231,6 +253,7 @@ export function rebuildIndex(runs: string): IndexLine[] {
   const readme = readText(RUNS_README)
   if (readme !== null && readText(join(runs, 'README.md')) !== readme) writeText(join(runs, 'README.md'), readme)
   const lines: IndexLine[] = []
+  const tallies = judgeTallies(runs)
   for (const id of listRuns(runs)) {
     const c = runConfig(runs, id)
     const s = readJson<{ status: string; guide: string | null; totals: { steps: number; entries: number; usd: number | null; seconds: number | null; errors: number; problems: number; gameWords: number } }>(join(runs, id, 'summary.json'))
@@ -239,7 +262,7 @@ export function rebuildIndex(runs: string): IndexLine[] {
     const turnMarks = Object.values(m.turns ?? {}).map((t) => t.mark)
     const meanMark = turnMarks.length ? Math.round((turnMarks.reduce((a, b) => a + b, 0) / turnMarks.length) * 10) / 10 : undefined
     const options = optionVector(c, { guide: s?.guide ?? null, edits: handEdits(runs, id) })
-    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}) })
+    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}), ...(tallies.has(id) ? { judged: tallies.get(id) } : {}) })
   }
   writeText(join(runs, 'index.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''))
   return lines

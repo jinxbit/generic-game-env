@@ -121,3 +121,7 @@ button.picked { background: #2f5d8a; color: #fff; border-color: #2f5d8a; }
 .group .scroll { overflow-x: auto; }
 table.sparse td.blank { color: #b8b6b0; text-align: center; }
 table.sparse td.differs-cell { color: #b3261e; font-weight: 600; white-space: nowrap; }
+.verdict { font-weight: 600; text-decoration: none; }
+.verdict.won { color: #2f7d3a; }
+.verdict.lost { color: #b3261e; }
+.verdict.even { color: #6b6b70; }

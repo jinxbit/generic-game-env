@@ -97,3 +97,52 @@ const same = (p: Cell, q: Cell) => p[0] === q[0] && p[1] === q[1]
 export function scalePath(d: string, scale: number): string {
   return d.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (_, x: string, y: string) => `${+(Number(x) * scale).toFixed(2)} ${+(Number(y) * scale).toFixed(2)}`)
 }
+
+type Seg = [number, number, number, number]
+
+/** The edges of a shape path ("Mx,y x,y …Z"), each ring closed. */
+function segments(d: string): Seg[] {
+  const out: Seg[] = []
+  for (const ring of d.split('M').filter(Boolean)) {
+    const pts = ring.replace('Z', '').trim().split(/\s+/).map((p) => p.split(',').map(Number))
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length]
+      out.push([p[0], p[1], q[0], q[1]])
+    })
+  }
+  return out
+}
+
+/** The stretch of `a` that lies along `b` (null if they aren't collinear or don't overlap). */
+function overlapSeg(a: Seg, b: Seg): Seg | null {
+  const [ax, ay, bx, by] = a
+  const vx = bx - ax
+  const vy = by - ay
+  const len = Math.hypot(vx, vy)
+  if (len < 1e-9) return null
+  const cross = (px: number, py: number) => Math.abs(vx * (py - ay) - vy * (px - ax)) / len
+  if (cross(b[0], b[1]) > 1e-3 || cross(b[2], b[3]) > 1e-3) return null
+  const t = (px: number, py: number) => ((px - ax) * vx + (py - ay) * vy) / len
+  const [t1, t2] = [t(b[0], b[1]), t(b[2], b[3])].sort((x, y) => x - y)
+  const s = Math.max(0, t1)
+  const e = Math.min(len, t2)
+  if (e - s < 0.05) return null
+  return [ax + (vx * s) / len, ay + (vy * s) / len, ax + (vx * e) / len, ay + (vy * e) / len]
+}
+
+/** Where two areas' shapes meet, in grid units on `a`'s side of the wrap (e.g. to draw a river along it). */
+export function sharedEdges(g: GridLayout, a: string, b: string): Seg[] {
+  const da = g.shapes.get(a)
+  const db = g.shapes.get(b)
+  if (!da || !db) return []
+  const sa = segments(da)
+  const sb = segments(db)
+  const out: Seg[] = []
+  for (const shift of [0, g.w, -g.w])
+    for (const p of sa)
+      for (const q of sb) {
+        const o = overlapSeg(p, [q[0] + shift, q[1], q[2] + shift, q[3]])
+        if (o) out.push(o)
+      }
+  return out
+}

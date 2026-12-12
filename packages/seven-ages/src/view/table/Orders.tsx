@@ -578,7 +578,8 @@ function MarkersFlow({ t }: { t: Table }) {
   const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(mine.map((e) => [e.id, currentPlan(t.g, me, e.id)?.text ?? ''])))
   const [loose, setLoose] = useState<(MarkerFace | null)[]>(() => {
     const placed = (again?.placements ?? []).filter((p) => !p.empireId).map((p) => p.face as MarkerFace | null)
-    return placed.length ? placed : allowance > 0 ? [null] : []
+    // Never more than the rules allow now (none once you hold your maximum of empires, 01.003).
+    return placed.length ? placed.slice(0, allowance) : allowance > 0 ? [null] : []
   })
   if (s.kind !== 'markers') return null
   const waitingMe = s.waiting.includes(me)

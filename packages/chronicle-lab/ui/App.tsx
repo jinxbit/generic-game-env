@@ -1001,10 +1001,10 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
     }, 2000)
     return () => clearInterval(t)
   }, [job?.id, job?.done])
-  const ask = async () => {
+  const ask = async (writer: 'batch' | 'api' = how) => {
     setError(null)
     try {
-      const v = await call<AdviceView>('POST', `/api/runs/${enc(id)}/model-advice`, { pass, folder, writer: how })
+      const v = await call<AdviceView>('POST', `/api/runs/${enc(id)}/model-advice`, { pass, folder, writer })
       setView(v)
       setJob(v.job)
     } catch (e) {
@@ -1023,6 +1023,7 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
   }
   if (!view) return <div className="panel">{error ? <ErrorLine error={error} /> : <span className="muted">Building the prompt…</span>}</div>
   const asking = Boolean(job && !job.done)
+  const batchWaited = asking && Boolean(job?.lines[0]?.includes('Batches API'))
   return (
     <div className="panel">
       <div className="bar">
@@ -1030,7 +1031,7 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
         <span className="muted small">About {view.tokens} tokens: the brief, its system prompt, what it last ran with and cost, and its reply.</span>
         <CopyText text={`${view.system}\n\n---\n\n${view.prompt}`} label="Copy the prompt" />
         <span className="split">
-          <button onClick={ask} disabled={asking}>
+          <button onClick={() => ask()} disabled={asking}>
             {asking ? 'Asking Claude…' : `${view.advice ? 'Ask again' : 'Ask Claude'} ${how === 'batch' ? 'as a batch' : 'directly'}`}
           </button>
           <select value={how} onChange={(e) => setHow(e.target.value as 'batch' | 'api')} disabled={asking} title="How to send it: a batch is half price and can take minutes; directly answers in a minute or so">
@@ -1038,9 +1039,15 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
             <option value="api">direct</option>
           </select>
         </span>
+        {job && asking && <StopButton job={job} onStopped={setJob} />}
+        {batchWaited && (
+          <button onClick={() => ask('api')} title="Ask now, directly; the batch being waited on is dropped, its answer too if it comes">
+            Ask directly instead
+          </button>
+        )}
         <button onClick={() => setPasting(pasting === null ? '' : null)}>{pasting === null ? 'Paste an answer' : 'Cancel pasting'}</button>
       </div>
-      {job && (asking || job.error) && <p className="muted small">{job.lines.at(-1)}</p>}
+      {job && (asking || job.error || job.status === 'waiting') && <p className="muted small">{job.lines.at(-1)}</p>}
       <ErrorLine error={error ?? job?.error ?? null} />
       {pasting !== null && (
         <div className="editor">

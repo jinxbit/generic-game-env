@@ -327,7 +327,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       if (!/^(2-annals|2-relations|3-sources|4-formats)\//.test(pass)) throw new HttpError(400, 'Which step?')
       const sdir = inside(runs, run, folder ? `${pass}/${folder}` : pass)
       const key = `${run}#advice:${pass}/${folder}`
-      const asking = () => [...jobs.values()].find((j) => j.run === key && !j.done) ?? null
+      const asking = () => [...jobs.values()].find((j) => j.run === key && !j.done && !j.stopping) ?? null
       let view: ReturnType<typeof adviceView>
       try {
         view = adviceView(runs, run, pass, folder)
@@ -336,15 +336,26 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       }
       if (method === 'GET') return { ...view, job: asking() }
       if (method === 'POST') {
-        const running = asking()
-        if (running) return { ...view, job: running }
         const writerName = (params as { writer?: string }).writer === 'api' ? 'api' : 'batch'
-        const writer = writerName === 'api' ? apiWriter() : batchWriter(join(runs, '.batches'))
+        // Asked directly while a batch is waited on (Lior, 12 Dec 2026: change from batch to direct): the batch's wait stops, and the direct answer drops the batch.
+        const running = asking()
+        if (running && writerName === 'batch') return { ...view, job: running }
+        if (running) {
+          running.stopping = true
+          running.lines.push('Asked directly instead: this batch is dropped.')
+        }
+        const writer = writerName === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : batchWriter(join(runs, '.batches'))
         const job: Job = { id: String(jobs.size + 1), run: key, lines: [`Asking ${ADVICE_SETTINGS.model} ${writerName === 'api' ? 'directly' : 'through the Batches API'}.`], done: false }
         jobs.set(job.id, job)
         void (async () => {
           try {
-            const answer = await writer.write({ system: view.system, prompt: view.prompt, ...ADVICE_SETTINGS }, `${pass}/${folder}`, (line) => job.lines.push(line))
+            const answer = await writer.write({ system: view.system, prompt: view.prompt, ...ADVICE_SETTINGS }, `${pass}/${folder}`, (line) => job.lines.push(line), () => !!job.stopping)
+            // Stopped, or asked directly instead: whatever this ask got is dropped.
+            if (job.stopping) {
+              job.status = 'waiting'
+              job.lines.push(answer.kind === 'reply' ? 'Its answer came, and is dropped.' : 'Stopped.')
+              return
+            }
             if (answer.kind !== 'reply') throw new Error(answer.why)
             writeText(join(sdir, ADVICE_FILE), answer.reply)
             job.lines.push(`Answered${answer.metrics.usd != null ? ` for $${answer.metrics.usd.toFixed(4)}` : ''}.`)

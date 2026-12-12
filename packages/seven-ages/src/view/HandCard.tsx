@@ -9,7 +9,6 @@
 // start areas on the map); a card with no fixed start area says so.
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { startAge } from '../engine/start.ts'
 import { gameAge } from '../engine/query.ts'
@@ -19,6 +18,7 @@ import { agesText } from './agesText.ts'
 import { conditionalStarts, extraAges, onlyIfText, startAgesTitle } from './startConditionsText.ts'
 import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
+import { ArtefactBadge, ArtefactDetails } from './ArtefactBadge.tsx'
 
 /** One colour per age, early (earthy) to late (cool), so ages read at a glance. */
 const AGE_COLOURS: Record<number, string> = {
@@ -135,7 +135,6 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
   const [open, setOpen] = useState(!!defaultOpen)
   const noFixedStart = card.empire.starts.length === 0
   const e = card.empire
-  const a = ARTEFACT_BY_ID[card.artefact]
   const canStart = start && 'age' in start
   return (
     <div className={`rounded border ${focused ? 'border-amber-400 ring-1 ring-amber-400' : canStart ? 'border-emerald-700' : 'border-neutral-700'} bg-neutral-900`}>
@@ -157,7 +156,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
             )}
           </span>
           <span className="block truncate text-[11px] text-neutral-400">
-            <span className="text-emerald-300">{a?.name ?? card.artefact}</span> · <span className="text-sky-300">{card.event.name}</span>
+            <ArtefactBadge id={card.artefact} /> · <span className="text-sky-300">{card.event.name}</span>
           </span>
           {start && (
             <span className={`block text-[11px] ${canStart ? 'text-emerald-400' : 'text-neutral-500'}`} title={'problem' in start ? start.problem : undefined}>
@@ -180,13 +179,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
             {start && 'problem' in start && <div className="mt-0.5 text-neutral-500">{start.problem}</div>}
           </section>
           <section>
-            <div className="font-semibold text-emerald-300">Artefact: {a?.name ?? card.artefact}</div>
-            <div className="text-neutral-300">
-              {a?.colour}
-              {a?.ages ? ` · ages ${agesText(a.ages)}` : ' · any age'}
-              {a?.placement === 'map' ? ' · placed on the map' : ' · placed on the empire card'}
-              {a?.condition ? ` · ${a.condition}` : ''}
-            </div>
+            <ArtefactDetails id={card.artefact} />
           </section>
           <section>
             <div className="font-semibold text-sky-300">

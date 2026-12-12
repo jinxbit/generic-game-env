@@ -23,6 +23,7 @@
 
 import type { ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { ARTEFACT_COLOUR } from './ArtefactBadge.tsx'
 import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
 import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit, UnitClass } from '../types.ts'
@@ -60,7 +61,6 @@ export const RELIGION_COLOUR: Record<Religion, string> = {
   pantheism: '#a3e635',
 }
 
-const ARTEFACT_COLOUR: Record<string, string> = { green: '#34d399', blue: '#60a5fa', red: '#f87171', black: '#111827' }
 
 /** One empire's stack in an area, as the viewer may know it. */
 export interface StackInfo {

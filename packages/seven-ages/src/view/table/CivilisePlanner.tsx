@@ -7,11 +7,11 @@
 // the reason.
 
 import { reactionPossible } from '../../engine/reactions.ts'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
-import { artefactOnMap, describeStage, leaderOutlook } from '../../engine/civilise.ts'
+import { artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
 import { contextFor } from '../../rules.ts'
 import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, CivilisePart, Empire, EmpireId, Leader, LeaderType, Religion } from '../../types.ts'
@@ -26,6 +26,7 @@ import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
 import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
+import { ArtefactBadge } from '../ArtefactBadge.tsx'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -127,30 +128,60 @@ function Section({ n, now, children }: { n: number; now: number; children: React
   )
 }
 
-/** Cards: an artefact from the hand — the card, the empire it goes on, then its area(s) if it goes on the map. */
+/**
+ * Cards: an artefact from the hand — the card, the empire it goes on, then its
+ * area(s) if it goes on the map. Only artefacts the rules would take now are
+ * offered, each on only the empires it could go on: a cheap pre-filter with
+ * the engine's own `artefactProblem`, then the plan's dry run
+ * (useCivilisePlan.ts `check`) on the first place that passes it.
+ */
 function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
-  const g = t.civilising!.preview.game
-  const ctx = contextFor(t.civilising!.preview, null)
+  const plan = t.civilising!
+  const g = plan.preview.game
+  const ctx = useMemo(() => contextFor(plan.preview, null), [plan.preview])
   const [pick, setPick] = useState<{ card: number | null; on: EmpireId | null; area: AreaId | null; second: EmpireId | null }>({ card: null, on: null, area: null, second: null })
   // Hidden Treasure (c133): another empire's card artefact, offered as if in the hand.
   const ps = g.step
   const borrowed = ps.kind === 'civilise' ? ps.used.filter((u) => u.startsWith('borrow:')).map((u) => Number(u.slice('borrow:'.length))) : []
-  const hand = [...(t.me ? g.players[t.me]?.hand ?? [] : []), ...borrowed].filter((c) => c && ARTEFACT_BY_ID[cardById(c).artefact])
-  if (!hand.length) return <span className="text-xs text-neutral-500">No artefact in your hand.</span>
-  const card = pick.card ? cardById(pick.card) : null
-  const def = card ? ARTEFACT_BY_ID[card.artefact] : null
-  const target = pick.on ? g.empires[pick.on] : null
-  const onMap = def ? artefactOnMap(ctx, def) : false
-  const treaty = def?.id === 'peaceTreaty' && t.state.options.artefactEffects
+  const held = [...(t.me ? g.players[t.me]?.hand ?? [] : []), ...borrowed].filter((c): c is number => Boolean(c) && Boolean(ARTEFACT_BY_ID[cardById(c!).artefact]))
   const empires = [e, ...Object.values(g.empires).filter((x) => x.id !== e.id)]
+  const effects = t.state.options.artefactEffects
+  // Each held artefact card: the empires it could be played on now.
+  const targets = useMemo(() => {
+    const out = new Map<number, EmpireId[]>()
+    for (const c of held) {
+      const d = ARTEFACT_BY_ID[cardById(c).artefact]
+      const map = artefactOnMap(ctx, d)
+      const isTreaty = d.id === 'peaceTreaty' && effects
+      out.set(c, empires.filter((x) => (map || isTreaty ? landAreasOf(ctx, x.id) : [undefined]).some((a) => {
+        if (artefactProblem(ctx, d, x, { area: a })) return false
+        if (!isTreaty) return !plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) })
+        return Object.values(g.empires).some((y) => {
+          const theirs = y.id === x.id ? undefined : landAreasOf(ctx, y.id)[0]
+          return Boolean(theirs) && !plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, area: a, secondEmpireId: y.id, secondArea: theirs })
+        })
+      })).map((x) => x.id))
+    }
+    return out
+    // The plan's check is a function of its preview; `held` and `empires` are read from it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx, plan.preview, held.join(','), effects])
+  const hand = held.filter((c) => targets.get(c)?.length)
+  if (!held.length) return <span className="text-xs text-neutral-500">No artefact in your hand.</span>
+  if (!hand.length) return <span className="text-xs text-neutral-500">No artefact in your hand can be played now.</span>
+  const card = pick.card && hand.includes(pick.card) ? cardById(pick.card) : null
+  const def = card ? ARTEFACT_BY_ID[card.artefact] : null
+  const target = card && pick.on && targets.get(card.id)?.includes(pick.on) ? g.empires[pick.on] : null
+  const onMap = def ? artefactOnMap(ctx, def) : false
+  const treaty = def?.id === 'peaceTreaty' && effects
   const part = (area?: AreaId, second?: EmpireId, secondArea?: AreaId): CivilisePart => ({ type: 'PLAY_ARTEFACT', cardId: pick.card!, empireId: pick.on!, ...(area ? { area } : {}), ...(second ? { secondEmpireId: second } : {}), ...(secondArea ? { secondArea } : {}) })
   const reset = () => setPick({ card: null, on: null, area: null, second: null })
   return (
     <div className="flex w-full flex-col gap-1">
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Artefacts you can play">
         {hand.map((c) => (
           <button key={c} type="button" className={pick.card === c ? on : btn} onClick={() => setPick({ card: pick.card === c ? null : c, on: null, area: null, second: null })}>
-            {ARTEFACT_BY_ID[cardById(c).artefact]?.name}
+            <ArtefactBadge card={c} />
             {borrowed.includes(c) && <span className="text-[10px] text-neutral-400"> · from the {cardById(c).empire.name} card</span>}
           </button>
         ))}
@@ -158,7 +189,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       {card && (
         <div className="flex flex-wrap items-center gap-1 pl-3">
           <span className="text-[11px] text-neutral-500">on</span>
-          {empires.map((x) => (
+          {empires.filter((x) => targets.get(card.id)?.includes(x.id)).map((x) => (
             <button key={x.id} type="button" {...empireHover(t, x.id)} className={pick.on === x.id ? on : btn} onClick={() => setPick({ ...pick, on: x.id, area: null, second: null })}>
               {x.name}
             </button>

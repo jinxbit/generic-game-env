@@ -15,6 +15,7 @@ import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { cardHover } from './CardTip.tsx'
+import { ArtefactBadge } from '../ArtefactBadge.tsx'
 
 export function TradeTable({ t }: { t: Table }) {
   const s = t.g.step
@@ -54,13 +55,15 @@ export function TradeTable({ t }: { t: Table }) {
         {owner && <span className="text-xs text-neutral-400">{t.name(owner)}</span>}
         <div className="flex gap-2">
           {played.map((c, i) => (
-            <div key={i} {...(c && (shown || mine) ? cardHover(t, c) : {})} className={`flex h-20 w-14 items-center justify-center rounded text-xl font-bold ${c && (shown || mine) ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`}>
+            <div key={i} {...(c && (shown || mine) ? cardHover(t, c) : {})} className={`relative flex h-20 w-14 items-center justify-center rounded text-xl font-bold ${c && (shown || mine) ? 'bg-amber-100 text-neutral-900' : 'bg-neutral-700 text-neutral-400'}`}>
               {c && (shown || mine) ? cardById(c).value : '?'}
+              {c && (shown || mine) ? <ArtefactBadge card={c} iconOnly className="absolute top-1 right-1 text-xs" /> : null}
             </div>
           ))}
           {mine && waiting && (
-            <div {...cardHover(t, staged)} className={`flex h-20 w-14 items-center justify-center rounded border-2 border-dashed text-xs ${staged ? 'border-amber-400 bg-amber-100/90 text-lg font-bold text-neutral-900' : 'border-neutral-600 text-neutral-500'}`}>
+            <div {...cardHover(t, staged)} className={`relative flex h-20 w-14 items-center justify-center rounded border-2 border-dashed text-xs ${staged ? 'border-amber-400 bg-amber-100/90 text-lg font-bold text-neutral-900' : 'border-neutral-600 text-neutral-500'}`}>
               {staged ? cardById(staged).value : 'your card'}
+              {staged ? <ArtefactBadge card={staged} iconOnly className="absolute top-1 right-1 text-xs" /> : null}
             </div>
           )}
           {played.length === 0 && !(mine && waiting) && <div className="flex h-20 w-14 items-center justify-center rounded border border-dashed border-neutral-700 text-xs text-neutral-500">{owner && tr.waiting.includes(owner) ? 'choosing' : '—'}</div>}
@@ -187,7 +190,7 @@ export function TradeTable({ t }: { t: Table }) {
                 <span className="w-20 text-xs text-neutral-400">Scientist</span>
                 {tr.scientistDraw.map((id) => (
                   <button key={id} type="button" onClick={() => set({ keep: id })} className={`rounded border px-2 py-1 text-xs ${(st.keep ?? tr.scientistDraw![0]) === id ? 'border-amber-300 bg-amber-900/60' : 'border-neutral-600'}`}>
-                    Keep {cardById(id).empire.name}
+                    Keep {cardById(id).empire.name} <ArtefactBadge card={id} />
                   </button>
                 ))}
               </div>

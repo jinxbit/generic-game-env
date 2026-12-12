@@ -29,6 +29,7 @@ import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { cardHover } from './CardTip.tsx'
+import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { rightClick } from './muteReaction.ts'
 
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
@@ -115,7 +116,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
               setAim(null)
               setTicked([])
             }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`}>
-              {c.event.name} <span className="text-[10px] text-neutral-400">· {c.empire.name}</span>
+              {c.event.name} <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
             </button>
           )
         })}

@@ -9,6 +9,7 @@ import { cardById } from '../data/cards/index.ts'
 import type { ConflictBreakdown, ConflictRound } from '../types.ts'
 import { groupUnits } from './groupUnits.ts'
 import { UnitStack } from './UnitShield.tsx'
+import { ArtefactBadge } from './ArtefactBadge.tsx'
 
 
 /** Troops not fighting this round, as small shields (or "None"). */
@@ -62,7 +63,7 @@ function SideColumn({ name, role, side, outcome }: { name: string; role: string;
         <tbody>
           <tr>
             <td className="text-neutral-400">Card</td>
-            <td className="text-neutral-300">{card ? `${card.empire.name} (#${card.id})` : side.card === 0 && !d ? '' : 'none'}</td>
+            <td className="text-neutral-300">{card ? <>{card.empire.name} (#{card.id}) <ArtefactBadge id={card.artefact} /></> : side.card === 0 && !d ? '' : 'none'}</td>
             <td className="text-right font-semibold text-amber-200">{d ? d.cardValue : side.card}</td>
           </tr>
           {d ? (

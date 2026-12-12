@@ -69,8 +69,9 @@ hand. `push <run> <game id>` writes a run's kept annals into that game
 through the game's own annals action (`CHRONICLE_ANNALS`), one per kept
 pass in the order they were told, from where the game's annals stop, with
 the same compare-and-swap write as a move; open the game to read them
-there. It only ever talks to a Supabase on 127.0.0.1 or localhost
-(`VITE_SUPABASE_URL`), with the service-role key from `supabase status` (or
+there. It only ever talks to a Supabase on this machine
+(`VITE_SUPABASE_URL`: 127.0.0.1, localhost, or one of the machine's own
+network addresses, for a dev box whose `.env.local` names its LAN address), with the service-role key from `supabase status` (or
 `LAB_SUPABASE_SERVICE_KEY`); it refuses a game with hidden information (its
 log is the server's to write) and a game with an undone move waiting to be
 redone (writing would discard it). `src/localGames.ts`.

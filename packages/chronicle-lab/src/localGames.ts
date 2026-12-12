@@ -89,6 +89,32 @@ export interface LocalGame {
   annals: number
   lastEvent: number
   hiddenInformation: boolean
+  /** Its empires, with the codes slices and passes use (`empire:e69`): those on the map, then the fallen. */
+  empires: LocalEmpire[]
+}
+
+export interface LocalEmpire {
+  /** The empire's code, as in `empire:e69` and pass folders (`turn-05-e69`). */
+  id: string
+  name: string
+  /** The player who holds (or held) it. */
+  player: string
+  fallen: boolean
+}
+
+/** A game's empires with their codes: those on the map in the game's own order, then the fallen; each empire once. */
+export function empiresOf(state: GameState): LocalEmpire[] {
+  const player = (id: string) => state.players.find((p) => p.id === id)?.displayName ?? id
+  const seen = new Set<string>()
+  const out: LocalEmpire[] = []
+  for (const [list, fallen] of [[Object.values(state.game.empires), false], [state.game.fallen, true]] as const) {
+    for (const e of list) {
+      if (seen.has(e.id)) continue
+      seen.add(e.id)
+      out.push({ id: e.id, name: e.name, player: player(e.owner), fallen })
+    }
+  }
+  return out
 }
 
 /** The 7 Ages games on the local Supabase, newest first. */
@@ -112,6 +138,7 @@ export async function listLocalGames(): Promise<LocalGame[]> {
       annals: state?.state.game.annals?.length ?? 0,
       lastEvent: state?.state.game.chronicle.at(-1)?.seq ?? 0,
       hiddenInformation: !!state?.state.hiddenInformationEnabled,
+      empires: state ? empiresOf(state.state) : [],
     })
   }
   return out

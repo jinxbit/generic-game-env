@@ -15,7 +15,7 @@
 //
 // An outlined map is big and dense, so it sits in a scrollable viewport:
 // zoom continuously with the wheel or a trackpad pinch (around the pointer)
-// or the buttons, pan by dragging, a sideways swipe or the scrollbars (a drag
+// or the buttons (on a touch screen, a two-finger pinch), pan by dragging, a sideways swipe or the scrollbars (a drag
 // never counts as a click on an area). From the keyboard, the arrow keys pan
 // (held, the map keeps gliding; two at once go diagonally) and + / − zoom
 // around the middle — not while typing or under a modal window
@@ -246,12 +246,47 @@ function ScrollableMap(props: MapProps) {
     apply(live.current * Math.exp(gap * (1 - Math.exp(-dt / 45))), g.vx, g.vy)
     requestAnimationFrame(glideFrame)
   }
+  // Two fingers pinch (and pan) round their midpoint; touch events, so the browser's own page zoom stays out. One finger scrolls natively.
+  const pinch = useRef<{ dist: number; mx: number; my: number } | null>(null)
+  const latestTouch = useRef<(e: TouchEvent) => void>(() => {})
+  latestTouch.current = (e: TouchEvent) => {
+    const el = box.current
+    if (!el) return
+    if (e.touches.length !== 2) {
+      if (pinch.current) later()
+      pinch.current = null
+      return
+    }
+    const [p, q] = [e.touches[0], e.touches[1]]
+    const b = el.getBoundingClientRect()
+    const dist = Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY)
+    const mx = (p.clientX + q.clientX) / 2 - b.left
+    const my = (p.clientY + q.clientY) / 2 - b.top
+    if (e.cancelable) e.preventDefault()
+    const was = pinch.current
+    pinch.current = { dist, mx, my }
+    if (!was || e.type === 'touchstart' || !was.dist) return
+    el.scrollLeft -= mx - was.mx
+    el.scrollTop -= my - was.my
+    apply(live.current * (dist / was.dist), mx, my)
+  }
   useEffect(() => {
     const el = box.current
     if (!el) return
     const onWheel = (e: WheelEvent) => latestWheel.current(e)
+    const onTouch = (e: TouchEvent) => latestTouch.current(e)
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    el.addEventListener('touchstart', onTouch, { passive: false })
+    el.addEventListener('touchmove', onTouch, { passive: false })
+    el.addEventListener('touchend', onTouch)
+    el.addEventListener('touchcancel', onTouch)
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('touchstart', onTouch)
+      el.removeEventListener('touchmove', onTouch)
+      el.removeEventListener('touchend', onTouch)
+      el.removeEventListener('touchcancel', onTouch)
+    }
   }, [])
   useEffect(() => {
     const el = box.current
@@ -385,6 +420,7 @@ function ScrollableMap(props: MapProps) {
       <div
         ref={box}
         className={`${props.fill ? 'h-full' : 'max-h-[75vh] rounded-lg'} flex cursor-grab overflow-auto overscroll-contain bg-sky-950 active:cursor-grabbing`}
+        style={{ touchAction: 'pan-x pan-y' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

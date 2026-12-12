@@ -4,7 +4,7 @@
 // cursor (../tooltip.tsx: next to the pointer, Shift keeps it shut) — the
 // same way ./areaHover.ts does for areas.
 //
-// The card: who owns the empire, level, age and treasury, its areas, cities
+// The card: who owns the empire, level, age and treasury (and a Dark age, ../DarkAge.tsx), its areas, cities
 // and leaders, religion and government, whether it is Barbarian and what it
 // can't build (../Limits.tsx), its ambitions (what it scores glory
 // for at Harvest, ../Ambitions.tsx), its action token, and its trade value
@@ -30,6 +30,7 @@ import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
 import type { ActionMarker, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
+import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import type { Table } from './context.ts'
 import { PlayerTipBody } from './PlayerTip.tsx'
 
@@ -77,6 +78,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
   const trade = tradeValue(ctx, e)
   const other = peek.vs ? g.empires[peek.vs] : null
   const otherTrade = other ? tradeValue(ctx, other) : null
+  const dark = darkAgeOf(ctx, e)
   return (
     <div className="flex w-72 flex-col gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`${e.name} empire`}>
       <div className="flex items-center gap-1.5">
@@ -86,7 +88,9 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       </div>
       <div className="text-neutral-300">
         Age <strong>{ageOf(e.level)}</strong> · Level <strong>{e.level}</strong> · <strong className="text-amber-300">${e.money}</strong>
+        <DarkAgeBadge dark={dark} className="ml-1.5" />
       </div>
+      {dark.dark && <div className={dark.lifted ? 'text-violet-300/70' : 'text-violet-200'}>{dark.text}</div>}
       <div className="text-neutral-400">
         {areas.length} area{areas.length === 1 ? '' : 's'} · {cities} cit{cities === 1 ? 'y' : 'ies'} · {leaders.have}/{leaders.number} leaders
         {cards.length ? ` · ${cards.join(' · ')}` : ''}

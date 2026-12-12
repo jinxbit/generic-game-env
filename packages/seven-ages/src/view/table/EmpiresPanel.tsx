@@ -3,10 +3,16 @@
 // biggest number), whether it is Barbarian and what it can't build
 // (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
 // hovering one shows how its category stood at the last Harvest, ./AmbitionTip.tsx), religion and government, and the action marker on it
-// (its face, or "used as …"); the empire acting right now is lit. While you
+// (its face, or "used as …"); the empire acting right now is lit; an empire in a
+// Dark age carries a ☾ tag and a line saying what it does (../DarkAge.tsx). While you
 // plan, your cards show the empire as the plan leaves it (treasury, level,
 // areas, leaders), the figures it changes marked. Other
 // players are folded to one line (glory, cards, empires) and open on a click.
+// On a desktop the current empire — the one acting right now, else your own
+// first empire — is pinned as a full card at the top of the dock (its player
+// block keeps a one-line pointer to it), and the dock scrolls back up whenever
+// the current empire changes, so it is always in view without unfolding a
+// player or scrolling. In hotseat that is the empire acting, whoever's seat.
 // On a phone (`compact`) each card is one dense row of name, figures and
 // treasury, its ambitions and marker under it, and the rest behind "More".
 // Every card shows its leaders against its Leader number and the named
@@ -18,7 +24,7 @@
 // (oldestArea); hovering a name or chip shows the empire tooltip
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
 
-import { useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { ageOf } from '../../data/progress.ts'
@@ -37,6 +43,7 @@ import type { Empire, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { listDiff } from './planDiff.ts'
+import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import type { Table } from './context.ts'
 
 /** The empire the step is about (building, moving, trading…), if any. */
@@ -46,6 +53,14 @@ export function actingEmpire(t: Table): EmpireId | null {
   if (s.kind === 'trade') return s.trade.empireId
   if ('marker' in s && typeof s.marker === 'string') return t.g.markers.find((m) => m.id === s.marker)?.empireId ?? null
   return null
+}
+
+/** The empire the desktop dock pins at its top: the one acting, else the viewer's first empire. */
+export function currentEmpire(t: Table): EmpireId | null {
+  const acting = actingEmpire(t)
+  if (acting && t.g.empires[acting]) return acting
+  if (!t.me) return null
+  return Object.values(t.g.empires).find((e) => e.owner === t.me)?.id ?? null
 }
 
 const FACE_LETTER: Record<string, string> = { start: 'S', production: 'P', trade: 'T', manoeuvre: 'M', destiny: 'D', civilise: 'C', discard: 'X', wild: 'W' }
@@ -163,6 +178,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
   const card = listDiff(onCard(was), onCard(e))
   const cardName = (x: string) => ARTEFACT_BY_ID[x]?.name ?? x[0].toUpperCase() + x.slice(1)
   const home = homeArea(t, e)
+  const dark = darkAgeOf(t.viewCtx, e)
   if (compact) {
     // A phone: name, figures and treasury on one row, the ambitions under it, the rest folded behind "More".
     const ageText = ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)}→${ageOf(e.level)}` : ageOf(e.level)
@@ -174,6 +190,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
           <button type="button" className="min-w-0 truncate text-left text-xs font-bold text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)} title={home ? `Go to ${t.areaName(home)}` : undefined}>
             {e.name}
           </button>
+          <DarkAgeBadge dark={dark} className="text-[9px]" />
           {acting && <span className="shrink-0 rounded bg-amber-600 px-1 text-[9px] font-semibold text-white">acting</span>}
           <span className="ml-auto shrink-0 text-[10px] text-neutral-400 tabular-nums">
             A{ageText} · L{levelText} · <span className="text-sky-300">T{tradeValue(t.viewCtx, e).total}</span>
@@ -220,8 +237,10 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
             ⌖
           </button>
         )}
-        {acting && <span className="ml-auto rounded bg-amber-600 px-1 text-[10px] font-semibold text-white">acting</span>}
+        <DarkAgeBadge dark={dark} className="ml-auto" />
+        {acting && <span className={`${dark.dark ? '' : 'ml-auto '}rounded bg-amber-600 px-1 text-[10px] font-semibold text-white`}>acting</span>}
       </div>
+      {dark.dark && <div className={`mt-0.5 text-[11px] leading-snug ${dark.lifted ? 'text-violet-300/70' : 'text-violet-200'}`}>{dark.text}</div>}
       <div className="mt-1 flex items-end justify-between gap-2">
         <div className="text-xs text-neutral-400">
           Age <strong className="text-neutral-200">{ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)} → ${ageOf(e.level)}` : ageOf(e.level)}</strong> · Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong>
@@ -274,7 +293,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
   )
 }
 
-function PlayerBlock({ t, p, acting, compact = false }: { t: Table; p: PlayerId; acting: EmpireId | null; compact?: boolean }) {
+function PlayerBlock({ t, p, acting, pinned = null, compact = false }: { t: Table; p: PlayerId; acting: EmpireId | null; pinned?: EmpireId | null; compact?: boolean }) {
   const own = p === t.me
   const [open, setOpen] = useState(own)
   const pd = t.g.players[p]
@@ -298,9 +317,16 @@ function PlayerBlock({ t, p, acting, compact = false }: { t: Table; p: PlayerId;
       {!open && isActing && <div className="px-2 pb-1 text-[11px] text-amber-300">acting: {t.empireName(acting!)}</div>}
       {open && (
         <div className={`flex flex-col ${compact ? 'gap-1 px-1 pb-1' : 'gap-1.5 px-2 pb-2'}`}>
-          {empires.map((e) => (
-            <EmpireCard key={e.id} t={t} e={t.view.empires[e.id] ?? e} was={e} acting={e.id === acting} compact={compact} />
-          ))}
+          {empires.map((e) =>
+            e.id === pinned ? (
+              <p key={e.id} className="flex items-center gap-1.5 px-1 text-[11px] text-neutral-500">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+                {e.name} · pinned at the top
+              </p>
+            ) : (
+              <EmpireCard key={e.id} t={t} e={t.view.empires[e.id] ?? e} was={e} acting={e.id === acting} compact={compact} />
+            ),
+          )}
           {empires.length === 0 && <p className="text-xs text-neutral-500">No empire in play.</p>}
           {loose.length > 0 && <p className="text-[11px] text-neutral-500">In front: {loose.map((m) => (m.flipped ? `${m.usedAs ?? m.face} (used)` : m.hidden ? 'hidden' : m.face)).join(', ')}</p>}
         </div>
@@ -313,10 +339,26 @@ function PlayerBlock({ t, p, acting, compact = false }: { t: Table; p: PlayerId;
 export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boolean }) {
   const acting = actingEmpire(t)
   const order = [...t.state.turnOrder].sort((a, b) => (a === t.me ? -1 : b === t.me ? 1 : 0))
+  // Desktop: the current empire pinned on top; back to the top when it changes.
+  const pinned = compact ? null : currentEmpire(t)
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (pinned) top.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [pinned])
+  const pinnedEmpire = pinned ? t.g.empires[pinned] : null
   return (
-    <div className={`flex flex-col text-sm ${compact ? 'gap-1' : 'gap-2'}`}>
+    <div ref={top} className={`flex flex-col text-sm ${compact ? 'gap-1' : 'gap-2'}`}>
+      {pinnedEmpire && (
+        <section aria-label={`Current empire: ${pinnedEmpire.name}`} className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 px-0.5 text-[10px] tracking-wide text-amber-200/80 uppercase">
+            <span>{pinned === acting ? 'Acting now' : 'Your empire'}</span>
+            <span className="ml-auto truncate normal-case text-neutral-400">{t.name(pinnedEmpire.owner)}{pinnedEmpire.owner === t.me ? ' (you)' : ''}</span>
+          </div>
+          <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} />
+        </section>
+      )}
       {order.map((p) => (
-        <PlayerBlock key={p} t={t} p={p} acting={acting} compact={compact} />
+        <PlayerBlock key={p} t={t} p={p} acting={acting} pinned={pinned} compact={compact} />
       ))}
       {t.g.fallen.length > 0 && <p className="text-xs text-neutral-500">Fallen: {t.g.fallen.map((e) => e.name).join(', ')}</p>}
     </div>

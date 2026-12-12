@@ -48,7 +48,7 @@ import { useBuildPlan } from './useBuildPlan.ts'
 import { useMovePlan } from '../useMovePlan.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
-import { EmpireChips, EmpiresPanel, focusEmpire, turnFocusArea } from './EmpiresPanel.tsx'
+import { EmpireChips, EmpiresPanel, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
@@ -170,7 +170,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
       setAreaFocus((f) => ({ areas: [area], n: (f?.n ?? 0) + 1 }))
       setSelected(area)
     },
-    centre: (area) => setAreaFocus((f) => ({ areas: [area], n: (f?.n ?? 0) + 1 })),
+    centre: (area) => setAreaFocus((f) => ({ areas: Array.isArray(area) ? area : [area], n: (f?.n ?? 0) + 1 })),
     showAreas: (areas) => {
       if (!areas.length) return
       setAreaFocus((f) => ({ areas, n: (f?.n ?? 0) + 1 }))
@@ -542,12 +542,12 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false }
   useEffect(() => {
     if (t.areaFocus) setGlide((x) => ({ areas: t.areaFocus!.areas, key: x.key + 1 }))
   }, [t.areaFocus]) // eslint-disable-line react-hooks/exhaustive-deps
-  // An empire's turn, or the empire picked while placing markers: the map turns to it (homeland, else capital, else oldest area) — once per change, map or grid.
+  // An empire's turn, or the empire highlighted while placing or flipping markers: the map fits all its areas (zooming out only) — once per change, map or grid.
   const acting = focusEmpire(t)
   useEffect(() => {
     const e = acting ? t.g.empires[acting] : null
-    const area = e ? turnFocusArea(t, e) : null
-    if (area) setGlide((x) => ({ areas: [area], key: x.key + 1 }))
+    const areas = e ? empireFocusAreas(t, e) : []
+    if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
   const overlay = t.moving?.origin

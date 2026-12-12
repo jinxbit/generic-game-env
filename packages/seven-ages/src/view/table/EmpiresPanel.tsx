@@ -32,6 +32,7 @@ import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query.ts'
 import { tradeValue } from '../../engine/trade.ts'
+import { candidates } from '../../engine/turn.ts'
 import { ambitionStandings, gloryCategoriesOf } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
@@ -57,14 +58,26 @@ export function actingEmpire(t: Table): EmpireId | null {
 }
 
 /**
- * While you place markers: the empire whose row is highlighted — the one you
- * clicked, else your top one (./Orders.tsx MarkersFlow lists them in this order).
+ * While you place markers, or are asked whether to flip one: the empire whose
+ * row is highlighted — the one you clicked, else the top one (markerRows, in
+ * the order ./Orders.tsx lists them).
  */
 export function markerEmpire(t: Table): EmpireId | null {
+  const rows = markerRows(t)
+  return rows.find((id) => id === t.markerFocus) ?? rows[0] ?? null
+}
+
+/**
+ * The empire rows the viewer picks among right now, top first: placing
+ * markers, every empire of theirs; asked whether to flip a marker for an
+ * action, the empires whose marker could take it (./Orders.tsx FlipFlow).
+ */
+export function markerRows(t: Table): EmpireId[] {
   const s = t.g.step
-  if (s.kind !== 'markers' || !t.me || !s.waiting.includes(t.me)) return null
-  const mine = Object.values(t.g.empires).filter((e) => e.owner === t.me)
-  return mine.find((e) => e.id === t.markerFocus)?.id ?? mine[0]?.id ?? null
+  if (!t.me) return []
+  if (s.kind === 'markers') return s.waiting.includes(t.me) ? Object.values(t.g.empires).filter((e) => e.owner === t.me).map((e) => e.id) : []
+  if (s.kind === 'flip' && s.player === t.me) return candidates(t.ctx, t.me, s.action).flatMap((m) => (m.empireId && t.g.empires[m.empireId] ? [m.empireId] : []))
+  return []
 }
 
 /** The empire the map turns to and the dock pins: the one acting, else the one highlighted while placing markers. */
@@ -105,11 +118,19 @@ export function oldestArea(t: Table, e: Empire): string | null {
 }
 
 /**
- * Where the map turns when an empire's turn comes (MapTable's MapStage): its
- * homeland, else its capital, else its oldest area.
+ * One area to aim at for an empire: its homeland, else its capital, else its
+ * oldest area (the fallback of empireFocusAreas, for an empire holding nothing).
  */
 export function turnFocusArea(t: Table, e: Empire): string | null {
   return e.homeland ?? e.capital ?? oldestArea(t, e)
+}
+
+/** What the map fits when it turns to an empire: every area it holds, else where turnFocusArea points. */
+export function empireFocusAreas(t: Table, e: Empire): string[] {
+  const held = areasOf(t.viewCtx, e.id)
+  if (held.length) return held
+  const one = turnFocusArea(t, e)
+  return one ? [one] : []
 }
 
 /** Right-click: centre the map on the empire's oldest area (the browser's menu stays shut). */
@@ -380,7 +401,7 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
       {pinnedEmpire && (
         <section aria-label={`Current empire: ${pinnedEmpire.name}`} className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 px-0.5 text-[10px] tracking-wide text-amber-200/80 uppercase">
-            <span>{pinned === acting ? 'Acting now' : pinned === markerEmpire(t) ? 'Choosing its action' : 'Your empire'}</span>
+            <span>{pinned === acting ? 'Acting now' : pinned === markerEmpire(t) ? (t.g.step.kind === 'flip' ? 'Act now?' : 'Choosing its action') : 'Your empire'}</span>
             <span className="ml-auto truncate normal-case text-neutral-400">{t.name(pinnedEmpire.owner)}{pinnedEmpire.owner === t.me ? ' (you)' : ''}</span>
           </div>
           <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} />

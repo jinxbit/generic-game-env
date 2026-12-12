@@ -569,3 +569,23 @@ describe('placing markers: one empire highlighted at a time', () => {
     expect(pinned().getAttribute('aria-label')).toBe(`Current empire: ${mine[1].name}`)
   })
 })
+
+describe('asked whether to flip a marker', () => {
+  it('highlights the empire whose marker could act and pins its card', async () => {
+    const { candidates } = await import('../engine/turn.ts')
+    let s = newGame({ players: 3 })
+    const ready = (x: GameState) => {
+      const st = x.game.step
+      return st.kind === 'flip' && candidates(contextFor(x, null), st.player, st.action).some((m) => m.empireId && x.game.empires[m.empireId])
+    }
+    for (let i = 0; i < 2000 && !ready(s); i++) s = play(s, simplestMove(s, 1), 900 + i)
+    expect(ready(s)).toBe(true)
+    const st = s.game.step
+    if (st.kind !== 'flip') throw new Error('no flip step')
+    const first = candidates(contextFor(s, null), st.player, st.action).find((m) => m.empireId && s.game.empires[m.empireId])!
+    render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const pinned = screen.getByRole('region', { name: `Current empire: ${s.game.empires[first.empireId!].name}` })
+    expect(within(pinned).getByText('Act now?')).toBeTruthy()
+    expect(document.querySelectorAll('[aria-current="true"]').length).toBe(1)
+  })
+})

@@ -15,9 +15,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
-import { DEFAULT_MODEL, loadEnv, model, runsDir } from './env.ts'
-import { optionDefs, transformOptionDef } from './options.ts'
-import { ANNALS_GUIDE_VERSION } from '@game-platform/seven-ages/lab'
+import { loadEnv, model, runsDir } from './env.ts'
+import { allOptionDefs, decide, optionsOverview } from './overview.ts'
 import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
@@ -298,7 +297,17 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { briefsDiffer, prompts }
     }
     // The fixed options, then each transform's declared switch as an option of its own (opt:<transform>.<name>, off by default).
-    if (head === 'options' && method === 'GET') return { defs: [...optionDefs({ model: DEFAULT_MODEL, guide: ANNALS_GUIDE_VERSION }), ...declaredOptions().map(transformOptionDef)] }
+    // The Options page (overview.ts): every option's values, runs, isolated judge record, your decisions, coverage and what to do next.
+    if (head === 'options' && id === 'overview' && method === 'GET') return optionsOverview(runs)
+    if (head === 'options' && id === 'decide' && method === 'POST') {
+      const { value, decision, note } = ((await body()) ?? {}) as { value?: string; decision?: 'adopted' | 'rejected' | 'clear'; note?: string }
+      try {
+        return decide(runs, value ?? '', decision ?? 'clear', note)
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+    }
+    if (head === 'options' && !id && method === 'GET') return { defs: allOptionDefs() }
     // The switches a run of these recipes can turn (New run's step options): each declared option whose transform a code step of them uses, and whether a step of them already turns it on.
     if (head === 'step-options' && method === 'GET') {
       const names = [url.searchParams.get('recipe') || GAME_RECIPE, url.searchParams.get('relations'), url.searchParams.get('sources')].filter((n): n is string => Boolean(n))

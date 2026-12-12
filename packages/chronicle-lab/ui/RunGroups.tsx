@@ -7,7 +7,7 @@
 // transform's switches (opt:, e.g. noHindsight) come after the fixed options
 // and before the per-step settings, and are named in the defaults only once a
 // run on this input has them (a recipe without Frame has no Frame switches).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { differences, inputText, OPT_PREFIX, stepOptionDef, STEP_PREFIX, type OptionDef, type RunInput } from '../src/options.ts'
 import type { IndexLine, JudgeTally } from '../src/store.ts'
 
@@ -22,6 +22,8 @@ export interface RunGroupsProps {
   star: (r: IndexLine) => void
   /** Opens the new-run form on this input. */
   onNew: (r: IndexLine) => void
+  /** An input to open and scroll to (`#/input/<key>`, from the Options page's coverage). */
+  focus?: string
 }
 
 /** The option definitions the server knows (their baselines), fetched once. */
@@ -41,7 +43,7 @@ interface Group {
   latest: string
 }
 
-export function RunGroups({ runs, picked, pick, star, onNew }: RunGroupsProps) {
+export function RunGroups({ runs, picked, pick, star, onNew, focus }: RunGroupsProps) {
   const defs = useOptionDefs()
   const groups = useMemo(() => {
     const by = new Map<string, Group>()
@@ -64,13 +66,18 @@ export function RunGroups({ runs, picked, pick, star, onNew }: RunGroupsProps) {
     <div className="groups">
       {untagged > 0 && <p className="muted small">{untagged} run(s) have no input yet: reload after the lab restarts.</p>}
       {groups.map((g, i) => (
-        <InputGroup key={g.input.key} group={g} twin={g.twin} defs={defs} open={i < 4} picked={picked} pick={pick} star={star} onNew={onNew} />
+        <InputGroup key={g.input.key} group={g} twin={g.twin} defs={defs} open={i < 4 || g.input.key === focus} focused={g.input.key === focus} picked={picked} pick={pick} star={star} onNew={onNew} />
       ))}
     </div>
   )
 }
 
-function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { group: Group; twin: boolean; defs: OptionDef[]; open: boolean } & Omit<RunGroupsProps, 'runs'>) {
+function InputGroup({ group, twin, defs, open, focused, picked, pick, star, onNew }: { group: Group; twin: boolean; defs: OptionDef[]; open: boolean; focused: boolean } & Omit<RunGroupsProps, 'runs' | 'focus'>) {
+  // Opened from the Options page's coverage: scrolled to once.
+  const box = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (focused) box.current?.scrollIntoView({ block: 'start' })
+  }, [focused])
   const rows = group.runs.map((r) => ({ run: r, diff: differences(r.options, defs) }))
   const known = new Map(defs.map((d) => [d.key, d]))
   const changed = new Set(rows.flatMap((r) => Object.keys(r.diff)))
@@ -87,7 +94,7 @@ function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { gr
   const baselines = new Set(rows.filter((r) => Object.keys(r.diff).length === 0).map((r) => r.run.id))
   const judgedHere = (r: IndexLine) => (r.judged ?? []).filter((t) => here.has(t.other)).sort((a, b) => Number(baselines.has(b.other)) - Number(baselines.has(a.other)))
   return (
-    <details className="panel group" open={open}>
+    <details className="panel group" open={open} ref={box}>
       <summary>
         {group.input.game}
         {twin && <span className="muted small"> ({group.input.gameHash.slice(0, 7)})</span>}

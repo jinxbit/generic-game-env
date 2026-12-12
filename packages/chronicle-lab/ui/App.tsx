@@ -22,6 +22,9 @@ import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
+import type { Prefill } from '../src/overview.ts'
+import { OptionsScreen } from './OptionsScreen.tsx'
+import { readPrefill } from './prefill.ts'
 import { RunGroups } from './RunGroups.tsx'
 import { CopyText, FileText, Markdown, copyToClipboard } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
@@ -62,6 +65,7 @@ export function App() {
         <a href="#/">Chronicle lab</a>
         <a href="#/">Runs</a>
         <a href="#/recipes">Recipes</a>
+        <a href="#/options">Options</a>
         <a href="#/batches">Batches</a>
         {settings && (
           <span className="muted">
@@ -77,10 +81,12 @@ export function App() {
         <BatchesScreen />
       ) : route[0] === 'recipes' ? (
         <RecipesScreen />
+      ) : route[0] === 'options' ? (
+        <OptionsScreen />
       ) : route[0] === 'recipe' && route[1] ? (
         <RecipeScreen key={route[1]} name={route[1]} />
       ) : (
-        <RunsScreen key={route.join('/')} settings={settings} recipe={route[0] === 'new' ? (route[1] ?? 'game') : undefined} />
+        <RunsScreen key={route.join('/')} settings={settings} recipe={route[0] === 'new' ? (route[1] ?? 'game') : undefined} prefill={route[0] === 'prefill' && route[1] ? readPrefill(route[1]) : undefined} focus={route[0] === 'input' ? route[1] : undefined} />
       )}
     </div>
   )
@@ -263,12 +269,12 @@ function ErrorLine({ error }: { error: string | null }) {
 
 // ---------------------------------------------------------------- runs
 
-function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: string }) {
+function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings | null; recipe?: string; prefill?: Prefill; focus?: string }) {
   const [runs, setRuns] = useState<IndexLine[]>([])
   const [filter, setFilter] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [showNew, setShowNew] = useState(recipe !== undefined)
+  const [showNew, setShowNew] = useState(recipe !== undefined || prefill !== undefined)
   // By input (Lior, 12 Dec 2026): runs grouped by the game and events they read, each as the options it changed.
   const [byInput, setByInput] = useState(() => {
     try {
@@ -277,7 +283,7 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
       return true
     }
   })
-  const [newOn, setNewOn] = useState<{ file: string; slices: string[]; steps?: number } | null>(null)
+  const [newOn, setNewOn] = useState<Prefill | null>(prefill ?? null)
   const showByInput = (on: boolean) => {
     setByInput(on)
     try {
@@ -392,7 +398,7 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
       </div>
       <ErrorLine error={error} />
       {showNew && <NewRunForm key={newOn ? JSON.stringify(newOn) : 'new'} settings={settings} runs={runs} recipe={recipe} input={newOn ?? undefined} />}
-      {byInput ? <RunGroups runs={shown.filter((r) => !r.hidden)} picked={picked} pick={pick} star={star} onNew={newOnInput} /> : table(shown.filter((r) => !r.hidden))}
+      {byInput ? <RunGroups runs={shown.filter((r) => !r.hidden)} picked={picked} pick={pick} star={star} onNew={newOnInput} focus={focus} /> : table(shown.filter((r) => !r.hidden))}
       {hidden.length > 0 && (
         <details className="hidden-runs">
           <summary>Hidden ({hidden.length})</summary>
@@ -414,13 +420,16 @@ interface StepOptionRow { key: string; transform: string; name: string; question
  * and the rest follows the recipe; a switch the recipes no longer use is
  * dropped from what you changed.
  */
-function StepOptionsForm({ value, onChange, recipe, relations, sources }: { value: Record<string, boolean>; onChange: (v: Record<string, boolean>) => void; recipe: string; relations: string; sources: string }) {
+function StepOptionsForm({ value, onChange, recipe, relations, sources, onRows }: { value: Record<string, boolean>; onChange: (v: Record<string, boolean>) => void; recipe: string; relations: string; sources: string; onRows?: (rows: StepOptionRow[]) => void }) {
   const [rows, setRows] = useState<StepOptionRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const query = `recipe=${enc(recipe)}&relations=${enc(relations)}&sources=${enc(sources)}`
   useEffect(() => {
-    call<StepOptionRow[]>('GET', `/api/step-options?${query}`).then(setRows, (e: Error) => setError(e.message))
-  }, [query])
+    call<StepOptionRow[]>('GET', `/api/step-options?${query}`).then((r) => {
+      setRows(r)
+      onRows?.(r)
+    }, (e: Error) => setError(e.message))
+  }, [query, onRows])
   useEffect(() => {
     if (!rows) return
     const kept = Object.fromEntries(Object.entries(value).filter(([k]) => rows.some((r) => r.key === k)))
@@ -447,18 +456,24 @@ function StepOptionsForm({ value, onChange, recipe, relations, sources }: { valu
 
 const stepOptionsSummary = (o: Record<string, boolean>) => Object.entries(o).map(([k, on]) => `${k} ${on ? 'on' : 'off'}`).join(', ')
 
-function NewRunForm({ settings, runs, recipe: initialRecipe, input }: { settings: Settings | null; runs: IndexLine[]; recipe?: string; input?: { file: string; slices: string[]; steps?: number } }) {
+/**
+ * New run. `input` prefills it: an input from the runs page ("Run another
+ * option on this input"), or a suggestion from the Options page, which also
+ * sets the recipes, step options and model it asks for.
+ */
+function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings: Settings | null; runs: IndexLine[]; recipe?: string; input?: Prefill }) {
+  const initialRecipe = input?.recipe ?? input?.relations ?? input?.sources ?? prefillRecipe
   const [file, setFile] = useState(input?.file ?? 'sample')
-  const [label, setLabel] = useState('')
+  const [label, setLabel] = useState(input?.label ?? '')
   const [slices, setSlices] = useState(input?.slices.join(' ') ?? '')
   const [writer, setWriter] = useState<WriterName>(settings?.hasKey ? 'api' : 'manual')
   const [from, setFrom] = useState('')
   const [steps, setSteps] = useState(input?.steps !== undefined ? String(input.steps) : '')
   // A run started from a sources recipe's page runs the game's annals with it.
   const startsSources = initialRecipe?.startsWith('sources-') ?? false
-  const [recipe, setRecipe] = useState(initialRecipe && !startsSources && !initialRecipe.startsWith('relations') ? initialRecipe : 'game')
-  const [sources, setSources] = useState(startsSources ? initialRecipe! : '')
-  const [relations, setRelations] = useState(initialRecipe && initialRecipe.startsWith('relations') ? initialRecipe : '')
+  const [recipe, setRecipe] = useState(input?.recipe ?? (initialRecipe && !startsSources && !initialRecipe.startsWith('relations') ? initialRecipe : 'game'))
+  const [sources, setSources] = useState(input?.sources ?? (startsSources ? initialRecipe! : ''))
+  const [relations, setRelations] = useState(input?.relations ?? (initialRecipe && initialRecipe.startsWith('relations') ? initialRecipe : ''))
   const recipes = useRecipes()
   // A run started from a formats recipe's page runs the game's annals and that format.
   const startsFormat = !!initialRecipe && recipes.find((r) => r.name === initialRecipe)?.stage === 'formats'
@@ -470,8 +485,8 @@ function NewRunForm({ settings, runs, recipe: initialRecipe, input }: { settings
     }
   }, [startsFormat, initialRecipe])
   const [error, setError] = useState<string | null>(null)
-  const [api, setApi] = useState<ApiSettings>({})
-  const [stepOptions, setStepOptions] = useState<Record<string, boolean>>({})
+  const [api, setApi] = useState<ApiSettings>(input?.model ? { model: input.model } : {})
+  const [stepOptions, setStepOptions] = useState<Record<string, boolean>>(input?.stepOptions ?? {})
   const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}) }
   const submit = () => {
     setError(null)
@@ -588,6 +603,9 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
   const [rerunWriter, setRerunWriter] = useState<'manual' | 'api' | 'batch'>('manual')
   // Other API settings for a fork or rerun of this run (null: the same as this run's).
   const [otherApi, setOtherApi] = useState<ApiSettings | null>(null)
+  // Other step options for Fork and Rerun (null: the run's own), as New run shows them; what is sent is only what differs from the run.
+  const [otherOptions, setOtherOptions] = useState<Record<string, boolean> | null>(null)
+  const [optionRows, setOptionRows] = useState<StepOptionRow[]>([])
   const load = useCallback(() => {
     call<RunView>('GET', `/api/runs/${enc(id)}`).then(
       (v) => {
@@ -619,13 +637,20 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
     setError(null)
     call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined }).then(setJob, (e: Error) => setError(e.message))
   }
+  // The step options that differ from the run's own (a rerun or fork lays them over the run's).
+  const changedOptions = otherOptions ? Object.fromEntries(optionRows.flatMap((r) => {
+    const was = config.stepOptions?.[r.key] ?? r.inRecipe
+    const now = otherOptions[r.key] ?? r.inRecipe
+    return was === now ? [] : [[r.key, now]]
+  })) : {}
+  const optionsAsked = Object.keys(changedOptions).length ? { stepOptions: changedOptions } : {}
   const rerun = () => {
     setError(null)
-    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}) }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
+    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
   }
   const fork = () => {
     const label = prompt('Label for the fork', `${config.label} (fork)`)
-    if (label !== null) call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label, ...(otherApi ? { api: cleanApi(otherApi) } : {}) }).then((r) => (location.hash = `#/run/${enc(r.id)}`), (e: Error) => setError(e.message))
+    if (label !== null) call<{ id: string }>('POST', `/api/runs/${enc(id)}/fork`, { label, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked }).then((r) => (location.hash = `#/run/${enc(r.id)}`), (e: Error) => setError(e.message))
   }
   const star = () => call('POST', `/api/runs/${enc(id)}/marks`, { starred: !marks.starred }).then(load)
   const note = () => {
@@ -745,7 +770,17 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
           </button>
         )}
       </details>
-      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}) })} />
+      <details>
+        <summary>Fork or rerun with other step options{Object.keys(changedOptions).length ? `: ${stepOptionsSummary(changedOptions)}` : ' (now: the same as this run)'}</summary>
+        <p className="muted small">Ticked as this run has them. Set here, Fork and Rerun above switch these; the step a switch changes and every step after it are written again.</p>
+        <StepOptionsForm value={otherOptions ?? config.stepOptions ?? {}} onChange={setOtherOptions} recipe={config.recipe ?? 'game'} relations={config.relations ?? ''} sources={config.sources ?? ''} onRows={setOptionRows} />
+        {otherOptions && (
+          <button className="link small" onClick={() => setOtherOptions(null)}>
+            back to this run&apos;s step options
+          </button>
+        )}
+      </details>
+      <Cli command={commandFor({ kind: 'rerun', run: id, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked })} />
       <ErrorLine error={error} />
       {job && (
         <details className="panel" open={running}>

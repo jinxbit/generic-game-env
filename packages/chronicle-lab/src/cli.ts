@@ -7,6 +7,7 @@ import { loadEnv, runsDir } from './env.ts'
 import { judgeDir, judgeMarkdown, judgePlan, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, writerFor, writerForRun } from './lab.ts'
 import { listRecipes } from './recipe.ts'
+import { decide } from './overview.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
 import { findRun, forkRun, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
 import { parseApiSetting, type ApiSettings } from './commands.ts'
@@ -80,6 +81,9 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
   npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
       (--turn also takes a pass's name: sources/turn-05/empire-e69, formats/story/picked)
       Your mark for one turn of a run (0 removes it): the judge's report says how often it agreed with you.
+  npm run lab -- decide <option>=<value> adopted|rejected|clear [--note <text>]
+      Your call on an option's value (opt:frameBrief.noHindsight=on, recipe=translate-scope-frame-tell),
+      kept in <runs>/options.json and shown on the Options page. It changes no baseline: that is the code's.
 
 Runs are kept in ${'${CHRONICLE_RUNS_DIR}'} (default: chronicle-runs beside the repo). A run name can be any unique part of its id.`
 
@@ -192,6 +196,12 @@ async function main(): Promise<void> {
       setMarks(runs, id, { turn: one('turn')!, ...(mark !== undefined ? { mark: Number(mark) } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
     } else setMarks(runs, id, { ...(opts.has('star') ? { starred: true } : opts.has('unstar') ? { starred: false } : {}), ...(opts.has('hide') ? { hidden: true } : opts.has('unhide') ? { hidden: false } : {}), ...(one('note') !== undefined ? { note: one('note') } : {}) })
     console.log(`Marked ${id}.`)
+    return
+  }
+  if (command === 'decide') {
+    if (!rest[0] || !rest[1]) throw new Error('decide needs <option>=<value> and adopted, rejected or clear.')
+    decide(runs, rest[0], rest[1] as 'adopted' | 'rejected' | 'clear', one('note'))
+    console.log(rest[1] === 'clear' ? `Cleared your call on ${rest[0]}.` : `${rest[0]}: ${rest[1]}.`)
     return
   }
   throw new Error(`Unknown command "${command}". Try: npm run lab -- help`)

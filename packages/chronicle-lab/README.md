@@ -52,6 +52,7 @@ npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]...
 npm run lab -- list
 npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
 npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
+npm run lab -- decide <option>=<value> adopted|rejected|clear [--note <text>]
 ```
 
 `sample` in place of the export path uses the recorded Ancient Citadel game
@@ -476,11 +477,20 @@ A run can choose how it calls the API (run.json's `api`): the model for every st
 
 On the page: New run's **API settings**, and on a run's page **Fork or rerun with other API settings**; the run's bar and Compare's settings show them. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork; a step's model goes after `@`: `--api game/write=@claude-haiku-5-5`, `--api translate-scope-frame-tell/frame=medium@claude-sonnet-5-5`. To compare models on one step, fork a run once per model and judge the forks against it: each fork writes only the steps whose settings changed, and the judge's report shows cost next to score. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
 
+## The Options page
+
+`#/options` (Options in the top bar) answers "what was done and what can be done" for every option, from the runs index, the recipes, the transforms' switches and the judge reports (`src/overview.ts`, `GET /api/options/overview`):
+
+- **Suggested next** (at most 8, the cheapest first), each with its reason and a button: (a) a run one option away from a defaults run on its input, never judged against a run that isolates that option: judge it; (b) a judged pair that differs in two or more options: run each choosable one alone (New run prefilled); (c) a value judged only within the noise band: run it on the most-used input it hasn't run on; (d) a declared switch, then a recipe, never run: try it on the most-used input; (e) your marks and the judge disagree on a pair: mark one more turn. New run takes a prefill from a link (`#/prefill/<json>`: the input, recipes, step options, model).
+- **One card per option**, by stage: its question, baseline, and every value (every recipe of its stage, the models, on/off for a switch), each with its runs and inputs and its judge record: summed over the judge reports between two runs on the same input that differ in this option and nothing else ("won 3–1 · 2 noise"). A value judged only against runs that also changed something else says "judged only with other changes". A switch a run lacks (its recipes don't use that transform) counts as off.
+- **Your call** on a value, adopted or rejected with a note, kept in `<runs>/options.json` (`"<option>=<value>": { decision, note, at }`; also `npm run lab -- decide`). It is a chip on the value and changes no baseline: that stays a change to the code.
+- **Coverage**: each value off its baseline that was run, and each declared switch, against the 8 inputs with the most runs: won, lost, within noise, run but not judged, mixed (run there only together with other changes), not run; each cell links to the comparison or to the input's group on the runs page (`#/input/<key>`).
+
 ## Step options
 
 A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken) and `frameBrief.onlyKnownThen` (Frame gets nothing from after the action). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
 
-On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options**, a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
+On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options** (and a run page's "Fork or rerun with other step options", ticked as the run has them), a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
 
 ## Metrics (always recorded)
 

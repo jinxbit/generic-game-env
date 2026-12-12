@@ -19,6 +19,7 @@ import { REPO_ROOT } from './env.ts'
 import type { FormatAsk } from './formats.ts'
 import type { WriterName } from './writers.ts'
 import { stepChosen, type ApiSettings } from './commands.ts'
+import { optionVector, runInput, type RunInput } from './options.ts'
 
 export interface RunConfig {
   id: string
@@ -200,6 +201,26 @@ export interface IndexLine {
   starred?: boolean
   hidden?: boolean
   note?: string
+  gameFile: string
+  /** The run's input (options.ts): the runs page groups runs by it. */
+  input: RunInput
+  /** The run's value for every option (options.ts), baseline or not. */
+  options: Record<string, string>
+  /** The mean of the run's turn marks, when it has any. */
+  meanMark?: number
+}
+
+/** The places in a run edited by hand: each folder holding a `*.override.*` file (a brief or reply override), relative to the run. */
+export function handEdits(runs: string, id: string): string[] {
+  const out: string[] = []
+  const walk = (dir: string, rel: string) => {
+    for (const d of readdirSync(dir, { withFileTypes: true })) {
+      if (d.isDirectory()) walk(join(dir, d.name), rel ? `${rel}/${d.name}` : d.name)
+      else if (d.name.includes('.override.') && !out.includes(rel || '.')) out.push(rel || '.')
+    }
+  }
+  walk(join(runs, id), '')
+  return out.sort()
 }
 
 /** RUNS.md, which explains the runs folder; copied into it as README.md. */
@@ -215,7 +236,10 @@ export function rebuildIndex(runs: string): IndexLine[] {
     const s = readJson<{ status: string; guide: string | null; totals: { steps: number; entries: number; usd: number | null; seconds: number | null; errors: number; problems: number; gameWords: number } }>(join(runs, id, 'summary.json'))
     const m = readMarks(runs, id)
     const marks = { ...(m.starred ? { starred: true } : {}), ...(m.hidden ? { hidden: true } : {}), ...(m.note ? { note: m.note } : {}) }
-    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks })
+    const turnMarks = Object.values(m.turns ?? {}).map((t) => t.mark)
+    const meanMark = turnMarks.length ? Math.round((turnMarks.reduce((a, b) => a + b, 0) / turnMarks.length) * 10) / 10 : undefined
+    const options = optionVector(c, { guide: s?.guide ?? null, edits: handEdits(runs, id) })
+    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}) })
   }
   writeText(join(runs, 'index.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''))
   return lines

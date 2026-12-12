@@ -208,7 +208,17 @@ opens http://127.0.0.1:5190, a local page over the same runs folder (it
 listens on this computer only). Everything it shows is a file in a run's
 folder, and everything it does the commands above also do.
 
-- **Runs**: every run, newest first, with its slice, writer, entries, cost,
+- **Runs**, by input (the default; "List" gives the flat list): runs grouped by
+  what they read, the game and the chosen events (slices and "stop after"),
+  newest input first. Inside each input the defaults are listed once (every
+  option's baseline, `src/options.ts`: annals recipe, annals guide, relations,
+  sources, formats, model, hand edits, and each step's effort, budget and
+  model), and the runs are a sparse matrix under them: a column only for an
+  option some run on that input changed, a cell only where that run differs.
+  The writer and the code's commit are shown beside a run, never counted as a
+  difference. "Run another option on this input" opens New run on that input.
+  Old runs get their options from what their run.json already stores.
+- **Runs** as a list: every run, newest first, with its slice, writer, entries, cost,
   time, errors and problems. Filter by any word (`star` for starred runs),
   star a run, add a note, start a new run, pick two runs and compare them.
   "hide" moves a run to the Hidden section under the list, collapsed until

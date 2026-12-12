@@ -15,7 +15,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
-import { loadEnv, model, runsDir } from './env.ts'
+import { DEFAULT_MODEL, loadEnv, model, runsDir } from './env.ts'
+import { optionDefs } from './options.ts'
+import { ANNALS_GUIDE_VERSION } from '@game-platform/seven-ages/lab'
 import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
@@ -295,6 +297,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       const { briefsDiffer, prompts } = judgePrompts(runs, ra, findRun(runs, b), pass)
       return { briefsDiffer, prompts }
     }
+    if (head === 'options' && method === 'GET') return { defs: optionDefs({ model: DEFAULT_MODEL, guide: ANNALS_GUIDE_VERSION }) }
     if (head === 'compare') {
       const a = url.searchParams.get('a')
       const b = url.searchParams.get('b')

@@ -1,6 +1,7 @@
 // The chronicle lab's workbench page: the runs folder made browsable.
 // Three screens, by the address's hash:
-// - #/            every run (history), filter, star, note, start a run, pick two to compare;
+// - #/            every run (history), grouped by input with the options each changed (RunGroups.tsx)
+//                  or as a list; filter, star, note, start a run, pick two to compare;
 // - #/run/<id>    one run as the pipeline's five stages; each annals turn as its recipe's chain of
 //                  steps, each step's files in tabs; edit, re-run, rerun on the code as it is now;
 // - #/compare/<a>/<b>  two runs side by side: the blind judge (run it, verdict per turn, your marks),
@@ -21,6 +22,7 @@ import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
 import type { IndexLine } from '../src/store.ts'
+import { RunGroups } from './RunGroups.tsx'
 import { CopyText, FileText, Markdown, copyToClipboard } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
 import type { BatchRow } from '../src/batchLog.ts'
@@ -267,6 +269,28 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
   const [picked, setPicked] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [showNew, setShowNew] = useState(recipe !== undefined)
+  // By input (Lior, 12 Dec 2026): runs grouped by the game and events they read, each as the options it changed.
+  const [byInput, setByInput] = useState(() => {
+    try {
+      return localStorage.getItem('lab.runsView') !== 'list'
+    } catch {
+      return true
+    }
+  })
+  const [newOn, setNewOn] = useState<{ file: string; slices: string[]; steps?: number } | null>(null)
+  const showByInput = (on: boolean) => {
+    setByInput(on)
+    try {
+      localStorage.setItem('lab.runsView', on ? 'input' : 'list')
+    } catch {
+      // the view is only a convenience
+    }
+  }
+  const newOnInput = (r: IndexLine) => {
+    setNewOn({ file: r.gameFile === settings?.sample ? 'sample' : r.gameFile, slices: r.slices, ...(r.input.maxSteps !== undefined ? { steps: r.input.maxSteps } : {}) })
+    setShowNew(true)
+    window.scrollTo(0, 0)
+  }
   const load = useCallback(() => {
     call<IndexLine[]>('GET', '/api/runs').then(setRuns, (e: Error) => setError(e.message))
   }, [])
@@ -356,11 +380,19 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
         <button disabled={picked.length !== 2} onClick={() => (location.hash = `#/compare/${enc(picked[0])}/${enc(picked[1])}`)}>
           Compare the two picked
         </button>
-        <button onClick={() => setShowNew((s) => !s)}>{showNew ? 'Close' : 'New run'}</button>
+        <button onClick={() => (showNew ? (setShowNew(false), setNewOn(null)) : setShowNew(true))}>{showNew ? 'Close' : 'New run'}</button>
+        <span className="toggle">
+          <button className={byInput ? 'on' : ''} onClick={() => showByInput(true)} title="Runs grouped by the game and events they read; each run as the options it changed">
+            By input
+          </button>
+          <button className={byInput ? '' : 'on'} onClick={() => showByInput(false)} title="Every run, newest first">
+            List
+          </button>
+        </span>
       </div>
       <ErrorLine error={error} />
-      {showNew && <NewRunForm settings={settings} runs={runs} recipe={recipe} />}
-      {table(shown.filter((r) => !r.hidden))}
+      {showNew && <NewRunForm key={newOn ? JSON.stringify(newOn) : 'new'} settings={settings} runs={runs} recipe={recipe} input={newOn ?? undefined} />}
+      {byInput ? <RunGroups runs={shown.filter((r) => !r.hidden)} picked={picked} pick={pick} star={star} onNew={newOnInput} /> : table(shown.filter((r) => !r.hidden))}
       {hidden.length > 0 && (
         <details className="hidden-runs">
           <summary>Hidden ({hidden.length})</summary>
@@ -372,13 +404,13 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
   )
 }
 
-function NewRunForm({ settings, runs, recipe: initialRecipe }: { settings: Settings | null; runs: IndexLine[]; recipe?: string }) {
-  const [file, setFile] = useState('sample')
+function NewRunForm({ settings, runs, recipe: initialRecipe, input }: { settings: Settings | null; runs: IndexLine[]; recipe?: string; input?: { file: string; slices: string[]; steps?: number } }) {
+  const [file, setFile] = useState(input?.file ?? 'sample')
   const [label, setLabel] = useState('')
-  const [slices, setSlices] = useState('')
+  const [slices, setSlices] = useState(input?.slices.join(' ') ?? '')
   const [writer, setWriter] = useState<WriterName>(settings?.hasKey ? 'api' : 'manual')
   const [from, setFrom] = useState('')
-  const [steps, setSteps] = useState('')
+  const [steps, setSteps] = useState(input?.steps !== undefined ? String(input.steps) : '')
   // A run started from a sources recipe's page runs the game's annals with it.
   const startsSources = initialRecipe?.startsWith('sources-') ?? false
   const [recipe, setRecipe] = useState(initialRecipe && !startsSources && !initialRecipe.startsWith('relations') ? initialRecipe : 'game')

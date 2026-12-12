@@ -109,3 +109,15 @@ button.picked { background: #2f5d8a; color: #fff; border-color: #2f5d8a; }
 .split { display: inline-flex; }
 .split button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .split select { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+.toggle { display: inline-flex; }
+.toggle button { border-radius: 0; }
+.toggle button:first-child { border-radius: 4px 0 0 4px; }
+.toggle button:last-child { border-radius: 0 4px 4px 0; border-left: none; }
+.toggle button.on { background: #23262d; color: #fff; border-color: #23262d; }
+.group > summary { cursor: pointer; font-weight: 600; }
+.defaults { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 8px 0 4px; }
+.default { border: 1px solid #e0ded8; border-radius: 4px; padding: 0 6px; background: #faf9f6; }
+.default.changed { border-color: #1d1d1f; font-weight: 600; }
+.group .scroll { overflow-x: auto; }
+table.sparse td.blank { color: #b8b6b0; text-align: center; }
+table.sparse td.differs-cell { color: #b3261e; font-weight: 600; white-space: nowrap; }

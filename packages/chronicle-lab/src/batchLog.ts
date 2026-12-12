@@ -130,10 +130,11 @@ export function notifyBatch(e: Omit<BatchEvent, 'at' | 'event'>, send: typeof fe
   const ok = e.result === 'succeeded'
   const title = `${ok ? 'Batch done' : `Batch ${e.result ?? 'ended'}`}: ${e.label ?? e.run ?? e.id}`
   const body = [e.step, e.model, e.ms != null ? minutes(e.ms) : null, e.usd != null ? `$${e.usd.toFixed(4)}` : null].filter(Boolean).join(' · ') + (e.error ? `\n${e.error}` : '')
-  return send(`https://ntfy.sh/${NTFY_TOPIC}`, {
+  // Published as JSON: a header (Title) carries no Unicode, and the run's labels may.
+  return send('https://ntfy.sh/', {
     method: 'POST',
-    body,
-    headers: { Title: title, Tags: ok ? 'white_check_mark' : 'warning', ...(e.run ? { Click: `${LAB_URL}/#/run/${encodeURIComponent(e.run)}` } : { Click: `${LAB_URL}/#/batches` }) },
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ topic: NTFY_TOPIC, title, message: body, tags: [ok ? 'white_check_mark' : 'warning'], click: e.run ? `${LAB_URL}/#/run/${encodeURIComponent(e.run)}` : `${LAB_URL}/#/batches` }),
     signal: AbortSignal.timeout(5_000),
   }).then(
     () => {},

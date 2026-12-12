@@ -8,11 +8,14 @@
 // and pending starting picks hidden — through undo and redo.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createRandom, viewOf, type GameState } from '@game-platform/sdk'
+import { createRandom, historyWithUndo, replayActions, resolveHistory, viewOf, type GameState } from '@game-platform/sdk'
 import type { GameAction, GameData } from '@game-platform/kogge/rules'
 import { simplestMove } from '@game-platform/kogge/testing'
 import { decompressGameStateFromStorage, type StoredGameState } from '../../lib/gameStateCompression.ts'
 import { applyViewLogResponse, isViewLogState, type ViewLogResponse } from '../../lib/viewLogClient.ts'
+import { buildGenesisState } from '../../lib/gameGenesis.ts'
+import type { GameRow, PlayerRow } from '../../lib/dbTypes.ts'
+import { replayCheckpointFor, type StoredReplayCheckpoint } from '../../../supabase/functions/_shared/gameEnforcement.ts'
 import { createProductionStack, type ProductionStack } from '../supabaseStack/index.ts'
 import { testGameRow, testGameSettings, testPlayers } from '../supabaseStack/sampleGame.ts'
 
@@ -136,5 +139,36 @@ describe('Kogge through the Edge Functions', () => {
     const other = PLAYERS.find((p) => p.id !== action.playerId && p.user_id !== USERS[0])!
     const result = await stack.applyAction(other.user_id!, GAME_ID, action)
     expect(result.ok).toBe(false)
+  })
+
+  it('keeps a replay checkpoint every 20 moves, and undo from one gives what a replay from genesis gives', async () => {
+    await startRoom(stack)
+    const random = createRandom('kogge-checkpoints')
+    for (let moves = 0; moves < 45; moves++) {
+      const truth = await trueState(stack)
+      if (truth.status !== 'active') break
+      const action = nextMove(truth, random)
+      const result = await stack.applyAction(userOf(action.playerId), GAME_ID, action)
+      if (!result.ok) throw new Error(`${action.type}: ${result.error}`)
+    }
+    // Checkpoints are kept after the response.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const stored = () => stack.db.table<{ checkpoints: StoredReplayCheckpoint[] }>('game_replay_checkpoints')[0].checkpoints
+    expect(stored().map((c) => c.position)).toEqual([20, 40])
+
+    const game = stack.db.table<GameRow>('games')[0]
+    const players = stack.db.table<PlayerRow>('players')
+    for (let undos = 0; undos < 8; undos++) {
+      const before = await trueState(stack)
+      // The function will find a checkpoint to start from: 40 while it still fits, then 20.
+      const from = await replayCheckpointFor(stored(), historyWithUndo(before, PLAYERS[0].id))
+      expect(from?.actionHistory.length).toBe(resolveHistory(before.actionHistory).effective.length - 1 >= 40 ? 40 : 20)
+      expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+      const after = await trueState(stack)
+      const { actionHistory: _a, ...undone } = after
+      const { actionHistory: _b, ...replayed } = replayActions(buildGenesisState(game, players, after.setupRandom), after.actionHistory)
+      expect(undone).toEqual(replayed)
+    }
+    expect(resolveHistory((await trueState(stack)).actionHistory).effective.length).toBeLessThan(40)
   })
 })

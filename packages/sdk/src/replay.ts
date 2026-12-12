@@ -2,6 +2,15 @@ import { applyLoggedAction } from './applyAction.ts'
 import type { LoggedAction } from './actions.ts'
 import type { GameState } from './types.ts'
 import { resolveHistory } from './historyFold.ts'
+import { CHECKPOINT_INTERVAL, checkpointFits, checkpointPosition, checkpointState } from './replayCheckpoints.ts'
+
+/** Optional shortcuts for replayActions — see ./replayCheckpoints.ts. */
+export interface ReplayOptions {
+  /** A replay checkpoint to start from instead of genesis. Used only when it fits the history being replayed (checkpointFits); otherwise ignored. */
+  from?: GameState | null
+  /** Called with the checkpoint of every CHECKPOINT_INTERVAL-th effective entry this replay passes, so a caller can keep some. */
+  onCheckpoint?: (checkpoint: GameState) => void
+}
 
 /**
  * Event-sourcing verification: replays a logged action history against a
@@ -23,15 +32,23 @@ import { resolveHistory } from './historyFold.ts'
  * is what actually gets replayed. The returned state's `actionHistory` is
  * always exactly the raw `history` passed in, so a caller appending a
  * further action keeps extending the same append-only log.
+ *
+ * `options.from` starts from a replay checkpoint instead of genesis (undo and
+ * redo on a long game, ./replayCheckpoints.ts): the same result, minus the
+ * steps the checkpoint already holds.
  */
-export function replayActions(genesis: GameState, history: LoggedAction[]): GameState {
-  let state = genesis
-  for (const entry of resolveHistory(history).effective) {
+export function replayActions(genesis: GameState, history: LoggedAction[], options: ReplayOptions = {}): GameState {
+  const effective = resolveHistory(history).effective
+  const from = options.from && checkpointFits(options.from, effective) ? options.from : null
+  let state = from ?? genesis
+  for (let i = from ? checkpointPosition(from) : 0; i < effective.length; i++) {
+    const entry = effective[i]
     const result = applyLoggedAction(state, entry)
     if (!result.ok) {
       throw new Error(`Replay failed at action ${JSON.stringify(entry.action)}: ${result.error}`)
     }
     state = result.state
+    if (options.onCheckpoint && (i + 1) % CHECKPOINT_INTERVAL === 0) options.onCheckpoint(checkpointState(state, effective, i + 1))
   }
   return { ...state, actionHistory: history }
 }

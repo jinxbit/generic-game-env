@@ -13,12 +13,13 @@
 // time, not in CI.
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import './games.ts'
-import { applyActionWithSteps, flippedSince, gameplayPosition, hasViewLog, recordEntryViews, redoableTail, seededSource, viewerEntry, viewOf, type Uint32Source, redactStateForPlayer, revealedGameStateView, toClientGameState, unredactedPrefix, buildInFlightOverlay, needsInFlightOverlay, type Action, type LoggedAction, type RedactedGameState, type RedactedGameStateDelta, type ActionResult, type GameState } from '@game-platform/sdk'
+import { applyActionWithSteps, checkpointFits, checkpointPosition, replayCheckpointOf, resolveHistory, flippedSince, gameplayPosition, hasViewLog, recordEntryViews, redoableTail, seededSource, viewerEntry, viewOf, type Uint32Source, redactStateForPlayer, revealedGameStateView, toClientGameState, unredactedPrefix, buildInFlightOverlay, needsInFlightOverlay, type Action, type LoggedAction, type RedactedGameState, type RedactedGameStateDelta, type ActionResult, type GameState } from '@game-platform/sdk'
 import { hashGameStateView } from '../../../src/lib/gameStateHash.ts'
 import { buildGenesisState } from '../../../src/lib/gameGenesis.ts'
 import type { GameRow as FullGameRow, PlayerRow as FullPlayerRow } from '../../../src/lib/dbTypes.ts'
 import { compressGameStateForStorage, decompressGameStateFromStorage, type StoredGameState } from '../../../src/lib/gameStateCompression.ts'
 import { generateRandomSeed } from '../../../src/lib/randomSource.ts'
+import { gunzipFromBase64, gzipToBase64 } from '../../../src/lib/gzip.ts'
 import { VIEW_PUSH_EVENT, viewPushTopic } from '../../../src/lib/viewPush.ts'
 
 export const corsHeaders = {
@@ -282,6 +283,11 @@ export async function readRandomSeed(supabase: SupabaseClient, gameId: string): 
  * direct writes (gameApi.ts's writeGameState/insertGameState) are unaffected
  * — see gameStateCompression.ts's doc comment for why this is scoped here
  * rather than to every write.
+ *
+ * A write that brings the effective history to a multiple of
+ * CHECKPOINT_INTERVAL also keeps that state as a replay checkpoint
+ * (keepReplayCheckpoints, after the response), so undo and redo on a long
+ * game don't replay it from genesis.
  */
 export async function writeGameStateCAS(supabase: SupabaseClient, gameId: string, state: GameState, expectedVersion: number): Promise<number | null> {
   const compressed = await compressGameStateForStorage(state)
@@ -293,7 +299,83 @@ export async function writeGameStateCAS(supabase: SupabaseClient, gameId: string
     .select('version')
     .maybeSingle()
   if (error) throw error
-  return data ? data.version : null
+  if (!data) return null
+  const checkpoint = replayCheckpointOf(state)
+  if (checkpoint) keepReplayCheckpointsLater(supabase, gameId, [checkpoint])
+  return data.version
+}
+
+/** One stored replay checkpoint (game_replay_checkpoints.checkpoints, 0008): its position, and the state gzip+base64. */
+export interface StoredReplayCheckpoint {
+  position: number
+  gz: string
+}
+
+/** How many checkpoints a game keeps — the newest ones saved; at CHECKPOINT_INTERVAL apart that covers undoing ~120 moves back cheaply. */
+const KEPT_REPLAY_CHECKPOINTS = 6
+
+/**
+ * A game's stored replay checkpoints (packages/sdk/src/replayCheckpoints.ts,
+ * supabase/migrations/0008_game_replay_checkpoints.sql), oldest saved first.
+ * A cache: any failure to read them reads as none, which only means undo
+ * replays from genesis.
+ */
+export async function loadReplayCheckpoints(supabase: SupabaseClient, gameId: string): Promise<StoredReplayCheckpoint[]> {
+  const { data, error } = await supabase.from('game_replay_checkpoints').select('checkpoints').eq('game_id', gameId).maybeSingle()
+  if (error || !data) return []
+  const checkpoints = (data as { checkpoints: unknown }).checkpoints
+  return Array.isArray(checkpoints) ? (checkpoints as StoredReplayCheckpoint[]) : []
+}
+
+/**
+ * The furthest stored checkpoint that fits `history` (checkpointFits): the
+ * one an undo or redo replaying `history` can start from. Unpacks candidates
+ * furthest first and stops at the first that fits, so normally only one is
+ * unpacked. Null when none fits — replay from genesis.
+ */
+export async function replayCheckpointFor(stored: StoredReplayCheckpoint[], history: LoggedAction[]): Promise<GameState | null> {
+  const effective = resolveHistory(history).effective
+  const candidates = stored.filter((c) => c.position > 0 && c.position <= effective.length).sort((a, b) => b.position - a.position)
+  for (const candidate of candidates) {
+    try {
+      const state = JSON.parse(await gunzipFromBase64(candidate.gz)) as GameState
+      if (checkpointPosition(state) === candidate.position && checkpointFits(state, effective)) return state
+    } catch {
+      // An unreadable checkpoint is skipped like a stale one.
+    }
+  }
+  return null
+}
+
+/** keepReplayCheckpoints after the response, on a later macrotask, so packing the states never delays a write's answer. */
+export function keepReplayCheckpointsLater(supabase: SupabaseClient, gameId: string, checkpoints: GameState[]): void {
+  inBackground(new Promise((resolve) => setTimeout(resolve, 0)).then(() => keepReplayCheckpoints(supabase, gameId, checkpoints)))
+}
+
+/**
+ * Adds `checkpoints` to the game's stored ones (a newer one replaces one at
+ * the same position) and keeps the newest KEPT_REPLAY_CHECKPOINTS. Called
+ * after the response (writeGameStateCAS, undo/redo), so it costs a move no
+ * latency; two racing saves can drop one checkpoint, which only costs a
+ * longer replay later. Never throws.
+ */
+export async function keepReplayCheckpoints(supabase: SupabaseClient, gameId: string, checkpoints: GameState[]): Promise<void> {
+  if (checkpoints.length === 0) return
+  try {
+    const added: StoredReplayCheckpoint[] = []
+    for (const state of checkpoints) added.push({ position: checkpointPosition(state), gz: await gzipToBase64(JSON.stringify(state)) })
+    const { data: existingRow, error: readError } = await supabase.from('game_replay_checkpoints').select('checkpoints').eq('game_id', gameId).maybeSingle()
+    if (readError) throw readError
+    const existing = Array.isArray((existingRow as { checkpoints?: unknown } | null)?.checkpoints) ? ((existingRow as { checkpoints: StoredReplayCheckpoint[] }).checkpoints) : []
+    const replaced = new Set(added.map((c) => c.position))
+    const merged = [...existing.filter((c) => !replaced.has(c.position)), ...added].slice(-KEPT_REPLAY_CHECKPOINTS)
+    const { error } = existingRow
+      ? await supabase.from('game_replay_checkpoints').update({ checkpoints: merged }).eq('game_id', gameId)
+      : await supabase.from('game_replay_checkpoints').insert({ game_id: gameId, checkpoints: merged })
+    if (error) throw error
+  } catch (error) {
+    console.error(`[replay checkpoints] could not keep a checkpoint for game ${gameId}:`, error)
+  }
 }
 
 /**

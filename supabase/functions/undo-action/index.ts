@@ -17,7 +17,7 @@
 //
 // Request body: `{ gameId: string }` — no action payload, by design. The
 // response's `state` is redacted the same way apply-action's is.
-import { applyUndoAction, isUndoLockedByReveal } from '@game-platform/sdk'
+import { applyUndoAction, historyWithUndo, isUndoLockedByReveal, type GameState as EngineGameState } from '@game-platform/sdk'
 import {
   buildGenesisState,
   corsHeaders,
@@ -25,6 +25,9 @@ import {
   jsonResponse,
   loadFullGameAndPlayers,
   loadGameContext,
+  loadReplayCheckpoints,
+  keepReplayCheckpointsLater,
+  replayCheckpointFor,
   respondToWrite,
   withViewLog,
   serviceRoleClient,
@@ -63,9 +66,10 @@ Deno.serve(async (req) => {
   if (!gameId) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
 
   const supabase = serviceRoleClient()
-  // Genesis's inputs are read alongside the game rather than after the
-  // checks below: one database round trip fewer on every undo/redo.
-  const [ctx, genesisInputs] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), loadFullGameAndPlayers(supabase, gameId)])
+  // Genesis's inputs and the game's replay checkpoints are read alongside
+  // the game rather than after the checks below: the replay then starts from
+  // the furthest checkpoint that fits instead of from genesis.
+  const [ctx, genesisInputs, storedCheckpoints] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), loadFullGameAndPlayers(supabase, gameId), loadReplayCheckpoints(supabase, gameId)])
   if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
 
   const isSeated = ctx.players.some((p) => p.user_id === callerUserId)
@@ -76,27 +80,41 @@ Deno.serve(async (req) => {
   if (!genesisInputs) return jsonResponse(404, { ok: false, error: 'Game not found.' })
   const genesis = buildGenesisState(genesisInputs.game, genesisInputs.players, ctx.gameState.state.setupRandom)
 
+  // Narration-only (never checked for legality) — the caller's own seat if
+  // they have one, otherwise null (e.g. an owner/admin undoing without
+  // being seated themselves), same as GamePage.tsx's `me?.id ?? null`.
+  const callerPlayerId = ctx.players.find((p) => p.user_id === callerUserId)?.id ?? null
+
+  // The undo is replayed before the reveal-lock check and handed to it, so
+  // the game is replayed from genesis once, not twice: two replays of a long
+  // 7 Ages game went over the Edge Runtime's CPU hard limit, which kills the
+  // worker and answers 500 (see isUndoLockedByReveal's doc comment).
+  // Replays from the furthest replay checkpoint that fits rather than from
+  // genesis (packages/sdk/src/replayCheckpoints.ts): a full replay of a long
+  // 7 Ages game went past the Edge Runtime's CPU hard limit, which kills the
+  // worker and answers 500. Checkpoints the replay passes are kept, so the
+  // next undo is cheap even when this one had to start from genesis.
+  const from = await replayCheckpointFor(storedCheckpoints, historyWithUndo(ctx.gameState.state, callerPlayerId))
+  const passed: EngineGameState[] = []
+  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId, { from, onCheckpoint: (checkpoint) => passed.push(checkpoint) })
+  if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
+
   const ownerOverrideAvailable = ctx.isOwnerOrAdmin && Boolean(ctx.gameState.state.adminModeActive)
-  if (ctx.game.play_mode !== 'hotseat' && !ownerOverrideAvailable && isUndoLockedByReveal(genesis, ctx.gameState.state)) {
+  if (ctx.game.play_mode !== 'hotseat' && !ownerOverrideAvailable && isUndoLockedByReveal(genesis, ctx.gameState.state, result.state)) {
     return jsonResponse(403, {
       ok: false,
       error: 'That move revealed information to the players, so undoing it takes the room owner or an admin, with room admin mode on.',
     })
   }
 
-  // Narration-only (never checked for legality) — the caller's own seat if
-  // they have one, otherwise null (e.g. an owner/admin undoing without
-  // being seated themselves), same as GamePage.tsx's `me?.id ?? null`.
-  const callerPlayerId = ctx.players.find((p) => p.user_id === callerUserId)?.id ?? null
-
-  const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId)
-  if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
   const written = withViewLog(ctx, ctx.gameState.state, result.state)
 
   const newVersion = await writeGameStateCAS(supabase, gameId, written, ctx.gameState.version)
   if (newVersion === null) {
     return jsonResponse(409, { ok: false, error: 'Game state changed concurrently — refetch and retry.' })
   }
+  // Only the furthest two: the ones an undo from here will reach first.
+  if (passed.length > 0) keepReplayCheckpointsLater(supabase, gameId, passed.slice(-2))
 
   // Same write-side redaction as apply-action — see redactedResponseState.
   return respondToWrite('undo-action', ctx, callerUserId, written, newVersion, { sinceActionIndex, protocol, fallbackReason, viewLog })

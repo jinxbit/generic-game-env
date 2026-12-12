@@ -63,6 +63,10 @@ describe('artefacts on cards', () => {
     const shown = new Set([...container.querySelectorAll('[data-artefact]')].map((x) => x.getAttribute('data-artefact')))
     expect(shown).toContain(cardById(61).artefact)
     expect(shown).toContain(ARTEFACT_BY_ID.pantheism.id)
+    // Each shows the ages it may be played in.
+    const badge = (id: string) => [...container.querySelectorAll(`[data-artefact="${id}"]`)].map((x) => x.textContent)
+    expect(badge('socialMedia')).toContain(`${ARTEFACT_BY_ID.socialMedia.name}age 7`)
+    expect(badge('pantheism')).toContain(`${ARTEFACT_BY_ID.pantheism.name}any age`)
     // Picking it offers only the empires the rules take it on.
     fireEvent.click(offered[0])
     const ctx = contextFor(s, null)

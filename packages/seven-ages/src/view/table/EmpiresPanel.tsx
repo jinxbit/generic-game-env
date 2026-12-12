@@ -7,6 +7,8 @@
 // plan, your cards show the empire as the plan leaves it (treasury, level,
 // areas, leaders), the figures it changes marked. Other
 // players are folded to one line (glory, cards, empires) and open on a click.
+// On a phone (`compact`) each card is one dense row of name, figures and
+// treasury, its ambitions and marker under it, and the rest behind "More".
 // Every card shows its leaders against its Leader number and the named
 // leaders it could still raise (with their abilities); its name glides the
 // map to the capital, and its "Areas" list to any area it holds (hovering a
@@ -154,12 +156,58 @@ function AreaList({ t, e }: { t: Table; e: Empire }) {
 }
 
 /** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
-function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; acting: boolean }) {
+function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
+  const [more, setMore] = useState(false)
   // Religions and government, as the plan leaves them: kept, taken up, discarded.
   const onCard = (x: Empire) => [...religionsOf(x), ...(governmentOf(x) ? [governmentOf(x)!] : [])] as string[]
   const card = listDiff(onCard(was), onCard(e))
   const cardName = (x: string) => ARTEFACT_BY_ID[x]?.name ?? x[0].toUpperCase() + x.slice(1)
   const home = homeArea(t, e)
+  if (compact) {
+    // A phone: name, figures and treasury on one row, the ambitions under it, the rest folded behind "More".
+    const ageText = ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)}→${ageOf(e.level)}` : ageOf(e.level)
+    const levelText = was.level !== e.level ? `${was.level}→${e.level}` : e.level
+    return (
+      <div className={`rounded border px-1.5 py-1 ${acting ? 'border-amber-400 bg-amber-950/40' : 'border-neutral-800 bg-neutral-900'}`}>
+        <div className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
+          <button type="button" className="min-w-0 truncate text-left text-xs font-bold text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)} title={home ? `Go to ${t.areaName(home)}` : undefined}>
+            {e.name}
+          </button>
+          {acting && <span className="shrink-0 rounded bg-amber-600 px-1 text-[9px] font-semibold text-white">acting</span>}
+          <span className="ml-auto shrink-0 text-[10px] text-neutral-400 tabular-nums">
+            A{ageText} · L{levelText} · <span className="text-sky-300">T{tradeValue(t.viewCtx, e).total}</span>
+            {e.elites ? ` · ${e.elites}E` : ''}
+          </span>
+          <span className="shrink-0 text-sm font-bold text-amber-300 tabular-nums">
+            {was.money !== e.money && <span className="mr-0.5 text-[10px] font-normal text-neutral-500 line-through">${was.money}</span>}${e.money}
+          </span>
+        </div>
+        <div className="mt-0.5 text-[10px] leading-tight">
+          <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} />
+        </div>
+        <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
+          <span>{markerText(t, e)}</span>
+          <button type="button" className="ml-auto text-neutral-400" onClick={() => setMore(!more)} aria-expanded={more}>
+            {more ? '▾ Less' : '▸ More'}
+          </button>
+        </div>
+        {more && (
+          <div className="text-[10px]">
+            <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-0.5" />
+            {card.kept.length + card.added.length + card.gone.length > 0 && <div className="mt-0.5 text-neutral-300">{[...card.kept, ...card.added].map(cardName).join(' · ')}{card.gone.length ? <span className="text-neutral-500 line-through"> · {card.gone.map(cardName).join(' · ')}</span> : null}</div>}
+            {cardById(e.cardId).empire.specialText && (
+              <div className="mt-0.5 leading-snug">
+                <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
+              </div>
+            )}
+            <LeaderLine t={t} e={e} />
+            <AreaList t={t} e={e} />
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div onContextMenu={centreOnOldest(t, e)} className={`rounded border p-2 ${acting ? 'border-amber-400 bg-amber-950/40 ring-1 ring-amber-400/50' : 'border-neutral-800 bg-neutral-900'}`}>
       <div className="flex items-center gap-2">
@@ -226,7 +274,7 @@ function EmpireCard({ t, e, was, acting }: { t: Table; e: Empire; was: Empire; a
   )
 }
 
-function PlayerBlock({ t, p, acting }: { t: Table; p: PlayerId; acting: EmpireId | null }) {
+function PlayerBlock({ t, p, acting, compact = false }: { t: Table; p: PlayerId; acting: EmpireId | null; compact?: boolean }) {
   const own = p === t.me
   const [open, setOpen] = useState(own)
   const pd = t.g.players[p]
@@ -236,22 +284,22 @@ function PlayerBlock({ t, p, acting }: { t: Table; p: PlayerId; acting: EmpireId
   const isActing = empires.some((e) => e.id === acting)
   return (
     <section className={`rounded border ${t.state.pendingPlayerIds.includes(p) ? 'border-amber-500/70' : 'border-neutral-800'}`}>
-      <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button type="button" className={`flex w-full items-center gap-2 text-left ${compact ? 'px-1.5 py-1' : 'px-2 py-1.5'}`} onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: seat?.color ?? '#888' }} />
         <PlayerHover t={t} p={p} className="min-w-0 truncate">
-          <strong className="truncate text-sm">{t.name(p)}{own ? ' (you)' : ''}</strong>
+          <strong className={`truncate ${compact ? 'text-xs' : 'text-sm'}`}>{t.name(p)}{own ? ' (you)' : ''}</strong>
         </PlayerHover>
         {t.g.firstPlayer === p && <span title="First player">⚑</span>}
-        <span className="ml-auto shrink-0 text-xs text-neutral-400">
+        <span className={`ml-auto shrink-0 text-neutral-400 ${compact ? 'text-[10px]' : 'text-xs'}`}>
           {pd?.glory < 0 ? '?' : pd?.glory} glory · {pd?.hand.length ?? 0} cards · {empires.length} emp.
         </span>
         <span className="text-xs text-neutral-500">{open ? '▾' : '▸'}</span>
       </button>
       {!open && isActing && <div className="px-2 pb-1 text-[11px] text-amber-300">acting: {t.empireName(acting!)}</div>}
       {open && (
-        <div className="flex flex-col gap-1.5 px-2 pb-2">
+        <div className={`flex flex-col ${compact ? 'gap-1 px-1 pb-1' : 'gap-1.5 px-2 pb-2'}`}>
           {empires.map((e) => (
-            <EmpireCard key={e.id} t={t} e={t.view.empires[e.id] ?? e} was={e} acting={e.id === acting} />
+            <EmpireCard key={e.id} t={t} e={t.view.empires[e.id] ?? e} was={e} acting={e.id === acting} compact={compact} />
           ))}
           {empires.length === 0 && <p className="text-xs text-neutral-500">No empire in play.</p>}
           {loose.length > 0 && <p className="text-[11px] text-neutral-500">In front: {loose.map((m) => (m.flipped ? `${m.usedAs ?? m.face} (used)` : m.hidden ? 'hidden' : m.face)).join(', ')}</p>}
@@ -261,13 +309,14 @@ function PlayerBlock({ t, p, acting }: { t: Table; p: PlayerId; acting: EmpireId
   )
 }
 
-export function EmpiresPanel({ t }: { t: Table }) {
+/** `compact`: the phone's panel sheet — each empire a dense card, its details folded behind "More". */
+export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boolean }) {
   const acting = actingEmpire(t)
   const order = [...t.state.turnOrder].sort((a, b) => (a === t.me ? -1 : b === t.me ? 1 : 0))
   return (
-    <div className="flex flex-col gap-2 text-sm">
+    <div className={`flex flex-col text-sm ${compact ? 'gap-1' : 'gap-2'}`}>
       {order.map((p) => (
-        <PlayerBlock key={p} t={t} p={p} acting={acting} />
+        <PlayerBlock key={p} t={t} p={p} acting={acting} compact={compact} />
       ))}
       {t.g.fallen.length > 0 && <p className="text-xs text-neutral-500">Fallen: {t.g.fallen.map((e) => e.name).join(', ')}</p>}
     </div>

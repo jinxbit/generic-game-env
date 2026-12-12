@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ created: [] as { custom_id: string; params: Record<string, unknown> }[][], polls: 0, endAfter: 2 }))
+const api = vi.hoisted(() => ({ created: [] as { custom_id: string; params: Record<string, unknown> }[][], polls: 0, endAfter: 2, cancelled: [] as string[], streamed: 0 }))
 
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
@@ -16,6 +16,10 @@ vi.mock('@anthropic-ai/sdk', () => ({
           api.created.push(JSON.parse(JSON.stringify(requests)))
           return { id: `msgbatch_${api.created.length}` }
         },
+        cancel: async (id: string) => {
+          api.cancelled.push(id)
+          return {}
+        },
         retrieve: async () => ({ processing_status: ++api.polls >= api.endAfter ? 'ended' : 'in_progress' }),
         results: async (id: string) =>
           (async function* () {
@@ -23,10 +27,18 @@ vi.mock('@anthropic-ai/sdk', () => ({
           })(),
       },
     }
+    beta = {
+      messages: {
+        stream: () => {
+          api.streamed++
+          return { on: () => {}, finalMessage: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'direct reply' }], usage: { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }) }
+        },
+      },
+    }
   },
 }))
 
-const { batchWriter } = await import('../writers.ts')
+const { apiWriter, batchWriter, stoppable } = await import('../writers.ts')
 
 const ask = { system: 'You write annals.', prompt: 'The brief.', effort: 'low', maxTokens: 32000, model: 'claude-opus-5-5' }
 
@@ -77,6 +89,25 @@ describe('batch writer', () => {
     expect(lines[0]).toMatch(/msgbatch_1 .* waiting for it again/)
     expect(again.kind === 'reply' && again.reply).toBe('reply from msgbatch_1')
     expect(existsSync(join(dir, readdirSync(dir)[0] ?? 'none'))).toBe(false)
+    api.endAfter = 2
+  })
+
+  it('a run stopped while waiting on its batch waits; resumed directly, it asks now and drops the batch', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lab-batches-'))
+    api.endAfter = Infinity
+    api.cancelled.length = 0
+    let stop = false
+    const waiting = await stoppable(batchWriter(dir, { apiKey: 'test', pollMs: 5 }), () => stop).write(ask, 'step', (l) => {
+      if (/Sent as batch/.test(l)) stop = true
+    })
+    expect(waiting).toMatchObject({ kind: 'waiting', why: expect.stringMatching(/Stopped while batch msgbatch_1 .*as api to ask now/) })
+    expect(readdirSync(dir)).toHaveLength(1)
+    const lines: string[] = []
+    const direct = await apiWriter('test', { batches: dir }).write(ask, 'step', (l) => lines.push(l))
+    expect(direct.kind === 'reply' && direct.reply).toBe('direct reply')
+    expect(readdirSync(dir)).toEqual([])
+    expect(api.cancelled).toEqual(['msgbatch_1'])
+    expect(lines[0]).toMatch(/batch msgbatch_1, sent for this step before, is dropped/)
     api.endAfter = 2
   })
 })

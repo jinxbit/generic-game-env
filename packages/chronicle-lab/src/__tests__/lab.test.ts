@@ -23,7 +23,7 @@ import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMar
 import { judgeDir, judgePlan, judgePrompts, parseJudgeReply, runJudge } from '../judge.ts'
 import { passLayout } from '../layout.ts'
 import { parseAdvice } from '../modelAdvice.ts'
-import { contentOf, manualWriter, replayWriter, type Ask, type Writer } from '../writers.ts'
+import { contentOf, manualWriter, replayWriter, stoppable, type Ask, type Writer } from '../writers.ts'
 
 const FIX = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures')
 const GAME = readFileSync(`${FIX}/annals-game.json`, 'utf8')
@@ -72,6 +72,19 @@ describe('chronicle lab', () => {
     expect(parseSlice('turns:4-5')).toEqual({ kind: 'turns', from: 4, to: 5 })
     expect(parseSlice('events:75,79')).toEqual({ kind: 'events', seqs: [75, 79] })
     expect(() => parseSlice('people:x')).toThrow(/Unknown slice/)
+  })
+
+  it('a stopped run lets the step under way finish and waits before the next ask', async () => {
+    let stop = false
+    const asked: string[] = []
+    const inner: Writer = { name: 'api', write: async (_ask, step) => (asked.push(step), (stop = true), { kind: 'reply', reply: 'ok', metrics: null as never }) }
+    const writer = stoppable(inner, () => stop)
+    const ask = { system: '', prompt: '', effort: 'low', maxTokens: 1, model: 'm' }
+    expect((await writer.write(ask, 'a')).kind).toBe('reply')
+    const next = await writer.write(ask, 'b')
+    expect(next).toMatchObject({ kind: 'waiting', why: expect.stringMatching(/Stopped/) })
+    expect(asked).toEqual(['a'])
+    expect(writer.name).toBe('api')
   })
 
   it('an empire slice of several takes the events of any of them', () => {

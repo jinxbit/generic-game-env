@@ -166,6 +166,20 @@ function ApiSettingsForm({ value, onChange, recipe, relations = '', sources, for
   )
 }
 
+/**
+ * Stop (Lior, 12 Dec 2026): the step under way (a Claude call, a batch being
+ * waited on) finishes and is kept; the next step that calls Claude waits
+ * instead, as with the manual writer, and Resume goes on from there.
+ */
+function StopButton({ job, onStopped }: { job: Job; onStopped: (j: Job) => void }) {
+  if (job.done) return null
+  return (
+    <button disabled={job.stopping} title="The step under way finishes and is kept; the run then waits before its next Claude call. Resume goes on from there." onClick={() => call<Job>('POST', `/api/jobs/${job.id}/stop`).then(onStopped)}>
+      {job.stopping ? 'Stopping after this step…' : 'Stop after this step'}
+    </button>
+  )
+}
+
 /** The command line that does what the button next to it does. */
 function Cli({ command }: { command: string }) {
   return (
@@ -613,6 +627,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         <button disabled={running} onClick={resume}>
           {running ? 'Running…' : 'Run'}
         </button>
+        {job && <StopButton job={job} onStopped={setJob} />}
         <button onClick={fork}>Fork</button>
       </div>
       <Cli command={commandFor({ kind: 'resume', run: id, writer, from: writer === 'replay' ? from : undefined })} />
@@ -648,7 +663,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
       {job && (
         <details className="panel" open={running}>
           <summary>
-            {running ? 'Running' : job.error ? `Failed: ${job.error}` : `Finished: ${job.status}`} ({job.lines.length} lines)
+            {running ? (job.stopping ? 'Stopping' : 'Running') : job.error ? `Failed: ${job.error}` : `Finished: ${job.status}`} ({job.lines.length} lines)
           </summary>
           <pre className="log">{job.lines.join('\n')}</pre>
         </details>
@@ -839,6 +854,8 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
   const path = (f: string) => `${dir}/${f}`
   const [text, reload] = useFile(id, path(tab))
   const [override] = useFile(id, llm ? path('brief.override.md') : null)
+  // Claude's reasoning summary (thinking.md: kept for reading only, never fed to a later step), shown under the reply too (Lior, 12 Dec 2026).
+  const [reasoning] = useFile(id, llm && tab === 'reply.md' && step.files.includes('thinking.md') ? path('thinking.md') : null)
   const transforms = useTransforms()
   // A code step's output can be edited (output.override.md), except the step that keeps the turn: its output is the result.
   const editable = !llm && step.files.includes('output.md') && !transforms.find((t) => t.name === step.use)?.keeps
@@ -850,7 +867,7 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
       {step.why && step.why !== '' && <p className="muted small">{step.why}</p>}
       {step.files.includes('brief.override.md') && <span className="tag">brief edited</span>}
       {step.files.includes('output.override.md') && <span className="tag">output edited</span>}
-      <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => t.replace(/\.(md|json)$/, '')} />
+      <Tabs tabs={tabs} active={tab} onPick={setTab} label={(t) => (t === 'thinking.md' ? 'reasoning' : t === 'thinking.fixed.md' ? 'reasoning (fix round)' : t.replace(/\.(md|json)$/, ''))} />
       {tab === 'brief.md' && text !== null && <Brief id={id} pass={pass} dir={dir} brief={text} override={override} onSaved={onSaved} onOpenStep={onOpenStep} />}
       {tab === 'reply.md' && text && !editingReply && (
         <>
@@ -858,6 +875,14 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
             <span className="muted">The reply as Claude wrote it (or as pasted).</span>
             <button onClick={() => setEditingReply(true)}>Edit the reply</button>
           </div>
+          {reasoning ? (
+            <details className="panel">
+              <summary>Claude&apos;s reasoning (summary)</summary>
+              <Markdown text={reasoning} />
+            </details>
+          ) : (
+            <p className="muted small">No reasoning summary for this reply: pasted, replayed or reused from another run, written before the lab kept them, or Claude answered without thinking.</p>
+          )}
           <Markdown text={text} />
         </>
       )}
@@ -877,6 +902,7 @@ function StepFiles({ id, pass, step, onSaved, onOpenStep }: { id: string; pass: 
           <Markdown text={outputOverride ?? text ?? ''} />
         </>
       )}
+      {(tab === 'thinking.md' || tab === 'thinking.fixed.md') && <p className="muted small">Claude&apos;s reasoning summary for this reply, kept for reading only: no later step ever reads it.</p>}
       {tab !== 'brief.md' && tab !== 'reply.md' && !(tab === 'output.md' && editable) && <FileText path={tab} text={text ?? ''} />}
     </>
   )
@@ -1274,6 +1300,7 @@ function JudgePanel({ data, settings, onChanged }: { data: CompareData; settings
         <button disabled={running || plan.calls === 0} onClick={start}>
           {running ? 'Judging…' : j ? 'Judge again (changed turns only)' : 'Run the judge'}
         </button>
+        {job && <StopButton job={job} onStopped={setJob} />}
       </div>
       <Cli command={commandFor({ kind: 'judge', a: data.a.id, b: data.b.id, writer: writer === 'manual' ? undefined : writer })} />
       <ErrorLine error={error ?? job?.error ?? null} />

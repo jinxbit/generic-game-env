@@ -97,7 +97,7 @@ export function createRun(runs: string, r: NewRun): RunConfig {
 }
 
 export function writerFor(name: WriterName, from: string | undefined, runs: string, reuse?: string): Writer {
-  const writer = name === 'api' ? apiWriter() : name === 'batch' ? batchWriter(join(runs, '.batches')) : name === 'replay' ? replayFrom(from, runs) : manualWriter()
+  const writer = name === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : name === 'batch' ? batchWriter(join(runs, '.batches')) : name === 'replay' ? replayFrom(from, runs) : manualWriter()
   return reuse ? reuseWriter(join(runs, findRun(runs, reuse)), writer) : writer
 }
 

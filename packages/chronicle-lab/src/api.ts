@@ -24,13 +24,14 @@ import type { ApiSettings } from './commands.ts'
 import { TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
-import type { WriterName } from './writers.ts'
+import { stoppable, type WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 import { ADVICE_FILE, ADVICE_SETTINGS, adviceView } from './modelAdvice.ts'
 import { apiWriter, batchWriter } from './writers.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
-export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status'] }
+/** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
+export interface Job { id: string; run: string; lines: string[]; done: boolean; error?: string; status?: RunSummary['status']; stopping?: boolean }
 
 export interface RunView {
   config: ReturnType<typeof runConfig>
@@ -182,7 +183,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     jobs.set(job.id, job)
     void (async () => {
       try {
-        const summary = await executeRun(runs, run, writerForRun(runs, runConfig(runs, run), writer, from), (line) => job.lines.push(line))
+        const summary = await executeRun(runs, run, stoppable(writerForRun(runs, runConfig(runs, run), writer, from), () => !!job.stopping), (line) => job.lines.push(line))
         job.status = summary.status
       } catch (e) {
         job.error = e instanceof Error ? e.message : String(e)
@@ -202,7 +203,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     jobs.set(job.id, job)
     void (async () => {
       try {
-        const report = await runJudge(runs, a, b, writerFor(writer, undefined, runs), { ...(only?.length ? { only } : {}) }, (line) => job.lines.push(line))
+        const report = await runJudge(runs, a, b, stoppable(writerFor(writer, undefined, runs), () => !!job.stopping), { ...(only?.length ? { only } : {}) }, (line) => job.lines.push(line))
         job.status = report.turns.some((t) => t.orders.some((o) => o.status === 'waiting')) ? 'waiting' : report.turns.some((t) => t.orders.some((o) => o.status === 'failed')) ? 'failed' : 'done'
       } catch (e) {
         job.error = e instanceof Error ? e.message : String(e)
@@ -259,6 +260,13 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (head === 'jobs' && id) {
       const job = jobs.get(id)
       if (!job) throw new HttpError(404, 'No such job.')
+      // Stop: the step under way finishes, the next one that calls Claude waits (stoppable).
+      if (sub === 'stop' && method === 'POST') {
+        if (!job.done && !job.stopping) {
+          job.stopping = true
+          job.lines.push('Stopping: the step under way finishes, then the run waits. Resume to go on.')
+        }
+      }
       return job
     }
     if (head === 'judge' && method === 'POST') {

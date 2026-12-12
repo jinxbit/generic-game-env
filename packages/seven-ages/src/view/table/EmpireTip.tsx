@@ -21,6 +21,7 @@
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import type { MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
 import { tradeValue } from '../../engine/trade.ts'
@@ -98,7 +99,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       <LimitsLine limits={empireLimits(ctx, e)} />
       {e.cardId && hasCard(e.cardId) && (
         <div className="text-neutral-400">
-          Card: {cardById(e.cardId).empire.name} #{e.cardId} · value {cardById(e.cardId).value} · artefact {ARTEFACT_BY_ID[cardById(e.cardId).artefact]?.name ?? cardById(e.cardId).artefact} · event {cardById(e.cardId).event.name}
+          Card: {cardById(e.cardId).empire.name} #{e.cardId} · value {cardById(e.cardId).value} · <ArtefactBadge card={e.cardId} /> · event {cardById(e.cardId).event.name}
         </div>
       )}
       {e.cardId && hasCard(e.cardId) && (

@@ -16,6 +16,7 @@ import { statsOf } from '../engine/query.ts'
 import { buildOptions, type BuildChoice, type BuildOptions } from './buildOptions.ts'
 import { cardLabel, FACE_OPTIONS, RELIGION_OPTIONS, specsFor, UNIT_TYPE_OPTIONS, type ActionSpec, type Field } from './actionForms.ts'
 import { createRandom } from '@game-platform/sdk'
+import { ArtefactBadge } from './ArtefactBadge.tsx'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
@@ -201,7 +202,7 @@ function ConflictPanel({ state, me }: { state: GameState; me: PlayerId }) {
             {label}: {name(side)} {mine && <span className="text-amber-300">(you)</span>}
           </div>
           <div className="text-neutral-400">
-            {!drawn ? 'no card yet' : card ? `Your card: #${card.id} ${card.empire.name} — value ${card.value}${side.redrawn ? ' (picked again)' : ''}` : side.card === null && mine ? 'no card (the deck is empty)' : 'card face-down until both sides commit'}
+            {!drawn ? 'no card yet' : card ? <>Your card: #{card.id} {card.empire.name} <ArtefactBadge id={card.artefact} /> — value {card.value}{side.redrawn ? ' (picked again)' : ''}</> : side.card === null && mine ? 'no card (the deck is empty)' : 'card face-down until both sides commit'}
           </div>
           <div className="text-neutral-500">
             Conflict disorder:{' '}

@@ -181,14 +181,16 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
   writeText(join(sdir, 'system.md'), system)
   writeText(join(sdir, 'brief.md'), engine)
   const prompt = readText(join(sdir, 'brief.override.md')) ?? engine
-  // The step's own settings (recipe, else its brief), then the run's where it chose others (Lior, 11 Dec 2026).
+  // The step's own settings (recipe, else its brief), then the run's where it chose others (Lior, 11 Dec 2026; the model per step, 12 Dec).
   const baseEffort = def.effort ?? (first?.data?.effort as string | undefined) ?? 'medium'
   const baseMax = def.maxTokens ?? (first?.data?.maxTokens as number | undefined) ?? 32000
   const set = api.steps?.[key]
   const effort = set?.effort ?? baseEffort
   const maxTokens = set?.maxTokens ?? baseMax
-  const model = def.model ?? api.model
-  const settings = [api.chosen && !def.model ? `model=${model}` : '', effort !== baseEffort ? `effort=${effort}` : '', maxTokens !== baseMax ? `maxTokens=${maxTokens}` : ''].filter(Boolean).join(' ')
+  // The model: the step's own in the run's settings, else the recipe's, else the run's.
+  const baseModel = def.model ?? api.model
+  const model = set?.model ?? baseModel
+  const settings = [(api.chosen && !def.model) || model !== baseModel ? `model=${model}` : '', effort !== baseEffort ? `effort=${effort}` : '', maxTokens !== baseMax ? `maxTokens=${maxTokens}` : ''].filter(Boolean).join(' ')
   const ask = { system, prompt, effort, maxTokens, model, ...(settings ? { settings } : {}) }
   const inputHash = askHash(ask)
   const tokens = Math.round((system.length + prompt.length) / 4)
@@ -204,7 +206,7 @@ async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Outp
     metrics = status === 'pasted' || !prev.metrics ? { model: ask.model, effort, input: tokens, output: Math.round(reply.length / 4), cacheRead: 0, cacheWrite: 0, usd: null, ms: null, firstTokenMs: null, fixRounds: 0, estimated: true } : prev.metrics
   } else {
     for (const f of ['reply.md', 'reply.fixed.md', 'fix.md', 'metrics.json']) rmSync(join(sdir, f), { force: true })
-    const answer = await writer.write(ask, stepPath)
+    const answer = await writer.write(ask, stepPath, (line) => log(`${where(ctx)}, ${def.name}: ${line}`))
     if (answer.kind === 'waiting') {
       // What asking Claude would cost: the prompt is known, the reply is not.
       const cost = usd(ask.model, { input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 })

@@ -11,6 +11,12 @@
 //   caching, so later calls that share them read them from the cache (the
 //   frame and tell briefs, and the judge's two orders, do).
 //   `contentOf` says what is sent.
+// - `batch`: the same request through the Message Batches API (Lior, 12 Dec
+//   2026), at half the price; most batches end within minutes, all within
+//   24 hours. The writer submits a one-request batch, notes its id in the
+//   runs folder's `.batches/` (keyed by the request), and polls until it
+//   ends; a run stopped while it waits finds the same batch again when it is
+//   resumed, and never pays twice. A fix round goes as a batch too.
 // - `manual`: writes the brief and waits. Paste the reply into the step's
 //   reply.md (from Claude Code or a claude.ai chat) and resume the run.
 // - `replay`: reuses the reply the same step kept in an earlier run (its
@@ -23,12 +29,12 @@
 // log, the rest of the results should be different").
 import type Anthropic from '@anthropic-ai/sdk'
 import { CACHE_MARK } from '@game-platform/seven-ages/lab'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { hashOf } from './game.ts'
 import { estimateTokens, usd, type CallMetrics, type Usage } from './metrics.ts'
 
-export type WriterName = 'api' | 'manual' | 'replay'
+export type WriterName = 'api' | 'manual' | 'replay' | 'batch'
 
 export interface Ask {
   system: string
@@ -47,8 +53,8 @@ export type Answer = { kind: 'reply'; reply: string; metrics: CallMetrics; fix?:
 
 export interface Writer {
   name: WriterName
-  /** `step` names the step (its folder under the run), for replay. */
-  write(ask: Ask, step: string): Promise<Answer>
+  /** `step` names the step (its folder under the run), for replay; `log` gets what the writer has to say while it works (a batch waiting). */
+  write(ask: Ask, step: string, log?: (line: string) => void): Promise<Answer>
 }
 
 function pasted(ask: Ask, reply: string): CallMetrics {
@@ -83,7 +89,7 @@ export function replyFile(from: string, step: string): string | null {
 export function reuseWriter(from: string, then: Writer): Writer {
   return {
     name: then.name,
-    write: async (ask, step) => {
+    write: async (ask, step, log) => {
       const file = replyFile(from, step)
       if (file) {
         const dir = dirname(file)
@@ -94,7 +100,7 @@ export function reuseWriter(from: string, then: Writer): Writer {
           return { kind: 'reply', reply, metrics: pasted(ask, reply), reusedFrom: basename(from) }
         }
       }
-      return then.write(ask, step)
+      return then.write(ask, step, log)
     },
   }
 }
@@ -127,58 +133,54 @@ export function contentOf(prompt: string): Anthropic.Beta.BetaTextBlockParam[] {
   return [...head.slice(0, -1).map((text) => ({ type: 'text' as const, text, cache_control: { type: 'ephemeral' as const } })), { type: 'text' as const, text: head.at(-1)! + tail }].filter((b) => b.text.length)
 }
 
-export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API_KEY): Writer {
-  if (!apiKey) throw new Error('The api writer needs ANTHROPIC_API_KEY (in .env.local at the repo root, or the environment).')
-  // Loaded on first use, so manual and replay runs work without the SDK
-  // installed, and a missing install says what to do.
+/** Models that take the server-side refusal fallback (`fallbacks: 'default'`); others are asked without it. */
+export const takesFallback = (model: string) => /^claude-(opus-5|sonnet-5-5|fable-5|mythos-5)/.test(model)
+
+/** The request for an ask, as both the api and the batch writer send it: adaptive thinking, the step's effort, the brief cached. */
+export function requestOf(ask: Ask, messages: Anthropic.Beta.BetaMessageParam[]) {
+  return {
+    model: ask.model,
+    max_tokens: ask.maxTokens,
+    thinking: { type: 'adaptive' as const },
+    output_config: { effort: ask.effort as 'low' | 'medium' | 'high' | 'xhigh' | 'max' },
+    cache_control: { type: 'ephemeral' as const },
+    // The system prompt is the first layer: always the same for a step, so marked too.
+    system: ask.system ? [{ type: 'text' as const, text: ask.system, cache_control: { type: 'ephemeral' as const } }] : undefined,
+    messages,
+  }
+}
+
+/** Loads the SDK on first use, so manual and replay runs work without it installed, and a missing install says what to do. */
+function sdkLoader(apiKey: string | undefined, writer: string): () => Promise<Anthropic> {
+  if (!apiKey) throw new Error(`The ${writer} writer needs ANTHROPIC_API_KEY (in .env.local at the repo root, or the environment).`)
   let loaded: Promise<Anthropic> | null = null
-  const sdk = () =>
+  return () =>
     (loaded ??= import('@anthropic-ai/sdk').then(
       (m) => new m.default({ apiKey }),
       () => {
-        throw new Error('The api writer needs the Anthropic SDK: run `npm install` at the repo root, then try again.')
+        throw new Error(`The ${writer} writer needs the Anthropic SDK: run \`npm install\` at the repo root, then try again.`)
       },
     ))
-  async function call(ask: Ask, messages: Anthropic.Beta.BetaMessageParam[]): Promise<{ reply: string; usage: Usage; ms: number; firstTokenMs: number | null }> {
-    const client = await sdk()
-    const started = Date.now()
-    let first: number | null = null
-    const stream = client.beta.messages.stream({
-      model: ask.model,
-      max_tokens: ask.maxTokens,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      thinking: { type: 'adaptive' },
-      output_config: { effort: ask.effort as 'low' | 'medium' | 'high' },
-      cache_control: { type: 'ephemeral' },
-      // The system prompt is the first layer: always the same for a step, so marked too.
-      system: ask.system ? [{ type: 'text', text: ask.system, cache_control: { type: 'ephemeral' } }] : undefined,
-      messages,
-    })
-    stream.on('text', () => {
-      if (first === null) first = Date.now() - started
-    })
-    const message = await stream.finalMessage()
-    if (message.stop_reason === 'refusal') throw new Error('Claude declined to answer.')
-    if (message.stop_reason === 'max_tokens') throw new Error('The answer ran past the token limit.')
-    messages.push({ role: 'assistant', content: message.content })
-    const reply = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
-    const u = message.usage
-    return { reply, usage: { input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 }, ms: Date.now() - started, firstTokenMs: first }
-  }
-  const metricsOf = (ask: Ask, r: { usage: Usage; ms: number; firstTokenMs: number | null }, fixRounds: number): CallMetrics => ({ model: ask.model, effort: ask.effort, ...r.usage, usd: usd(ask.model, r.usage), ms: r.ms, firstTokenMs: r.firstTokenMs, fixRounds, estimated: false })
+}
+
+type Call = { reply: string; usage: Usage; ms: number; firstTokenMs: number | null }
+type Caller = (ask: Ask, messages: Anthropic.Beta.BetaMessageParam[], log: (line: string) => void) => Promise<Call>
+
+/** A writer from one way of calling Claude: the first reply, and a fix round in the same conversation. */
+function claudeWriter(name: 'api' | 'batch', call: Caller): Writer {
+  const metricsOf = (ask: Ask, r: Call, fixRounds: number): CallMetrics => ({ model: ask.model, effort: ask.effort, ...r.usage, usd: usd(ask.model, r.usage, name === 'batch'), ms: r.ms, firstTokenMs: r.firstTokenMs, fixRounds, estimated: false, ...(name === 'batch' ? { batch: true } : {}) })
   return {
-    name: 'api',
-    write: async (ask) => {
+    name,
+    write: async (ask, _step, log = () => {}) => {
       const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: contentOf(ask.prompt) }]
-      const first = await call(ask, messages)
+      const first = await call(ask, messages, log)
       return {
         kind: 'reply',
         reply: first.reply,
         metrics: metricsOf(ask, first, 0),
         fix: async (message) => {
           messages.push({ role: 'user', content: message })
-          const again = await call(ask, messages)
+          const again = await call(ask, messages, log)
           return { reply: again.reply, metrics: metricsOf(ask, again, 1) }
         },
       }
@@ -186,8 +188,80 @@ export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API
   }
 }
 
+/** The reply's text, after checking it wasn't refused or cut off; Claude's turn is added to `messages` for a fix round. */
+function replyOf(message: { stop_reason: string | null; content: Anthropic.Beta.BetaContentBlock[] | Anthropic.ContentBlock[] }, messages: Anthropic.Beta.BetaMessageParam[]): string {
+  if (message.stop_reason === 'refusal') throw new Error('Claude declined to answer.')
+  if (message.stop_reason === 'max_tokens') throw new Error('The answer ran past the token limit.')
+  messages.push({ role: 'assistant', content: message.content as Anthropic.Beta.BetaContentBlock[] })
+  return (message.content as { type: string; text?: string }[]).flatMap((b) => (b.type === 'text' ? [b.text ?? ''] : [])).join('')
+}
+
+const usageOf = (u: Anthropic.Usage | Anthropic.Beta.BetaUsage): Usage => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 })
+
+export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API_KEY): Writer {
+  const sdk = sdkLoader(apiKey, 'api')
+  return claudeWriter('api', async (ask, messages) => {
+    const client = await sdk()
+    const started = Date.now()
+    let first: number | null = null
+    const stream = client.beta.messages.stream({
+      ...requestOf(ask, messages),
+      ...(takesFallback(ask.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+    })
+    stream.on('text', () => {
+      if (first === null) first = Date.now() - started
+    })
+    const message = await stream.finalMessage()
+    const reply = replyOf(message, messages)
+    return { reply, usage: usageOf(message.usage), ms: Date.now() - started, firstTokenMs: first }
+  })
+}
+
+/** A batch the writer is waiting on, as noted in `.batches/<request hash>.json`. */
+interface PendingBatch { id: string; model: string; submittedAt: string }
+
+/**
+ * The batch writer: each request as a one-request batch (no fallback, which
+ * batches don't take), polled every `pollMs` until it ends. `dir` holds the
+ * ids of the batches still waited on, so a resumed run picks its batch up
+ * again instead of sending the request twice.
+ */
+export function batchWriter(dir: string, options: { apiKey?: string; pollMs?: number } = {}): Writer {
+  const sdk = sdkLoader(options.apiKey ?? process.env.ANTHROPIC_API_KEY, 'batch')
+  const pollMs = options.pollMs ?? Number(process.env.CHRONICLE_BATCH_POLL_MS || 30_000)
+  return claudeWriter('batch', async (ask, messages, log) => {
+    const client = await sdk()
+    const started = Date.now()
+    const params = requestOf(ask, messages) as unknown as Anthropic.Messages.MessageCreateParamsNonStreaming
+    const file = join(dir, `${hashOf(JSON.stringify(params))}.json`)
+    let pending = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as PendingBatch) : null
+    if (pending) log(`Batch ${pending.id} (sent ${pending.submittedAt}) is this request: waiting for it again.`)
+    else {
+      const batch = await client.messages.batches.create({ requests: [{ custom_id: 'ask', params }] })
+      pending = { id: batch.id, model: ask.model, submittedAt: new Date().toISOString() }
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(file, JSON.stringify(pending, null, 2) + '\n')
+      log(`Sent as batch ${batch.id}; checking every ${Math.round(pollMs / 1000)} s (most end within minutes, all within 24 hours).`)
+    }
+    for (let polls = 1; ; polls++) {
+      const batch = await client.messages.batches.retrieve(pending.id)
+      if (batch.processing_status === 'ended') break
+      if (polls % 10 === 0) log(`Batch ${pending.id} still ${batch.processing_status} after ${Math.round((Date.now() - Date.parse(pending.submittedAt)) / 60_000)} min.`)
+      await new Promise((r) => setTimeout(r, pollMs))
+    }
+    let result: Anthropic.Messages.MessageBatchResult | null = null
+    for await (const r of await client.messages.batches.results(pending.id)) if (r.custom_id === 'ask') result = r.result
+    rmSync(file, { force: true })
+    if (!result) throw new Error(`Batch ${pending.id} ended with no result.`)
+    if (result.type === 'errored') throw new Error(`Batch ${pending.id}: ${result.error.error.message}`)
+    if (result.type !== 'succeeded') throw new Error(`Batch ${pending.id} was ${result.type}; resume the run to send it again.`)
+    const reply = replyOf(result.message, messages)
+    return { reply, usage: usageOf(result.message.usage), ms: Date.now() - Math.min(started, Date.parse(pending.submittedAt)), firstTokenMs: null }
+  })
+}
+
 /** Adds a fix round's cost to the first call's. */
 export function addMetrics(a: CallMetrics, b: CallMetrics): CallMetrics {
   const sum = (x: number | null, y: number | null) => (x === null || y === null ? null : Math.round((x + y) * 10000) / 10000)
-  return { ...a, input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, usd: sum(a.usd, b.usd), ms: sum(a.ms, b.ms), fixRounds: a.fixRounds + b.fixRounds }
+  return { ...a, input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, usd: sum(a.usd, b.usd), ms: sum(a.ms, b.ms), fixRounds: a.fixRounds + b.fixRounds, ...(a.batch || b.batch ? { batch: true } : {}) }
 }

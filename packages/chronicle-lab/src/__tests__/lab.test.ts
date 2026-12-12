@@ -15,7 +15,7 @@ import { companyLine, veteransIn } from '@game-platform/seven-ages/lab'
 import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts'
 import { annalsRequest, CACHE_MARK } from '@game-platform/seven-ages/lab'
 import { pairKey } from '../items.ts'
-import { commandFor } from '../commands.ts'
+import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
 import { createRun, rerunRun, writerForRun } from '../lab.ts'
 import { checkRecipe, listRecipes, loadRecipe } from '../recipe.ts'
 import { executeRun, lensMismatches, type RunSummary, type StepRecord } from '../run.ts'
@@ -164,6 +164,29 @@ describe('chronicle lab', () => {
     expect((await executeRun(runs, hot, manualWriter(), quiet)).steps.map((s) => s.status)).toEqual(['cached', 'cached'])
     expect(compareRuns(runs, id, hot).text).toMatch(/API settings \| as each brief says \| game\/write=high:48000/)
   }, 60_000)
+
+  it('runs a step on its own model (Lior, 12 Dec 2026): only that step is written again', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'chronicle-lab-model-'))
+    const id = newRun(runs, 'kush late', ['empire:e69', 'turns:4-5'])
+    const asks: Ask[] = []
+    const watched: Writer = { name: 'api', write: async (ask, step) => (asks.push(ask), fromFixture.write(ask, step)) }
+    await executeRun(runs, id, watched, quiet)
+    asks.length = 0
+    const [key, step] = parseApiSetting('game/write=@claude-sonnet-5-5')
+    expect(apiSettingText(key, step)).toBe('game/write=@claude-sonnet-5-5')
+    const cheap = forkRun(runs, id, 'kush late, sonnet', { steps: { [key]: step } })
+    expect((await executeRun(runs, cheap, watched, quiet)).steps.map((s) => s.status)).toEqual(['new', 'new'])
+    expect(asks.map((a) => [a.model, a.effort, a.settings])).toEqual([['claude-sonnet-5-5', 'low', 'model=claude-sonnet-5-5'], ['claude-sonnet-5-5', 'low', 'model=claude-sonnet-5-5']])
+    expect(compareRuns(runs, id, cheap).text).toMatch(/game\/write=@claude-sonnet-5-5/)
+  }, 60_000)
+
+  it('reads a step setting with effort, budget and model, and prices a batch at half', () => {
+    expect(parseApiSetting('frame/frame=xhigh:64000@claude-haiku-5-5')).toEqual(['frame/frame', { model: 'claude-haiku-5-5', effort: 'xhigh', maxTokens: 64000 }])
+    expect(() => parseApiSetting('game/write=')).toThrow(/not an API setting/)
+    const u = { input: 1_000_000, output: 100_000, cacheRead: 0, cacheWrite: 0 }
+    expect(usd('claude-opus-5-5', u, true)).toBe(3)
+    expect(usd('claude-sonnet-5-5', u)).toBe(3)
+  })
 
   it('serves the workbench page: start, paste, resume, fork with an edited brief, compare, and stays inside the run', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-api-'))

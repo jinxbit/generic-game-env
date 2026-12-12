@@ -367,12 +367,12 @@ export function judgePlan(runs: string, a: string, b: string, only?: string[]): 
 export async function runJudge(runs: string, a: string, b: string, writer: Writer, options: { only?: string[]; model?: string } = {}, log: (line: string) => void = console.log): Promise<JudgeReport> {
   const ca = runConfig(runs, a)
   const cb = runConfig(runs, b)
-  const model = options.model ?? ca.model
-  // Run A's API settings for the judge (`judge` in its settings), else medium effort and 8000 tokens; settings other than those are part of a verdict's key.
+  // Run A's API settings for the judge (`judge` in its settings: its own model, effort and reply budget), else run A's model, medium effort and 8000 tokens; settings other than those are part of a verdict's key.
   const set = ca.api?.steps?.judge
+  const model = options.model ?? set?.model ?? ca.model
   const effort = set?.effort ?? 'medium'
   const maxTokens = set?.maxTokens ?? 8000
-  const settings = [effort !== 'medium' ? `effort=${effort}` : '', maxTokens !== 8000 ? `maxTokens=${maxTokens}` : ''].filter(Boolean).join(' ')
+  const settings = [set?.model && !options.model ? `model=${model}` : '', effort !== 'medium' ? `effort=${effort}` : '', maxTokens !== 8000 ? `maxTokens=${maxTokens}` : ''].filter(Boolean).join(' ')
   const dir = judgeDir(runs, a, b)
   const marksA = turnMarks(runs, a)
   const marksB = turnMarks(runs, b)
@@ -427,7 +427,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
         // A reply kept for another brief is stale: removed, so it is never read as this brief's.
         rmSync(join(odir, 'reply.md'), { force: true })
         log(`Judging ${name}, ${order === 'a-first' ? 'A shown first' : 'B shown first'}…`)
-        const answer = await writer.write({ system, prompt, effort, maxTokens, model }, `judge/${name}/${order}`)
+        const answer = await writer.write({ system, prompt, effort, maxTokens, model }, `judge/${name}/${order}`, (line) => log(`${name} (${order}): ${line}`))
         if (answer.kind === 'waiting') {
           writeJson(join(odir, 'step.json'), { status: 'waiting', inputHash, at: new Date().toISOString() })
           orders.push({ order, status: 'waiting', why: `Paste the judge's reply into ${join(odir, 'reply.md')}, then judge again.` })

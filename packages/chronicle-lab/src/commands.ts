@@ -43,9 +43,14 @@ export const stepChosen = (s: StepApi) => Boolean(s.effort || s.maxTokens || s.m
 
 const apiOpts = (api: ApiSettings | undefined, opt: (name: string, v: string | undefined) => string[]) => [...opt('model', api?.model), ...Object.entries(api?.steps ?? {}).flatMap(([k, s]) => opt('api', apiSettingText(k, s)))]
 
+/** A step option as the command line gives it: `frameBrief.noHindsight` for on, `frameBrief.noHindsight=off`. */
+export const stepOptionText = (key: string, on: boolean) => (on ? key : `${key}=off`)
+
+const stepOpts = (options: Record<string, boolean> | undefined, opt: (name: string, v: string | undefined) => string[]) => Object.entries(options ?? {}).flatMap(([k, on]) => opt('option', stepOptionText(k, on)))
+
 export type LabAction =
-  | { kind: 'run'; file: string; label?: string; slices?: string[]; writer?: string; from?: string; steps?: number; recipe?: string; sources?: string; formats?: string[]; api?: ApiSettings }
-  | { kind: 'resume' | 'fork' | 'rerun'; run: string; writer?: string; from?: string; recipe?: string; label?: string; formats?: string[]; api?: ApiSettings }
+  | { kind: 'run'; file: string; label?: string; slices?: string[]; writer?: string; from?: string; steps?: number; recipe?: string; sources?: string; formats?: string[]; api?: ApiSettings; stepOptions?: Record<string, boolean> }
+  | { kind: 'resume' | 'fork' | 'rerun'; run: string; writer?: string; from?: string; recipe?: string; label?: string; formats?: string[]; api?: ApiSettings; stepOptions?: Record<string, boolean> }
   | { kind: 'compare'; a: string; b: string }
   | { kind: 'judge'; a: string; b: string; writer?: string; turns?: string[] }
   | { kind: 'mark'; run: string; turn?: string; mark?: number; note?: string }
@@ -58,6 +63,6 @@ export function commandFor(action: LabAction): string {
   if (action.kind === 'compare') return [...base, 'compare', q(action.a), q(action.b)].join(' ')
   if (action.kind === 'judge') return [...base, 'judge', q(action.a), q(action.b), ...opt('writer', action.writer), ...(action.turns ?? []).flatMap((t) => opt('turn', t))].join(' ')
   if (action.kind === 'mark') return [...base, 'mark', q(action.run), ...opt('turn', action.turn), ...opt('mark', action.mark), ...opt('note', action.note)].join(' ')
-  if (action.kind === 'run') return [...base, 'run', q(action.file), ...opt('label', action.label), ...(action.slices ?? []).flatMap((s) => opt('slice', s)), ...opt('recipe', action.recipe), ...opt('sources', action.sources), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...opt('steps', action.steps), ...apiOpts(action.api, opt)].join(' ')
-  return [...base, action.kind, q(action.run), ...opt('label', action.label), ...opt('recipe', action.recipe), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...apiOpts(action.api, opt)].join(' ')
+  if (action.kind === 'run') return [...base, 'run', q(action.file), ...opt('label', action.label), ...(action.slices ?? []).flatMap((s) => opt('slice', s)), ...opt('recipe', action.recipe), ...opt('sources', action.sources), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...opt('steps', action.steps), ...apiOpts(action.api, opt), ...stepOpts(action.stepOptions, opt)].join(' ')
+  return [...base, action.kind, q(action.run), ...opt('label', action.label), ...opt('recipe', action.recipe), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...apiOpts(action.api, opt), ...(action.kind === 'resume' ? [] : stepOpts(action.stepOptions, opt))].join(' ')
 }

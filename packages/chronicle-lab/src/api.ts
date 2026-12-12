@@ -16,14 +16,14 @@ import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { compareData } from './compare.ts'
 import { DEFAULT_MODEL, loadEnv, model, runsDir } from './env.ts'
-import { optionDefs } from './options.ts'
+import { optionDefs, transformOptionDef } from './options.ts'
 import { ANNALS_GUIDE_VERSION } from '@game-platform/seven-ages/lab'
 import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
 import { checkRecipe, GAME_RECIPE, listRecipes, loadRecipe, recipeView, saveRecipe, type Recipe } from './recipe.ts'
 import type { ApiSettings } from './commands.ts'
-import { TRANSFORMS } from './transforms.ts'
+import { declaredOptions, TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
 import { findRun, forkRun, readJson, readMarks, readText, rebuildIndex, runConfig, setMarks, turnKey, writeJson, writeText, type Marks } from './store.ts'
 import { stoppable, type WriterName } from './writers.ts'
@@ -297,7 +297,17 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       const { briefsDiffer, prompts } = judgePrompts(runs, ra, findRun(runs, b), pass)
       return { briefsDiffer, prompts }
     }
-    if (head === 'options' && method === 'GET') return { defs: optionDefs({ model: DEFAULT_MODEL, guide: ANNALS_GUIDE_VERSION }) }
+    // The fixed options, then each transform's declared switch as an option of its own (opt:<transform>.<name>, off by default).
+    if (head === 'options' && method === 'GET') return { defs: [...optionDefs({ model: DEFAULT_MODEL, guide: ANNALS_GUIDE_VERSION }), ...declaredOptions().map(transformOptionDef)] }
+    // The switches a run of these recipes can turn (New run's step options): each declared option whose transform a code step of them uses, and whether a step of them already turns it on.
+    if (head === 'step-options' && method === 'GET') {
+      const names = [url.searchParams.get('recipe') || GAME_RECIPE, url.searchParams.get('relations'), url.searchParams.get('sources')].filter((n): n is string => Boolean(n))
+      const steps = [...new Set(names)].flatMap((n) => loadRecipe(runs, n).steps).filter((s) => s.kind === 'code')
+      return declaredOptions().flatMap((d) => {
+        const using = steps.filter((s) => s.use === d.transform)
+        return using.length ? [{ key: d.key, transform: d.transform, name: d.name, question: d.question, inRecipe: using.some((s) => Boolean(s.options?.[d.name])) }] : []
+      })
+    }
     if (head === 'compare') {
       const a = url.searchParams.get('a')
       const b = url.searchParams.get('b')
@@ -384,14 +394,14 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       }
     }
     if (sub === 'fork' && method === 'POST') {
-      const { label, api } = ((await body()) ?? {}) as { label?: string; api?: ApiSettings }
-      const child = forkRun(runs, run, label?.trim() || `${runConfig(runs, run).label} (fork)`, api)
+      const { label, api, stepOptions } = ((await body()) ?? {}) as { label?: string; api?: ApiSettings; stepOptions?: Record<string, boolean> }
+      const child = forkRun(runs, run, label?.trim() || `${runConfig(runs, run).label} (fork)`, api, stepOptions)
       rebuildIndex(runs)
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, relations, sources, formats, label, writer, api } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings }
-      const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}) })
+      const { recipe, relations, sources, formats, label, writer, api, stepOptions } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean> }
+      const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}), ...(stepOptions ? { stepOptions } : {}) })
       rebuildIndex(runs)
       return { config, job: start(config.id) }
     }

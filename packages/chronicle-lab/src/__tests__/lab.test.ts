@@ -485,6 +485,35 @@ describe('chronicle lab', () => {
     expect(() => unfoldingBrief('no task here')).toThrow(/no annals task/)
   }, 60_000)
 
+  it('a step option switched by the run, not the recipe: its brief changes, so the step that reads it is written again; rerun and fork lay theirs over the run\'s', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-step-option-'))
+    try {
+      const frameHash = async (id: string) => {
+        const summary = await executeRun(runs, id, writerForRun(runs, runConfig(runs, id)), quiet)
+        const pass = join(runs, id, summary.steps[0].step)
+        return { hash: readJson<{ inputHash: string }>(join(pass, '5-frame', 'step.json'))!.inputHash, brief: readFileSync(join(pass, '4-frame-brief', 'output.md'), 'utf8'), step: readJson<{ options?: Record<string, unknown> }>(join(pass, '4-frame-brief', 'step.json'))! }
+      }
+      const a = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-4'], recipe: 'translate-scope-frame-tell', writer: 'manual' })
+      const off = await frameHash(a.id)
+      expect(off.brief).not.toContain(NO_HINDSIGHT)
+      const same = rerunRun(runs, a.id)
+      expect((await frameHash(same.id)).hash).toBe(off.hash)
+      const b = rerunRun(runs, a.id, { stepOptions: { 'frameBrief.noHindsight': true } })
+      expect(b.stepOptions).toEqual({ 'frameBrief.noHindsight': true })
+      const on = await frameHash(b.id)
+      expect(on.brief).toContain(NO_HINDSIGHT)
+      expect(on.step.options).toEqual({ noHindsight: true })
+      expect(on.hash).not.toBe(off.hash)
+      // A fork keeps the run's step options and adds its own; an unknown one is refused.
+      const f = forkRun(runs, b.id, 'fork', undefined, { 'frameBrief.onlyKnownThen': true })
+      expect(runConfig(runs, f).stepOptions).toEqual({ 'frameBrief.noHindsight': true, 'frameBrief.onlyKnownThen': true })
+      expect(() => createRun(runs, { file: 'sample', stepOptions: { 'frameBrief.nope': true } })).toThrow(/has no option "nope"/)
+      expect(commandFor({ kind: 'rerun', run: a.id, stepOptions: { 'frameBrief.noHindsight': true, 'annalsBrief.unfolding': false } })).toBe(`npm run lab -- rerun ${a.id} --option frameBrief.noHindsight --option "annalsBrief.unfolding=off"`)
+    } finally {
+      rmSync(runs, { recursive: true, force: true })
+    }
+  }, 60_000)
+
   it('only what was known then, an option of the frame brief: off, the brief as before; on, only what came after the action is left out', () => {
     const { state, feed } = prepare(GAME, [])
     let differ = 0

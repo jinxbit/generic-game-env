@@ -76,6 +76,13 @@ export interface Transform {
   /** Keeps a pass's result: a recipe ends with one. */
   keeps?: boolean
   run(ctx: PassContext, inputs: Output[], options: Record<string, unknown>): TransformResult
+  /**
+   * The switches it takes (each a boolean, off unless a recipe step's
+   * `options` or the run's `stepOptions` turn it on), declared so a run can
+   * switch one without a recipe of its own, and the runs page can show it
+   * as an option of its own (options.ts, `opt:<transform>.<name>`).
+   */
+  options?: { name: string; question: string }[]
   /** For an llm step's `fixWith`: a fix request when the reply can't be kept, else null. */
   check?(ctx: PassContext, reply: string): string | null
 }
@@ -86,6 +93,7 @@ const annalsBrief: Transform = {
   name: 'annalsBrief',
   stage: 'annals',
   description: "The engine's annals brief for the turn, as the game builds it (annalsRequest), with its system prompt and the rolls that put words in it. Option unfolding: true adds \"You write while it happens\" (no hindsight; what is under way has no known outcome) to its task.",
+  options: [{ name: 'unfolding', question: 'Write while it happens: no hindsight; what is under way has no known outcome.' }],
   run: (ctx, _inputs, options = {}) => {
     const prompt = options.unfolding ? unfoldingBrief(ctx.request.prompt) : ctx.request.prompt
     return {
@@ -248,6 +256,10 @@ const frameBriefT: Transform = {
   name: 'frameBrief',
   stage: 'annals',
   description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season. Option noHindsight: true judges a belief mistaken only from what was known when the action was taken; option onlyKnownThen: true leaves out what came after the action (the period's harvest in the stakes, the season's later events, other peoples' notes of the period).",
+  options: [
+    { name: 'noHindsight', question: 'A belief is judged mistaken only from what was known when the action was taken.' },
+    { name: 'onlyKnownThen', question: 'Frame gets nothing from after the action: no harvest of the period, only the season’s earlier events, only the acting people’s own notes.' },
+  ],
   run: (ctx, _inputs, options = {}): TransformResult => {
     const brief = frameBriefOf(ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight), onlyKnownThen: Boolean(options.onlyKnownThen) })
     if (!brief) return { output: { text: '' }, files: {}, failed: 'Nothing in this pass to frame.' }
@@ -490,3 +502,46 @@ const pickBest: Transform = {
 }
 
 export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, threadsBrief: threadsBriefT, keepThreads: keepThreadsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }
+
+/** A declared transform option, by its key `<transform>.<name>` (e.g. `frameBrief.noHindsight`). */
+export interface DeclaredOption { key: string; transform: string; name: string; question: string; stage: Transform['stage'] }
+
+/** Every option a transform declares, in the registry's order. */
+export function declaredOptions(): DeclaredOption[] {
+  return Object.values(TRANSFORMS).flatMap((t) => (t.options ?? []).map((o) => ({ key: `${t.name}.${o.name}`, transform: t.name, name: o.name, question: o.question, stage: t.stage })))
+}
+
+/**
+ * Checks a run's step options (`--option frameBrief.noHindsight[=on|off]`,
+ * RunConfig.stepOptions): an unknown transform or option is refused with the
+ * ones there are, so a typo never runs as if it were off.
+ */
+export function checkStepOptions(options: Record<string, unknown>): Record<string, boolean> {
+  const known = new Map(declaredOptions().map((d) => [d.key, d]))
+  const out: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(options)) {
+    if (!known.has(key)) {
+      const [t] = key.split('.')
+      const why = TRANSFORMS[t] ? `the transform "${t}" has no option "${key.slice(t.length + 1)}"` : `there is no transform "${t}"`
+      throw new Error(`"${key}" is not a step option: ${why}. The step options: ${[...known.keys()].join(', ')}.`)
+    }
+    if (typeof value !== 'boolean') throw new Error(`The step option "${key}" is on or off, not ${JSON.stringify(value)}.`)
+    out[key] = value
+  }
+  return out
+}
+
+/** `frameBrief.noHindsight`, `frameBrief.noHindsight=on` or `=off` (also true/false, yes/no, 1/0) into its key and value, checked. */
+export function parseStepOption(text: string): [string, boolean] {
+  const m = text.trim().match(/^([\w]+\.[\w]+)(?:=(on|off|true|false|yes|no|1|0))?$/i)
+  if (!m) throw new Error(`"${text}" is not a step option: <transform>.<option>[=on|off], e.g. frameBrief.noHindsight. The step options: ${declaredOptions().map((d) => d.key).join(', ')}.`)
+  const value = m[2] === undefined || /^(on|true|yes|1)$/i.test(m[2])
+  const [[key, v]] = Object.entries(checkStepOptions({ [m[1]]: value }))
+  return [key, v]
+}
+
+/** A code step's options as it runs: its recipe's, then the run's step options for its transform on top (the run wins). */
+export function effectiveOptions(use: string, recipeOptions: Record<string, unknown> | undefined, stepOptions: Record<string, boolean> | undefined): Record<string, unknown> {
+  const picked = Object.fromEntries(Object.entries(stepOptions ?? {}).filter(([k]) => k.startsWith(`${use}.`)).map(([k, v]) => [k.slice(use.length + 1), v]))
+  return { ...(recipeOptions ?? {}), ...picked }
+}

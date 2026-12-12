@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { differences, inputText, optionDefs, optionVector, runInput, type OptionSource } from '../options.ts'
+import { differences, inputText, optionDefs, optionVector, runInput, transformOptionDef, type OptionSource } from '../options.ts'
 import { rebuildIndex, writeJson, writeText, type RunConfig } from '../store.ts'
+import { checkStepOptions, declaredOptions, effectiveOptions, parseStepOption } from '../transforms.ts'
 
 const defs = optionDefs({ model: 'claude-opus-5-5', guide: 'annals-round-5' })
 const base: OptionSource = { gameFile: '/x/fixtures/annals-game.json', gameHash: 'abc123', slices: ['turns:3-5', 'empire:e69'], model: 'claude-opus-5-5' }
@@ -53,5 +54,42 @@ describe('options', () => {
     } finally {
       rmSync(runs, { recursive: true, force: true })
     }
+  })
+
+  it('a transform’s switch is an option of its own: on from the recipe or the run, off by default, absent where no step uses it', () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-step-options-'))
+    try {
+      const run = (id: string, more: Partial<RunConfig>) => writeJson(join(runs, id, 'run.json'), { id, label: id, createdAt: '2026-12-12T12:00:00Z', gameFile: 'kush.json', gameHash: 'h1', slices: [], writer: { name: 'manual' }, model: 'claude-opus-5-5', commit: 'abc', ...more } satisfies RunConfig)
+      run('known-then', { recipe: 'translate-scope-frame-tell-known-then' })
+      run('override', { recipe: 'translate-scope-frame-tell', stepOptions: { 'frameBrief.noHindsight': true } })
+      run('plain', { recipe: 'translate-scope-frame-tell' })
+      run('game', {})
+      const by = new Map(rebuildIndex(runs).map((l) => [l.id, l.options]))
+      expect(by.get('known-then')).toMatchObject({ 'opt:annalsBrief.unfolding': 'on', 'opt:frameBrief.noHindsight': 'on', 'opt:frameBrief.onlyKnownThen': 'on' })
+      expect(by.get('override')).toMatchObject({ 'opt:annalsBrief.unfolding': 'off', 'opt:frameBrief.noHindsight': 'on', 'opt:frameBrief.onlyKnownThen': 'off' })
+      expect(by.get('plain')).toMatchObject({ 'opt:frameBrief.noHindsight': 'off' })
+      // The game recipe has the annals brief but no Frame: no Frame columns for it.
+      expect(by.get('game')!['opt:annalsBrief.unfolding']).toBe('off')
+      expect(Object.keys(by.get('game')!).filter((k) => k.startsWith('opt:frameBrief'))).toEqual([])
+      // Only a switch away from off is a difference.
+      const all = [...defs, ...declaredOptions().map(transformOptionDef)]
+      expect(differences(by.get('override')!, all)).toEqual({ recipe: 'translate-scope-frame-tell', guide: '?', 'opt:frameBrief.noHindsight': 'on' })
+      expect(all.find((d) => d.key === 'opt:frameBrief.noHindsight')).toMatchObject({ label: 'noHindsight', stage: 'annals', baseline: 'off' })
+      // The run's off wins over the recipe's on.
+      expect(optionVector({ ...base, stepOptions: { 'frameBrief.onlyKnownThen': false } }, { guide: null, edits: [], recipeOptions: { 'frameBrief.onlyKnownThen': true } })['opt:frameBrief.onlyKnownThen']).toBe('off')
+    } finally {
+      rmSync(runs, { recursive: true, force: true })
+    }
+  })
+
+  it('reads --option, refusing a transform or option there is not, and lays the run’s over the recipe’s', () => {
+    expect(parseStepOption('frameBrief.noHindsight')).toEqual(['frameBrief.noHindsight', true])
+    expect(parseStepOption('frameBrief.noHindsight=off')).toEqual(['frameBrief.noHindsight', false])
+    expect(parseStepOption('annalsBrief.unfolding=on')).toEqual(['annalsBrief.unfolding', true])
+    expect(() => parseStepOption('frameBrief.hindsight')).toThrow(/has no option "hindsight".*frameBrief\.noHindsight/)
+    expect(() => parseStepOption('frame.noHindsight')).toThrow(/no transform "frame".*annalsBrief\.unfolding/)
+    expect(() => parseStepOption('noHindsight')).toThrow(/<transform>\.<option>/)
+    expect(() => checkStepOptions({ 'frameBrief.noHindsight': 'yes' })).toThrow(/on or off/)
+    expect(effectiveOptions('frameBrief', { noHindsight: true, onlyKnownThen: true }, { 'frameBrief.onlyKnownThen': false, 'annalsBrief.unfolding': true })).toEqual({ noHindsight: true, onlyKnownThen: false })
   })
 })

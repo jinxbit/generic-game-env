@@ -3,9 +3,12 @@
 // sparse matrix of the options it changed, under the defaults (src/options.ts).
 // A column appears only for an option some run on this input changed; a cell
 // is filled only where that run differs. How a run was written (writer, the
-// code's commit) is shown beside it, never counted as a difference.
+// code's commit) is shown beside it, never counted as a difference. A
+// transform's switches (opt:, e.g. noHindsight) come after the fixed options
+// and before the per-step settings, and are named in the defaults only once a
+// run on this input has them (a recipe without Frame has no Frame switches).
 import { useEffect, useMemo, useState } from 'react'
-import { differences, inputText, stepOptionDef, STEP_PREFIX, type OptionDef, type RunInput } from '../src/options.ts'
+import { differences, inputText, OPT_PREFIX, stepOptionDef, STEP_PREFIX, type OptionDef, type RunInput } from '../src/options.ts'
 import type { IndexLine, JudgeTally } from '../src/store.ts'
 
 const enc = encodeURIComponent
@@ -71,9 +74,13 @@ function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { gr
   const rows = group.runs.map((r) => ({ run: r, diff: differences(r.options, defs) }))
   const known = new Map(defs.map((d) => [d.key, d]))
   const changed = new Set(rows.flatMap((r) => Object.keys(r.diff)))
-  const fixed = defs.filter((d) => changed.has(d.key))
+  const fixed = defs.filter((d) => !d.key.startsWith(OPT_PREFIX) && changed.has(d.key))
+  const switches = defs.filter((d) => d.key.startsWith(OPT_PREFIX) && changed.has(d.key))
   const steps = [...changed].filter((k) => k.startsWith(STEP_PREFIX)).sort().map((k) => known.get(k) ?? stepOptionDef(k))
-  const cols = [...fixed, ...steps]
+  const cols = [...fixed, ...switches, ...steps]
+  // A switch is a default worth naming only where some run here has it.
+  const has = new Set(group.runs.flatMap((r) => Object.keys(r.options)))
+  const shown = defs.filter((d) => !d.key.startsWith(OPT_PREFIX) || has.has(d.key))
   const sorted = [...rows].sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))
   // The judge's verdicts between runs of this input, those against a run with the default options first.
   const here = new Map(group.runs.map((r) => [r.id, r]))
@@ -88,7 +95,7 @@ function InputGroup({ group, twin, defs, open, picked, pick, star, onNew }: { gr
       </summary>
       <div className="defaults small">
         <span className="muted">Defaults:</span>
-        {defs.map((d) => (
+        {shown.map((d) => (
           <span key={d.key} className={`default${changed.has(d.key) ? ' changed' : ''}`} title={d.question}>
             {d.label}: {d.baseline}
           </span>

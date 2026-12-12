@@ -11,6 +11,14 @@
 // as a difference; `run` settings (the writer, the code's commit) only say
 // how and when it was written, and are shown beside a run, never counted.
 //
+// A transform's declared switches (transforms.ts: unfolding, noHindsight,
+// onlyKnownThen) are options of their own, `opt:<transform>.<name>`, off by
+// default: "every chronicle change is an option you can switch per run and
+// compare" (Lior, 12 Dec 2026). A run has one only when a code step of its
+// recipes uses that transform, so a recipe without Frame never shows Frame's
+// switches; its value is the run's own stepOptions, else what the recipe's
+// step says, else off.
+//
 // No Node imports: the workbench page imports this module too.
 import { apiSettingText, type ApiSettings } from './commands.ts'
 import type { FormatAsk } from './formats.ts'
@@ -40,6 +48,7 @@ export interface OptionSource {
   formats?: FormatAsk[]
   maxSteps?: number
   parent?: { id: string }
+  stepOptions?: Record<string, boolean>
 }
 
 /** The fixed options. Per-step Claude settings are added per run as `step:<recipe>/<step>`. */
@@ -63,14 +72,25 @@ export function stepOptionDef(key: string): OptionDef {
   return { key, label: key.slice(STEP_PREFIX.length), question: 'This step’s effort, reply budget and model.', stage: 'claude', baseline: STEP_BASELINE }
 }
 
+export const OPT_PREFIX = 'opt:'
+
+/** A transform's declared switch as an option (`opt:frameBrief.noHindsight`, label noHindsight, baseline off). */
+export function transformOptionDef(d: { key: string; name: string; question: string; stage: string }): OptionDef {
+  const stage: OptionStage = d.stage === 'relations' || d.stage === 'sources' || d.stage === 'formats' ? d.stage : 'annals'
+  return { key: OPT_PREFIX + d.key, label: d.name, question: d.question, stage, baseline: 'off' }
+}
+
 const shortModel = (m: string) => m.replace(/^claude-/, '')
 
 /**
  * A run's value for every option it has: the fixed ones always, and one
  * `step:` option per llm step whose settings the run chose. `guide` is the
  * annals guide its summary recorded (null: never run, unknown).
+ * `recipeOptions`: what the run's recipes say for each declared transform
+ * option whose transform one of their code steps uses (store.ts reads them);
+ * the run's own stepOptions win.
  */
-export function optionVector(c: OptionSource, extra: { guide: string | null; edits: string[] }): Record<string, string> {
+export function optionVector(c: OptionSource, extra: { guide: string | null; edits: string[]; recipeOptions?: Record<string, boolean> }): Record<string, string> {
   const v: Record<string, string> = {
     recipe: c.recipe ?? 'game',
     guide: extra.guide ?? '?',
@@ -80,6 +100,7 @@ export function optionVector(c: OptionSource, extra: { guide: string | null; edi
     model: c.api?.model ?? c.model,
     edits: extra.edits.length ? extra.edits.join(', ') : 'none',
   }
+  for (const [k, inRecipe] of Object.entries(extra.recipeOptions ?? {})) v[OPT_PREFIX + k] = (c.stepOptions?.[k] ?? inRecipe) ? 'on' : 'off'
   for (const [k, s] of Object.entries(c.api?.steps ?? {})) {
     const text = apiSettingText(k, { ...s, model: s.model ? shortModel(s.model) : undefined }).slice(k.length + 1)
     if (text) v[STEP_PREFIX + k] = text

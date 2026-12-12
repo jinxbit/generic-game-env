@@ -40,13 +40,13 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ## Commands
 
 ```bash
-npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>]
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
-npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>]
+npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--sources <name>] [--format <format>]... [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- games
 npm run lab -- push <run> <game id>
 npm run lab -- recipes
-npm run lab -- fork <run> [--label <name>]
+npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- compare <run A> <run B>
 npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]... [--model <model>]
 npm run lab -- list
@@ -215,6 +215,11 @@ folder, and everything it does the commands above also do.
   sources, formats, model, hand edits, and each step's effort, budget and
   model), and the runs are a sparse matrix under them: a column only for an
   option some run on that input changed, a cell only where that run differs.
+  A transform's switch (`unfolding`, `noHindsight`, `onlyKnownThen`: see
+  "Step options") is a column of its own, after the fixed options and before
+  each step's settings, on when the run or its recipe turns it on; the
+  defaults name it (`noHindsight: off`) once a run on that input has it, and a
+  recipe without that transform never shows it.
   The writer and the code's commit are shown beside a run, never counted as a
   difference. "Run another option on this input" opens New run on that input.
   Old runs get their options from what their run.json already stores.
@@ -470,6 +475,12 @@ it prefers.
 A run can choose how it calls the API (run.json's `api`): the model for every step, and for each step that calls Claude (`<recipe>/<step>`, e.g. `game/write` for Tell, `translate-scope-frame-tell/frame`, `story/write`, or `judge` for the blind judge with the run as A) its own model, effort (low, medium, high, xhigh, max) and reply budget. A step left alone runs as its recipe, else its brief, says, as in the game: Tell and arcs at low, Frame, sources and formats at medium; its model is the recipe step's `model`, else the run's, else `CHRONICLE_MODEL`.
 
 On the page: New run's **API settings**, and on a run's page **Fork or rerun with other API settings**; the run's bar and Compare's settings show them. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork; a step's model goes after `@`: `--api game/write=@claude-haiku-5-5`, `--api translate-scope-frame-tell/frame=medium@claude-sonnet-5-5`. To compare models on one step, fork a run once per model and judge the forks against it: each fork writes only the steps whose settings changed, and the judge's report shows cost next to score. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
+
+## Step options
+
+A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken) and `frameBrief.onlyKnownThen` (Frame gets nothing from after the action). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
+
+On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options**, a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
 
 ## Metrics (always recorded)
 

@@ -404,6 +404,49 @@ function RunsScreen({ settings, recipe }: { settings: Settings | null; recipe?: 
   )
 }
 
+/** A transform's switch a run of the chosen recipes can turn (GET /api/step-options). */
+interface StepOptionRow { key: string; transform: string; name: string; question: string; inRecipe: boolean }
+
+/**
+ * New run's step options: one checkbox per switch a transform of the chosen
+ * recipes declares (transforms.ts), ticked as the recipe has it until you
+ * change it. Only what you changed is sent, so a run says what it switched
+ * and the rest follows the recipe; a switch the recipes no longer use is
+ * dropped from what you changed.
+ */
+function StepOptionsForm({ value, onChange, recipe, relations, sources }: { value: Record<string, boolean>; onChange: (v: Record<string, boolean>) => void; recipe: string; relations: string; sources: string }) {
+  const [rows, setRows] = useState<StepOptionRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const query = `recipe=${enc(recipe)}&relations=${enc(relations)}&sources=${enc(sources)}`
+  useEffect(() => {
+    call<StepOptionRow[]>('GET', `/api/step-options?${query}`).then(setRows, (e: Error) => setError(e.message))
+  }, [query])
+  useEffect(() => {
+    if (!rows) return
+    const kept = Object.fromEntries(Object.entries(value).filter(([k]) => rows.some((r) => r.key === k)))
+    if (Object.keys(kept).length !== Object.keys(value).length) onChange(kept)
+  }, [rows, value, onChange])
+  if (!rows) return error ? <ErrorLine error={error} /> : <span className="muted small">Loading…</span>
+  if (!rows.length) return <span className="muted small">None: no step of these recipes takes a switch.</span>
+  const set = (r: StepOptionRow, on: boolean) => {
+    const { [r.key]: _was, ...rest } = value
+    void _was
+    onChange(on === r.inRecipe ? rest : { ...rest, [r.key]: on })
+  }
+  return (
+    <span className="formats">
+      {rows.map((r) => (
+        <label key={r.key} title={r.question} className={value[r.key] !== undefined ? 'differs-cell' : ''}>
+          <input type="checkbox" checked={value[r.key] ?? r.inRecipe} onChange={(e) => set(r, e.target.checked)} /> {r.key}
+          {r.inRecipe && <span className="muted small"> (on in this recipe)</span>}
+        </label>
+      ))}
+    </span>
+  )
+}
+
+const stepOptionsSummary = (o: Record<string, boolean>) => Object.entries(o).map(([k, on]) => `${k} ${on ? 'on' : 'off'}`).join(', ')
+
 function NewRunForm({ settings, runs, recipe: initialRecipe, input }: { settings: Settings | null; runs: IndexLine[]; recipe?: string; input?: { file: string; slices: string[]; steps?: number } }) {
   const [file, setFile] = useState(input?.file ?? 'sample')
   const [label, setLabel] = useState('')
@@ -428,7 +471,8 @@ function NewRunForm({ settings, runs, recipe: initialRecipe, input }: { settings
   }, [startsFormat, initialRecipe])
   const [error, setError] = useState<string | null>(null)
   const [api, setApi] = useState<ApiSettings>({})
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}) }
+  const [stepOptions, setStepOptions] = useState<Record<string, boolean>>({})
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -475,6 +519,11 @@ function NewRunForm({ settings, runs, recipe: initialRecipe, input }: { settings
         Formats <FormatsPick value={formats} onChange={setFormats} recipes={recipes} />
         <span className="muted small">Stage 4: what players read, made after all the annals, from the base annals (and the sources, when the run has them). About: an entry (annal:75) or words for a story, a request for a podcast, a subject (empire:e69 or a name) for an article.</span>
       </label>
+      <fieldset className="step-options">
+        <legend>Step options</legend>
+        <StepOptionsForm value={stepOptions} onChange={setStepOptions} recipe={recipe} relations={relations} sources={sources} />
+        <span className="muted small">A transform&apos;s switch, for this run whatever its recipe says (hover one for what it does). Each one you change is an option of its own on the runs page, and compares against the recipe&apos;s.</span>
+      </fieldset>
       <label>
         Writer{' '}
         <WriterPick value={writer} onChange={setWriter} hasKey={settings?.hasKey ?? false} />
@@ -638,6 +687,7 @@ function RunScreen({ id, settings }: { id: string; settings: Settings | null }) 
         )}
         <span>{config.model}</span>
         <span title="This run's own API settings; every other step runs as its brief says">API: {config.api?.steps ? apiSummary(config.api) : 'as each brief says'}</span>
+        {config.stepOptions && Object.keys(config.stepOptions).length > 0 && <span title="This run's own switches for its transforms, over its recipe's">step options: {stepOptionsSummary(config.stepOptions)}</span>}
         <span>code {config.commit}</span>
         {summary && (
           <>

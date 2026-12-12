@@ -125,3 +125,5 @@ table.sparse td.differs-cell { color: #b3261e; font-weight: 600; white-space: no
 .verdict.won { color: #2f7d3a; }
 .verdict.lost { color: #b3261e; }
 .verdict.even { color: #6b6b70; }
+.step-options { display: grid; gap: 4px; border: 1px solid #d8d6d0; border-radius: 4px; padding: 6px 10px; margin: 0; }
+.step-options .formats label { display: inline-flex; gap: 4px; align-items: center; margin-right: 14px; }

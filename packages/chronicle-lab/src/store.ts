@@ -20,6 +20,8 @@ import type { FormatAsk } from './formats.ts'
 import type { WriterName } from './writers.ts'
 import { stepChosen, type ApiSettings } from './commands.ts'
 import { optionVector, runInput, type RunInput } from './options.ts'
+import { GAME_RECIPE, loadRecipe, type Recipe } from './recipe.ts'
+import { checkStepOptions, declaredOptions } from './transforms.ts'
 
 export interface RunConfig {
   id: string
@@ -34,6 +36,13 @@ export interface RunConfig {
   model: string
   /** The API settings chosen for this run (commands.ts): its model (then also \`model\`) and each llm step's effort and reply budget. */
   api?: ApiSettings
+  /**
+   * The run's own switches for its code steps' transforms (transforms.ts,
+   * each transform's declared `options`): `<transform>.<option>` on or off,
+   * e.g. `frameBrief.noHindsight`. They win over a recipe step's `options`,
+   * so one recipe can be compared with an option on and off.
+   */
+  stepOptions?: Record<string, boolean>
   /** The recipe the annals run (recipe.ts); the game's when left out. */
   recipe?: string
   /** The relations recipe (after each turn's annals, before its sources): the story between peoples laid over the annals; none when left out. */
@@ -117,15 +126,25 @@ export function listRuns(runs: string): string[] {
  * brief and reply are unchanged are kept, the first changed step and every
  * step after it run again.
  */
-export function forkRun(runs: string, id: string, label: string, api?: ApiSettings): string {
+export function forkRun(runs: string, id: string, label: string, api?: ApiSettings, stepOptions?: Record<string, boolean>): string {
   const parent = runConfig(runs, id)
   const child = newRunId(runs, label)
   cpSync(join(runs, id), join(runs, child), { recursive: true, preserveTimestamps: true })
   for (const f of ['summary.md', 'summary.json']) rmSync(join(runs, child, f), { force: true })
   // Other API settings on a fork: its steps whose settings changed are written again when it is resumed (their inputs hash differently).
-  const settings = api ? withApi(parent, api) : parent
+  // Step options the same way: a transform whose options changed makes another brief, so what reads it is written again.
+  const settings = withStepOptions(api ? withApi(parent, api) : parent, stepOptions && checkStepOptions(stepOptions))
   writeJson(join(runs, child, 'run.json'), { ...settings, id: child, label, createdAt: new Date().toISOString(), parent: { id } } satisfies RunConfig)
   return child
+}
+
+/** A run's config with these step options laid over its own (a rerun or fork changes some, keeps the rest); none left: the field is dropped. */
+export function withStepOptions(c: RunConfig, stepOptions: Record<string, boolean> | undefined): RunConfig {
+  if (!stepOptions) return c
+  const merged = { ...(c.stepOptions ?? {}), ...stepOptions }
+  const { stepOptions: _old, ...rest } = c
+  void _old
+  return { ...rest, ...(Object.keys(merged).length ? { stepOptions: merged } : {}) }
 }
 
 /** A run's config with these API settings (empty ones dropped); its model follows the settings' model. */
@@ -245,6 +264,34 @@ export function handEdits(runs: string, id: string): string[] {
   return out.sort()
 }
 
+/**
+ * What the recipes of a run say for each declared transform option
+ * (`frameBrief.noHindsight`: true when a step using frameBrief turns it on),
+ * for the transforms some code step of them uses; options.ts lays the run's
+ * own stepOptions over it. Read from the run's copies of its recipes
+ * (recipe.json, recipe.relations.json, recipe.sources.json), or the named
+ * recipes before it has run; a recipe that can't be read is skipped.
+ */
+export function recipeStepOptions(runs: string, c: RunConfig): Record<string, boolean> {
+  const dir = join(runs, c.id)
+  const named = (file: string, name: string | undefined): Recipe | null => {
+    const kept = existsSync(join(dir, file)) ? readJson<Recipe>(join(dir, file)) : null
+    if (kept || !name) return kept
+    try {
+      return loadRecipe(runs, name)
+    } catch {
+      return null
+    }
+  }
+  const recipes = [named('recipe.json', c.recipe ?? GAME_RECIPE), named('recipe.relations.json', c.relations), named('recipe.sources.json', c.sources)].filter((r): r is Recipe => r !== null)
+  const out: Record<string, boolean> = {}
+  for (const d of declaredOptions()) {
+    const steps = recipes.flatMap((r) => r.steps ?? []).filter((s) => s.kind === 'code' && s.use === d.transform)
+    if (steps.length) out[d.key] = steps.some((s) => Boolean(s.options?.[d.name]))
+  }
+  return out
+}
+
 /** RUNS.md, which explains the runs folder; copied into it as README.md. */
 const RUNS_README = join(import.meta.dirname, '..', 'RUNS.md')
 
@@ -261,7 +308,7 @@ export function rebuildIndex(runs: string): IndexLine[] {
     const marks = { ...(m.starred ? { starred: true } : {}), ...(m.hidden ? { hidden: true } : {}), ...(m.note ? { note: m.note } : {}) }
     const turnMarks = Object.values(m.turns ?? {}).map((t) => t.mark)
     const meanMark = turnMarks.length ? Math.round((turnMarks.reduce((a, b) => a + b, 0) / turnMarks.length) * 10) / 10 : undefined
-    const options = optionVector(c, { guide: s?.guide ?? null, edits: handEdits(runs, id) })
+    const options = optionVector(c, { guide: s?.guide ?? null, edits: handEdits(runs, id), recipeOptions: recipeStepOptions(runs, c) })
     lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}), ...(tallies.has(id) ? { judged: tallies.get(id) } : {}) })
   }
   writeText(join(runs, 'index.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''))

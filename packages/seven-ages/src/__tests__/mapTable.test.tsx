@@ -526,3 +526,14 @@ describe('dark ages on the empire card', () => {
     expect(screen.getByText(/Level 7 is a Dark age space: no Free progress without a Scientist/)).toBeTruthy()
   })
 })
+
+describe('the map turns to the empire whose turn it is', () => {
+  it('aims at its homeland, else its capital', async () => {
+    const { turnFocusArea } = await import('../view/table/EmpiresPanel.tsx')
+    const s = untilMarkers(newGame({ players: 3 }))
+    const e = Object.values(s.game.empires)[0]
+    const t = {} as Parameters<typeof turnFocusArea>[0]
+    expect(turnFocusArea(t, { ...e, homeland: 'h', capital: 'c' })).toBe('h')
+    expect(turnFocusArea(t, { ...e, homeland: null, capital: 'c' })).toBe('c')
+  })
+})

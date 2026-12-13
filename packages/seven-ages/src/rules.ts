@@ -51,7 +51,7 @@ import { marry } from './engine/marriage.ts'
 import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
 import { keepLateral } from './engine/cardEventsReact.ts'
 import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
-import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, resumeWindow, takePlusGo, winners } from './engine/turn.ts'
+import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, resumeWindow, setWildPlan, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
 import { claudeSettingsText, cleanClaudeSettings } from './chronicleClaude.ts'
@@ -495,6 +495,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return placeMarkers(ctx, p, a.prompt, a.placements)
     case 'PLACE_CADENCE':
       return placeCadence(ctx, p, a.noProgress, a.noProgressIfTradeNeg, a.extraIfTradeHigh)
+    case 'WILD_PLAN':
+      return setWildPlan(ctx, p, a.markerId, a.plan)
     case 'FLIP':
       return flip(ctx, p, a.markerId, a.as, Boolean(a.forumPass))
     case 'PASS_ACTION':
@@ -1196,6 +1198,7 @@ export function redact(state: GameState, viewer: PlayerId | null): GameData {
     if (m.owner !== viewer && !m.flipped) {
       m.face = 'wild'
       m.hidden = true
+      delete m.plan
     }
   }
   for (const [prompt, byPlayer] of Object.entries(g.secrets)) {
@@ -1253,6 +1256,8 @@ export function actionIsSecret(entry: LoggedAction, state: GameState, viewer: Pl
   const a = entry.action as GameAction
   if (a.playerId === viewer) return false
   if ((a.type === 'NOTE' || a.type === 'STANCE') && a.private) return true
+  // What a Wild card really is stays as secret as its face.
+  if (a.type === 'WILD_PLAN') return true
   // What a player builds or modernises goes into a stack the others see only the top of.
   if (state.hiddenInformationEnabled && (a.type === 'BUILD' || a.type === 'MODERNISE' || a.type === 'REFORM')) return true
   if (state.hiddenInformationEnabled && a.type === 'CIVILISE' && a.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')) return true
@@ -1292,6 +1297,8 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
           ? `${who} built ${action.parts.reduce((n, x) => n + (x.type === 'BUILD' ? (x.count ?? 1) : 0), 0)} unit(s) in ${[...new Set(action.parts.filter((x) => x.type === 'BUILD').map((x) => area(x.area)))].join(', ')}.`
         : action.type === 'CIVILISE' && action.parts.some((x) => x.type === 'MODERNISE' || x.type === 'REFORM')
           ? `${who} civilised, modernising or reforming ${action.parts.reduce((n, x) => n + (x.type === 'MODERNISE' || x.type === 'REFORM' ? x.unitIds.length : 0), 0)} unit(s).`
+          : action.type === 'WILD_PLAN'
+          ? `${who} made a secret choice.`
           : action.type === 'STANCE' && action.private
           ? `${who} set their stances in private.`
           : actionPrompt(action) !== null || (action.type === 'NOTE' && action.private)

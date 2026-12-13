@@ -136,7 +136,7 @@ function startMarkerPlacement(ctx: Ctx): void {
 }
 
 /** 01.001-01.007: one marker on each empire, plus the non-empire marker(s). Secret until flipped. */
-export function placeMarkers(ctx: Ctx, player: PlayerId, prompt: number, placements: { empireId: EmpireId | null; face: MarkerFace }[]): void {
+export function placeMarkers(ctx: Ctx, player: PlayerId, prompt: number, placements: { empireId: EmpireId | null; face: MarkerFace; plan?: ActionKind }[]): void {
   const g = ctx.g
   const step = g.step
   if (step.kind !== 'markers' || !step.waiting.includes(player)) fail('You have no markers to place now.')
@@ -152,6 +152,7 @@ export function placeMarkers(ctx: Ctx, player: PlayerId, prompt: number, placeme
     const i = left.indexOf(p.face)
     if (i < 0) fail(`You don't have a spare ${p.face} marker.`)
     left.splice(i, 1)
+    if (p.plan !== undefined && (p.face !== 'wild' || !ACTIONS.includes(p.plan))) fail('Only a Wild card can be set to an action.')
   }
   // Vibrant Dynasty (c30): its extra marker can't be Start empire beyond the maximum of empires.
   const base = nonEmpireAllowance(ctx, player) - (g.turnCards?.turn === g.turn ? (g.turnCards.vibrant ?? []).filter((p) => p === player).length : 0)
@@ -159,7 +160,7 @@ export function placeMarkers(ctx: Ctx, player: PlayerId, prompt: number, placeme
   // Bribed Minister (c131): placing again replaces the player's markers.
   g.markers = g.markers.filter((m) => m.owner !== player || m.flipped)
   for (const p of placements) {
-    g.markers.push({ id: newId(ctx, 'm'), owner: player, face: p.face, empireId: p.empireId, flipped: false, usedAs: null })
+    g.markers.push({ id: newId(ctx, 'm'), owner: player, face: p.face, empireId: p.empireId, flipped: false, usedAs: null, ...(p.plan ? { plan: p.plan } : {}) })
   }
   step.waiting = step.waiting.filter((p) => p !== player)
   if (step.waiting.length) return
@@ -210,9 +211,23 @@ function startAction(ctx: Ctx, action: ActionKind): void {
   advanceFlip(ctx)
 }
 
-/** Unflipped markers a player could flip now for `action`. */
+/** Unflipped markers a player could flip now for `action` (a Wild card set to another action is not one). */
 export function candidates(ctx: Ctx, player: PlayerId, action: ActionKind): ActionMarker[] {
-  return ctx.g.markers.filter((m) => m.owner === player && !m.flipped && (m.face === action || m.face === 'wild'))
+  return ctx.g.markers.filter((m) => m.owner === player && !m.flipped && (m.face === action || (m.face === 'wild' && (!m.plan || m.plan === action))))
+}
+
+/**
+ * Say what a face-down Wild card really is, or clear it (null: ask at every
+ * action again). Any time it is face-down: a player whose go it is and who
+ * now has nothing to flip moves on, as they would have been skipped.
+ */
+export function setWildPlan(ctx: Ctx, player: PlayerId, markerId: string, plan: ActionKind | null): void {
+  const m = ctx.g.markers.find((x) => x.id === markerId)
+  if (!m || m.owner !== player || m.flipped || m.face !== 'wild') fail('That is not one of your face-down Wild cards.')
+  if (plan !== null && !ACTIONS.includes(plan)) fail('A Wild card can only be set to one of the actions.')
+  if (plan) m.plan = plan
+  else delete m.plan
+  if (ctx.g.step.kind === 'flip') advanceFlip(ctx)
 }
 
 export function plusGoAvailable(ctx: Ctx, player: PlayerId): boolean {
@@ -297,6 +312,7 @@ export function flip(ctx: Ctx, player: PlayerId, markerId: string, as: ActionKin
   const action = step.action
   if (marker.face !== action && marker.face !== 'wild') fail(`That marker is not a ${ACTION_LABEL[action]} marker.`)
   if (marker.face === 'wild' && as !== undefined && as !== action) fail(`A Wild card flipped now becomes ${ACTION_LABEL[action]}.`)
+  if (marker.face === 'wild' && marker.plan && marker.plan !== action) fail(`That Wild card is set to ${ACTION_LABEL[marker.plan]}.`)
   marker.flipped = true
   marker.usedAs = action
   g.flipMemory = { action, passed: [...step.passed] }

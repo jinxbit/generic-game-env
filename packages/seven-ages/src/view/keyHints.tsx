@@ -49,8 +49,8 @@ import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 import { holdTooltipsOpen } from './tooltip.tsx'
 
 const letters = (s: string) => [...s].map((c) => (/\d/.test(c) ? `Digit${c}` : `Key${c.toUpperCase()}`))
-/** The keyboard's rows (physical keys), as handed to the rows of main buttons on screen. H (homeland) and K (the switch) are left out. */
-export const KEY_ROWS = [letters('1234567890'), letters('qwertyuiop'), letters('asdfgjl'), letters('zxcvbnm')]
+/** The keyboard's rows (physical keys), as handed to the rows of main buttons on screen. H (homeland), K (the switch) and M (the Treasury window) are left out. */
+export const KEY_ROWS = [letters('1234567890'), letters('qwertyuiop'), letters('asdfgjl'), letters('zxcvbn')]
 /** Every main key, in keyboard order. */
 export const KEY_ORDER = KEY_ROWS.flat()
 /** The information buttons' keys, in reading order. Not Minus or Slash: Shift on those is ? on US and German keyboards (the shortcut list). */

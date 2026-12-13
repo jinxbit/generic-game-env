@@ -5,7 +5,9 @@
 // undo / redo / history buttons — and the table's keyboard shortcuts
 // (../hotkeys.tsx), with a "? Shortcuts" hint: hold ? to list them. The
 // Harvest pill opens the Harvest report (HarvestReport.tsx) at any time. The
-// ⌨ switch (or K) turns the Orders key badges on and off (../keyHints.tsx).
+// ⌨ switch (or K) turns the Orders key badges on and off (../keyHints.tsx);
+// the $ button (or M) floats the Treasury window over the map and puts it
+// back (./Treasury.tsx).
 
 import { PlayerHover } from './PlayerTip.tsx'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -31,13 +33,14 @@ function homelandAreas(t: Table): AreaId[] {
 }
 
 /** The table's shortcuts, one registry the ? overlay is drawn from. */
-function tableHotkeys(t: Table): Hotkey[] {
+function tableHotkeys(t: Table, treasury?: () => void): Hotkey[] {
   return [
     { key: '1-0, letters', keyLabel: '1… Q… A… Z…', label: 'Press the button wearing that key badge: the keys follow the rows of buttons, like the keyboard (Orders panel; not while typing)', scope: 'Orders' },
     { key: 'info keys', keyLabel: '[ ] ; \' , .', label: 'Dimmer badges: buttons that only show something (the Harvest standings, tabs)', scope: 'Orders' },
     { key: 'Enter (plan)', keyLabel: 'Enter', label: 'Send the plan: the button wearing ↵ (Finish building, Lock in markers, Submit…)', scope: 'Orders' },
     { key: 'Shift+key', keyLabel: 'Shift+key', label: 'Show that button’s tooltip instead of pressing it, while Shift is held', scope: 'Orders' },
     { key: 'k', label: 'Turn the key badges and their keys on or off (remembered in this browser)', scope: 'Orders', run: () => setKeyHintsOn(!keyHintsOn()) },
+    ...(treasury ? [{ key: 'm', label: 'Show or hide the Treasury window: every empire’s money (floats it over the map, then puts it back)', scope: 'Map', run: treasury }] : []),
     { key: 'h', label: 'Go to your empire’s homeland (the one acting)', scope: 'Map', run: () => t.showAreas(homelandAreas(t)) },
     { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },
     { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },
@@ -55,7 +58,8 @@ function tableHotkeys(t: Table): Hotkey[] {
   ]
 }
 
-export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) {
+/** `treasury`: float the Treasury window over the map, or put it back (M); absent, no button and no key. */
+export function TopBar({ t, platform, treasury }: { t: Table; platform?: PlatformSlots; treasury?: { open: boolean; toggle: () => void } }) {
   const { g, state } = t
   const now = currentAction(g)
   const at = TRACK.findIndex((x) => x.key === now)
@@ -63,7 +67,7 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
   const markersLeft = g.markers.filter((m) => !m.flipped).length
   const waiting = state.pendingPlayerIds
   const over = state.status === 'completed' || s.kind === 'gameOver'
-  const keys = tableHotkeys(t)
+  const keys = tableHotkeys(t, treasury?.toggle)
   const mine = Object.values(g.empires).filter((e) => e.owner === t.me)
   const helpHeld = useHotkeys(keys)
   const [harvestOpen, setHarvestOpen] = useState(false)
@@ -146,6 +150,11 @@ export function TopBar({ t, platform }: { t: Table; platform?: PlatformSlots }) 
         <button type="button" className={`hidden rounded border px-1.5 py-0.5 text-[11px] lg:inline ${keysOn ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-500'}`} aria-pressed={keysOn} title={`Key badges on the Orders buttons: ${keysOn ? 'on' : 'off'} (K)`} onClick={() => setKeysOn(!keysOn)}>
           ⌨ Keys {keysOn ? 'on' : 'off'}
         </button>
+        {treasury && (
+          <button type="button" className={`hidden rounded border px-1.5 py-0.5 text-[11px] lg:inline ${treasury.open ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-400'}`} aria-pressed={treasury.open} title="Every empire’s money, in a window over the map (M)" onClick={treasury.toggle}>
+            $ Treasury
+          </button>
+        )}
         {helpHeld && <HotkeyOverlay keys={keys} />}
         {platform?.nextGame}
         {platform?.history}

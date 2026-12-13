@@ -241,6 +241,40 @@ describe('map table', () => {
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
   })
 
+  it('floats the Treasury window over the map on M: every empire’s money, grouped by player or richest first', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const empires = Object.values(s.game.empires)
+    if (empires.length < 2) throw new Error('no empires reached')
+    try {
+      render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+      expect(screen.getByRole('button', { name: '$ Treasury' }).getAttribute('aria-pressed')).toBe('false')
+      fireEvent.keyDown(window, { key: 'm' })
+      expect(screen.getByRole('button', { name: '$ Treasury' }).getAttribute('aria-pressed')).toBe('true')
+      const table = screen.getByRole('table')
+      const ctx = contextFor(s, null)
+      for (const e of empires) {
+        const row = within(table).getByRole('button', { name: e.name }).closest('tr')!
+        expect(row.textContent).toContain(`$${e.money}`)
+        expect(row.textContent).toContain(`+$${productionOutlook(ctx, e).income.total}`)
+      }
+      // Richest first: one list, the most money on top.
+      fireEvent.click(screen.getByRole('button', { name: 'Richest first' }))
+      const names = within(table).getAllByRole('button').map((b) => b.textContent)
+      const richest = [...empires].sort((a, b) => b.money - a.money || a.name.localeCompare(b.name)).map((e) => e.name)
+      expect(names).toEqual(richest)
+      // M again puts it back in its dock, as a tab under the Empires.
+      fireEvent.keyDown(window, { key: 'm' })
+      expect(screen.getByRole('button', { name: '$ Treasury' }).getAttribute('aria-pressed')).toBe('false')
+      expect(screen.getByRole('tab', { name: 'Treasury' }).getAttribute('aria-selected')).toBe('true')
+    } finally {
+      localStorage.clear()
+    }
+  })
+
   it('keeps a leader planned to retire in the area hover card, marked as retiring', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 2000 && s.status === 'active'; i++) {

@@ -596,9 +596,13 @@ export function parseFrameReply(reply: string, state: GameState, o: FrameBriefOp
         const from: Belief['from'] = [...raw.filter((f) => f !== 'stance').map(Number).filter(Number.isInteger), ...(onStance ? (['stance'] as const) : [])]
         const hasStance = stances.some((st) => `empire:${st.people}` === people && scope.peoples.includes(st.toward))
         const grounds = [...known.map((k) => `#${k}`), ...(hasStance ? ['"stance"'] : [])]
+        // Nothing a belief could rest on (no event in scope, no grudge between the event's peoples, no stance): the brief says
+        // to give no beliefs, so one given anyway is dropped, not refused. A people acting alone with a grudge against a
+        // people outside the event read it in the ledger and gave it as a belief; refusing it stopped a whole-game run (13 Dec 2026).
+        if (!grounds.length) continue
         if (!KINDS.includes(kind)) errors.push(`${at}, ${people}: kind "${x.kind}" is not one of ${KINDS.join(', ')}.`)
         else if (!str(x.belief)) errors.push(`${at}, ${people}: a ${kind} with no belief.`)
-        else if (!from.length || from.some((f) => (f === 'stance' ? !hasStance : !known.includes(f)))) errors.push(`${at}, ${people}: a belief must rest on the scope's events${hasStance ? ", its grudges' grievances or its ruler's stance" : " or its grudges' grievances"} (${grounds.join(', ') || 'none: then give no beliefs'}); it names ${from.map((f) => (f === 'stance' ? '"stance"' : `#${f}`)).join(', ') || 'none'}.`)
+        else if (!from.length || from.some((f) => (f === 'stance' ? !hasStance : !known.includes(f)))) errors.push(`${at}, ${people}: a belief must rest on the scope's events${hasStance ? ", its grudges' grievances or its ruler's stance" : " or its grudges' grievances"} (${grounds.join(', ')}); it names ${from.map((f) => (f === 'stance' ? '"stance"' : `#${f}`)).join(', ') || 'none'}.`)
         else beliefs[people].push({ kind, belief: str(x.belief), from, mistaken: str(x.mistaken) })
       }
     }

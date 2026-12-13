@@ -912,7 +912,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
   const visibleTab = (x: SheetTab) => open === x.group && x.id === current[x.group]
   return (
-    <div ref={root} className="flex h-full min-h-0 flex-col [-webkit-touch-callout:none] [&_button]:select-none">
+    <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
       {pressTip}
       <TopBar t={t} platform={platform} />
       <div className="relative min-h-0 flex-1 overflow-hidden">

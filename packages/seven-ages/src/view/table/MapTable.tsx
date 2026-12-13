@@ -869,6 +869,12 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     setOpen((o) => (o === 'tabs' ? null : o))
   }, [buildArea, current])
   // An empire's last move, held for its stances, brings the Stances tab up.
+  // The battle board (or a battle's result) coming up closes the panel, so the board has the screen (Lior, 13 Dec 2026).
+  const conflict = t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
+  const combatKey = t.battleResult !== null ? `result:${t.battleResult}` : conflict && t.combatOpen ? `${conflict.area}:${conflict.round}:${conflict.sub}` : null
+  useEffect(() => {
+    if (combatKey) setOpen(null)
+  }, [combatKey])
   const holder = t.stances.holder
   useEffect(() => {
     if (!holder) return

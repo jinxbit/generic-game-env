@@ -20,8 +20,8 @@ import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
 import { areasOf, specialsOfCard, UNIT_TYPE } from '../../engine/query.ts'
-import { pickable } from '../MovePanel.tsx'
-import { groupUnits } from '../groupUnits.ts'
+import { pickable, pickGroups } from '../MovePanel.tsx'
+import { orderDestinations } from '../destinationOrder.ts'
 import { allowedCounterSets, artefactLabel, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
 import { marriageTargets } from '../../engine/marriage.ts'
 import { assassinationTargets, pendingAssassinSide } from '../../engine/assassination.ts'
@@ -1493,7 +1493,11 @@ function MoveFlow({ t }: { t: Table }) {
   const s = t.g.step
   // "From an area" (pick a start, then where, then which of its units can get there) or "To an area" (./MoveTo.tsx, which serves both); one plan either way.
   // Units picked in the map's ring (or a clicked arrow) show as before: those units, then where they can go (MoveSteps).
+  // The map switches too: an area the empire doesn't hold, clicked, is the target (useMovePlan) — with no start area open, "To an area";
+  // one of its own, opened, is "From an area".
   const [mode, setMode] = useState<'from' | 'to'>('from')
+  if (p?.target && !p.origin && mode !== 'to') setMode('to')
+  if (p?.origin && mode !== 'from') setMode('from')
   if (!p) {
     return (
       <div>
@@ -1590,11 +1594,11 @@ function MoveFlow({ t }: { t: Table }) {
         </div>
       )}
       {mode === 'to' && s.kind === 'move' ? (
-        <MoveTo t={t} p={p} />
+        <MoveTo key={`to>${p.target ?? ''}`} t={t} p={p} />
       ) : (
         <>
       <MoveStarts t={t} p={p} />
-      {p.origin && (p.units.length > 0 || s.kind !== 'move' ? <MoveSteps t={t} p={p} /> : <MoveTo key={p.origin} t={t} p={p} from={p.origin} />)}
+      {p.origin && (p.units.length > 0 || s.kind !== 'move' ? <MoveSteps t={t} p={p} /> : <MoveTo key={`${p.origin}>${p.target ?? ''}`} t={t} p={p} from={p.origin} />)}
         </>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -1682,14 +1686,16 @@ function DisorderButtons({ t }: { t: Table }) {
  */
 function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
   const { units, leaders } = pickable(t.g, p)
-  const groups = groupUnits(units)
+  const groups = pickGroups(units)
   const g = p.preview
   const mover = p.empireId
   const manoeuvre = p.source === 'manoeuvre'
   const cost = (paths: Map<AreaId, AreaId[]>) => Math.max(...[...paths.values()].map((x) => x.length))
   // Split stacks (land units overland, ships by sea, a ship carrying one) say how they go.
   const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
-  const targets = [...p.targets].map(([area, paths]) => ({ area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) })).sort((a, b) => a.steps - b.steps || t.areaName(a.area).localeCompare(t.areaName(b.area)))
+  // Conflicts first, the empire's own areas last, the richest first in each, then the nearest (../destinationOrder.ts).
+  const info = new Map([...p.targets].map(([area, paths]) => [area, { area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) }]))
+  const targets = orderDestinations([...info.keys()], { ctx: t.ctx, preview: g, empireId: mover, name: t.areaName, tie: (a, b) => info.get(a)!.steps - info.get(b)!.steps }).map((a) => info.get(a)!)
   return (
     <div className="mb-2 flex flex-col gap-2">
       <div role="group" aria-label={`Units in ${t.areaName(p.origin!)}`}>
@@ -1705,8 +1711,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {groups.map(({ unit }) => {
-            const same = units.filter((u) => u.type === unit.type && u.set === unit.set && u.front === unit.front && u.support === unit.support && u.move === unit.move)
+          {groups.map(({ unit, same }) => {
             const picked = same.filter((u) => p.units.includes(u.id))
             const free = same.filter((u) => !p.units.includes(u.id))
             const name = UNIT_TYPE[unit.type]?.name ?? unit.type
@@ -1716,13 +1721,14 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
                 type="button"
                 className={chip(picked.length > 0)}
                 aria-pressed={picked.length > 0}
-                aria-label={`${name}: ${picked.length} of ${same.length} chosen${manoeuvre ? `, ${unit.move === Infinity ? 'any distance' : `${unit.move} movement left`}` : ''}`}
+                aria-label={`${name}: ${picked.length} of ${same.length} chosen${manoeuvre ? `, ${unit.move === Infinity ? 'any distance' : `${unit.move} movement left`}` : ''}${unit.planned ? ', redirect' : ''}`}
                 onClick={() => p.setUnits(free.length ? [...p.units, free[0].id] : p.units.filter((x) => !picked.some((u) => u.id === x)))}
                 title={free.length ? 'One more' : 'All chosen — click for none'}
               >
                 {name}
                 {same.length > 1 && <span className="ml-1 opacity-70">{picked.length ? `${picked.length}/${same.length}` : `×${same.length}`}</span>}
                 {manoeuvre && <span className="ml-1 text-[10px] text-sky-300">{unit.move === Infinity ? '∞' : unit.move} mp</span>}
+                {unit.planned && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
               </button>
             )
           })}

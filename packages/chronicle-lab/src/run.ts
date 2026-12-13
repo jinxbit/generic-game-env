@@ -635,7 +635,7 @@ function summarize(runs: string, id: string, status: RunSummary['status'], slice
       output: kept.reduce((t, s) => t + (s.metrics?.output ?? 0), 0),
       errors: steps.reduce((t, s) => t + (s.checks?.errors.length ?? 0), 0),
       problems: annalsKept.reduce((t, s) => t + (s.checks?.problems.length ?? 0), 0),
-      gameWords: annalsKept.reduce((t, s) => t + (s.checks?.gameWords.length ?? 0), 0),
+      gameWords: annalsKept.reduce((t, s) => t + (s.checks?.gameWords.length ?? 0) + (s.checks?.pipelineWords?.length ?? 0), 0),
       estimated: kept.some((s) => s.metrics?.estimated),
       ...(relationPasses.length ? { relations: relationPasses.reduce((t, s) => t + (s.relations?.entries ?? 0), 0) } : {}),
       ...(sourcePasses.length ? { sources: sourcePasses.reduce((t, s) => t + (s.sources?.sources ?? 0), 0) } : {}),
@@ -653,11 +653,11 @@ export function summaryMarkdown(label: string, s: RunSummary): string {
   const t = s.totals
   const out = [`# ${label}`, '', `Run \`${s.id}\` · ${s.status} · recipe: ${s.recipe ?? GAME_RECIPE} · slice: ${s.slice} · annals guide ${s.guide}`, '']
   out.push(`**Totals:** ${t.steps} steps, ${t.entries} entries, ${money(t.usd)}, ${t.seconds ?? '–'} s, ${num(t.input)} tokens in, ${num(t.output)} out${t.estimated ? ' (some counted from pasted text)' : ''}; ${t.errors} errors, ${t.problems} problems, ${t.gameWords} entries with game words.`, '')
-  out.push('| Step | Status | Entries | Events told | Brief tokens | In | Out | Cost | Seconds | Words/entry | Repeated 6-grams | Problems | Game words | New names |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+  out.push('| Step | Status | Entries | Events told | Brief tokens | In | Out | Cost | Seconds | Words/entry | Repeated 6-grams | Worn phrases | Problems | Game words | New names |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
   for (const st of s.steps) {
     const c = st.checks
     const m = st.metrics
-    out.push(`| ${st.step} | ${st.status} | ${c?.entries ?? '–'} | ${c ? `${c.eventsTold}/${c.eventsInStep}` : '–'} | ${num(st.briefTokens)} | ${num(m ? m.input + m.cacheRead + m.cacheWrite : null)}${m?.estimated ? '~' : ''} | ${num(m?.output)}${m?.estimated ? '~' : ''} | ${money(m?.usd)} | ${m?.ms != null ? Math.round(m.ms / 1000) : '–'} | ${c?.wordsPerEntry ?? '–'} | ${c ? `${c.repeated6gramPct}%` : '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${c?.gameWords.length ?? '–'} | ${c?.newNames.length ?? '–'} |`)
+    out.push(`| ${st.step} | ${st.status} | ${c?.entries ?? '–'} | ${c ? `${c.eventsTold}/${c.eventsInStep}` : '–'} | ${num(st.briefTokens)} | ${num(m ? m.input + m.cacheRead + m.cacheWrite : null)}${m?.estimated ? '~' : ''} | ${num(m?.output)}${m?.estimated ? '~' : ''} | ${money(m?.usd)} | ${m?.ms != null ? Math.round(m.ms / 1000) : '–'} | ${c?.wordsPerEntry ?? '–'} | ${c ? `${c.repeated6gramPct}%` : '–'} | ${c?.wornPhrases?.length ?? '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${c ? c.gameWords.length + (c.pipelineWords?.length ?? 0) : '–'} | ${c?.newNames.length ?? '–'} |`)
   }
   if (s.relationPasses?.length) {
     out.push('', `## Relations (recipe ${s.relationsRecipe})`, '', `${t.relations ?? 0} entries kept.`, '', '| Pass | Status | Entries | Phases | Words/entry | Problems | Cost |', '| --- | --- | --- | --- | --- | --- | --- |')

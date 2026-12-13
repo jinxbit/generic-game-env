@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { annalsBrief } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { parseRelationsReply, relationCues, relationPairs, relationsBrief, relationsMarkdown, withRelations } from '../chronicleRelations.ts'
+import { CONTINUITY_RULE, parseRelationsReply, relationCues, relationPairs, relationsBrief, relationsMarkdown, standingBonds, withRelations } from '../chronicleRelations.ts'
 import { recordRolls } from '../chronicleRolls.ts'
 import { CRISES_ANY, MEANS } from '../data/chronicleRelations.ts'
 import type { GameState } from '../rules.ts'
@@ -66,6 +66,28 @@ describe('the relations pass', async () => {
     const next = relationsBrief(kept, 5)!.prompt
     expect(next).toMatch(/- their story so far:\n  - period 4 \(peace\): Envoys went between/)
     expect(next).toContain('  - a fact of e27|e69 in period 4')
+  })
+
+  it('picks up the thread when asked: the rule, and each pair\'s last key fact; off, the brief as before', () => {
+    const kept = withRelations(state, 4, parseRelationsReply(reply(state, 4), state, 4).entries)
+    expect(relationsBrief(kept, 5, { continuity: false })!.prompt).toBe(relationsBrief(kept, 5)!.prompt)
+    const on = relationsBrief(kept, 5, { continuity: true })!.prompt
+    expect(on).toContain(CONTINUITY_RULE)
+    expect(on).toContain('- the thread to pick up (period 4): a fact of e27|e69 in period 4')
+    // A pair meeting for the first time has no thread.
+    expect(on.split('## ').find((s) => s.includes('`e14|e50`'))).not.toContain('- the thread to pick up (')
+    // With nothing kept yet, the option changes only the task.
+    expect(relationsBrief(state, 4, { continuity: true })!.prompt).not.toContain('- the thread to pick up (')
+  })
+
+  it('gives a people its standing bonds: per pair, the latest phase and the last facts, only from earlier periods', () => {
+    const kept = withRelations(state, 4, parseRelationsReply(reply(state, 4), state, 4).entries)
+    expect(standingBonds(kept, 'e27', 4)).toEqual([])
+    expect(standingBonds(kept, 'e27', 5)).toEqual(['- with the Kingdom of Kush (period 4, war breaks out (the crisis)): a fact of e27|e69 in period 4'])
+    expect(standingBonds(kept, 'e14', 5)).toEqual(['- with the Phoenicians (period 4, peace): a fact of e14|e21 in period 4'])
+    // No fact: the entry's first sentence.
+    const bare = withRelations(state, 4, parseRelationsReply(reply(state, 4, (r) => r.forEach((x) => (x.facts = []))), state, 4).entries)
+    expect(standingBonds(bare, 'e27', 5)[0]).toMatch(/: Envoys went between the two courts, and the crisis held its course\.$/)
   })
 
   it('checks a reply: one entry per pair, every pair, in the world\'s words', () => {

@@ -83,8 +83,8 @@ describe('the Options page', () => {
     // (c) noHindsight=on was judged only within the noise band: the other input, with the Frame recipe it needs.
     expect(by('c')[0].action).toMatchObject({ kind: 'new', prefill: { slices: ['empire:e1'], recipe: FRAME, stepOptions: { 'frameBrief.noHindsight': true } } })
     // (d) a declared switch never run comes before the recipes never run.
-    expect(by('d').slice(0, 2).map((s) => s.text)).toEqual(['Try “Write while it happens” on Ancient Citadel (sample) · whole game', 'Try “Only what was known then” on Ancient Citadel (sample) · whole game'])
-    expect(by('d')[1].action).toMatchObject({ prefill: { recipe: FRAME, stepOptions: { 'frameBrief.onlyKnownThen': true } } })
+    expect(by('d').slice(0, 2).map((s) => s.text)).toEqual(['Try “Write while it happens” on Ancient Citadel (sample) · whole game', 'Try “Fresh words each time” on Ancient Citadel (sample) · whole game'])
+    expect(by('d')[1].action).toMatchObject({ prefill: { stepOptions: { 'annalsBrief.variety': true } } })
     expect(o.suggestions.length).toBeLessThanOrEqual(8)
     expect(o.suggestions.map((s) => s.rule).join('')).toMatch(/^a*b*c*d*e*$/)
   })

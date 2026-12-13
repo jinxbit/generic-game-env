@@ -154,7 +154,10 @@ function InputGroup({ group, twin, defs, open, focused, picked, pick, star, onNe
                   <span className={`status ${r.status}`}>{r.status}</span>
                 </td>
                 {cols.map((c) => (diff[c.key] !== undefined ? <td key={c.key} className="differs-cell">{diff[c.key]}</td> : <td key={c.key} className="blank">·</td>))}
-                <td>{money(r.usd)}</td>
+                <td>
+                  {money(r.usd)}
+                  {r.budget != null && <div className="muted small" title={r.budgetFrom === 'default' ? 'The lab default budget, copied at creation' : 'This run’s own budget'}>of {money(r.budget)}</div>}
+                </td>
                 <td className="small">
                   {judgedHere(r).map((t) => (
                     <Verdict key={t.compare} t={t} other={here.get(t.other)!} baseline={baselines.has(t.other)} />

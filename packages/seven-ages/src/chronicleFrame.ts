@@ -57,6 +57,7 @@ import { prizeWords } from './chronicleArcs.ts'
 import { grudgesBetween, grudgesFed, grudgesText, grudgesToKeep, type Grudge } from './chronicleGrudges.ts'
 import { faredByHarvest } from './chronicleFortunes.ts'
 import { stroveFor } from './chronicleReasons.ts'
+import { standingBonds } from './chronicleRelations.ts'
 import type { GameState } from './rules.ts'
 import { stancesOf, STANCE_WORDS } from './stances.ts'
 import type { AnnalEntry, ChronicleEvent, Stance } from './types.ts'
@@ -406,7 +407,14 @@ export interface FrameBriefOptions {
   noHindsight?: boolean
   /** Leave out what the brief would carry from after the action (KnownThen). */
   onlyKnownThen?: boolean
+  /** The facts the relations fixed between the acting people and others in earlier periods (STANDING_BONDS). */
+  standingBonds?: boolean
 }
+
+/** The heading and rule of the standing bonds section (frameBrief.standingBonds). */
+export const STANDING_BONDS = `## Standing bonds
+
+What lay between {people} and other peoples before this period, as the chronicle's relations have told it (treaties, marriages, debts, grievances). Both courts knew these. They are not events: never cite them in \`from\`. Let them shape the desires and the intention (its tension and its link to the past), and never frame a motive that ignores one without saying why it was set aside.`
 
 export interface FrameBrief {
   prompt: string
@@ -527,7 +535,10 @@ export function frameBrief(state: GameState, o: FrameBriefOptions): FrameBrief |
   const task = o.noHindsight ? swap(TASK, MISTAKEN_RECORD, NO_HINDSIGHT) : TASK
   const shape = o.noHindsight ? swap(SHAPE, MISTAKEN_SHAPE, MISTAKEN_SHAPE_THEN) : SHAPE
   const out = ['# Frame brief', '', task, '', '## How to reply', '', 'Reply with one JSON object in exactly this shape, in a ```json block, and nothing else:', '', shape, '', CACHE_MARK.trimEnd(), '']
-  out.push(scopeText(state, o.feed, action, scopes, o), CACHE_MARK.trimEnd(), '', actionText(state, action, told, o))
+  out.push(scopeText(state, o.feed, action, scopes, o), CACHE_MARK.trimEnd(), '')
+  const bonds = o.standingBonds && action.actor ? standingBonds(state, action.actor, action.turn) : []
+  if (bonds.length) out.push(STANDING_BONDS.replace('{people}', the(state, action.actor!)), '', ...bonds, '')
+  out.push(actionText(state, action, told, o))
   const peoples = [...new Set(scopes.flatMap((s) => s.peoples))]
   return { prompt: out.join('\n'), action, told, scopes, grudges: grudgesBetween(state, o.feed, peoples, action.turn) }
 }

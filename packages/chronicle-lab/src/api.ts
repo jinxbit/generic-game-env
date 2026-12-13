@@ -19,7 +19,8 @@ import { loadEnv, model, runsDir } from './env.ts'
 import { allOptionDefs, decide, optionsOverview } from './overview.ts'
 import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
-import { addFormats, createRun, rerunRun, SAMPLE_GAME, writerFor, writerForRun, type NewRun } from './lab.ts'
+import { addFormats, createRun, rerunRun, SAMPLE_GAME, setRunBudget, writerFor, writerForRun, type NewRun } from './lab.ts'
+import { parseBudget, readSettings, runSpent, setDefaultBudget } from './budget.ts'
 import { checkRecipe, GAME_RECIPE, listRecipes, loadRecipe, recipeView, saveRecipe, type Recipe } from './recipe.ts'
 import type { ApiSettings } from './commands.ts'
 import { declaredOptions, TRANSFORMS } from './transforms.ts'
@@ -31,6 +32,7 @@ import { ADVICE_FILE, ADVICE_SETTINGS, ADVICE_THINKING_FILE, adviceView, keepAdv
 import { stepReasoning, type StepReasoning } from './reasoning.ts'
 import { apiWriter, batchWriter, checkBatches } from './writers.ts'
 import { batchLink, batchList, NTFY_TOPIC } from './batchLog.ts'
+import { WORDING_FILE, wordingReport } from './wording.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 /** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
@@ -50,6 +52,8 @@ export interface RunView {
   /** Stage 4: the formats (`4-formats/story/picked`), in the order the run asks for them. */
   formats: PassView[]
   files: string[]
+  /** What the run has spent on Claude (budget.ts); its budget is in `config`. */
+  spent: number
 }
 
 /** A pass as the page shows it: its record, files, and each step with its files and whether Run would redo it. */
@@ -142,7 +146,9 @@ export function runView(runs: string, id: string): RunView {
     .sort((a, b) => asked.indexOf(a.rec?.recipe ?? '') - asked.indexOf(b.rec?.recipe ?? '') || a.step.localeCompare(b.step))
     .map((p) => passView(p.step, p.rec?.turn ?? 0))
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
-  return { config, summary, marks, steps, relations, sources, formats, files }
+  // The wording report is made when asked, from annals.md (wording.ts): every run has one, also an older one.
+  if (files.includes('annals.md')) files.push(WORDING_FILE)
+  return { config, summary, marks, steps, relations, sources, formats, files, spent: runSpent(join(runs, id)) }
 }
 
 /**
@@ -242,7 +248,16 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return pushRunToGame(join(runs, findRun(runs, run)), id)
     }
     if (head === 'transforms') return Object.values(TRANSFORMS).map((t) => ({ name: t.name, description: t.description, stage: t.stage, keeps: Boolean(t.keeps), checks: Boolean(t.check) }))
-    if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME }
+    // The lab's default budget per new run (budget.ts): PUT { budget: <usd> | null }.
+    if (head === 'settings' && method === 'PUT') {
+      const { budget } = ((await body()) ?? {}) as { budget?: number | string | null }
+      try {
+        setDefaultBudget(runs, parseBudget(budget) ?? null)
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+    }
+    if (head === 'settings') return { runsDir: runs, hasKey: Boolean(process.env.ANTHROPIC_API_KEY), model: model(), sample: SAMPLE_GAME, ...(readSettings(runs).budget !== undefined ? { budget: readSettings(runs).budget } : {}) }
     // A page opened again (or reloaded) while its run or judge is still going finds that job here, its log so far included, and polls it on (Lior, 11 Dec 2026: the log vanished on leaving the page).
     // The llm steps a run of these recipes calls Claude in, each with the effort and budget it has when the run leaves it alone (its recipe's, else "as the brief says"), for the API settings on the page.
     if (head === 'api-steps' && method === 'GET') {
@@ -334,7 +349,12 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (!id) {
       if (method === 'GET') return rebuildIndex(runs)
       if (method === 'POST') {
-        const r = (await body()) as NewRun
+        const r = (await body()) as NewRun & { budget?: number | string | null }
+        try {
+          r.budget = parseBudget(r.budget)
+        } catch (e) {
+          throw new HttpError(400, e instanceof Error ? e.message : String(e))
+        }
         // local:<game id>: the local game's state as it is now (localGames.ts).
         if (r.file?.startsWith('local:')) r.file = (await importLocalGame(runs, r.file.slice(6))).file
         const config = createRun(runs, r)
@@ -346,7 +366,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (!sub && method === 'GET') return runView(runs, run)
     if (sub === 'file') {
       const path = url.searchParams.get('path') ?? ''
-      if (method === 'GET') return { path, text: readText(inside(runs, run, path)) }
+      if (method === 'GET') return { path, text: path === WORDING_FILE ? wordingReport(runs, run) : readText(inside(runs, run, path)) }
       if (method === 'PUT') {
         const { text } = (await body()) as { text: string }
         saveFile(runs, run, path, text)
@@ -416,8 +436,14 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       return { id: child }
     }
     if (sub === 'rerun' && method === 'POST') {
-      const { recipe, relations, sources, formats, label, writer, api, stepOptions } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean> }
-      const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}), ...(stepOptions ? { stepOptions } : {}) })
+      const { recipe, relations, sources, formats, label, writer, api, stepOptions, budget } = ((await body()) ?? {}) as { recipe?: string; relations?: string; sources?: string; formats?: string[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean>; budget?: number | string | null }
+      let asked: number | null | undefined
+      try {
+        asked = parseBudget(budget)
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
+      const config = rerunRun(runs, run, { recipe, relations, sources, ...(formats ? { formats } : {}), label, writer, ...(api ? { api } : {}), ...(stepOptions ? { stepOptions } : {}), ...(asked !== undefined ? { budget: asked } : {}) })
       rebuildIndex(runs)
       return { config, job: start(config.id) }
     }
@@ -429,7 +455,14 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
       }
     }
     if (sub === 'resume' && method === 'POST') {
-      const { writer, from, formats } = ((await body()) ?? {}) as { writer?: WriterName; from?: string; formats?: string[] }
+      const { writer, from, formats, budget } = ((await body()) ?? {}) as { writer?: WriterName; from?: string; formats?: string[]; budget?: number | string | null }
+      // A budget given here is the run's own from now on (a higher one goes on after a stop).
+      try {
+        const asked = parseBudget(budget)
+        if (asked !== undefined) setRunBudget(runs, run, asked)
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : String(e))
+      }
       // Formats added to a run run after its annals, which stay as they are.
       if (formats?.length) {
         try {

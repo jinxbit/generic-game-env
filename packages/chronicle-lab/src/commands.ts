@@ -49,8 +49,8 @@ export const stepOptionText = (key: string, on: boolean) => (on ? key : `${key}=
 const stepOpts = (options: Record<string, boolean> | undefined, opt: (name: string, v: string | undefined) => string[]) => Object.entries(options ?? {}).flatMap(([k, on]) => opt('option', stepOptionText(k, on)))
 
 export type LabAction =
-  | { kind: 'run'; file: string; label?: string; slices?: string[]; writer?: string; from?: string; steps?: number; recipe?: string; sources?: string; formats?: string[]; api?: ApiSettings; stepOptions?: Record<string, boolean> }
-  | { kind: 'resume' | 'fork' | 'rerun'; run: string; writer?: string; from?: string; recipe?: string; relations?: string; sources?: string; label?: string; formats?: string[]; api?: ApiSettings; stepOptions?: Record<string, boolean> }
+  | { kind: 'run'; file: string; label?: string; slices?: string[]; writer?: string; from?: string; steps?: number; recipe?: string; sources?: string; formats?: string[]; api?: ApiSettings; stepOptions?: Record<string, boolean>; budget?: number | string | null }
+  | { kind: 'resume' | 'fork' | 'rerun'; run: string; writer?: string; from?: string; recipe?: string; relations?: string; sources?: string; label?: string; formats?: string[]; api?: ApiSettings; stepOptions?: Record<string, boolean>; budget?: number | string | null }
   | { kind: 'compare'; a: string; b: string }
   | { kind: 'judge'; a: string; b: string; writer?: string; turns?: string[] }
   | { kind: 'mark'; run: string; turn?: string; mark?: number; note?: string }
@@ -60,11 +60,13 @@ export function commandFor(action: LabAction): string {
   const q = (v: string) => (/^[\w.:/,-]+$/.test(v) ? v : `"${v.replace(/"/g, '\\"')}"`)
   const opt = (name: string, v: string | number | undefined) => (v === undefined || v === '' ? [] : [`--${name}`, q(String(v))])
   const base = ['npm', 'run', 'lab', '--']
+  // A run's budget in dollars (budget.ts); null is none at all, whatever the lab default.
+  const budget = (v: number | string | null | undefined) => opt('budget', v === null ? 'none' : typeof v === 'string' ? v.trim() : v)
   if (action.kind === 'compare') return [...base, 'compare', q(action.a), q(action.b)].join(' ')
   if (action.kind === 'judge') return [...base, 'judge', q(action.a), q(action.b), ...opt('writer', action.writer), ...(action.turns ?? []).flatMap((t) => opt('turn', t))].join(' ')
   if (action.kind === 'mark') return [...base, 'mark', q(action.run), ...opt('turn', action.turn), ...opt('mark', action.mark), ...opt('note', action.note)].join(' ')
-  if (action.kind === 'run') return [...base, 'run', q(action.file), ...opt('label', action.label), ...(action.slices ?? []).flatMap((s) => opt('slice', s)), ...opt('recipe', action.recipe), ...opt('sources', action.sources), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...opt('steps', action.steps), ...apiOpts(action.api, opt), ...stepOpts(action.stepOptions, opt)].join(' ')
+  if (action.kind === 'run') return [...base, 'run', q(action.file), ...opt('label', action.label), ...(action.slices ?? []).flatMap((s) => opt('slice', s)), ...opt('recipe', action.recipe), ...opt('sources', action.sources), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...opt('steps', action.steps), ...budget(action.budget), ...apiOpts(action.api, opt), ...stepOpts(action.stepOptions, opt)].join(' ')
   // An empty relations or sources recipe on a rerun drops that stage: `none` on the command line.
   const stage = (name: string, v: string | undefined) => (v === '' ? [`--${name}`, 'none'] : opt(name, v))
-  return [...base, action.kind, q(action.run), ...opt('label', action.label), ...opt('recipe', action.recipe), ...stage('relations', action.relations), ...stage('sources', action.sources), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...apiOpts(action.api, opt), ...(action.kind === 'resume' ? [] : stepOpts(action.stepOptions, opt))].join(' ')
+  return [...base, action.kind, q(action.run), ...opt('label', action.label), ...opt('recipe', action.recipe), ...stage('relations', action.relations), ...stage('sources', action.sources), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...budget(action.budget), ...apiOpts(action.api, opt), ...(action.kind === 'resume' ? [] : stepOpts(action.stepOptions, opt))].join(' ')
 }

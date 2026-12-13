@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { compareRuns } from './compare.ts'
 import { loadEnv, runsDir } from './env.ts'
 import { judgeDir, judgeMarkdown, judgePlan, runJudge } from './judge.ts'
-import { addFormats, createRun, rerunRun, writerFor, writerForRun } from './lab.ts'
+import { addFormats, createRun, rerunRun, setRunBudget, writerFor, writerForRun } from './lab.ts'
+import { money, parseBudget, readSettings, runSpent, setDefaultBudget } from './budget.ts'
 import { listRecipes } from './recipe.ts'
 import { decide } from './overview.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
@@ -14,10 +15,11 @@ import { parseApiSetting, type ApiSettings } from './commands.ts'
 import { parseStepOption } from './transforms.ts'
 import type { Writer, WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
+import { wordingReport } from './wording.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
-  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]... [--option <transform>.<option>[=on|off]]...
+  npm run lab -- run <export.json | sample> [--label <name>] [--slice <slice>]... [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=[<effort>][:<max tokens>][@<model>]]... [--option <transform>.<option>[=on|off]]... [--budget <usd>|none]
       Start a run: the engine story, then the annals turn by turn. "sample" = the recorded Ancient Citadel game.
       --recipe the chain of steps each turn runs (default: game, what the game runs); see "recipes"
       --relations a relations recipe (relations is the built-in one): after each turn's annals, one entry per
@@ -44,20 +46,28 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
                Left out, a step runs as its recipe or brief says, on the run's model. Also on rerun and
                fork; a step whose settings changed is written again. See them all on a run's page.
       --option a transform's switch, on (or =off) for this run whatever its recipe says:
-               annalsBrief.unfolding (write while it happens), frameBrief.noHindsight (a belief is
+               annalsBrief.unfolding (write while it happens), annalsBrief.variety (fresh words each time: no
+               phrase the annals have worn out, listed in the brief; no "tracked people"), frameBrief.noHindsight (a belief is
                mistaken only from what was known then), frameBrief.onlyKnownThen (Frame gets nothing
                from after the action). Off unless the recipe turns it on. Repeat it. Also on rerun and
                fork, laid over the run's own; the step it switches and every step after it are written again.
                The runs page shows each as a column of its own (noHindsight: on) where a run changed it.
-  npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
+      --budget the most the run may spend on Claude, in dollars (--budget 5), or none; the lab's default
+               (npm run lab -- budget) when left out. Before each new ask the run adds up what it has spent;
+               at the budget it asks nothing more and waits ("Stopped: budget reached"); a step or batch
+               already sent may finish and go over. Also on resume (a higher budget goes on) and rerun.
+  npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]... [--budget <usd>|none]
       Continue a run: after pasting a reply, editing a reply.md, or adding a brief.override.md.
       --format adds a format to the run (its annals stay as they are; formats never change them).
-  npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--label <name>] [--model <model>] [--api ...]... [--option <transform>.<option>[=on|off]]...
+  npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>] [--sources <name>] [--format <format>]... [--label <name>] [--model <model>] [--api ...]... [--option <transform>.<option>[=on|off]]... [--budget <usd>|none]
       Run the same game and slices again on the code as it is now (game log, engine story, every brief).
       A step whose brief comes out the same gets that run's reply back, free. From the first brief that
       changed, the writer writes: manual (default) stops there and says what it would cost; resume with
       --writer api (or batch) to have Claude write it and everything after it. Then compare the two runs.
       Another recipe on the same input: --recipe, --relations, --sources (none drops that stage), --option.
+  npm run lab -- budget [<usd>|off]
+      The default budget of new runs (kept in <runs>/settings.json): each new run gets it as its own
+      unless it sets --budget; it is never a total shared by runs. Without a value: what it is now.
   npm run lab -- games
       The 7 Ages games on this machine's own Supabase (supabase start; refuses any other): id, turn, where
       their annals reach. A run can start from one: npm run lab -- run local:<game id> (its state as it is now).
@@ -77,6 +87,10 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       pasted reply.md; judge again to read it. A verdict is kept while its brief is unchanged.
   npm run lab -- list
       Every run, newest last.
+  npm run lab -- check <run>
+      The run's wording, checked by code from its annals (no AI, nothing written): phrases of four words or
+      more that three entries or more share, entries that open alike, and the pipeline's own words
+      ("tracked people"). Also on the run's page, as wording.md.
   npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
       (--hide moves the run to the runs page's collapsed Hidden section; it is kept)
   npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
@@ -131,25 +145,35 @@ async function main(): Promise<void> {
   const apiAsked = (): ApiSettings | undefined => (opts.has('api') || (one('model') && command !== 'judge') ? { ...(one('model') ? { model: one('model') } : {}), steps: Object.fromEntries((opts.get('api') ?? []).map(parseApiSetting)) } : undefined)
   // --option <transform>.<option>[=on|off]: the run's own switches for its transforms (run, rerun, fork); an unknown one is refused.
   const optionsAsked = (): Record<string, boolean> | undefined => (opts.has('option') ? Object.fromEntries(opts.get('option')!.map(parseStepOption)) : undefined)
+  // --budget <usd>|none (run, rerun, resume): the run's own; left out, a new run gets the lab's default.
+  const budgetAsked = parseBudget(one('budget'))
+  if (command === 'budget') {
+    if (rest[0] !== undefined) setDefaultBudget(runs, parseBudget(rest[0]) ?? null)
+    const b = readSettings(runs).budget
+    console.log(b !== undefined ? `New runs get a budget of ${money(b)} each (--budget on a run sets its own).` : 'New runs get no budget (npm run lab -- budget <usd> sets one).')
+    return
+  }
   if (command === 'run') {
     if (!rest[0]) throw new Error('run needs a game export file (from "Copy game export"), "sample", or local:<game id>.')
     const steps = one('steps')
     const file = rest[0].startsWith('local:') ? (await importLocalGame(runs, rest[0].slice(6))).file : rest[0]
-    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), relations: one('relations'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}), ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}) })
-    console.log(`Run ${config.id} in ${runs}`)
+    const config = createRun(runs, { file, label: one('label'), slices: opts.get('slice') ?? [], writer: (one('writer') ?? 'manual') as WriterName, from: one('from'), recipe: one('recipe'), relations: one('relations'), sources: one('sources'), formats: opts.get('format') ?? [], ...(steps !== undefined ? { steps: Number(steps) } : {}), ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}), ...(budgetAsked !== undefined ? { budget: budgetAsked } : {}) })
+    console.log(`Run ${config.id} in ${runs}${config.budget !== undefined ? `, budget ${money(config.budget)}` : ''}`)
     await report(runs, config.id, writerForRun(runs, config))
     return
   }
   if (command === 'resume') {
     const id = findRun(runs, rest[0] ?? '')
-    const c = opts.has('format') ? addFormats(runs, id, opts.get('format')!) : runConfig(runs, id)
+    if (opts.has('format')) addFormats(runs, id, opts.get('format')!)
+    const c = budgetAsked !== undefined ? setRunBudget(runs, id, budgetAsked) : runConfig(runs, id)
+    if (c.budget !== undefined) console.log(`Budget ${money(c.budget)}${c.budgetFrom === 'default' ? ' (the lab default when it was made)' : ''}; spent so far ${money(runSpent(join(runs, id)))}.`)
     const name = (one('writer') ?? c.writer.name) as WriterName
     await report(runs, id, writerForRun(runs, c, name, one('from')))
     return
   }
   if (command === 'rerun') {
     const id = findRun(runs, rest[0] ?? '')
-    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations') === 'none' ? '' : one('relations'), sources: one('sources') === 'none' ? '' : one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}) })
+    const config = rerunRun(runs, id, { recipe: one('recipe'), relations: one('relations') === 'none' ? '' : one('relations'), sources: one('sources') === 'none' ? '' : one('sources'), ...(opts.has('format') ? { formats: opts.get('format') } : {}), label: one('label'), writer: one('writer') === 'api' || one('writer') === 'batch' ? one('writer') as 'api' | 'batch' : 'manual', ...(apiAsked() ? { api: apiAsked() } : {}), ...(optionsAsked() ? { stepOptions: optionsAsked() } : {}), ...(budgetAsked !== undefined ? { budget: budgetAsked } : {}) })
     console.log(`Run ${config.id} in ${runs}: ${id} again on the code as it is now, reusing its replies where a brief is unchanged.`)
     await report(runs, config.id, writerForRun(runs, config))
     console.log(`Compare: npm run lab -- compare ${id} ${config.id}`)
@@ -170,6 +194,12 @@ async function main(): Promise<void> {
     const [a, b] = rest.map((r) => findRun(runs, r))
     if (!a || !b) throw new Error('compare needs two runs.')
     console.log(`Written ${compareRuns(runs, a, b).file}`)
+    return
+  }
+  if (command === 'check') {
+    if (!rest[0]) throw new Error('Which run? npm run lab -- check <run>')
+    const id = findRun(runs, rest[0])
+    console.log(wordingReport(runs, id) ?? `${id} has no annals yet.`)
     return
   }
   if (command === 'list') {

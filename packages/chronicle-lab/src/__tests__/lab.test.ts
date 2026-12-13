@@ -16,7 +16,8 @@ import { briefSections, ledgerNames, repeated6gramPct, usd } from '../metrics.ts
 import { annalsRequest, CACHE_MARK, empireActions, frameBrief, NO_HINDSIGHT, unfoldingBrief, UNFOLDING_GUIDE } from '@game-platform/seven-ages/lab'
 import { pairKey } from '../items.ts'
 import { apiSettingText, commandFor, parseApiSetting } from '../commands.ts'
-import { createRun, rerunRun, writerForRun } from '../lab.ts'
+import { createRun, rerunRun, setRunBudget, writerForRun } from '../lab.ts'
+import { budgeted, newRunBudget, parseBudget, readSettings, runSpent, setDefaultBudget } from '../budget.ts'
 import { checkRecipe, listRecipes, loadRecipe, type Recipe } from '../recipe.ts'
 import { actionPasses, executeRun, type RunSummary, type StepRecord } from '../run.ts'
 import { forkRun, newRunId, readJson, readMarks, rebuildIndex, runConfig, setMarks, writeJson, writeText, type RunConfig } from '../store.ts'
@@ -978,5 +979,64 @@ describe('chronicle lab', () => {
     // A sources recipe can't run the annals, nor an annals transform the sources.
     expect(() => createRun(runs, { file: 'sample', recipe: 'sources-game' })).toThrow(/sources recipe/)
     expect(() => checkRecipe({ ...loadRecipe(runs, 'sources-game'), steps: [{ name: 'brief', kind: 'code', use: 'annalsBrief' }, { name: 'keep', kind: 'code', use: 'keepSources' }] })).toThrow(/annals transform/)
+  }, 60_000)
+  it('stops a run at its budget, before the next step, and goes on with a higher one', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-budget-'))
+    // The lab default is copied into a new run; its own (or none) wins.
+    expect(parseBudget(undefined)).toBeUndefined()
+    expect(parseBudget('')).toBeUndefined()
+    expect(parseBudget('none')).toBeNull()
+    expect(parseBudget('OFF')).toBeNull()
+    expect(parseBudget('$2.505')).toBe(2.51)
+    expect(parseBudget(3)).toBe(3)
+    expect(() => parseBudget('0')).toThrow(/not a budget/)
+    expect(() => parseBudget('lots')).toThrow(/not a budget/)
+    expect(newRunBudget(runs, undefined)).toEqual({})
+    setDefaultBudget(runs, 4)
+    expect(readSettings(runs)).toEqual({ budget: 4 })
+    expect(newRunBudget(runs, undefined)).toEqual({ budget: 4, budgetFrom: 'default' })
+    expect(newRunBudget(runs, 1.5)).toEqual({ budget: 1.5, budgetFrom: 'run' })
+    expect(newRunBudget(runs, null)).toEqual({ budgetFrom: 'run' })
+    const made = createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['empire:e69', 'turns:4-5'] })
+    expect([made.budget, made.budgetFrom]).toEqual([4, 'default'])
+    expect(createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['turns:4'], budget: null })).toMatchObject({ budgetFrom: 'run' })
+    expect(createRun(runs, { file: resolve(FIX, 'annals-game.json'), slices: ['turns:4'], budget: null }).budget).toBeUndefined()
+    setDefaultBudget(runs, null)
+    expect(readSettings(runs)).toEqual({})
+    expect(newRunBudget(runs, undefined)).toEqual({})
+
+    // Turn 4 is written (nothing spent yet); turn 5 is not asked: the budget is reached, ntfy told once.
+    const id = newRun(runs, 'kush on a budget', ['empire:e69', 'turns:4-5'])
+    const told: { step: string; budget: number; spent: number }[] = []
+    let asked = 0
+    const counting: Writer = { name: 'replay', write: (ask, step, log, stopping) => (asked++, fromFixture.write(ask, step, log, stopping)) }
+    const tight = (budget: number) => budgeted(counting, join(runs, id), budget, { run: id }, async (n) => void told.push(n))
+    let summary = await executeRun(runs, id, tight(0.0001), quiet)
+    expect(summary.status).toBe('waiting')
+    expect(summary.steps.map((s) => s.step)).toEqual(['2-annals/turn-04', '2-annals/turn-05'])
+    expect(asked).toBe(1)
+    const spent = runSpent(join(runs, id))
+    expect(spent).toBeGreaterThan(0.0001)
+    expect(told).toEqual([{ run: id, step: expect.stringContaining('2-annals/turn-05'), budget: 0.0001, spent }])
+    expect(JSON.stringify(summary)).toMatch(/Stopped: budget \$0\.00 reached, spent \$0\.00/)
+
+    // The runs list shows what it spent, and its budget.
+    setRunBudget(runs, id, 0.0001)
+    expect(rebuildIndex(runs).find((l) => l.id === id)).toMatchObject({ spent, budget: 0.0001, budgetFrom: 'run' })
+
+    // A higher budget goes on: turn 4 is kept, turn 5 written.
+    expect(setRunBudget(runs, id, 1)).toMatchObject({ budget: 1, budgetFrom: 'run' })
+    summary = await executeRun(runs, id, tight(1), quiet)
+    expect(summary.status).toBe('done')
+    expect(summary.steps.map((s) => s.status)).toEqual(['cached', 'new'])
+    expect(asked).toBe(2)
+    expect(runSpent(join(runs, id))).toBeGreaterThan(spent)
+    // None: no budget at all, still the run's own choice.
+    expect(setRunBudget(runs, id, null)).toMatchObject({ budgetFrom: 'run' })
+    expect(runConfig(runs, id).budget).toBeUndefined()
+
+    // The command lines for it.
+    expect(commandFor({ kind: 'run', file: 'sample', budget: '2.5' })).toBe('npm run lab -- run sample --budget 2.5')
+    expect(commandFor({ kind: 'resume', run: id, budget: null })).toBe(`npm run lab -- resume ${id} --budget none`)
   }, 60_000)
 })

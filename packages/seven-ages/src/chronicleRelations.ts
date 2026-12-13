@@ -23,7 +23,16 @@
 //
 // The annals never read the relations: they stay a record of what happened.
 // Entries are kept apart, in `game.relations` (the chronicle lab keeps them;
-// the game does not write them yet).
+// the game does not write them yet). Two lab options, both off by default,
+// tie the layers and the periods closer (13 Dec 2026, after the live-relations
+// run, where the annals had a lord vow to finish the people his son was being
+// betrothed into):
+// - Standing bonds (`standingBonds`, frameBrief.standingBonds): the Frame of a
+//   people's action gets the facts its relations fixed in earlier periods, so
+//   its motives can rest on them and Tell does not contradict them. Only
+//   earlier periods: the relations of a period are written after its annals.
+// - Pick up the thread (relationsBrief.continuity): each entry opens from the
+//   pair's last entry's key fact and says what became of it.
 //
 // Pure — no React, no I/O.
 
@@ -187,8 +196,34 @@ export const RELATIONS_SYSTEM = `You are the chronicler of what lay between two 
 - **Written as history, never as a game.** No turns, levels, glory, points, cards, players or units; no numbers but years and, rarely, a sum that is the story.
 - **Plain and concrete.** One short paragraph per pair, in the past tense, in the voice of the annals.`
 
+/** The rule the continuity option adds to the relations brief's task. */
+export const CONTINUITY_RULE = '**Pick up the thread.** Where a pair has a story so far, open this period from its last entry\'s key fact (given as "the thread to pick up") and say what became of it: kept, used, broken or forgotten, and by whom. A fact may only be dropped by telling how it ended.'
+
+/**
+ * The facts the relations fixed between `empire` and each people it has a
+ * story with, before `turn`: per pair, its latest phase and its last few
+ * facts (the latest entry's text when no fact was given), one line each.
+ */
+export function standingBonds(state: GameState, empire: string, turn: number, most = 3): string[] {
+  const before = (state.game.relations ?? []).filter((r) => r.turn < turn && r.empires.includes(empire as never))
+  const pairs = [...new Set(before.map((r) => r.pair))]
+  return pairs.map((pair) => {
+    const own = before.filter((r) => r.pair === pair).sort((x, y) => x.turn - y.turn)
+    const last = own.at(-1)!
+    const other = last.empires.find((e) => e !== empire) ?? last.empires[1]
+    const facts = own.flatMap((r) => r.facts).slice(-most)
+    const told = facts.length ? facts.join(' ') : last.text.replace(/\s+/g, ' ').replace(/^(.{0,240}[.!?])\s.*$/, '$1')
+    return `- with the ${empireName(state, other)} (period ${last.turn}, ${PHASE_WORDS[last.phase]}): ${told}`
+  })
+}
+
+export interface RelationsBriefOptions {
+  /** Each entry picks up its pair's last key fact (CONTINUITY_RULE). */
+  continuity?: boolean
+}
+
 /** The relations brief for one period, or null when no pair has a story in it. */
-export function relationsBrief(state: GameState, turn: number): { prompt: string; system: string; cues: RelationCue[] } | null {
+export function relationsBrief(state: GameState, turn: number, o: RelationsBriefOptions = {}): { prompt: string; system: string; cues: RelationCue[] } | null {
   const cues = relationCues(state, turn)
   if (!cues.length) return null
   const name = (id: string) => `the ${empireName(state, id)}`
@@ -202,6 +237,7 @@ export function relationsBrief(state: GameState, turn: number): { prompt: string
   const about = (x: AnnalEntry, id: string) => x.entities.includes(`empire:${id}`)
   const out = [`# Relations brief: period ${turn}${year ? ` (${year})` : ''}`, '', '## Your task', '', `For each pair of peoples below, write one entry for this period: what lay between them, laid over what the annals tell. Phase by phase:`, '']
   for (const p of ['peace', 'crisis', 'war', 'aftermath'] as RelationPhase[]) out.push(`- **${PHASE_WORDS[p]}** (${LENGTH[p]}): ${PHASE_TASK[p]}`)
+  if (o.continuity) out.push('', CONTINUITY_RULE)
   out.push('', '## How to reply', '', 'One JSON object in a ```json block, and nothing else:', '', '```json', JSON.stringify({ relations: [{ pair: cues[0].pair, year: year || 'c. 1790 BC', text: 'the entry', facts: ['a fact this entry fixed, for later periods: a treaty, a marriage, a name, a debt, a grievance'] }] }, null, 2), '```', '', `- \`pair\`: as each heading gives it; one entry per pair, every pair.`, '- `facts`: only what this entry adds (none is fine); the facts so far are given under each pair.', '')
   const relations = state.game.relations ?? []
   for (const c of cues) {
@@ -224,6 +260,8 @@ export function relationsBrief(state: GameState, turn: number): { prompt: string
     if (before.length) out.push('- their story so far:', ...before.map((r) => `  - period ${r.turn} (${PHASE_WORDS[r.phase]}): ${r.text.replace(/\s+/g, ' ')}`))
     const facts = before.flatMap((r) => r.facts)
     if (facts.length) out.push('- the facts fixed so far:', ...facts.map((f) => `  - ${f}`))
+    const last = before.at(-1)
+    if (o.continuity && last) out.push(`- the thread to pick up (period ${last.turn}): ${last.facts.at(-1) ?? last.text.replace(/\s+/g, ' ').replace(/^(.{0,240}[.!?])\s.*$/, '$1')}`)
     out.push('')
   }
   return { prompt: out.join('\n'), system: RELATIONS_SYSTEM, cues }

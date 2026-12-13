@@ -40,9 +40,9 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ## Commands
 
 ```bash
-npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
-npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
-npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>|none] [--sources <name>|none] [--format <format>]... [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--budget <usd>|none] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
+npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]... [--budget <usd>|none]
+npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>|none] [--sources <name>|none] [--format <format>]... [--label <name>] [--budget <usd>|none] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- games
 npm run lab -- push <run> <game id>
 npm run lab -- recipes
@@ -50,6 +50,8 @@ npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=...].
 npm run lab -- compare <run A> <run B>
 npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]... [--model <model>]
 npm run lab -- list
+npm run lab -- budget [<usd>|off]
+npm run lab -- check <run>
 npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
 npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
 npm run lab -- decide <option>=<value> adopted|rejected|clear [--note <text>]
@@ -317,6 +319,10 @@ restarting the page.
   run.json            what was asked: game, slice, recipe, writer, model, parent, code commit
   summary.md/.json    metrics per step and totals, checks failed, names reused from earlier runs
   annals.md           the annals the run wrote, whole
+  (wording.md)        not on disk: made when asked (the run page, `lab -- check`) from annals.md, by code: phrases of
+                      four words or more in three entries or more, entries that open alike, the pipeline's own words
+                      ("tracked people"). Each annals step's checks also warn of phrases it reuses from two or more
+                      earlier entries; a warning only, never a fix round.
   ledger.md           its ledger
   0-game/             game.json (a copy of the export), slice.json
   1-story/            events.jsonl, events.md (every told event, ● in the slice)
@@ -366,6 +372,16 @@ words and entries past their length. The entries are kept apart from the
 annals (`game.relations`), so a run's annals are the same with or without
 them; `relations.md` collects them by pair. The game does not write them
 yet: they are for reading in the lab first.
+
+Two step options tie the relations to the annals and to themselves, both
+off by default (13 Dec 2026: in the live-relations run the annals had a lord
+vow to finish the people his son was being betrothed into, and a later entry
+forgot how the war began). `frameBrief.standingBonds` gives each action's
+Frame the facts the relations fixed between its people and others in earlier
+periods, so its motives rest on them and Tell keeps to them; with it on, the
+annals do read the relations, through Frame. `relationsBrief.continuity`
+gives each pair "the thread to pick up", its last entry's key fact, and asks
+the entry to say what became of it.
 
 ### Looking back: the second implementation
 
@@ -510,6 +526,12 @@ A run can choose how it calls the API (run.json's `api`): the model for every st
 
 On the page: New run's **Model per step** (open, under the recipes), and on a run's page **Fork or rerun with another model per step**; the run's bar and Compare's settings show them, and each llm step in a turn's chain shows the model and effort it ran with. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork; a step's model goes after `@`: `--api game/write=@claude-haiku-5-5`, `--api translate-scope-frame-tell/frame=medium@claude-sonnet-5-5`. To compare models on one step, fork a run once per model and judge the forks against it: each fork writes only the steps whose settings changed, and the judge's report shows cost next to score. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
 
+## A budget per run
+
+A run can have a budget: the most it spends on Claude, in dollars (run.json's `budget`, `budget.ts`). Before each new ask the run adds up what it has spent (the `usd` of its llm steps; replies reused from another run are free and count nothing). Once that reaches the budget it asks nothing more: the step waits with "Stopped: budget $X reached, spent $Y", the run's status is waiting, and ntfy says so once. A step already asked (its fix rounds included) or a batch already sent finishes, so a run can end a little over its budget; asks made together (a batch, Frames in parallel) are checked together, before any is sent. Resuming with a higher budget goes on from there.
+
+The lab has a default budget per run, kept in `<runs>/settings.json`: `npm run lab -- budget 3` sets it, `budget off` clears it, `budget` alone shows it; on the page, the **Default budget per run** line on the runs page. It is copied into each new run when the run is made (run, rerun), so changing it changes no run that exists, and it is a limit per run, never a total over runs. A run that sets its own (`--budget 1.5`, or `--budget none` for no budget) keeps that; run.json's `budgetFrom` says which (`default` or `run`), and the run's page shows "spent $Y of $X (lab default)" or "(this run's)". `resume --budget` (the budget box beside Run on the run's page) gives the run a budget of its own from then on. The runs list shows what each run spent of its budget.
+
 ## The Options page
 
 `#/options` (Options in the top bar) answers "what was done and what can be done" for every option, from the runs index, the recipes, the transforms' switches and the judge reports (`src/overview.ts`, `GET /api/options/overview`):
@@ -521,7 +543,7 @@ On the page: New run's **Model per step** (open, under the recipes), and on a ru
 
 ## Step options
 
-A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken) and `frameBrief.onlyKnownThen` (Frame gets nothing from after the action). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
+A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `annalsBrief.variety` (fresh words each time: the register asks for them, the brief ends with the phrases the annals so far have worn out, and the engine's "tracked" wording, which leaked into the annals as "no tracked people", is reworded; 13 Dec 2026), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken), `frameBrief.onlyKnownThen` (Frame gets nothing from after the action), `frameBrief.standingBonds` (Frame gets what the relations fixed between the acting people and others in earlier periods, its "standing bonds", so the annals stop contradicting the relations: the one place the annals read them; a period's relations are written after its annals, so only earlier periods' are there; 13 Dec 2026) and `relationsBrief.continuity` (each relations entry opens from its pair's last key fact, given as "the thread to pick up", and says what became of it). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
 
 On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options** (and a run page's "Fork or rerun with other step options", ticked as the run has them), a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
 

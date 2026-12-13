@@ -12,6 +12,7 @@
 //     3-sources/turn-NN/<subject>/   a sources pass (stage 3), when the run has them
 //     4-formats/<kind>/<what>/       a format (stage 4): a story, a podcast episode, an article
 //     annals.md, ledger.md   the annals and ledger the run wrote, whole (sources.md, formats.md)
+import { runSpent } from './budget.ts'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { execSync } from 'node:child_process'
@@ -53,6 +54,9 @@ export interface RunConfig {
   formats?: FormatAsk[]
   /** Stop after this many annals steps (turns); all by default. */
   maxSteps?: number
+  /** The most the run may spend on Claude, in USD (budget.ts); none when left out. `budgetFrom`: the lab's default when the run was made, or the run's own (also an own none). */
+  budget?: number
+  budgetFrom?: 'default' | 'run'
   parent?: { id: string }
   /** The repo commit the run's code came from (a dirty tree is marked). */
   commit: string
@@ -229,6 +233,10 @@ export interface IndexLine {
   options: Record<string, string>
   /** The mean of the run's turn marks, when it has any. */
   meanMark?: number
+  /** What the run has spent on Claude (budget.ts: its own asks, reused replies aside), and its budget when it has one. */
+  spent?: number
+  budget?: number
+  budgetFrom?: 'default' | 'run'
   /** The blind judge's verdicts between this run and others (compares/<a>--<b>/judge/judge.json), seen from this run. */
   judged?: JudgeTally[]
 }
@@ -311,7 +319,7 @@ export function rebuildIndex(runs: string): IndexLine[] {
     const turnMarks = Object.values(m.turns ?? {}).map((t) => t.mark)
     const meanMark = turnMarks.length ? Math.round((turnMarks.reduce((a, b) => a + b, 0) / turnMarks.length) * 10) / 10 : undefined
     const options = optionVector(c, { guide: s?.guide ?? null, edits: handEdits(runs, id), recipeOptions: recipeStepOptions(runs, c) })
-    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(c.writer.reuse ? { rerunOf: c.writer.reuse } : {}), ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}), ...(tallies.has(id) ? { judged: tallies.get(id) } : {}) })
+    lines.push({ id, label: c.label, createdAt: c.createdAt, status: s?.status ?? 'not run', slices: c.slices, writer: c.writer.name, model: c.model, commit: c.commit, guide: s?.guide ?? null, parent: c.parent?.id ?? null, ...(c.writer.reuse ? { rerunOf: c.writer.reuse } : {}), ...(s?.totals ?? { steps: 0, entries: 0, usd: null, seconds: null, errors: 0, problems: 0, gameWords: 0 }), ...marks, gameFile: c.gameFile, input: runInput(c), options, ...(meanMark !== undefined ? { meanMark } : {}), ...(tallies.has(id) ? { judged: tallies.get(id) } : {}), spent: runSpent(join(runs, id)), ...(c.budget !== undefined ? { budget: c.budget } : {}), ...(c.budgetFrom ? { budgetFrom: c.budgetFrom } : {}) })
   }
   writeText(join(runs, 'index.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + (lines.length ? '\n' : ''))
   return lines

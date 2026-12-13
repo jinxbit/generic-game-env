@@ -1,5 +1,6 @@
 // What the command line and the workbench page share: starting a run and
 // choosing its writer.
+import { budgeted, newRunBudget } from './budget.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { model, REPO_ROOT } from './env.ts'
@@ -40,6 +41,8 @@ export interface NewRun {
   api?: ApiSettings
   /** The run's switches for its transforms (`frameBrief.noHindsight`: on or off), over its recipes' step options (RunConfig.stepOptions). */
   stepOptions?: Record<string, boolean>
+  /** The most the run may spend, in USD, or null for none (budget.ts); the lab's default when left out. */
+  budget?: number | null
 }
 
 /**
@@ -93,7 +96,7 @@ export function createRun(runs: string, r: NewRun): RunConfig {
   const label = r.label?.trim() || [slices.length ? slices.join(' ') : 'whole game', recipe !== GAME_RECIPE ? recipe : '', relations ?? '', sources ?? '', formats.map((f) => f.recipe).join(' ')].filter(Boolean).join(', ')
   const id = newRunId(runs, label)
   const writer = r.writer ?? 'manual'
-  const base: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: file, gameHash: hashOf(text), slices, writer: { name: writer, ...(r.from ? { from: findRun(runs, r.from) } : {}) }, model: model(), ...(r.steps !== undefined && Number.isFinite(r.steps) ? { maxSteps: r.steps } : {}), ...(recipe !== GAME_RECIPE ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), commit: commit() }
+  const base: RunConfig = { id, label, createdAt: new Date().toISOString(), gameFile: file, gameHash: hashOf(text), slices, writer: { name: writer, ...(r.from ? { from: findRun(runs, r.from) } : {}) }, model: model(), ...(r.steps !== undefined && Number.isFinite(r.steps) ? { maxSteps: r.steps } : {}), ...(recipe !== GAME_RECIPE ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), ...newRunBudget(runs, r.budget), commit: commit() }
   const config = r.api ? withApi(base, r.api) : base
   writeJson(join(runs, id, 'run.json'), config)
   writeText(join(runs, id, '0-game', 'game.json'), text)
@@ -101,9 +104,19 @@ export function createRun(runs: string, r: NewRun): RunConfig {
 }
 
 /** `about`: what its batches are sent for, for the batch log and the ntfy notices (batchLog.ts). */
-export function writerFor(name: WriterName, from: string | undefined, runs: string, reuse?: string, about: { run?: string; label?: string } = {}): Writer {
-  const writer = name === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : name === 'batch' ? batchWriter(join(runs, '.batches'), about) : name === 'replay' ? replayFrom(from, runs) : manualWriter()
+/** `budget`: the most the run (`about.run`) may spend; checked before each ask the writer would pay for, so a reused reply (free) never waits on it (budget.ts). */
+export function writerFor(name: WriterName, from: string | undefined, runs: string, reuse?: string, about: { run?: string; label?: string } = {}, budget?: number): Writer {
+  const base = name === 'api' ? apiWriter(undefined, { batches: join(runs, '.batches') }) : name === 'batch' ? batchWriter(join(runs, '.batches'), about) : name === 'replay' ? replayFrom(from, runs) : manualWriter()
+  const writer = budget !== undefined && about.run ? budgeted(base, join(runs, about.run), budget, about) : base
   return reuse ? reuseWriter(join(runs, findRun(runs, reuse)), writer) : writer
+}
+
+/** A run's budget changed (resume --budget, the run's page): a sum, or null for none; the run's own from then on. */
+export function setRunBudget(runs: string, id: string, budget: number | null): RunConfig {
+  const { budget: _old, budgetFrom: _from, ...c } = runConfig(runs, id)
+  const config: RunConfig = { ...c, ...(budget !== null ? { budget } : {}), budgetFrom: 'run' }
+  writeJson(join(runs, id, 'run.json'), config)
+  return config
 }
 
 function replayFrom(from: string | undefined, runs: string): Writer {
@@ -113,7 +126,7 @@ function replayFrom(from: string | undefined, runs: string): Writer {
 
 /** A run's writer as its run.json says, or with another name (resume --writer). */
 export function writerForRun(runs: string, config: RunConfig, name?: WriterName, from?: string): Writer {
-  return writerFor(name ?? config.writer.name, from ?? config.writer.from, runs, config.writer.reuse, { run: config.id, label: config.label })
+  return writerFor(name ?? config.writer.name, from ?? config.writer.from, runs, config.writer.reuse, { run: config.id, label: config.label }, config.budget)
 }
 
 /**
@@ -126,14 +139,14 @@ export function writerForRun(runs: string, config: RunConfig, name?: WriterName,
  * options given are laid over `id`'s (the rest are kept): a switched brief
  * has another prompt, so its step and what follows are written again.
  */
-export function rerunRun(runs: string, id: string, options: { recipe?: string; relations?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean> } = {}): RunConfig {
+export function rerunRun(runs: string, id: string, options: { recipe?: string; relations?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean>; budget?: number | null } = {}): RunConfig {
   const c = runConfig(runs, id)
   const recipe = options.recipe ?? c.recipe
   const relations = options.relations ?? c.relations
   const sources = options.sources ?? c.sources
   const formats = options.formats ?? c.formats
   const stepOptions = { ...(c.stepOptions ?? {}), ...(options.stepOptions ?? {}) }
-  const config = createRun(runs, { file: join(runs, id, '0-game', 'game.json'), label: options.label?.trim() || `${c.label} (rerun)`, slices: c.slices, writer: options.writer ?? 'manual', ...(c.maxSteps !== undefined ? { steps: c.maxSteps } : {}), ...(recipe ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats?.length ? { formats } : {}), ...((options.api ?? c.api) ? { api: options.api ?? c.api } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}) })
+  const config = createRun(runs, { file: join(runs, id, '0-game', 'game.json'), label: options.label?.trim() || `${c.label} (rerun)`, slices: c.slices, writer: options.writer ?? 'manual', ...(c.maxSteps !== undefined ? { steps: c.maxSteps } : {}), ...(recipe ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats?.length ? { formats } : {}), ...((options.api ?? c.api) ? { api: options.api ?? c.api } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), ...(options.budget !== undefined ? { budget: options.budget } : {}) })
   const full: RunConfig = { ...config, gameFile: c.gameFile, writer: { ...config.writer, reuse: id } }
   writeJson(join(runs, config.id, 'run.json'), full)
   return full

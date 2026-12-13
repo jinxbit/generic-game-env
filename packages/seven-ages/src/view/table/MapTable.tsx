@@ -557,7 +557,10 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false, 
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
-  const overlay = t.moving?.origin
+  // On a phone the units to move and the builds are picked in the Orders, not on a ring round the area (Lior, 13 Dec 2026).
+  const overlay = compact
+    ? undefined
+    : t.moving?.origin
     ? { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
     : b && t.selected && b.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length))
       ? { area: t.selected, render: (k: number) => <BuildRadial t={t} area={t.selected!} k={k} /> }
@@ -789,7 +792,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * panel at the bottom that shows only when asked for (Lior, 13 Dec 2026, after
  * side drawers and then a sheet opened from handles on both edges):
  *  - a tap on an area shows it in the panel — the area card a desktop shows
- *    on hover (./HoverCard.tsx), since a phone has no hover;
+ *    on hover (./HoverCard.tsx), since a phone has no hover; there are no
+ *    ring menus on the map: an area opened for a manoeuvre, or picked to
+ *    build in, opens the Orders on its choices instead;
  *  - otherwise the panel is one row of tabs with the Orders in the middle
  *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
  *    the turn: the Plan (what is planned and the button that sends it, drawn
@@ -802,9 +807,10 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    the plan's send button is mirrored above it.
- * A sideways swipe on the panel moves to the next or previous tab (the tab
- * row, kept scrolled to the tab on show, says where you are; a tap on a tab
- * works too). The map's views, modes and layers fold into one button at the top
+ * A sideways swipe on the panel's content moves to the next or previous tab.
+ * The tab row scrolls on its own, apart from the content, so a far tab is a
+ * flick of the row and a tap away; it is scrolled to the tab on show when that
+ * changes. The map's views, modes and layers fold into one button at the top
  * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
  *
  * The map shrinks above the panel, so it stays in view and can be played while
@@ -825,6 +831,14 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const planRef = useRef<HTMLDivElement>(null)
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planRef)
+  // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre, or picked to build in, brings the Orders up with its choices.
+  const movingFrom = t.moving?.origin ?? null
+  const buildArea = t.building && t.selected && t.building.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length)) ? t.selected : null
+  useEffect(() => {
+    if (!movingFrom && !buildArea) return
+    setCurrent('orders')
+    setOpen('tabs')
+  }, [movingFrom, buildArea])
   // An empire's last move, held for its stances, brings the Stances tab up.
   const holder = t.stances.holder
   useEffect(() => {
@@ -944,7 +958,8 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
           {open === 'tabs' ? (
-            <div ref={tabRow} className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]" role="tablist" {...swipe.handlers}>
+            // The tab row scrolls on its own (no swipe-to-turn here), so a far tab is a flick and a tap away (Lior, 13 Dec 2026).
+            <div ref={tabRow} className="flex min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]" role="tablist">
               {tabs.map((x) => (
                 <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => setCurrent(x.id)} className={`shrink-0 border-b-2 px-2.5 py-2 text-xs ${x.id === current ? 'border-amber-400 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
                   {x.label}

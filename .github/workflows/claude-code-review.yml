@@ -8,6 +8,9 @@ name: Claude Code Review
 #
 # Needs the CLAUDE_CODE_OAUTH_TOKEN secret (`claude setup-token`). Without it
 # every run fails before reviewing anything, and so automerge never merges.
+# The workflow was also switched off in GitHub's Actions tab (state
+# `disabled_manually`) until 2026-12-13; if reviews stop appearing, check that
+# it still shows as enabled there, since a disabled workflow fails silently.
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]

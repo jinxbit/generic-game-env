@@ -29,20 +29,26 @@ name: Auto-merge
 # `claude/` branch prefix is the marker that actually distinguishes them in
 # this repository, and the `automerge` label is the per-PR opt-in §7 asks for.
 
+# Since 2026-12-13 a PR also waits for the Claude review
+# (`claude-code-review.yml`): both workflows trigger this one, and whichever
+# finishes second finds the other's successful run on the same head commit
+# and merges, provided no review thread is left unresolved. Resolving a
+# thread is how a comment is marked fixed or answered.
 on:
   workflow_run:
-    workflows: ['CI']
+    workflows: ['CI', 'Claude Code Review']
     types: [completed]
 
 jobs:
   automerge:
-    # Only a green CI run, and only one a pull request started — a CI run on a
-    # push to `main` has nothing to merge.
+    # Only a green CI or review run, and only one a pull request started — a
+    # CI run on a push to `main` has nothing to merge.
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     # Every API call below is made with AUTOMATION_TOKEN, so GITHUB_TOKEN
     # needs nothing: without the PAT this job returns without acting.
     permissions:
+      actions: read
       contents: read
       pull-requests: read
       issues: read
@@ -87,7 +93,33 @@ jobs:
               if (pr.head.repo?.full_name !== thisRepo) { skip(`its head is in ${pr.head.repo?.full_name ?? 'a deleted fork'}`); continue }
               if (!pr.head.ref.startsWith('claude/')) { skip(`its branch ${pr.head.ref} is not a claude/ branch`); continue }
               if (!pr.labels.some(l => l.name === 'automerge')) { skip('it has no automerge label'); continue }
-              if (pr.head.sha !== run.head_sha) { skip(`CI passed on ${run.head_sha.slice(0, 7)} but the head is now ${pr.head.sha.slice(0, 7)}`); continue }
+              if (pr.head.sha !== run.head_sha) { skip(`${run.name} passed on ${run.head_sha.slice(0, 7)} but the head is now ${pr.head.sha.slice(0, 7)}`); continue }
+
+              // Both CI and the Claude review must have passed on this very
+              // commit. The run that triggered us is one of them; look up the
+              // other. A review run whose job was skipped (a draft) does not
+              // count, so require a job that actually succeeded.
+              let missing = null
+              for (const workflow of ['ci.yml', 'claude-code-review.yml']) {
+                const { data: runs } = await github.rest.actions.listWorkflowRuns({
+                  owner, repo, workflow_id: workflow, head_sha: run.head_sha, event: 'pull_request', per_page: 20,
+                })
+                let ok = false
+                for (const r of runs.workflow_runs.filter(r => r.conclusion === 'success')) {
+                  const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({ owner, repo, run_id: r.id })
+                  if (jobs.jobs.some(j => j.conclusion === 'success')) { ok = true; break }
+                }
+                if (!ok) { missing = workflow; break }
+              }
+              if (missing) { skip(`${missing} has not passed on ${run.head_sha.slice(0, 7)} yet`); continue }
+
+              // Every review comment must be fixed or answered, and marked so
+              // by resolving its thread.
+              const threads = await github.graphql(`query($owner: String!, $repo: String!, $number: Int!) {
+                repository(owner: $owner, name: $repo) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved } } } }
+              }`, { owner, repo, number })
+              const open = threads.repository.pullRequest.reviewThreads.nodes.filter(t => !t.isResolved).length
+              if (open > 0) { skip(`${open} review thread(s) are unresolved`); continue }
 
               // A migration is the one change pre-production cannot de-risk:
               // it runs against an empty Preview database and then against
@@ -111,7 +143,7 @@ jobs:
                 owner, repo, pull_number: number,
                 merge_method: 'merge',
                 commit_title: `Merge pull request #${number} from ${owner}/${pr.head.ref}`,
-                commit_message: `${pr.title}\n\nAuto-merged on green CI (DELIVERY_PIPELINE_PLAN.md §7).`,
+                commit_message: `${pr.title}\n\nAuto-merged on green CI and a handled Claude review (DELIVERY_PIPELINE_PLAN.md §7).`,
               })
               core.notice(`PR #${number} auto-merged into main.`)
 

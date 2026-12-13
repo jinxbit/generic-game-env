@@ -50,6 +50,7 @@ npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=...].
 npm run lab -- compare <run A> <run B>
 npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]... [--model <model>]
 npm run lab -- list
+npm run lab -- check <run>
 npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
 npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
 npm run lab -- decide <option>=<value> adopted|rejected|clear [--note <text>]
@@ -317,6 +318,10 @@ restarting the page.
   run.json            what was asked: game, slice, recipe, writer, model, parent, code commit
   summary.md/.json    metrics per step and totals, checks failed, names reused from earlier runs
   annals.md           the annals the run wrote, whole
+  (wording.md)        not on disk: made when asked (the run page, `lab -- check`) from annals.md, by code: phrases of
+                      four words or more in three entries or more, entries that open alike, the pipeline's own words
+                      ("tracked people"). Each annals step's checks also warn of phrases it reuses from two or more
+                      earlier entries; a warning only, never a fix round.
   ledger.md           its ledger
   0-game/             game.json (a copy of the export), slice.json
   1-story/            events.jsonl, events.md (every told event, ● in the slice)
@@ -521,7 +526,7 @@ On the page: New run's **Model per step** (open, under the recipes), and on a ru
 
 ## Step options
 
-A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken) and `frameBrief.onlyKnownThen` (Frame gets nothing from after the action). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
+A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `annalsBrief.variety` (fresh words each time: the register asks for them, the brief ends with the phrases the annals so far have worn out, and the engine's "tracked" wording, which leaked into the annals as "no tracked people", is reworded; 13 Dec 2026), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken) and `frameBrief.onlyKnownThen` (Frame gets nothing from after the action). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
 
 On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options** (and a run page's "Fork or rerun with other step options", ticked as the run has them), a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
 

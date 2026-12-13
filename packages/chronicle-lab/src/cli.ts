@@ -14,6 +14,7 @@ import { parseApiSetting, type ApiSettings } from './commands.ts'
 import { parseStepOption } from './transforms.ts'
 import type { Writer, WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
+import { wordingReport } from './wording.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
@@ -44,7 +45,8 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
                Left out, a step runs as its recipe or brief says, on the run's model. Also on rerun and
                fork; a step whose settings changed is written again. See them all on a run's page.
       --option a transform's switch, on (or =off) for this run whatever its recipe says:
-               annalsBrief.unfolding (write while it happens), frameBrief.noHindsight (a belief is
+               annalsBrief.unfolding (write while it happens), annalsBrief.variety (fresh words each time: no
+               phrase the annals have worn out, listed in the brief; no "tracked people"), frameBrief.noHindsight (a belief is
                mistaken only from what was known then), frameBrief.onlyKnownThen (Frame gets nothing
                from after the action). Off unless the recipe turns it on. Repeat it. Also on rerun and
                fork, laid over the run's own; the step it switches and every step after it are written again.
@@ -77,6 +79,10 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       pasted reply.md; judge again to read it. A verdict is kept while its brief is unchanged.
   npm run lab -- list
       Every run, newest last.
+  npm run lab -- check <run>
+      The run's wording, checked by code from its annals (no AI, nothing written): phrases of four words or
+      more that three entries or more share, entries that open alike, and the pipeline's own words
+      ("tracked people"). Also on the run's page, as wording.md.
   npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
       (--hide moves the run to the runs page's collapsed Hidden section; it is kept)
   npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
@@ -170,6 +176,12 @@ async function main(): Promise<void> {
     const [a, b] = rest.map((r) => findRun(runs, r))
     if (!a || !b) throw new Error('compare needs two runs.')
     console.log(`Written ${compareRuns(runs, a, b).file}`)
+    return
+  }
+  if (command === 'check') {
+    if (!rest[0]) throw new Error('Which run? npm run lab -- check <run>')
+    const id = findRun(runs, rest[0])
+    console.log(wordingReport(runs, id) ?? `${id} has no annals yet.`)
     return
   }
   if (command === 'list') {

@@ -31,6 +31,7 @@ import { ADVICE_FILE, ADVICE_SETTINGS, ADVICE_THINKING_FILE, adviceView, keepAdv
 import { stepReasoning, type StepReasoning } from './reasoning.ts'
 import { apiWriter, batchWriter, checkBatches } from './writers.ts'
 import { batchLink, batchList, NTFY_TOPIC } from './batchLog.ts'
+import { WORDING_FILE, wordingReport } from './wording.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 /** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
@@ -142,6 +143,8 @@ export function runView(runs: string, id: string): RunView {
     .sort((a, b) => asked.indexOf(a.rec?.recipe ?? '') - asked.indexOf(b.rec?.recipe ?? '') || a.step.localeCompare(b.step))
     .map((p) => passView(p.step, p.rec?.turn ?? 0))
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
+  // The wording report is made when asked, from annals.md (wording.ts): every run has one, also an older one.
+  if (files.includes('annals.md')) files.push(WORDING_FILE)
   return { config, summary, marks, steps, relations, sources, formats, files }
 }
 
@@ -346,7 +349,7 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     if (!sub && method === 'GET') return runView(runs, run)
     if (sub === 'file') {
       const path = url.searchParams.get('path') ?? ''
-      if (method === 'GET') return { path, text: readText(inside(runs, run, path)) }
+      if (method === 'GET') return { path, text: path === WORDING_FILE ? wordingReport(runs, run) : readText(inside(runs, run, path)) }
       if (method === 'PUT') {
         const { text } = (await body()) as { text: string }
         saveFile(runs, run, path, text)

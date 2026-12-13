@@ -991,7 +991,7 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
       </div>
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
-      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'ledger.md', 'relations.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'wording.md', 'ledger.md', 'relations.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.relations && <RunRecipe key={`r${view.summary?.relationPasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.relations.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.sources && <RunRecipe key={`s${view.summary?.sourcePasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.sources.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}

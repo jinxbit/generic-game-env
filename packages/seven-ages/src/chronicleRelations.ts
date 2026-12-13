@@ -17,7 +17,10 @@
 // - **The bond**: one means to an end per pair, rolled from what the two
 //   peoples prize (their cards' glory categories) and the era
 //   (data/chronicleRelations.ts MEANS), kept until a war ends it; the
-//   aftermath brings a new one.
+//   aftermath brings a new one. A fallen people keeps its prizes (`prizes`
+//   reads `game.fallen` too): the lab runs from a game's end, and before
+//   13 Dec 2026 every people fallen by then was told as prizing nothing,
+//   its bond the default envoys and gifts.
 // - **Rolls per period**: the step the bond takes in peace, the cause of the
 //   crisis (a betrayal in the record forces it), the shape of the aftermath.
 //
@@ -226,7 +229,8 @@ export function phases(state: GameState, a: string, b: string, turn: number, fro
 
 /** A people's prizes, weightiest first, as glory kinds with their words filled in (region, resource). */
 export function prizes(state: GameState, empire: string): { kind: string; weight: number; fill: (s: string) => string; word: string }[] {
-  const e = state.game.empires[empire]
+  // A fallen people keeps what it prized: the lab runs from the end of a game, when it is in `fallen`, not `empires`.
+  const e = state.game.empires[empire] ?? (state.game.fallen ?? []).find((x) => x.id === empire)
   if (!e || !hasCard(e.cardId)) return []
   return cardById(e.cardId).empire.glory.map((c) => ({
     kind: c.kind,

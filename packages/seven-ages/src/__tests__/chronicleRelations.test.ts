@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { annalsBrief } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CONTINUITY_RULE, firstNear, ladder, LEADUP_RULE, parseRelationsReply, phases, relationCues, relationPairs, relationsBrief, relationsMarkdown, standingBonds, warOutcome, withRelations } from '../chronicleRelations.ts'
+import { CONTINUITY_RULE, firstNear, ladder, LEADUP_RULE, parseRelationsReply, phases, prizes, relationCues, relationPairs, relationsBrief, relationsMarkdown, standingBonds, warOutcome, withRelations } from '../chronicleRelations.ts'
 import { empireName } from '../chronicleSources.ts'
 import { recordRolls } from '../chronicleRolls.ts'
 import { CRISES_ANY, CRISES_MORE, CRISIS_BETRAYAL, LADDER, MEANS } from '../data/chronicleRelations.ts'
@@ -101,6 +101,21 @@ describe('the relations pass', async () => {
     expect(gamey.problems.join(' ')).toMatch(/game words/)
     const kept = withRelations(state, 4, ok.entries)
     expect(relationsMarkdown(kept)).toContain('## The Minoans and the Kingdom of Kush')
+  })
+
+  it('keeps a fallen people\'s prizes, and rolls its bonds from them, not the default', () => {
+    // Kush (e69) fell in period 5: at the game's end it is in game.fallen, not game.empires.
+    expect(state.game.empires.e69).toBeUndefined()
+    const kush = state.game.fallen.find((e) => e.id === 'e69')!
+    const standing = { ...state, game: { ...state.game, empires: { ...state.game.empires, e69: kush }, fallen: state.game.fallen.filter((e) => e.id !== 'e69') } }
+    expect(prizes(state, 'e69').map((p) => p.word)).toEqual(prizes(standing, 'e69').map((p) => p.word))
+    expect(prizes(state, 'e69').length).toBeGreaterThan(0)
+    // With the other people's card unknown, the bond can only come from Kush's prizes.
+    const otherBlank = { ...state, game: { ...state.game, empires: { ...state.game.empires, e27: { ...state.game.empires.e27, cardId: -1 } } } }
+    const bond = relationCues(otherBlank, 4).find((c) => c.pair === 'e27|e69')!.bond
+    expect(bond.seeker).toBe('e69')
+    expect(prizes(state, 'e69').map((p) => p.word)).toContain(bond.prize)
+    expect(bond.means).not.toBe('envoys and gifts between the courts')
   })
 
   describe('the lead-up to the crisis (leadUp)', () => {

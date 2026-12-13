@@ -411,9 +411,33 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     const inView = (left: number) => x + left >= el.scrollLeft && x + left <= el.scrollLeft + el.clientWidth
     if (!(inView(0) || inView(t) || inView(2 * t)) || y < el.scrollTop || y > el.scrollTop + el.clientHeight) centreOn(c, true)
   }, [actHere]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The focus areas (a hand card's start areas, the empire whose turn it is): centred, zooming out to fit them all, never in.
   useEffect(() => {
-    const first = props.focus?.map((a) => g.anchor.get(a)).find(Boolean)
-    if (first && props.focusKey) centreOn(first, true)
+    const cells = (props.focus ?? []).map((a) => g.anchor.get(a)).filter((c): c is Cell => Boolean(c))
+    const el = box.current
+    if (!cells.length || !props.focusKey || !el) return
+    // Round the world: the columns' tightest span starts after the widest empty gap between them.
+    const cols = [...new Set(cells.map((c) => c[0]))].sort((a, b) => a - b)
+    let start = cols[0]
+    let gap = cols[0] + g.w - cols[cols.length - 1]
+    for (let i = 1; i < cols.length; i++) {
+      if (cols[i] - cols[i - 1] > gap) {
+        gap = cols[i] - cols[i - 1]
+        start = cols[i]
+      }
+    }
+    const xs = cells.map((c) => (c[0] < start ? c[0] + g.w : c[0]))
+    const ys = cells.map((c) => c[1])
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    const s = tileW() / g.w
+    if (s && el.clientWidth && el.clientHeight) {
+      const need = Math.min(el.clientWidth / (x1 - x0 + 5), el.clientHeight / (y1 - y0 + 5))
+      if (need < s) {
+        apply(live.current * (need / s))
+        later()
+      }
+    }
+    centreOn([((x0 + x1) / 2) % g.w, (y0 + y1) / 2], true)
   }, [props.focusKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stable callbacks for the memoised copies, calling the latest ones.

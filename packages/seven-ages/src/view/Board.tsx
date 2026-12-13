@@ -379,7 +379,7 @@ function ScrollableMap(props: MapProps) {
     }
   }, [zoom])
 
-  // Scroll the map to the focus areas (e.g. a hand card's start areas).
+  // Scroll the map to the focus areas (a hand card's start areas, the empire whose turn it is), zooming out to fit them.
   const latest = useRef(props)
   latest.current = props
   useEffect(() => {
@@ -387,11 +387,26 @@ function ScrollableMap(props: MapProps) {
     const { focus, map } = latest.current
     const areas = (focus ?? []).map((id) => map.areas.find((a) => a.id === id)).filter((a) => a !== undefined)
     if (!el || areas.length === 0) return
-    const cx = areas.reduce((t, a) => t + a.x, 0) / areas.length / (map.width ?? 1000)
-    const cy = areas.reduce((t, a) => t + a.y, 0) / areas.length / (map.height ?? 600)
+    const w = map.width ?? 1000
+    const h = map.height ?? 600
+    const xs = areas.map((a) => a.x)
+    const ys = areas.map((a) => a.y)
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    // Fit them all (the middle of their bounds in the middle): zoom out if they don't fit, never in.
+    // Area points are centres, so leave a margin round them.
+    const inn = inner.current
+    const shown = inn?.getBoundingClientRect().width ?? 0
+    if (shown && el.clientWidth && el.clientHeight) {
+      const perUnit = shown / w
+      const need = Math.min(el.clientWidth / (x1 - x0 + w * 0.12), el.clientHeight / (y1 - y0 + h * 0.12))
+      if (need < perUnit) {
+        apply(live.current * (need / perUnit))
+        later()
+      }
+    }
     // Bring the map on screen first (a second smooth scroll would cancel the first), then pan inside it.
     el.scrollIntoView?.({ block: 'nearest' }) // absent in jsdom
-    panTo(cx, cy)
+    panTo((x0 + x1) / 2 / w, (y0 + y1) / 2 / h)
   }, [props.focusKey])
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {

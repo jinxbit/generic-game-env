@@ -28,7 +28,7 @@ import { assassinationTargets, pendingAssassinSide } from '../../engine/assassin
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
-import { markerEmpire, turnFocusArea } from './EmpiresPanel.tsx'
+import { empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
 import type { BuildChoice } from '../buildOptions.ts'
@@ -622,8 +622,7 @@ function MarkersFlow({ t }: { t: Table }) {
   const pick = (key: string) => {
     if (!t.g.empires[key]) return
     if (key === lit) {
-      const area = turnFocusArea(t, t.g.empires[key])
-      if (area) t.centre(area)
+      t.centre(empireFocusAreas(t, t.g.empires[key]))
     } else t.setMarkerFocus(key)
   }
   const row = (key: string, label: ReactNode, value: MarkerFace | null, set: (f: MarkerFace | null) => void, extra?: ReactNode, below?: ReactNode) => (
@@ -744,13 +743,21 @@ function FlipFlow({ t }: { t: Table }) {
   if (s.kind !== 'flip') return null
   const ms = candidates(t.ctx, t.me!, s.action)
   const plusGo = plusGoAvailable(t.ctx, t.me!) ? t.g.lastActed : null
+  // The highlighted empire (the top one until another row is clicked): pinned in the Empires dock, the map fitted to it (./EmpiresPanel.tsx markerEmpire).
+  const lit = markerEmpire(t)
+  const pick = (id: EmpireId | null) => {
+    if (!id || !t.g.empires[id]) return
+    if (id === lit) {
+      t.centre(empireFocusAreas(t, t.g.empires[id]))
+    } else t.setMarkerFocus(id)
+  }
   return (
     <div>
       <Question sub="Flip a marker to take the action with that empire now, or wait for a later go.">{ACTION_LABEL[s.action]}: act now?</Question>
       <div className="flex flex-col gap-1.5">
         {ms.map((m) => (
           <ProductionHover key={m.id} t={t} empires={s.action === 'production' && m.empireId && t.g.empires[m.empireId] ? [t.g.empires[m.empireId]] : []}>
-          <div className="flex items-center gap-2 rounded border border-neutral-800 p-1.5">
+          <div onClick={(ev) => !(ev.target as HTMLElement).closest('button') && pick(m.empireId)} aria-current={m.empireId && m.empireId === lit ? 'true' : undefined} className={`flex items-center gap-2 rounded border p-1.5 ${m.empireId && m.empireId === lit ? 'border-amber-400 bg-amber-950/30 ring-1 ring-amber-400/40' : m.empireId ? 'cursor-pointer border-neutral-800 hover:border-neutral-600' : 'border-neutral-800'}`}>
             <span className="h-2.5 w-2.5 rounded-sm" style={{ background: m.empireId && t.g.empires[m.empireId] ? unitColour(t.g.empires[m.empireId].counterSet) : '#666' }} />
             <span className="text-sm">
               <strong>{m.empireId ? t.empireName(m.empireId) : 'Marker in front of you'}</strong>

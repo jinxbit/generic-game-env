@@ -68,8 +68,8 @@ export interface Table {
   undo: (() => void) | null
   /** Glide the map to an area and select it (an empire card's capital, its areas list). */
   goTo: (area: AreaId) => void
-  /** Glide the map to an area without choosing it (a right-click on an area button, ./areaHover.ts). */
-  centre: (area: AreaId) => void
+  /** Glide the map to an area without choosing it (a right-click on an area button, ./areaHover.ts); several: fit them all, zooming out only. */
+  centre: (area: AreaId | AreaId[]) => void
   /** Glide the map to fit some areas and light them for a moment (H: the empire's homeland). */
   showAreas: (areas: AreaId[]) => void
   /** Areas lit for a moment by showAreas. */

@@ -11,6 +11,10 @@ name: Claude Code Review
 # The workflow was also switched off in GitHub's Actions tab (state
 # `disabled_manually`) until 2026-12-13; if reviews stop appearing, check that
 # it still shows as enabled there, since a disabled workflow fails silently.
+#
+# A PR that changes this file is NOT reviewed: claude-code-action skips
+# unless the file matches main's, and the job still ends green. So
+# `automerge.yml` never merges such a PR; it gets a human read.
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]

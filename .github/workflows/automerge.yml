@@ -127,6 +127,8 @@ jobs:
               const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 })
               const migrations = files.filter(f => f.filename.startsWith('supabase/migrations/')).map(f => f.filename)
               if (migrations.length > 0) { skip(`it touches ${migrations.join(', ')}, which always gets a human read`); continue }
+              // The review action skips (green) on a PR that edits its own workflow, so that PR was never reviewed.
+              if (files.some(f => f.filename === '.github/workflows/claude-code-review.yml')) { skip('it changes the review workflow, which then does not review it'); continue }
 
               // `mergeable` is computed asynchronously and is null until
               // GitHub has finished; a few polls is enough in practice.

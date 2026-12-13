@@ -15,7 +15,7 @@ export { parseReasonsReply, reasonsBrief, reasonsFixRequest, REASONS_SYSTEM, ven
 export { grudgeProblems, grudgesBetween, grudgesFed, grudgesText, toldGrudges, GRUDGES, type Grudge, type Grievance } from './chronicleGrudges.ts'
 export { actionFor, CACHE_MARK, empireActions, frameBrief, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, stakesText, withFrame, type EmpireAction, type EventGroup, type Frame, type ParsedFrame, type Scope } from './chronicleFrame.ts'
 export { narrativeFeed, type NarrativeFeed } from './chronicleFeed.ts'
-export { CONTINUITY_RULE, parseRelationsReply, relationCues, relationsBrief, relationsFixRequest, relationsMarkdown, RELATIONS_SYSTEM, standingBonds, withRelations, type ParsedRelations, type RelationCue, type RelationsBriefOptions } from './chronicleRelations.ts'
+export { CONTINUITY_RULE, LEADUP_RULE, NEAR_STEPS, parseRelationsReply, relationCues, relationsBrief, relationsFixRequest, relationsMarkdown, RELATIONS_SYSTEM, standingBonds, withRelations, type ParsedRelations, type RelationCue, type RelationCuesOptions, type RelationsBriefOptions } from './chronicleRelations.ts'
 export { annalsCauseSection, identityTags, lastTurn, parseThreadsReply, threadsBrief, threadsDue, threadsFixRequest, THREADS_SYSTEM, type ParsedThreads, type ThreadBeat, type ThreadCue, type ThreadSeedState } from './chronicleThreads.ts'
 export { eventText } from './chronicleHappenings.ts'
 export { companies, companyLine, veteransIn, type Company } from './chronicleUnits.ts'
@@ -27,3 +27,8 @@ export { narratorLabel, storyAction, storyEvents, storyPick, storyRoll, storyTex
 export { podcastAction, podcastPick, podcastText, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 export { annalSubjects } from './chronicleSources.ts'
 export type { ChronicleArticle } from './types.ts'
+// The witnesses and compilers (the lab's `witnesses` recipe): plan, settings, accounts, histories.
+export { accountChecks, aRole, checkWitnessPlan, compileBrief, compileMaterial, compileRelations, compileSettingBrief, compileSkeleton, compileTriggers, COMPILE_SYSTEM, cultureBrief, CULTURE_SYSTEM, eventSize, frameForWitness, frameKey, nameSheet, namesBrief, NAMES_SYSTEM, parseNamesReply, planMarkdown, recordFate, recordsAsOf, rulerOf, seatOf, settingBrief, settingLine, SETTING_SYSTEM, witnessBrief, witnessCandidates, witnessPlan, WITNESS_SYSTEM, yearWarnings, type CompileTrigger, type KeptName, type RecordFate, type WitnessAuthor, type WitnessCandidate, type WitnessEntry, type WitnessPlan, type WitnessPlanOptions, type YearsOf } from './chronicleWitnesses.ts'
+export { ACCOUNTS_FEWER, ACCOUNTS_MORE, ACCOUNTS_PER_PERIOD } from './data/chronicleWitnesses.ts'
+export { calendar, yearText } from './chronicleReadings.ts'
+export { age as worldAge, warOutcome } from './chronicleRelations.ts'

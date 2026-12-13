@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { annalsBrief } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CONTINUITY_RULE, parseRelationsReply, relationCues, relationPairs, relationsBrief, relationsMarkdown, standingBonds, withRelations } from '../chronicleRelations.ts'
+import { CONTINUITY_RULE, firstNear, ladder, LEADUP_RULE, parseRelationsReply, phases, prizes, relationCues, relationPairs, relationsBrief, relationsMarkdown, standingBonds, warOutcome, withRelations } from '../chronicleRelations.ts'
+import { empireName } from '../chronicleSources.ts'
 import { recordRolls } from '../chronicleRolls.ts'
-import { CRISES_ANY, MEANS } from '../data/chronicleRelations.ts'
+import { CRISES_ANY, CRISES_MORE, CRISIS_BETRAYAL, LADDER, MEANS } from '../data/chronicleRelations.ts'
 import type { GameState } from '../rules.ts'
 import { fullAnnalsState } from './annalsFixture.ts'
 
@@ -100,5 +101,150 @@ describe('the relations pass', async () => {
     expect(gamey.problems.join(' ')).toMatch(/game words/)
     const kept = withRelations(state, 4, ok.entries)
     expect(relationsMarkdown(kept)).toContain('## The Minoans and the Kingdom of Kush')
+  })
+
+  it('keeps a fallen people\'s prizes, and rolls its bonds from them, not the default', () => {
+    // Kush (e69) fell in period 5: at the game's end it is in game.fallen, not game.empires.
+    expect(state.game.empires.e69).toBeUndefined()
+    const kush = state.game.fallen.find((e) => e.id === 'e69')!
+    const standing = { ...state, game: { ...state.game, empires: { ...state.game.empires, e69: kush }, fallen: state.game.fallen.filter((e) => e.id !== 'e69') } }
+    expect(prizes(state, 'e69').map((p) => p.word)).toEqual(prizes(standing, 'e69').map((p) => p.word))
+    expect(prizes(state, 'e69').length).toBeGreaterThan(0)
+    // With the other people's card unknown, the bond can only come from Kush's prizes.
+    const otherBlank = { ...state, game: { ...state.game, empires: { ...state.game.empires, e27: { ...state.game.empires.e27, cardId: -1 } } } }
+    const bond = relationCues(otherBlank, 4).find((c) => c.pair === 'e27|e69')!.bond
+    expect(bond.seeker).toBe('e69')
+    expect(prizes(state, 'e69').map((p) => p.word)).toContain(bond.prize)
+    expect(bond.means).not.toBe('envoys and gifts between the courts')
+  })
+
+  describe('the lead-up to the crisis (leadUp)', () => {
+    const on = { leadUp: true }
+    // Every period kept with a stub reply, so later periods see the earlier crises.
+    const played = (() => {
+      let s = state
+      for (let t = 1; t <= 7; t++) {
+        const cues = relationCues(s, t, on)
+        if (!cues.length) continue
+        const r = '```json\n' + JSON.stringify({ relations: cues.map((c) => ({ pair: c.pair, year: 'c. 1700 BC', text: `Envoys went between the courts in period ${t}.`, facts: [`a fact of ${c.pair} in period ${t}`] })) }) + '\n```'
+        const parsed = parseRelationsReply(r, s, t, on)
+        expect(parsed.errors).toEqual([])
+        s = withRelations(s, t, parsed.entries)
+      }
+      return s
+    })()
+
+    it('changes nothing when off: the same pairs, cues and brief as without it', () => {
+      for (let t = 1; t <= 7; t++) {
+        expect(relationCues(state, t, { leadUp: false })).toEqual(relationCues(state, t))
+        expect(relationsBrief(state, t, { leadUp: false })?.prompt).toEqual(relationsBrief(state, t)?.prompt)
+        for (const c of relationCues(state, t)) expect(Object.keys(c)).not.toEqual(expect.arrayContaining(['near']))
+      }
+      expect(relationsBrief(state, 4)!.prompt).not.toContain(LEADUP_RULE)
+    })
+
+    it('tells a pair from when their lands come near, before they meet in the record, with peace first', () => {
+      let earlier = 0
+      for (let t = 1; t <= 7; t++) {
+        const off = new Map(relationCues(state, t).map((c) => [c.pair, c]))
+        for (const c of relationCues(state, t, on)) {
+          expect(c.near ?? Infinity).toBeGreaterThanOrEqual(1)
+          const before = off.get(c.pair)
+          // A pair the record has met keeps its phase this period; it may only start earlier.
+          if (before) {
+            expect(c.phase).toBe(before.phase)
+            expect(c.met).toBeLessThanOrEqual(before.met)
+          }
+          if (c.met < (before?.met ?? Infinity)) {
+            earlier++
+            expect(c.near).toBe(c.met)
+            expect(phases(state, c.empires[0], c.empires[1], t, c.near)[0].phase).toBe('peace')
+          }
+        }
+        expect(relationPairs(state, t, on).length).toBeGreaterThanOrEqual(relationPairs(state, t).length)
+      }
+      expect(earlier).toBeGreaterThan(0)
+      // Near is the map's: a pair told only by the lead-up stood and was near by its first period.
+      const only = relationCues(state, 5, on).find((c) => !relationCues(state, 5).some((x) => x.pair === c.pair))
+      if (only) expect(firstNear(state, only.empires[0], only.empires[1], 5)).toBe(only.near)
+    })
+
+    it('climbs a ladder in peace: the bond sought first, then up in order, holding or stepping back, never past an incident', () => {
+      expect(LADDER.map((r) => r.id)).toEqual(['sought', 'sworn', 'fruit', 'friction', 'incident'])
+      let seen = 0
+      const last = Math.max(...state.game.chronicle.map((e) => e.turn))
+      const pairs = new Map(Array.from({ length: last }, (_, i) => relationPairs(state, i + 1, on)).flat().map((p) => [p.join('|'), p]))
+      for (const [a, b] of pairs.values()) {
+        const ps = phases(state, a, b, last, firstNear(state, a, b, last) ?? undefined)
+        const steps = ladder(state, a, b, ps)
+        let prev: number | null = null
+        for (const p of ps) {
+          if (p.phase !== 'peace') {
+            prev = p.phase === 'aftermath' ? 0 : null
+            continue
+          }
+          const s = steps.get(p.turn)!
+          seen++
+          if (prev === null) expect([s.move, s.rung]).toEqual(['start', 0])
+          else expect(s.rung - prev).toBe({ up: 1, leap: 2, hold: 0, back: -1 }[s.move as 'up'] ?? NaN)
+          expect(s.rung).toBeGreaterThanOrEqual(0)
+          expect(s.rung).toBeLessThan(LADDER.length)
+          prev = s.rung
+        }
+      }
+      expect(seen).toBeGreaterThan(0)
+      // A peace cue carries its rung, and the roll says it.
+      for (let t = 1; t <= 7; t++) for (const c of relationCues(state, t, on).filter((x) => x.phase === 'peace')) expect(c.roll.startsWith(LADDER.find((r) => r.id === c.rung)!.roll)).toBe(true)
+      // The same game rolls the same.
+      expect(relationCues(state, 6, on)).toEqual(relationCues(state, 6, on))
+    })
+
+    it('grows each crisis from the lead-up and never rolls a cause twice in a run', () => {
+      const crises = (played.game.relations ?? []).filter((r) => r.phase === 'crisis' && r.roll !== CRISIS_BETRAYAL)
+      expect(crises.length).toBeGreaterThan(0)
+      expect(new Set(crises.map((r) => r.roll)).size).toBe(crises.length)
+      const known = [...Object.values(MEANS).flatMap((m) => m.crises), ...CRISES_ANY, ...CRISES_MORE]
+      for (const r of crises) expect(known.some((c) => c.split('{')[0] && r.roll!.startsWith(c.split('{')[0]))).toBe(true)
+      // A crisis after peace names the lead-up it grows from, from the kept entry of that period; the brief carries it and the rule.
+      let grown = 0
+      for (let t = 1; t <= 7; t++) {
+        const kept = { ...played, game: { ...played.game, relations: (played.game.relations ?? []).filter((r) => r.turn < t) } }
+        for (const c of relationCues(kept, t, on).filter((x) => x.phase === 'crisis' && x.grows)) {
+          grown++
+          expect(c.grows!.turn).toBeLessThan(t)
+          expect(c.grows!.text).toContain(`a fact of ${c.pair} in period ${c.grows!.turn}`)
+          const brief = relationsBrief(kept, t, on)!.prompt
+          expect(brief).toContain(LEADUP_RULE)
+          expect(brief).toContain(`- the lead-up the spark grows from (period ${c.grows!.turn}, ${c.grows!.rung}): `)
+        }
+      }
+      expect(grown).toBeGreaterThan(0)
+    })
+
+    it('names who won the war in its aftermath, from the record, and the side that lost in the roll', () => {
+      // The Phoenicians and Babylonians fight in period 2: period 3 is the aftermath.
+      const c = relationCues(state, 3, on).find((x) => x.pair === 'e14|e21')!
+      expect(c.phase).toBe('aftermath')
+      const battles = state.game.chronicle.filter((e) => e.turn === 2 && e.kind === 'battle' && ['e14', 'e21'].every((id) => e.empires?.includes(id)))
+      expect(battles.length).toBeGreaterThan(0)
+      const won = battles.map((e) => ((e.data as { winner?: string }).winner === 'active' ? e.empires![0] : e.empires![1]))
+      expect(c.outcome!.winner).toBe(won[0])
+      expect(c.outcome!.loser).toBe(won[0] === 'e14' ? 'e21' : 'e14')
+      expect(c.outcome!.why).toContain('held the field')
+      expect(warOutcome(state, 'e14', 'e21', 3, phases(state, 'e14', 'e21', 3))).toEqual(c.outcome)
+      const brief = relationsBrief(state, 3, on)!.prompt
+      expect(brief).toContain(`- how the war ended (the engine reads it from the record; the rolled shape follows it): won by the ${empireName(state, c.outcome!.winner!)}; the side that lost: the ${empireName(state, c.outcome!.loser!)}.`)
+      // A roll that names the side that lost names it.
+      for (let t = 1; t <= 7; t++) for (const x of relationCues(state, t, on)) {
+        if (x.phase !== 'aftermath') expect(x.outcome).toBeUndefined()
+        else if (x.outcome!.loser && x.roll.includes('the side that lost')) expect(x.roll).toContain(`the side that lost (the ${empireName(state, x.outcome!.loser)})`)
+      }
+      // A capital taken (worth two battles) turns a war of one battle.
+      const swapped = { ...state, game: { ...state.game, chronicle: [...state.game.chronicle, { seq: 9999, turn: 2, kind: 'capitalFalls', text: '', empires: [c.outcome!.winner!, c.outcome!.loser!], areas: [], when: 'manoeuvre' } as unknown as (typeof state.game.chronicle)[number]] } }
+      expect(warOutcome(swapped, 'e14', 'e21', 3, phases(swapped, 'e14', 'e21', 3)).winner).toBe(c.outcome!.loser)
+      // Off: no outcome, no line.
+      expect(relationCues(state, 3).find((x) => x.pair === 'e14|e21')!.outcome).toBeUndefined()
+      expect(relationsBrief(state, 3)!.prompt).not.toContain('how the war ended')
+    })
   })
 })

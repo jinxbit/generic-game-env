@@ -146,6 +146,10 @@ export function runView(runs: string, id: string): RunView {
     .sort((a, b) => asked.indexOf(a.rec?.recipe ?? '') - asked.indexOf(b.rec?.recipe ?? '') || a.step.localeCompare(b.step))
     .map((p) => passView(p.step, p.rec?.turn ?? 0))
   const files = ['', '0-game', '1-story'].flatMap((d) => filesOf(join(runs, id, d)).map((f) => (d ? `${d}/${f}` : f)))
+  // A witnesses run: each period's plan (plan.md to read, plan.json to edit) and each history's skeleton and material.
+  const wdir = join(runs, id, '2-witnesses')
+  for (const t of subfolders(wdir).filter((t) => t.startsWith('turn-'))) for (const f of ['plan.md', 'plan.json', 'names.md']) if (existsSync(join(wdir, t, f))) files.push(`2-witnesses/${t}/${f}`)
+  for (const c of subfolders(join(wdir, 'compile'))) for (const f of ['skeleton.md', 'material.json', 'result.json']) if (existsSync(join(wdir, 'compile', c, f))) files.push(`2-witnesses/compile/${c}/${f}`)
   // The wording report is made when asked, from annals.md (wording.ts): every run has one, also an older one.
   if (files.includes('annals.md')) files.push(WORDING_FILE)
   return { config, summary, marks, steps, relations, sources, formats, files, spent: runSpent(join(runs, id)) }
@@ -172,7 +176,17 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
     return
   }
   const name = path.split('/').pop() ?? ''
-  if (!EDITABLE.has(name) || !/^(2-annals|2-relations|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md, output.override.md or model-advice.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
+  // A witnesses period's plan: yours to edit (witnesses.ts resolvePlan keeps it), if it still reads as JSON.
+  if (/^2-witnesses\/turn-\d+\/plan\.json$/.test(path)) {
+    try {
+      JSON.parse(text)
+    } catch (e) {
+      throw new HttpError(400, `plan.json must stay JSON: ${e instanceof Error ? e.message : String(e)}`)
+    }
+    writeText(file, text)
+    return
+  }
+  if (!EDITABLE.has(name) || !/^(2-annals|2-relations|2-witnesses|3-sources|4-formats)\//.test(path)) throw new HttpError(400, "Only a step's reply.md, brief.override.md, output.override.md or model-advice.md, or the run's recipe.json or recipe.sources.json, can be edited here.")
   if (name.endsWith('.override.md') && !text.trim()) rmSync(file, { force: true })
   else writeText(file, text)
   // A pasted advice has no reasoning: the one kept for an earlier answer goes.

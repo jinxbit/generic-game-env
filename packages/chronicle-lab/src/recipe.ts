@@ -23,6 +23,12 @@
 // one to the next; formats carry nothing. The last step must be a
 // transform of that stage that keeps the pass's result.
 //
+// A `witnesses` recipe (stage "witnesses", each "turn") takes the annals'
+// place: its runner (witnesses.ts) calls its steps by name, period by period
+// (plan, culture, setting, frame, witness, then compile-setting, compile and
+// names for each history due), so a step's model, effort and system prompt
+// come from the recipe while its brief comes from the engine.
+//
 // Built-in recipes are in packages/chronicle-lab/recipes/; your own go in
 // <runs>/recipes/ and win over a built-in of the same name. A prompt or
 // system value ending in `.md` is read from a file beside the recipe. A run
@@ -60,7 +66,7 @@ export interface Recipe {
   name: string
   description: string
   /** The stage it runs: the base annals (stage 2), the relations laid over them (after each turn's annals), the sources (stage 3, the invented annals) or a format players read (stage 4). */
-  stage: 'annals' | 'relations' | 'sources' | 'formats'
+  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'witnesses'
   /**
    * What one pass covers: an annals turn, or one empire's action in a turn
    * (`action`: Translate's split, chronicleFrame.ts, a pass per action, its
@@ -82,6 +88,9 @@ export interface Recipe {
   carry: string[]
   steps: StepDef[]
 }
+
+/** The steps a witnesses recipe must have, by name (witnesses.ts calls each in its place). */
+export const WITNESS_STEP_NAMES = ['plan', 'culture', 'setting', 'frame', 'witness', 'compile-setting', 'compile', 'names', 'keep']
 
 /** The recipe the game runs today; a run without one (made before recipes) ran this. */
 export const GAME_RECIPE = 'game'
@@ -159,12 +168,13 @@ export function readsOf(recipe: Recipe, index: number): string[] {
 /** Throws with every mistake in a recipe, so a bad one never starts a run. */
 export function checkRecipe(recipe: Recipe): void {
   const problems: string[] = []
-  if (recipe.stage !== 'annals' && recipe.stage !== 'relations' && recipe.stage !== 'sources' && recipe.stage !== 'formats') problems.push(`stage "${recipe.stage}": "annals", "relations", "sources" or "formats"`)
-  const each: string[] = recipe.stage === 'relations' ? ['turn'] : recipe.stage === 'sources' ? ['subject'] : recipe.stage === 'formats' ? [...FORMAT_KINDS] : ['turn', 'action']
+  if (recipe.stage !== 'annals' && recipe.stage !== 'relations' && recipe.stage !== 'sources' && recipe.stage !== 'formats' && recipe.stage !== 'witnesses') problems.push(`stage "${recipe.stage}": "annals", "relations", "sources", "formats" or "witnesses"`)
+  const each: string[] = recipe.stage === 'relations' || recipe.stage === 'witnesses' ? ['turn'] : recipe.stage === 'sources' ? ['subject'] : recipe.stage === 'formats' ? [...FORMAT_KINDS] : ['turn', 'action']
   if (!each.includes(recipe.each)) problems.push(`each "${recipe.each}": ${recipe.stage} passes are by ${each.map((e) => `"${e}"`).join(' or ')}`)
   if (recipe.mode !== undefined && (recipe.stage !== 'relations' || (recipe.mode !== 'live' && recipe.mode !== 'hindsight'))) problems.push(`mode "${recipe.mode}": only a relations recipe has one, "live" or "hindsight"`)
   if (recipe.annalsCause && recipe.mode !== 'hindsight') problems.push('annalsCause: only a hindsight relations recipe gives the annals a cause')
-  const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage)
+  // A witnesses recipe reuses the annals' Frame (its frame step's fixWith is withFrame).
+  const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage || (recipe.stage === 'witnesses' && TRANSFORMS[t].stage === 'annals' && !TRANSFORMS[t].keeps))
   if (!recipe.steps?.length) problems.push('it has no steps')
   const names = new Set<string>()
   recipe.steps?.forEach((s, i) => {
@@ -184,6 +194,8 @@ export function checkRecipe(recipe: Recipe): void {
       if (i === 0 && s.prompt === undefined) problems.push(`${at}: the first step needs a prompt`)
     } else problems.push(`${at}: kind is "llm" or "code"`)
   })
+  // The witnesses runner calls its steps by name (witnesses.ts WITNESS_STEPS).
+  if (recipe.stage === 'witnesses') for (const n of WITNESS_STEP_NAMES) if (!recipe.steps?.some((s) => s.name === n)) problems.push(`a witnesses recipe has a step named "${n}"`)
   const last = recipe.steps?.at(-1)
   if (last && !(last.kind === 'code' && last.use && TRANSFORMS[last.use]?.keeps && fits(last.use))) problems.push(`the last step must keep the pass (a code step using ${Object.values(TRANSFORMS).filter((t) => t.keeps && (t.stage === recipe.stage || t.stage === 'any')).map((t) => t.name).join(' or ')})`)
   if (problems.length) throw new Error(`The recipe "${recipe.name}" can't be run: ${problems.join('; ')}.`)

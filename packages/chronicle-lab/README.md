@@ -383,6 +383,20 @@ annals do read the relations, through Frame. `relationsBrief.continuity`
 gives each pair "the thread to pick up", its last entry's key fact, and asks
 the entry to say what became of it.
 
+`relationsBrief.leadUp` ("Lead-up to the crisis", 13 Dec 2026: the wars came
+out of nowhere, with the same rumour as the spark twice) gives each war a
+history before it. A pair is told from the first period in which both peoples
+stand and their lands come near (a land area of each the same or adjacent on
+the map, from where the record shows each people rose, marched or built), so
+a pair whose first meeting is a clash has peace entries first. Peace climbs a
+ladder in order (the bond sought, sworn, bearing fruit, then friction, then an
+incident), may hold or step back, and climbs faster under pressure (both
+pushing into one region, prizing the same, or one growing fast). A crisis's
+cue names the last friction or incident (else the last peace) it grows from,
+and no cause is rolled twice in a run while others remain; eight more causes
+join the roll. keepRelations reads the reply against the same pairs. Off,
+every brief is as before.
+
 ### Looking back: the second implementation
 
 `--relations relations-hindsight` (the same picker) is the other way to write
@@ -423,6 +437,57 @@ A contest has no rolled lens any more (it did until 12 Dec 2026, when a
 battle could be told as a trade, a marriage or a faith): the annals tell it
 as the armed clash the record shows, and why the peoples came to blows is
 the relations' to tell.
+
+## Witnesses and compilers (recipe `witnesses`)
+
+The chronicle told by people who lived it, then gathered into histories by
+people who came after (Lior, 13 Dec 2026: "a witness writes like Thucydides;
+a compiler is like Tacitus"). It takes the annals' place: give it as the run's
+recipe (`npm run lab -- run <game> --recipe witnesses --writer batch`), and
+the run writes no annals. It runs alone: no relations, sources or formats
+(its histories read the engine's relations themselves, and its accounts are
+the sources), so the New run page hides them and the lab refuses them. The engine side, and why, is
+`packages/seven-ages/src/chronicleWitnesses.ts`; the menus it rolls from
+(event sizes, kinds of account, roles, biases, what becomes of records,
+compilers' roles and views) are `packages/seven-ages/src/data/chronicleWitnesses.ts`;
+the runner is `src/witnesses.ts`.
+
+After Translate, period by period, each phase's calls at once (one batch
+with the batch writer):
+
+| Step | Model | What |
+| --- | --- | --- |
+| plan | engine | About ten accounts from the period's actions by size (a capital taken, a battle, a rise or fall, a founding, a betrayal, a crossing): each a kind of account (a general's report, a soldier's letter, a victory stele, a lament; a ruler's memoir, a court diary, a decree; a dedication, a builder's record; a merchant's letter, a traveller's tale; an envoy's report, an oath tablet, a rumour), a side (winner, loser, bystander, own), a role and one or two biases. The period's biggest decision is told by its ruler more often than not. A memoir or diary goes on while its author lives; an author dies with their people, or by roll. Each record is kept at its people's seat; when that is taken later it may be lost, or known only as once told. The histories due after the period: a people's fall, an age's end, the game's end. |
+| culture | Haiku | A culture sheet per people and age (rule and titles, pride, wants, gods and oaths, naming, how they count years), reused across periods. |
+| setting | Haiku | Each account's author: name, role, home, biases, where they stood, what they saw and missed, mood, one detail. A series keeps its author's earlier setting. |
+| frame | Sonnet | The annals' Frame, with no hindsight, only for the actions of planned accounts that need it: a ruler-author gets it as their own reasons, an author of either side near the decision as reasons heard or guessed; others none. |
+| witness | Sonnet | One account per plan entry, about 250 to 400 words of free text, from the entry's events only (Translate's words), with the setting, the culture sheet, the name sheet (peoples, rulers the record names, places, battle sites, period years, and the names histories have fixed) and, for a series, the author's earlier accounts. |
+| compile-setting | Haiku | The compiler: a role, a moral view and a distance in years rolled by the engine, worded. |
+| compile | Opus | A history from the accounts that survived when it was written (lost ones are missing; once-told ones are named, no more), the engine's skeleton (who rose, held, fell and when; each war's sides, years and winner, from `warOutcome`) and the relations cues of the peoples involved, as material. |
+| names | Haiku | The names the history fixes (people, places, named events) join the name sheet of later periods' witnesses; where the history strays from the skeleton (a wrong winner, a year out of range) is a warning, never a failure. |
+
+On disk, in `2-witnesses/`: `turn-03/plan.json` (yours to edit) and
+`plan.md` (to read), `turn-03/names.md` (the period's name sheet),
+`turn-03/w03-02/1-setting/` and `2-witness/`, `turn-03/frames/e36-30/`,
+`cultures/e20-age-1/`, and `compile/fall-e20/` (`1-setting/`, `2-compile/`,
+`3-names/`, `skeleton.md`, `material.json`, `result.json`). At the top of the
+run: `witnesses.md` (every plan and account), `histories.md` (with the
+check's warnings) and `names.md`. Each llm call is an llm step as anywhere
+in the lab: reused while its prompt is the same, its `reply.md` editable.
+
+**Editing the plan.** Change an entry in `plan.json` (its kind, side, role,
+biases, author, fate, or its events) and resume: the run keeps your plan (it
+differs from `plan.engine.json`, what the engine made last) and only what
+reads the changed entries is written again: its setting and account, a later
+account of the same series, and the histories that read it. Delete your
+`plan.json` to go back to the engine's.
+
+**Options.** The recipe's plan step takes `accounts` (10). On the Options
+page and the command line: `witnessPlan.fewer` (6 a period),
+`witnessPlan.more` (14) and `witnessPlan.twoSides` (a big event, a capital
+taken or a battle, gets a second account from the opposite side). Models
+are the recipe's per step; change one for a run as for any step
+(`--api witnesses/compile=@claude-sonnet-5-5`).
 
 ## Stage 3: the sources
 
@@ -543,7 +608,7 @@ The lab has a default budget per run, kept in `<runs>/settings.json`: `npm run l
 
 ## Step options
 
-A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `annalsBrief.variety` (fresh words each time: the register asks for them, the brief ends with the phrases the annals so far have worn out, and the engine's "tracked" wording, which leaked into the annals as "no tracked people", is reworded; 13 Dec 2026), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken), `frameBrief.onlyKnownThen` (Frame gets nothing from after the action), `frameBrief.standingBonds` (Frame gets what the relations fixed between the acting people and others in earlier periods, its "standing bonds", so the annals stop contradicting the relations: the one place the annals read them; a period's relations are written after its annals, so only earlier periods' are there; 13 Dec 2026) and `relationsBrief.continuity` (each relations entry opens from its pair's last key fact, given as "the thread to pick up", and says what became of it). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
+A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `annalsBrief.variety` (fresh words each time: the register asks for them, the brief ends with the phrases the annals so far have worn out, and the engine's "tracked" wording, which leaked into the annals as "no tracked people", is reworded; 13 Dec 2026), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken), `frameBrief.onlyKnownThen` (Frame gets nothing from after the action), `frameBrief.standingBonds` (Frame gets what the relations fixed between the acting people and others in earlier periods, its "standing bonds", so the annals stop contradicting the relations: the one place the annals read them; a period's relations are written after its annals, so only earlier periods' are there; 13 Dec 2026) `relationsBrief.continuity` (each relations entry opens from its pair's last key fact, given as "the thread to pick up", and says what became of it), `witnessPlan.fewer`, `witnessPlan.more` and `witnessPlan.twoSides` (the witnesses' plan: six or fourteen accounts a period, and a second account from the other side of a big event) and `relationsBrief.leadUp` (the lead-up to the crisis: pairs from when their lands come near, a ladder of peace to friction and an incident, each crisis grown from it with a cause not used before in the run). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
 
 On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options** (and a run page's "Fork or rerun with other step options", ticked as the run has them), a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
 

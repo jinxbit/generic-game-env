@@ -53,6 +53,13 @@ interface HarvestLine { empireId: string; what: string; glory: number; value?: n
 const REGION: Record<string, string> = { world: 'the wide world', asia: 'Asia', europe: 'Europe', africa: 'Africa', america: 'the Americas', oceania: 'Oceania' }
 const regionWord = (r: string) => REGION[r] ?? r.replace(/\b\w/g, (c) => c.toUpperCase())
 
+/** An areas glory category in plain words: "the lands of Asia", "the seas everywhere". */
+export function areasWords(c: GloryCategory): string {
+  const where = c.region ?? 'its region'
+  if (where === 'world') return c.areaKind === 'sea' ? 'the seas everywhere' : c.areaKind === 'land' ? 'lands everywhere' : 'lands and seas everywhere'
+  return c.areaKind === 'sea' ? `the seas of ${regionWord(where)}` : `the lands of ${regionWord(where)}`
+}
+
 /**
  * What a people strives for, from its card's harvest glory categories, in
  * plain words. Listed as equals: the card ranks none above the others, so no
@@ -61,11 +68,7 @@ const regionWord = (r: string) => REGION[r] ?? r.replace(/\b\w/g, (c) => c.toUpp
 export function ambitionWords(cardId: number): string[] {
   if (!hasCard(cardId)) return []
   const one = (c: GloryCategory): string => {
-    if (c.kind === 'areas') {
-      const where = c.region ?? 'its region'
-      if (where === 'world') return c.areaKind === 'sea' ? 'the seas everywhere' : c.areaKind === 'land' ? 'lands everywhere' : 'lands and seas everywhere'
-      return c.areaKind === 'sea' ? `the seas of ${regionWord(where)}` : `the lands of ${regionWord(where)}`
-    }
+    if (c.kind === 'areas') return areasWords(c)
     if (c.kind === 'nonEuropean') return 'lands far from the old centres'
     return (GLORY_CORE[c.kind] ?? c.kind).replace('{resource}', c.resource ?? 'a good of the earth').replace('{religion}', c.religion ?? 'its own')
   }

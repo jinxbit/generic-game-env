@@ -11,7 +11,9 @@
 // with where it comes from (engine/trade.ts tradeValue — the very sum a
 // Trade's reveal adds the played cards to, so the two can't disagree). With
 // `vs` (a trade partner button) it also compares the two sides' values before
-// the cards. At the foot: its owner, as the player tooltip shows them
+// the cards. Its income, line by line as a Production now would pay it
+// (each area, halvings, tithes, upkeep, what is left: ./ProductionTip.tsx
+// ProductionLines). At the foot: its owner, as the player tooltip shows them
 // (./PlayerTip.tsx).
 //
 // Only what the viewer may see: the table's game is the redacted one, and
@@ -34,6 +36,7 @@ import { unitColour } from '../Board.tsx'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import type { Table } from './context.ts'
 import { PlayerTipBody } from './PlayerTip.tsx'
+import { ProductionLines } from './ProductionTip.tsx'
 
 export interface EmpirePeek {
   empire: EmpireId
@@ -109,6 +112,11 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
         </div>
       )}
       <div className="text-neutral-300">{tokenText(g.markers.find((m) => m.empireId === e.id), t.me)}</div>
+      {/* Income and where it comes from, as a Production now would pay it (./ProductionTip.tsx, the same lines as the Production card). */}
+      <div className="border-t border-neutral-800 pt-1">
+        <div className="mb-0.5 font-semibold text-emerald-300">Income · next Production</div>
+        <ProductionLines t={t} ctx={ctx} e={e} />
+      </div>
       <div className="border-t border-neutral-800 pt-1">
         <div className="flex justify-between font-semibold">
           <span>Trade value</span>

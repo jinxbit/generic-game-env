@@ -190,7 +190,7 @@ describe('map table', () => {
     fireEvent.mouseMove(screen.getAllByRole('button', { name: /^Production \(/ })[0], { clientX: 50, clientY: 50 })
     const card = screen.getByRole('tooltip', { name: 'Production outlook' })
     for (const text of ['Treasury now', 'Upkeep for', 'Income']) expect(card.textContent).toContain(text)
-    expect(card.textContent).toMatch(/Left to build with|Short for upkeep/)
+    expect(card.textContent).toMatch(/After production|Short for upkeep/)
     // The P face itself shows the net: income less tithes and upkeep, green when positive, red when negative.
     const empire = Object.values(s.game.empires).find((e) => e.owner === me)!
     const o = productionOutlook(contextFor(s, null), empire)

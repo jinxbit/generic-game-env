@@ -13,6 +13,9 @@
 // where it goes (leaving → Persia, unpaid → pool, retiring, artefacts lost);
 // a city's new value, a fort, disorder paid off. Only your own plan is ever
 // previewed.
+//
+// On a phone there is no hover: a tap on an area shows this card in the
+// bottom sheet instead (`inline`, ./MapTable.tsx MobileTable).
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { UNIT_TYPE } from '../../engine/query.ts'
@@ -26,7 +29,8 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 const Planned = ({ children }: { children: string }) => <span className="ml-0.5 rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
 
-export function HoverCard({ t, area }: { t: Table; area: AreaId }) {
+/** `inline`: drawn in a panel (the phone's area sheet, ./MapTable.tsx) rather than as a tooltip. */
+export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId; inline?: boolean }) {
   const g = t.view
   const was = t.g
   const a = g.map.areas.find((x) => x.id === area)
@@ -46,7 +50,7 @@ export function HoverCard({ t, area }: { t: Table; area: AreaId }) {
     return `${ARTEFACT_BY_ID[id]?.name ?? id} (${t.empireName(emp)})`
   }
   return (
-    <div className="pointer-events-none w-72 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip">
+    <div className={inline ? 'text-xs text-neutral-200' : 'pointer-events-none w-72 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl'} role={inline ? undefined : 'tooltip'}>
       <div className="flex items-baseline gap-2">
         <strong className="text-sm text-neutral-50">{a.name}</strong>
         <span className="text-neutral-500">{a.grid}</span>

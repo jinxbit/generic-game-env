@@ -499,7 +499,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
           </svg>
         </div>
       </div>
-      <div className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded bg-neutral-900/80 p-1">
+      <div hidden={props.noZoomButtons} className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded bg-neutral-900/80 p-1">
         <button type="button" className={button} onClick={() => animateTo(live.current / STEP)} aria-label="Zoom out">
           −
         </button>

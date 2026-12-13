@@ -82,6 +82,8 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   onHover?: (area: AreaId | null) => void
   /** Fill the container's height (the map table). */
   fill?: boolean
+  /** Hide the − / + / Fit buttons (a phone: pinch zooms; Lior, 13 Dec 2026). */
+  noZoomButtons?: boolean
   /** The viewer: their own stacks fan out on hover; the others' show only their top counter. */
   me?: PlayerId | null
   /** Which kinds of piece to draw (map-mode bar). */
@@ -452,7 +454,7 @@ function ScrollableMap(props: MapProps) {
           <MemoDrawing {...props} detail={detailAt(zoom)} />
         </div>
       </div>
-      <div className={`absolute ${props.fill ? 'top-2 right-2' : 'top-2 right-4'} flex items-center gap-1 rounded bg-neutral-900/80 p-1`}>
+      <div hidden={props.noZoomButtons} className={`absolute ${props.fill ? 'top-2 right-2' : 'top-2 right-4'} flex items-center gap-1 rounded bg-neutral-900/80 p-1`}>
         <button type="button" className={button} onClick={() => animateTo(live.current / STEP)} aria-label="Zoom out">
           −
         </button>

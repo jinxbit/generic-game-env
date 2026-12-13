@@ -29,17 +29,6 @@ describe('resolveHistory', () => {
     expect(resolveHistory([a, b, undo(), undo()])).toEqual({ effective: [], canUndo: false, canRedo: true })
   })
 
-  it('moves the pointer by an UNDO_ACTION/REDO_ACTION entry\'s steps when it has them', () => {
-    const a = pickBy('p1', 1)
-    const b = pickBy('p2', 2)
-    const c = pickBy('p1', 3)
-    const undo2 = entry({ type: 'UNDO_ACTION', playerId: 'p1', steps: 2 })
-    const redo2 = entry({ type: 'REDO_ACTION', playerId: 'p1', steps: 2 })
-    expect(resolveHistory([a, b, c, undo2])).toEqual({ effective: [a], canUndo: true, canRedo: true })
-    expect(resolveHistory([a, b, c, undo2, redo2])).toEqual({ effective: [a, b, c], canUndo: true, canRedo: false })
-    expect(resolveHistory([a, undo2]).effective).toEqual([])
-  })
-
   it('never moves the pointer below zero', () => {
     const a = pickBy('p1', 1)
     expect(resolveHistory([a, undo(), undo(), undo(), redo()]).effective).toEqual([a])

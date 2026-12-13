@@ -36,7 +36,7 @@
 // Pure — no React, no I/O; the SDK's registry must hold the game (it does
 // wherever rules run).
 
-import { applyLoggedAction, createNewGame, resolveHistory, stepsOf, type LoggedAction } from '@game-platform/sdk'
+import { applyLoggedAction, createNewGame, resolveHistory, type LoggedAction } from '@game-platform/sdk'
 import { entityId, type PastLeaders } from './chronicleEntities.ts'
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
@@ -912,11 +912,11 @@ function startWalk(state: GameState, given: GameState | undefined) {
         self.lastKey = entryKey(entry)
         const type = entry.action.type
         if (type === 'UNDO_ACTION') {
-          pointer = Math.max(0, pointer - stepsOf(entry))
+          pointer = Math.max(0, pointer - 1)
           continue
         }
         if (type === 'REDO_ACTION') {
-          pointer = Math.min(substantive.length, pointer + stepsOf(entry))
+          pointer = Math.min(substantive.length, pointer + 1)
           continue
         }
         if (type === 'SET_ADMIN_MODE') continue

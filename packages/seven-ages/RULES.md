@@ -124,6 +124,12 @@ are structured data from rules version 2, and more of them run from version 8
 - **AMBIG-14 (Technology, Option 7).** Only markers showing Destiny count as
   "takers" for the technology limit. A Wild card used as Destiny isn't known
   in advance, so it doesn't count.
+- **Wild card plan (convenience, no rules change).** A Wild card's owner may
+  say what it really is when placing it (press another action button with W
+  chosen) or later while it is face-down (`WILD_PLAN`). It is then offered
+  only at that action, so its owner is not asked at every other one; unset,
+  it is offered at every action as the rulebook has it. The plan is as secret
+  as the face. Old games never set one, so no rules version bump.
 - **AMBIG-15 (event timing).** Events are played only at the player's own
   moments (rules version 9 adds the events of AMBIG-20): their Civilise and Destiny, and from rules version 7 their own
   Start empire (before choosing a card, and in the set-up build) and

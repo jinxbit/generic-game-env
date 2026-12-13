@@ -78,7 +78,7 @@ export function specsFor(g: GameData, me: PlayerId): ActionSpec[] {
       out.push({ type: 'PLACE_CADENCE', label: 'Place cadence markers', fields: [{ key: 'noProgress', label: 'No progress', kind: 'select', options: opt(ACTIONS) }, { key: 'noProgressIfTradeNeg', label: 'No progress if trade < 0', kind: 'select', options: opt(ACTIONS) }, { key: 'extraIfTradeHigh', label: 'Extra if trade high', kind: 'select', options: opt(ACTIONS) }] })
       break
     case 'flip':
-      out.push({ type: 'FLIP', label: `Flip a ${s.action} marker`, fields: [{ key: 'markerId', label: 'Marker', kind: 'select', options: g.markers.filter((m) => m.owner === me && !m.flipped && (m.face === s.action || m.face === 'wild')).map((m) => ({ value: m.id, label: `${m.face} on ${m.empireId ? g.empires[m.empireId]?.name ?? 'a fallen empire' : 'no empire'}` })) }, { key: 'forumPass', label: 'Forum pass', kind: 'bool', optional: true }], fixed: { as: s.action } })
+      out.push({ type: 'FLIP', label: `Flip a ${s.action} marker`, fields: [{ key: 'markerId', label: 'Marker', kind: 'select', options: g.markers.filter((m) => m.owner === me && !m.flipped && (m.face === s.action || (m.face === 'wild' && (!m.plan || m.plan === s.action)))).map((m) => ({ value: m.id, label: `${m.face} on ${m.empireId ? g.empires[m.empireId]?.name ?? 'a fallen empire' : 'no empire'}` })) }, { key: 'forumPass', label: 'Forum pass', kind: 'bool', optional: true }], fixed: { as: s.action } })
       out.push({ type: 'PASS_ACTION', label: 'Pass', fields: [] })
       out.push({ type: 'USE_PLUS_GO', label: '+1 go (Forum)', fields: [{ key: 'as', label: 'As', kind: 'select', options: opt(ACTIONS) }, { key: 'empireId', label: 'Empire', kind: 'myEmpire' }] })
       break

@@ -665,6 +665,13 @@ export interface ActionMarker {
   flipped: boolean
   /** What it did once flipped (a Wild card's chosen action, or 'pass' for Forum). */
   usedAs: ActionKind | 'pass' | 'vote' | null
+  /**
+   * A Wild card's owner may say up front what it really is (WILD_PLAN, or a
+   * placement's `plan`): it is then offered only at that action, so the
+   * owner isn't asked at every other one. Changeable while it is face-down;
+   * absent = asked at every action, as before. Secret, like the face.
+   */
+  plan?: ActionKind
   /** Set on a redacted copy: another player's unflipped marker (its face is not shown). */
   hidden?: boolean
 }
@@ -1425,7 +1432,9 @@ export type GameAction =
   | (Base & { type: 'DISCARD_TO_LIMIT'; discard: number[] })
   // turn start
   | (Base & { type: 'DRAFT_MARKER'; face: MarkerFace })
-  | (Base & { type: 'PLACE_MARKERS'; prompt: number; placements: { empireId: EmpireId | null; face: MarkerFace }[] })
+  | (Base & { type: 'PLACE_MARKERS'; prompt: number; placements: { empireId: EmpireId | null; face: MarkerFace; plan?: ActionKind }[] })
+  /** What a face-down Wild card really is (ActionMarker.plan); null = ask at every action again. */
+  | (Base & { type: 'WILD_PLAN'; markerId: string; plan: ActionKind | null })
   | (Base & { type: 'PLACE_CADENCE'; noProgress: MarkerFace; noProgressIfTradeNeg: MarkerFace; extraIfTradeHigh: MarkerFace })
   // every action
   | (Base & { type: 'FLIP'; markerId: string; as?: ActionKind; forumPass?: boolean })

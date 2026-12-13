@@ -15,8 +15,9 @@
 // the step being played adds its own marks: pink outlines where you can act,
 // "n left" badges while building, movement costs while moving, conflicts in red.
 //
-// Under 900px wide the map fills the screen under the top bar and the panels
-// open in a bottom sheet from handles on its sides — MobileTable.
+// Under 900px wide the map fills the screen under the top bar, and a panel at
+// the bottom shows an area tapped, the game's information or the plan, from
+// two small buttons in the map's bottom corners — MobileTable.
 
 import type { GameViewProps, PlatformSlots } from '@game-platform/sdk/ui'
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -64,6 +65,7 @@ import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
 import { useKeyHints } from '../keyHints.tsx'
+import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
 import { WhyNotCard } from './WhyNot.tsx'
 
@@ -533,7 +535,8 @@ function MapOrGrid({ grid, ...props }: Parameters<typeof MapSvg>[0] & { grid: bo
 }
 
 /** The map and everything drawn over it. */
-function MapStage({ t, api, platform, render, focus, setFocus, compact = false }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; setFocus: (id: number | null) => void; compact?: boolean }) {
+/** `onAreaPick`: a tap that only selects an area (or clears it), not one a plan or a step takes — the phone shows the area in its sheet. */
+function MapStage({ t, api, platform, render, focus, setFocus, compact = false, onAreaPick }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; setFocus: (id: number | null) => void; compact?: boolean; onAreaPick?: (area: AreaId | null) => void }) {
   const [hover, setHover] = useState<AreaId | null>(null)
   const [pointer, setPointer] = useState({ x: 0, y: 0 })
   const stage = useRef<HTMLDivElement>(null)
@@ -569,7 +572,9 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false }
     const s = t.g.step
     if (t.myTurn && s.kind === 'setup' && s.stage === 'capital' && t.selected === a) return t.act({ type: 'SETUP_CAPITAL', area: a })
     if (t.myTurn && s.kind === 'conflicts' && !s.conflict && s.areas.includes(a)) return t.act({ type: 'RESOLVE_CONFLICT', area: a })
-    t.setSelected(a === t.selected ? null : a)
+    const next = a === t.selected ? null : a
+    t.setSelected(next)
+    onAreaPick?.(next)
   }
   return (
     <div
@@ -581,6 +586,7 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false }
       <MapOrGrid
         grid={mapViewOf(t, api) === 'grid'}
         fill
+        noZoomButtons={compact}
         map={t.g.map}
         game={t.view}
         me={t.me}
@@ -602,12 +608,13 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false }
         onSelect={onSelect}
         onHover={setHover}
       />
-      <div className="pointer-events-none absolute top-2 left-2 z-20 flex max-w-[calc(100%-14rem)] flex-col gap-2">
+      <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 ${compact ? 'max-w-[calc(100%-1rem)]' : 'max-w-[calc(100%-14rem)]'}`}>
         <MapModeBar t={t} api={api} compact={compact} />
         {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
       </div>
-      {hover && !t.moving?.origin && (
+      {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
+      {hover && !compact && !t.moving?.origin && (
         <Tooltip x={pointer.x} y={pointer.y}>
           <HoverCard t={t} area={hover} />
         </Tooltip>
@@ -774,116 +781,197 @@ export function MapTable(props: Props) {
 
 // ------------------------------------------------------------------ mobile
 
-type Side = 'left' | 'right'
-type SheetTab = { id: string; label: string; icon: string; side: Side; badge?: number; render: () => ReactNode }
+type Group = 'info' | 'plan'
+type SheetTab = { id: string; label: string; group: Group; badge?: number; render: () => ReactNode }
 
 /**
- * Under 900px: the top bar, the map filling the screen, and the panels in a
- * bottom sheet (Lior, 12 Dec 2026: first side drawers, then "opened in the
- * bottom of the screen… scrollable… compact"). Handles on the map's edges open
- * the sheet on a panel — on the left the Empires, the Progress track
- * (./ProgressTrack.tsx), the Money (every treasury, ./Treasury.tsx), the Log (with Combat and Chat) and the Chronicle; on the right the Orders and the Hand, as the
- * desktop docks have them — and its tab row switches between all seven. The
- * sheet takes the screen's lower part and the map shrinks above it, so it
- * stays in view and can be played while the Orders are open; its content
- * scrolls, and ▴ raises it. The hand is not laid over the map on a phone
- * ("the card should not be always visible"): its tray is the Hand tab, whose
- * handle lights up when the step asks for a card.
+ * Under 900px: the top bar and the map filling the rest of the screen, with a
+ * panel at the bottom that shows only when asked for (Lior, 13 Dec 2026, after
+ * side drawers and then a sheet opened from handles on both edges):
+ *  - a tap on an area shows it in the panel — the area card a desktop shows
+ *    on hover (./HoverCard.tsx), since a phone has no hover;
+ *  - the small button at the bottom left opens the panel on the game's
+ *    information: the Empires, the Progress track (./ProgressTrack.tsx), the
+ *    Money (./Treasury.tsx), the Log (with Combat and Chat) and the Chronicle;
+ *  - the small button at the bottom right opens it on the plan (the Orders),
+ *    with the Hand next to it — on the Hand when the step asks for a card.
+ * A sideways swipe on the panel moves to the next or previous tab of its
+ * group (the tab row says where you are; a tap on a tab works too). The map's views, modes and layers fold into one button at the top
+ * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
  *
- * The sheet stays mounted while shut (only hidden), so a plan being made in
- * the Orders keeps its state. The button that sends it is mirrored on the
- * right edge while the Orders don't show (useSubmitMirror), so a manoeuvre
- * can be planned on the whole map and sent without opening them.
+ * The map shrinks above the panel, so it stays in view and can be played while
+ * the Orders are open; the panel's content scrolls, and ▴ raises it. Every tab
+ * stays mounted while shut (only hidden), so a plan being made in the Orders
+ * keeps its state. The button that sends the plan is mirrored above the right
+ * button while the Orders don't show (useSubmitMirror), so a manoeuvre can be
+ * planned on the whole map and sent without opening them.
  */
 function MobileTable({ t, api, platform, render }: { t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
-  const [open, setOpen] = useState<string | null>(null)
-  const [last, setLast] = useState('orders')
+  // What the panel shows: an area, a group of tabs, or nothing.
+  const [open, setOpen] = useState<Group | 'area' | null>(null)
+  const [area, setArea] = useState<AreaId | null>(null)
+  const [current, setCurrent] = useState<Record<Group, string>>({ info: 'empires', plan: 'orders' })
   const [tall, setTall] = useState(false)
   const ordersRef = useRef<HTMLDivElement>(null)
   const submit = useSubmitMirror(ordersRef)
   const chatUnread = platform?.chatUnread ?? 0
+  const handAsked = handPickMode(t) !== null
+  // A long press shows what a hover would (../longPress.tsx).
+  const root = useRef<HTMLDivElement>(null)
+  const pressTip = useLongPressHover(root)
   const tabs: SheetTab[] = [
-    { id: 'orders', label: 'Orders', icon: PANEL_ICON.orders, side: 'right', render: () => <div ref={ordersRef} className="h-full min-h-0">{render('orders')}</div> },
-    { id: 'hand', label: 'Hand', icon: PANEL_ICON.cards, side: 'right', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
-    { id: 'empires', label: 'Empires', icon: PANEL_ICON.empires, side: 'left', render: () => <EmpiresPanel t={t} compact /> },
-    { id: 'progress', label: 'Progress', icon: PANEL_ICON.progress, side: 'left', render: () => <ProgressTrack t={t} /> },
-    { id: 'treasury', label: 'Money', icon: PANEL_ICON.treasury, side: 'left', render: () => <TreasuryPanel t={t} compact /> },
-    { id: 'log', label: 'Log', icon: PANEL_ICON.log, side: 'left', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
-    { id: 'chronicle', label: 'Chronicle', icon: PANEL_ICON.chronicle, side: 'left', render: () => render('chronicle') },
+    { id: 'empires', label: 'Empires', group: 'info', render: () => <EmpiresPanel t={t} compact /> },
+    { id: 'progress', label: 'Progress', group: 'info', render: () => <ProgressTrack t={t} /> },
+    { id: 'treasury', label: 'Money', group: 'info', render: () => <TreasuryPanel t={t} compact /> },
+    { id: 'log', label: 'Log', group: 'info', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
+    { id: 'chronicle', label: 'Chronicle', group: 'info', render: () => render('chronicle') },
+    { id: 'orders', label: 'Orders', group: 'plan', render: () => <div ref={ordersRef} className="h-full min-h-0">{render('orders')}</div> },
+    { id: 'hand', label: 'Hand', group: 'plan', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
   ]
-  const show = (id: string) => {
-    setLast(id)
-    setOpen(open === id ? null : id)
+  const group = open === 'info' || open === 'plan' ? open : null
+  const row = group ? tabs.filter((x) => x.group === group) : []
+  const at = group ? row.findIndex((x) => x.id === current[group]) : -1
+  const go = (id: string) => group && setCurrent((c) => ({ ...c, [group]: id }))
+  const step = (d: 1 | -1) => {
+    if (!group || at < 0) return
+    const next = row[at + d]
+    if (next) go(next.id)
   }
-  const active = open ?? last
+  const swipe = useSwipe(step)
+  const toggle = (g: Group) => {
+    if (open === g) return setOpen(null)
+    // The plan opens on the Hand while the step asks for a card.
+    if (g === 'plan' && handAsked) setCurrent((c) => ({ ...c, plan: 'hand' }))
+    setOpen(g)
+  }
+  // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
+  const onAreaPick = (a: AreaId | null) => {
+    if (a) {
+      setArea(a)
+      if (open !== 'plan') setOpen('area')
+    } else if (open === 'area') setOpen(null)
+  }
+  const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
+  const visibleTab = (x: SheetTab) => open === x.group && x.id === current[x.group]
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={root} className="flex h-full min-h-0 flex-col [-webkit-touch-callout:none] [&_button]:select-none">
+      {pressTip}
       <TopBar t={t} platform={platform} />
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} compact />
-        {(['left', 'right'] as const).map((side) => (
-          <div key={side} className={`absolute top-1/2 z-30 flex -translate-y-1/2 flex-col gap-1.5 ${side === 'left' ? 'left-0 items-start' : 'right-0 items-end'}`} aria-label={side === 'left' ? 'Left panels' : 'Right panels'}>
-            {tabs
-              .filter((x) => x.side === side)
-              .map((x) => {
-                const hot = (x.id === 'orders' && t.myTurn) || (x.id === 'hand' && handPickMode(t) !== null)
-                const on = open === x.id
-                return (
-                  <button
-                    key={x.id}
-                    type="button"
-                    onClick={() => show(x.id)}
-                    aria-label={`${on ? 'Close' : 'Open'} ${x.label}`}
-                    aria-expanded={on}
-                    className={`relative flex h-11 w-10 flex-col items-center justify-center border border-neutral-700 text-base leading-none shadow-lg ${side === 'left' ? 'rounded-r-lg border-l-0' : 'rounded-l-lg border-r-0'} ${on ? 'bg-amber-900 text-amber-100' : hot ? 'bg-amber-700/90 text-white' : 'bg-neutral-900/90 text-neutral-200'}`}
-                  >
-                    <span aria-hidden>{x.icon}</span>
-                    <span className="mt-0.5 text-[9px]">{x.label}</span>
-                    {x.badge ? <span className="absolute -top-1 right-0 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{x.badge}</span> : null}
-                    {hot && !on ? <span className="absolute -top-1 left-0 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
-                  </button>
-                )
-              })}
-            {side === 'right' && open !== 'orders' && submit && (
-              <button
-                type="button"
-                disabled={submit.disabled || t.submitting}
-                onClick={submit.press}
-                title={submit.label}
-                className="mt-2 mr-1 max-w-[60vw] truncate rounded-lg border border-amber-400 bg-amber-600 px-3 py-2 text-sm font-semibold text-white shadow-xl disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-400"
-              >
-                ↵ {submit.label}
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-      <section hidden={!open} aria-label="Panels" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
-        <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1" role="tablist">
-          <div className="flex min-w-0 flex-1 overflow-x-auto">
-            {tabs.map((x) => (
-              <button key={x.id} type="button" role="tab" aria-selected={x.id === active} onClick={() => show(x.id)} className={`shrink-0 border-b-2 px-2.5 py-2 text-xs ${x.id === active ? 'border-amber-400 text-amber-200' : 'border-transparent text-neutral-400'}`}>
-                {x.label}
-                {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
-            {tall ? '▾' : '▴'}
+        <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} compact onAreaPick={onAreaPick} />
+        <div className="absolute bottom-3 left-3 z-30">
+          <button type="button" onClick={() => toggle('info')} aria-label={open === 'info' ? 'Close the panels' : 'Open the panels: empires, progress, money, log, chronicle'} aria-expanded={open === 'info'} className={corner(open === 'info', false)}>
+            <span aria-hidden>☰</span>
+            {chatUnread ? <span className="absolute -top-1 -right-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
           </button>
+        </div>
+        <div className="absolute right-3 bottom-3 z-30 flex flex-col items-end gap-2">
+          {open !== 'plan' && submit && (
+            <button
+              type="button"
+              disabled={submit.disabled || t.submitting}
+              onClick={submit.press}
+              title={submit.label}
+              className="max-w-[60vw] truncate rounded-lg border border-amber-400 bg-amber-600 px-3 py-2 text-sm font-semibold text-white shadow-xl disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-400"
+            >
+              ↵ {submit.label}
+            </button>
+          )}
+          <button type="button" onClick={() => toggle('plan')} aria-label={open === 'plan' ? 'Close the plan' : 'Open the plan (swipe for the hand)'} aria-expanded={open === 'plan'} className={corner(open === 'plan', t.myTurn || handAsked)}>
+            <span aria-hidden>{PANEL_ICON.orders}</span>
+            {(t.myTurn || handAsked) && open !== 'plan' ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
+          </button>
+        </div>
+      </div>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+        <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
+          {group ? (
+            <div className="flex min-w-0 flex-1 overflow-x-auto" role="tablist" {...swipe.handlers}>
+              {row.map((x) => (
+                <button key={x.id} type="button" role="tab" aria-selected={x.id === current[group]} onClick={() => go(x.id)} className={`shrink-0 border-b-2 px-2.5 py-2 text-xs ${x.id === current[group] ? 'border-amber-400 text-amber-200' : 'border-transparent text-neutral-400'}`}>
+                  {x.label}
+                  {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="min-w-0 flex-1 px-2.5 py-2 text-xs text-neutral-400">Area</div>
+          )}
+          {group && (
+            <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
+              {tall ? '▾' : '▴'}
+            </button>
+          )}
           <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setOpen(null)} aria-label="Close the panel">
             ✕
           </button>
         </div>
-        {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the active one shows, and it scrolls. */}
+        {open === 'area' && area && (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            <HoverCard t={t} area={area} inline />
+          </div>
+        )}
+        {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible, it scrolls, and a sideways swipe turns to the next. */}
         {tabs.map((x) => (
-          <div key={x.id} hidden={x.id !== active} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:text-sm!">
+          <div key={x.id} hidden={!visibleTab(x)} {...(visibleTab(x) ? swipe.handlers : {})} style={visibleTab(x) && swipe.dx ? { transform: `translateX(${swipe.dx}px)` } : undefined} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:text-sm!">
             {x.render()}
           </div>
         ))}
       </section>
     </div>
   )
+}
+
+/** Something inside `el` (up to `root`) that scrolls sideways itself: a swipe there scrolls it, not the tabs. */
+function scrollsSideways(el: Element | null, root: Element): boolean {
+  for (let x = el; x && x !== root; x = x.parentElement) {
+    if (x.scrollWidth > x.clientWidth + 1) {
+      const o = getComputedStyle(x).overflowX
+      if (o === 'auto' || o === 'scroll') return true
+    }
+  }
+  return false
+}
+
+/**
+ * A sideways swipe: the content follows the finger, and past a third of the
+ * way (or a quick flick) `step` turns to the next tab (left) or the previous
+ * one (right). A mostly vertical drag is left to scroll the panel.
+ */
+function useSwipe(step: (d: 1 | -1) => void) {
+  const start = useRef<{ x: number; y: number; t: number; axis: 'x' | 'y' | null; off: boolean } | null>(null)
+  const [dx, setDx] = useState(0)
+  const handlers = {
+    onTouchStart: (e: React.TouchEvent) => {
+      if (e.touches.length !== 1) return (start.current = null)
+      const p = e.touches[0]
+      start.current = { x: p.clientX, y: p.clientY, t: Date.now(), axis: null, off: scrollsSideways(e.target as Element, e.currentTarget) }
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      const s = start.current
+      if (!s || s.off) return
+      const p = e.touches[0]
+      const mx = p.clientX - s.x
+      const my = p.clientY - s.y
+      if (!s.axis && Math.hypot(mx, my) > 10) s.axis = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'
+      if (s.axis === 'x') setDx(mx)
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const s = start.current
+      start.current = null
+      setDx(0)
+      if (!s || s.off || s.axis !== 'x') return
+      const mx = (e.changedTouches[0]?.clientX ?? s.x) - s.x
+      const w = (e.currentTarget as HTMLElement).clientWidth || 300
+      const fast = Math.abs(mx) > 40 && Date.now() - s.t < 300
+      if (Math.abs(mx) > w / 3 || fast) step(mx < 0 ? 1 : -1)
+    },
+    onTouchCancel: () => {
+      start.current = null
+      setDx(0)
+    },
+  }
+  return { dx, handlers }
 }
 
 /** The Log tab of the sheet: the log, the combat rounds and the chat. */

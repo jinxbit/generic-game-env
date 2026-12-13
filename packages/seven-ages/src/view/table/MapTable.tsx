@@ -807,9 +807,10 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    the plan's send button is mirrored above it.
- * A sideways swipe on the panel moves to the next or previous tab (the tab
- * row, kept scrolled to the tab on show, says where you are; a tap on a tab
- * works too). The map's views, modes and layers fold into one button at the top
+ * A sideways swipe on the panel's content moves to the next or previous tab.
+ * The tab row scrolls on its own, apart from the content, so a far tab is a
+ * flick of the row and a tap away; it is scrolled to the tab on show when that
+ * changes. The map's views, modes and layers fold into one button at the top
  * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
  *
  * The map shrinks above the panel, so it stays in view and can be played while
@@ -957,7 +958,8 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
           {open === 'tabs' ? (
-            <div ref={tabRow} className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]" role="tablist" {...swipe.handlers}>
+            // The tab row scrolls on its own (no swipe-to-turn here), so a far tab is a flick and a tap away (Lior, 13 Dec 2026).
+            <div ref={tabRow} className="flex min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]" role="tablist">
               {tabs.map((x) => (
                 <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => setCurrent(x.id)} className={`shrink-0 border-b-2 px-2.5 py-2 text-xs ${x.id === current ? 'border-amber-400 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
                   {x.label}

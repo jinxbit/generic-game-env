@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { annalsBrief } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CONTINUITY_RULE, firstNear, ladder, LEADUP_RULE, parseRelationsReply, phases, relationCues, relationPairs, relationsBrief, relationsMarkdown, standingBonds, withRelations } from '../chronicleRelations.ts'
+import { CONTINUITY_RULE, firstNear, ladder, LEADUP_RULE, parseRelationsReply, phases, relationCues, relationPairs, relationsBrief, relationsMarkdown, standingBonds, warOutcome, withRelations } from '../chronicleRelations.ts'
+import { empireName } from '../chronicleSources.ts'
 import { recordRolls } from '../chronicleRolls.ts'
 import { CRISES_ANY, CRISES_MORE, CRISIS_BETRAYAL, LADDER, MEANS } from '../data/chronicleRelations.ts'
 import type { GameState } from '../rules.ts'
@@ -203,6 +204,32 @@ describe('the relations pass', async () => {
         }
       }
       expect(grown).toBeGreaterThan(0)
+    })
+
+    it('names who won the war in its aftermath, from the record, and the side that lost in the roll', () => {
+      // The Phoenicians and Babylonians fight in period 2: period 3 is the aftermath.
+      const c = relationCues(state, 3, on).find((x) => x.pair === 'e14|e21')!
+      expect(c.phase).toBe('aftermath')
+      const battles = state.game.chronicle.filter((e) => e.turn === 2 && e.kind === 'battle' && ['e14', 'e21'].every((id) => e.empires?.includes(id)))
+      expect(battles.length).toBeGreaterThan(0)
+      const won = battles.map((e) => ((e.data as { winner?: string }).winner === 'active' ? e.empires![0] : e.empires![1]))
+      expect(c.outcome!.winner).toBe(won[0])
+      expect(c.outcome!.loser).toBe(won[0] === 'e14' ? 'e21' : 'e14')
+      expect(c.outcome!.why).toContain('held the field')
+      expect(warOutcome(state, 'e14', 'e21', 3, phases(state, 'e14', 'e21', 3))).toEqual(c.outcome)
+      const brief = relationsBrief(state, 3, on)!.prompt
+      expect(brief).toContain(`- how the war ended (the engine reads it from the record; the rolled shape follows it): won by the ${empireName(state, c.outcome!.winner!)}; the side that lost: the ${empireName(state, c.outcome!.loser!)}.`)
+      // A roll that names the side that lost names it.
+      for (let t = 1; t <= 7; t++) for (const x of relationCues(state, t, on)) {
+        if (x.phase !== 'aftermath') expect(x.outcome).toBeUndefined()
+        else if (x.outcome!.loser && x.roll.includes('the side that lost')) expect(x.roll).toContain(`the side that lost (the ${empireName(state, x.outcome!.loser)})`)
+      }
+      // A capital taken (worth two battles) turns a war of one battle.
+      const swapped = { ...state, game: { ...state.game, chronicle: [...state.game.chronicle, { seq: 9999, turn: 2, kind: 'capitalFalls', text: '', empires: [c.outcome!.winner!, c.outcome!.loser!], areas: [], when: 'manoeuvre' } as unknown as (typeof state.game.chronicle)[number]] } }
+      expect(warOutcome(swapped, 'e14', 'e21', 3, phases(swapped, 'e14', 'e21', 3)).winner).toBe(c.outcome!.loser)
+      // Off: no outcome, no line.
+      expect(relationCues(state, 3).find((x) => x.pair === 'e14|e21')!.outcome).toBeUndefined()
+      expect(relationsBrief(state, 3)!.prompt).not.toContain('how the war ended')
     })
   })
 })

@@ -52,6 +52,11 @@
 //   spark to grow out of it. A crisis cause already used in the run (a kept
 //   crisis entry's roll, or an earlier pair's this period) is not rolled again
 //   while others remain, and eight more causes join the roll (CRISES_MORE).
+// - **The aftermath knows who won** (warOutcome): the engine reads the war
+//   just ended from the record (battles won, capitals taken) and names the
+//   side that won and the side that lost, in the roll and in the brief. In the
+//   live-relations run the writer, told only "a vow of revenge, sworn at the
+//   court of the side that lost", made Babylon the loser of the war it won.
 //
 // Pure — no React, no I/O.
 
@@ -91,6 +96,16 @@ export interface RelationCue {
   near?: number
   rung?: string
   grows?: { turn: number; rung: string; text: string }
+  /** Lead-up only, in an aftermath: who won the war that just ended, read from the record (warOutcome). */
+  outcome?: WarOutcome
+}
+
+/** How a war ended between two peoples, from the record: battles won and capitals taken. A draw has no winner. */
+export interface WarOutcome {
+  winner: string | null
+  loser: string | null
+  /** The record's grounds, in words: each battle's field and each capital taken. */
+  why: string
 }
 
 /** The relations engine's switches (the lab's step options). */
@@ -285,6 +300,35 @@ export function ladder(state: GameState, a: string, b: string, ps: { turn: numbe
   return out
 }
 
+/**
+ * Who won the war between `a` and `b` that ended before `turn` (the run of
+ * crisis and war periods just before an aftermath), from the record: a
+ * battle won counts 1 (data.winner), a capital taken 2 (capitalFalls names
+ * the fallen first, the taker second). Equal scores are a draw.
+ */
+export function warOutcome(state: GameState, a: string, b: string, turn: number, ps: ReturnType<typeof phases>): WarOutcome {
+  let from = turn
+  while (ps.some((p) => p.turn === from - 1 && (p.phase === 'crisis' || p.phase === 'war'))) from--
+  const score = { [a]: 0, [b]: 0 }
+  const why: string[] = []
+  const areaName = (id: string | undefined) => (state.game.map?.areas ?? []).find((x) => x.id === id)?.name ?? id ?? 'the field'
+  for (const e of between(state, a, b, turn - 1)) {
+    if (e.turn < from) continue
+    const [x, y] = e.empires ?? []
+    if (e.kind === 'battle') {
+      const w = (e.data as { winner?: 'active' | 'defender' | null } | undefined)?.winner
+      const won = w === 'active' ? x : w === 'defender' ? y : null
+      if (won === a || won === b) score[won] += 1
+      why.push(won ? `the ${empireName(state, won)} held the field in ${areaName(e.areas?.[0])} (period ${e.turn})` : `both armies were destroyed in ${areaName(e.areas?.[0])} (period ${e.turn})`)
+    } else if (e.kind === 'capitalFalls' && (y === a || y === b) && (x === a || x === b)) {
+      score[y] += 2
+      why.push(`the ${empireName(state, y)} took ${areaName(e.areas?.[0])}, the capital of the ${empireName(state, x)} (period ${e.turn})`)
+    }
+  }
+  const [winner, loser] = score[a] > score[b] ? [a, b] : score[b] > score[a] ? [b, a] : [null, null]
+  return { winner, loser, why: why.join('; ') || 'the record shows no battle won and no capital taken' }
+}
+
 const LADDER_MOVE_WORDS: Record<string, string> = { hold: ' (held: the same as last period)', back: ' (a step back: the trouble eased)', leap: ' (two steps at once)' }
 
 /** Each pair's period, as the engine reads it: phase, bond and the period's roll. */
@@ -308,7 +352,15 @@ export function relationCues(state: GameState, turn: number, o: RelationCuesOpti
       roll = `${LADDER[s.rung].roll}${LADDER_MOVE_WORDS[s.move] ?? ''}${s.pressure ? `; the pressure: ${s.pressure}` : ''}`
       lead.rung = LADDER[s.rung].id
     } else if (now.phase === 'peace') roll = ps[0].turn === turn ? PEACE_STEPS[0].id : (weightedPick(PEACE_STEPS.map((s) => ({ item: s.id, weight: s.weight })), seed) ?? '')
-    else if (now.phase === 'aftermath') roll = weightedPick(AFTERMATHS.map((s) => ({ item: s.id, weight: s.weight })), seed) ?? ''
+    else if (now.phase === 'aftermath') {
+      roll = weightedPick(AFTERMATHS.map((s) => ({ item: s.id, weight: s.weight })), seed) ?? ''
+      // With the lead-up, the engine names the side that won and the side that lost; the rolled shape follows it.
+      if (o.leadUp) {
+        const out = warOutcome(state, a, b, turn, ps)
+        lead.outcome = out
+        if (out.loser) roll = roll.replace(/the side that lost/g, `the side that lost (the ${empireName(state, out.loser)})`)
+      }
+    }
     else if (now.phase === 'crisis') {
       const kind = bondKind(state, bond)
       const fill = prizes(state, bond.seeker).find((p) => p.kind === kind)?.fill ?? ((s: string) => s)
@@ -378,7 +430,7 @@ export function standingBonds(state: GameState, empire: string, turn: number, mo
 }
 
 /** The rule the lead-up option adds to the relations brief's task. */
-export const LEADUP_RULE = '**The lead-up to the crisis.** In peace a bond climbs, period by period: sought, sworn, bearing fruit, then friction, then an incident. Tell the step the roll gives; a friction or an incident is small and concrete (name it: who, what, where), and the courts remember it. When war breaks out, the spark grows out of the lead-up given under the pair (its last friction or incident, or the last peace before it): show how that grievance became the war, and do not reach for a new cause.'
+export const LEADUP_RULE = '**The lead-up to the crisis.** In peace a bond climbs, period by period: sought, sworn, bearing fruit, then friction, then an incident. Tell the step the roll gives; a friction or an incident is small and concrete (name it: who, what, where), and the courts remember it. When war breaks out, the spark grows out of the lead-up given under the pair (its last friction or incident, or the last peace before it): show how that grievance became the war, and do not reach for a new cause. After a war, the engine names the side that won and the side that lost: the winner sets the terms and the loser nurses the grudge, never the other way round.'
 
 export interface RelationsBriefOptions extends RelationCuesOptions {
   /** Each entry picks up its pair's last key fact (CONTINUITY_RULE). */
@@ -414,6 +466,7 @@ export function relationsBrief(state: GameState, turn: number, o: RelationsBrief
     out.push(`- this period: **${PHASE_WORDS[c.phase]}**${c.roll ? `; the engine's roll: ${c.roll}` : ''}`)
     if (c.near === turn && meets !== turn) out.push('- their lands come near for the first time this period: they know each other by report, by traders and envoys')
     if (meets === turn) out.push('- they meet in the record for the first time this period')
+    if (c.outcome) out.push(`- how the war ended (the engine reads it from the record; the rolled shape follows it): ${c.outcome.winner ? `won by ${name(c.outcome.winner)}; the side that lost: ${name(c.outcome.loser!)}` : 'neither side won it outright'}. The grounds: ${c.outcome.why}.`)
     if (c.grows) out.push(`- the lead-up the spark grows from (period ${c.grows.turn}, ${c.grows.rung}): ${c.grows.text}`)
     const told = annals.filter((x) => x.turn === turn && x.events.some((s) => c.events.includes(s)))
     if (told.length) out.push('- what the annals tell of them together this period:', ...told.map((x) => entryLine(x)))

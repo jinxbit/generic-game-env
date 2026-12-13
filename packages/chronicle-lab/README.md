@@ -383,6 +383,20 @@ annals do read the relations, through Frame. `relationsBrief.continuity`
 gives each pair "the thread to pick up", its last entry's key fact, and asks
 the entry to say what became of it.
 
+`relationsBrief.leadUp` ("Lead-up to the crisis", 13 Dec 2026: the wars came
+out of nowhere, with the same rumour as the spark twice) gives each war a
+history before it. A pair is told from the first period in which both peoples
+stand and their lands come near (a land area of each the same or adjacent on
+the map, from where the record shows each people rose, marched or built), so
+a pair whose first meeting is a clash has peace entries first. Peace climbs a
+ladder in order (the bond sought, sworn, bearing fruit, then friction, then an
+incident), may hold or step back, and climbs faster under pressure (both
+pushing into one region, prizing the same, or one growing fast). A crisis's
+cue names the last friction or incident (else the last peace) it grows from,
+and no cause is rolled twice in a run while others remain; eight more causes
+join the roll. keepRelations reads the reply against the same pairs. Off,
+every brief is as before.
+
 ### Looking back: the second implementation
 
 `--relations relations-hindsight` (the same picker) is the other way to write
@@ -543,7 +557,7 @@ The lab has a default budget per run, kept in `<runs>/settings.json`: `npm run l
 
 ## Step options
 
-A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `annalsBrief.variety` (fresh words each time: the register asks for them, the brief ends with the phrases the annals so far have worn out, and the engine's "tracked" wording, which leaked into the annals as "no tracked people", is reworded; 13 Dec 2026), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken), `frameBrief.onlyKnownThen` (Frame gets nothing from after the action), `frameBrief.standingBonds` (Frame gets what the relations fixed between the acting people and others in earlier periods, its "standing bonds", so the annals stop contradicting the relations: the one place the annals read them; a period's relations are written after its annals, so only earlier periods' are there; 13 Dec 2026) and `relationsBrief.continuity` (each relations entry opens from its pair's last key fact, given as "the thread to pick up", and says what became of it). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
+A code step's transform can declare switches (`options` in `src/transforms.ts`), each off unless turned on: `annalsBrief.unfolding` (write while it happens: no hindsight, what is under way has no known outcome), `annalsBrief.variety` (fresh words each time: the register asks for them, the brief ends with the phrases the annals so far have worn out, and the engine's "tracked" wording, which leaked into the annals as "no tracked people", is reworded; 13 Dec 2026), `frameBrief.noHindsight` (a belief is judged mistaken only from what was known when the action was taken), `frameBrief.onlyKnownThen` (Frame gets nothing from after the action), `frameBrief.standingBonds` (Frame gets what the relations fixed between the acting people and others in earlier periods, its "standing bonds", so the annals stop contradicting the relations: the one place the annals read them; a period's relations are written after its annals, so only earlier periods' are there; 13 Dec 2026) `relationsBrief.continuity` (each relations entry opens from its pair's last key fact, given as "the thread to pick up", and says what became of it) and `relationsBrief.leadUp` (the lead-up to the crisis: pairs from when their lands come near, a ladder of peace to friction and an incident, each crisis grown from it with a cause not used before in the run). A recipe step can turn one on (its `options`, as the -unfolding and -known-then recipes do), and a run can switch any of them, on or off, whatever its recipe says (run.json's `stepOptions`, `<transform>.<option>`): so one recipe compares with a switch on and off, and every chronicle change is an option of its own.
 
 On the command line: `--option frameBrief.noHindsight` (on) or `--option frameBrief.noHindsight=off`, repeatable, on run, rerun and fork; a rerun or fork lays its own over the run's. An unknown transform or option is refused, with the ones there are. On the page: New run's **Step options** (and a run page's "Fork or rerun with other step options", ticked as the run has them), a checkbox for each switch of a transform the chosen recipes use, ticked as the recipe has it; only those you change are sent. The run's bar shows its step options, and a code step's `step.json` the options it ran with. Code steps run on every resume, so a switched brief comes out different, and the llm step reading it has another prompt: it is written again, with every step after it, and steps before it are reused.
 

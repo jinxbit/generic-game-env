@@ -372,6 +372,8 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     if (relationsRecipe.stage !== 'relations') throw new Error(`"${config.relations}" is not a relations recipe.`)
     writeJson(join(dir, 'recipe.relations.json'), relationsRecipe)
   }
+  // The lead-up (relationsBrief.leadUp) widens the pairs: what is due, and what keepRelations reads the reply against, follow it.
+  const leadUp = Boolean(relationsRecipe && effectiveOptions('relationsBrief', relationsRecipe.steps.find((st) => st.use === 'relationsBrief')?.options, runApi(config).stepOptions).leadUp)
   // The formats' recipes (stage 4), the same way: the run's own copies once it has run them.
   const formatRecipes = readJson<Record<string, Recipe>>(join(dir, 'recipe.formats.json')) ?? {}
   for (const f of config.formats ?? []) {
@@ -477,11 +479,11 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
     // The relations, once the turn's annals are all kept (a run by empire action has several passes a turn): one pass for the turn, before its sources.
     const turnOf = (seq: number) => state.game.chronicle.find((e) => e.seq === seq)?.turn
     const turnDone = !prepared.story.some((s) => turnOf(s.seq) === turn && s.seq > annalsThrough(state) && (!slice || slice.includes(s.seq)))
-    const due = !relationsRecipe ? 0 : relationsRecipe.mode === 'hindsight' ? threadsDue(state, turn, lastRunTurn).length : relationCues(state, turn).length
+    const due = !relationsRecipe ? 0 : relationsRecipe.mode === 'hindsight' ? threadsDue(state, turn, lastRunTurn).length : relationCues(state, turn, { leadUp }).length
     if (relationsRecipe && turnDone && !visitedRelations.has(`turn-${pad(turn)}`) && due) {
       const rpass = `2-relations/turn-${pad(turn)}`
       visitedRelations.add(`turn-${pad(turn)}`)
-      const rr = await runPass(relationsRecipe, join(dir, rpass), { ...ctx, pass: rpass, state }, writer, runApi(config), log)
+      const rr = await runPass(relationsRecipe, join(dir, rpass), { ...ctx, pass: rpass, state, ...(leadUp ? { leadUp } : {}) }, writer, runApi(config), log)
       state = rr.state
       relationPasses.push(rr.record)
       if (rr.ended) {

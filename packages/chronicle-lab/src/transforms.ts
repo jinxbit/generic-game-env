@@ -50,6 +50,8 @@ export interface PassContext {
   lastTurn?: number
   /** A pass of one empire action: the state at the start of its period, before any of the period's actions was kept (frameBrief.periodStart). */
   periodState?: GameState
+  /** A relations pass with relationsBrief.leadUp on: keepRelations reads the reply against the same pairs the brief gave. */
+  leadUp?: boolean
 }
 
 export interface TransformResult {
@@ -438,11 +440,14 @@ export interface RelationsChecks {
 const relationsBriefT: Transform = {
   name: 'relationsBrief',
   stage: 'relations',
-  description: "The engine's relations brief for the period (chronicleRelations.ts): every pair of peoples that has met, with what each prizes, the rolled bond (a means to an end, by era), the period's phase (peace, war breaks out, war, aftermath) and its roll, what the annals tell of them, and their story so far. Option continuity: true asks each entry to open from its pair's last key fact (given as the thread to pick up) and say what became of it.",
-  options: [{ name: 'continuity', label: 'Pick up the thread', question: 'Each relations entry opens from its pair’s last key fact and says what became of it (kept, used, broken, forgotten).' }],
+  description: "The engine's relations brief for the period (chronicleRelations.ts): every pair of peoples that has met, with what each prizes, the rolled bond (a means to an end, by era), the period's phase (peace, war breaks out, war, aftermath) and its roll, what the annals tell of them, and their story so far. Option continuity: true asks each entry to open from its pair's last key fact (given as the thread to pick up) and say what became of it. Option leadUp: true tells a pair from when their lands come near, climbs a ladder of peace to friction and an incident, and grows each crisis from it, never with a cause already used.",
+  options: [
+    { name: 'continuity', label: 'Pick up the thread', question: 'Each relations entry opens from its pair’s last key fact and says what became of it (kept, used, broken, forgotten).' },
+    { name: 'leadUp', label: 'Lead-up to the crisis', question: 'Pairs are told from when their lands come near; peace climbs a ladder (bond sought, sworn, bears fruit, friction, incident); each crisis grows from the last friction or incident, and no cause is used twice.' },
+  ],
   run: (ctx, _inputs, options = {}): TransformResult => {
     // Every roll that put words in it (the bonds, the steps, the causes, the aftermaths), kept beside the brief.
-    const { result: b, rolls } = recordRolls(() => relationsBriefOf(ctx.state, ctx.turn, { continuity: Boolean(options.continuity) }))
+    const { result: b, rolls } = recordRolls(() => relationsBriefOf(ctx.state, ctx.turn, { continuity: Boolean(options.continuity), leadUp: Boolean(options.leadUp) }))
     if (!b) return { output: { text: '' }, files: {}, failed: 'No pair of peoples has met yet.' }
     return { output: { text: b.prompt, system: b.system, data: { effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': b.prompt, 'system.md': b.system, 'cues.json': json(b.cues), 'rolls.json': json(rolls) } }
   },
@@ -453,9 +458,9 @@ const keepRelationsT: Transform = {
   stage: 'relations',
   description: "Reads the reply it is given as the period's relation entries (one per pair the brief gave), checks them and keeps them apart from the annals (game.relations), which the annals never read.",
   keeps: true,
-  check: (ctx, reply) => relationsFixRequest(parseRelationsReply(reply, ctx.state, ctx.turn)),
+  check: (ctx, reply) => relationsFixRequest(parseRelationsReply(reply, ctx.state, ctx.turn, { leadUp: ctx.leadUp })),
   run: (ctx, inputs): TransformResult => {
-    const p = parseRelationsReply(inputs.at(-1)?.text ?? '', ctx.state, ctx.turn)
+    const p = parseRelationsReply(inputs.at(-1)?.text ?? '', ctx.state, ctx.turn, { leadUp: ctx.leadUp })
     const phases: Record<string, number> = {}
     for (const e of p.entries) phases[e.phase] = (phases[e.phase] ?? 0) + 1
     const words = p.entries.map((e) => e.text.split(/\s+/).filter(Boolean).length)

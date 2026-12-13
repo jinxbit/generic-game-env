@@ -33,6 +33,25 @@
 //   earlier periods: the relations of a period are written after its annals.
 // - Pick up the thread (relationsBrief.continuity): each entry opens from the
 //   pair's last entry's key fact and says what became of it.
+// A third (relationsBrief.leadUp, "Lead-up to the crisis"; Lior, 13 Dec 2026:
+// "what I'm missing is a more interesting lead up to the crisis"), also off by
+// default, gives each war a history before it:
+// - **Pairs start earlier**: a pair is also told from the first period in
+//   which both peoples stand and their lands come near (NEAR_STEPS: a land
+//   area of each adjacent on the map, or the same). A people's lands are the
+//   land areas the record shows it in by then: where it rose, marched, built
+//   (landsBy). A pair whose first meeting is a clash has peace entries first.
+// - **A ladder, not random steps**: peace climbs LADDER's rungs in order
+//   (data/chronicleRelations.ts: the bond sought, sworn, bearing fruit, then
+//   friction, then an incident). A period may hold a rung or step back, and
+//   climbs faster under pressure: both peoples moving into the same region,
+//   prizing the same glory, or one growing fast (ladderPressure). Rolls stay
+//   seeded.
+// - **The crisis grows from the lead-up**: its cue names the last friction or
+//   incident (else the last peace before it), and the brief asks for the
+//   spark to grow out of it. A crisis cause already used in the run (a kept
+//   crisis entry's roll, or an earlier pair's this period) is not rolled again
+//   while others remain, and eight more causes join the roll (CRISES_MORE).
 //
 // Pure — no React, no I/O.
 
@@ -41,9 +60,9 @@ import { gloryWord } from './chronicleIdentities.ts'
 import { isBetrayal, pairKey, weightedPick } from './chronicleReadings.ts'
 import { empireName } from './chronicleSources.ts'
 import { cardById, hasCard } from './data/cards/index.ts'
-import { AFTERMATHS, CRISES_ANY, CRISIS_BETRAYAL, eraOf, ERAS, MEANS, PEACE_STEPS } from './data/chronicleRelations.ts'
+import { AFTERMATHS, CRISES_ANY, CRISES_MORE, CRISIS_BETRAYAL, eraOf, ERAS, LADDER, LADDER_MOVES, MEANS, PEACE_STEPS } from './data/chronicleRelations.ts'
 import type { GameState } from './rules.ts'
-import type { AnnalEntry, ChronicleEvent, RelationEntry } from './types.ts'
+import type { AnnalEntry, ChronicleEvent, MapData, RelationEntry } from './types.ts'
 
 export type RelationPhase = 'peace' | 'crisis' | 'war' | 'aftermath'
 
@@ -66,8 +85,18 @@ export interface RelationCue {
   roll: string
   /** The record's events between them this period. */
   events: number[]
-  /** Their first period together. */
+  /** Their first period together (with the lead-up, the first their lands came near, when earlier). */
   met: number
+  /** Lead-up only: the first period their lands came near, the ladder's rung this period (peace), and the last friction or incident a crisis grows from. */
+  near?: number
+  rung?: string
+  grows?: { turn: number; rung: string; text: string }
+}
+
+/** The relations engine's switches (the lab's step options). */
+export interface RelationCuesOptions {
+  /** The lead-up to the crisis: pairs from when their lands come near, a ladder of peace, sparks that grow from it and don't repeat. */
+  leadUp?: boolean
 }
 
 export function age(state: GameState, turn: number): number {
@@ -88,9 +117,70 @@ export function stands(state: GameState, empire: string, turn: number): boolean 
   return state.game.chronicle.some((e) => e.turn === turn && (e.empires ?? []).includes(empire))
 }
 
-/** Every pair that has met by this period and still has a story in it. */
-export function relationPairs(state: GameState, turn: number): [string, string][] {
+/** Kinds of event whose areas are the first-named people's own: where it rose, marched, built. */
+const PRESENCE = new Set(['empireRises', 'kingdomRises', 'movement', 'built', 'cityFounded', 'temple'])
+
+/** How near two peoples' lands must be for the lead-up to tell them: map steps between a land area of each (0 the same area, 1 adjacent). */
+export const NEAR_STEPS = 1
+
+const adjacencies = new WeakMap<MapData, Map<string, string[]>>()
+function adjacency(map: MapData): Map<string, string[]> {
+  let adj = adjacencies.get(map)
+  if (!adj) {
+    adj = new Map()
+    for (const b of map.borders) {
+      adj.set(b.a, [...(adj.get(b.a) ?? []), b.b])
+      adj.set(b.b, [...(adj.get(b.b) ?? []), b.a])
+    }
+    adjacencies.set(map, adj)
+  }
+  return adj
+}
+
+/** The land areas the record shows a people in by this period: where it rose, marched, built. */
+export function landsBy(state: GameState, empire: string, turn: number): Set<string> {
+  const land = new Set((state.game.map?.areas ?? []).filter((a) => a.kind === 'land').map((a) => a.id))
+  const out = new Set<string>()
+  for (const e of state.game.chronicle) if (e.turn <= turn && PRESENCE.has(e.kind) && e.empires?.[0] === empire) for (const a of e.areas ?? []) if (land.has(a)) out.add(a)
+  return out
+}
+
+/** Whether two peoples' lands are within NEAR_STEPS of each other in this period. */
+export function landsNear(state: GameState, a: string, b: string, turn: number): boolean {
+  const mine = landsBy(state, a, turn)
+  const theirs = landsBy(state, b, turn)
+  if (!mine.size || !theirs.size || !state.game.map) return false
+  const adj = adjacency(state.game.map)
+  let front = [...mine]
+  const seen = new Set(front)
+  for (let d = 0; d <= NEAR_STEPS; d++) {
+    if (front.some((x) => theirs.has(x))) return true
+    front = front.flatMap((x) => adj.get(x) ?? []).filter((x) => !seen.has(x) && (seen.add(x), true))
+  }
+  return false
+}
+
+/** The peoples standing in this period: its harvest's roll, else every people in its events. */
+function standing(state: GameState, turn: number): string[] {
+  const harvest = state.game.chronicle.find((e) => e.turn === turn && e.kind === 'harvest')
+  return [...new Set(harvest ? harvest.empires ?? [] : state.game.chronicle.filter((e) => e.turn === turn).flatMap((e) => e.empires ?? []))].sort()
+}
+
+/** The first period, by `turn`, in which both peoples stood and their lands came near; null if none. */
+export function firstNear(state: GameState, a: string, b: string, turn: number): number | null {
+  for (let t = 1; t <= turn; t++) if (stands(state, a, t) && stands(state, b, t) && landsNear(state, a, b, t)) return t
+  return null
+}
+
+/** Every pair that has met by this period (with the lead-up, or whose lands have come near) and still has a story in it. */
+export function relationPairs(state: GameState, turn: number, o: RelationCuesOptions = {}): [string, string][] {
   const out = new Map<string, [string, string]>()
+  if (o.leadUp)
+    for (let t = 1; t <= turn; t++) {
+      const ids = standing(state, t)
+      for (let i = 0; i < ids.length; i++)
+        for (let j = i + 1; j < ids.length; j++) if (!out.has(pairKey(ids[i], ids[j])) && landsNear(state, ids[i], ids[j], t)) out.set(pairKey(ids[i], ids[j]), [ids[i], ids[j]])
+    }
   for (const e of state.game.chronicle) {
     if (e.turn > turn || !meeting(e)) continue
     const ids = [...new Set(e.empires ?? [])]
@@ -103,11 +193,11 @@ export function relationPairs(state: GameState, turn: number): [string, string][
   return [...out.values()].filter(([a, b]) => (stands(state, a, turn) && stands(state, b, turn)) || between(state, a, b, turn).some((e) => e.turn === turn))
 }
 
-/** What each period was between them, from their first meeting through `turn`. */
-export function phases(state: GameState, a: string, b: string, turn: number): { turn: number; phase: RelationPhase; events: number[]; betrayal: boolean }[] {
+/** What each period was between them, from their first meeting (or `from`, when earlier: the lead-up's first period near) through `turn`. */
+export function phases(state: GameState, a: string, b: string, turn: number, from?: number): { turn: number; phase: RelationPhase; events: number[]; betrayal: boolean }[] {
   const all = between(state, a, b, turn)
-  if (!all.length) return []
-  const met = Math.min(...all.map((e) => e.turn))
+  if (!all.length && from === undefined) return []
+  const met = Math.min(...all.map((e) => e.turn), from ?? Infinity)
   const clash = (t: number) => all.some((e) => e.turn === t && (CLASHES.has(e.kind) || isBetrayal(e)))
   const out: { turn: number; phase: RelationPhase; events: number[]; betrayal: boolean }[] = []
   for (let t = met; t <= turn; t++) {
@@ -150,25 +240,93 @@ function bondKind(state: GameState, bond: RelationCue['bond']): string | null {
   return null
 }
 
+/** Why the ladder climbs faster this period, if it does: both moving into the same region, the same prize, or one growing fast. */
+export function ladderPressure(state: GameState, a: string, b: string, t: number): string | null {
+  const regions = (id: string) => {
+    const areas = new Set(state.game.chronicle.filter((e) => e.turn === t && PRESENCE.has(e.kind) && e.empires?.[0] === id).flatMap((e) => (e.areas ?? []).slice(e.kind === 'movement' ? 1 : 0)))
+    return new Set((state.game.map?.areas ?? []).filter((x) => areas.has(x.id)).flatMap((x) => x.regions.filter((r) => !state.game.map!.regions.find((g) => g.id === r)?.isContinent)))
+  }
+  const theirs = regions(b)
+  const both = [...regions(a)].filter((r) => theirs.has(r))
+  if (both.length) return `both pushed into ${state.game.map!.regions.find((g) => g.id === both[0])?.name ?? both[0]} this period`
+  // Each people's own homeland is not a prize they share.
+  const prized = prizes(state, b).filter((p) => p.kind !== 'homeland').map((p) => p.word)
+  const same = prizes(state, a).find((p) => p.kind !== 'homeland' && prized.includes(p.word))
+  if (same) return `both prize the same: ${same.word}`
+  const grown = [a, b].find((id) => landsBy(state, id, t).size - landsBy(state, id, t - 1).size >= 2)
+  if (grown) return `the ${empireName(state, grown)} grew fast this period`
+  return null
+}
+
+/**
+ * The lead-up's ladder through the pair's periods: each peace period's rung
+ * (LADDER's index), how it moved and the pressure, rolled in order. The first
+ * peace of their story starts at the bond sought; a war's aftermath makes the
+ * next bond, so the peace after it climbs from there.
+ */
+export function ladder(state: GameState, a: string, b: string, ps: { turn: number; phase: RelationPhase }[]): Map<number, { rung: number; move: string; pressure: string | null }> {
+  const out = new Map<number, { rung: number; move: string; pressure: string | null }>()
+  let rung = -1
+  for (const p of ps) {
+    if (p.phase === 'crisis' || p.phase === 'war') rung = -1
+    if (p.phase === 'aftermath') rung = 0
+    if (p.phase !== 'peace') continue
+    if (rung < 0) {
+      rung = 0
+      out.set(p.turn, { rung, move: 'start', pressure: null })
+      continue
+    }
+    const pressure = ladderPressure(state, a, b, p.turn)
+    const moves = LADDER_MOVES.filter((m) => m.id === 'hold' || (rung + m.step >= 0 && rung + m.step < LADDER.length))
+    const move = weightedPick(moves.map((m) => ({ item: m, weight: pressure ? m.pressed : m.weight })), `${state.gameId}:ladder:${p.turn}:${pairKey(a, b)}`) ?? LADDER_MOVES[2]
+    rung = Math.max(0, Math.min(LADDER.length - 1, rung + move.step))
+    out.set(p.turn, { rung, move: move.id, pressure })
+  }
+  return out
+}
+
+const LADDER_MOVE_WORDS: Record<string, string> = { hold: ' (held: the same as last period)', back: ' (a step back: the trouble eased)', leap: ' (two steps at once)' }
+
 /** Each pair's period, as the engine reads it: phase, bond and the period's roll. */
-export function relationCues(state: GameState, turn: number): RelationCue[] {
-  return relationPairs(state, turn).map(([a, b]) => {
-    const ps = phases(state, a, b, turn)
+export function relationCues(state: GameState, turn: number, o: RelationCuesOptions = {}): RelationCue[] {
+  // The lead-up never uses a crisis cause twice in a run while others remain: the kept crises' and this period's earlier pairs'.
+  const used = new Set(o.leadUp ? (state.game.relations ?? []).filter((r) => r.phase === 'crisis' && r.turn < turn && r.roll).map((r) => r.roll!) : [])
+  return relationPairs(state, turn, o).map(([a, b]) => {
+    const near = o.leadUp ? firstNear(state, a, b, turn) : null
+    const ps = phases(state, a, b, turn, near ?? undefined)
     // A war's aftermath ends the old bond: the epoch that brings a new one starts there.
     const since = [...ps].reverse().find((p) => p.phase === 'aftermath' && p.turn <= turn)?.turn ?? ps[0].turn
     const bond = bondOf(state, a, b, since)
     const now = ps.at(-1)!
     const seed = `${state.gameId}:${now.phase}:${turn}:${pairKey(a, b)}`
     let roll = ''
-    // Two peoples that first meet in peace begin with the bond sought; later periods roll its step.
-    if (now.phase === 'peace') roll = ps[0].turn === turn ? PEACE_STEPS[0].id : (weightedPick(PEACE_STEPS.map((s) => ({ item: s.id, weight: s.weight })), seed) ?? '')
+    const lead: Partial<RelationCue> = {}
+    const steps = o.leadUp ? ladder(state, a, b, ps) : null
+    // Two peoples that first meet in peace begin with the bond sought; later periods roll its step (with the lead-up, its rung).
+    if (now.phase === 'peace' && steps) {
+      const s = steps.get(turn)!
+      roll = `${LADDER[s.rung].roll}${LADDER_MOVE_WORDS[s.move] ?? ''}${s.pressure ? `; the pressure: ${s.pressure}` : ''}`
+      lead.rung = LADDER[s.rung].id
+    } else if (now.phase === 'peace') roll = ps[0].turn === turn ? PEACE_STEPS[0].id : (weightedPick(PEACE_STEPS.map((s) => ({ item: s.id, weight: s.weight })), seed) ?? '')
     else if (now.phase === 'aftermath') roll = weightedPick(AFTERMATHS.map((s) => ({ item: s.id, weight: s.weight })), seed) ?? ''
     else if (now.phase === 'crisis') {
       const kind = bondKind(state, bond)
       const fill = prizes(state, bond.seeker).find((p) => p.kind === kind)?.fill ?? ((s: string) => s)
-      roll = now.betrayal ? CRISIS_BETRAYAL : (weightedPick([...(kind ? MEANS[kind].crises.map(fill) : []).map((c) => ({ item: c, weight: 2 })), ...CRISES_ANY.map((c) => ({ item: c, weight: 1 }))], seed) ?? CRISES_ANY[0])
+      const causes = [...(kind ? MEANS[kind].crises.map(fill) : []).map((c) => ({ item: c, weight: 2 })), ...[...CRISES_ANY, ...(o.leadUp ? CRISES_MORE : [])].map((c) => ({ item: c, weight: 1 }))]
+      const fresh = causes.filter((c) => !used.has(c.item))
+      roll = now.betrayal ? CRISIS_BETRAYAL : (weightedPick(fresh.length ? fresh : causes, seed) ?? CRISES_ANY[0])
+      if (o.leadUp) used.add(roll)
+      // The last friction or incident before it, in this epoch, else the last peace: what the spark grows from.
+      const before = steps ? [...steps].filter(([t]) => t < turn && t >= since) : []
+      const last = before.filter(([, s]) => s.rung >= 3).at(-1) ?? before.at(-1)
+      if (last) {
+        const entry = (state.game.relations ?? []).find((r) => r.pair === pairKey(a, b) && r.turn === last[0])
+        const told = entry ? (entry.facts.at(-1) ?? entry.text.replace(/\s+/g, ' ').replace(/^(.{0,240}[.!?])\s.*$/, '$1')) : LADDER[last[1].rung].roll
+        lead.grows = { turn: last[0], rung: LADDER[last[1].rung].id, text: last[1].rung >= 3 ? told : `${told} (the bond had not yet soured: tell the friction and the incident that soured it, briefly, before the spark)` }
+      }
     }
-    return { pair: pairKey(a, b), empires: [a, b], turn, phase: now.phase, bond, roll, events: now.events, met: ps[0].turn }
+    if (near !== null) lead.near = near
+    return { pair: pairKey(a, b), empires: [a, b], turn, phase: now.phase, bond, roll, events: now.events, met: ps[0].turn, ...lead }
   })
 }
 
@@ -217,14 +375,17 @@ export function standingBonds(state: GameState, empire: string, turn: number, mo
   })
 }
 
-export interface RelationsBriefOptions {
+/** The rule the lead-up option adds to the relations brief's task. */
+export const LEADUP_RULE = '**The lead-up to the crisis.** In peace a bond climbs, period by period: sought, sworn, bearing fruit, then friction, then an incident. Tell the step the roll gives; a friction or an incident is small and concrete (name it: who, what, where), and the courts remember it. When war breaks out, the spark grows out of the lead-up given under the pair (its last friction or incident, or the last peace before it): show how that grievance became the war, and do not reach for a new cause.'
+
+export interface RelationsBriefOptions extends RelationCuesOptions {
   /** Each entry picks up its pair's last key fact (CONTINUITY_RULE). */
   continuity?: boolean
 }
 
 /** The relations brief for one period, or null when no pair has a story in it. */
 export function relationsBrief(state: GameState, turn: number, o: RelationsBriefOptions = {}): { prompt: string; system: string; cues: RelationCue[] } | null {
-  const cues = relationCues(state, turn)
+  const cues = relationCues(state, turn, { leadUp: o.leadUp })
   if (!cues.length) return null
   const name = (id: string) => `the ${empireName(state, id)}`
   const annals = state.game.annals ?? []
@@ -238,6 +399,7 @@ export function relationsBrief(state: GameState, turn: number, o: RelationsBrief
   const out = [`# Relations brief: period ${turn}${year ? ` (${year})` : ''}`, '', '## Your task', '', `For each pair of peoples below, write one entry for this period: what lay between them, laid over what the annals tell. Phase by phase:`, '']
   for (const p of ['peace', 'crisis', 'war', 'aftermath'] as RelationPhase[]) out.push(`- **${PHASE_WORDS[p]}** (${LENGTH[p]}): ${PHASE_TASK[p]}`)
   if (o.continuity) out.push('', CONTINUITY_RULE)
+  if (o.leadUp) out.push('', LEADUP_RULE)
   out.push('', '## How to reply', '', 'One JSON object in a ```json block, and nothing else:', '', '```json', JSON.stringify({ relations: [{ pair: cues[0].pair, year: year || 'c. 1790 BC', text: 'the entry', facts: ['a fact this entry fixed, for later periods: a treaty, a marriage, a name, a debt, a grievance'] }] }, null, 2), '```', '', `- \`pair\`: as each heading gives it; one entry per pair, every pair.`, '- `facts`: only what this entry adds (none is fine); the facts so far are given under each pair.', '')
   const relations = state.game.relations ?? []
   for (const c of cues) {
@@ -246,7 +408,11 @@ export function relationsBrief(state: GameState, turn: number, o: RelationsBrief
     for (const id of [a, b]) out.push(`- what ${name(id)} prize: ${prizes(state, id).map((p) => p.word).join('; ') || 'nothing the record shows'}`)
     out.push(`- the bond (the engine's roll${c.phase === 'aftermath' ? ': the new bond this aftermath makes' : c.bond.since === c.met ? ', since they met' : `, since the war's end in period ${c.bond.since}`}): ${c.bond.means}, sought by ${name(c.bond.seeker)}${c.bond.prize ? ` for ${c.bond.prize.split(':')[0]}` : ''}. The era: ${c.bond.era}.`)
     out.push(`- this period: **${PHASE_WORDS[c.phase]}**${c.roll ? `; the engine's roll: ${c.roll}` : ''}`)
-    if (c.met === turn) out.push('- they meet in the record for the first time this period')
+    const record = between(state, a, b, turn)
+    const meets = record.length ? Math.min(...record.map((e) => e.turn)) : null
+    if (c.near === turn && meets !== turn) out.push('- their lands come near for the first time this period: they know each other by report, by traders and envoys')
+    if (meets === turn) out.push('- they meet in the record for the first time this period')
+    if (c.grows) out.push(`- the lead-up the spark grows from (period ${c.grows.turn}, ${c.grows.rung}): ${c.grows.text}`)
     const told = annals.filter((x) => x.turn === turn && x.events.some((s) => c.events.includes(s)))
     if (told.length) out.push('- what the annals tell of them together this period:', ...told.map((x) => entryLine(x)))
     else out.push('- the annals tell nothing of them together this period')
@@ -277,8 +443,8 @@ export interface ParsedRelations {
 const WORDS_CAP: Record<RelationPhase, number> = { peace: 135, crisis: 225, war: 165, aftermath: 180 }
 
 /** A relations reply, checked: one entry per pair the brief gave, in the world's words. */
-export function parseRelationsReply(reply: string, state: GameState, turn: number): ParsedRelations {
-  const cues = relationCues(state, turn)
+export function parseRelationsReply(reply: string, state: GameState, turn: number, o: RelationCuesOptions = {}): ParsedRelations {
+  const cues = relationCues(state, turn, o)
   const m = /```json\s*([\s\S]*?)```/.exec(reply)
   let data: { relations?: unknown }
   try {

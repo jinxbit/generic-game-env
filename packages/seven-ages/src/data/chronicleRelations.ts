@@ -141,7 +141,28 @@ export const MEANS: Record<string, { means: [string, string][]; crises: string[]
 }
 
 /** Crises any bond can break into, beside its own (MEANS[kind].crises). */
-export const CRISES_ANY = ['a succession crisis: a king dies and the bond dies with him', 'an insult at court, an envoy turned away', 'a faction at court that wants war', 'a third people who sets the two against each other']
+export const CRISES_ANY = [
+  'a succession crisis: a king dies and the bond dies with him',
+  'an insult at court, an envoy turned away',
+  'a faction at court that wants war',
+  'a third people who sets the two against each other',
+]
+
+/**
+ * More sparks any bond can break into (13 Dec 2026), rolled beside CRISES_ANY
+ * only with the lead-up option, which never uses one cause twice in a run: kept
+ * apart so that with the option off every roll, and so every brief, is as before.
+ */
+export const CRISES_MORE = [
+  'a hostage dies in the other\'s keeping',
+  'a shrine of the one desecrated by men of the other',
+  'a border marker moved in the night',
+  'a refugee prince sheltered at the other\'s court',
+  'a trade embargo: the roads and harbours closed to the other\'s merchants',
+  'a bride refused, or sent back',
+  'a tax collector or envoy killed on the road',
+  'a famine, and the other\'s granaries shut',
+]
 
 /** A betrayal in the record forces this cause (chronicleReadings.ts isBetrayal). */
 export const CRISIS_BETRAYAL = 'betrayal: one side breaks its word, and the record shows how'
@@ -165,4 +186,27 @@ export const PEACE_STEPS: { id: string; weight: number }[] = [
   { id: 'it strains: one side resents it', weight: 1.5 },
   { id: 'it is renewed, with something added', weight: 1 },
   { id: 'it is quiet: a season with nothing between them worth telling, one line', weight: 1 },
+]
+
+/**
+ * The lead-up to a crisis (the relations option leadUp, 13 Dec 2026): in
+ * peace the bond climbs these rungs in order, one period at a time; it may
+ * hold a rung or step back, and climbs faster under pressure
+ * (chronicleRelations.ts ladder). A crisis grows out of the last friction or
+ * incident.
+ */
+export const LADDER: { id: string; roll: string }[] = [
+  { id: 'sought', roll: 'the bond is sought, by envoys and gifts' },
+  { id: 'sworn', roll: 'the bond is agreed, sworn or signed' },
+  { id: 'fruit', roll: 'the bond bears fruit, for one side more than the other' },
+  { id: 'friction', roll: 'friction: a small grievance between them (name it: a toll raised, a slight at a feast, a stray herd, a payment late)' },
+  { id: 'incident', roll: 'an incident: an insult, a raid, a seized caravan or a broken clause (name which, and who did it)' },
+]
+
+/** How the ladder moves in a peace period, and its weights without and with pressure. */
+export const LADDER_MOVES: { id: 'up' | 'leap' | 'hold' | 'back'; step: number; weight: number; pressed: number }[] = [
+  { id: 'up', step: 1, weight: 2.5, pressed: 3 },
+  { id: 'leap', step: 2, weight: 0.5, pressed: 2 },
+  { id: 'hold', step: 0, weight: 1, pressed: 0.5 },
+  { id: 'back', step: -1, weight: 0.4, pressed: 0.1 },
 ]

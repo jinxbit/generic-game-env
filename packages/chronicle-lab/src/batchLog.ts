@@ -157,6 +157,20 @@ export function notifyBatch(e: Omit<BatchEvent, 'at' | 'event'>, send: typeof fe
   )
 }
 
+/** A notice on ntfy that a run stopped on its budget (budget.ts): fire and forget, as notifyBatch. */
+export function notifyBudget(e: { run?: string; label?: string; step: string; budget: number; spent: number }, send: typeof fetch = fetch): Promise<void> {
+  if (process.env.VITEST && send === fetch) return Promise.resolve()
+  return send('https://ntfy.sh/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ topic: NTFY_TOPIC, title: `Budget reached: ${e.label ?? e.run ?? 'a run'}`, message: `Stopped before ${e.step}: spent $${e.spent.toFixed(2)} of $${e.budget.toFixed(2)}. Resume with a higher budget to go on.`, tags: ['money_with_wings'], click: e.run ? `${LAB_URL}/#/run/${encodeURIComponent(e.run)}` : LAB_URL }),
+    signal: AbortSignal.timeout(5_000),
+  }).then(
+    () => {},
+    () => {},
+  )
+}
+
 /**
  * Where a batch's answer landed, as a page link (`#/run/<run>/<pass>/<step>`,
  * with `/advice` for model advice; `#/compare/<a>/<b>` for the judge), or why

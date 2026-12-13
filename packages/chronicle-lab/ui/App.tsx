@@ -31,7 +31,7 @@ import { CopyText, FileText, Markdown, copyToClipboard } from './Markdown.tsx'
 import type { WriterName } from '../src/writers.ts'
 import type { BatchRow } from '../src/batchLog.ts'
 
-interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string }
+interface Settings { runsDir: string; hasKey: boolean; model: string; sample: string; budget?: number }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -270,6 +270,43 @@ function ErrorLine({ error }: { error: string | null }) {
 
 // ---------------------------------------------------------------- runs
 
+/**
+ * The lab's default budget (budget.ts): what each new run is given unless it
+ * sets its own. It is copied into the run when the run is made, so changing
+ * it here changes no run that exists; it is not a total over runs.
+ */
+function DefaultBudget({ settings }: { settings: Settings | null }) {
+  const [value, setValue] = useState<string | null>(null)
+  const [saved, setSaved] = useState<number | undefined | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const current = saved !== null ? saved : settings?.budget
+  const text = value ?? (current != null ? String(current) : '')
+  const save = () => {
+    setError(null)
+    const budget = text.trim() === '' || text.trim() === 'off' ? null : text.trim()
+    call<Settings>('PUT', '/api/settings', { budget }).then(
+      (s) => {
+        setSaved(s.budget)
+        setValue(null)
+      },
+      (e: Error) => setError(e.message),
+    )
+  }
+  if (!settings) return null
+  return (
+    <div className="bar settings-line">
+      <span title="Copied into each new run when it is made, unless the run sets its own (or none). It is a limit per run, not a total.">
+        Default budget per run $<input value={text} onChange={(e) => setValue(e.target.value)} size={6} className="narrow" placeholder="none" />
+      </span>
+      <button onClick={save} disabled={value === null}>
+        Save
+      </button>
+      <span className="muted small">{current != null ? `New runs stop before a step once they have spent $${current.toFixed(2)}.` : 'No default: new runs have no budget unless they set one.'} Empty = none. CLI: npm run lab -- budget {current != null ? current : 'off'}</span>
+      <ErrorLine error={error} />
+    </div>
+  )
+}
+
 function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings | null; recipe?: string; prefill?: Prefill; focus?: string }) {
   const [runs, setRuns] = useState<IndexLine[]>([])
   // Until the list comes, "no runs yet" would be wrong.
@@ -366,7 +403,10 @@ function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings |
               <td>{r.writer}</td>
               <td>{r.steps}</td>
               <td>{r.entries}</td>
-              <td>{money(r.usd)}</td>
+              <td>
+                {money(r.usd)}
+                {r.budget != null && <div className="muted small" title={r.budgetFrom === 'default' ? 'The lab default budget, copied at creation' : 'This run’s own budget'}>spent {money(r.spent)} of ${r.budget.toFixed(2)}</div>}
+              </td>
               <td>{r.seconds ?? '–'}</td>
               <td>
                 {r.errors} / {r.problems}
@@ -405,6 +445,7 @@ function RunsScreen({ settings, recipe, prefill, focus }: { settings: Settings |
         </span>
       </div>
       <ErrorLine error={error} />
+      <DefaultBudget settings={settings} />
       {showNew && <NewRunForm key={newOn ? JSON.stringify(newOn) : 'new'} settings={settings} runs={runs} recipe={recipe} input={newOn ?? undefined} />}
       {byInput ? <RunGroups runs={shown.filter((r) => !r.hidden)} picked={picked} pick={pick} star={star} onNew={newOnInput} focus={focus} /> : table(shown.filter((r) => !r.hidden))}
       {hidden.length > 0 && (
@@ -497,7 +538,9 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
   const [error, setError] = useState<string | null>(null)
   const [api, setApi] = useState<ApiSettings>(input?.model ? { model: input.model } : {})
   const [stepOptions, setStepOptions] = useState<Record<string, boolean>>(input?.stepOptions ?? {})
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}) }
+  // Empty: the lab default (copied into the run now); "none": no budget at all.
+  const [budget, setBudget] = useState('')
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), ...(budget.trim() ? { budget: budget.trim() } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -580,6 +623,14 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
         </span>
         <span className="muted small">Empty = all; 0 = the engine story only.</span>
       </label>
+      <label>
+        <span>
+          Budget $<input value={budget} onChange={(e) => setBudget(e.target.value)} size={6} className="narrow" placeholder={settings?.budget != null ? String(settings.budget) : 'none'} />
+        </span>
+        <span className="muted small">
+          The most this run spends on Claude: it stops cleanly before the next step once it has spent this (a step already sent may finish and go over). Empty = the lab default ({settings?.budget != null ? `$${settings.budget.toFixed(2)}` : 'none set'}); none = no budget.
+        </span>
+      </label>
       <button onClick={submit}>Start the run</button>
       <Cli command={commandFor({ kind: 'run', ...asked })} />
       <ErrorLine error={error} />
@@ -659,6 +710,9 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
   // Other recipes for "Same input, other recipe or options" (null: the run's own), and the new run's name (empty: named by what changed).
   const [otherRecipes, setOtherRecipes] = useState<Recipes | null>(null)
   const [newLabel, setNewLabel] = useState('')
+  // A budget for Run (it becomes this run's own: a higher one goes on after a budget stop) and for a rerun (empty: the lab default).
+  const [runBudget, setRunBudget] = useState('')
+  const [rerunBudget, setRerunBudget] = useState('')
   const triedOnce = useRef(false)
   const load = useCallback(() => {
     call<RunView>('GET', `/api/runs/${enc(id)}`).then(
@@ -702,9 +756,14 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
   }, [tried, view])
   if (!view) return <main>{error ? <ErrorLine error={error} /> : <p className="muted">Loading…</p>}</main>
   const { config, summary, marks } = view
+  const budgetAsked = runBudget.trim() ? { budget: runBudget.trim() } : {}
+  const rerunBudgetAsked = rerunBudget.trim() ? { budget: rerunBudget.trim() } : {}
   const resume = () => {
     setError(null)
-    call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined }).then(setJob, (e: Error) => setError(e.message))
+    call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined, ...budgetAsked }).then((j) => {
+      setJob(j)
+      setRunBudget('')
+    }, (e: Error) => setError(e.message))
   }
   // The step options that differ from the run's own (a rerun or fork lays them over the run's).
   const changedOptions = otherOptions ? Object.fromEntries(optionRows.flatMap((r) => {
@@ -734,7 +793,7 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
   const autoLabel = changes.length ? `${config.label} ${changes.join(' ')}` : `${config.label} (rerun)`
   const rerun = () => {
     setError(null)
-    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, label: newLabel.trim() || autoLabel, ...recipesAsked, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
+    call<{ config: { id: string } }>('POST', `/api/runs/${enc(id)}/rerun`, { writer: rerunWriter, label: newLabel.trim() || autoLabel, ...recipesAsked, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked, ...rerunBudgetAsked }).then((r) => (location.hash = `#/run/${enc(r.config.id)}`), (e: Error) => setError(e.message))
   }
   const fork = () => {
     const label = prompt('Label for the fork', `${config.label} (fork)`)
@@ -754,9 +813,10 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
   const addFormats = () => {
     if (!addFormat.length) return
     setError(null)
-    call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined, formats: addFormat }).then((j) => {
+    call<Job>('POST', `/api/runs/${enc(id)}/resume`, { writer, from: writer === 'replay' ? from : undefined, formats: addFormat, ...budgetAsked }).then((j) => {
       setJob(j)
       setAddFormat([])
+      setRunBudget('')
     }, (e: Error) => setError(e.message))
   }
   return (
@@ -806,6 +866,10 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
         <span title="This run's own API settings; every other step runs as its brief says">API: {config.api?.steps ? apiSummary(config.api) : 'as each brief says'}</span>
         {config.stepOptions && Object.keys(config.stepOptions).length > 0 && <span title="This run's own switches for its transforms, over its recipe's">step options: {stepOptionsSummary(config.stepOptions)}</span>}
         <span>code {config.commit}</span>
+        <span title={config.budget != null ? (config.budgetFrom === 'default' ? 'The lab default budget, copied into this run when it was made' : 'This run’s own budget') : 'No budget: the run never stops for cost'}>
+          spent {money(view.spent)}
+          {config.budget != null ? ` of $${config.budget.toFixed(2)} (${config.budgetFrom === 'default' ? 'lab default' : 'this run’s'})` : ' · no budget'}
+        </span>
         {summary && (
           <>
             <span>{summary.totals.entries} entries</span>
@@ -828,13 +892,16 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
         <span>Run the steps that changed, and every step after them, with</span>
         <WriterPick value={writer} onChange={setWriter} hasKey={settings?.hasKey ?? false} />
         {writer === 'replay' && <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="run to replay" />}
+        <span title="A new budget for this run from now on (none: no budget). Give a higher one to go on after a budget stop.">
+          budget $<input value={runBudget} onChange={(e) => setRunBudget(e.target.value)} size={6} className="narrow" placeholder={config.budget != null ? String(config.budget) : 'none'} />
+        </span>
         <button disabled={running} onClick={resume}>
           {running ? 'Running…' : 'Run'}
         </button>
         {job && <StopButton job={job} onStopped={setJob} />}
         <button onClick={fork}>Fork</button>
       </div>
-      <Cli command={commandFor({ kind: 'resume', run: id, writer, from: writer === 'replay' ? from : undefined })} />
+      <Cli command={commandFor({ kind: 'resume', run: id, writer, from: writer === 'replay' ? from : undefined, ...budgetAsked })} />
       <details>
         <summary>Write this run's annals into a game on this machine</summary>
         <LocalGames push={id} />
@@ -893,11 +960,14 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
             Claude through the Batches API, half price, slower
           </option>
         </select>
+        <span title="The new run's budget (empty: the lab default; none: no budget)">
+          budget $<input value={rerunBudget} onChange={(e) => setRerunBudget(e.target.value)} size={6} className="narrow" placeholder={settings?.budget != null ? `${settings.budget} (default)` : 'none'} />
+        </span>
       </div>
       <p className="muted small">
         {expectedCost(summary?.totals.usd ?? null, config.writer.name, changes.length > 0)}
       </p>
-      <Cli command={commandFor({ kind: 'rerun', run: id, label: newLabel.trim() || autoLabel, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...recipesAsked, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked })} />
+      <Cli command={commandFor({ kind: 'rerun', run: id, label: newLabel.trim() || autoLabel, writer: rerunWriter === 'manual' ? undefined : rerunWriter, ...recipesAsked, ...(otherApi ? { api: cleanApi(otherApi) } : {}), ...optionsAsked, ...rerunBudgetAsked })} />
       <ErrorLine error={error} />
       {job && (
         <details className="panel" open={running}>
@@ -985,7 +1055,7 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
             <button disabled={running || !addFormat.length} onClick={addFormats}>
               Add and run
             </button>
-            {addFormat.length > 0 && <Cli command={commandFor({ kind: 'resume', run: id, formats: addFormat, writer, from: writer === 'replay' ? from : undefined })} />}
+            {addFormat.length > 0 && <Cli command={commandFor({ kind: 'resume', run: id, formats: addFormat, writer, from: writer === 'replay' ? from : undefined, ...budgetAsked })} />}
           </div>
         </div>
       </div>

@@ -40,9 +40,9 @@ Optional settings, in `.env.local` at the repo root (git-ignored):
 ## Commands
 
 ```bash
-npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
-npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]...
-npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>|none] [--sources <name>|none] [--format <format>]... [--label <name>] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
+npm run lab -- run <export.json> [--label <name>] [--slice <slice>]... [--recipe <name>] [--sources <name>] [--format <format>]... [--writer api|batch|manual|replay] [--from <run>] [--steps <n>] [--budget <usd>|none] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
+npm run lab -- resume <run> [--writer ...] [--from <run>] [--format <format>]... [--budget <usd>|none]
+npm run lab -- rerun <run> [--writer manual|api|batch] [--recipe <name>] [--relations <name>|none] [--sources <name>|none] [--format <format>]... [--label <name>] [--budget <usd>|none] [--model <model>] [--api <step>=...]... [--option <transform>.<option>[=on|off]]...
 npm run lab -- games
 npm run lab -- push <run> <game id>
 npm run lab -- recipes
@@ -50,6 +50,7 @@ npm run lab -- fork <run> [--label <name>] [--model <model>] [--api <step>=...].
 npm run lab -- compare <run A> <run B>
 npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]... [--model <model>]
 npm run lab -- list
+npm run lab -- budget [<usd>|off]
 npm run lab -- check <run>
 npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
 npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
@@ -514,6 +515,12 @@ it prefers.
 A run can choose how it calls the API (run.json's `api`): the model for every step, and for each step that calls Claude (`<recipe>/<step>`, e.g. `game/write` for Tell, `translate-scope-frame-tell/frame`, `story/write`, or `judge` for the blind judge with the run as A) its own model, effort (low, medium, high, xhigh, max) and reply budget. A step left alone runs as its recipe, else its brief, says, as in the game: Tell and arcs at low, Frame, sources and formats at medium; its model is the recipe step's `model`, else the run's, else `CHRONICLE_MODEL`.
 
 On the page: New run's **Model per step** (open, under the recipes), and on a run's page **Fork or rerun with another model per step**; the run's bar and Compare's settings show them, and each llm step in a turn's chain shows the model and effort it ran with. On the command line: `--model <model>` and `--api game/write=high:48000` (repeatable) on run, rerun and fork; a step's model goes after `@`: `--api game/write=@claude-haiku-5-5`, `--api translate-scope-frame-tell/frame=medium@claude-sonnet-5-5`. To compare models on one step, fork a run once per model and judge the forks against it: each fork writes only the steps whose settings changed, and the judge's report shows cost next to score. A step whose settings differ from its own is keyed with them, so a fork or rerun at other settings writes those steps again instead of reusing a reply written at the old ones; a run without settings keys its steps as before.
+
+## A budget per run
+
+A run can have a budget: the most it spends on Claude, in dollars (run.json's `budget`, `budget.ts`). Before each new ask the run adds up what it has spent (the `usd` of its llm steps; replies reused from another run are free and count nothing). Once that reaches the budget it asks nothing more: the step waits with "Stopped: budget $X reached, spent $Y", the run's status is waiting, and ntfy says so once. A step already asked (its fix rounds included) or a batch already sent finishes, so a run can end a little over its budget; asks made together (a batch, Frames in parallel) are checked together, before any is sent. Resuming with a higher budget goes on from there.
+
+The lab has a default budget per run, kept in `<runs>/settings.json`: `npm run lab -- budget 3` sets it, `budget off` clears it, `budget` alone shows it; on the page, the **Default budget per run** line on the runs page. It is copied into each new run when the run is made (run, rerun), so changing it changes no run that exists, and it is a limit per run, never a total over runs. A run that sets its own (`--budget 1.5`, or `--budget none` for no budget) keeps that; run.json's `budgetFrom` says which (`default` or `run`), and the run's page shows "spent $Y of $X (lab default)" or "(this run's)". `resume --budget` (the budget box beside Run on the run's page) gives the run a budget of its own from then on. The runs list shows what each run spent of its budget.
 
 ## The Options page
 

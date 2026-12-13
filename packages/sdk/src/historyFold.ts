@@ -22,8 +22,9 @@ export interface ResolvedHistory {
 
 /**
  * Walks raw `history` once, maintaining a "pointer" into the gameplay
- * actions seen so far: each UNDO_ACTION moves it back one (never below 0),
- * each REDO_ACTION forward one (never past the gameplay actions seen), and
+ * actions seen so far: each UNDO_ACTION moves it back one, or its `steps`
+ * (never below 0), each REDO_ACTION forward likewise (never past the gameplay
+ * actions seen), and
  * every other action either extends the list (pointer at its tip — the
  * ordinary case) or branches (pointer behind the tip: the un-redone tail is
  * abandoned). Branched-away entries stay in `history` — nothing is ever
@@ -40,9 +41,9 @@ function walkHistory(history: LoggedAction[]): { substantive: LoggedAction[]; po
   let pointer = 0
   for (const entry of history) {
     if (entry.action.type === 'UNDO_ACTION') {
-      pointer = Math.max(0, pointer - 1)
+      pointer = Math.max(0, pointer - stepsOf(entry))
     } else if (entry.action.type === 'REDO_ACTION') {
-      pointer = Math.min(substantive.length, pointer + 1)
+      pointer = Math.min(substantive.length, pointer + stepsOf(entry))
     } else if (entry.action.type === 'SET_ADMIN_MODE') {
       // Excluded from the pointer walk entirely — see this function's own doc comment.
     } else {
@@ -52,6 +53,21 @@ function walkHistory(history: LoggedAction[]): { substantive: LoggedAction[]; po
     }
   }
   return { substantive, pointer }
+}
+
+/** How many gameplay entries an UNDO_ACTION/REDO_ACTION entry moves the pointer by: its `steps`, 1 when absent (every log before steps existed) or not a whole number above 0. */
+export function stepsOf(entry: LoggedAction): number {
+  const steps = (entry.action as { steps?: unknown }).steps
+  return typeof steps === 'number' && Number.isInteger(steps) && steps > 0 ? steps : 1
+}
+
+/**
+ * The gameplay entries in effect and the pointer, as the fold sees them — for
+ * undoSteps/redoSteps (./undoRedo.ts), which look at the entries around the
+ * pointer.
+ */
+export function gameplayWalk(history: LoggedAction[]): { substantive: LoggedAction[]; pointer: number } {
+  return walkHistory(history)
 }
 
 /** The one place that interprets UNDO_ACTION/REDO_ACTION — replayActions (./replay.ts) delegates here. */
@@ -75,7 +91,8 @@ export function gameplayPosition(history: LoggedAction[]): number {
 
 /**
  * The gameplay entry a bare Undo would revert right now — the last one in
- * effect — or null when there's nothing to undo.
+ * effect — or null when there's nothing to undo. (An Undo whose `steps` is
+ * more than 1 reverts the entries before it too: ./undoRedo.ts's undoSteps.)
  */
 export function undoTarget(history: LoggedAction[]): LoggedAction | null {
   const { substantive, pointer } = walkHistory(history)

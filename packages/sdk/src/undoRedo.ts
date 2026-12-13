@@ -1,4 +1,4 @@
-import { resolveHistory, undoTarget } from './historyFold.ts'
+import { gameplayWalk, resolveHistory } from './historyFold.ts'
 import { definitionFor } from './registry.ts'
 import { replayActions, type ReplayOptions } from './replay.ts'
 import type { LoggedAction } from './actions.ts'
@@ -13,14 +13,57 @@ export type { ResolvedHistory } from './historyFold.ts'
 export { resolveHistory } from './historyFold.ts'
 
 /**
+ * How many gameplay entries an Undo submitted now takes back: the last one in
+ * effect, and each one before it that the game's `undoTogether` says goes
+ * with the one after it — so one press reverts one decision, not one log
+ * entry (7 Ages: both sides' secret commitments of a conflict round). 0 when
+ * there is nothing to undo. Kept on the UNDO_ACTION (`steps`) rather than
+ * asked again on replay, so a later change to the game's grouping never
+ * changes what an existing log replays to.
+ */
+export function undoSteps(state: GameState): number {
+  const { substantive, pointer } = gameplayWalk(state.actionHistory)
+  if (pointer === 0) return 0
+  const together = definitionFor(state).undoTogether
+  let steps = 1
+  while (together && pointer - steps > 0 && together(substantive[pointer - steps - 1], substantive[pointer - steps])) steps += 1
+  return steps
+}
+
+/** undoSteps' mirror: how many undone entries a Redo submitted now brings back — the next one, and each after it the game takes back together with the one before. 0 when there is nothing to redo. */
+export function redoSteps(state: GameState): number {
+  const { substantive, pointer } = gameplayWalk(state.actionHistory)
+  if (pointer >= substantive.length) return 0
+  const together = definitionFor(state).undoTogether
+  let steps = 1
+  while (together && pointer + steps < substantive.length && together(substantive[pointer + steps - 1], substantive[pointer + steps])) steps += 1
+  return steps
+}
+
+/** `{ steps }` for an UNDO_ACTION/REDO_ACTION payload, left out when it is the default 1 (so the entry reads exactly as before). */
+function stepsField(steps: number): { steps?: number } {
+  return steps > 1 ? { steps } : {}
+}
+
+/**
+ * The gameplay entries an Undo submitted now would take back, oldest first
+ * (undoSteps of them) — empty when there is nothing to undo.
+ */
+export function undoTargets(state: GameState): LoggedAction[] {
+  const { substantive, pointer } = gameplayWalk(state.actionHistory)
+  return substantive.slice(pointer - undoSteps(state), pointer)
+}
+
+/**
  * Submits one UNDO_ACTION entry against `state`: appends the entry, then
  * re-derives the whole GameState via replayActions, which folds it in (see
  * resolveHistory, ./historyFold.ts). `genesis` — rebuilt by the caller with
  * buildGenesisState (src/lib/gameGenesis.ts) — is needed because undoing
  * isn't a step forward from `state`; it's a shorter replay from the start.
  *
- * One call always reverts exactly one log entry, including any forced
- * follow-ups folded into it (see applyAction's doc comment).
+ * One call reverts one log entry, including any forced follow-ups folded
+ * into it (see applyAction's doc comment) — or, where the game groups them
+ * (undoSteps above), the entries that make up one decision.
  */
 export function applyUndoAction(genesis: GameState, state: GameState, playerId: string | null, options?: ReplayOptions): ActionResult {
   if (!resolveHistory(state.actionHistory).canUndo) {
@@ -36,12 +79,12 @@ export function applyUndoAction(genesis: GameState, state: GameState, playerId: 
  * it, ./replayCheckpoints.ts).
  */
 export function historyWithUndo(state: GameState, playerId: string | null): LoggedAction[] {
-  return [...state.actionHistory, { action: { type: 'UNDO_ACTION' as const, playerId }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
+  return [...state.actionHistory, { action: { type: 'UNDO_ACTION' as const, playerId, ...stepsField(undoSteps(state)) }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
 }
 
 /** historyWithUndo's mirror for Redo. */
 export function historyWithRedo(state: GameState, playerId: string | null): LoggedAction[] {
-  return [...state.actionHistory, { action: { type: 'REDO_ACTION' as const, playerId }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
+  return [...state.actionHistory, { action: { type: 'REDO_ACTION' as const, playerId, ...stepsField(redoSteps(state)) }, turn: state.turn, timestamp: new Date().toISOString(), ...adminModeStamp(state) }]
 }
 
 /** Submits one REDO_ACTION against `state` — the mirror of applyUndoAction above. */
@@ -66,7 +109,7 @@ export function applyRedoAction(genesis: GameState, state: GameState, playerId: 
  *    now becomes secret from them again in the state the undo lands on (in
  *    Unique Pick: the last pick of a round, which revealed everyone's picks).
  *    Undoing it would let players choose again knowing what they saw.
- * 2. **Random information would be taken back.** The move being undone drew
+ * 2. **Random information would be taken back.** A move being undone drew
  *    random numbers (`LoggedAction.random`) and some player can see it — they
  *    have seen how the dice fell. The server would draw the same numbers again
  *    for a move at the same position (seededSource, ./random.ts), but a
@@ -84,12 +127,12 @@ export function applyRedoAction(genesis: GameState, state: GameState, playerId: 
  */
 export function isUndoLockedByReveal(genesis: GameState, state: GameState, undone?: GameState): boolean {
   if (!state.lockRevealedInformationEnabled) return false
-  const target = undoTarget(state.actionHistory)
-  if (!target) return false
+  const targets = undoTargets(state)
+  if (!targets.length) return false
   const game = definitionFor(state)
   const viewers = state.players.map((p) => p.id)
 
-  if (target.random && target.random.length > 0 && viewers.some((viewer) => !game.isActionSecret(target, state, viewer))) return true
+  if (targets.some((target) => target.random && target.random.length > 0 && viewers.some((viewer) => !game.isActionSecret(target, state, viewer)))) return true
 
   let after = undone
   if (!after) {

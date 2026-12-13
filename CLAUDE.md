@@ -55,8 +55,10 @@ excuse to skip them.
 A green CI run on a PR can merge it: `automerge.yml` merges into `main`
 without waiting for the maintainer, but only for a PR that is not a draft, is
 based on `main`, has its head on a `claude/` branch **in this repository**,
-carries the `automerge` label, touches no `supabase/migrations/**`, and is
-still at the commit CI passed on. A migration always gets a human read
+carries the `automerge` label, touches no `supabase/migrations/**`, is
+still at the commit CI passed on, and has had the Claude review
+(`claude-code-review.yml`) pass on that commit with every review thread
+resolved — each comment fixed or answered before a merge, by hand or not. A migration always gets a human read
 (`DELIVERY_PIPELINE_PLAN.md` §7). The PR itself is opened by
 `claude-branch-pr.yml` when `claude.yml` pushes a `claude/issue-**` branch —
 the action only posts a "Create PR" link, so without this a finished branch

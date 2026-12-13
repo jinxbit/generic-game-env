@@ -33,7 +33,7 @@ deferred), §3 (branch topology, recommended, not yet acted on) and §7
 | --- | --- | --- |
 | Lint / test / build | `.github/workflows/ci.yml` | every PR, and push to `main` |
 | Claude implements a change | `.github/workflows/claude.yml` | `@claude` on an issue or comment |
-| Claude reviews a PR | `.github/workflows/claude-code-review.yml` | disabled for now (its `pull_request` trigger is commented out; re-enable it there) |
+| Claude reviews a PR | `.github/workflows/claude-code-review.yml` | every non-draft PR (since 2026-12-13; needs the `CLAUDE_CODE_OAUTH_TOKEN` secret) |
 | Supabase migrations + functions deploy | `.github/workflows/deploy-supabase.yml` | push to `main` (Preview) or `production` (production), touching `supabase/migrations/**`, `supabase/functions/**`, `src/lib/**` |
 | Frontend deploy | Vercel | push to `production` (production), `main` and other branches (preview) |
 | Real games replayed against the deployed backend | `.github/workflows/smoke.yml` | after a successful Supabase deploy, and nightly |
@@ -239,8 +239,9 @@ workflows refuse to run without it (§8).
 
 **1. Develop.** An issue mentioning `@claude` starts `claude.yml`. Claude
 implements on a branch and opens a PR against `main`. `ci.yml` runs lint,
-test and build; `claude-code-review.yml` reviews the diff (currently
-disabled — see §1).
+test and build; `claude-code-review.yml` reviews the diff and leaves inline
+comments, each of which is fixed or answered (and its thread resolved)
+before the PR merges.
 
 **2. Deploy to pre-production and test there.** On green CI the PR
 auto-merges (rules in §7). The push to `main` deploys migrations and Edge
@@ -288,6 +289,13 @@ A PR auto-merges only when *all* of these hold:
   and size. Migrations get a human read, always.
 - It is not a draft, and carries an explicit label (say `automerge`) so the
   behaviour is opt-in per PR rather than ambient.
+- Added 2026-12-13: the Claude review (`claude-code-review.yml`) has run
+  successfully on the PR's head commit, and no review thread is unresolved.
+  Each comment is fixed or answered, then its thread resolved. A fix is a
+  push, which re-runs CI and the review and so retriggers `automerge.yml`;
+  a PR whose comments were only answered, with no push after, is merged by
+  hand (resolving a thread starts no workflow). `AUTOMATION_TOKEN` needs
+  Actions read for the run lookup.
 
 And never:
 
@@ -491,7 +499,8 @@ is dashboard work.
   production gets it alone) are in `PRODUCTION_DEPLOYMENT.md`. The mitigation
   that matters more is keeping `main` promotable: per-game config lives in
   `games.settings`, so unfinished work can land dark.
-- **Should `claude-code-review.yml`'s verdict gate auto-merge?** Today it
-  comments and nothing depends on it. Making a review blocking is a way to
-  raise the bar on unattended merges, but risks deadlock when the reviewer
-  and the implementer are the same model.
+- **Should `claude-code-review.yml`'s verdict gate auto-merge?** Decided
+  2026-12-13: yes, in the weak form of §7 — the review must have run and
+  every thread be resolved, not that it found nothing. Resolving with an
+  answer is how a disagreement between reviewer and implementer avoids
+  deadlock.

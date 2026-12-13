@@ -2,7 +2,8 @@
 //  - RadialUnits: drawn on the map around the area you clicked — a ring of
 //    small unit shields (with their movement points left) and the leaders
 //    there. Click a shield for one more of that kind; past the last it goes
-//    back to none. Click a leader to take it along.
+//    back to none. Click a leader to take it along. Units already planned to
+//    move are their own kinds, after the rest (pickGroups).
 //  - MovePanel: what you're doing, the planned moves (each can be dropped),
 //    and Submit, which sends them all as one action.
 // The Orders panel (./table/Orders.tsx MoveFlow) offers the same steps as
@@ -28,13 +29,28 @@ export function pickable(game: GameData, plan: MovePlan) {
   const g = plan.preview
   const units = plan.origin ? Object.values(game.units).filter((u) => u.empireId === empireId && g.units[u.id]?.area === plan.origin && (plan.movable ? plan.movable.has(u.id) : !u.landed && movesLeft(u) > 0)) : []
   const leaders = plan.origin && plan.source === 'manoeuvre' ? Object.values(game.leaders).filter((l) => l.empireId === empireId && g.leaders[l.id]?.area === plan.origin) : []
-  return { units: units.map((u) => ({ type: u.type, set: u.set, front: statsOf(u).front, support: statsOf(u).support, move: movesLeft(u), id: u.id })), leaders }
+  const planned = new Set(plan.plan.flatMap((mv) => mv.unitIds))
+  return { units: units.map((u) => ({ type: u.type, set: u.set, front: statsOf(u).front, support: statsOf(u).support, move: movesLeft(u), id: u.id, planned: planned.has(u.id) })), leaders }
+}
+
+type PickUnit = ReturnType<typeof pickable>['units'][number]
+
+/**
+ * The picked area's units as the ring and the Orders panel offer them: one
+ * entry per kind (`same` = every unit of it), units already planned to move a
+ * kind of their own, after the rest (Lior, 13 Dec 2026).
+ */
+export function pickGroups(units: PickUnit[]): { unit: PickUnit; same: PickUnit[] }[] {
+  return [false, true].flatMap((planned) => groupUnits(units.filter((u) => u.planned === planned))).map(({ unit }) => ({
+    unit,
+    same: units.filter((u) => u.planned === unit.planned && u.type === unit.type && u.set === unit.set && u.front === unit.front && u.support === unit.support && u.move === unit.move),
+  }))
 }
 
 /** The radial menu, centred on (0, 0) — Board places it on the area. `k` is the map's marker scale. */
 export function RadialUnits({ game, plan, k }: { game: GameData; plan: MovePlan; k: number }) {
   const { units, leaders } = pickable(game, plan)
-  const groups = groupUnits(units)
+  const groups = pickGroups(units)
   const items = groups.length + leaders.length
   if (!items) return null
   const w = 30 * k // shield width, in map units
@@ -48,14 +64,13 @@ export function RadialUnits({ game, plan, k }: { game: GameData; plan: MovePlan;
     <g>
       {/* The ring is only a guide: clicks go through it to the areas underneath (destinations can be right there). */}
       <circle r={radius} fill="none" stroke="#38bdf8" strokeOpacity={0.6} strokeWidth={1.2 * k} strokeDasharray={`${3 * k} ${3 * k}`} pointerEvents="none" />
-      {groups.map(({ unit }, i) => {
-        const same = units.filter((u) => u.type === unit.type && u.set === unit.set && u.front === unit.front && u.support === unit.support && u.move === unit.move)
+      {groups.map(({ unit, same }, i) => {
         const picked = same.filter((u) => plan.units.includes(u.id))
         const free = same.filter((u) => !plan.units.includes(u.id))
         const click = () => plan.setUnits(free.length ? [...plan.units, free[0].id] : plan.units.filter((x) => !picked.some((u) => u.id === x)))
         const { x, y } = at(i)
         return (
-          <g key={unit.id} role="button" aria-pressed={picked.length > 0} aria-label={`${unit.type}: ${picked.length} of ${same.length} chosen`} onClick={click} style={{ cursor: 'pointer' }}>
+          <g key={unit.id} role="button" aria-pressed={picked.length > 0} aria-label={`${unit.type}: ${picked.length} of ${same.length} chosen${unit.planned ? ', already moving' : ''}`} onClick={click} style={{ cursor: 'pointer' }}>
             <title>{free.length ? 'Click to move one more' : 'All chosen — click to go back to none'}</title>
             <circle cx={x} cy={y} r={h * 0.6} fill={picked.length ? '#0369a1' : '#020617'} opacity={picked.length ? 0.75 : 0.55} stroke={picked.length ? '#7dd3fc' : 'none'} strokeWidth={1.4 * k} />
             <UnitShield box={{ x: x - w / 2, y: y - h / 2, width: w }} type={unit.type} set={unit.set} front={unit.front} support={unit.support} move={unit.move} tag={picked.length ? `${picked.length}/${same.length}` : undefined} />

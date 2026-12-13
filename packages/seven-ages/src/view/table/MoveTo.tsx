@@ -2,12 +2,16 @@
 //
 // 1. Targets: every area some movable unit of the empire can reach
 //    (../movePlanner.ts reachers — the engine's move() for each kind of unit
-//    in each area), most reachers first, grouped: a conflict (another empire
-//    stands there), your areas, elsewhere. Opens on the area selected on the
-//    map, if units can reach it.
+//    in each area), grouped: a conflict (another empire stands there),
+//    elsewhere, your areas last; the richest first in each, then most
+//    reachers (../destinationOrder.ts). The target is the plan's
+//    (useMovePlan `target`): tapping an area the empire doesn't hold on the
+//    map picks it, as a button here does.
 // 2. Who can reach it: one row per start area — its path (cheapest only),
 //    its kinds of unit ("Spear ×3 · 2 mp", a click for one more), a
-//    "redirect" tag on units already planned elsewhere, and its leaders.
+//    "redirect" tag on units already planned elsewhere (those last, and a
+//    start area whose units are all planned already after the rest), and its
+//    leaders.
 // 3. Send: one move per start area (each area's units are a stack), checked
 //    together against the rules first (movesTo): a row that can't go, or a
 //    plan the rules refuse, is shown in red and nothing is sent. Arriving
@@ -24,6 +28,7 @@
 import { useMemo, useState } from 'react'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, LeaderId, UnitId } from '../../types.ts'
+import { orderDestinations } from '../destinationOrder.ts'
 import { movesLeft, movesTo, reachers, type Pick, type Reacher } from '../movePlanner.ts'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
@@ -45,12 +50,13 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
   }, [t.state, me, p.plan, from])
   const g = p.preview
   const mover = t.g.step.kind === 'move' ? t.g.step.empireId : ''
-  const [target, setTarget] = useState<AreaId | null>(() => (!from && t.selected && reach.has(t.selected) ? t.selected : null))
+  const target = p.target
   const [units, setUnits] = useState<UnitId[]>([])
   const [leaders, setLeaders] = useState<LeaderId[]>([])
   const conflictAt = (a: AreaId) => Object.values(g.units).some((u) => u.area === a && !u.aboard && u.empireId !== mover)
   const count = (a: AreaId) => reach.get(a)!.reduce((n, r) => n + r.unitIds.length, 0)
-  const pickTarget = (a: AreaId | null) => (setTarget(a), setUnits([]), setLeaders([]))
+  // MoveFlow keys this on the target, so a new one starts with nothing chosen.
+  const pickTarget = (a: AreaId | null) => p.setTarget(a)
   // The ship a land unit would go aboard ("by sea, carried by Galley"): one of the empire's ships in its area.
   const shipName = (a: AreaId) => {
     const ship = Object.values(t.g.units).find((u) => u.area === a && u.empireId === mover && UNIT_TYPE[u.type]?.cls === 'ship' && !u.landed)
@@ -58,11 +64,11 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
   }
 
   if (!target || !reach.has(target)) {
-    const all = [...reach.keys()].sort((a, b) => count(b) - count(a) || t.areaName(a).localeCompare(t.areaName(b)))
+    const all = orderDestinations([...reach.keys()], { ctx: t.ctx, preview: g, empireId: mover, name: t.areaName, tie: (a, b) => count(b) - count(a) })
     const sections: [string, AreaId[]][] = [
       ['Conflict ⚔', all.filter(conflictAt)],
-      ['Your areas', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy === mover)],
       ['Elsewhere', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy !== mover)],
+      ['Your areas', all.filter((a) => !conflictAt(a) && g.areas[a]?.heldBy === mover)],
     ]
     return (
       <div className="mb-2 flex flex-col gap-1.5" role="group" aria-label={from ? `Move from ${t.areaName(from)} to` : 'Move to'}>
@@ -87,7 +93,14 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
 
   // Who can reach the target, by start area.
   const rows = new Map<AreaId, typeof reach extends Map<AreaId, infer R> ? R : never>()
-  for (const r of reach.get(target)!) rows.set(r.start, [...(rows.get(r.start) ?? []), r])
+  // Units already planned to move come last: within a start area, and a start area with nothing else after the rest.
+  for (const r of [...reach.get(target)!].sort((a, b) => Number(a.redirect) - Number(b.redirect))) rows.set(r.start, [...(rows.get(r.start) ?? []), r])
+  const allPlanned = (start: AreaId) => rows.get(start)!.every((r) => r.redirect)
+  for (const start of [...rows.keys()].filter(allPlanned)) {
+    const rs = rows.get(start)!
+    rows.delete(start)
+    rows.set(start, rs)
+  }
   const picks: Pick[] = [...rows.keys()].map((start) => ({
     start,
     unitIds: units.filter((id) => t.g.units[id]?.area === start),
@@ -169,11 +182,10 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
           disabled={!total || blocked}
           onClick={() => {
             if (!result) return
-            p.replacePlan(result.plan, from ?? null)
+            // From an area: back to where else its units can go; To an area: stay for the rest.
+            p.replacePlan(result.plan, from ?? null, from ? null : target)
             setUnits([])
             setLeaders([])
-            // From an area: back to where else its units can go.
-            if (from) setTarget(null)
           }}
         >
           Send {total || ''} to {t.areaName(target)}

@@ -11,6 +11,13 @@
 // the plan. Everything resets when the game moves on (a new action in the
 // history).
 //
+// Planning where first ("To an area", ./table/MoveTo.tsx) keeps its chosen
+// destination here as `target`, so the map can pick it: clicking an area the
+// moving empire doesn't hold, with no units picked, makes it the target when
+// any unit can reach it (Lior, 13 Dec 2026) — kept with the open start area
+// if that area's units can reach it, otherwise for every start area. The
+// empire's own areas open their units, as before.
+//
 // `starts` lists every area movement can still start from (each unit the rules
 // would let move, ../movePlanner.ts canMove), for the Orders panel's buttons
 // and a faint ring on the map that stays while units are picked.
@@ -29,13 +36,14 @@ import { useMemo, useState } from 'react'
 import type { GameState } from '../rules.ts'
 import type { AreaId, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { convertMoves, convertPreview } from './christianityPlan.ts'
-import { applyPlan, canMove, destinations, movesLeft, routes, without, type Leg, type PlannedMove } from './movePlanner.ts'
+import { applyPlan, canMove, destinations, movesLeft, reachers, routes, without, type Leg, type PlannedMove } from './movePlanner.ts'
 import { undone } from './undone.ts'
 
 interface Draft {
   at: number
   plan: PlannedMove[]
   origin: AreaId | null
+  target: AreaId | null
   units: UnitId[]
   leaders: LeaderId[]
 }
@@ -56,6 +64,9 @@ export interface MovePlan {
   plan: PlannedMove[]
   error: string | null
   origin: AreaId | null
+  /** Where "To an area" (or "From an area" after its start) is sending units: picked in the panel, or by clicking an area the empire doesn't hold. */
+  target: AreaId | null
+  setTarget: (area: AreaId | null) => void
   units: UnitId[]
   leaders: LeaderId[]
   /** Where the picked units can go (each start area's path to it — its first stack's, when they split). */
@@ -93,8 +104,8 @@ export interface MovePlan {
   retarget: (index: number, area: AreaId) => boolean
   cancel: () => void
   clear: () => void
-  /** Put a whole new plan in place ("To an area" sends several moves at once); `origin` keeps an area open ("From an area"). */
-  replacePlan: (plan: PlannedMove[], origin?: AreaId | null) => void
+  /** Put a whole new plan in place ("To an area" sends several moves at once); `origin` keeps an area open ("From an area"), `target` the destination. */
+  replacePlan: (plan: PlannedMove[], origin?: AreaId | null, target?: AreaId | null) => void
 }
 
 
@@ -107,8 +118,8 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
   const at = state.actionHistory.length
   // After an Undo of this manoeuvre's MOVES, start from the moves undone.
   const seed = useMemo<PlannedMove[]>(() => (manoeuvring ? (undone(state, me, 'MOVES')?.moves ?? []).map((mv) => ({ unitIds: mv.unitIds, leaderIds: mv.leaderIds ?? [], path: mv.path })) : []), [manoeuvring, state, me])
-  const [raw, setRaw] = useState<Draft>({ at, plan: seed, origin: null, units: [], leaders: [] })
-  const draft: Draft = raw.at === at ? raw : { at, plan: seed, origin: null, units: [], leaders: [] }
+  const [raw, setRaw] = useState<Draft>({ at, plan: seed, origin: null, target: null, units: [], leaders: [] })
+  const draft: Draft = raw.at === at ? raw : { at, plan: seed, origin: null, target: null, units: [], leaders: [] }
   const update = (patch: Partial<Draft>) => setRaw({ ...draft, ...patch })
   const applied = useMemo(() => {
     if (!active || !me) return null
@@ -175,6 +186,14 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
   const empireId = convert ? convert.empireId : s.kind === 'move' ? s.empireId : ''
   const withUnits = starts.map((x) => x.area)
   const planned = new Set(draft.plan.flatMap((mv) => mv.unitIds))
+  // A click on an area the empire doesn't hold: its destination, if any unit can reach it — with the open area's units if they can.
+  const pickTarget = (area: AreaId) => {
+    const rs = reachers(state, me, draft.plan).get(area)
+    if (!rs?.length) return false
+    const fromOrigin = Boolean(draft.origin && rs.some((r) => r.start === draft.origin))
+    update({ origin: fromOrigin ? draft.origin : null, target: area, units: [], leaders: [] })
+    return true
+  }
   return {
     source: convert ? 'christianity' : 'manoeuvre',
     empireId,
@@ -184,13 +203,15 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
     plan: draft.plan,
     error: applied.error,
     origin: draft.origin,
+    target: draft.target,
+    setTarget: (target) => update({ target, units: [], leaders: [] }),
     units: draft.units,
     leaders: draft.leaders,
     targets,
     legs,
-    highlight: draft.units.length ? [...targets.keys()] : draft.origin ? [] : withUnits,
+    highlight: draft.units.length ? [...targets.keys()] : draft.target ? [draft.target] : draft.origin ? [] : withUnits,
     starts,
-    open: (area) => update({ origin: area === draft.origin ? null : area, units: [], leaders: [] }),
+    open: (area) => update({ origin: area === draft.origin ? null : area, target: null, units: [], leaders: [] }),
     arrows: draft.plan.map((mv) => {
       const end = mv.path[mv.path.length - 1]
       const danger = Object.values(preview.units).some((u) => u.area === end && !u.aboard && u.empireId !== empireId)
@@ -203,21 +224,23 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
       if (draft.units.length && sent) {
         const moves: PlannedMove[] = sent.map(({ unitIds, leaderIds, path, from }) => ({ unitIds, leaderIds, path, from }))
         // Christianity's plan is its one move; a Manoeuvre's grows, and the radial menu stays open on the area for sending the rest elsewhere.
-        if (convert) update({ plan: moves, origin: null, units: [], leaders: [] })
-        else update({ plan: [...without(draft.plan, draft.units, draft.leaders), ...moves], units: [], leaders: [] })
+        if (convert) update({ plan: moves, origin: null, target: null, units: [], leaders: [] })
+        else update({ plan: [...without(draft.plan, draft.units, draft.leaders), ...moves], target: null, units: [], leaders: [] })
       } else if (draft.units.length && Object.values(g.units).some((u) => draft.units.includes(u.id) && u.area === area)) {
         // Back where they started: the same as sending them back.
-        update({ plan: without(draft.plan, draft.units, draft.leaders), units: [], leaders: [] })
-      } else if (area !== draft.origin && withUnits.includes(area)) update({ origin: area, units: [], leaders: [] })
-      else update({ origin: null, units: [], leaders: [] })
+        update({ plan: without(draft.plan, draft.units, draft.leaders), target: null, units: [], leaders: [] })
+      } else if (!convert && s.kind === 'move' && preview.areas[area]?.heldBy !== empireId && pickTarget(area)) {
+        // Not the empire's own area: where to go (see the top of this file).
+      } else if (area !== draft.origin && withUnits.includes(area)) update({ origin: area, target: null, units: [], leaders: [] })
+      else update({ origin: null, target: null, units: [], leaders: [] })
     },
     setUnits: (units) => update({ units }),
     setLeaders: (leaders) => update({ leaders }),
-    sendBack: () => update({ plan: without(draft.plan, draft.units, draft.leaders), origin: null, units: [], leaders: [] }),
-    removeMove: (i) => update({ plan: draft.plan.filter((_, j) => j !== i), origin: null, units: [], leaders: [] }),
+    sendBack: () => update({ plan: without(draft.plan, draft.units, draft.leaders), origin: null, target: null, units: [], leaders: [] }),
+    removeMove: (i) => update({ plan: draft.plan.filter((_, j) => j !== i), origin: null, target: null, units: [], leaders: [] }),
     pickMove: (i) => {
       const mv = draft.plan[i]
-      if (mv) update({ origin: mv.path[mv.path.length - 1], units: mv.unitIds, leaders: mv.leaderIds })
+      if (mv) update({ origin: mv.path[mv.path.length - 1], target: null, units: mv.unitIds, leaders: mv.leaderIds })
     },
     retarget: (i, area) => {
       const mv = draft.plan[i]
@@ -225,19 +248,19 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
       const start = mv.from ?? g.units[mv.unitIds[0]]?.area
       const rest = draft.plan.filter((_, j) => j !== i)
       if (convert) {
-        if (area === start) update({ plan: [], origin: null, units: [], leaders: [] })
-        else if (convert.byUnit.get(mv.unitIds[0])?.includes(area)) update({ plan: [{ ...mv, path: [area] }], origin: null, units: [], leaders: [] })
+        if (area === start) update({ plan: [], origin: null, target: null, units: [], leaders: [] })
+        else if (convert.byUnit.get(mv.unitIds[0])?.includes(area)) update({ plan: [{ ...mv, path: [area] }], origin: null, target: null, units: [], leaders: [] })
         else return false
         return true
       }
       const path = destinations(state, applyPlan(state, me, rest).g, me, mv.unitIds, mv.leaderIds).get(area)
       if (!path) return false
-      if (area === start) update({ plan: rest, origin: null, units: [], leaders: [] })
-      else update({ plan: [...rest.slice(0, i), { ...mv, path }, ...rest.slice(i)], origin: null, units: [], leaders: [] })
+      if (area === start) update({ plan: rest, origin: null, target: null, units: [], leaders: [] })
+      else update({ plan: [...rest.slice(0, i), { ...mv, path }, ...rest.slice(i)], origin: null, target: null, units: [], leaders: [] })
       return true
     },
-    cancel: () => update({ origin: null, units: [], leaders: [] }),
-    clear: () => update({ plan: [], origin: null, units: [], leaders: [] }),
-    replacePlan: (plan, origin = null) => update({ plan, origin, units: [], leaders: [] }),
+    cancel: () => update({ origin: null, target: null, units: [], leaders: [] }),
+    clear: () => update({ plan: [], origin: null, target: null, units: [], leaders: [] }),
+    replacePlan: (plan, origin = null, target = null) => update({ plan, origin, target, units: [], leaders: [] }),
   }
 }

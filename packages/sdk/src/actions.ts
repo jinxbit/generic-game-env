@@ -26,7 +26,7 @@ export interface ConcedeAction {
 }
 
 /**
- * Rolls the game back by one logged action (or one group of them: `steps`). Appended to `actionHistory` like
+ * Rolls the game back by one logged action. Appended to `actionHistory` like
  * any other action — nothing is ever removed from the log, so every client
  * sees the same undo/redo state and reloading changes nothing. See
  * ./historyFold.ts for how the in-effect prefix is derived.
@@ -39,21 +39,12 @@ export interface ConcedeAction {
 export interface UndoAction {
   type: 'UNDO_ACTION'
   playerId: string | null
-  /**
-   * How many gameplay entries this Undo takes back: the last one plus those
-   * the game says go with it (GameDefinition.undoTogether, ./undoRedo.ts's
-   * undoSteps). Worked out when the Undo is submitted and kept here, so the
-   * fold (./historyFold.ts) never asks the game and an old log replays as it
-   * always did. Absent means 1.
-   */
-  steps?: number
 }
 
-/** Re-applies the most recently undone action — see UndoAction above. `steps` likewise: how many entries it brings back (absent: 1). */
+/** Re-applies the most recently undone action — see UndoAction above. */
 export interface RedoAction {
   type: 'REDO_ACTION'
   playerId: string | null
-  steps?: number
 }
 
 /**

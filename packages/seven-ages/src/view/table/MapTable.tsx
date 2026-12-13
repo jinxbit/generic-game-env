@@ -782,8 +782,7 @@ export function MapTable(props: Props) {
 
 // ------------------------------------------------------------------ mobile
 
-type Group = 'info' | 'plan'
-type SheetTab = { id: string; label: string; group: Group; badge?: number; render: () => ReactNode }
+type SheetTab = { id: string; label: string; badge?: number; render: () => ReactNode }
 
 /**
  * Under 900px: the top bar and the map filling the rest of the screen, with a
@@ -791,17 +790,21 @@ type SheetTab = { id: string; label: string; group: Group; badge?: number; rende
  * side drawers and then a sheet opened from handles on both edges):
  *  - a tap on an area shows it in the panel — the area card a desktop shows
  *    on hover (./HoverCard.tsx), since a phone has no hover;
- *  - the small button at the bottom left opens the panel on the game's
- *    information: the Empires, the Progress track (./ProgressTrack.tsx), the
- *    Money (./Treasury.tsx), the Log (with Combat and Chat) and the Chronicle;
- *  - the small button at the bottom right opens it on the turn: the Orders
- *    (the question and its choices), the Plan (what is planned and the
- *    button that sends it, drawn there from the Orders: ./PlanDock.tsx
- *    PlanDockTarget), Rate empires (the stance window, ./Stances.tsx; it comes
- *    up by itself after an empire's last move), Thoughts (the turn note,
- *    ./TurnNote.tsx) and the Hand — on the Hand when the step asks for a card.
- * A sideways swipe on the panel moves to the next or previous tab of its
- * group (the tab row says where you are; a tap on a tab works too). The map's views, modes and layers fold into one button at the top
+ *  - otherwise the panel is one row of tabs with the Orders in the middle
+ *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
+ *    the turn: the Plan (what is planned and the button that sends it, drawn
+ *    there from the Orders: ./PlanDock.tsx PlanDockTarget), Rate empires (the
+ *    stance window, ./Stances.tsx; it comes up by itself after an empire's
+ *    last move), Thoughts (the turn note, ./TurnNote.tsx) and the Hand.
+ *    Leftwards the game, nearest first: the Empires (your own unfolded), the
+ *    Progress track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
+ *    (with Combat and Chat) and the Chronicle.
+ *  - the small button at the bottom right opens it on the Orders (on the
+ *    Hand when the step asks for a card), the one at the bottom left on the
+ *    Empires, one step to their left.
+ * A sideways swipe on the panel moves to the next or previous tab (the tab
+ * row, kept scrolled to the tab on show, says where you are; a tap on a tab
+ * works too). The map's views, modes and layers fold into one button at the top
  * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
  *
  * The map shrinks above the panel, so it stays in view and can be played while
@@ -812,10 +815,11 @@ type SheetTab = { id: string; label: string; group: Group; badge?: number; rende
  * planned on the whole map and sent without opening them.
  */
 function MobileTable({ t, api, platform, render }: { t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
-  // What the panel shows: an area, a group of tabs, or nothing.
-  const [open, setOpen] = useState<Group | 'area' | null>(null)
+  // What the panel shows: an area, the tabs, or nothing.
+  const [open, setOpen] = useState<'tabs' | 'area' | null>(null)
   const [area, setArea] = useState<AreaId | null>(null)
-  const [current, setCurrent] = useState<Record<Group, string>>({ info: 'empires', plan: 'orders' })
+  const [current, setCurrent] = useState('orders')
+  const tabRow = useRef<HTMLDivElement>(null)
   const [tall, setTall] = useState(false)
   // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored over the map.
   const planRef = useRef<HTMLDivElement>(null)
@@ -825,24 +829,24 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const holder = t.stances.holder
   useEffect(() => {
     if (!holder) return
-    setCurrent((c) => ({ ...c, plan: 'stances' }))
-    setOpen('plan')
+    setCurrent('stances')
+    setOpen('tabs')
   }, [holder])
   const chatUnread = platform?.chatUnread ?? 0
   const handAsked = handPickMode(t) !== null
   // A long press shows what a hover would (../longPress.tsx).
   const root = useRef<HTMLDivElement>(null)
   const pressTip = useLongPressHover(root)
+  // The game leftwards of the Orders, nearest first; the turn rightwards.
   const tabs: SheetTab[] = [
-    { id: 'empires', label: 'Empires', group: 'info', render: () => <EmpiresPanel t={t} compact /> },
-    { id: 'progress', label: 'Progress', group: 'info', render: () => <ProgressTrack t={t} /> },
-    { id: 'treasury', label: 'Money', group: 'info', render: () => <TreasuryPanel t={t} compact /> },
-    { id: 'log', label: 'Log', group: 'info', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
-    { id: 'chronicle', label: 'Chronicle', group: 'info', render: () => render('chronicle') },
+    { id: 'chronicle', label: 'Chronicle', render: () => render('chronicle') },
+    { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
+    { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
+    { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
+    { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     {
       id: 'orders',
       label: 'Orders',
-      group: 'plan',
       render: () => (
         <PlanDockTarget.Provider value={planTarget}>
           <Orders t={t} />
@@ -852,7 +856,6 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     {
       id: 'plan',
       label: 'Plan',
-      group: 'plan',
       render: () => (
         <div ref={planRef} className="flex h-full min-h-0 flex-col">
           <div ref={setPlanTarget} className="peer flex min-h-0 flex-1 flex-col gap-2 [&>section]:max-h-none [&>section]:flex-1" />
@@ -863,7 +866,6 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     {
       id: 'stances',
       label: 'Rate empires',
-      group: 'plan',
       render: () =>
         t.stances.holder ? (
           <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} isMine={(id) => Boolean(t.me) && t.g.empires[id]?.owner === t.me} submitting={t.submitting} />
@@ -881,36 +883,40 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     {
       id: 'thoughts',
       label: 'Thoughts',
-      group: 'plan',
       render: () => (t.me && t.state.status === 'active' ? <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} expanded /> : <p className="text-neutral-500">No note to write now.</p>),
     },
-    { id: 'hand', label: 'Hand', group: 'plan', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
+    { id: 'hand', label: 'Hand', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
   ]
-  const group = open === 'info' || open === 'plan' ? open : null
-  const row = group ? tabs.filter((x) => x.group === group) : []
-  const at = group ? row.findIndex((x) => x.id === current[group]) : -1
-  const go = (id: string) => group && setCurrent((c) => ({ ...c, [group]: id }))
+  const at = tabs.findIndex((x) => x.id === current)
   const step = (d: 1 | -1) => {
-    if (!group || at < 0) return
-    const next = row[at + d]
-    if (next) go(next.id)
+    if (open !== 'tabs') return
+    const next = tabs[at + d]
+    if (next) setCurrent(next.id)
   }
+  // The tab on show stays in view in the tab row.
+  useEffect(() => {
+    tabRow.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [current, open])
   const swipe = useSwipe(step)
-  const toggle = (g: Group) => {
-    if (open === g) return setOpen(null)
-    // The plan opens on the Hand while the step asks for a card.
-    if (g === 'plan' && handAsked) setCurrent((c) => ({ ...c, plan: 'hand' }))
-    setOpen(g)
+  /** A corner button: open the tabs on its tab (the Orders: the Hand while the step asks for a card), or close them when they show it. */
+  const press = (start: string) => {
+    if (open === 'tabs' && current === start) return setOpen(null)
+    setCurrent(start)
+    setOpen('tabs')
   }
+  const planStart = handAsked ? 'hand' : 'orders'
+  const turnTabs = ['orders', 'plan', 'stances', 'thoughts', 'hand']
+  const onTurn = open === 'tabs' && turnTabs.includes(current)
+  const onGame = open === 'tabs' && !turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {
     if (a) {
       setArea(a)
-      if (open !== 'plan') setOpen('area')
+      if (!onTurn) setOpen('area')
     } else if (open === 'area') setOpen(null)
   }
   const corner = (on: boolean, hot: boolean) => `relative flex h-11 w-11 items-center justify-center rounded-full border text-lg leading-none shadow-xl ${on ? 'border-amber-400 bg-amber-900 text-amber-100' : hot ? 'border-amber-300 bg-amber-700 text-white' : 'border-neutral-600 bg-neutral-900/90 text-neutral-200'}`
-  const visibleTab = (x: SheetTab) => open === x.group && x.id === current[x.group]
+  const visibleTab = (x: SheetTab) => open === 'tabs' && x.id === current
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text">
       {pressTip}
@@ -918,13 +924,13 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} compact onAreaPick={onAreaPick} />
         <div className="absolute bottom-3 left-3 z-30">
-          <button type="button" onClick={() => toggle('info')} aria-label={open === 'info' ? 'Close the panels' : 'Open the panels: empires, progress, money, log, chronicle'} aria-expanded={open === 'info'} className={corner(open === 'info', false)}>
+          <button type="button" onClick={() => press('empires')} aria-label={onGame ? 'Close the panel' : 'Open the empires (swipe left for progress, money, log, chronicle)'} aria-expanded={onGame} className={corner(onGame, false)}>
             <span aria-hidden>☰</span>
             {chatUnread ? <span className="absolute -top-1 -right-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
           </button>
         </div>
         <div className="absolute right-3 bottom-3 z-30 flex flex-col items-end gap-2">
-          {!(open === 'plan' && current.plan === 'plan') && submit && (
+          {!(open === 'tabs' && current === 'plan') && submit && (
             <button
               type="button"
               disabled={submit.disabled || t.submitting}
@@ -935,18 +941,18 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
               ↵ {submit.label}
             </button>
           )}
-          <button type="button" onClick={() => toggle('plan')} aria-label={open === 'plan' ? 'Close the plan' : 'Open the plan (swipe for the hand)'} aria-expanded={open === 'plan'} className={corner(open === 'plan', t.myTurn || handAsked)}>
+          <button type="button" onClick={() => press(planStart)} aria-label={onTurn ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={onTurn} className={corner(onTurn, t.myTurn || handAsked)}>
             <span aria-hidden>{PANEL_ICON.orders}</span>
-            {(t.myTurn || handAsked) && open !== 'plan' ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
+            {(t.myTurn || handAsked) && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
           </button>
         </div>
       </div>
       <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
-          {group ? (
-            <div className="flex min-w-0 flex-1 overflow-x-auto" role="tablist" {...swipe.handlers}>
-              {row.map((x) => (
-                <button key={x.id} type="button" role="tab" aria-selected={x.id === current[group]} onClick={() => go(x.id)} className={`shrink-0 border-b-2 px-2.5 py-2 text-xs ${x.id === current[group] ? 'border-amber-400 text-amber-200' : 'border-transparent text-neutral-400'}`}>
+          {open === 'tabs' ? (
+            <div ref={tabRow} className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]" role="tablist" {...swipe.handlers}>
+              {tabs.map((x) => (
+                <button key={x.id} type="button" role="tab" aria-selected={x.id === current} onClick={() => setCurrent(x.id)} className={`shrink-0 border-b-2 px-2.5 py-2 text-xs ${x.id === current ? 'border-amber-400 text-amber-200' : x.id === 'orders' ? 'border-transparent font-semibold text-neutral-200' : 'border-transparent text-neutral-400'}`}>
                   {x.label}
                   {x.badge ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{x.badge}</span> : null}
                 </button>
@@ -955,7 +961,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           ) : (
             <div className="min-w-0 flex-1 px-2.5 py-2 text-xs text-neutral-400">Area</div>
           )}
-          {group && (
+          {open === 'tabs' && (
             <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
               {tall ? '▾' : '▴'}
             </button>

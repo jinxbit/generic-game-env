@@ -262,15 +262,16 @@ const scopeT: Transform = {
 const frameBriefT: Transform = {
   name: 'frameBrief',
   stage: 'annals',
-  description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season. Option noHindsight: true judges a belief mistaken only from what was known when the action was taken; option onlyKnownThen: true leaves out what came after the action (the period's harvest in the stakes, the season's later events, other peoples' notes of the period).",
+  description: "The frame brief (chronicleFrame.ts): the instructions (cached), then the scope, then the action's events. Asks Claude, per event, what each people remembers (only from the scope) and the motives ranked: main, secondary, risk, tension, link to the past; and one sentence on the season. Option noHindsight: true judges a belief mistaken only from what was known when the action was taken; option onlyKnownThen: true leaves out what came after the action (the period's harvest in the stakes, the season's later events, other peoples' notes of the period); option standingBonds: true adds what the relations fixed between the acting people and others in earlier periods (a treaty, a marriage, a grievance), for its motives to rest on, so the annals stop contradicting the relations.",
   options: [
     { name: 'noHindsight', label: 'No hindsight in Frame', question: 'A belief is judged mistaken only from what was known when the action was taken.' },
     { name: 'onlyKnownThen', label: 'Only what was known then', question: 'Frame gets nothing from after the action: no harvest of the period, only the season’s earlier events, only the acting people’s own notes.' },
+    { name: 'standingBonds', label: 'Standing bonds in Frame', question: 'Frame gets what the relations fixed between the acting people and others in earlier periods (treaties, marriages, grievances), so the annals keep to them.' },
     { name: 'periodStart', label: 'Frames of a period in parallel', question: 'Every Frame of a period is built from the period as it began, so they are all asked at once (one batch); a later action’s Frame then misses the ledger lines the period’s earlier Tells wrote about its peoples.' },
   ],
   run: (ctx, _inputs, options = {}): TransformResult => {
     // Frames of a period in parallel (Lior, 12 Dec 2026, "parallelize llm calls that are not dependent on each other"): from the period's start, so the run can ask them all at once (run.ts).
-    const brief = frameBriefOf(options.periodStart && ctx.periodState ? ctx.periodState : ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight), onlyKnownThen: Boolean(options.onlyKnownThen) })
+    const brief = frameBriefOf(options.periodStart && ctx.periodState ? ctx.periodState : ctx.state, { ...frameScope(ctx), noHindsight: Boolean(options.noHindsight), onlyKnownThen: Boolean(options.onlyKnownThen), standingBonds: Boolean(options.standingBonds) })
     if (!brief) return { output: { text: '' }, files: {}, failed: 'Nothing in this pass to frame.' }
     return { output: { text: brief.prompt, system: FRAME_SYSTEM, data: { events: brief.told.length, effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': brief.prompt, 'system.md': FRAME_SYSTEM } }
   },
@@ -437,10 +438,11 @@ export interface RelationsChecks {
 const relationsBriefT: Transform = {
   name: 'relationsBrief',
   stage: 'relations',
-  description: "The engine's relations brief for the period (chronicleRelations.ts): every pair of peoples that has met, with what each prizes, the rolled bond (a means to an end, by era), the period's phase (peace, war breaks out, war, aftermath) and its roll, what the annals tell of them, and their story so far.",
-  run: (ctx): TransformResult => {
+  description: "The engine's relations brief for the period (chronicleRelations.ts): every pair of peoples that has met, with what each prizes, the rolled bond (a means to an end, by era), the period's phase (peace, war breaks out, war, aftermath) and its roll, what the annals tell of them, and their story so far. Option continuity: true asks each entry to open from its pair's last key fact (given as the thread to pick up) and say what became of it.",
+  options: [{ name: 'continuity', label: 'Pick up the thread', question: 'Each relations entry opens from its pair’s last key fact and says what became of it (kept, used, broken, forgotten).' }],
+  run: (ctx, _inputs, options = {}): TransformResult => {
     // Every roll that put words in it (the bonds, the steps, the causes, the aftermaths), kept beside the brief.
-    const { result: b, rolls } = recordRolls(() => relationsBriefOf(ctx.state, ctx.turn))
+    const { result: b, rolls } = recordRolls(() => relationsBriefOf(ctx.state, ctx.turn, { continuity: Boolean(options.continuity) }))
     if (!b) return { output: { text: '' }, files: {}, failed: 'No pair of peoples has met yet.' }
     return { output: { text: b.prompt, system: b.system, data: { effort: 'medium', maxTokens: 16000 } }, files: { 'output.md': b.prompt, 'system.md': b.system, 'cues.json': json(b.cues), 'rolls.json': json(rolls) } }
   },

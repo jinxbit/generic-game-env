@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeGameStateExport } from '../../../../src/lib/gameStateExport.ts'
 import { annalsBrief, UNTOLD_KINDS } from '../chronicleAnnals.ts'
 import { narrativeFeed } from '../chronicleFeed.ts'
-import { CACHE_MARK, empireActions, frameBrief, parseFrameReply, toldFixRequest, toldProblems, withFrame } from '../chronicleFrame.ts'
+import { CACHE_MARK, empireActions, frameBrief, parseFrameReply, STANDING_BONDS, toldFixRequest, toldProblems, withFrame } from '../chronicleFrame.ts'
 import type { GameState } from '../rules.ts'
 
 const GAME = resolve(process.cwd(), 'packages/seven-ages/src/__tests__/fixtures/annals-game.json')
@@ -95,5 +95,21 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(problems.join('\n')).toMatch(/strength ratio \("twice the strength"\)[\s\S]*sickness \("fever"\)[\s\S]*dead nowhere[\s\S]*Sakaye, who came to prominence c\. 1720 BC, 84 years before/)
     expect(toldFixRequest(problems)).toMatch(/^Your annals can be kept, but fix these first:/)
     expect(toldFixRequest([])).toBeNull()
+  })
+
+  it('adds the standing bonds when asked, after the cached part: what the relations fixed between the acting people and others before this period', () => {
+    const plain = frameBrief(state, { only, feed })!.prompt
+    expect(frameBrief(state, { only, feed, standingBonds: true })!.prompt).toBe(plain)
+    const entry = { id: 'relation:4:e27|e69', turn: 4, pair: 'e27|e69', empires: ['e27', 'e69'], phase: 'crisis', year: 'c. 1700 BC', text: 'A marriage was broken.', facts: ['A daughter of the Minoan house was promised to a son of Kush.'], events: [], bond: 'a marriage', roll: '' }
+    const later = { ...entry, id: 'relation:5:e27|e69', turn: 5, facts: ['From after the action: never shown.'] }
+    const withBonds = { ...state, game: { ...state.game, relations: [entry, later] } } as unknown as GameState
+    const on = frameBrief(withBonds, { only, feed, standingBonds: true })!.prompt
+    expect(on).toContain(STANDING_BONDS.replace('{people}', 'the Minoans'))
+    expect(on).toContain('- with the Kingdom of Kush (period 4, war breaks out (the crisis)): A daughter of the Minoan house was promised to a son of Kush.')
+    expect(on).not.toContain('never shown')
+    // The cached part is the same; the bonds come before the action.
+    expect(on.split(CACHE_MARK.trimEnd()).slice(0, 2)).toEqual(plain.split(CACHE_MARK.trimEnd()).slice(0, 2))
+    expect(on.indexOf('## Standing bonds')).toBeLessThan(on.indexOf('# The action:'))
+    expect(frameBrief(withBonds, { only, feed })!.prompt).toBe(plain)
   })
 })

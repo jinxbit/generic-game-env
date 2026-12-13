@@ -188,6 +188,26 @@ describe('the stance window', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(sent.map((x) => x.type)).toEqual(listed ? ['STANCE'] : [])
   })
+
+  it('"No relationship" (0) is a choice: an empire never rated shows Not rated, and 0 records it', () => {
+    const { s: s0, me, holder, others } = civiliseTurn()
+    const s = withBattle(s0, holder, others[0])
+    const sent: GameAction[] = []
+    show(s, me, (x) => void sent.push(x))
+    fireEvent.click(screen.getByText('End Civilise'))
+    const rows = screen.getAllByRole('option')
+    for (const r of rows) {
+      expect(r.textContent).toContain('Not rated')
+      expect(r.querySelector('[aria-pressed="true"]')).toBeNull()
+    }
+    expect(screen.getByText('Nothing changed')).toBeTruthy()
+    fireEvent.keyDown(window, { key: '0' })
+    expect(rows[0].textContent).toContain('No relationship')
+    expect(screen.getByText('1 changed')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(sent[0]).toMatchObject({ type: 'STANCE', empireId: holder })
+    expect((sent[0] as Extract<GameAction, { type: 'STANCE' }>).set[0]).toEqual({ target: others[0], stance: 'none' })
+  })
 })
 
 describe('Frame reads stances as beliefs', async () => {

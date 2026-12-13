@@ -12,6 +12,7 @@
 // open follow pages (view/chronicle/FollowPage.tsx); back and forward move
 // through them. "Clear all" starts the chronicle over.
 
+import { copyText } from './copyText.ts'
 import { useMemo, useState } from 'react'
 import { annalsAction, annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsReplyThrough, annalsMarkdown, annalsThrough, chapterAnnals, parseAnnalsReply, unwrittenTurns } from '../chronicleAnnals.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
@@ -83,12 +84,12 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   const copyPass = async (which: 'annals' | 'annalsAll') => {
     const text = annalsBrief(state, { feed: cachedFeed(state), ...(which === 'annalsAll' && annalsAll !== null ? { through: annalsAll } : {}) })?.prompt
     if (!text) return
-    await navigator.clipboard.writeText(text)
+    await copyText(text)
     setPassCopied(which)
     setTimeout(() => setPassCopied('no'), 2500)
   }
   const copyPack = async () => {
-    await navigator.clipboard.writeText(pack.markdown)
+    await copyText(pack.markdown)
     setPackCopied('full')
     setTimeout(() => setPackCopied('no'), 2500)
   }
@@ -337,7 +338,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 </span>
               ))}
               {(annalsReply.errors.length > 0 || annalsReply.problems.length > 0) && (
-                <button className={`${button} self-start`} onClick={() => void navigator.clipboard?.writeText(annalsFixRequest(annalsReply)).then(() => setFixCopied(true))}>
+                <button className={`${button} self-start`} onClick={() => void copyText(annalsFixRequest(annalsReply)).then(() => setFixCopied(true))}>
                   {fixCopied ? 'Copied: paste it to Claude, then paste its new reply here' : 'Copy a fix request for Claude'}
                 </button>
               )}

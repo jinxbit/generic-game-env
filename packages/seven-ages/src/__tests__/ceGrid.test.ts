@@ -89,7 +89,7 @@ describe('CE grid map', () => {
 
   // Squares the layout solver left side by side although the areas aren't
   // neighbours (they were already so before the 45° cuts); to hand-fix.
-  const KNOWN_FALSE = ['beringSea-gulfOfAlaska', 'japaneseCoast-centralPacific', 'japaneseCoast-seaOfJapan', 'japaneseCoast-yellowSea', 'clarion-southPacific', 'honshu-yellowSea', 'galapagos-pacificIslands', 'pacificIslands-theSolomons', 'theSolomons-coralSea', 'theFaeroes-wales', 'germany-alps', 'alps-centralMediterranean']
+  const KNOWN_FALSE = ['beringSea-gulfOfAlaska', 'japaneseCoast-centralPacific', 'japaneseCoast-seaOfJapan', 'japaneseCoast-yellowSea', 'clarion-southPacific', 'honshu-yellowSea', 'galapagos-pacificIslands', 'pacificIslands-theSolomons', 'theSolomons-coralSea', 'theFaeroes-wales', 'alps-centralMediterranean']
 
   it('gives no other two non-neighbouring areas a shared edge', () => {
     const nb = new Set(CE_MAP.borders.flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))

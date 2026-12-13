@@ -527,9 +527,9 @@ export const CE_GRID_SHAPES: Record<string, string> = {
   centralAmerica: 'M4,15 4,13 3,13 3,14 3.7,14 3.7,15Z',
   normandy: 'M12.68,13 12,13 12,14 12.68,14 12.84,14.16 13.16,13.84 13,13.68 13,13.32 13.16,13.16 12.84,12.84Z',
   burgundy: 'M14,13.32 13.68,13 13.32,13 13,13.32 13,13.68 13.32,14 13.68,14 13.84,14.16 14.16,13.84 14,13.68Z',
-  blackForest: 'M14,13.68 14.32,14 15,14 15,13.32 14.68,13 14.32,13 14.16,12.84 13.84,13.16 14,13.32Z',
-  germany: 'M15.32,13 15.16,12.84 14.84,13.16 15,13.32 15,14 15.68,14 16,13.68 16,13.32 16.16,13.16 15.84,12.84 15.68,13Z',
-  austria: 'M16.84,12.84 16.68,13 16.32,13 16,13.32 16,13.68 15.84,13.84 16.16,14.16 16.32,14 16.68,14 17,13.68 17,13.32 17.16,13.16Z',
+  blackForest: 'M14,13.68 14.32,14 16,14 16,13.65 15,13.65 15,13.32 14.68,13 14.32,13 14.16,12.84 13.84,13.16 14,13.32Z',
+  germany: 'M15.32,13 15.16,12.84 14.84,13.16 15,13.32 15,13.65 16,13.65 16,13.32 16.16,13.16 15.84,12.84 15.68,13Z',
+  austria: 'M16.84,12.84 16.68,13 16.32,13 16,13.32 16,14 16.16,14.16 16.32,14 16.68,14 17,13.68 17,13.32 17.16,13.16Z',
   dacia: 'M17.16,14.16 17.32,14 17.68,14 17.84,14.16 18.16,13.84 18,13.68 18,13.32 18.16,13.16 17.84,12.84 17.68,13 17.32,13 17,13.32 17,13.68 16.84,13.84Z',
   blackSea: 'M18.32,13 18,13.32 18,13.68 18.32,14 19,14 19,14.68 19.32,15 20.68,15 20.84,15.16 21.16,14.84 21,14.68 21,14.32 20.68,14 20,14 20,13.32 19.971,13.291 19,13 18.75,13.25 18.5,13Z',
   caucasus: 'M21,13.68 21,13.32 21.16,13.16 20.84,12.84 20.68,13 20.32,13 20.16,12.84 20,13 19.5,13 19.25,12.75 19,13 19.971,13.291 20,13.32 20,14 20.68,14 20.84,14.16 21.16,13.84Z',
@@ -550,7 +550,7 @@ export const CE_GRID_SHAPES: Record<string, string> = {
   gascony: 'M13,14.68 13,14.32 12.68,14 12,14 12,14.68 11.84,14.84 12.16,15.16 12.32,15 12.68,15Z',
   gaul: 'M14,14.32 13.68,14 13.32,14 13.16,13.84 12.84,14.16 13,14.32 13,14.68 12.84,14.84 13.16,15.16 13.32,15 13.68,15 14,14.68Z',
   cisalpine: 'M14,14.32 14,14.68 13.84,14.84 14.16,15.16 14.32,15 14.68,15 14.84,15.16 15.16,14.84 15,14.68 15,14.3 14.02,14.3Z',
-  alps: 'M15.68,14 14.32,14 14.16,13.84 13.84,14.16 14,14.32 14.02,14.3 15,14.3 15,14.68 15.32,15 16,15 16,14.32 16.16,14.16 15.84,13.84Z',
+  alps: 'M16,14 14.32,14 14.16,13.84 13.84,14.16 14,14.32 14.02,14.3 15,14.3 15,14.68 15.32,15 16,15 16,14.32 16.16,14.16Z',
   illyria: 'M16,14.32 16,15 16.68,15 17,14.68 17,14.32 17.16,14.16 16.84,13.84 16.68,14 16.32,14Z',
   epirus: 'M17.68,15 18,14.68 18,14.32 17.68,14 17.32,14 17,14.32 17,14.68 16.84,14.84 17.16,15.16 17.32,15Z',
   thracia: 'M18.32,14 18.16,13.84 17.84,14.16 18,14.32 18,14.68 17.84,14.84 18.16,15.16 18.32,15 18.68,15 18.84,15.16 19.16,14.84 19,14.68 19,14Z',
@@ -732,4 +732,4 @@ export const CE_GRID_SHAPES: Record<string, string> = {
 }
 
 /** Borders drawn as a dashed connector ("a|b"), because the two areas share no edge on the grid. */
-export const CE_GRID_CONNECTORS = 'alaska|koryakskoye bayOfBiscay|scotland bismarckArchipelago|solomons blackForest|austria carolines|eastChinaSea centralAtlantic|tristanDeCunha denmark|sweden drakePassage|southAtlantic easternMediterranean|cyrenaica egypt|cyrenaica greatAustralianBight|greatSouthernOcean gulfOfGuinea|tristanDeCunha hokaido|kurileIs iceland|theFaeroes indianOcean|azanianSea indianOcean|roaringForties java|srivijaya java|timorBali javaSea|celebes koryakskoye|kamchatka koryakskoye|kolymskoye kwangsi|tongKing luzon|mindanao mendocino|beringSea northAtlantic|gulfOfMexico northWestCape|java palestine|egypt polynesia|galapagos putorana|urals roaringForties|mozambiqueChannel rupertsLand|yukon theFaeroes|norwegianCoast yamal|putorana yunnan|burma yunnan|tongKing'
+export const CE_GRID_CONNECTORS = 'alaska|koryakskoye bayOfBiscay|scotland bismarckArchipelago|solomons carolines|eastChinaSea centralAtlantic|tristanDeCunha denmark|sweden drakePassage|southAtlantic easternMediterranean|cyrenaica egypt|cyrenaica greatAustralianBight|greatSouthernOcean gulfOfGuinea|tristanDeCunha hokaido|kurileIs iceland|theFaeroes indianOcean|azanianSea indianOcean|roaringForties java|srivijaya java|timorBali javaSea|celebes koryakskoye|kamchatka koryakskoye|kolymskoye kwangsi|tongKing luzon|mindanao mendocino|beringSea northAtlantic|gulfOfMexico northWestCape|java palestine|egypt polynesia|galapagos putorana|urals roaringForties|mozambiqueChannel rupertsLand|yukon theFaeroes|norwegianCoast yamal|putorana yunnan|burma yunnan|tongKing'

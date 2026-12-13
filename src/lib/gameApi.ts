@@ -1243,6 +1243,29 @@ export type GameEnforcementResult = { ok: true; state: EngineGameState; base?: E
  * doc comment), so a game without `hiddenInformationEnabled` sees no
  * behavior change.
  */
+/** Whether a function error is the server saying no (a 4xx answer: illegal, locked, a version race) rather than failing to answer at all. */
+function isRefusal(error: { context?: unknown }): boolean {
+  const status = (error.context as { status?: unknown } | undefined)?.status
+  return typeof status === 'number' && status >= 400 && status < 500
+}
+
+/**
+ * After an undo/redo call that failed without an answer (a 5xx, or the
+ * connection dropped): whether it was written anyway, read back at once. A
+ * long undo can be stopped by the runtime's CPU limit after it has saved
+ * (Lior, 13 Dec 2026: on nic 4 of 7 presses saved but showed an error, and the
+ * board only changed on the next refresh, so it looked as if undo needed
+ * several presses). It landed if the log is exactly one entry longer and that
+ * entry is this kind of action.
+ */
+async function undoRedoLandedAnyway(gameId: string, previous: EngineGameState, type: 'UNDO_ACTION' | 'REDO_ACTION', replay?: DeltaReplayContext): Promise<GameEnforcementResult | null> {
+  const fresh = await getGameStateRedacted(gameId, null, replay).catch(() => null)
+  if (!fresh) return null
+  const history = fresh.state.actionHistory
+  if (history.length !== previous.actionHistory.length + 1 || history[history.length - 1]?.action.type !== type) return null
+  return { ok: true, state: fresh.state, base: fresh.base, version: fresh.version }
+}
+
 async function invokeGameFunction(
   name: 'apply-action' | 'undo-action' | 'redo-action',
   body: Record<string, unknown>,
@@ -1254,7 +1277,14 @@ async function invokeGameFunction(
   // Same protocol-2 contract as the read path (respondWithState builds both).
   const useDelta = Boolean(previous && replay)
   const { data, error } = await supabase.functions.invoke(name, { body: { ...body, ...cursorFor(previous, replay) } })
-  if (error) return { ok: false, error: await functionErrorMessage(error) }
+  if (error) {
+    const message = await functionErrorMessage(error)
+    if (name !== 'apply-action' && previous && !isRefusal(error)) {
+      const landed = await undoRedoLandedAnyway(body.gameId as string, previous, name === 'undo-action' ? 'UNDO_ACTION' : 'REDO_ACTION', replay)
+      if (landed) return landed
+    }
+    return { ok: false, error: message }
+  }
   const result = data as
     | ({ ok: true } & ViewLogResponse)
     | { ok: true; state: RedactedGameState; stateHash?: string; version: number }

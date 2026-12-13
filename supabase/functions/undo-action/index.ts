@@ -26,7 +26,7 @@ import {
   loadFullGameAndPlayers,
   loadGameContext,
   loadReplayCheckpoints,
-  keepReplayCheckpointsLater,
+  keepReplayCheckpoints,
   replayCheckpointFor,
   respondToWrite,
   withViewLog,
@@ -98,6 +98,13 @@ Deno.serve(async (req) => {
   const passed: EngineGameState[] = []
   const result = applyUndoAction(genesis, ctx.gameState.state, callerPlayerId, { from, onCheckpoint: (checkpoint) => passed.push(checkpoint) })
   if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
+  // Kept before anything else runs, not after the response: a long replay
+  // leaves little of the runtime's CPU budget, and a worker killed on the way
+  // to answering never ran its after-response work, so every following press
+  // replayed from the start again and was killed too (Lior, 13 Dec 2026:
+  // "undo takes many presses"). Only the furthest two: the ones an undo from
+  // here will reach first. A cache write, so it never fails the request.
+  if (passed.length > 0) await keepReplayCheckpoints(supabase, gameId, passed.slice(-2))
 
   const ownerOverrideAvailable = ctx.isOwnerOrAdmin && Boolean(ctx.gameState.state.adminModeActive)
   if (ctx.game.play_mode !== 'hotseat' && !ownerOverrideAvailable && isUndoLockedByReveal(genesis, ctx.gameState.state, result.state)) {
@@ -113,8 +120,6 @@ Deno.serve(async (req) => {
   if (newVersion === null) {
     return jsonResponse(409, { ok: false, error: 'Game state changed concurrently — refetch and retry.' })
   }
-  // Only the furthest two: the ones an undo from here will reach first.
-  if (passed.length > 0) keepReplayCheckpointsLater(supabase, gameId, passed.slice(-2))
 
   // Same write-side redaction as apply-action — see redactedResponseState.
   return respondToWrite('undo-action', ctx, callerUserId, written, newVersion, { sinceActionIndex, protocol, fallbackReason, viewLog })

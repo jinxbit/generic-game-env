@@ -70,6 +70,18 @@ export function replayCheckpointOf(state: GameState): GameState | null {
   return checkpointState(state, effective, effective.length)
 }
 
+/**
+ * The checkpoint `state` makes wherever its effective history stands (null at
+ * the very start): kept off the CHECKPOINT_INTERVAL grid when a game has no
+ * stored checkpoint near its tip — one that predates checkpoints, or whose
+ * checkpoints were cleared — so the next undo is short however it got there.
+ * Same contract as replayCheckpointOf.
+ */
+export function replayCheckpointHere(state: GameState): GameState | null {
+  const effective = resolveHistory(state.actionHistory).effective
+  return effective.length === 0 ? null : checkpointState(state, effective, effective.length)
+}
+
 /** Whether `checkpoint` stands for exactly the first entries of `effective` (an effective history, see resolveHistory). */
 export function checkpointFits(checkpoint: GameState, effective: readonly LoggedAction[]): boolean {
   const prefix = checkpoint.actionHistory

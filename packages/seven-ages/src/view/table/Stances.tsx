@@ -250,45 +250,87 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
   }, [holder])
 
   if (!holder) return null
+  const asked = targets.some((t) => stances.why(t))
   return (
     <div>
       <section role="dialog" data-keys-pause aria-label={`Stances of the ${empireName(holder)}`} className="rounded-lg border border-amber-700 bg-neutral-900 p-3 text-xs">
-        <h2 className="text-sm font-semibold text-neutral-100">{stances.targets.some((t) => stances.why(t)) ? `Before the ${empireName(holder)} finish: how do they see these empires?` : `How do the ${empireName(holder)} see the empires in reach?`}</h2>
-        {!targets.length && <p className="mt-2 text-neutral-400">No empire is in reach of the {empireName(holder)}.</p>}
-        <p className="mt-1 text-[11px] text-neutral-400">
-          {STANCES.map((s, i) => `${i} ${SHORT[s]}`).join(' · ')}
-          <br />
-          Tab skip · B belief · <span className="text-neutral-200">Enter {stances.held ? 'send' : 'save'}</span> · Esc back to the plan{stances.privateAllowed ? ' · private until the game ends' : ''}
+        <h2 className="text-sm leading-snug font-semibold text-neutral-100">How do the {empireName(holder)} see {asked ? 'these empires' : 'the empires in reach'}?</h2>
+        <p className="mt-0.5 text-[11px] text-neutral-500">
+          {asked ? 'Asked before their action ends. ' : ''}Story only{stances.privateAllowed ? ', private until the game ends' : ''}.
         </p>
-        <ul role="listbox" aria-activedescendant={current ? `stance-${current}` : undefined} className="mt-2 flex flex-col gap-0.5">
+        {!targets.length && <p className="mt-2 text-neutral-400">No empire is in reach of the {empireName(holder)}.</p>}
+        {/* The key: each number's stance, in its colour. */}
+        <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]">
+          {STANCES.map((x, n) => (
+            <li key={x} className="flex items-baseline gap-1.5 whitespace-nowrap">
+              <span className="w-3 text-right font-mono text-neutral-500">{n}</span>
+              <span className={TONE[x]}>{SHORT[x]}</span>
+            </li>
+          ))}
+        </ul>
+        <ul role="listbox" aria-activedescendant={current ? `stance-${current}` : undefined} className="mt-2 flex flex-col gap-1.5">
           {targets.map((t, i) => {
             const s = stances.get(t)
             const on = i === row
+            const why = stances.why(t)
             return (
-              <li key={t} id={`stance-${t}`} role="option" aria-selected={on} className={`rounded px-1.5 py-0.5 ${on ? 'bg-amber-900/40 ring-1 ring-amber-600' : ''}`} onClick={() => setAt(i)}>
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(counterSet(t)) }} />
-                  <span className="flex min-w-0 flex-1 items-baseline gap-1">
-                    <span className="truncate text-neutral-200">{empireName(t)}</span>
-                    {isMine(t) && <span className="shrink-0 text-[10px] text-neutral-500">yours</span>}
-                    {stances.why(t) && <span className="shrink-0 text-[10px] text-amber-400/80">{stances.why(t)}</span>}
+              <li
+                key={t}
+                id={`stance-${t}`}
+                role="option"
+                aria-selected={on}
+                className={`rounded-md border-l-4 py-1.5 pr-2 pl-2 ${on ? 'bg-amber-950/50 ring-1 ring-amber-600' : 'bg-neutral-800/60'}`}
+                style={{ borderLeftColor: unitColour(counterSet(t)) }}
+                onClick={() => setAt(i)}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/50" style={{ background: unitColour(counterSet(t)) }} />
+                  <span className="min-w-0 truncate text-[13px] font-semibold text-neutral-100">{empireName(t)}</span>
+                  {isMine(t) && <span className="shrink-0 rounded bg-neutral-700 px-1 text-[10px] text-neutral-300">yours</span>}
+                  {why && <span className="shrink-0 rounded bg-amber-900/60 px-1 text-[10px] text-amber-300">{why}</span>}
+                  <span className={`ml-auto shrink-0 text-right ${TONE[s.stance]}`}>
+                    {SHORT[s.stance]}
+                    {s.changed && <span className="text-amber-300" title="Changed"> •</span>}
                   </span>
-                  <span className="flex gap-0.5">
+                </div>
+                <div className="mt-1.5 flex items-center gap-1">
+                  <span className="grid flex-1 grid-cols-6 gap-1">
                     {STANCES.map((x, n) => (
-                      <button key={x} type="button" tabIndex={-1} title={`${n}: ${STANCE_LABEL[x]}`} className={`rounded px-1 ${s.stance === x ? `bg-neutral-700 ${TONE[x]}` : 'text-neutral-600 hover:text-neutral-300'}`} onClick={(e) => { e.stopPropagation(); stances.set(t, { stance: x }); setAt(i + 1) }}>
+                      <button
+                        key={x}
+                        type="button"
+                        tabIndex={-1}
+                        title={`${n}: ${STANCE_LABEL[x]}`}
+                        aria-pressed={s.stance === x}
+                        className={`h-7 rounded font-mono text-[13px] ${s.stance === x ? `bg-neutral-600 font-semibold ring-1 ring-current ${x === 'none' ? 'text-neutral-200' : TONE[x]}` : 'bg-neutral-900/70 text-neutral-500 hover:bg-neutral-700 hover:text-neutral-200'}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          stances.set(t, { stance: x })
+                          setAt(i + 1)
+                        }}
+                      >
                         {n}
                       </button>
                     ))}
                   </span>
-                  <span className={`w-28 shrink-0 truncate text-right ${TONE[s.stance]}`}>{SHORT[s.stance]}{s.changed ? ' •' : ''}</span>
-                  <button type="button" tabIndex={-1} title="The belief behind it (B)" className={`px-0.5 ${s.belief ? 'text-amber-300' : 'text-neutral-600 hover:text-neutral-300'}`} onClick={(e) => { e.stopPropagation(); setAt(i); setEditing(editing === t ? null : t) }}>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    title="The belief behind it (B)"
+                    className={`h-7 w-8 shrink-0 rounded ${s.belief || editing === t ? 'bg-neutral-700 text-amber-300' : 'bg-neutral-900/70 text-neutral-500 hover:bg-neutral-700 hover:text-neutral-200'}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setAt(i)
+                      setEditing(editing === t ? null : t)
+                    }}
+                  >
                     ✎
                   </button>
                 </div>
                 {editing === t ? (
                   <input
                     autoFocus
-                    className="mt-0.5 w-full rounded border border-neutral-700 bg-neutral-950 px-1.5 py-0.5 text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none"
+                    className="mt-1.5 w-full rounded border border-neutral-700 bg-neutral-950 px-1.5 py-1 text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none"
                     placeholder={`Why? What the ${empireName(holder)} believe about the ${empireName(t)}… (Enter: done)`}
                     value={s.belief}
                     maxLength={MAX_BELIEF}
@@ -303,22 +345,28 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
                     }}
                   />
                 ) : (
-                  s.belief && <p className="truncate pl-4 text-[11px] text-neutral-400 italic">“{s.belief}”</p>
+                  s.belief && <p className="mt-1 text-[11px] text-neutral-400 italic">“{s.belief}”</p>
                 )}
               </li>
             )
           })}
         </ul>
+        {/* Keys: hidden on a touch screen, which has none. */}
+        <p className="mt-2 text-[11px] text-neutral-500 pointer-coarse:hidden">
+          <Key>0</Key>–<Key>5</Key> rate · <Key>Tab</Key> skip · <Key>B</Key> belief · <Key>Esc</Key> back to the plan
+        </p>
         <div className="mt-2 flex items-center gap-2">
           {stances.changes > 0 ? <span className="text-amber-300">{stances.changes} changed</span> : <span className="text-neutral-500">Nothing changed</span>}
-          <button type="button" className="ml-auto rounded border border-neutral-600 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800" onClick={stances.cancel}>
-            Back to the plan
+          <button type="button" title="Back to the plan (Esc)" className="ml-auto rounded border border-neutral-600 px-2.5 py-1 whitespace-nowrap text-neutral-300 hover:bg-neutral-800" onClick={stances.cancel}>
+            Back
           </button>
-          <button type="button" disabled={submitting} className={`rounded px-3 py-1 font-semibold text-neutral-950 disabled:opacity-40 ${row === targets.length ? 'bg-amber-400 ring-2 ring-amber-200' : 'bg-amber-600'}`} onClick={stances.submit}>
-            {stances.held ? 'Send (Enter)' : 'Save (Enter)'}
+          <button type="button" disabled={submitting} className={`rounded px-3 py-1 font-semibold whitespace-nowrap text-neutral-950 disabled:opacity-40 ${row === targets.length ? 'bg-amber-400 ring-2 ring-amber-200' : 'bg-amber-600'}`} onClick={stances.submit}>
+            {stances.held ? 'Send' : 'Save'} <span className="font-normal opacity-70 pointer-coarse:hidden">⏎</span>
           </button>
         </div>
       </section>
     </div>
   )
 }
+
+const Key = ({ children }: { children: string }) => <kbd className="rounded border border-neutral-700 bg-neutral-800 px-1 font-mono text-[10px] text-neutral-300">{children}</kbd>

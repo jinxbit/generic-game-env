@@ -26,7 +26,8 @@
 // llm call is an llm step as in any recipe (run.ts runLlm): reused while its
 // prompt is the same, asked again when it changes, its reply.md editable.
 // The readable whole: witnesses.md (plans and accounts), histories.md,
-// names.md at the top of the run.
+// names.md at the top of the run, rewritten after every period, and the
+// lab's summary with them (onPeriod), so a run still going shows what is back.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { accountChecks, aRole, calendar, checkWitnessPlan, compileBrief, compileMaterial, compileSettingBrief, cultureBrief, frameBrief, frameKey, FRAME_SYSTEM, recordsAsOf, gameWords, nameSheet, namesBrief, parseFrameReply, parseNamesReply, planMarkdown, settingBrief, settingLine, witnessBrief, witnessPlan, worldAge, yearText, yearWarnings, ACCOUNTS_FEWER, ACCOUNTS_MORE, ACCOUNTS_PER_PERIOD, type CompileTrigger, type GameState, type KeptName, type NarrativeFeed, type ParsedFrame, type WitnessEntry, type WitnessPlan } from '@game-platform/seven-ages/lab'
@@ -98,6 +99,8 @@ export interface WitnessRunInput {
   playerId: string
   maxSteps?: number
   log: (line: string) => void
+  /** Called after each period, with the run so far: the lab writes its summary, so a run in progress shows what came back. */
+  onPeriod?: (sofar: { steps: StepRecord[]; accounts: number; histories: number }) => void
 }
 
 /** Runs (or resumes) the witnesses: every period in order, each phase's calls at once. */
@@ -126,6 +129,14 @@ export async function runWitnesses(o: WitnessRunInput): Promise<{ status: RunSum
   const records: StepRecord[] = []
   let status: RunSummary['status'] = 'done'
   let histories = 0
+
+  // The readable whole, rewritten after every period (not only at the end), so a run still going shows
+  // the accounts and histories already back: a whole-game batch run takes an hour (13 Dec 2026).
+  const readable = () => {
+    writeText(join(dir, 'witnesses.md'), witnessesMarkdown(state, plans.map((p) => ({ ...p, entries: recordsAsOf(state, p.entries, plans.at(-1)?.turn ?? p.turn) })), years, accountText, settingText))
+    writeText(join(dir, 'histories.md'), historiesMarkdown(dir, plans.flatMap((p) => p.compiles)))
+    writeText(join(dir, 'names.md'), ['# Names the histories fixed', '', ...(kept.length ? kept.map((k) => `- **${k.name}** (${k.kind}, from ${k.from}): ${k.note}`) : ['_None yet._']), ''].join('\n'))
+  }
 
   for (const turn of turns) {
     const pass = `2-witnesses/turn-${pad(turn)}`
@@ -244,6 +255,10 @@ export async function runWitnesses(o: WitnessRunInput): Promise<{ status: RunSum
     const rec = record(pass, turn, stop ?? 'done', metrics, plan, words, problems, warnings)
     records.push(rec)
     writeJson(join(pdir, 'pass.json'), rec)
+    if (!stop && turn !== lastTurn) {
+      readable()
+      o.onPeriod?.({ steps: records, accounts: accountText.size, histories })
+    }
     log(`Period ${turn}: ${stop ?? 'done'}, ${plan.entries.length} accounts${plan.compiles.length ? `, ${plan.compiles.length} histories` : ''}${rec.metrics?.usd != null ? `, $${rec.metrics.usd.toFixed(4)}` : ''}${problems.length ? `, ${problems.length} problems` : ''}${warnings.length ? `, ${warnings.length} warnings` : ''}.`)
     if (stop) {
       status = stop
@@ -251,9 +266,7 @@ export async function runWitnesses(o: WitnessRunInput): Promise<{ status: RunSum
     }
   }
 
-  writeText(join(dir, 'witnesses.md'), witnessesMarkdown(state, plans.map((p) => ({ ...p, entries: recordsAsOf(state, p.entries, plans.at(-1)?.turn ?? p.turn) })), years, accountText, settingText))
-  writeText(join(dir, 'histories.md'), historiesMarkdown(dir, plans.flatMap((p) => p.compiles)))
-  writeText(join(dir, 'names.md'), ['# Names the histories fixed', '', ...(kept.length ? kept.map((k) => `- **${k.name}** (${k.kind}, from ${k.from}): ${k.note}`) : ['_None yet._']), ''].join('\n'))
+  readable()
   return { status, steps: records, accounts: accountText.size, histories }
 }
 

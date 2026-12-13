@@ -51,6 +51,23 @@ describe('the witnesses recipe', () => {
     expect(again.status).toBe('done')
   }, 60000)
 
+  it('shows each period as it comes back: witnesses.md and the summary are written before the next period starts', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-witnesses-'))
+    const { id } = createRun(runs, { file: GAME, label: 'witnesses', recipe: 'witnesses', writer: 'manual' })
+    const inner = stub([])
+    let seen: { md: string; steps: { step: string; status: string }[] } | null = null
+    const watched: Writer = { name: 'replay', write: (ask, step, log, stop) => {
+      if (!seen && step.startsWith('2-witnesses/turn-02/')) seen = { md: readFileSync(join(runs, id, 'witnesses.md'), 'utf8'), steps: JSON.parse(readFileSync(join(runs, id, 'summary.json'), 'utf8')).steps }
+      return inner.write(ask, step, log, stop)
+    } }
+    await executeRun(runs, id, watched, quiet)
+    expect(seen).not.toBeNull()
+    const s = seen as unknown as { md: string; steps: { step: string; status: string }[] }
+    expect(s.md).toContain('An account')
+    // Period 1 is in the summary, as a period that ran (new), not as one still waiting.
+    expect(s.steps.map((x) => `${x.step} ${x.status}`)).toEqual(['2-witnesses/turn-01 new'])
+  }, 60000)
+
   it('reruns only what reads an edited plan entry', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'lab-witnesses-'))
     const { id } = createRun(runs, { file: GAME, label: 'witnesses', recipe: 'witnesses', writer: 'manual' })

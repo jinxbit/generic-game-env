@@ -8,7 +8,7 @@
 // plan, your cards show the empire as the plan leaves it (treasury, level,
 // areas, leaders), the figures it changes marked. Other
 // players are folded to one line (glory, cards, empires) and open on a click.
-// On a desktop the current empire — the one acting right now, else the one
+// The current empire (on a phone too) — the one acting right now, else the one
 // highlighted while you place markers, else your own first empire — is pinned as a full card at the top of the dock (its player
 // block keeps a one-line pointer to it), and the dock scrolls back up whenever
 // the current empire changes, so it is always in view without unfolding a
@@ -393,8 +393,8 @@ function PlayerBlock({ t, p, acting, pinned = null, compact = false }: { t: Tabl
 export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boolean }) {
   const acting = actingEmpire(t)
   const order = [...t.state.turnOrder].sort((a, b) => (a === t.me ? -1 : b === t.me ? 1 : 0))
-  // Desktop: the current empire pinned on top; back to the top when it changes.
-  const pinned = compact ? null : currentEmpire(t)
+  // The current empire pinned on top (on a phone too: Lior, 13 Dec 2026); back to the top when it changes.
+  const pinned = currentEmpire(t)
   const top = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (pinned) top.current?.scrollIntoView?.({ block: 'nearest' })
@@ -408,7 +408,7 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
             <span>{pinned === acting ? 'Acting now' : pinned === markerEmpire(t) ? (t.g.step.kind === 'flip' ? 'Act now?' : 'Choosing its action') : 'Your empire'}</span>
             <span className="ml-auto truncate normal-case text-neutral-400">{t.name(pinnedEmpire.owner)}{pinnedEmpire.owner === t.me ? ' (you)' : ''}</span>
           </div>
-          <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} />
+          <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} compact={compact} />
         </section>
       )}
       {order.map((p) => (

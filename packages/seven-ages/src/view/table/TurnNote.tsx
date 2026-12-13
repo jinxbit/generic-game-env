@@ -124,13 +124,14 @@ export function useTurnNote(state: GameState, me: PlayerId | null, onAction: OnA
 }
 
 /** The box itself, for the bottom of the Orders panel. */
-export function TurnNoteBox({ note, submitting, myTurn }: { note: TurnNote; submitting: boolean; myTurn: boolean }) {
+/** `expanded`: always open and tall (the phone's Thoughts tab). */
+export function TurnNoteBox({ note, submitting, myTurn, expanded = false }: { note: TurnNote; submitting: boolean; myTurn: boolean; expanded?: boolean }) {
   const [focused, setFocused] = useState(false)
-  const open = focused || note.text.length > 0
+  const open = expanded || focused || note.text.length > 0
   return (
     <section className="shrink-0 rounded border border-neutral-800 bg-neutral-900/80 px-2 py-1.5" aria-label="Your note this turn">
       <textarea
-        className={`w-full resize-none rounded border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none ${open ? 'h-20' : 'h-7'}`}
+        className={`w-full resize-none rounded border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none ${expanded ? 'h-40' : open ? 'h-20' : 'h-7'}`}
         placeholder="✎ Your thoughts this turn: plans, doubts, mistakes… (optional)"
         value={note.text}
         maxLength={MAX}

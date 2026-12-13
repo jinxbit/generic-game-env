@@ -58,6 +58,7 @@ import { HarvestOverlay } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
+import { PlanDockTarget } from './PlanDock.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
@@ -793,8 +794,12 @@ type SheetTab = { id: string; label: string; group: Group; badge?: number; rende
  *  - the small button at the bottom left opens the panel on the game's
  *    information: the Empires, the Progress track (./ProgressTrack.tsx), the
  *    Money (./Treasury.tsx), the Log (with Combat and Chat) and the Chronicle;
- *  - the small button at the bottom right opens it on the plan (the Orders),
- *    with the Hand next to it — on the Hand when the step asks for a card.
+ *  - the small button at the bottom right opens it on the turn: the Orders
+ *    (the question and its choices), the Plan (what is planned and the
+ *    button that sends it, drawn there from the Orders: ./PlanDock.tsx
+ *    PlanDockTarget), Rate empires (the stance window, ./Stances.tsx; it comes
+ *    up by itself after an empire's last move), Thoughts (the turn note,
+ *    ./TurnNote.tsx) and the Hand — on the Hand when the step asks for a card.
  * A sideways swipe on the panel moves to the next or previous tab of its
  * group (the tab row says where you are; a tap on a tab works too). The map's views, modes and layers fold into one button at the top
  * left (MapModeBar), and the map has no zoom buttons: two fingers zoom.
@@ -803,7 +808,7 @@ type SheetTab = { id: string; label: string; group: Group; badge?: number; rende
  * the Orders are open; the panel's content scrolls, and ▴ raises it. Every tab
  * stays mounted while shut (only hidden), so a plan being made in the Orders
  * keeps its state. The button that sends the plan is mirrored above the right
- * button while the Orders don't show (useSubmitMirror), so a manoeuvre can be
+ * button while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
  * planned on the whole map and sent without opening them.
  */
 function MobileTable({ t, api, platform, render }: { t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
@@ -812,8 +817,17 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const [area, setArea] = useState<AreaId | null>(null)
   const [current, setCurrent] = useState<Record<Group, string>>({ info: 'empires', plan: 'orders' })
   const [tall, setTall] = useState(false)
-  const ordersRef = useRef<HTMLDivElement>(null)
-  const submit = useSubmitMirror(ordersRef)
+  // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored over the map.
+  const planRef = useRef<HTMLDivElement>(null)
+  const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
+  const submit = useSubmitMirror(planRef)
+  // An empire's last move, held for its stances, brings the Stances tab up.
+  const holder = t.stances.holder
+  useEffect(() => {
+    if (!holder) return
+    setCurrent((c) => ({ ...c, plan: 'stances' }))
+    setOpen('plan')
+  }, [holder])
   const chatUnread = platform?.chatUnread ?? 0
   const handAsked = handPickMode(t) !== null
   // A long press shows what a hover would (../longPress.tsx).
@@ -825,7 +839,51 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'treasury', label: 'Money', group: 'info', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'log', label: 'Log', group: 'info', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'chronicle', label: 'Chronicle', group: 'info', render: () => render('chronicle') },
-    { id: 'orders', label: 'Orders', group: 'plan', render: () => <div ref={ordersRef} className="h-full min-h-0">{render('orders')}</div> },
+    {
+      id: 'orders',
+      label: 'Orders',
+      group: 'plan',
+      render: () => (
+        <PlanDockTarget.Provider value={planTarget}>
+          <Orders t={t} />
+        </PlanDockTarget.Provider>
+      ),
+    },
+    {
+      id: 'plan',
+      label: 'Plan',
+      group: 'plan',
+      render: () => (
+        <div ref={planRef} className="flex h-full min-h-0 flex-col">
+          <div ref={setPlanTarget} className="peer flex min-h-0 flex-1 flex-col gap-2 [&>section]:max-h-none [&>section]:flex-1" />
+          <p className="hidden text-neutral-500 peer-empty:block">Nothing to plan at this step: the Orders tab has the question.</p>
+        </div>
+      ),
+    },
+    {
+      id: 'stances',
+      label: 'Rate empires',
+      group: 'plan',
+      render: () =>
+        t.stances.holder ? (
+          <StanceWindow stances={t.stances} empireName={t.empireName} counterSet={(id) => t.g.empires[id]?.counterSet ?? ''} isMine={(id) => Boolean(t.me) && t.g.empires[id]?.owner === t.me} submitting={t.submitting} />
+        ) : t.stances.canRate ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-neutral-400">How this empire sees the empires in reach: a threat, shared interests… (story only)</p>
+            <button type="button" className="rounded border border-neutral-600 px-3 py-1.5 text-neutral-200" onClick={t.stances.rate}>
+              ⚖ Rate empires
+            </button>
+          </div>
+        ) : (
+          <p className="text-neutral-500">None of your empires is acting now. Its stances come up after its last move.</p>
+        ),
+    },
+    {
+      id: 'thoughts',
+      label: 'Thoughts',
+      group: 'plan',
+      render: () => (t.me && t.state.status === 'active' ? <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} expanded /> : <p className="text-neutral-500">No note to write now.</p>),
+    },
     { id: 'hand', label: 'Hand', group: 'plan', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
   ]
   const group = open === 'info' || open === 'plan' ? open : null
@@ -866,7 +924,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           </button>
         </div>
         <div className="absolute right-3 bottom-3 z-30 flex flex-col items-end gap-2">
-          {open !== 'plan' && submit && (
+          {!(open === 'plan' && current.plan === 'plan') && submit && (
             <button
               type="button"
               disabled={submit.disabled || t.submitting}

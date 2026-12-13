@@ -10,13 +10,22 @@
 // list scrolls inside the dock when it is long, and its header folds it away
 // (the button stays).
 //
+// On a phone the plan is a tab of its own (Lior, 13 Dec 2026): the panel
+// provides a place for it (PlanDockTarget, ./MapTable.tsx MobileTable) and
+// the dock is drawn there through a portal, so the Orders tab keeps the
+// choices and the Plan tab the plan and its button — one React tree, one plan.
+//
 // The combat board and the trade table are overlays with their own pinned
 // footers; they don't use this.
 
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Restored } from './Restored.tsx'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
+
+/** Where the dock is drawn instead of under the choices (the phone's Plan tab); null: in place. */
+export const PlanDockTarget = createContext<HTMLElement | null>(null)
 
 /** One planned item: what it is, an optional figure on the right, and how to drop it. */
 export type PlanItem = {
@@ -82,7 +91,8 @@ export function PlanDock({
   reason?: string | null
 }) {
   const [open, setOpen] = useState(true)
-  return (
+  const target = useContext(PlanDockTarget)
+  const dock = (
     <section className="flex max-h-[55%] min-h-0 flex-none flex-col rounded border border-amber-700/50 bg-neutral-900 shadow-[0_-6px_14px_rgba(0,0,0,0.4)]" aria-label={title}>
       <div className="flex shrink-0 items-center gap-2 border-b border-neutral-800 px-2 py-1">
         <button type="button" className="text-xs font-semibold text-amber-200 hover:text-amber-100" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -131,4 +141,5 @@ export function PlanDock({
       </div>
     </section>
   )
+  return target ? createPortal(dock, target) : dock
 }

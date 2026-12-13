@@ -91,7 +91,7 @@ export interface Table {
   /** An ambition hovered on an empire card: its category's standings at the last Harvest (./AmbitionTip.tsx). */
   ambitionPeek: AmbitionPeek | null
   setAmbitionPeek: (peek: AmbitionPeek | null) => void
-  /** A named leader picked in Civilise, waiting for its area (./leaderPlacing.ts). */
+  /** A named leader or a map artefact picked in Civilise, waiting for its area (./leaderPlacing.ts). */
   placing: Placing | null
   setPlacing: (p: Placing | null) => void
   /** Hand cards picked for the current choice (Destiny discards, a trade card, an empire to start). */

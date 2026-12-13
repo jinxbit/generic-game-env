@@ -29,6 +29,16 @@ describe('resolveHistory', () => {
     expect(resolveHistory([a, b, undo(), undo()])).toEqual({ effective: [], canUndo: false, canRedo: true })
   })
 
+  it('still honours `steps` on an undo/redo logged while grouped undo was live', () => {
+    const a = pickBy('p1', 1)
+    const b = pickBy('p2', 2)
+    const c = pickBy('p1', 3)
+    const undo2 = entry({ type: 'UNDO_ACTION', playerId: 'p1', steps: 2 } as Action)
+    const redo2 = entry({ type: 'REDO_ACTION', playerId: 'p1', steps: 2 } as Action)
+    expect(resolveHistory([a, b, c, undo2]).effective).toEqual([a])
+    expect(resolveHistory([a, b, c, undo2, redo2]).effective).toEqual([a, b, c])
+  })
+
   it('never moves the pointer below zero', () => {
     const a = pickBy('p1', 1)
     expect(resolveHistory([a, undo(), undo(), undo(), redo()]).effective).toEqual([a])

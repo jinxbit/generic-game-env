@@ -40,9 +40,9 @@ function walkHistory(history: LoggedAction[]): { substantive: LoggedAction[]; po
   let pointer = 0
   for (const entry of history) {
     if (entry.action.type === 'UNDO_ACTION') {
-      pointer = Math.max(0, pointer - 1)
+      pointer = Math.max(0, pointer - stepsOf(entry))
     } else if (entry.action.type === 'REDO_ACTION') {
-      pointer = Math.min(substantive.length, pointer + 1)
+      pointer = Math.min(substantive.length, pointer + stepsOf(entry))
     } else if (entry.action.type === 'SET_ADMIN_MODE') {
       // Excluded from the pointer walk entirely — see this function's own doc comment.
     } else {
@@ -52,6 +52,17 @@ function walkHistory(history: LoggedAction[]): { substantive: LoggedAction[]; po
     }
   }
   return { substantive, pointer }
+}
+
+/**
+ * How many gameplay entries an UNDO_ACTION/REDO_ACTION entry moves the
+ * pointer by: 1, unless it carries `steps`. Nothing submits `steps` any more
+ * (the grouped undo of PR 159 was reverted), but a few entries logged while
+ * it was live have it, and they must keep replaying as they were made.
+ */
+export function stepsOf(entry: LoggedAction): number {
+  const steps = (entry.action as { steps?: unknown }).steps
+  return typeof steps === 'number' && Number.isInteger(steps) && steps > 0 ? steps : 1
 }
 
 /** The one place that interprets UNDO_ACTION/REDO_ACTION — replayActions (./replay.ts) delegates here. */

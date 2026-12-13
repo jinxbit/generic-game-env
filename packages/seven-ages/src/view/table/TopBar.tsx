@@ -8,6 +8,10 @@
 // ⌨ switch (or K) turns the Orders key badges on and off (../keyHints.tsx);
 // the $ button (or M) floats the Treasury window over the map and puts it
 // back (./Treasury.tsx).
+//
+// On a narrow screen everything after the menu scrolls sideways (Lior, 13 Dec
+// 2026: on a phone the undo / redo buttons at the end were out of reach); the
+// popovers sit outside the scroller so it doesn't clip them.
 
 import { PlayerHover } from './PlayerTip.tsx'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -75,89 +79,91 @@ export function TopBar({ t, platform, treasury }: { t: Table; platform?: Platfor
   return (
     <header className="relative z-40 flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-2 text-sm">
       {platform?.menu}
-      <div className="flex shrink-0 flex-col leading-tight">
-        <span className="font-semibold text-neutral-100">
-          Turn {g.turn} · Age {gameAge(t.ctx)}
-        </span>
-        {platform?.title && <span className="max-w-40 truncate text-[10px] text-neutral-500">{platform.title}</span>}
-      </div>
-      <ol className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Action track">
-        {now === 'setup' && <li className="rounded-full bg-amber-700 px-2 py-0.5 text-xs font-semibold text-white">Setting up</li>}
-        {TRACK.map((x, i) => {
-          const done = at >= 0 && i < at
-          const current = i === at && !over
-          const who = current && 'player' in s && typeof s.player === 'string' ? t.name(s.player) : null
-          const cls = `flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${current ? 'bg-amber-600 font-semibold text-white ring-2 ring-amber-300/60' : done ? 'bg-neutral-800 text-neutral-500' : 'bg-neutral-800/60 text-neutral-300'}`
-          const content = (
-            <>
-              {done && <span aria-hidden="true">✓</span>}
-              {x.label}
-              {current && x.key === 'markers' && s.kind === 'markers' && <span className="font-normal">· {s.waiting.length} placing</span>}
-              {current && x.key !== 'markers' && who && <span className="font-normal">· {who}</span>}
-              {current && x.key !== 'markers' && x.key !== 'harvest' && <span className="font-normal opacity-80">· {markersLeft} left</span>}
-            </>
-          )
-          const pill = (
-            <li key={x.key} className={cls} title={x.key === 'production' ? undefined : x.label}>
-              {content}
-            </li>
-          )
-          // Harvest: a click opens the Harvest report.
-          if (x.key === 'harvest')
-            return (
-              <li key={x.key} className="shrink-0">
-                <button type="button" className={`${cls} cursor-pointer underline decoration-dotted underline-offset-2 hover:ring-1 hover:ring-amber-300/60`} title="Harvest report: what each empire scored" aria-expanded={harvestOpen} onClick={() => setHarvestOpen(!harvestOpen)}>
-                  {content}
-                </button>
+      <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+        <div className="flex shrink-0 flex-col leading-tight">
+          <span className="font-semibold text-neutral-100">
+            Turn {g.turn} · Age {gameAge(t.ctx)}
+          </span>
+          {platform?.title && <span className="max-w-40 truncate text-[10px] text-neutral-500">{platform.title}</span>}
+        </div>
+        <ol className="flex min-w-0 items-center gap-1 overflow-x-auto max-[899px]:shrink-0" aria-label="Action track">
+          {now === 'setup' && <li className="rounded-full bg-amber-700 px-2 py-0.5 text-xs font-semibold text-white">Setting up</li>}
+          {TRACK.map((x, i) => {
+            const done = at >= 0 && i < at
+            const current = i === at && !over
+            const who = current && 'player' in s && typeof s.player === 'string' ? t.name(s.player) : null
+            const cls = `flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${current ? 'bg-amber-600 font-semibold text-white ring-2 ring-amber-300/60' : done ? 'bg-neutral-800 text-neutral-500' : 'bg-neutral-800/60 text-neutral-300'}`
+            const content = (
+              <>
+                {done && <span aria-hidden="true">✓</span>}
+                {x.label}
+                {current && x.key === 'markers' && s.kind === 'markers' && <span className="font-normal">· {s.waiting.length} placing</span>}
+                {current && x.key !== 'markers' && who && <span className="font-normal">· {who}</span>}
+                {current && x.key !== 'markers' && x.key !== 'harvest' && <span className="font-normal opacity-80">· {markersLeft} left</span>}
+              </>
+            )
+            const pill = (
+              <li key={x.key} className={cls} title={x.key === 'production' ? undefined : x.label}>
+                {content}
               </li>
             )
-          // Production: hovering shows what it would bring each of your empires.
-          return x.key === 'production' ? (
-            <ProductionHover key={x.key} t={t} empires={mine}>
-              {pill}
-            </ProductionHover>
-          ) : (
-            pill
-          )
-        })}
-      </ol>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <ul className="flex items-center gap-1" aria-label="Glory">
-          {state.turnOrder.map((p) => {
-            const seat = t.players.find((x) => x.id === p)
-            const glory = g.players[p]?.glory ?? 0
-            return (
-              <li key={p} className={`rounded-full border px-2 py-0.5 text-xs ${waiting.includes(p) ? 'border-amber-400' : 'border-neutral-700'}`}>
-                <PlayerHover t={t} p={p}>
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: seat?.color ?? '#888' }} />
-                  <span className="max-w-20 truncate">{t.name(p)}</span>
-                  <strong className="text-amber-200">{glory < 0 ? '?' : glory}</strong>
-                  {g.firstPlayer === p && <span aria-label="first player">⚑</span>}
-                </PlayerHover>
-              </li>
+            // Harvest: a click opens the Harvest report.
+            if (x.key === 'harvest')
+              return (
+                <li key={x.key} className="shrink-0">
+                  <button type="button" className={`${cls} cursor-pointer underline decoration-dotted underline-offset-2 hover:ring-1 hover:ring-amber-300/60`} title="Harvest report: what each empire scored" aria-expanded={harvestOpen} onClick={() => setHarvestOpen(!harvestOpen)}>
+                    {content}
+                  </button>
+                </li>
+              )
+            // Production: hovering shows what it would bring each of your empires.
+            return x.key === 'production' ? (
+              <ProductionHover key={x.key} t={t} empires={mine}>
+                {pill}
+              </ProductionHover>
+            ) : (
+              pill
             )
           })}
-        </ul>
-        {!over && waiting.length > 0 && (
-          <span className={`rounded px-2 py-0.5 text-xs ${t.myTurn ? 'bg-emerald-700 text-white' : 'bg-neutral-800 text-neutral-300'}`}>
-            {t.myTurn ? (waiting.length > 1 ? `You and ${waiting.length - 1} more` : 'Your move') : `Waiting for ${waiting.map(t.name).join(', ')}`}
+        </ol>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <ul className="flex items-center gap-1" aria-label="Glory">
+            {state.turnOrder.map((p) => {
+              const seat = t.players.find((x) => x.id === p)
+              const glory = g.players[p]?.glory ?? 0
+              return (
+                <li key={p} className={`rounded-full border px-2 py-0.5 text-xs ${waiting.includes(p) ? 'border-amber-400' : 'border-neutral-700'}`}>
+                  <PlayerHover t={t} p={p}>
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: seat?.color ?? '#888' }} />
+                    <span className="max-w-20 truncate">{t.name(p)}</span>
+                    <strong className="text-amber-200">{glory < 0 ? '?' : glory}</strong>
+                    {g.firstPlayer === p && <span aria-label="first player">⚑</span>}
+                  </PlayerHover>
+                </li>
+              )
+            })}
+          </ul>
+          {!over && waiting.length > 0 && (
+            <span className={`rounded px-2 py-0.5 text-xs ${t.myTurn ? 'bg-emerald-700 text-white' : 'bg-neutral-800 text-neutral-300'}`}>
+              {t.myTurn ? (waiting.length > 1 ? `You and ${waiting.length - 1} more` : 'Your move') : `Waiting for ${waiting.map(t.name).join(', ')}`}
+            </span>
+          )}
+          {over && <span className="rounded bg-yellow-800 px-2 py-0.5 text-xs text-yellow-100">Game over</span>}
+          <span className="hidden rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-400 lg:inline" title="Hold ? to see every shortcut">
+            <kbd className="font-mono text-neutral-200">?</kbd> Shortcuts
           </span>
-        )}
-        {over && <span className="rounded bg-yellow-800 px-2 py-0.5 text-xs text-yellow-100">Game over</span>}
-        <span className="hidden rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-400 lg:inline" title="Hold ? to see every shortcut">
-          <kbd className="font-mono text-neutral-200">?</kbd> Shortcuts
-        </span>
-        <button type="button" className={`hidden rounded border px-1.5 py-0.5 text-[11px] lg:inline ${keysOn ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-500'}`} aria-pressed={keysOn} title={`Key badges on the Orders buttons: ${keysOn ? 'on' : 'off'} (K)`} onClick={() => setKeysOn(!keysOn)}>
-          ⌨ Keys {keysOn ? 'on' : 'off'}
-        </button>
-        {treasury && (
-          <button type="button" className={`hidden rounded border px-1.5 py-0.5 text-[11px] lg:inline ${treasury.open ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-400'}`} aria-pressed={treasury.open} title="Every empire’s money, in a window over the map (M)" onClick={treasury.toggle}>
-            $ Treasury
+          <button type="button" className={`hidden rounded border px-1.5 py-0.5 text-[11px] lg:inline ${keysOn ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-500'}`} aria-pressed={keysOn} title={`Key badges on the Orders buttons: ${keysOn ? 'on' : 'off'} (K)`} onClick={() => setKeysOn(!keysOn)}>
+            ⌨ Keys {keysOn ? 'on' : 'off'}
           </button>
-        )}
-        {helpHeld && <HotkeyOverlay keys={keys} />}
-        {platform?.nextGame}
-        {platform?.history}
+          {treasury && (
+            <button type="button" className={`hidden rounded border px-1.5 py-0.5 text-[11px] lg:inline ${treasury.open ? 'border-amber-700 text-amber-200' : 'border-neutral-700 text-neutral-400'}`} aria-pressed={treasury.open} title="Every empire’s money, in a window over the map (M)" onClick={treasury.toggle}>
+              $ Treasury
+            </button>
+          )}
+          {helpHeld && <HotkeyOverlay keys={keys} />}
+          {platform?.nextGame}
+          <div className="shrink-0 [&>div]:flex-nowrap">{platform?.history}</div>
+        </div>
       </div>
       {harvestOpen && <HarvestPopover t={t} onClose={() => setHarvestOpen(false)} />}
     </header>

@@ -9,7 +9,7 @@
 
 import { cardById } from '../../data/cards/index.ts'
 import { AgeBadge } from '../HandCard.tsx'
-import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
@@ -48,6 +48,7 @@ export function CardChoices({ t, many, why, label = 'Your hand' }: { t: Table; m
                     <span className="truncate font-semibold text-neutral-100">{c.empire.name}</span>
                     <ArtefactBadge id={c.artefact} className="text-[10px]" />
                   </span>
+                  <ArtefactEffect id={c.artefact} lines={1} />
                   <span className="block truncate text-[10px] text-sky-300">
                     {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>
                     <span className="text-neutral-400"> — {c.event.text}</span>

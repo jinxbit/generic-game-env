@@ -3,7 +3,9 @@
 // AMBIG-2). The effects are implemented where each rule bites — grep the
 // engine for the artefact id (`hasArtefact(game, e, 'printing')`), and see
 // RULES.md "Option 16" for the full map. With option 16 off, artefacts only
-// give glory (08.021).
+// give glory (08.021). Each `effect` says in a sentence or two what the
+// artefact does as the engine runs it (not the Players' guide's wording), for
+// the badge and the map's area card to show; keep it in step with the engine.
 
 import type { ArtefactDef } from '../types.ts'
 
@@ -11,18 +13,18 @@ const any = null
 
 export const ARTEFACTS: ArtefactDef[] = [
   // governments (08.013)
-  { id: 'autocracy', name: 'Autocracy', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'government', markers: 4 },
-  { id: 'democracy', name: 'Democracy', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'government', markers: 4 },
-  { id: 'capitalism', name: 'Capitalism', colour: 'green', ages: [5, 6, 7], placement: 'card', kind: 'government', requires: ['industrialRevolution'], markers: 4, condition: 'Only on an empire with Industrial Revolution' },
-  { id: 'socialism', name: 'Socialism', colour: 'green', ages: [5, 6, 7], placement: 'card', kind: 'government', requires: ['industrialRevolution'], markers: 4, condition: 'Only on an empire with Industrial Revolution' },
+  { id: 'autocracy', name: 'Autocracy', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'government', markers: 4, effect: 'Pays no upkeep for its units, and its infantry and cavalry cost 1 less to build. Its income is halved, and a trade it starts gains 1 level less.' },
+  { id: 'democracy', name: 'Democracy', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'government', markers: 4, effect: '+1 leader. −1 glory for taking an area from an empire that didn’t attack it first. Units cost half after it loses an area. Two Democracies trading each get 1 money per card traded.' },
+  { id: 'capitalism', name: 'Capitalism', colour: 'green', ages: [5, 6, 7], placement: 'card', kind: 'government', requires: ['industrialRevolution'], markers: 4, condition: 'Only on an empire with Industrial Revolution', effect: 'A city it urbanises grows two steps. +1 glory for each trade it wins; a trade it loses pays it the other side’s lowest card again.' },
+  { id: 'socialism', name: 'Socialism', colour: 'green', ages: [5, 6, 7], placement: 'card', kind: 'government', requires: ['industrialRevolution'], markers: 4, condition: 'Only on an empire with Industrial Revolution', effect: '+1 money for each unit it loses. Religious powers and penalties don’t touch it, its own faith’s included. Before an action, a Populist may end the disorder in their area.' },
   // religions (08.011)
-  { id: 'buddhism', name: 'Buddhism', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'buddhism', markers: 4, condition: 'Only on an empire within Range of India' },
-  { id: 'christianity', name: 'Christianity', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'christianity', markers: 4, condition: 'Only on an empire in Range of Palestine' },
-  { id: 'confucianism', name: 'Confucianism', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'confucianism', markers: 4, condition: 'Only on an empire controlling a Chinese or S.E. Asian land area' },
-  { id: 'hinduism', name: 'Hinduism', colour: 'green', ages: any, placement: 'card', kind: 'religion', religion: 'hinduism', markers: 4, condition: 'Only on an empire controlling an Indian land area' },
-  { id: 'islam', name: 'Islam', colour: 'green', ages: [3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'islam', markers: 4, condition: 'Only on an empire within Range of Mecca' },
-  { id: 'judaism', name: 'Judaism', colour: 'green', ages: any, placement: 'card', kind: 'religion', religion: 'judaism', markers: 3, condition: 'Only on an empire within Range of Palestine' },
-  { id: 'pantheism', name: 'Pantheism', colour: 'green', ages: any, placement: 'card', kind: 'religion', religion: 'pantheism', markers: 4 },
+  { id: 'buddhism', name: 'Buddhism', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'buddhism', markers: 4, condition: 'Only on an empire within Range of India', effect: 'Before an action, may end the disorder in one of its areas. An empire that takes one of its areas falls into disorder in an area within its Range (not a Hindu one).' },
+  { id: 'christianity', name: 'Christianity', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'christianity', markers: 4, condition: 'Only on an empire in Range of Palestine', effect: 'Before an action, may move units into an adjacent neutral area to convert it, or put an adjacent area of a non-Christian empire into disorder. Losing a fertile area puts its capital into disorder.' },
+  { id: 'confucianism', name: 'Confucianism', colour: 'green', ages: [2, 3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'confucianism', markers: 4, condition: 'Only on an empire controlling a Chinese or S.E. Asian land area', effect: 'Disorder is avoided when the card picked is at least its age. A non-Confucian empire that takes one of its areas falls into disorder there. Trade number −1.' },
+  { id: 'hinduism', name: 'Hinduism', colour: 'green', ages: any, placement: 'card', kind: 'religion', religion: 'hinduism', markers: 4, condition: 'Only on an empire controlling an Indian land area', effect: 'The adverse powers of other religions don’t touch it. At Harvest: +1 glory if it scored 1 or less, −1 if 7 or more.' },
+  { id: 'islam', name: 'Islam', colour: 'green', ages: [3, 4, 5, 6, 7], placement: 'card', kind: 'religion', religion: 'islam', markers: 4, condition: 'Only on an empire within Range of Mecca', effect: '+1 glory for each area it takes from a non-Muslim empire, −1 from a Muslim one.' },
+  { id: 'judaism', name: 'Judaism', colour: 'green', ages: any, placement: 'card', kind: 'religion', religion: 'judaism', markers: 3, condition: 'Only on an empire within Range of Palestine', effect: '+1 Range, and its Religious leaders count as Philosophers.' },
+  { id: 'pantheism', name: 'Pantheism', colour: 'green', ages: any, placement: 'card', kind: 'religion', religion: 'pantheism', markers: 4, effect: 'An area with one of its leaders in it never falls into disorder.' },
   // glory-category wonders (11.020)
   { id: 'colossus', name: 'Colossus of Rhodes', colour: 'green', ages: [1, 2], placement: 'map', markers: 1, condition: 'Only on a coastal area', gloryBonus: 'ships' },
   { id: 'hangingGardens', name: 'Hanging gardens', colour: 'green', ages: [1, 2], placement: 'map', markers: 1, gloryBonus: 'artefacts' },
@@ -30,48 +32,48 @@ export const ARTEFACTS: ArtefactDef[] = [
   { id: 'greatZimbabwe', name: 'Great Zimbabwe', colour: 'green', ages: [2, 3, 4, 5], placement: 'map', markers: 1, gloryBonus: 'money' },
   { id: 'forbiddenCity', name: 'Forbidden City', colour: 'green', ages: [3, 4, 5, 6, 7], placement: 'map', markers: 1, gloryBonus: 'cities' },
   // other green (map)
-  { id: 'forum', name: 'Forum', colour: 'green', ages: any, placement: 'map', markers: 3, condition: 'Only on an undisordered area containing a city' },
-  { id: 'greatPyramid', name: 'Great Pyramid', colour: 'green', ages: [1, 2, 3], placement: 'map', markers: 1 },
-  { id: 'greatShipyard', name: 'Great Shipyard', colour: 'green', ages: [3, 4, 5, 6, 7], placement: 'map', markers: 1, condition: 'Only on a coastal area with at least as many ships as any other coastal area' },
-  { id: 'greatTemple', name: 'Great Temple', colour: 'green', ages: any, placement: 'map', markers: 7, condition: 'Only on a Religious empire whose religion 2+ empires share, not on a religious site' },
-  { id: 'greatWall', name: 'Great Wall', colour: 'green', ages: [2, 3, 4], placement: 'map', markers: 1 },
-  { id: 'irrigation', name: 'Irrigation', colour: 'green', ages: any, placement: 'map', markers: 3, condition: 'Only on a River area' },
-  { id: 'machuPichu', name: 'Machu Pichu', colour: 'green', ages: [3, 4, 5], placement: 'map', markers: 1, condition: 'Only on a forest, jungle or mountain area' },
-  { id: 'oracle', name: 'Oracle', colour: 'green', ages: [1, 2], placement: 'map', markers: 1 },
-  { id: 'peaceTreaty', name: 'Peace treaty', colour: 'green', ages: any, placement: 'map', markers: 4 },
-  { id: 'pharos', name: 'Pharos lighthouse', colour: 'green', ages: [1, 2], placement: 'map', markers: 1, condition: 'Only on a coastal area' },
-  { id: 'summerPalace', name: 'Summer Palace', colour: 'green', ages: any, placement: 'map', markers: 1 },
-  { id: 'templeOfDiana', name: 'Temple of Diana', colour: 'green', ages: [1, 2], placement: 'map', markers: 1 },
-  { id: 'greatCanal', name: 'Great Canal', colour: 'green', ages: [5, 6, 7], placement: 'map', requires: ['industrialRevolution'], markers: 3, condition: 'Only on an area next to a canal, on an empire with Industrial Revolution' },
-  { id: 'greatUniversity', name: 'Great University', colour: 'green', ages: [4, 5, 6, 7], placement: 'map', requires: ['renaissance'], markers: 3, condition: 'Only on an empire with Renaissance' },
-  { id: 'socialMedia', name: 'Social Media', colour: 'green', ages: [7], placement: 'map', requires: ['computing', 'satellites'], markers: 1 },
+  { id: 'forum', name: 'Forum', colour: 'green', ages: any, placement: 'map', markers: 3, condition: 'Only on an undisordered area containing a city', effect: 'May pass an action to bank a +1 go, and spend it on an extra action later.' },
+  { id: 'greatPyramid', name: 'Great Pyramid', colour: 'green', ages: [1, 2, 3], placement: 'map', markers: 1, effect: 'Once each Civilise, ends the disorder in its area and every adjacent area of the empire.' },
+  { id: 'greatShipyard', name: 'Great Shipyard', colour: 'green', ages: [3, 4, 5, 6, 7], placement: 'map', markers: 1, condition: 'Only on a coastal area with at least as many ships as any other coastal area', effect: 'Ships built in its area cost 1 less (2 at least), with no placement limit.' },
+  { id: 'greatTemple', name: 'Great Temple', colour: 'green', ages: any, placement: 'map', markers: 7, condition: 'Only on a Religious empire whose religion 2+ empires share, not on a religious site', effect: 'A religious site of the empire’s religion. It stays when the area is taken, for the taker.' },
+  { id: 'greatWall', name: 'Great Wall', colour: 'green', ages: [2, 3, 4], placement: 'map', markers: 1, effect: 'Its area and the land areas next to it defend as if fortified.' },
+  { id: 'irrigation', name: 'Irrigation', colour: 'green', ages: any, placement: 'map', markers: 3, condition: 'Only on a River area', effect: 'The two areas along its river each pay +1 income.' },
+  { id: 'machuPichu', name: 'Machu Pichu', colour: 'green', ages: [3, 4, 5], placement: 'map', markers: 1, condition: 'Only on a forest, jungle or mountain area', effect: 'The empire’s units in its area or next to it may always retreat from a conflict.' },
+  { id: 'oracle', name: 'Oracle', colour: 'green', ages: [1, 2], placement: 'map', markers: 1, effect: 'Before an action, may see the plans of a player whose empire is within its Range; if a capital of theirs is in disorder, keeps one of their cards.' },
+  { id: 'peaceTreaty', name: 'Peace treaty', colour: 'green', ages: any, placement: 'map', markers: 4, effect: 'Signed with a second empire: neither may move into the other’s areas while each holds its treaty area. Ends when either enters a new age.' },
+  { id: 'pharos', name: 'Pharos lighthouse', colour: 'green', ages: [1, 2], placement: 'map', markers: 1, condition: 'Only on a coastal area', effect: '+1 trade number. The empire’s ships fighting within its Range get +1 front and +1 support.' },
+  { id: 'summerPalace', name: 'Summer Palace', colour: 'green', ages: any, placement: 'map', markers: 1, effect: 'Once each Civilise, ends the disorder in one area of the empire within its Range.' },
+  { id: 'templeOfDiana', name: 'Temple of Diana', colour: 'green', ages: [1, 2], placement: 'map', markers: 1, effect: 'The empire’s disordered areas within its Range still pay income.' },
+  { id: 'greatCanal', name: 'Great Canal', colour: 'green', ages: [5, 6, 7], placement: 'map', requires: ['industrialRevolution'], markers: 3, condition: 'Only on an area next to a canal, on an empire with Industrial Revolution', effect: 'Opens its canal to ships from age 5. It stays when the area is taken, for the taker.' },
+  { id: 'greatUniversity', name: 'Great University', colour: 'green', ages: [4, 5, 6, 7], placement: 'map', requires: ['renaissance'], markers: 3, condition: 'Only on an empire with Renaissance', effect: '+1 trade number, and the empire builds units one progress level higher (each).' },
+  { id: 'socialMedia', name: 'Social Media', colour: 'green', ages: [7], placement: 'map', requires: ['computing', 'satellites'], markers: 1, effect: 'No effect in play yet beyond its glory.' },
   // green on the card
-  { id: 'defenderOfFaith', name: 'Defender of the faith', colour: 'green', ages: [1, 2, 3, 4, 5, 6], placement: 'card', markers: 7, condition: 'Only on an empire with a leader and a religion that has no defender yet' },
-  { id: 'justRule', name: 'Just rule', colour: 'green', ages: any, placement: 'card', markers: 3, condition: 'Only on an empire with a leader' },
-  { id: 'moonLanding', name: 'Moon landing', colour: 'green', ages: [7], placement: 'card', requires: ['computing', 'satellites'], markers: 1 },
-  { id: 'marsLanding', name: 'Mars landing', colour: 'green', ages: [7], placement: 'card', requires: ['moonLanding'], markers: 1 },
-  { id: 'environmentalSustainability', name: 'Environmental sustainability', colour: 'green', ages: [7], placement: 'map', requires: ['industrialRevolution'], markers: 1 },
+  { id: 'defenderOfFaith', name: 'Defender of the faith', colour: 'green', ages: [1, 2, 3, 4, 5, 6], placement: 'card', markers: 7, condition: 'Only on an empire with a leader and a religion that has no defender yet', effect: 'May declare a holy war on an area of another faith: its faith’s units fighting there or next to it get +1 front and +1 support. +1 glory for freeing its faith’s sites, −1 when the faith loses one. Lost with the last leader.' },
+  { id: 'justRule', name: 'Just rule', colour: 'green', ages: any, placement: 'card', markers: 3, condition: 'Only on an empire with a leader', effect: 'Disorder is avoided when the card picked is no more than its number of leaders. Lost with the last leader.' },
+  { id: 'moonLanding', name: 'Moon landing', colour: 'green', ages: [7], placement: 'card', requires: ['computing', 'satellites'], markers: 1, effect: '+1 glory at each Civilise, and +7 glory when the game ends.' },
+  { id: 'marsLanding', name: 'Mars landing', colour: 'green', ages: [7], placement: 'card', requires: ['moonLanding'], markers: 1, effect: '+1 glory each time the empire acts.' },
+  { id: 'environmentalSustainability', name: 'Environmental sustainability', colour: 'green', ages: [7], placement: 'map', requires: ['industrialRevolution'], markers: 1, effect: '+1 glory each Production. Starts the climate clock; while it runs, the empire’s income is halved, which holds off climate collapse.' },
   // blue (a green marker on the map + a blue marker on the Progress track, 08.023)
-  { id: 'renaissance', name: 'Renaissance', colour: 'blue', ages: [4, 5, 6, 7], placement: 'map', markers: 3 },
-  { id: 'printing', name: 'Printing', colour: 'blue', ages: [4, 5, 6, 7], placement: 'map', requires: ['renaissance'], markers: 3 },
-  { id: 'industrialRevolution', name: 'Industrial Revolution', colour: 'blue', ages: [6, 7], placement: 'map', requires: ['renaissance'], markers: 3, condition: 'Ages 6-7 (5 with Printing), on an empire with Renaissance' },
-  { id: 'pavedRoads', name: 'Paved roads', colour: 'blue', ages: [2, 3, 4, 5, 6, 7], placement: 'map', markers: 3 },
-  { id: 'railways', name: 'Railways', colour: 'blue', ages: [5, 6, 7], placement: 'map', requires: ['pavedRoads', 'industrialRevolution'], markers: 3 },
-  { id: 'radio', name: 'Radio', colour: 'blue', ages: [6, 7], placement: 'map', requires: ['industrialRevolution', 'printing'], markers: 3 },
-  { id: 'computing', name: 'Computing', colour: 'blue', ages: [6, 7], placement: 'map', requires: ['radio'], markers: 3 },
-  { id: 'rutters', name: 'Rutters', colour: 'blue', ages: [3, 4, 5, 6, 7], placement: 'map', markers: 3, condition: 'Only on an empire that may build ships' },
-  { id: 'satellites', name: 'Satellites', colour: 'blue', ages: [7], placement: 'map', requires: ['rutters', 'radio'], markers: 3 },
-  { id: 'universalSuffrage', name: 'Universal suffrage', colour: 'blue', ages: [5, 6, 7], placement: 'map', requires: ['renaissance'], markers: 3, condition: 'Only on a Capitalist, Democratic or Socialist empire with Renaissance' },
+  { id: 'renaissance', name: 'Renaissance', colour: 'blue', ages: [4, 5, 6, 7], placement: 'map', markers: 3, effect: 'Trades a second card from hand; glory costs 30 money instead of 50; holy wars don’t draw it in.' },
+  { id: 'printing', name: 'Printing', colour: 'blue', ages: [4, 5, 6, 7], placement: 'map', requires: ['renaissance'], markers: 3, effect: '+1 trade number; a trade won by 7 or more gains 1 more level. Industrial Revolution may come in age 5.' },
+  { id: 'industrialRevolution', name: 'Industrial Revolution', colour: 'blue', ages: [6, 7], placement: 'map', requires: ['renaissance'], markers: 3, condition: 'Ages 6-7 (5 with Printing), on an empire with Renaissance', effect: 'Its cities pay double income. World war may be played in any age.' },
+  { id: 'pavedRoads', name: 'Paved roads', colour: 'blue', ages: [2, 3, 4, 5, 6, 7], placement: 'map', markers: 3, effect: 'Moving into one of the empire’s city areas costs 1, for anyone.' },
+  { id: 'railways', name: 'Railways', colour: 'blue', ages: [5, 6, 7], placement: 'map', requires: ['pavedRoads', 'industrialRevolution'], markers: 3, effect: '+1 Range, and moving into its own city areas costs nothing.' },
+  { id: 'radio', name: 'Radio', colour: 'blue', ages: [6, 7], placement: 'map', requires: ['industrialRevolution', 'printing'], markers: 3, effect: 'Range runs through other empires’ areas, and a Tactician also helps in conflicts next to their area.' },
+  { id: 'computing', name: 'Computing', colour: 'blue', ages: [6, 7], placement: 'map', requires: ['radio'], markers: 3, effect: 'May trade with a card from the deck.' },
+  { id: 'rutters', name: 'Rutters', colour: 'blue', ages: [3, 4, 5, 6, 7], placement: 'map', markers: 3, condition: 'Only on an empire that may build ships', effect: 'May sail into ocean areas, and build Ships of the line before level 23.' },
+  { id: 'satellites', name: 'Satellites', colour: 'blue', ages: [7], placement: 'map', requires: ['rutters', 'radio'], markers: 3, effect: 'Unlimited Range. Before an action, may pay 1 money per card to see that many of another player’s cards.' },
+  { id: 'universalSuffrage', name: 'Universal suffrage', colour: 'blue', ages: [5, 6, 7], placement: 'map', requires: ['renaissance'], markers: 3, condition: 'Only on a Capitalist, Democratic or Socialist empire with Renaissance', effect: 'Units in an undisordered city area cost the city’s value less upkeep (1 at least). A trade it loses pays it for both sides’ cards.' },
   // red (on the card, -1 glory, 08.017)
-  { id: 'concentratedOwnership', name: 'Concentrated ownership', colour: 'red', ages: any, placement: 'card', markers: 4 },
-  { id: 'heresy', name: 'Heresy', colour: 'red', ages: any, placement: 'card', markers: 3, condition: 'Only on a Religious empire' },
-  { id: 'religiousStrife', name: 'Religious strife', colour: 'red', ages: any, placement: 'card', markers: 3, condition: 'Only on an empire with a religion and no Religious leader' },
-  { id: 'revolution', name: 'Revolution', colour: 'red', ages: any, placement: 'card', markers: 3, condition: 'Only on an empire with a disordered area' },
-  { id: 'worldWar', name: 'World war', colour: 'red', ages: [7], placement: 'card', markers: 1, condition: 'Age 7 (any with Industrial Revolution), not with the United Nations in play' },
+  { id: 'concentratedOwnership', name: 'Concentrated ownership', colour: 'red', ages: any, placement: 'card', markers: 4, effect: 'Its units cost 1 more to build. Discarded when the empire enters a new age.' },
+  { id: 'heresy', name: 'Heresy', colour: 'red', ages: any, placement: 'card', markers: 3, condition: 'Only on a Religious empire', effect: 'The next action of an empire of its faith becomes a vote on how the faithful share a loss of levels; a passed vote ends the heresy.' },
+  { id: 'religiousStrife', name: 'Religious strife', colour: 'red', ages: any, placement: 'card', markers: 3, condition: 'Only on an empire with a religion and no Religious leader', effect: 'Its religion’s powers don’t work. Discarded at the next age, or when a heresy of its faith is settled.' },
+  { id: 'revolution', name: 'Revolution', colour: 'red', ages: any, placement: 'card', markers: 3, condition: 'Only on an empire with a disordered area', effect: 'Infantry costs 1 less, ships and aircraft 1 more. Discarded when the empire enters a new age.' },
+  { id: 'worldWar', name: 'World war', colour: 'red', ages: [7], placement: 'card', markers: 1, condition: 'Age 7 (any with Industrial Revolution), not with the United Nations in play', effect: 'While it lasts, units cost half, there are no placement limits, and a trade gains at most 1 level. Ends when an empire enters a later age.' },
   // black (no marker, 08.018)
-  { id: 'generalAI', name: 'General AI', colour: 'black', ages: [7], placement: 'card', requires: ['marsLanding'], markers: 99 },
-  { id: 'internet', name: 'Internet', colour: 'black', ages: [7], placement: 'card', requires: ['computing', 'satellites'], markers: 99 },
-  { id: 'unitedNations', name: 'United Nations', colour: 'green', ages: any, placement: 'card', markers: 1, condition: 'Only while the World war marker is on the Progress track' },
+  { id: 'generalAI', name: 'General AI', colour: 'black', ages: [7], placement: 'card', requires: ['marsLanding'], markers: 99, effect: 'No effect in play yet.' },
+  { id: 'internet', name: 'Internet', colour: 'black', ages: [7], placement: 'card', requires: ['computing', 'satellites'], markers: 99, effect: 'No effect in play yet.' },
+  { id: 'unitedNations', name: 'United Nations', colour: 'green', ages: any, placement: 'card', markers: 1, condition: 'Only while the World war marker is on the Progress track', effect: 'No World war may be played while it is in play.' },
 ]
 
 export const ARTEFACT_BY_ID: Record<string, ArtefactDef> = Object.fromEntries(ARTEFACTS.map((a) => [a.id, a]))

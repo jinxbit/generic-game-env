@@ -26,7 +26,7 @@ import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
 import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
-import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -186,6 +186,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           </button>
         ))}
       </div>
+      {card && <ArtefactEffect id={card.artefact} lines={0} className="pl-3 text-[11px]" />}
       {card && (
         <div className="flex flex-wrap items-center gap-1 pl-3">
           <span className="text-[11px] text-neutral-500">on</span>

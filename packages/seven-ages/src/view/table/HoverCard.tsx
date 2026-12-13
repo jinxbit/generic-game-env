@@ -1,6 +1,6 @@
 // The area hover card: everything about one area, where the map itself only
 // shows a site and stack tokens — terrain and resources, the city (capital,
-// fort, disorder), artefacts by name, a temple, whose homeland it is, and
+// fort, disorder), artefacts by name with what each does, a temple, whose homeland it is, and
 // the stacks there. Your own stacks are listed in full; anyone else's only
 // as the map shows them (top counter, height, leaders), whatever the client
 // happens to hold.
@@ -18,6 +18,7 @@
 // bottom sheet instead (`inline`, ./MapTable.tsx MobileTable).
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
@@ -87,23 +88,23 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
         </div>
       )}
       {arts.kept.length + arts.added.length + arts.gone.length > 0 && (
-        <div>
-          Artefacts: {arts.kept.map(artName).join(', ')}
-          {arts.added.map((k) => (
-            <span key={k}>
-              {arts.kept.length ? ', ' : ''}
-              {artName(k)}
-              <Planned>planned</Planned>
-            </span>
-          ))}
-          {arts.gone.map((k) => (
-            <span key={k}>
-              {' '}
-              <span className="text-neutral-500 line-through">{artName(k)}</span>
-              <Planned>lost (planned)</Planned>
-            </span>
-          ))}
-        </div>
+        <ul className="mt-0.5">
+          <li className="text-neutral-400">Artefacts:</li>
+          {[...arts.kept.map((k) => [k, 'kept'] as const), ...arts.added.map((k) => [k, 'added'] as const), ...arts.gone.map((k) => [k, 'gone'] as const)].map(([k, how]) => {
+            const effect = artefactEffect(ARTEFACT_BY_ID[k.split('|')[0]])
+            return (
+              <li key={k} className="pl-2">
+                <span className="inline-flex items-center gap-1">
+                  <ArtefactIcon id={k.split('|')[0]} />
+                  {how === 'gone' ? <span className="text-neutral-500 line-through">{artName(k)}</span> : artName(k)}
+                </span>
+                {how === 'added' && <Planned>planned</Planned>}
+                {how === 'gone' && <Planned>lost (planned)</Planned>}
+                {effect && how !== 'gone' && <div className="text-[11px] leading-snug text-neutral-400">{effect}</div>}
+              </li>
+            )
+          })}
+        </ul>
       )}
       {st?.temple && <div>Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)})</div>}
       {st?.greatTemple && <div>Great Temple: {cap(st.greatTemple)}</div>}

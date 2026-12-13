@@ -150,6 +150,8 @@ export interface ArtefactDef {
   condition?: string
   /** Glory-category bonus (11.020). */
   gloryBonus?: GloryKind
+  /** What it does in play (option 16), in a sentence or two, as the engine runs it: shown wherever the artefact shows (view/ArtefactBadge.tsx). */
+  effect?: string
 }
 
 // ---------------------------------------------------------------- cards

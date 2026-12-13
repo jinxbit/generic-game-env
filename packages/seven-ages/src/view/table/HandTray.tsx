@@ -21,7 +21,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { startAge } from '../../engine/start.ts'
 import { AgeBadge } from '../HandCard.tsx'
-import { ArtefactBadge, ArtefactDetails } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
@@ -158,6 +158,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
               </span>
               <span className="truncate text-xs font-semibold text-neutral-100">{c.empire.name}</span>
               <ArtefactBadge id={c.artefact} className="text-[10px]" />
+              <ArtefactEffect id={c.artefact} lines={3} className="-mt-0.5" />
               <span className="truncate text-[10px] text-sky-300">
                 {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>
               </span>

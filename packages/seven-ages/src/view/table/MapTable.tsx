@@ -557,7 +557,10 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false, 
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
-  const overlay = t.moving?.origin
+  // On a phone the units to move and the builds are picked in the Orders, not on a ring round the area (Lior, 13 Dec 2026).
+  const overlay = compact
+    ? undefined
+    : t.moving?.origin
     ? { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
     : b && t.selected && b.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length))
       ? { area: t.selected, render: (k: number) => <BuildRadial t={t} area={t.selected!} k={k} /> }
@@ -789,7 +792,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * panel at the bottom that shows only when asked for (Lior, 13 Dec 2026, after
  * side drawers and then a sheet opened from handles on both edges):
  *  - a tap on an area shows it in the panel — the area card a desktop shows
- *    on hover (./HoverCard.tsx), since a phone has no hover;
+ *    on hover (./HoverCard.tsx), since a phone has no hover; there are no
+ *    ring menus on the map: an area opened for a manoeuvre, or picked to
+ *    build in, opens the Orders on its choices instead;
  *  - otherwise the panel is one row of tabs with the Orders in the middle
  *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
  *    the turn: the Plan (what is planned and the button that sends it, drawn
@@ -825,6 +830,14 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const planRef = useRef<HTMLDivElement>(null)
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planRef)
+  // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre, or picked to build in, brings the Orders up with its choices.
+  const movingFrom = t.moving?.origin ?? null
+  const buildArea = t.building && t.selected && t.building.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length)) ? t.selected : null
+  useEffect(() => {
+    if (!movingFrom && !buildArea) return
+    setCurrent('orders')
+    setOpen('tabs')
+  }, [movingFrom, buildArea])
   // An empire's last move, held for its stances, brings the Stances tab up.
   const holder = t.stances.holder
   useEffect(() => {

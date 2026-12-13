@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { bestFront, previewCommit } from '../engine/conflict.ts'
+import { bestFront, commitValues, previewCommit } from '../engine/conflict.ts'
 import { HIDDEN_UNIT, stackOf, statsOf } from '../engine/query.ts'
 import { contextFor, gameDefinition, redact, type GameState } from '../rules.ts'
 import { arrange, play, rejection, scenarioGame } from '../testing.ts'
@@ -138,5 +138,32 @@ describe('front line', () => {
     const rest = ids.filter((id) => !best.includes(id))
     const worst = [...rest, ...best].slice(0, best.length)
     expect(previewCommit(ctx, sd.player, ids, worst)!.total).toBeLessThanOrEqual(auto.total)
+  })
+
+  it('counts and shows galleys in a forest at −1 front and support (Terrain Effects Chart, note 2)', () => {
+    const s0 = atCommit()
+    expect(s0).not.toBeNull()
+    const { sd } = side(s0!)
+    // The battle moves to a forest (Germania on the sample map) with two of this side's galleys, like Lior's battle in Gaul.
+    const s = arrange(s0!, (game) => {
+      const st = game.step
+      if (st.kind !== 'conflicts' || !st.conflict) throw new Error('no conflict')
+      const from = st.conflict.area
+      st.conflict.area = 'germania'
+      for (const u of Object.values(game.units)) if (u.area === from) u.area = 'germania'
+      const mine = Object.values(game.units).filter((u) => u.area === 'germania' && u.empireId === sd.empireId && !u.aboard)
+      for (const u of Object.values(game.units)) if (u.area === 'germania' && u.empireId === sd.empireId && !mine.slice(0, 2).includes(u)) u.area = 'muscovy'
+      for (const u of mine.slice(0, 2)) u.type = 'galley'
+    })
+    const { units } = side(s)
+    expect(units.map((u) => u.type)).toEqual(['galley', 'galley'])
+    expect(units.map((u) => [statsOf(u).front, statsOf(u).support])).toEqual([[2, 1], [2, 1]])
+    const ctx = contextFor(s, null)
+    const ids = units.map((u) => u.id)
+    const here = commitValues(ctx, sd.player, ids)!
+    expect(Object.values(here.values)).toEqual([{ front: 1, support: 0 }, { front: 1, support: 0 }])
+    expect(here.notes.join(' ')).toMatch(/−1 front and support in forest/)
+    // One galley in front (1), one in support (0): units 1, as the engine counts it.
+    expect(previewCommit(ctx, sd.player, ids)!.unitTotal).toBe(1)
   })
 })

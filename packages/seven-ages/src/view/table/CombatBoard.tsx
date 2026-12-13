@@ -8,7 +8,9 @@
 // front → support → held back (past the last it wraps to none committed).
 // The front line starts as the engine's own best one (bestFront) and follows
 // your clicks once you move a unit out of it; COMMIT sends `front` only then.
-// The total is previewed live with every modifier (previewCommit). Losses
+// Shields show each unit's front and support as it counts here (commitValues:
+// a galley in a forest is 1/0, not its printed 2/1), with a note naming
+// the terrain penalty. The total is previewed live with every modifier (previewCommit). Losses
 // are taken automatically (weakest first), and every round goes to the
 // Combat tab. Retreat, when the rules offer it, is a plan too: the areas
 // units may fall back to are lit, each kind of unit has its destination
@@ -18,7 +20,7 @@
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
-import { bestFront, commitChoices, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
+import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ChronicleEvent, ConflictRound, ConflictSide, Unit, UnitId } from '../../types.ts'
 import { CombatRounds } from '../CombatLog.tsx'
@@ -32,12 +34,12 @@ import { undone } from '../undone.ts'
 
 type Zone = 'front' | 'support' | 'held'
 
-/** Units in `ids` grouped by what they look like (type, counter set, values). */
-function groups(units: Unit[]): Unit[][] {
+/** Units in `ids` grouped by what they look like (type, counter set, values — as they count here when `valueOf` is given). */
+function groups(units: Unit[], valueOf: (u: Unit) => { front: number; support: number } = statsOf): Unit[][] {
   const out: Unit[][] = []
   for (const u of units) {
-    const s = statsOf(u)
-    const hit = out.find((g) => g[0].type === u.type && g[0].set === u.set && statsOf(g[0]).front === s.front && statsOf(g[0]).support === s.support)
+    const s = valueOf(u)
+    const hit = out.find((g) => g[0].type === u.type && g[0].set === u.set && valueOf(g[0]).front === s.front && valueOf(g[0]).support === s.support)
     if (hit) hit.push(u)
     else out.push([u])
   }
@@ -69,7 +71,10 @@ export function CombatBoard({ t }: { t: Table }) {
   if (result) return <BattleResult t={t} event={result} />
   if (!c) return null
   const committing = c.sub === 'commit' && mine !== null
-  const autoFront = bestFront(draft.committed.map((id) => ({ id, ...statsOf(t.g.units[id]) })))
+  // Your units' values as they count in this conflict (terrain, specials, cards), not as printed.
+  const here = committing && t.me ? commitValues(t.ctx, t.me, free.map((u) => u.id)) : null
+  const valueOf = (u: Unit) => here?.values[u.id] ?? statsOf(u)
+  const autoFront = bestFront(draft.committed.map((id) => ({ id, ...valueOf(t.g.units[id]) })))
   const front = draft.front ?? autoFront
   const zoneOf = (id: UnitId): Zone => (!draft.committed.includes(id) ? 'held' : front.includes(id) ? 'front' : 'support')
   const preview = committing && t.me && draft.committed.length ? previewCommit(t.ctx, t.me, draft.committed, draft.front ?? undefined) : null
@@ -117,8 +122,8 @@ export function CombatBoard({ t }: { t: Table }) {
       <div className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
         <div className="mb-1 text-[10px] font-semibold tracking-wide text-neutral-400 uppercase">{label}</div>
         <div className="flex flex-wrap gap-1.5">
-          {groups(units).map((g) => {
-            const st = statsOf(g[0])
+          {groups(units, valueOf).map((g) => {
+            const st = valueOf(g[0])
             return (
               <button key={g[0].id} type="button" onClick={() => step(g[0])} className="relative rounded hover:brightness-110" title={z === 'held' ? 'Commit one (to the front line)' : z === 'front' ? 'Move one to support' : 'Hold one back'}>
                 <UnitShield type={g[0].type} set={g[0].set} front={st.front} support={st.support} role={z === 'held' ? undefined : z} />
@@ -169,6 +174,11 @@ export function CombatBoard({ t }: { t: Table }) {
             {zone('front', 'Front line')}
             {zone('support', 'Support')}
             {zone('held', 'Held back')}
+            {here?.notes.map((n) => (
+              <div key={n} className="text-xs text-amber-200/80">
+                {n}
+              </div>
+            ))}
           </>
         ) : (
           <div className="flex flex-wrap gap-1">

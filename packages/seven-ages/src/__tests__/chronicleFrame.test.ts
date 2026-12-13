@@ -59,6 +59,15 @@ describe('Translate, Scope, Frame (belief, desire, intention), Tell', async () =
     expect(parseFrameReply(reply([]), state, { only, feed }).errors).toContain('Event #75 has no frame.')
   })
 
+  it('drops the beliefs of an event with nothing to rest them on, instead of refusing the frame', () => {
+    // #76: the Minoans sail alone, nothing between them and another people last period. A whole-game run stopped on such a
+    // belief, a grudge against a people outside the event read from the ledger (13 Dec 2026).
+    const alone = { event: 76, beliefs: { 'empire:e27': [{ kind: 'grievance', belief: 'an old wound', from: [] }, { kind: 'grievance', belief: 'the old wound again', from: ['grudge:e27:e69'] }] }, desires: { 'empire:e27': ['the seas'] }, intention: { main: 'to sail', secondary: [], risk: 'storms', tension: '', link: '' } }
+    const parsed = parseFrameReply(reply([alone]), state, { only: [76], feed })
+    expect(parsed.errors).toEqual([])
+    expect(JSON.stringify(parsed)).not.toContain('old wound')
+  })
+
   it('tells from the frame', () => {
     const beliefs = { 'empire:e27': [{ kind: 'threat', belief: 'Kush is beaten and cannot rise again', from: [60], mistaken: 'Kush still held its homeland' }], 'empire:e69': [] }
     const parsed = parseFrameReply(reply([frame(75, { beliefs })]), state, { only, feed })

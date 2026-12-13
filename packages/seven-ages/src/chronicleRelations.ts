@@ -64,6 +64,7 @@
 // Pure — no React, no I/O.
 
 import { gameWords } from './chronicleAnnals.ts'
+import { areasWords } from './chronicleArcs.ts'
 import { gloryWord } from './chronicleIdentities.ts'
 import { isBetrayal, pairKey, weightedPick } from './chronicleReadings.ts'
 import { empireName } from './chronicleSources.ts'
@@ -236,7 +237,8 @@ export function prizes(state: GameState, empire: string): { kind: string; weight
     kind: c.kind,
     weight: c.n ?? 1,
     fill: (s: string) => s.replace('{region}', c.region === 'world' ? 'the borderlands' : c.region ? c.region[0].toUpperCase() + c.region.slice(1) : 'the borderlands').replace('{resource}', c.resource ?? 'a precious good'),
-    word: gloryWord(c),
+    // An areas prize in plain words, "holding the lands of Asia", not the identity core's "holding asia (land)".
+    word: c.kind === 'areas' ? `holding ${areasWords(c)}` : gloryWord(c),
   })).filter((p) => MEANS[p.kind]).sort((x, y) => y.weight - x.weight)
 }
 
@@ -466,7 +468,7 @@ export function relationsBrief(state: GameState, turn: number, o: RelationsBrief
     const record = between(state, a, b, turn)
     const meets = record.length ? Math.min(...record.map((e) => e.turn)) : null
     for (const id of [a, b]) out.push(`- what ${name(id)} prize: ${prizes(state, id).map((p) => p.word).join('; ') || 'nothing the record shows'}`)
-    out.push(`- the bond (the engine's roll${c.phase === 'aftermath' ? ': the new bond this aftermath makes' : c.bond.since === c.met ? (c.near === c.met && (meets ?? Infinity) > c.met ? ', since their lands came near' : ', since they met') : `, since the war's end in period ${c.bond.since}`}): ${c.bond.means}, sought by ${name(c.bond.seeker)}${c.bond.prize ? ` for ${c.bond.prize.split(':')[0]}` : ''}. The era: ${c.bond.era}.`)
+    out.push(`- the bond (the engine's roll${c.phase === 'aftermath' ? ': the new bond this aftermath makes' : c.bond.since === c.met ? (c.near === c.met && (meets ?? Infinity) > c.met ? ', since their lands came near' : ', since they met') : `, since the peace after the war (period ${c.bond.since})`}): ${c.bond.means}, sought by ${name(c.bond.seeker)}${c.bond.prize ? ` for ${c.bond.prize.split(':')[0]}` : ''}. The era: ${c.bond.era}.`)
     out.push(`- this period: **${PHASE_WORDS[c.phase]}**${c.roll ? `; the engine's roll: ${c.roll}` : ''}`)
     if (c.near === turn && meets !== turn) out.push('- their lands come near for the first time this period: they know each other by report, by traders and envoys')
     if (meets === turn) out.push('- they meet in the record for the first time this period')

@@ -76,7 +76,7 @@ export interface TransformResult {
 export interface Transform {
   name: string
   /** The stage whose recipes may use it (`any`: every stage). */
-  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'any'
+  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'witnesses' | 'any'
   description: string
   /** Keeps a pass's result: a recipe ends with one. */
   keeps?: boolean
@@ -517,7 +517,32 @@ const pickBest: Transform = {
   },
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, threadsBrief: threadsBriefT, keepThreads: keepThreadsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS }
+// ---------------------------------------------------------------- witnesses
+
+/** The witnesses' steps are run by their own runner (witnesses.ts), by name; here they are declared (and their switches) for recipes and the options page. */
+const byWitnessRunner = (name: string): TransformResult => ({ output: { text: '' }, files: {}, failed: `${name} runs only in a witnesses run (recipe stage "witnesses").` })
+
+const witnessPlanT: Transform = {
+  name: 'witnessPlan',
+  stage: 'witnesses',
+  description: "The witnesses' plan (engine, no AI, seeded; chronicleWitnesses.ts witnessPlan): about ten accounts a period, picked from the period's actions by how big they are; each a kind of account (a general's report, a lament, a ruler's memoir, a merchant's letter…), a side, an author's role and biases; series that go on while their author lives; what becomes of each record; the histories due after the period. Written to plan.json (edit it and resume) and plan.md. Recipe option accounts: a number (10).",
+  options: [
+    { name: 'fewer', label: 'Fewer accounts (6 a period)', question: 'Six accounts a period instead of ten.' },
+    { name: 'more', label: 'More accounts (14 a period)', question: 'Fourteen accounts a period instead of ten.' },
+    { name: 'twoSides', label: 'Two sides for a big event', question: 'A big event (a capital taken, a battle, a people falling) gets a second account from the opposite side.' },
+  ],
+  run: () => byWitnessRunner('witnessPlan'),
+}
+
+const keepWitnessesT: Transform = {
+  name: 'keepWitnesses',
+  stage: 'witnesses',
+  description: 'Keeps the accounts and histories as files: witnesses.md (plans and accounts), histories.md (with the check\'s warnings), names.md (the names the histories fixed).',
+  keeps: true,
+  run: () => byWitnessRunner('keepWitnesses'),
+}
+
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, threadsBrief: threadsBriefT, keepThreads: keepThreadsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS, witnessPlan: witnessPlanT, keepWitnesses: keepWitnessesT }
 
 /** A declared transform option, by its key `<transform>.<name>` (e.g. `frameBrief.noHindsight`). */
 export interface DeclaredOption { key: string; transform: string; name: string; label: string; question: string; stage: Transform['stage'] }

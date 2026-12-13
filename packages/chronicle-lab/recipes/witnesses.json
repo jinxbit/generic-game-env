@@ -1,0 +1,17 @@
+{
+  "description": "Witnesses and compilers (Lior, 13 Dec 2026): the chronicle told by people who lived it, then gathered into histories, in place of the annals. After Translate, each period: the engine plans about ten accounts from the period's actions by size (a kind of account, a side, an author with biases; series that go on while their author lives; which records survive); a cheap model writes each people's culture sheet (per age) and each author's setting; the annals' Frame gives a ruler their own reasons and those near the decision the reasons heard; each witness writes one account, Thucydides-like, from its events only. When a people falls, an age ends or the game ends, a compiler (Tacitus-like) writes a history from the accounts that survived, the engine's skeleton (each war's winner) and the relations as material; the names it fixes go to later witnesses, and a check against the skeleton only warns.",
+  "stage": "witnesses",
+  "each": "turn",
+  "carry": ["plans", "accounts", "names"],
+  "steps": [
+    { "name": "plan", "kind": "code", "use": "witnessPlan", "options": { "accounts": 10 }, "note": "The engine plans the period's accounts (plan.json, editable; plan.md to read)." },
+    { "name": "culture", "kind": "llm", "model": "claude-haiku-5-5", "effort": "low", "maxTokens": 2000, "note": "A culture sheet per people and age: rule and titles, pride, wants, gods and oaths, naming." },
+    { "name": "setting", "kind": "llm", "model": "claude-haiku-5-5", "effort": "low", "maxTokens": 2000, "note": "Each account's author: name, role, home, biases, where they stood, what they saw and missed, mood, a detail." },
+    { "name": "frame", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 16000, "fixWith": "withFrame", "note": "The annals' Frame, only for actions a planned account needs: a ruler's own reasons, or the reasons heard." },
+    { "name": "witness", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 4000, "note": "One account per plan entry, free text, from its events only." },
+    { "name": "compile-setting", "kind": "llm", "model": "claude-haiku-5-5", "effort": "low", "maxTokens": 2000, "note": "The compiler of a history: who, where, when, their view." },
+    { "name": "compile", "kind": "llm", "model": "claude-opus-5-5", "effort": "medium", "maxTokens": 12000, "note": "A history from the surviving accounts, the skeleton and the relations." },
+    { "name": "names", "kind": "llm", "model": "claude-haiku-5-5", "effort": "low", "maxTokens": 3000, "note": "The names the history fixes, and where it strays from the skeleton (warnings only)." },
+    { "name": "keep", "kind": "code", "use": "keepWitnesses", "note": "witnesses.md, histories.md, names.md." }
+  ]
+}

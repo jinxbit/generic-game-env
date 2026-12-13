@@ -27,3 +27,8 @@ export { narratorLabel, storyAction, storyEvents, storyPick, storyRoll, storyTex
 export { podcastAction, podcastPick, podcastText, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 export { annalSubjects } from './chronicleSources.ts'
 export type { ChronicleArticle } from './types.ts'
+// The witnesses and compilers (the lab's `witnesses` recipe): plan, settings, accounts, histories.
+export { accountChecks, aRole, checkWitnessPlan, compileBrief, compileMaterial, compileRelations, compileSettingBrief, compileSkeleton, compileTriggers, COMPILE_SYSTEM, cultureBrief, CULTURE_SYSTEM, eventSize, frameForWitness, frameKey, nameSheet, namesBrief, NAMES_SYSTEM, parseNamesReply, planMarkdown, recordFate, rulerOf, seatOf, settingBrief, settingLine, SETTING_SYSTEM, witnessBrief, witnessCandidates, witnessPlan, WITNESS_SYSTEM, yearWarnings, type CompileTrigger, type KeptName, type RecordFate, type WitnessAuthor, type WitnessCandidate, type WitnessEntry, type WitnessPlan, type WitnessPlanOptions, type YearsOf } from './chronicleWitnesses.ts'
+export { ACCOUNTS_FEWER, ACCOUNTS_MORE, ACCOUNTS_PER_PERIOD } from './data/chronicleWitnesses.ts'
+export { calendar, yearText } from './chronicleReadings.ts'
+export { age as worldAge, warOutcome } from './chronicleRelations.ts'

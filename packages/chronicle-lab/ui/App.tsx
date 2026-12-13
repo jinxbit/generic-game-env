@@ -248,7 +248,7 @@ function RecipePick({ value, onChange, recipes, stage = 'annals', none }: { valu
     <>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {none !== undefined && <option value="">{none}</option>}
-        {recipes.filter((r) => r.stage === stage || r.stage === null).map((r) => (
+        {recipes.filter((r) => r.stage === stage || r.stage === null || (stage === 'annals' && r.stage === 'witnesses')).map((r) => (
           <option key={r.name} value={r.name} disabled={!r.steps.length}>
             {r.name}
             {r.builtIn ? '' : ' (yours)'}
@@ -1061,7 +1061,8 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
       </div>
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
-      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'annals.md', 'wording.md', 'ledger.md', 'relations.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'histories.md', 'witnesses.md', 'names.md', 'annals.md', 'wording.md', 'ledger.md', 'relations.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && view.files.some((f) => f.startsWith('2-witnesses/')) && <Files id={id} paths={view.files.filter((f) => f.startsWith('2-witnesses/'))} />}
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.relations && <RunRecipe key={`r${view.summary?.relationPasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.relations.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.sources && <RunRecipe key={`s${view.summary?.sourcePasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.sources.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
@@ -2077,7 +2078,7 @@ function RecipesScreen() {
               <td>
                 <a href={`#/recipe/${enc(r.name)}`}>{r.name}</a>
               </td>
-              <td className="small">{r.stage === 'formats' ? '4 · formats' : r.stage === 'sources' ? '3 · sources' : r.stage === 'relations' ? '2b · relations' : r.stage === 'annals' ? '2 · annals' : '–'}</td>
+              <td className="small">{r.stage === 'formats' ? '4 · formats' : r.stage === 'sources' ? '3 · sources' : r.stage === 'relations' ? '2b · relations' : r.stage === 'annals' ? '2 · annals' : r.stage === 'witnesses' ? '2 · witnesses' : '–'}</td>
               <td>{r.builtIn ? <span className="muted small">built in</span> : <span className="tag">yours</span>}</td>
               <td className="small">{r.steps.join(' → ') || '–'}</td>
               <td className="small">{r.description}</td>

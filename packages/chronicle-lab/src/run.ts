@@ -56,6 +56,7 @@ import { formatPass, formatsMarkdownAll, formatText, type FormatChecks, type For
 import { effectiveOptions, TRANSFORMS, type Output, type PassContext, type RelationsChecks, type SourcesChecks } from './transforms.ts'
 import { addMetrics, askHash, type Writer } from './writers.ts'
 import type { StepApi } from './commands.ts'
+import { runWitnesses, type WitnessChecks } from './witnesses.ts'
 
 export type { StepChecks } from './annalsChecks.ts'
 
@@ -102,10 +103,12 @@ export interface StepRecord {
   recipe?: string
   asked?: string
   format?: FormatChecks | null
+  /** A witnesses period (witnesses.ts): its accounts, histories and checks. */
+  witnesses?: WitnessChecks
 }
 
 /** The run's settings as its steps read them: the model, whether the run chose it, each llm step's (`<recipe>/<step>`), and its step options (the transforms' switches, over the recipe's). */
-type RunApi = { model: string; chosen: boolean; steps?: Record<string, StepApi>; stepOptions?: Record<string, boolean> }
+export type RunApi = { model: string; chosen: boolean; steps?: Record<string, StepApi>; stepOptions?: Record<string, boolean> }
 const runApi = (c: RunConfig): RunApi => ({ model: c.model, chosen: Boolean(c.api?.model), ...(c.api?.steps ? { steps: c.api.steps } : {}), ...(c.stepOptions ? { stepOptions: c.stepOptions } : {}) })
 
 /** An llm step's step.json. */
@@ -129,7 +132,7 @@ export interface RunSummary {
   slice: string
   steps: StepRecord[]
   /** Cost, time and tokens cover every stage; `sources` = sources kept (stage 3), `formats` = formats kept (stage 4). */
-  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean; sources?: number; relations?: number; formats?: number }
+  totals: { steps: number; entries: number; usd: number | null; seconds: number | null; input: number; output: number; errors: number; problems: number; gameWords: number; estimated: boolean; sources?: number; relations?: number; formats?: number; accounts?: number; histories?: number }
   names: string[]
   reusedNames: { name: string; runs: string[] }[]
 }
@@ -181,10 +184,13 @@ function passStatus(statuses: StepStatus[]): StepStatus {
 /** How a log line names a pass: its turn, and a sources pass's subject. */
 const where = (ctx: PassContext) => (ctx.format ? `Format ${ctx.pass.replace(/^4-formats\//, '')}` : ctx.subject ? `Turn ${ctx.turn} sources for ${ctx.subject}` : `Turn ${ctx.turn}`)
 
-type LlmResult = { kind: 'done'; output: Output; record: LlmRecord } | { kind: 'waiting' | 'failed'; record: LlmRecord }
+export type LlmResult = { kind: 'done'; output: Output; record: LlmRecord } | { kind: 'waiting' | 'failed'; record: LlmRecord }
+
+/** runLlm's shape, for the witnesses runner (witnesses.ts). */
+export type RunLlm = typeof runLlm
 
 /** Runs one llm step in its folder: fills its templates, reuses or asks for the reply, fixes it if the recipe says so. */
-async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Output[], outputs: Map<string, Output>, ctx: PassContext, writer: Writer, api: RunApi, key: string, log: (line: string) => void): Promise<LlmResult> {
+export async function runLlm(def: StepDef, sdir: string, stepPath: string, inputs: Output[], outputs: Map<string, Output>, ctx: PassContext, writer: Writer, api: RunApi, key: string, log: (line: string) => void): Promise<LlmResult> {
   const first = inputs[0]
   const system = def.system !== undefined ? fill(def.system, outputs) : (first?.system ?? '')
   const engine = def.prompt !== undefined ? fill(def.prompt, outputs) : (first?.text ?? '')
@@ -394,6 +400,8 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
 
   let state = prepared.state
   const playerId = state.players[0].id
+  // The witnesses and compilers (recipe stage "witnesses") take the annals' place: their own runner, period by period.
+  if (recipe.stage === 'witnesses') return finishWitnesses(runs, id, config.label, recipe, sliceLabel(slices), await runWitnesses({ dir, recipe, writer, api: runApi(config), runLlm, state, feed, story: prepared.story, playerId, ...(config.maxSteps !== undefined ? { maxSteps: config.maxSteps } : {}), log }))
   const passes: StepRecord[] = []
   const sourcePasses: StepRecord[] = []
   const relationPasses: StepRecord[] = []
@@ -566,6 +574,38 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   return summary
 }
 
+/** A witnesses run's summary (summary.json, summary.md): its periods, accounts and histories, cost over every call. */
+function finishWitnesses(runs: string, id: string, label: string, recipe: Recipe, slice: string, w: Awaited<ReturnType<typeof runWitnesses>>): RunSummary {
+  const metrics = w.steps.map((s) => s.metrics).filter((m): m is CallMetrics => m !== null)
+  const summary: RunSummary = {
+    id,
+    status: w.status,
+    guide: ANNALS_GUIDE_VERSION,
+    recipe: recipe.name,
+    slice,
+    steps: w.steps,
+    totals: {
+      steps: w.steps.length,
+      entries: w.accounts,
+      usd: metrics.length && metrics.every((m) => m.usd !== null) ? Math.round(metrics.reduce((t, m) => t + m.usd!, 0) * 10000) / 10000 : metrics.length ? null : 0,
+      seconds: metrics.length && metrics.every((m) => m.ms !== null) ? Math.round(metrics.reduce((t, m) => t + m.ms!, 0) / 1000) : null,
+      input: metrics.reduce((t, m) => t + m.input + m.cacheRead + m.cacheWrite, 0),
+      output: metrics.reduce((t, m) => t + m.output, 0),
+      errors: 0,
+      problems: w.steps.reduce((t, s) => t + (s.witnesses?.problems.length ?? 0), 0),
+      gameWords: 0,
+      estimated: metrics.some((m) => m.estimated),
+      accounts: w.accounts,
+      histories: w.histories,
+    },
+    names: [],
+    reusedNames: [],
+  }
+  writeJson(join(runs, id, 'summary.json'), summary)
+  writeText(join(runs, id, 'summary.md'), summaryMarkdown(label, summary))
+  return summary
+}
+
 /**
  * The passes of a recipe run by empire action: each action's told events (of
  * `told`), in the order the actions came. The annals keep a stretch that
@@ -660,6 +700,13 @@ export function summaryMarkdown(label: string, s: RunSummary): string {
     const c = st.checks
     const m = st.metrics
     out.push(`| ${st.step} | ${st.status} | ${c?.entries ?? '–'} | ${c ? `${c.eventsTold}/${c.eventsInStep}` : '–'} | ${num(st.briefTokens)} | ${num(m ? m.input + m.cacheRead + m.cacheWrite : null)}${m?.estimated ? '~' : ''} | ${num(m?.output)}${m?.estimated ? '~' : ''} | ${money(m?.usd)} | ${m?.ms != null ? Math.round(m.ms / 1000) : '–'} | ${c?.wordsPerEntry ?? '–'} | ${c ? `${c.repeated6gramPct}%` : '–'} | ${c?.wornPhrases?.length ?? '–'} | ${c ? c.problems.length + c.errors.length : '–'} | ${c ? c.gameWords.length + (c.pipelineWords?.length ?? 0) : '–'} | ${c?.newNames.length ?? '–'} |`)
+  }
+  if (s.steps.some((st) => st.witnesses)) {
+    out.push('', `## Witnesses (recipe ${s.recipe})`, '', `${t.accounts ?? 0} accounts, ${t.histories ?? 0} histories (witnesses.md, histories.md).`, '', '| Period | Status | Accounts | Words/account | Records lost by the end | Histories | Problems | Warnings | Cost |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    for (const st of s.steps) {
+      const w = st.witnesses
+      out.push(`| ${st.step} | ${st.status} | ${w?.accounts ?? '–'} | ${w?.wordsPerAccount ?? '–'} | ${w?.lost ?? '–'} | ${w?.histories ?? '–'} | ${w?.problems.length ?? '–'} | ${w?.warnings.length ?? '–'} | ${money(st.metrics?.usd)} |`)
+    }
   }
   if (s.relationPasses?.length) {
     out.push('', `## Relations (recipe ${s.relationsRecipe})`, '', `${t.relations ?? 0} entries kept.`, '', '| Pass | Status | Entries | Phases | Words/entry | Problems | Cost |', '| --- | --- | --- | --- | --- | --- | --- |')

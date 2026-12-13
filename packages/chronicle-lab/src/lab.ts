@@ -86,7 +86,8 @@ export function createRun(runs: string, r: NewRun): RunConfig {
   slices.forEach(parseSlice)
   const recipe = r.recipe?.trim() || GAME_RECIPE
   const stage = loadRecipe(runs, recipe).stage
-  if (stage !== 'annals') throw new Error(`"${recipe}" is a ${stage} recipe: give it as ${stage === 'sources' ? 'the sources recipe (--sources)' : stage === 'relations' ? 'the relations recipe (--relations)' : 'a format (--format)'}.`)
+  // A witnesses recipe takes the annals' place (witnesses.ts).
+  if (stage !== 'annals' && stage !== 'witnesses') throw new Error(`"${recipe}" is a ${stage} recipe: give it as ${stage === 'sources' ? 'the sources recipe (--sources)' : stage === 'relations' ? 'the relations recipe (--relations)' : 'a format (--format)'}.`)
   const relations = r.relations?.trim() || undefined
   if (relations && loadRecipe(runs, relations).stage !== 'relations') throw new Error(`"${relations}" is not a relations recipe.`)
   const sources = r.sources?.trim() || undefined

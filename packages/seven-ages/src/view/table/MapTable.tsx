@@ -799,9 +799,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
  *    Progress track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
  *    (with Combat and Chat) and the Chronicle.
- *  - the small button at the bottom right opens it on the Orders (on the
- *    Hand when the step asks for a card), the one at the bottom left on the
- *    Empires, one step to their left.
+ *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
+ *    on the Orders (on the Hand when the step asks for a card) and shuts it;
+ *    the plan's send button is mirrored above it.
  * A sideways swipe on the panel moves to the next or previous tab (the tab
  * row, kept scrolled to the tab on show, says where you are; a tap on a tab
  * works too). The map's views, modes and layers fold into one button at the top
@@ -810,7 +810,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * The map shrinks above the panel, so it stays in view and can be played while
  * the Orders are open; the panel's content scrolls, and ▴ raises it. Every tab
  * stays mounted while shut (only hidden), so a plan being made in the Orders
- * keeps its state. The button that sends the plan is mirrored above the right
+ * keeps its state. The button that sends the plan is mirrored above the corner
  * button while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
  * planned on the whole map and sent without opening them.
  */
@@ -898,16 +898,15 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     tabRow.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [current, open])
   const swipe = useSwipe(step)
-  /** A corner button: open the tabs on its tab (the Orders: the Hand while the step asks for a card), or close them when they show it. */
+  /** The corner button: open the tabs on the Orders (the Hand while the step asks for a card), or close them. */
   const press = (start: string) => {
-    if (open === 'tabs' && current === start) return setOpen(null)
+    if (open === 'tabs') return setOpen(null)
     setCurrent(start)
     setOpen('tabs')
   }
   const planStart = handAsked ? 'hand' : 'orders'
   const turnTabs = ['orders', 'plan', 'stances', 'thoughts', 'hand']
   const onTurn = open === 'tabs' && turnTabs.includes(current)
-  const onGame = open === 'tabs' && !turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {
     if (a) {
@@ -923,13 +922,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       <TopBar t={t} platform={platform} />
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} compact onAreaPick={onAreaPick} />
-        <div className="absolute bottom-3 left-3 z-30">
-          <button type="button" onClick={() => press('empires')} aria-label={onGame ? 'Close the panel' : 'Open the empires (swipe left for progress, money, log, chronicle)'} aria-expanded={onGame} className={corner(onGame, false)}>
-            <span aria-hidden>☰</span>
-            {chatUnread ? <span className="absolute -top-1 -right-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
-          </button>
-        </div>
-        <div className="absolute right-3 bottom-3 z-30 flex flex-col items-end gap-2">
+        <div className="absolute bottom-3 left-3 z-30 flex flex-col items-start gap-2">
           {!(open === 'tabs' && current === 'plan') && submit && (
             <button
               type="button"
@@ -941,9 +934,10 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
               ↵ {submit.label}
             </button>
           )}
-          <button type="button" onClick={() => press(planStart)} aria-label={onTurn ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={onTurn} className={corner(onTurn, t.myTurn || handAsked)}>
+          <button type="button" onClick={() => press(planStart)} aria-label={open === 'tabs' ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={open === 'tabs'} className={corner(open === 'tabs', t.myTurn || handAsked)}>
             <span aria-hidden>{PANEL_ICON.orders}</span>
             {(t.myTurn || handAsked) && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
+            {chatUnread && !open ? <span className="absolute -top-1 -left-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}
           </button>
         </div>
       </div>

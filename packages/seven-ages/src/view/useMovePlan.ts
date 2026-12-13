@@ -9,7 +9,8 @@
 // already planned somewhere and sending them elsewhere redirects them (their
 // old move is replaced, not chained). "Send back" drops picked units from
 // the plan. Everything resets when the game moves on (a new action in the
-// history).
+// history). Until then, a Manoeuvre's moves are kept in this browser
+// (./planStore.ts), so a reload or a closed tab opens the plan again.
 //
 // Planning where first ("To an area", ./table/MoveTo.tsx) keeps its chosen
 // destination here as `target`, so the map can pick it: clicking an area the
@@ -38,6 +39,7 @@ import type { AreaId, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { convertMoves, convertPreview } from './christianityPlan.ts'
 import { applyPlan, canMove, destinations, movesLeft, reachers, routes, without, type Leg, type PlannedMove } from './movePlanner.ts'
 import { undone } from './undone.ts'
+import { loadPlan, planKey, planStamp, savePlan } from './planStore.ts'
 
 interface Draft {
   at: number
@@ -116,11 +118,19 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
   const manoeuvring = source === 'manoeuvre' && Boolean(me) && state.status === 'active' && s.kind === 'move' && s.player === me && !g.disorderRemovedThisPass && state.pendingPlayerIds.includes(me!)
   const active = manoeuvring || Boolean(convert)
   const at = state.actionHistory.length
-  // After an Undo of this manoeuvre's MOVES, start from the moves undone.
-  const seed = useMemo<PlannedMove[]>(() => (manoeuvring ? (undone(state, me, 'MOVES')?.moves ?? []).map((mv) => ({ unitIds: mv.unitIds, leaderIds: mv.leaderIds ?? [], path: mv.path })) : []), [manoeuvring, state, me])
+  // The moves saved in this browser on this very game (./planStore.ts: a reload), if the rules still take them; else, after an Undo of this manoeuvre's MOVES, the moves undone.
+  const key = manoeuvring && me && s.kind === 'move' ? planKey(state, me, s.empireId, `move:${s.pass}`) : null
+  const { seed, saved } = useMemo(() => {
+    const kept = key ? loadPlan<PlannedMove[]>(key, [planStamp(state)]) : null
+    if (kept && me && !applyPlan(state, me, kept).error) return { seed: kept, saved: true }
+    return { seed: manoeuvring ? (undone(state, me, 'MOVES')?.moves ?? []).map((mv) => ({ unitIds: mv.unitIds, leaderIds: mv.leaderIds ?? [], path: mv.path })) : [], saved: false }
+  }, [manoeuvring, state, me, key])
   const [raw, setRaw] = useState<Draft>({ at, plan: seed, origin: null, target: null, units: [], leaders: [] })
   const draft: Draft = raw.at === at ? raw : { at, plan: seed, origin: null, target: null, units: [], leaders: [] }
-  const update = (patch: Partial<Draft>) => setRaw({ ...draft, ...patch })
+  const update = (patch: Partial<Draft>) => {
+    setRaw({ ...draft, ...patch })
+    if (key && patch.plan && patch.plan !== draft.plan) savePlan(key, planStamp(state), patch.plan)
+  }
   const applied = useMemo(() => {
     if (!active || !me) return null
     if (convert) {
@@ -199,7 +209,7 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
     empireId,
     movable: convert ? new Set(convert.byUnit.keys()) : null,
     preview,
-    restored: seed.length > 0 && draft.plan === seed,
+    restored: !saved && seed.length > 0 && draft.plan === seed,
     plan: draft.plan,
     error: applied.error,
     origin: draft.origin,

@@ -8,12 +8,14 @@
 // BUILD_PLAN action and ends it. The action's own events (Brilliant
 // Financier, Patrie en Danger, Brilliant Birth…, rules version 7) join the
 // plan too, after the upkeep and before every build, since income events
-// must come first.
+// must come first. Until it is sent, the plan is kept in this browser
+// (../planStore.ts), so a reload opens it again.
 
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
 import { gameDefinition, type GameState } from '../../rules.ts'
 import { undone } from '../undone.ts'
+import { loadPlan, planKey, planStamp, savePlan } from '../planStore.ts'
 import type { BuildPlanPart, GameAction, PlayerId, UnitId } from '../../types.ts'
 
 export interface BuildPlan {
@@ -56,20 +58,25 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
   const s = state.game.step
   const active = Boolean(me) && state.status === 'active' && ((s.kind === 'setup' && s.stage === 'build') || s.kind === 'build' || s.kind === 'maintain') && s.player === me
   const at = state.actionHistory.length
-  // After an Undo of this build's BUILD_PLAN, start from what was undone (as much of it as the rules still take).
-  const seed = useMemo(() => {
-    const parts = active && me ? [...(undone(state, me, 'BUILD_PLAN')?.parts ?? [])] : []
+  // The plan saved in this browser on this very game (../planStore.ts: a reload), else, after an Undo of this build's BUILD_PLAN, what was undone — as much of either as the rules still take.
+  const key = active && me ? planKey(state, me, 'empireId' in s ? s.empireId : null, `build:${s.kind}`) : null
+  const { seed, saved } = useMemo(() => {
+    const kept = key ? loadPlan<BuildPlanPart[]>(key, [planStamp(state)]) : null
+    const parts = active && me ? [...(kept ?? undone(state, me, 'BUILD_PLAN')?.parts ?? [])] : []
     while (parts.length && run(state, me!, parts).error) parts.pop()
-    return parts
-  }, [active, state, me])
+    return { seed: parts, saved: Boolean(kept) }
+  }, [active, state, me, key])
   const [raw, setRaw] = useState<{ at: number; parts: BuildPlanPart[] }>({ at, parts: seed })
   const parts = raw.at === at ? raw.parts : seed
   const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
   if (!active || !me || !result) return null
-  const set = (next: BuildPlanPart[]) => setRaw({ at, parts: next })
+  const set = (next: BuildPlanPart[]) => {
+    setRaw({ at, parts: next })
+    if (key) savePlan(key, planStamp(state), next)
+  }
   return {
     parts,
-    restored: seed.length > 0 && parts === seed,
+    restored: !saved && seed.length > 0 && parts === seed,
     preview: result.state ?? state,
     error: result.error,
     add: (part) => set(placed(parts, part)),

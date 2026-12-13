@@ -69,6 +69,9 @@ describe('the witnesses and compilers', async () => {
     const once = compileBrief(state, end, { setting: 'Name: Tacitus', accounts: accounts.slice(1), onceTold: [{ entry: accounts[0].entry, setting: 'Name: Ashur' }], names: '', years }).prompt
     expect(once).toContain('## Known only as once told')
     expect(once).not.toContain(`THE ACCOUNT OF ${accounts[0].entry.id}`)
+    // A record lost only after the compile is still whole then: no word of its later loss.
+    const later = { ...accounts[0], entry: { ...accounts[0].entry, fate: 'once told' as const, lostTurn: end.turn + 1, lostWhy: 'LOST LATER' } }
+    expect(compileBrief(state, end, { setting: 'Name: Tacitus', accounts: [later], onceTold: [], names: '', years }).prompt).not.toContain('LOST LATER')
   })
 
   it('gives a witness no fact beyond its own events', () => {

@@ -689,7 +689,7 @@ export function compileBrief(state: GameState, trigger: CompileTrigger, o: { set
   const out = [`# Compile: ${trigger.title}`, '', '## Who you are', '', o.setting.trim(), '', '## The skeleton (fixed: never contradict it)', '', skeleton, '']
   if (relations.length) out.push('## What lay between the peoples (the engine\'s reading, period by period: material to weigh, not fact)', '', ...relations, '')
   out.push(`## The accounts that survive (${o.accounts.length})`, '')
-  for (const a of [...o.accounts].sort((x, y) => x.entry.turn - y.entry.turn || x.entry.id.localeCompare(y.entry.id))) out.push(`### ${a.entry.id}: ${aRole(a.entry.kind)}, period ${a.entry.turn} (${o.years(a.entry.turn)}), by ${author(a)}${a.entry.lostWhy ? `; ${a.entry.lostWhy}` : ''}`, '', a.text.trim(), '')
+  for (const a of [...o.accounts].sort((x, y) => x.entry.turn - y.entry.turn || x.entry.id.localeCompare(y.entry.id))) out.push(`### ${a.entry.id}: ${aRole(a.entry.kind)}, period ${a.entry.turn} (${o.years(a.entry.turn)}), by ${author(a)}${a.entry.lostWhy && (a.entry.lostTurn ?? Infinity) <= trigger.turn ? `; ${a.entry.lostWhy}` : ''}`, '', a.text.trim(), '')
   if (o.onceTold.length) out.push('## Known only as once told', '', 'These are lost; later writers mention them, no more.', '', ...o.onceTold.map((a) => `- ${aRole(a.entry.kind)} by ${author(a)}, period ${a.entry.turn}: ${a.entry.lostWhy ?? 'lost'}`), '')
   out.push('## Names', '', o.names.trim(), '', '## Your task', '', `Write the history: ${trigger.title}. A title line, then about 900 to 1,400 words. Weigh the accounts as a historian; name them as sources; where they disagree, say so and judge. Keep to the skeleton.`)
   return { prompt: out.join('\n'), system: COMPILE_SYSTEM, peoples, skeleton }

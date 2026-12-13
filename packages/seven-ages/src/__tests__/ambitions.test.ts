@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById, hasCard } from '../data/cards/index.ts'
 import { CE_MAP } from '../data/maps/ce.ts'
-import { ambitionStandings, gloryCategoriesOf, harvestWhat, scoreEmpire, type HarvestContest, type HarvestLine } from '../engine/harvest.ts'
+import { ambitionContest, ambitionExtras, ambitionStandings, gloryCategorySources, harvestScoring, gloryCategoriesOf, harvestWhat, scoreEmpire, type HarvestContest, type HarvestLine } from '../engine/harvest.ts'
 import { simplestMove } from '../bots.ts'
 import { contextFor } from '../rules.ts'
 import { play, scenarioGame } from '../testing.ts'
@@ -91,5 +91,58 @@ describe('empire ambitions', () => {
       })
     }
     expect(seen.size).toBeGreaterThan(1)
+  })
+
+  it('ranks every competitor now as a Harvest now would (the ambition tooltip)', () => {
+    let s = scenarioGame('standard', { players: 3, options: { artefactEffects: true, deusVult: true } })
+    for (let i = 0; i < 400; i++) s = play(s, simplestMove(s, 1), i)
+    const ctx = contextFor(structuredClone(s), null)
+    // Two empires of one religion, so its temples and sites compete (Hinduism adds its ±1).
+    for (const e of Object.values(ctx.g.empires).slice(0, 2)) e.cardArtefacts.push('hinduism')
+    const now = Object.values(ctx.g.empires).flatMap((e) => gloryCategoriesOf(ctx, e).map((c) => ({ e, c, x: ambitionContest(ctx, e, c) })))
+    const extras = Object.values(ctx.g.empires).map((e) => ({ e, x: ambitionExtras(ctx, e) }))
+    // Score a Harvest on the same state and compare its contests.
+    const before = ctx.g.chronicle.length
+    harvestScoring(ctx)
+    const ev = ctx.g.chronicle.slice(before).find((x) => x.kind === 'harvest')!
+    const data = ev.data as { contests: HarvestContest[] }
+    let ranked = 0
+    for (const { e, c, x } of now) {
+      const what = harvestWhat(e, c)
+      const contest = data.contests.find((k) => k.what === what && k.competitors.some((m) => m.empireId === e.id))
+      if (!x.line || c.kind === 'homeland' || c.kind === 'resource') {
+        expect(x.rows).toEqual([])
+        continue
+      }
+      ranked++
+      expect(x.rows).toEqual(contest!.competitors.map((m) => ({ empireId: m.empireId, value: m.value, ...(m.rank ? { rank: m.rank } : {}) })))
+    }
+    expect(ranked).toBeGreaterThan(0)
+    // The extras are the Harvest's religion and Hinduism lines.
+    let seenExtras = 0
+    const extraLine = /^(religious sites of|temples of) |^Hinduism$/
+    for (const { e, x } of extras) {
+      const lines = (ev.data as { lines: HarvestLine[] }).lines.filter((l) => l.empireId === e.id && extraLine.test(l.what))
+      expect(x.map((y) => [y.what, y.glory])).toEqual(lines.map((l) => [l.what, l.glory]))
+      seenExtras += x.length
+    }
+    expect(seenExtras).toBeGreaterThan(0)
+  })
+
+  it('marks what a wonder added to an empire’s categories', () => {
+    let s = scenarioGame('standard', { players: 3, options: { artefactEffects: true } })
+    for (let i = 0; i < 40; i++) s = play(s, simplestMove(s, 1), i)
+    const g = structuredClone(s)
+    const ctx = contextFor(g, null)
+    const e = Object.values(ctx.g.empires)[0]
+    expect(gloryCategorySources(ctx, e).every((x) => x.length === 0)).toBe(true)
+    // Put the Colossus (+1 ships) on one of its areas.
+    const area = Object.keys(ctx.g.areas).find((a) => ctx.g.areas[a].heldBy === e.id)!
+    ctx.g.areas[area].artefacts.push({ id: 'colossus', empireId: e.id })
+    expect(ctx.opts.artefactEffects).toBe(true)
+    const cats = gloryCategoriesOf(ctx, e)
+    const src = gloryCategorySources(ctx, e)
+    expect(src).toHaveLength(cats.length)
+    expect(src[cats.findIndex((c) => c.kind === 'ships')]).toEqual(['Colossus of Rhodes'])
   })
 })

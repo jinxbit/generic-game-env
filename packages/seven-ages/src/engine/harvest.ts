@@ -293,6 +293,22 @@ export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
   return cats
 }
 
+/**
+ * What added each of `gloryCategoriesOf(ctx, e)` to the card's printed icons,
+ * in the same order: the wonders whose +1 (11.020) made or raised it, and
+ * Heimat (c157) for its homeland; empty for an icon as printed, untouched.
+ */
+export function gloryCategorySources(ctx: Ctx, e: Empire): string[][] {
+  const printed = gloryIconsOf(ctx, gloryCardOf(ctx, e))
+  return gloryCategoriesOf(ctx, e).map((c, i) => {
+    if (i >= printed.length && c.kind === 'homeland') return ['Heimat']
+    const out: string[] = []
+    const art = BONUS[c.kind]
+    if (ctx.opts.artefactEffects && art && hasEffect(ctx, e.id, art)) out.push(ARTEFACT_BY_ID[art]?.name ?? art)
+    return out
+  })
+}
+
 /** Score one empire's categories (11.002-11.016, 11.020); returns the lines. */
 export function scoreEmpire(ctx: Ctx, e: Empire, contest?: ContestSink): HarvestLine[] {
   const lines: HarvestLine[] = []
@@ -383,6 +399,71 @@ export function ambitionStanding(ctx: Ctx, e: Empire, cat: GloryCategory): Ambit
   return { status, glory: l.glory, most, ...(l.rank ? { rank: l.rank } : {}), ...(l.value !== undefined ? { value: l.value } : {}) }
 }
 
+/**
+ * How one of `e`'s categories stands now with every empire competing in it —
+ * what a Harvest now would rank (the ambition tooltip, view/table/AmbitionTip.tsx).
+ * `line` is `e`'s line (null where it can't compete); `rows` each competitor's
+ * value and place, most first, as harvestScoring's contests order them; empty
+ * for homeland and resources, which aren't ranked.
+ */
+export function ambitionContest(ctx: Ctx, e: Empire, cat: GloryCategory): { line: HarvestLine | null; rows: { empireId: EmpireId; value: number; rank?: number }[] } {
+  let values: Map<EmpireId, number> | null = null
+  const line = scoreCategory(ctx, e, cat, (_what, _cat, v) => {
+    values = v
+  })
+  if (!values) return { line, rows: [] }
+  const vs: Map<EmpireId, number> = values
+  const order = playerOrder(ctx)
+  const rows = [...vs].map(([id, value]) => {
+    const x = ctx.g.empires[id]
+    const rank = rankOf(ctx, x, vs)
+    return { empireId: id, value, ...(rank !== null ? { rank: rank + 1 } : {}), seat: order.indexOf(x.owner) }
+  })
+  rows.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
+  return { line, rows: rows.map(({ seat: _seat, ...r }) => r) }
+}
+
+/**
+ * Glory an empire would take at a Harvest now beyond its card's categories:
+ * its religion's lines (+1 per religious site, 11.014; temple glory under
+ * option 12, 11.016b — a ranked contest, with its rows) and Hinduism's
+ * ±1 (11.021), when it would apply. Glory cards played this turn are left out: they apply
+ * only on the turn they're played. The ambitions show these after the
+ * categories (view/Ambitions.tsx), the ambition tooltip their detail.
+ */
+export interface AmbitionExtra {
+  what: string
+  glory: number
+  value?: number
+  rank?: number
+  rows: { empireId: EmpireId; value: number; rank?: number }[]
+}
+
+export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
+  const contests = new Map<string, Map<EmpireId, number>>()
+  const rel = religionLines(ctx, (what, _cat, values) => contests.set(what, values)).filter((l) => l.empireId === e.id)
+  const order = playerOrder(ctx)
+  const out: AmbitionExtra[] = rel.map((l) => {
+    const vs = contests.get(l.what)
+    const rows = vs
+      ? [...vs]
+          .map(([id, value]) => {
+            const r = rankOf(ctx, ctx.g.empires[id], vs)
+            return { empireId: id, value, ...(r !== null ? { rank: r + 1 } : {}), seat: order.indexOf(ctx.g.empires[id].owner) }
+          })
+          .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
+          .map(({ seat: _seat, ...r }) => r)
+      : []
+    return { what: l.what, glory: l.glory, ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), rows }
+  })
+  if (hasEffect(ctx, e.id, 'hinduism')) {
+    const n = [...scoreEmpire(ctx, e), ...rel].reduce((sum, l) => sum + l.glory, 0)
+    const adj = n <= 1 ? 1 : n >= 7 ? -1 : 0
+    if (adj) out.push({ what: 'Hinduism', glory: adj, value: n, rows: [] })
+  }
+  return out
+}
+
 /** "cities 1st +2", "homeland lost −1", "grain +3". */
 function reason(l: HarvestLine): string {
   const sign = l.glory > 0 ? `+${l.glory}` : `−${-l.glory}`
@@ -398,7 +479,7 @@ export function ordinal(n: number): string {
 /**
  * The `what` a Harvest writes for one of an empire's categories — on its
  * HarvestLine and, for a ranked one, its HarvestContest — so the view can
- * find how that category stood at the last Harvest (view/table/AmbitionTip.tsx).
+ * match a category to its line (view/table/AmbitionTip.tsx, the tests).
  */
 export function harvestWhat(e: Empire, cat: GloryCategory): string {
   if (cat.kind === 'homeland') return 'homeland'

@@ -23,9 +23,13 @@
 //   made it more often than not (RULER_AUTHOR). A series (a memoir, a diary)
 //   goes on in later periods while its author lives; an author dies with
 //   their people, or by roll. A big event may get two accounts from opposite
-//   sides (option twoSides). The records survive or not: an account is kept
-//   at its people's seat, and when that seat is taken later it may be lost,
-//   or known only as once told (CAPITAL_TAKEN_FATE). The plan also names
+//   sides (option twoSides); a war always gets both, the winner's and the
+//   loser's, before small events get any (a place is held for it). The
+//   records survive or not: an account is kept at its people's seat as the
+//   record stood then, and when that seat is taken after it was written (the
+//   same period counts) it may be lost, or known only as once told
+//   (CAPITAL_TAKEN_FATE); the fate is rolled when that happens and never read
+//   ahead (recordsAsOf), as a live game would. The plan also names
 //   what is compiled after the period: a people's fall, an age's end, the
 //   game's end (compileTriggers).
 // - **Settings** (cheap model): a culture sheet per people and age (rule and
@@ -240,30 +244,60 @@ export function witnessCandidates(state: GameState, turn: number, told: number[]
   return out.sort((a, b) => b.weight - a.weight || a.events[0] - b.events[0])
 }
 
-/** A people's seat: its capital if it stands, else where it rose. */
-export function seatOf(state: GameState, people: string): string | null {
-  const alive = state.game.empires[people]?.capital
-  if (alive) return alive
-  const rose = state.game.chronicle.find((e) => e.kind === 'empireRises' && e.empires?.[0] === people)
-  return rose?.areas?.[0] ?? null
+/**
+ * A people's seat as of an event (`atSeq`, the account's last), from the record alone
+ * (never the board at the game's end, which would be hindsight): where it
+ * rose, or where its capital moved; after its capital fell, its first city
+ * founded since (08.045), else no seat (its records go with the people).
+ */
+export function seatOf(state: GameState, people: string, atSeq: number): string | null {
+  let seat: string | null = null
+  let fell = false
+  for (const e of state.game.chronicle) {
+    if (e.seq > atSeq || e.empires?.[0] !== people) continue
+    if (e.kind === 'empireRises' || e.kind === 'capitalMoved') [seat, fell] = [e.areas?.[0] ?? seat, false]
+    else if (e.kind === 'capitalFalls' && (e.areas ?? []).includes(seat ?? '')) [seat, fell] = [null, true]
+    else if (fell && e.kind === 'cityFounded' && e.areas?.[0]) [seat, fell] = [e.areas[0], false]
+  }
+  return seat
 }
 
-/** What becomes of an account's record, from the whole record: its seat taken later, or its people fallen. */
-export function recordFate(state: GameState, entry: Pick<WitnessEntry, 'id' | 'turn' | 'people' | 'keptAt'>): Pick<WitnessEntry, 'fate' | 'lostTurn' | 'lostWhy'> {
+/**
+ * What has become of an account's record by the end of period `asOf`,
+ * rolled when it happens (seeded by the account, so the lab and a live game
+ * roll alike) and never read ahead: its seat taken after the account was
+ * written (later the same period counts), or its people passed from history.
+ */
+export function recordFate(state: GameState, entry: Pick<WitnessEntry, 'id' | 'turn' | 'events' | 'people' | 'keptAt'>, asOf: number): Pick<WitnessEntry, 'fate' | 'lostTurn' | 'lostWhy'> {
   const seed = `${state.gameId}:witness:fate:${entry.id}`
-  const taken = state.game.chronicle.find((e) => e.kind === 'capitalFalls' && e.turn > entry.turn && e.empires?.[0] === entry.people && (!entry.keptAt || (e.areas ?? []).includes(entry.keptAt)))
+  const written = Math.max(...entry.events)
+  const after = (e: ChronicleEvent) => e.seq > written && e.turn <= asOf && e.empires?.[0] === entry.people
+  const taken = entry.keptAt ? state.game.chronicle.find((e) => after(e) && e.kind === 'capitalFalls' && (e.areas ?? []).includes(entry.keptAt!)) : undefined
   if (taken) {
     const fate = weightedPick(CAPITAL_TAKEN_FATE.map((f) => ({ item: f.fate, weight: f.weight })), seed) ?? 'lost'
-    const where = taken.areas?.[0] ? areaName(state, taken.areas[0]) : 'its seat'
+    const where = areaName(state, entry.keptAt!)
     if (fate === 'kept') return { fate, lostTurn: taken.turn, lostWhy: `carried off when ${where} fell to ${the(state, taken.empires![1])} (period ${taken.turn}), and kept` }
     return { fate, lostTurn: taken.turn, lostWhy: `${fate === 'lost' ? 'lost' : 'lost, known only as once told,'} when ${where} fell to ${the(state, taken.empires![1])} (period ${taken.turn})` }
   }
-  const fell = state.game.chronicle.find((e) => e.kind === 'empireFalls' && e.turn >= entry.turn && e.empires?.[0] === entry.people)
+  const fell = state.game.chronicle.find((e) => after(e) && e.kind === 'empireFalls')
   if (fell) {
     const fate = weightedPick(PEOPLE_FALLS_FATE.map((f) => ({ item: f.fate, weight: f.weight })), seed) ?? 'kept'
     if (fate !== 'kept') return { fate, lostTurn: fell.turn, lostWhy: `${fate === 'lost' ? 'lost' : 'scattered, known only as once told,'} when ${the(state, entry.people)} passed from history (period ${fell.turn})` }
   }
   return { fate: 'kept' }
+}
+
+/**
+ * The entries as they stand at the end of period `asOf`: each record's fate
+ * rolled if it has happened by then. A fate the plan already holds (one that
+ * happened in its own period, or one written into plan.json by hand) stays.
+ */
+export function recordsAsOf(state: GameState, entries: WitnessEntry[], asOf: number): WitnessEntry[] {
+  return entries.map((e) => {
+    if (e.fate !== 'kept' || e.lostWhy) return e.lostTurn !== undefined && e.lostTurn > asOf ? { ...e, fate: 'kept', lostTurn: undefined, lostWhy: undefined } : e
+    const f = recordFate(state, e, asOf)
+    return f.fate === 'kept' && !f.lostWhy ? e : { ...e, ...f }
+  })
 }
 
 /** A leader the record names (Hammurabi), or null for an unnamed one (a Populist rises: a kind, not a name). */
@@ -302,11 +336,11 @@ export function compileTriggers(state: GameState, turn: number, lastTurn: number
 }
 
 /** Picks `n` of the candidates, seeded, by size (bigger more likely), in the record's order. */
-function pickCandidates(state: GameState, turn: number, all: WitnessCandidate[], n: number): WitnessCandidate[] {
+function pickCandidates(state: GameState, turn: number, all: WitnessCandidate[], n: number, must: WitnessCandidate[] = []): WitnessCandidate[] {
   if (all.length <= n) return [...all].sort((a, b) => a.events[0] - b.events[0])
-  const pool = [...all]
-  const out: WitnessCandidate[] = []
-  for (let i = 0; i < n && pool.length; i++) {
+  const out: WitnessCandidate[] = must.slice(0, n)
+  const pool = all.filter((c) => !out.includes(c))
+  for (let i = 0; out.length < n && pool.length; i++) {
     const k = weightedPick(pool.map((c, j) => ({ item: j, weight: c.weight ** 1.5 })), `${state.gameId}:witness:pick:${turn}:${i}`) ?? 0
     out.push(pool.splice(k, 1)[0])
   }
@@ -350,8 +384,23 @@ export function witnessPlan(state: GameState, turn: number, o: WitnessPlanOption
     return { ...a, accounts: [...a.accounts] }
   })
   const living = () => authors.filter((a) => a.diedTurn === undefined)
-  const all = witnessCandidates(state, turn, o.told)
-  const picked = pickCandidates(state, turn, all, n)
+  // Only actions some people did or suffered (a world event with no one in it has no witness).
+  const all = witnessCandidates(state, turn, o.told).filter((c) => c.actor || state.game.chronicle.find((x) => x.seq === c.head)?.empires?.length)
+  // The period's wars (a big contest: a battle, a capital taken, a people
+  // fallen): each gets an account from both sides before small events get
+  // one. Its big actions are always picked; a war with only one is held a
+  // place for its second side (at most a third of the period's accounts).
+  const warOf = (c: WitnessCandidate) => (c.winner && c.loser ? [c.winner, c.loser].sort().join('|') : null)
+  const big = all.filter((c) => warOf(c) && c.weight >= BIG_EVENT)
+  const wars = new Map<string, WitnessCandidate>()
+  for (const c of big) if (!wars.has(warOf(c)!)) wars.set(warOf(c)!, c)
+  const held = Math.min([...wars.keys()].filter((w) => big.filter((c) => warOf(c) === w).length === 1).length, Math.floor(n / 3))
+  const picked = pickCandidates(state, turn, all, n - held, big.slice(0, n - held))
+  const sidesOf = new Map<string, Set<WitnessSide>>()
+  const told = (c: WitnessCandidate, side: WitnessSide) => {
+    const w = warOf(c)
+    if (w && (side === 'winner' || side === 'loser')) sidesOf.set(w, new Set([...(sidesOf.get(w) ?? []), side]))
+  }
   // The period's biggest decision: its biggest action with an actor.
   const biggest = all.find((c) => c.actor)
   const entries: WitnessEntry[] = []
@@ -361,7 +410,7 @@ export function witnessPlan(state: GameState, turn: number, o: WitnessPlanOption
     const author = base.author ?? `a${pad(turn)}-${pad(entries.length + 1)}`
     const near = c.actor !== null && (base.people === c.actor || base.people === c.met)
     const frame: WitnessEntry['frame'] = !c.actor ? 'none' : base.role.startsWith('ruler') && base.people === c.actor ? 'own' : near ? 'heard' : 'none'
-    const keptAt = seatOf(state, base.people)
+    const keptAt = seatOf(state, base.people, Math.max(...c.events))
     const e: WitnessEntry = {
       id,
       turn,
@@ -377,7 +426,7 @@ export function witnessPlan(state: GameState, turn: number, o: WitnessPlanOption
       fate: 'kept',
       weight: c.weight,
     }
-    Object.assign(e, recordFate(state, e))
+    Object.assign(e, recordFate(state, e, turn))
     entries.push(e)
     used.add(base.people + ':' + c.events[0])
     return e
@@ -392,6 +441,7 @@ export function witnessPlan(state: GameState, turn: number, o: WitnessPlanOption
       const side: WitnessSide = contest ? (series.people === c.winner ? 'winner' : series.people === c.loser ? 'loser' : 'bystander') : series.people === (c.actor ?? '') ? 'own' : 'bystander'
       const e = add(c, { kind: series.kind, series: true, side, people: series.people, role: series.role, biases: series.biases, author: series.id, continues: series.accounts.at(-1) })
       series.accounts.push(e.id)
+      told(c, side)
       continue
     }
     // The biggest decision, told by the ruler who made it.
@@ -400,6 +450,7 @@ export function witnessPlan(state: GameState, turn: number, o: WitnessPlanOption
       const side: WitnessSide = contest ? (c.actor === c.winner ? 'winner' : 'loser') : 'own'
       const e = add(c, { kind: RULER_KIND, series: true, side, people: c.actor, role: ruler ? `ruler (${ruler})` : 'ruler', biases: biasesFor(seed, true) })
       authors.push({ id: e.author, people: e.people, role: e.role, kind: e.kind, biases: e.biases, since: turn, accounts: [e.id] })
+      told(c, side)
       continue
     }
     const sides: WitnessSide[] = contest ? ['winner', 'loser', 'bystander'] : ['own', 'bystander']
@@ -411,12 +462,31 @@ export function witnessPlan(state: GameState, turn: number, o: WitnessPlanOption
       const role = weightedPick(kind.roles.map((r) => ({ item: r, weight: 1 })), `${seed}:${salt}:role`) ?? kind.roles[0]
       const e = add(c, { kind: kind.kind, series: Boolean(kind.series), side, people, role, biases: biasesFor(`${seed}:${salt}`) })
       if (kind.series) authors.push({ id: e.author, people, role, kind: kind.kind, biases: e.biases, since: turn, accounts: [e.id] })
+      told(c, side)
       return e
     }
-    const side = weightedPick(sides.map((s) => ({ item: s, weight: s === 'bystander' ? 0.6 : s === 'own' ? 2 : 1 })), `${seed}:side`) ?? sides[0]
+    // A war already told from one side: this account takes the other.
+    const has = warOf(c) ? sidesOf.get(warOf(c)!) : undefined
+    const missing: WitnessSide | null = has?.size === 1 ? (has.has('winner') ? 'loser' : 'winner') : null
+    const side = missing ?? weightedPick(sides.map((s) => ({ item: s, weight: s === 'bystander' ? 0.6 : s === 'own' ? 2 : 1 })), `${seed}:side`) ?? sides[0]
     const first = one(side, 'a') ?? one(contest ? 'winner' : 'own', 'a2')
     // A big event, two sides: the other side's account too.
     if (first && o.twoSides && contest && c.weight >= BIG_EVENT && (first.side === 'winner' || first.side === 'loser')) one(first.side === 'winner' ? 'loser' : 'winner', 'b')
+  }
+  // A war still told from one side only (or none): its biggest action gets the other side's account, in the place held for it.
+  for (const [w, c] of wars) {
+    if (entries.length >= n) break
+    const has = sidesOf.get(w) ?? new Set<WitnessSide>()
+    if (has.size === 2) continue
+    const side: WitnessSide = has.has('winner') ? 'loser' : 'winner'
+    const seed = `${g}:witness:${turn}:${c.events[0]}:war`
+    const kinds = ACCOUNT_KINDS.war.filter((k) => k.sides.includes(side) && k.kind !== RULER_KIND)
+    const kind = weightedPick(kinds.map((k) => ({ item: k, weight: k.weight })), `${seed}:kind`) ?? kinds[0]
+    const role = weightedPick(kind.roles.map((r) => ({ item: r, weight: 1 })), `${seed}:role`) ?? kind.roles[0]
+    const people = side === 'winner' ? c.winner! : c.loser!
+    const e = add(c, { kind: kind.kind, series: Boolean(kind.series), side, people, role, biases: biasesFor(seed) })
+    if (kind.series) authors.push({ id: e.author, people, role, kind: kind.kind, biases: e.biases, since: turn, accounts: [e.id] })
+    told(c, side)
   }
   // The authors that went on but wrote nothing this period stay alive; the dead are noted in this period's plan only.
   const kept = authors.filter((a) => a.diedTurn === undefined || a.diedTurn === turn)
@@ -445,19 +515,21 @@ export function checkWitnessPlan(state: GameState, plan: unknown, turn: number):
 }
 
 /** The plan as people read it (plan.md). Edit plan.json, not this. */
-export function planMarkdown(state: GameState, plan: WitnessPlan, years: string): string {
+export function planMarkdown(state: GameState, plan: WitnessPlan, years: string, earlier: WitnessPlan[] = []): string {
   const out = [`# The witnesses' plan: period ${plan.turn}${years ? ` (${years})` : ''}`, '', `_${plan.entries.length} accounts (${plan.accounts} asked). Edit plan.json beside this file and resume: only the accounts you changed, and what reads them, are written again._`, '']
   for (const e of plan.entries) {
     out.push(`## ${e.id}: ${e.kind}, by ${aRole(e.role)} of ${the(state, e.people)} (${e.side})`)
     out.push('', `- about: ${e.headline} (events ${e.events.map((s) => `#${s}`).join(', ')}; ${e.category}, size ${e.weight})`)
     out.push(`- author: \`${e.author}\`${e.series ? ', writing a series' : ''}${e.continues ? `, going on from ${e.continues}` : ''}; biases: ${e.biases.join('; ')}`)
     out.push(`- Frame: ${e.frame === 'own' ? 'their own reasons' : e.frame === 'heard' ? 'reasons heard or guessed' : 'none'}${e.actor ? ` (the action of ${the(state, e.actor)})` : ''}`)
-    out.push(`- record: kept at ${e.keptAt ? areaName(state, e.keptAt) : 'no known seat'}; ${e.fate === 'kept' ? (e.lostWhy ?? 'survives') : e.lostWhy ?? e.fate}`, '')
+    out.push(`- record: kept ${e.keptAt ? `at ${areaName(state, e.keptAt)}` : 'by its people (no seat)'}${e.lostWhy ? `; ${e.lostWhy}` : e.fate !== 'kept' ? `; ${e.fate}` : ''}`, '')
   }
   const dead = plan.authors.filter((a) => a.diedTurn === plan.turn)
   const going = plan.authors.filter((a) => a.diedTurn === undefined)
   if (going.length) out.push('## Series going on', '', ...going.map((a) => `- \`${a.id}\`: ${aRole(a.role)} of ${the(state, a.people)}, ${a.kind}, since period ${a.since} (${a.accounts.join(', ')})`), '')
   if (dead.length) out.push('## Authors who stop here', '', ...dead.map((a) => `- \`${a.id}\`: ${aRole(a.role)} of ${the(state, a.people)} (${a.kind}): ${a.died}`), '')
+  const struck = recordsAsOf(state, earlier.flatMap((p) => p.entries), plan.turn).filter((e) => e.lostTurn === plan.turn)
+  if (struck.length) out.push('## Earlier records struck this period', '', ...struck.map((e) => `- ${e.id} (${e.kind}, period ${e.turn}): ${e.lostWhy}`), '')
   if (plan.compiles.length) out.push('## Compiled after this period', '', ...plan.compiles.map((c) => `- \`${c.id}\`: ${c.title}`), '')
   return out.join('\n')
 }
@@ -599,7 +671,7 @@ export function compileMaterial(state: GameState, trigger: CompileTrigger, plans
     if (trigger.kind === 'age') return e.turn >= firstOfAge
     return true
   }
-  const all = plans.flatMap((p) => p.entries).filter(about)
+  const all = recordsAsOf(state, plans.flatMap((p) => p.entries).filter(about), trigger.turn)
   const gone = (e: WitnessEntry) => e.fate !== 'kept' && e.lostTurn !== undefined && e.lostTurn <= trigger.turn
   return { kept: all.filter((e) => !gone(e)), onceTold: all.filter((e) => gone(e) && e.fate === 'once told'), lost: all.filter((e) => gone(e) && e.fate === 'lost') }
 }

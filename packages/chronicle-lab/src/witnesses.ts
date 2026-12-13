@@ -29,7 +29,7 @@
 // names.md at the top of the run.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { accountChecks, aRole, calendar, checkWitnessPlan, compileBrief, compileMaterial, compileSettingBrief, cultureBrief, frameBrief, frameKey, FRAME_SYSTEM, gameWords, nameSheet, namesBrief, parseFrameReply, parseNamesReply, planMarkdown, settingBrief, settingLine, witnessBrief, witnessPlan, worldAge, yearText, yearWarnings, ACCOUNTS_FEWER, ACCOUNTS_MORE, ACCOUNTS_PER_PERIOD, type CompileTrigger, type GameState, type KeptName, type NarrativeFeed, type ParsedFrame, type WitnessEntry, type WitnessPlan } from '@game-platform/seven-ages/lab'
+import { accountChecks, aRole, calendar, checkWitnessPlan, compileBrief, compileMaterial, compileSettingBrief, cultureBrief, frameBrief, frameKey, FRAME_SYSTEM, recordsAsOf, gameWords, nameSheet, namesBrief, parseFrameReply, parseNamesReply, planMarkdown, settingBrief, settingLine, witnessBrief, witnessPlan, worldAge, yearText, yearWarnings, ACCOUNTS_FEWER, ACCOUNTS_MORE, ACCOUNTS_PER_PERIOD, type CompileTrigger, type GameState, type KeptName, type NarrativeFeed, type ParsedFrame, type WitnessEntry, type WitnessPlan } from '@game-platform/seven-ages/lab'
 import type { StoryEvent } from './game.ts'
 import { addMetrics, type Writer } from './writers.ts'
 import type { CallMetrics } from './metrics.ts'
@@ -65,7 +65,7 @@ export function planOptions(recipe: Recipe, stepOptions: Record<string, boolean>
  * engine last wrote it (it differs from plan.engine.json), then the edited
  * one, checked. plan.md always shows the plan used.
  */
-export function resolvePlan(state: GameState, pdir: string, engine: WitnessPlan, years: string): { plan: WitnessPlan; edited: boolean } {
+export function resolvePlan(state: GameState, pdir: string, engine: WitnessPlan, years: string, earlier: WitnessPlan[] = []): { plan: WitnessPlan; edited: boolean } {
   const file = join(pdir, 'plan.json')
   const engineFile = join(pdir, 'plan.engine.json')
   const mine = readText(file)
@@ -79,7 +79,7 @@ export function resolvePlan(state: GameState, pdir: string, engine: WitnessPlan,
   }
   writeText(engineFile, fresh)
   if (!edited) writeText(file, fresh)
-  writeText(join(pdir, 'plan.md'), planMarkdown(state, plan, years))
+  writeText(join(pdir, 'plan.md'), planMarkdown(state, plan, years, earlier))
   return { plan, edited }
 }
 
@@ -131,7 +131,7 @@ export async function runWitnesses(o: WitnessRunInput): Promise<{ status: RunSum
     const pass = `2-witnesses/turn-${pad(turn)}`
     const pdir = join(dir, pass)
     const ctxBase: PassContext = { pass, turn, through: 0, state, feed, playerId: o.playerId, request: { kind: 'witnesses', system: '', prompt: '', context: {} } as unknown as PassContext['request'], rolls: [], events: told.filter((s) => state.game.chronicle.find((e) => e.seq === s)?.turn === turn) }
-    const { plan, edited } = resolvePlan(state, pdir, witnessPlan(state, turn, { ...opts, told, lastTurn }, plans), years(turn))
+    const { plan, edited } = resolvePlan(state, pdir, witnessPlan(state, turn, { ...opts, told, lastTurn }, plans), years(turn), plans)
     plans.push(plan)
     log(`Period ${turn}: ${plan.entries.length} accounts planned${edited ? ' (your edited plan.json)' : ''}${plan.compiles.length ? `; then ${plan.compiles.map((c) => c.title).join(', ')}` : ''}.`)
     let metrics: CallMetrics | null = null
@@ -251,7 +251,7 @@ export async function runWitnesses(o: WitnessRunInput): Promise<{ status: RunSum
     }
   }
 
-  writeText(join(dir, 'witnesses.md'), witnessesMarkdown(state, plans, years, accountText, settingText))
+  writeText(join(dir, 'witnesses.md'), witnessesMarkdown(state, plans.map((p) => ({ ...p, entries: recordsAsOf(state, p.entries, plans.at(-1)?.turn ?? p.turn) })), years, accountText, settingText))
   writeText(join(dir, 'histories.md'), historiesMarkdown(dir, plans.flatMap((p) => p.compiles)))
   writeText(join(dir, 'names.md'), ['# Names the histories fixed', '', ...(kept.length ? kept.map((k) => `- **${k.name}** (${k.kind}, from ${k.from}): ${k.note}`) : ['_None yet._']), ''].join('\n'))
   return { status, steps: records, accounts: accountText.size, histories }
@@ -270,7 +270,7 @@ function record(step: string, turn: number, status: StepRecord['status'] | 'done
 
 /** Every period's plan and accounts, as one file to read. */
 export function witnessesMarkdown(state: GameState, plans: WitnessPlan[], years: (t: number) => string, accounts: Map<string, string>, settings: Map<string, string>): string {
-  const out = ['# Witnesses', '', '_Each period: the accounts the plan asked for, each with its author (the setting) and the account. Lost records are marked; a history only reads what survived when it was written._', '']
+  const out = ['# Witnesses', '', '_Each period: the accounts the plan asked for, each with its author (the setting) and the account. Records lost by the last period run are marked; a history only reads what survived when it was written._', '']
   for (const p of plans) {
     out.push(`## Period ${p.turn} (${years(p.turn)})`, '')
     for (const e of p.entries) {

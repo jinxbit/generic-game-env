@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { UNTOLD_KINDS } from '../chronicleAnnals.ts'
 import { eventText } from '../chronicleHappenings.ts'
-import { checkWitnessPlan, compileBrief, compileMaterial, compileTriggers, nameSheet, parseNamesReply, witnessBrief, witnessPlan, type WitnessPlan } from '../chronicleWitnesses.ts'
+import { BIG_EVENT } from '../data/chronicleWitnesses.ts'
+import { checkWitnessPlan, compileBrief, compileMaterial, compileTriggers, nameSheet, parseNamesReply, recordFate, recordsAsOf, witnessBrief, witnessCandidates, witnessPlan, type WitnessPlan } from '../chronicleWitnesses.ts'
 import { fullAnnalsState } from './annalsFixture.ts'
 
 // The recorded Ancient Citadel game: the Phoenicians and Babylonians fight in
@@ -36,6 +37,32 @@ describe('the witnesses and compilers', async () => {
     const two = planAll({ twoSides: true }).flatMap((p) => p.entries)
     const once = a.flatMap((p) => p.entries)
     expect(two.length).toBeGreaterThanOrEqual(once.length)
+  })
+
+  it('rolls a record\'s fate only when it happens, never reading ahead', () => {
+    const plans = planAll()
+    const all = plans.flatMap((p) => p.entries)
+    // A plan holds only what has happened by its own period.
+    for (const p of plans) for (const e of p.entries) if (e.lostTurn !== undefined) expect(e.lostTurn).toBe(p.turn)
+    // Later, the same rolls come in as their periods come.
+    const atEnd = recordsAsOf(state, all, lastTurn)
+    const struck = atEnd.filter((e) => e.lostTurn !== undefined)
+    expect(struck.length).toBeGreaterThan(0)
+    for (const e of struck) {
+      expect(recordsAsOf(state, [all.find((x) => x.id === e.id)!], e.lostTurn! - 1)[0].lostWhy).toBeUndefined()
+      expect(recordFate(state, e, e.lostTurn!)).toEqual({ fate: e.fate, lostTurn: e.lostTurn, lostWhy: e.lostWhy })
+    }
+  })
+
+  it('tells each war from both sides before the small events', () => {
+    for (const p of planAll()) {
+      const wars = new Set(witnessCandidates(state, p.turn, told).filter((c) => c.winner && c.loser && c.weight >= BIG_EVENT).map((c) => [c.winner, c.loser].sort().join('|')))
+      if (wars.size * 2 > p.accounts) continue
+      for (const w of wars) {
+        const sides = new Set(p.entries.filter((e) => w.split('|').includes(e.people) && (e.side === 'winner' || e.side === 'loser')).map((e) => e.side))
+        expect(sides, `period ${p.turn}, ${w}`).toEqual(new Set(['winner', 'loser']))
+      }
+    }
   })
 
   it('carries a series while its author lives, and ends it when their people falls', () => {

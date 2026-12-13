@@ -190,6 +190,9 @@ export function keyRole(el: HTMLElement): KeyRole {
  * the last key, buttons go unkeyed.
  */
 export function keyedButtons(root: HTMLElement): { code: string; el: HTMLElement; role: KeyRole }[] {
+  // On another layout a row key can type h, k or m (Dvorak: J and V; AZERTY: m on ;) or + − (AZERTY: 6 and 8),
+  // which the table's own hotkeys (./hotkeys.tsx) and the map zoom (../Board.tsx) read by character: never badge those.
+  const reserved = (k: string) => ['h', 'k', 'm', ...MAP_ZOOM_CHARS].includes((layout?.get(k) ?? keyLabel(k)).toLowerCase())
   const all = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].filter(usable).map((el) => ({ el, role: keyRole(el) }))
   const main = all.filter((x) => x.role === 'main').map((x) => x.el)
   const info = all.filter((x) => x.role === 'info').map((x) => x.el)
@@ -198,14 +201,14 @@ export function keyedButtons(root: HTMLElement): { code: string; el: HTMLElement
   for (const el of main) {
     const want = el.getAttribute('data-key-prefer')
     const c = want && want.length === 1 ? codeFor(want) : null
-    if (!c || taken.has(c)) continue
+    if (!c || taken.has(c) || reserved(c)) continue
     taken.add(c)
     code.set(el, c)
   }
   const overflow: HTMLElement[] = []
   let r = 0
   for (const row of screenRows(main.filter((el) => !code.has(el)))) {
-    const keys = (KEY_ROWS[r++] ?? []).filter((k) => !taken.has(k))
+    const keys = (KEY_ROWS[r++] ?? []).filter((k) => !taken.has(k) && !reserved(k))
     for (const el of row) {
       const k = keys.shift()
       if (!k) {
@@ -216,13 +219,13 @@ export function keyedButtons(root: HTMLElement): { code: string; el: HTMLElement
       code.set(el, k)
     }
   }
-  const free = KEY_ORDER.filter((k) => !taken.has(k))
+  const free = KEY_ORDER.filter((k) => !taken.has(k) && !reserved(k))
   for (const el of main.filter((x) => overflow.includes(x))) {
     const k = free.shift()
     if (k) code.set(el, k)
   }
   // Not a key that types + or − on this keyboard (German: the ] key is +): those zoom the map (../Board.tsx).
-  const infoKeys = INFO_KEYS.filter((k) => !MAP_ZOOM_CHARS.includes(keyLabel(k)))
+  const infoKeys = INFO_KEYS.filter((k) => !reserved(k))
   info.forEach((el, i) => {
     if (infoKeys[i]) code.set(el, infoKeys[i])
   })
@@ -362,6 +365,8 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
       const enter = code === 'Enter' || code === 'NumpadEnter'
       const hit = enter ? [...root.querySelectorAll<HTMLElement>('[data-key-enter]')].find(usable) : [...root.querySelectorAll<HTMLElement>('[data-key-code]')].find((el) => el.getAttribute('data-key-code') === code && usable(el))
       if (!hit) return
+      // Enter on another focused button (tabbed to, or left focused by a click) presses that one, as the browser would; it doesn't send the plan.
+      if (enter && e.target instanceof Element && e.target !== hit && e.target.closest('button, a[href], summary, [role="button"]')) return
       e.preventDefault()
       if (e.shiftKey) peek(hit)
       else {

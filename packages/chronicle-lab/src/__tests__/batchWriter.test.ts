@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ created: [] as { custom_id: string; params: Record<string, unknown> }[][], polls: 0, endAfter: 2, cancelled: [] as string[], streamed: 0 }))
+const api = vi.hoisted(() => ({ created: [] as { custom_id: string; params: Record<string, unknown> }[][], polls: 0, endAfter: 2, cancelled: [] as string[], streamed: 0, gone: new Set<string>() }))
 
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
@@ -20,7 +20,10 @@ vi.mock('@anthropic-ai/sdk', () => ({
           api.cancelled.push(id)
           return {}
         },
-        retrieve: async () => ({ processing_status: ++api.polls >= api.endAfter ? 'ended' : 'in_progress' }),
+        retrieve: async (id: string) => {
+          if (api.gone.has(id)) throw new Error(`404 ${id} not found`)
+          return { processing_status: ++api.polls >= api.endAfter ? 'ended' : 'in_progress' }
+        },
         // Each request of the batch its own result; with several, each reply names the prompt it answers.
         results: async (id: string) =>
           (async function* () {
@@ -163,6 +166,45 @@ describe('batch writer', () => {
     rows = batchList(dir)
     expect(rows.map((r) => [r.id, r.status])).toEqual(expect.arrayContaining([['msgbatch_3', 'dropped'], ['msgbatch_2', 'succeeded'], ['msgbatch_1', 'succeeded']]))
     expect(notes(dir)).toEqual([])
+    api.endAfter = 2
+  })
+  it('"Check now" skips a batch the API can\'t answer about and still checks the others', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lab-batches-'))
+    api.endAfter = Infinity
+    let stop = false
+    const about = { apiKey: 'test', pollMs: 1 }
+    for (const prompt of ['Brief one.', 'Brief two.']) {
+      stop = false
+      await stoppable(batchWriter(dir, about), () => stop).write({ ...ask, prompt }, prompt, (l) => {
+        if (/Sent as batch/.test(l)) stop = true
+      })
+    }
+    api.gone.add('msgbatch_1')
+    api.endAfter = api.polls + 1
+    const r = await checkBatches(dir, 'test', async () => {})
+    expect(r).toMatchObject({ checked: 2, ended: 1, failed: [{ id: 'msgbatch_1' }] })
+    api.gone.clear()
+    api.endAfter = 2
+  })
+
+  it('asked directly while another job still polls the same request\'s batch: that batch is kept, not cancelled', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lab-batches-'))
+    api.endAfter = Infinity
+    api.cancelled.length = 0
+    let stop = false
+    let sent!: () => void
+    const isSent = new Promise<void>((r) => (sent = r))
+    const waiting = stoppable(batchWriter(dir, { apiKey: 'test', pollMs: 1 }), () => stop).write(ask, 'step-1', (l) => {
+      if (/Sent as batch/.test(l)) sent()
+    })
+    await isSent
+    const lines: string[] = []
+    await apiWriter('test', { batches: dir }).write(ask, 'step-1', (l) => lines.push(l))
+    expect(api.cancelled).toEqual([])
+    expect(lines.join('\n')).toMatch(/another job is still waiting on it/)
+    expect(notes(dir)).toHaveLength(1)
+    stop = true
+    await waiting
     api.endAfter = 2
   })
 })

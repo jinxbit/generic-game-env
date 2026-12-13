@@ -1222,27 +1222,6 @@ export async function writeGameState(gameId: string, state: EngineGameState, exp
 /** Either arm of an Edge Function response body (see supabase/functions/apply-action|undo-action|redo-action/index.ts) — {ok:true} carries the resulting state/version, {ok:false} carries a player-facing error message. */
 export type GameEnforcementResult = { ok: true; state: EngineGameState; base?: EngineGameState; version: number } | { ok: false; error: string }
 
-/**
- * Invokes one of the rule-enforcement write Edge Functions and
- * normalizes its response into GameEnforcementResult either way. Used only
- * for games with GameSettings.ruleEnforcementEnabled on — see gameApi.ts
- * callers below and GamePage.tsx's branch in submitAction/handleUndo/
- * handleRedo. supabase-js reports a non-2xx response as `error` with `data:
- * null` rather than surfacing the function's own JSON body, so this reaches
- * into `error.context` (the raw Response) to recover the `{ok:false, error}`
- * message the function actually sent, falling back to the generic
- * FunctionsError message if that response body isn't there or isn't JSON.
- *
- * A success response's `state` is `RedactedGameState`-shaped, same as
- * `getGameStateRedacted` below (the write endpoints redact their response
- * the same way `get-game-state` redacts a read) — `toClientGameState`
- * collapses it back to a plain `GameState` here, at the network boundary, so
- * `GamePage.tsx`'s submitAction/handleUndo/handleRedo keep consuming
- * `GameEnforcementResult.state` exactly as before. This is a lossless round
- * trip whenever nothing was actually masked (see `toClientGameState`'s own
- * doc comment), so a game without `hiddenInformationEnabled` sees no
- * behavior change.
- */
 /** Whether a function error is the server saying no (a 4xx answer: illegal, locked, a version race) rather than failing to answer at all. */
 function isRefusal(error: { context?: unknown }): boolean {
   const status = (error.context as { status?: unknown } | undefined)?.status
@@ -1266,6 +1245,27 @@ async function undoRedoLandedAnyway(gameId: string, previous: EngineGameState, t
   return { ok: true, state: fresh.state, base: fresh.base, version: fresh.version }
 }
 
+/**
+ * Invokes one of the rule-enforcement write Edge Functions and
+ * normalizes its response into GameEnforcementResult either way. Used only
+ * for games with GameSettings.ruleEnforcementEnabled on — see gameApi.ts
+ * callers below and GamePage.tsx's branch in submitAction/handleUndo/
+ * handleRedo. supabase-js reports a non-2xx response as `error` with `data:
+ * null` rather than surfacing the function's own JSON body, so this reaches
+ * into `error.context` (the raw Response) to recover the `{ok:false, error}`
+ * message the function actually sent, falling back to the generic
+ * FunctionsError message if that response body isn't there or isn't JSON.
+ *
+ * A success response's `state` is `RedactedGameState`-shaped, same as
+ * `getGameStateRedacted` below (the write endpoints redact their response
+ * the same way `get-game-state` redacts a read) — `toClientGameState`
+ * collapses it back to a plain `GameState` here, at the network boundary, so
+ * `GamePage.tsx`'s submitAction/handleUndo/handleRedo keep consuming
+ * `GameEnforcementResult.state` exactly as before. This is a lossless round
+ * trip whenever nothing was actually masked (see `toClientGameState`'s own
+ * doc comment), so a game without `hiddenInformationEnabled` sees no
+ * behavior change.
+ */
 async function invokeGameFunction(
   name: 'apply-action' | 'undo-action' | 'redo-action',
   body: Record<string, unknown>,

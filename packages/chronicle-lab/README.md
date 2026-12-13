@@ -444,7 +444,9 @@ The chronicle told by people who lived it, then gathered into histories by
 people who came after (Lior, 13 Dec 2026: "a witness writes like Thucydides;
 a compiler is like Tacitus"). It takes the annals' place: give it as the run's
 recipe (`npm run lab -- run <game> --recipe witnesses --writer batch`), and
-the run writes no annals. The engine side, and why, is
+the run writes no annals. It runs alone: no relations, sources or formats
+(its histories read the engine's relations themselves, and its accounts are
+the sources), so the New run page hides them and the lab refuses them. The engine side, and why, is
 `packages/seven-ages/src/chronicleWitnesses.ts`; the menus it rolls from
 (event sizes, kinds of account, roles, biases, what becomes of records,
 compilers' roles and views) are `packages/seven-ages/src/data/chronicleWitnesses.ts`;

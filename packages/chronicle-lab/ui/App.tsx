@@ -540,7 +540,9 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
   const [stepOptions, setStepOptions] = useState<Record<string, boolean>>(input?.stepOptions ?? {})
   // Empty: the lab default (copied into the run now); "none": no budget at all.
   const [budget, setBudget] = useState('')
-  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats.length ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), ...(budget.trim() ? { budget: budget.trim() } : {}) }
+  // A witnesses recipe runs alone (lab.ts WITNESSES_ALONE): no relations, sources or formats asked or shown.
+  const alone = recipes.find((r) => r.name === recipe)?.stage === 'witnesses'
+  const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations && !alone ? { relations } : {}), ...(sources && !alone ? { sources } : {}), ...(formats.length && !alone ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), ...(budget.trim() ? { budget: budget.trim() } : {}) }
   const submit = () => {
     setError(null)
     call<{ config: { id: string }; job: Job }>('POST', '/api/runs', asked).then(
@@ -575,29 +577,35 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
       <label>
         Recipe <RecipePick value={recipe} onChange={setRecipe} recipes={recipes} />
       </label>
-      <label>
-        Relations <RecipePick value={relations} onChange={setRelations} recipes={recipes} stage="relations" none="none" />
-        <span className="muted small">After each turn&apos;s annals: one entry per pair of peoples that has met, laid over the annals and never read by them (the bond between them in peace, the crisis that breaks it, the war, the aftermath).</span>
-      </label>
-      <label>
-        Sources <RecipePick value={sources} onChange={setSources} recipes={recipes} stage="sources" none="none (annals only)" />
-        <span className="muted small">Stage 3: after each turn&apos;s annals, every people due a pass (one turn late) gets sources, as in the game. An empire slice narrows them to that people.</span>
-      </label>
-      <label>
-        Formats <FormatsPick value={formats} onChange={setFormats} recipes={recipes} />
-        <span className="muted small">Stage 4: what players read, made after all the annals, from the base annals (and the sources, when the run has them). About: an entry (annal:75) or words for a story, a request for a podcast, a subject (empire:e69 or a name) for an article.</span>
-      </label>
+      {alone ? (
+        <p className="muted small">The witnesses recipe runs on its own: no relations, sources or formats. Its histories read the engine&apos;s relations themselves, and its accounts are the sources.</p>
+      ) : (
+        <>
+          <label>
+            Relations <RecipePick value={relations} onChange={setRelations} recipes={recipes} stage="relations" none="none" />
+            <span className="muted small">After each turn&apos;s annals: one entry per pair of peoples that has met, laid over the annals and never read by them (the bond between them in peace, the crisis that breaks it, the war, the aftermath).</span>
+          </label>
+          <label>
+            Sources <RecipePick value={sources} onChange={setSources} recipes={recipes} stage="sources" none="none (annals only)" />
+            <span className="muted small">Stage 3: after each turn&apos;s annals, every people due a pass (one turn late) gets sources, as in the game. An empire slice narrows them to that people.</span>
+          </label>
+          <label>
+            Formats <FormatsPick value={formats} onChange={setFormats} recipes={recipes} />
+            <span className="muted small">Stage 4: what players read, made after all the annals, from the base annals (and the sources, when the run has them). About: an entry (annal:75) or words for a story, a request for a podcast, a subject (empire:e69 or a name) for an article.</span>
+          </label>
+        </>
+      )}
       {/* Open, right under the recipes it lists the steps of (Lior, 12 Dec 2026: "I want to be able to configure each step differently"). */}
       <details open>
         <summary>
           <strong>Model per step</strong>
           {apiChosen(api) ? `: ${apiSummary(api)}` : ': each step as its recipe or brief says, on the run’s model'}
         </summary>
-        <ApiSettingsForm value={api} onChange={setApi} recipe={recipe} relations={relations} sources={sources} formats={formats.map((f) => f.split('=')[0])} />
+        <ApiSettingsForm value={api} onChange={setApi} recipe={recipe} relations={alone ? '' : relations} sources={alone ? '' : sources} formats={alone ? [] : formats.map((f) => f.split('=')[0])} />
       </details>
       <fieldset className="step-options">
         <legend>Step options</legend>
-        <StepOptionsForm value={stepOptions} onChange={setStepOptions} recipe={recipe} relations={relations} sources={sources} />
+        <StepOptionsForm value={stepOptions} onChange={setStepOptions} recipe={recipe} relations={alone ? '' : relations} sources={alone ? '' : sources} />
         <span className="muted small">A transform&apos;s switch, for this run whatever its recipe says (hover one for what it does). Each one you change is an option of its own on the runs page, and compares against the recipe&apos;s.</span>
       </fieldset>
       <label>
@@ -919,15 +927,21 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
           <label>
             Annals <RecipePick value={chosen.recipe} onChange={(r) => setOtherRecipes({ ...chosen, recipe: r })} recipes={recipes} />
           </label>
-          <label>
-            Relations <RecipePick value={chosen.relations} onChange={(r) => setOtherRecipes({ ...chosen, relations: r })} recipes={recipes} stage="relations" none="none" />
-          </label>
-          <label>
-            Sources <RecipePick value={chosen.sources} onChange={(r) => setOtherRecipes({ ...chosen, sources: r })} recipes={recipes} stage="sources" none="none" />
-          </label>
-          <div>
-            Formats <FormatsPick value={chosen.formats} onChange={(f) => setOtherRecipes({ ...chosen, formats: f })} recipes={recipes} />
-          </div>
+          {recipes.find((r) => r.name === chosen.recipe)?.stage === 'witnesses' ? (
+            <p className="muted small">The witnesses recipe runs on its own: this run&apos;s relations, sources and formats are not carried over.</p>
+          ) : (
+            <>
+              <label>
+                Relations <RecipePick value={chosen.relations} onChange={(r) => setOtherRecipes({ ...chosen, relations: r })} recipes={recipes} stage="relations" none="none" />
+              </label>
+              <label>
+                Sources <RecipePick value={chosen.sources} onChange={(r) => setOtherRecipes({ ...chosen, sources: r })} recipes={recipes} stage="sources" none="none" />
+              </label>
+              <div>
+                Formats <FormatsPick value={chosen.formats} onChange={(f) => setOtherRecipes({ ...chosen, formats: f })} recipes={recipes} />
+              </div>
+            </>
+          )}
         </div>
         <p className="muted small">Step options, ticked as this run has them (the ones the recipes above have). Fork uses these too.</p>
         <StepOptionsForm value={otherOptions ?? config.stepOptions ?? {}} onChange={setOtherOptions} recipe={chosen.recipe} relations={chosen.relations} sources={chosen.sources} onRows={setOptionRows} />

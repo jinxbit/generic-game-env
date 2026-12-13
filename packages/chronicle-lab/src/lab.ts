@@ -65,12 +65,21 @@ export function checkFormats(runs: string, asked: (string | FormatAsk)[]): Forma
 }
 
 /**
+ * A witnesses run takes the annals' place and runs nothing after them: no
+ * relations (its histories read the engine's relation cues themselves), no
+ * sources (its accounts are the sources) and no formats (they are made from
+ * annals). Asking for one is refused, so it is never silently ignored.
+ */
+const WITNESSES_ALONE = 'A witnesses recipe runs on its own: it takes the annals\' place, and runs no relations, sources or formats (its histories read the engine\'s relations themselves; its accounts are the sources). Leave out --relations, --sources and --format.'
+
+/**
  * Adds formats to a run (resume --format): they run after its annals, which
  * stay as they are (a format never changes them). Formats it already has
  * are kept.
  */
 export function addFormats(runs: string, id: string, asked: (string | FormatAsk)[]): RunConfig {
   const c = runConfig(runs, id)
+  if (c.recipe && loadRecipe(runs, c.recipe).stage === 'witnesses') throw new Error(WITNESSES_ALONE)
   const formats = checkFormats(runs, [...(c.formats ?? []), ...asked.filter((a) => !(c.formats ?? []).some((f) => formatText(f) === (typeof a === 'string' ? formatText(parseFormat(a)) : formatText(a))))])
   const config: RunConfig = { ...c, formats }
   writeJson(join(runs, id, 'run.json'), config)
@@ -93,6 +102,7 @@ export function createRun(runs: string, r: NewRun): RunConfig {
   const sources = r.sources?.trim() || undefined
   if (sources && loadRecipe(runs, sources).stage !== 'sources') throw new Error(`"${sources}" is not a sources recipe.`)
   const formats = checkFormats(runs, r.formats ?? [])
+  if (stage === 'witnesses' && (relations || sources || formats.length)) throw new Error(WITNESSES_ALONE)
   const stepOptions = checkStepOptions(r.stepOptions ?? {})
   const label = r.label?.trim() || [slices.length ? slices.join(' ') : 'whole game', recipe !== GAME_RECIPE ? recipe : '', relations ?? '', sources ?? '', formats.map((f) => f.recipe).join(' ')].filter(Boolean).join(', ')
   const id = newRunId(runs, label)
@@ -143,9 +153,11 @@ export function writerForRun(runs: string, config: RunConfig, name?: WriterName,
 export function rerunRun(runs: string, id: string, options: { recipe?: string; relations?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean>; budget?: number | null } = {}): RunConfig {
   const c = runConfig(runs, id)
   const recipe = options.recipe ?? c.recipe
-  const relations = options.relations ?? c.relations
-  const sources = options.sources ?? c.sources
-  const formats = options.formats ?? c.formats
+  // A witnesses recipe runs alone: the input's relations, sources and formats are not carried over to it.
+  const alone = loadRecipe(runs, recipe || GAME_RECIPE).stage === 'witnesses'
+  const relations = options.relations ?? (alone ? undefined : c.relations)
+  const sources = options.sources ?? (alone ? undefined : c.sources)
+  const formats = options.formats ?? (alone ? undefined : c.formats)
   const stepOptions = { ...(c.stepOptions ?? {}), ...(options.stepOptions ?? {}) }
   const config = createRun(runs, { file: join(runs, id, '0-game', 'game.json'), label: options.label?.trim() || `${c.label} (rerun)`, slices: c.slices, writer: options.writer ?? 'manual', ...(c.maxSteps !== undefined ? { steps: c.maxSteps } : {}), ...(recipe ? { recipe } : {}), ...(relations ? { relations } : {}), ...(sources ? { sources } : {}), ...(formats?.length ? { formats } : {}), ...((options.api ?? c.api) ? { api: options.api ?? c.api } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), ...(options.budget !== undefined ? { budget: options.budget } : {}) })
   const full: RunConfig = { ...config, gameFile: c.gameFile, writer: { ...config.writer, reuse: id } }

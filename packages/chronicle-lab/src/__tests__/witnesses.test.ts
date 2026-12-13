@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createRun } from '../lab.ts'
+import { addFormats, createRun, rerunRun } from '../lab.ts'
 import { loadRecipe } from '../recipe.ts'
 import { executeRun } from '../run.ts'
 import { planOptions, readPlan } from '../witnesses.ts'
@@ -87,5 +87,17 @@ describe('the witnesses recipe', () => {
     expect(planOptions(recipe, undefined)).toEqual({ accounts: 10, twoSides: false })
     expect(planOptions(recipe, { 'witnessPlan.fewer': true })).toEqual({ accounts: 6, twoSides: false })
     expect(planOptions(recipe, { 'witnessPlan.more': true, 'witnessPlan.twoSides': true })).toEqual({ accounts: 14, twoSides: true })
+  })
+
+  it('runs alone: refuses relations, sources and formats, and a rerun as witnesses leaves them behind', () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-witnesses-'))
+    expect(() => createRun(runs, { file: GAME, recipe: 'witnesses', relations: 'relations', writer: 'manual' })).toThrow(/runs on its own/)
+    expect(() => createRun(runs, { file: GAME, recipe: 'witnesses', sources: 'sources-game', writer: 'manual' })).toThrow(/runs on its own/)
+    expect(() => createRun(runs, { file: GAME, recipe: 'witnesses', formats: ['story'], writer: 'manual' })).toThrow(/runs on its own/)
+    const w = createRun(runs, { file: GAME, recipe: 'witnesses', writer: 'manual' })
+    expect(() => addFormats(runs, w.id, ['story'])).toThrow(/runs on its own/)
+    const annals = createRun(runs, { file: GAME, relations: 'relations', writer: 'manual' })
+    const again = rerunRun(runs, annals.id, { recipe: 'witnesses' })
+    expect([again.recipe, again.relations, again.sources, again.formats]).toEqual(['witnesses', undefined, undefined, undefined])
   })
 })

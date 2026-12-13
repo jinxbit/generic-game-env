@@ -7,6 +7,7 @@ import { nextSeatIndex } from './seatIndex'
 import { remapGameStatePlayerIds } from './duplicateGameState'
 import { decodeGameStateExport } from './gameStateExport'
 import { cryptoRandomSource } from './randomSource'
+import { randomUuid } from './randomUuid'
 import { resolveRandomAssets, unresolvedRandomKinds, type AssetCandidate, type RoomAssets } from './roomAssets'
 import type {
   GameRow,
@@ -614,7 +615,7 @@ export async function duplicateGameAsHotseat(params: {
 }): Promise<GameRow> {
   const playerIdMap: Record<string, string> = {}
   for (const p of params.sourcePlayers) {
-    playerIdMap[p.id] = crypto.randomUUID()
+    playerIdMap[p.id] = randomUuid()
   }
 
   const suffix = ' (copy)'
@@ -683,7 +684,7 @@ export async function importGameExportAsHotseat(params: { exportText: string; ho
 
   const playerIdMap: Record<string, string> = {}
   for (const p of sourceState.players) {
-    playerIdMap[p.id] = crypto.randomUUID()
+    playerIdMap[p.id] = randomUuid()
   }
 
   const settings: GameSettings = {
@@ -1385,7 +1386,7 @@ export async function collectChronicleBatches(gameId: string, wait?: string): Pr
 /** A picture for a game's chronicle (migration 0005's public bucket): uploaded under the game's folder, its public URL back. */
 export async function uploadChronicleImage(gameId: string, image: Blob): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const ext = image.type === 'image/png' ? 'png' : image.type === 'image/jpeg' ? 'jpg' : 'webp'
-  const path = `${gameId}/${crypto.randomUUID()}.${ext}`
+  const path = `${gameId}/${randomUuid()}.${ext}`
   const { error } = await supabase.storage.from('chronicle-images').upload(path, image, { contentType: image.type || 'image/webp', upsert: false })
   if (error) return { ok: false, error: error.message }
   return { ok: true, url: supabase.storage.from('chronicle-images').getPublicUrl(path).data.publicUrl }

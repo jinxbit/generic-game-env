@@ -317,13 +317,15 @@ export function relationCues(state: GameState, turn: number, o: RelationCuesOpti
       roll = now.betrayal ? CRISIS_BETRAYAL : (weightedPick(fresh.length ? fresh : causes, seed) ?? CRISES_ANY[0])
       if (o.leadUp) used.add(roll)
       // The last friction or incident before it, in this epoch, else the last peace: what the spark grows from.
+      // A war straight after a war's aftermath grows from that aftermath's terms.
       const before = steps ? [...steps].filter(([t]) => t < turn && t >= since) : []
       const last = before.filter(([, s]) => s.rung >= 3).at(-1) ?? before.at(-1)
-      if (last) {
-        const entry = (state.game.relations ?? []).find((r) => r.pair === pairKey(a, b) && r.turn === last[0])
-        const told = entry ? (entry.facts.at(-1) ?? entry.text.replace(/\s+/g, ' ').replace(/^(.{0,240}[.!?])\s.*$/, '$1')) : LADDER[last[1].rung].roll
-        lead.grows = { turn: last[0], rung: LADDER[last[1].rung].id, text: last[1].rung >= 3 ? told : `${told} (the bond had not yet soured: tell the friction and the incident that soured it, briefly, before the spark)` }
+      const keyOf = (t: number) => {
+        const entry = (state.game.relations ?? []).find((r) => r.pair === pairKey(a, b) && r.turn === t)
+        return entry ? (entry.facts.at(-1) ?? entry.text.replace(/\s+/g, ' ').replace(/^(.{0,240}[.!?])\s.*$/, '$1')) : null
       }
+      if (last) lead.grows = { turn: last[0], rung: LADDER[last[1].rung].id, text: last[1].rung >= 3 ? (keyOf(last[0]) ?? LADDER[last[1].rung].roll) : `${keyOf(last[0]) ?? LADDER[last[1].rung].roll} (the bond had not yet soured: tell the friction and the incident that soured it, briefly, before the spark)` }
+      else if (steps && since < turn && ps.find((p) => p.turn === since)?.phase === 'aftermath') lead.grows = { turn: since, rung: 'aftermath', text: `${keyOf(since) ?? 'the terms that ended the last war'} (the peace it made did not hold: tell what broke it)` }
     }
     if (near !== null) lead.near = near
     return { pair: pairKey(a, b), empires: [a, b], turn, phase: now.phase, bond, roll, events: now.events, met: ps[0].turn, ...lead }
@@ -405,11 +407,11 @@ export function relationsBrief(state: GameState, turn: number, o: RelationsBrief
   for (const c of cues) {
     const [a, b] = c.empires
     out.push(`## ${name(a)[0].toUpperCase()}${name(a).slice(1)} and ${name(b)} (\`${c.pair}\`)`, '')
-    for (const id of [a, b]) out.push(`- what ${name(id)} prize: ${prizes(state, id).map((p) => p.word).join('; ') || 'nothing the record shows'}`)
-    out.push(`- the bond (the engine's roll${c.phase === 'aftermath' ? ': the new bond this aftermath makes' : c.bond.since === c.met ? ', since they met' : `, since the war's end in period ${c.bond.since}`}): ${c.bond.means}, sought by ${name(c.bond.seeker)}${c.bond.prize ? ` for ${c.bond.prize.split(':')[0]}` : ''}. The era: ${c.bond.era}.`)
-    out.push(`- this period: **${PHASE_WORDS[c.phase]}**${c.roll ? `; the engine's roll: ${c.roll}` : ''}`)
     const record = between(state, a, b, turn)
     const meets = record.length ? Math.min(...record.map((e) => e.turn)) : null
+    for (const id of [a, b]) out.push(`- what ${name(id)} prize: ${prizes(state, id).map((p) => p.word).join('; ') || 'nothing the record shows'}`)
+    out.push(`- the bond (the engine's roll${c.phase === 'aftermath' ? ': the new bond this aftermath makes' : c.bond.since === c.met ? (c.near === c.met && (meets ?? Infinity) > c.met ? ', since their lands came near' : ', since they met') : `, since the war's end in period ${c.bond.since}`}): ${c.bond.means}, sought by ${name(c.bond.seeker)}${c.bond.prize ? ` for ${c.bond.prize.split(':')[0]}` : ''}. The era: ${c.bond.era}.`)
+    out.push(`- this period: **${PHASE_WORDS[c.phase]}**${c.roll ? `; the engine's roll: ${c.roll}` : ''}`)
     if (c.near === turn && meets !== turn) out.push('- their lands come near for the first time this period: they know each other by report, by traders and envoys')
     if (meets === turn) out.push('- they meet in the record for the first time this period')
     if (c.grows) out.push(`- the lead-up the spark grows from (period ${c.grows.turn}, ${c.grows.rung}): ${c.grows.text}`)

@@ -15,7 +15,7 @@ import { decompressGameStateFromStorage, type StoredGameState } from '../../lib/
 import { applyViewLogResponse, isViewLogState, type ViewLogResponse } from '../../lib/viewLogClient.ts'
 import { buildGenesisState } from '../../lib/gameGenesis.ts'
 import type { GameRow, PlayerRow } from '../../lib/dbTypes.ts'
-import { replayCheckpointFor, type StoredReplayCheckpoint } from '../../../supabase/functions/_shared/gameEnforcement.ts'
+import { mergeReplayCheckpoints, replayCheckpointFor, type StoredReplayCheckpoint } from '../../../supabase/functions/_shared/gameEnforcement.ts'
 import { createProductionStack, type ProductionStack } from '../supabaseStack/index.ts'
 import { testGameRow, testGameSettings, testPlayers } from '../supabaseStack/sampleGame.ts'
 
@@ -170,5 +170,53 @@ describe('Kogge through the Edge Functions', () => {
       expect(undone).toEqual(replayed)
     }
     expect(resolveHistory((await trueState(stack)).actionHistory).effective.length).toBeLessThan(40)
+  })
+
+  it('keeps a checkpoint off the grid when a game has none near its tip, so undo stays short after they were cleared', async () => {
+    // Lior, 13 Dec 2026: a game's checkpoints were cleared at ~300 moves; every
+    // undo until move 320 replayed from genesis and ran out of CPU.
+    await startRoom(stack)
+    const random = createRandom('kogge-gap')
+    const play = async (count: number) => {
+      for (let moves = 0; moves < count; moves++) {
+        const truth = await trueState(stack)
+        if (truth.status !== 'active') break
+        const action = nextMove(truth, random)
+        const result = await stack.applyAction(userOf(action.playerId), GAME_ID, action)
+        if (!result.ok) throw new Error(`${action.type}: ${result.error}`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    await play(23)
+    const table = () => stack.db.table<{ checkpoints: StoredReplayCheckpoint[] }>('game_replay_checkpoints')
+    expect(table()[0].checkpoints.map((c) => c.position)).toEqual([20])
+    const clear = () => stack.db.replaceRow('game_replay_checkpoints', { ...table()[0], checkpoints: [] })
+    // An undo or redo that had to replay past a grid position keeps it before answering, not after:
+    // a worker killed on the way to answering never ran its after-response work.
+    clear()
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    expect(table()[0].checkpoints.map((c) => c.position)).toEqual([20])
+    clear()
+    expect(await stack.redoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    expect(table()[0].checkpoints.map((c) => c.position)).toEqual([20])
+    clear()
+    await play(3)
+    const length = resolveHistory((await trueState(stack)).actionHistory).effective.length
+    expect(length).toBe(26)
+    // The 25th entry found none within 20 before it and kept itself.
+    expect(table()[0].checkpoints.map((c) => c.position)).toEqual([25])
+    const before = await trueState(stack)
+    expect((await replayCheckpointFor(table()[0].checkpoints, historyWithUndo(before, PLAYERS[0].id)))?.actionHistory.length).toBe(25)
+    // With one that close, the next off-grid check keeps nothing.
+    await play(4)
+    expect(table()[0].checkpoints.map((c) => c.position)).toEqual([25])
+  })
+
+  it('keeps the newest checkpoints and a few anchors further back', () => {
+    const at = (position: number): StoredReplayCheckpoint => ({ position, gz: `${position}` })
+    const existing = [100, 120, 140, 160, 180, 200, 220, 240].map(at)
+    expect(mergeReplayCheckpoints(existing, [at(260)]).map((c) => c.position)).toEqual([100, 160, 180, 200, 220, 240, 260])
+    // A newer one at a position already kept replaces it.
+    expect(mergeReplayCheckpoints([at(20), at(40)], [{ position: 20, gz: 'new' }])).toEqual([at(40), { position: 20, gz: 'new' }])
   })
 })

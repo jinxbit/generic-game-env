@@ -25,7 +25,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
 import { tradeValue } from '../../engine/trade.ts'
-import { ambitionStandings, gloryCategoriesOf } from '../../engine/harvest.ts'
+import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { areasOf, governmentOf, religionsOf } from '../../engine/query.ts'
@@ -105,7 +105,7 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       {e.cardId && hasCard(e.cardId) && (
         <div className="border-t border-neutral-800 pt-1">
           <div className="mb-0.5 font-semibold text-amber-200">Ambitions · glory at Harvest</div>
-          <Ambitions cats={gloryCategoriesOf(ctx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={g.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(ctx, e)} rows />
+          <Ambitions cats={gloryCategoriesOf(ctx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={g.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(ctx, e)} sources={gloryCategorySources(ctx, e)} extras={ambitionExtras(ctx, e)} rows />
         </div>
       )}
       <div className="text-neutral-300">{tokenText(g.markers.find((m) => m.empireId === e.id), t.me)}</div>

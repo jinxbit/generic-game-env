@@ -2,7 +2,7 @@
 // cards — name in its counter colour, age and level, trade value, the treasury (the
 // biggest number), whether it is Barbarian and what it can't build
 // (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
-// hovering one shows how its category stood at the last Harvest, ./AmbitionTip.tsx), religion and government, and the action marker on it
+// hovering one shows how its category stands now, as a Harvest now would score it, ./AmbitionTip.tsx; a wonder's or Heimat's additions and its religion's extra glory are marked ✚), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit; an empire in a
 // Dark age carries a ☾ tag and a line saying what it does (../DarkAge.tsx). While you
 // plan, your cards show the empire as the plan leaves it (treasury, level,
@@ -33,13 +33,13 @@ import { leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, governmentOf, religionsOf, startsOf } from '../../engine/query.ts'
 import { tradeValue } from '../../engine/trade.ts'
 import { candidates } from '../../engine/turn.ts'
-import { ambitionStandings, gloryCategoriesOf } from '../../engine/harvest.ts'
+import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
 import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
-import { ambitionHover } from './AmbitionTip.tsx'
+import { ambitionHover, extraHover } from './AmbitionTip.tsx'
 import { PlayerHover } from './PlayerTip.tsx'
 import type { Empire, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
@@ -249,7 +249,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
           </span>
         </div>
         <div className="mt-0.5 text-[10px] leading-tight">
-          <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} />
+          <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} sources={gloryCategorySources(t.viewCtx, e)} extras={ambitionExtras(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
           <span>{markerText(t, e)}</span>
@@ -309,7 +309,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
-        <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} />
+        <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} sources={gloryCategorySources(t.viewCtx, e)} extras={ambitionExtras(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
       </div>
       {(card.kept.length + card.added.length + card.gone.length > 0) && (
         <div className="mt-1 text-xs text-neutral-300">

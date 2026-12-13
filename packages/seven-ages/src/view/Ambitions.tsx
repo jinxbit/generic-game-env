@@ -16,7 +16,7 @@
 // as the empire's own religion.
 //
 // `hover` (the Empires dock) makes each chip a hover target: there it opens
-// the category's standings at the last Harvest (table/AmbitionTip.tsx).
+// how the category stands now, every competitor ranked (table/AmbitionTip.tsx).
 //
 // `standings` (an empire on the map: engine/harvest.ts ambitionStandings)
 // says how each ambition stands now, as if Harvest came now: the chip is
@@ -26,9 +26,15 @@
 // take (a 2-icon category in 2nd place: ●○); a resource shows its count.
 // Without standings (a card not on the map) the chip is grey, so it can't
 // read as gold, and the dots are all hollow.
+//
+// An empire on the map also shows what was added to its card: `sources`
+// (engine/harvest.ts gloryCategorySources) marks a category a wonder made or
+// raised, or Heimat's homeland, with a small ✚ and names it; `extras`
+// (ambitionExtras) are the glory it would take beyond its categories — its
+// religion's sites and temples, Hinduism's ±1 — as chips after them.
 
 import type { HTMLAttributes } from 'react'
-import type { AmbitionStanding } from '../engine/harvest.ts'
+import type { AmbitionExtra, AmbitionStanding } from '../engine/harvest.ts'
 import type { Card, GloryCategory, ImmediateGlory, MapData, Religion } from '../types.ts'
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
@@ -150,13 +156,27 @@ function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
   return <span className={`ml-0.5 tabular-nums ${STATUS_TEXT[s.status]}`} aria-hidden>×{s.glory}</span>
 }
 
+/** One of `ambitionExtras` in words: "Religious sites (Buddhism)", how it pays, and how it stands now. */
+export function extraAmbitionOf(x: AmbitionExtra): { label: string; pays: string; now: string; status: AmbitionStanding['status'] } {
+  const g = x.glory > 0 ? `+${x.glory}` : x.glory < 0 ? `−${-x.glory}` : 'nothing'
+  const status: AmbitionStanding['status'] = x.glory > 0 ? 'scoring' : 'out'
+  let m = /^religious sites of (\w+)$/.exec(x.what)
+  if (m) return { label: `Religious sites (${cap(m[1])})`, pays: '+1 each', now: `Now ${g}`, status }
+  m = /^temples of (\w+)$/.exec(x.what)
+  if (m) return { label: `Temples of ${cap(m[1])}`, pays: 'by place among the faithful', now: `Now ${x.rank ? ordinal(x.rank) : 'unplaced'}, ${g}`, status }
+  if (x.what === 'Hinduism') return { label: 'Hinduism', pays: '+1 at 1 glory or less, −1 at 7 or more', now: `Now ${g}`, status }
+  return { label: cap(x.what), pays: '', now: `Now ${g}`, status }
+}
+
 /**
  * The ambitions as a list: label left, how it pays right (`rows`, for the
  * tooltips), or as one wrapped line of chips (the dock's narrow cards and the hand).
  */
-export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, standings }: { cats: GloryCategory[]; immediate: string[]; map: MapData | null; ownReligion?: Religion; rows?: boolean; hover?: (cat: GloryCategory) => HTMLAttributes<HTMLElement>; standings?: AmbitionStanding[] }) {
+export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, standings, sources, extras, extraHover }: { cats: GloryCategory[]; immediate: string[]; map: MapData | null; ownReligion?: Religion; rows?: boolean; hover?: (cat: GloryCategory) => HTMLAttributes<HTMLElement>; standings?: AmbitionStanding[]; sources?: string[][]; extras?: AmbitionExtra[]; extraHover?: (what: string) => HTMLAttributes<HTMLElement> }) {
   const list = cats.map((c) => ambitionOf(c, map, ownReligion))
-  if (!list.length && !immediate.length) return <span className="text-neutral-500">No glory icons</span>
+  const more = (extras ?? []).map((x) => ({ x, a: extraAmbitionOf(x) }))
+  const added = (i: number) => (sources?.[i]?.length ? `added by ${sources[i].join(', ')}` : '')
+  if (!list.length && !immediate.length && !more.length) return <span className="text-neutral-500">No glory icons</span>
   if (rows) {
     return (
       <ul className="flex flex-col gap-0.5" aria-label="Ambitions">
@@ -165,8 +185,21 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
             <span className={standings?.[i] ? STATUS_TEXT[standings[i].status] : undefined}>
               {a.label}
               <Dots a={a} s={standings?.[i]} />
+              {added(i) && <span className="ml-1 text-[10px] text-amber-300/90">✚ {added(i)}</span>}
             </span>
             <span className="shrink-0 text-neutral-400">{standings?.[i] ? `${standingText(standings[i], a)} · ` : ''}{a.pays}</span>
+          </li>
+        ))}
+        {more.map(({ x, a }) => (
+          <li key={x.what} className="flex justify-between gap-2" data-status={a.status}>
+            <span className={STATUS_TEXT[a.status]}>
+              {a.label}
+              <span className="ml-1 text-[10px] text-amber-300/90">✚</span>
+            </span>
+            <span className="shrink-0 text-neutral-400">
+              {a.now}
+              {a.pays ? ` · ${a.pays}` : ''}
+            </span>
           </li>
         ))}
         {immediate.map((x, i) => (
@@ -183,13 +216,28 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
         <span
           key={i}
           className={`rounded px-1 ring-1 ${standings?.[i] ? STATUS_CHIP[standings[i].status] : 'bg-neutral-800 text-neutral-100 ring-neutral-600/60'}${hover ? ` cursor-help ${standings?.[i] ? STATUS_HOVER[standings[i].status] : 'hover:bg-neutral-700'}` : ''}`}
-          title={hover ? undefined : `${a.label}: ${a.pays}${standings?.[i] ? ` · ${standingText(standings[i], a)}` : ''}`}
-          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}` : undefined}
+          title={hover ? undefined : `${a.label}: ${a.pays}${standings?.[i] ? ` · ${standingText(standings[i], a)}` : ''}${added(i) ? ` · ${added(i)}` : ''}`}
+          aria-label={standings?.[i] ? `${a.label}: ${STATUS_WORD[standings[i].status]}${added(i) ? `, ${added(i)}` : ''}` : undefined}
           data-status={standings?.[i]?.status}
           {...hover?.(cats[i])}
         >
           {a.label}
           <Dots a={a} s={standings?.[i]} />
+          {added(i) && <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>}
+        </span>
+      ))}
+      {more.map(({ x, a }) => (
+        <span
+          key={x.what}
+          className={`rounded px-1 ring-1 ${STATUS_CHIP[a.status]}${extraHover ? ` cursor-help ${STATUS_HOVER[a.status]}` : ''}`}
+          title={extraHover ? undefined : `${a.label}: ${a.pays} · ${a.now}`}
+          aria-label={`${a.label}: ${STATUS_WORD[a.status]}`}
+          data-status={a.status}
+          {...extraHover?.(x.what)}
+        >
+          {a.label}
+          {x.what.startsWith('religious sites') && <span className={`ml-0.5 tabular-nums ${STATUS_TEXT[a.status]}`} aria-hidden>×{x.glory}</span>}
+          <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>
         </span>
       ))}
       {immediate.map((x, i) => (

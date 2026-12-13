@@ -17,6 +17,11 @@
 // and Enter sends — the changed stances as one STANCE action, then the held
 // move (if any). Esc goes back to the plan, the move unsent.
 //
+// 0 is "No relationship", a choice like any other: an empire never rated shows
+// "Not rated" with no number picked, and pressing 0 records it (so it is not
+// asked again). Lior, 13 Dec 2026: "None means no relationship, not that
+// nothing was chosen".
+//
 // Which move is the last: the rules dry-run it on the current state (as
 // ../probe.ts does): when the game has moved past this empire's action marker
 // afterwards, its action is over (a battle commit, which only hands the turn
@@ -34,7 +39,8 @@ import { MAX_BELIEF, STANCES, STANCE_LABEL, stancesOf, stanceTargets } from '../
 import { stanceReach } from '../../stanceReach.ts'
 import { unitColour } from '../Board.tsx'
 
-type Draft = { stance: Stance; belief: string }
+/** `stance` null: never rated. 'none' is a choice (no relationship), not the lack of one (Lior, 13 Dec 2026). */
+type Draft = { stance: Stance | null; belief: string }
 type OnAction = (a: GameAction) => unknown
 
 const isNarrative = (a: GameAction) => a.type === 'NOTE' || a.type === 'STANCE' || a.type === 'NOTEBOOK' || a.type.startsWith('CHRONICLE')
@@ -128,9 +134,10 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
   })
   const stored = holder ? stancesOf(g, holder) : new Map()
   const targets = live?.targets ?? []
-  const storedOf = (t: EmpireId): Draft => ({ stance: stored.get(t)?.stance ?? 'none', belief: stored.get(t)?.belief ?? '' })
+  const storedOf = (t: EmpireId): Draft => ({ stance: stored.get(t)?.stance ?? null, belief: stored.get(t)?.belief ?? '' })
   const mine = (holder && drafts[holder]) || {}
-  const changedList = targets.filter((t) => mine[t] && (mine[t].stance !== storedOf(t).stance || mine[t].belief.trim() !== storedOf(t).belief))
+  // A belief alone can't be kept for an empire never rated: it needs a stance (the row says so).
+  const changedList = targets.filter((t) => mine[t]?.stance && (mine[t].stance !== storedOf(t).stance || mine[t].belief.trim() !== storedOf(t).belief))
   const privateAllowed = Boolean(state.options.privateNotes)
   return {
     held: Boolean(live?.action),
@@ -146,7 +153,7 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
     get: (t) => {
       const d = mine[t] ?? storedOf(t)
       const s = storedOf(t)
-      return { ...d, changed: d.stance !== s.stance || d.belief.trim() !== s.belief }
+      return { ...d, changed: d.stance !== null && (d.stance !== s.stance || d.belief.trim() !== s.belief) }
     },
     set: (t, change) => {
       if (!holder) return
@@ -163,7 +170,7 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
       setOpen(null)
       setDrafts((d) => ({ ...d, [live.holder]: {} }))
       if (!changedList.length) return void (move && onAction(move))
-      const stance: GameAction = { type: 'STANCE', playerId: me, empireId: live.holder, private: privateAllowed, set: changedList.map((t) => ({ target: t, stance: mine[t].stance, ...(mine[t].belief.trim() ? { belief: mine[t].belief.trim().slice(0, MAX_BELIEF) } : {}) })) }
+      const stance: GameAction = { type: 'STANCE', playerId: me, empireId: live.holder, private: privateAllowed, set: changedList.map((t) => ({ target: t, stance: mine[t].stance!, ...(mine[t].belief.trim() ? { belief: mine[t].belief.trim().slice(0, MAX_BELIEF) } : {}) })) }
       // As the turn note does: the move once the stances are written (a host that returns no promise gets it straight away).
       const sent = onAction(stance)
       if (!move) return
@@ -181,7 +188,7 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
 }
 
 const SHORT: Record<Stance, string> = {
-  none: 'None',
+  none: 'No relationship',
   threat: 'Threat',
   existential: 'Existential',
   shared: 'Shared',
@@ -190,7 +197,7 @@ const SHORT: Record<Stance, string> = {
 }
 
 const TONE: Record<Stance, string> = {
-  none: 'text-neutral-500',
+  none: 'text-sky-200',
   threat: 'text-amber-300',
   existential: 'text-rose-300',
   shared: 'text-emerald-300',
@@ -288,8 +295,8 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
                   <span className="min-w-0 truncate text-[13px] font-semibold text-neutral-100">{empireName(t)}</span>
                   {isMine(t) && <span className="shrink-0 rounded bg-neutral-700 px-1 text-[10px] text-neutral-300">yours</span>}
                   {why && <span className="shrink-0 rounded bg-amber-900/60 px-1 text-[10px] text-amber-300">{why}</span>}
-                  <span className={`ml-auto shrink-0 text-right ${TONE[s.stance]}`}>
-                    {SHORT[s.stance]}
+                  <span className={`ml-auto shrink-0 text-right ${s.stance ? TONE[s.stance] : 'text-neutral-500 italic'}`}>
+                    {s.stance ? SHORT[s.stance] : s.belief.trim() ? 'Not rated: pick one to keep the belief' : 'Not rated'}
                     {s.changed && <span className="text-amber-300" title="Changed"> •</span>}
                   </span>
                 </div>
@@ -302,7 +309,7 @@ export function StanceWindow({ stances, empireName, counterSet, isMine, submitti
                         tabIndex={-1}
                         title={`${n}: ${STANCE_LABEL[x]}`}
                         aria-pressed={s.stance === x}
-                        className={`h-7 rounded font-mono text-[13px] ${s.stance === x ? `bg-neutral-600 font-semibold ring-1 ring-current ${x === 'none' ? 'text-neutral-200' : TONE[x]}` : 'bg-neutral-900/70 text-neutral-500 hover:bg-neutral-700 hover:text-neutral-200'}`}
+                        className={`h-7 rounded font-mono text-[13px] ${s.stance === x ? `bg-neutral-600 font-semibold ring-1 ring-current ${TONE[x]}` : 'bg-neutral-900/70 text-neutral-500 hover:bg-neutral-700 hover:text-neutral-200'}`}
                         onClick={(e) => {
                           e.stopPropagation()
                           stances.set(t, { stance: x })

@@ -3,6 +3,7 @@
 // Add custom connector. Read-only tools over the chronicles of every game they
 // play or host, so one connector serves them all (Lior, 8 Dec 2026).
 
+import { copyText } from '../copyText.ts'
 import { useState } from 'react'
 
 const button = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
@@ -21,7 +22,7 @@ export function ConnectBox({ connectorLink }: { connectorLink: () => Promise<{ o
   }
   const copy = () => {
     if (!url) return
-    void navigator.clipboard.writeText(url).then(() => setCopied(true), () => setError('Couldn’t copy: select the link and copy it.'))
+    void copyText(url).then(() => setCopied(true), () => setError('Couldn’t copy: select the link and copy it.'))
   }
   return (
     <section>

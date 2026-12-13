@@ -907,6 +907,36 @@ export function previewCommit(ctx: Ctx, player: PlayerId, unitIds: UnitId[], fro
   return breakdown(ctx, c, side, other, which === 'defender')
 }
 
+/**
+ * For the battle board: each of the player's units' front and support as they
+ * would count in this conflict now (`modified`: terrain, specials, artefacts,
+ * cards), not the counter's printed values, plus plain notes on the modifiers
+ * a player may not expect. The other side's units are still secret, so the
+ * elephant effect that hangs on them is left out (as in `previewCommit`).
+ */
+export function commitValues(ctx: Ctx, player: PlayerId, unitIds: UnitId[]): { values: Record<UnitId, { front: number; support: number }>; notes: string[] } | null {
+  const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
+  if (!c || c.sub !== 'commit') return null
+  const which = !c.active.ready && c.active.player === player ? 'active' : !c.defender.ready && c.defender.player === player ? 'defender' : null
+  if (!which) return null
+  const side = c[which]
+  const values: Record<UnitId, { front: number; support: number }> = {}
+  for (const id of unitIds) {
+    const u = ctx.g.units[id]
+    if (u) values[id] = modified(ctx, c, side, u, [])
+  }
+  const notes: string[] = []
+  const terrain = ix(ctx).area.get(c.area)!.terrain
+  const here = terrain ? effectiveTerrain(terrain, sideAge(ctx, side, side), ctx.g.climateCollapsed) : null
+  if (here && ROUGH_TERRAIN.includes(here) && unitIds.some((id) => ['cavalry', 'ship', 'aircraft'].includes(UNIT_TYPE[ctx.g.units[id]?.type]?.cls))) {
+    notes.push(`Ships, cavalry and aircraft fight at −1 front and support in ${here} (Terrain Effects Chart, note 2).`)
+  }
+  if (isWater(ix(ctx), c.area) && unitIds.some((id) => ['infantry', 'missile'].includes(UNIT_TYPE[ctx.g.units[id]?.type]?.cls))) {
+    notes.push('Infantry and missile units fight at half front and support at sea (option 14 Marines).')
+  }
+  return { values, notes }
+}
+
 /** A fort, or the Great Wall's area and the land areas next to it (06.051). */
 function fortified(ctx: Ctx, area: AreaId, side: ConflictSide): boolean {
   if (ctx.g.areas[area].fort) return true

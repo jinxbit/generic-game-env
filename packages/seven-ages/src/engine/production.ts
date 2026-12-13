@@ -245,6 +245,8 @@ export interface ProductionOutlook {
   /** 1 per unit, as the rules count it (Autocracy, Barbarians, Universal suffrage). */
   maintenance: number
   units: number
+  /** Everything Production takes back: maintenance plus 1 per tithe. */
+  upkeep: number
   /** Left to build with after income, tithes and maintenance; negative when units can't all be paid. */
   remaining: number
 }
@@ -259,7 +261,8 @@ export function productionOutlook(ctx: Ctx, e: Empire): ProductionOutlook {
   const afterIncome = e.money + income.total
   const tithes = tithesOwed(ctx, e, afterIncome).map((x) => ({ empireId: x.id, name: x.name }))
   const maintenance = maintenanceCost(ctx, e)
-  return { money: e.money, income, tithes, maintenance, units: unitsOf(ctx, e.id).length, remaining: afterIncome - tithes.length - maintenance }
+  const upkeep = maintenance + tithes.length
+  return { money: e.money, income, tithes, maintenance, units: unitsOf(ctx, e.id).length, upkeep, remaining: afterIncome - upkeep }
 }
 
 /** 1 money per unit (04.016); Barbarians and Autocracies pay nothing (13.009, 04.020); Universal suffrage discounts by city (04.021). */

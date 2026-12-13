@@ -182,6 +182,18 @@ export interface GameDefinition<TData = unknown, TOptions = unknown, TAction ext
   reviewStops?(entries: readonly ReviewEntry[]): number[]
 
   /**
+   * Whether an Undo should take back `entry` together with the gameplay entry
+   * right before it (`previous`), so one press reverts one decision rather
+   * than one log entry — say, the moves several players made in the same
+   * simultaneous step, which only make sense undone together. Read only the
+   * two entries: no state. Called when an Undo or Redo is submitted (never on
+   * replay), and the count it gives is kept on that UNDO_ACTION/REDO_ACTION
+   * (`steps`), so changing it never changes how an existing log replays.
+   * Omit for one entry per press.
+   */
+  undoTogether?(previous: LoggedAction, entry: LoggedAction): boolean
+
+  /**
    * The kinds of asset this game can start from, keyed by a kind id
    * (lowercase letters, digits, dashes — stored on every asset and room).
    * Omit for a game with none.

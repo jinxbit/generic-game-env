@@ -1410,6 +1410,19 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     return null
   },
 
+  // One Undo takes back one decision (Lior 2026-12-13: after committing units
+  // it took several presses to get back). Both sides' secret commitments of a
+  // conflict round go together: the second resolves the round, so undoing it
+  // alone only showed "waiting on the other side" again. So do the passes in a
+  // card window, one per asked player. Neither reveals anything: undoing a
+  // resolved round hides both commitments again.
+  undoTogether(previous, entry) {
+    const a = previous.action as GameAction
+    const b = entry.action as GameAction
+    if (a.type === 'COMMIT' && b.type === 'COMMIT') return a.prompt === b.prompt
+    return a.type === 'PASS_WINDOW' && b.type === 'PASS_WINDOW'
+  },
+
   redactGame(state, viewerId) {
     return redact(state, viewerId)
   },

@@ -24,6 +24,7 @@ import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridFor, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
+import { pinchZoom } from '../pinch.ts'
 
 /** A square, in drawing units. */
 const S = 24
@@ -127,7 +128,6 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
   const settle = useRef<number | null>(null)
   const anim = useRef<number | null>(null)
   const glide = useRef<{ to: number; vx: number; vy: number; last: number } | null>(null)
-  const pinch = useRef<{ dist: number; mx: number; my: number } | null>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
   const swallowClick = useRef(false)
   const [px, setPx] = useState(0)
@@ -262,29 +262,20 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     apply(live.current * Math.exp(gap * (1 - Math.exp(-dt / 45))), gl.vx, gl.vy)
     requestAnimationFrame(glideFrame)
   }
-  // Two fingers pinch (and pan) round their midpoint; touch events, so the browser's own page zoom stays out.
+  // Two fingers pinch (and pan) round their midpoint, drawn as a transform until they lift (../pinch.ts); touch events, so the browser's own page zoom stays out. One finger scrolls natively.
+  const pinchFns = useRef({ clamp, apply, later })
+  pinchFns.current = { clamp, apply, later }
+  const pinchRef = useRef<((e: TouchEvent) => void) | null>(null)
+  pinchRef.current ??= pinchZoom({
+    box: () => box.current,
+    inner: () => inner.current,
+    zoom: () => live.current,
+    clamp: (z) => pinchFns.current.clamp(z),
+    apply: (z, x, y) => pinchFns.current.apply(z, x, y),
+    done: () => pinchFns.current.later(),
+  })
   const latestTouch = useRef<(e: TouchEvent) => void>(() => {})
-  latestTouch.current = (e: TouchEvent) => {
-    const el = box.current
-    if (!el) return
-    if (e.touches.length !== 2) {
-      if (pinch.current) later()
-      pinch.current = null
-      return
-    }
-    const [p, q] = [e.touches[0], e.touches[1]]
-    const b = el.getBoundingClientRect()
-    const dist = Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY)
-    const mx = (p.clientX + q.clientX) / 2 - b.left
-    const my = (p.clientY + q.clientY) / 2 - b.top
-    if (e.cancelable) e.preventDefault()
-    const was = pinch.current
-    pinch.current = { dist, mx, my }
-    if (!was || e.type === 'touchstart' || !was.dist) return
-    el.scrollLeft -= mx - was.mx
-    el.scrollTop -= my - was.my
-    apply(live.current * (dist / was.dist), mx, my)
-  }
+  latestTouch.current = (e: TouchEvent) => pinchRef.current?.(e)
   useEffect(() => {
     const el = box.current
     if (!el) return

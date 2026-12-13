@@ -7,6 +7,10 @@
 //    for looking at the map without anything in the way — except a tooltip
 //    asked for with Shift + a button's key (./keyHints.tsx), which holds them
 //    open while it shows (holdTooltipsOpen).
+//  - on a touch screen, a popup opened by a long press (./longPress.tsx)
+//    goes where the finger doesn't cover it: above the bottom panel when the
+//    press was in it (Lior, 13 Dec 2026), else just above the finger (below
+//    it when there is no room) — setTouchPlacement.
 // A popup pinned by a click (an own stack fanned out) is not a tooltip and
 // stays.
 
@@ -69,6 +73,21 @@ export function useShiftHeld(): boolean {
   return useSyncExternalStore(subscribe, () => shift && holds === 0, () => false)
 }
 
+// ---------------------------------------------------------------- touch placement
+
+/** While a long press shows a popup: the finger, and the line the popup's bottom stays above (the panel's top, or the finger). */
+export type TouchPlacement = { x: number; y: number; above: number }
+let touch: TouchPlacement | null = null
+const touchListeners = new Set<() => void>()
+export function setTouchPlacement(p: TouchPlacement | null) {
+  touch = p
+  for (const l of touchListeners) l()
+}
+function subscribeTouch(l: () => void): () => void {
+  touchListeners.add(l)
+  return () => touchListeners.delete(l)
+}
+
 // ---------------------------------------------------------------- Tooltip
 
 const GAP = 14
@@ -77,6 +96,7 @@ const EDGE = 4
 /** A popup at the cursor (viewport coordinates), kept inside the window; nothing while Shift is held. */
 export function Tooltip({ x, y, children }: { x: number; y: number; children: ReactNode }) {
   const held = useShiftHeld()
+  const place = useSyncExternalStore(subscribeTouch, () => touch, () => null)
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   useLayoutEffect(() => {
@@ -95,6 +115,12 @@ export function Tooltip({ x, y, children }: { x: number; y: number; children: Re
   let top = y + GAP
   if (left + w > vw - EDGE) left = x - GAP - w
   if (top + h > vh - EDGE) top = y - GAP - h
+  if (place) {
+    // A long press: centred on the finger, its bottom above the line; below the finger when that leaves no room.
+    left = place.x - w / 2
+    top = place.above - GAP - h
+    if (top < EDGE) top = place.y + 3 * GAP
+  }
   left = Math.max(EDGE, Math.min(left, vw - w - EDGE))
   top = Math.max(EDGE, Math.min(top, vh - h - EDGE))
   return createPortal(

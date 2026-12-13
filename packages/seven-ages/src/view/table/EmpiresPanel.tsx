@@ -14,7 +14,8 @@
 // the current empire changes, so it is always in view without unfolding a
 // player or scrolling. In hotseat that is the empire acting, whoever's seat.
 // On a phone (`compact`) each card is one dense row of name, figures and
-// treasury, its ambitions and marker under it, and the rest behind "More".
+// treasury, its ambitions and marker under it, and the rest behind "More"
+// (unfolded for your own empires).
 // Every card shows its leaders against its Leader number and the named
 // leaders it could still raise (with their abilities); its name glides the
 // map to the capital, and its "Areas" list to any area it holds (hovering a
@@ -220,7 +221,8 @@ function AreaList({ t, e }: { t: Table; e: Empire }) {
 
 /** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
 function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
-  const [more, setMore] = useState(false)
+  // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
+  const [more, setMore] = useState(() => Boolean(t.me) && e.owner === t.me)
   // Religions and government, as the plan leaves them: kept, taken up, discarded.
   const onCard = (x: Empire) => [...religionsOf(x), ...(governmentOf(x) ? [governmentOf(x)!] : [])] as string[]
   const card = listDiff(onCard(was), onCard(e))

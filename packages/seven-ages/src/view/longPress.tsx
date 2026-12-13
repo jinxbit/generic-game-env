@@ -8,10 +8,14 @@
 // bubble. Letting go keeps it up to be read; the next touch anywhere sends the
 // mouseout that closes it. The click the browser would send on release is
 // swallowed, so a long press never presses the button, and the browser's own
-// long-press menu (copy, open link…) stays shut.
+// long-press menu (copy, open link…) stays shut; the table is unselectable
+// (but its text boxes), so a hold never starts a text selection either
+// (./table/MapTable.tsx). The popup opens where the finger doesn't hide it:
+// above the bottom panel when the press is in it, else above the finger
+// (../tooltip.tsx setTouchPlacement).
 
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
-import { Tooltip } from './tooltip.tsx'
+import { setTouchPlacement, Tooltip } from './tooltip.tsx'
 
 const LONG_MS = 450
 const SLOP = 10
@@ -32,6 +36,7 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
       if (hovered) mouse('mouseout', hovered, 0, 0)
       hovered = null
       setBubble(null)
+      setTouchPlacement(null)
     }
     const cancel = () => {
       if (timer) clearTimeout(timer)
@@ -51,6 +56,8 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
         timer = null
         swallow = true
         hovered = target
+        const panel = target.closest('section[aria-label="Panel"]')
+        setTouchPlacement({ x, y, above: panel ? panel.getBoundingClientRect().top : y - 30 })
         const before = document.body.childElementCount
         mouse('mouseover', target, x, y)
         mouse('mousemove', target, x, y)
@@ -90,6 +97,7 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
     el.addEventListener('contextmenu', onMenu)
     return () => {
       cancel()
+      setTouchPlacement(null)
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
       el.removeEventListener('touchend', onEnd)
@@ -99,7 +107,7 @@ export function useLongPressHover(root: RefObject<HTMLElement | null>): ReactNod
     }
   }, [root])
   return bubble ? (
-    <Tooltip x={bubble.x} y={bubble.y - 60}>
+    <Tooltip x={bubble.x} y={bubble.y}>
       <div className="max-w-64 rounded border border-neutral-700 bg-neutral-950/95 px-2 py-1 text-xs text-neutral-200 shadow-xl">{bubble.text}</div>
     </Tooltip>
   ) : null

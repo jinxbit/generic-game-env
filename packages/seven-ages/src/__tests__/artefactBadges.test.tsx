@@ -6,12 +6,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { ARTEFACT_BY_ID, ARTEFACTS } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { landAreasOf } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, newGame, play, rejection } from '../testing.ts'
 import type { PlayerId } from '../types.ts'
+import { ArtefactBadge, ArtefactEffect, artefactEffect } from '../view/ArtefactBadge.tsx'
 import { GameView } from '../view/GameView.tsx'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
@@ -76,4 +77,20 @@ describe('artefacts on cards', () => {
       expect(Boolean(button), e.name).toBe(ok)
     }
   }, 60000)
+})
+
+describe('what an artefact does', () => {
+  it('every artefact says what it does, on hover and under the badge', () => {
+    for (const a of ARTEFACTS) expect(artefactEffect(a), a.id).toBeTruthy()
+    const { container } = render(
+      <div>
+        <ArtefactBadge id="greatWall" />
+        <ArtefactEffect id="greatWall" />
+        <ArtefactEffect id="colossus" />
+      </div>,
+    )
+    expect(container.querySelector('[data-artefact="greatWall"]')?.getAttribute('title')).toContain(ARTEFACT_BY_ID.greatWall.effect)
+    expect(container.querySelector('[data-artefact-effect="greatWall"]')?.textContent).toBe(ARTEFACT_BY_ID.greatWall.effect)
+    expect(container.querySelector('[data-artefact-effect="colossus"]')?.textContent).toContain('ships glory icon')
+  })
 })

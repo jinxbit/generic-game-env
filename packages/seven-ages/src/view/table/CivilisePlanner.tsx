@@ -26,7 +26,7 @@ import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
 import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
-import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -186,6 +186,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           </button>
         ))}
       </div>
+      {card && <ArtefactEffect id={card.artefact} lines={0} className="pl-3 text-[11px]" />}
       {card && (
         <div className="flex flex-wrap items-center gap-1 pl-3">
           <span className="text-[11px] text-neutral-500">on</span>
@@ -451,14 +452,20 @@ function namedTypes(t: Table, name: string): LeaderType[] {
  * leader first, then where (the areas it may go are lit on the map and
  * listed; either adds it to the plan); or draw from the cup.
  */
-function LeaderPicker({ t, leaders, named }: { t: Table; leaders: Leader[]; named: { name: string; types: LeaderType[] }[] }) {
+function LeaderPicker({ t, leaders, named, max }: { t: Table; leaders: Leader[]; named: { name: string; types: LeaderType[] }[]; max: number }) {
   const plan = t.civilising!
   const picking = t.placing
   const where = picking ? placingAreas(t) : []
   // Only the named leaders some area would take now (the rules decide: room under the Leader number, once per Civilise).
   const raisable = named.filter((l) => areasFor(t, l.name).length > 0)
+  // The Leader number (08.027) against the leaders on the map after the plan so far.
+  const full = leaders.length >= max
   return (
     <div className="flex w-full flex-col gap-1.5">
+      <div data-leader-count className="text-xs text-neutral-300" title={`Leader number ${max}: the empire may have ${max} leader${max === 1 ? '' : 's'}; ${leaders.length} on the map${plan.parts.length ? ' after the plan' : ''}`}>
+        ♛ Leaders <strong className={full ? 'text-amber-300' : 'text-neutral-100'}>{leaders.length}</strong> of <strong className="text-neutral-100">{max}</strong>
+        <span className="text-neutral-500"> · {full ? 'no room for more' : `room for ${max - leaders.length}`}</span>
+      </div>
       {leaders.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
           {leaders.map((l) => (
@@ -554,7 +561,8 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const pe = e ? g.empires[e.id] : null
   const ctx = contextFor(plan.preview, null)
   const leaders = pe ? Object.values(g.leaders).filter((l) => l.empireId === pe.id) : []
-  const named = pe ? leaderOutlook(ctx, pe).named : []
+  const outlook = pe ? leaderOutlook(ctx, pe) : null
+  const named = outlook?.named ?? []
   const faiths = pe ? pe.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion' || ARTEFACT_BY_ID[id]?.kind === 'government') : []
   const adoptable = pe ? Object.values(g.empires).filter((x) => x.id !== pe.id).flatMap((x) => x.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion' || ARTEFACT_BY_ID[id]?.kind === 'government').map((id) => ({ id, from: x }))) : []
   const disordered = pe ? areasOf(ctx, pe.id).filter((a) => g.areas[a].disordered) : []
@@ -625,7 +633,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
         {pe && !favour && (
           <>
             <Section n={1} now={now}>
-            <LeaderPicker t={t} leaders={leaders} named={named} />
+            <LeaderPicker t={t} leaders={leaders} named={named} max={outlook?.number ?? 0} />
           </Section>
           <Section n={2} now={now}>
               {adoptable.map(({ id, from }) => (

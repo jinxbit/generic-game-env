@@ -12,12 +12,16 @@
 // event (08.001, with the cards, first) joins the plan like any part, unless a
 // card pick decides it (Volcano, Earthquake…): then, like a draw, it is sent
 // with the plan so far.
+//
+// Until it is sent, the plan is kept in this browser (../planStore.ts), so a
+// reload or a closed tab opens it again.
 
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
 import { gameDefinition, type GameState } from '../../rules.ts'
 import { STAGES } from '../../engine/civilise.ts'
 import { undone } from '../undone.ts'
+import { loadPlan, planKey, planStamp, savePlan } from '../planStore.ts'
 import type { CivilisePart, GameAction, PlayerId } from '../../types.ts'
 
 /** Which Civilise part (STAGES index) each kind of plan part belongs to. */
@@ -84,21 +88,27 @@ export function useCivilisePlan(state: GameState, me: PlayerId | null): Civilise
   const s = state.game.step
   const active = Boolean(me) && state.status === 'active' && s.kind === 'civilise' && s.player === me && !s.drawnLeader
   const at = state.actionHistory.length
-  // After an Undo of this Civilise's plan, start from what was undone (as much as the rules still take; never a random draw).
-  const seed = useMemo(() => {
-    const parts = active && me ? (undone(state, me, 'CIVILISE')?.parts ?? []).filter((p) => p.type !== 'DRAW_LEADER' && p.type !== 'KEEP_LEADER') : []
-    while (parts.length && run(state, me!, parts).error) parts.pop()
-    return parts
-  }, [active, state, me])
-  const [raw, setRaw] = useState<{ at: number; parts: CivilisePart[] }>({ at, parts: seed })
   // An event played meanwhile (08.001: at any point of Civilise) keeps the plan so far.
   const last = state.actionHistory[at - 1]?.action
-  const parts = raw.at === at ? raw.parts : raw.at === at - 1 && last?.type === 'PLAY_EVENT' && last.playerId === me ? raw.parts : seed
+  const afterEvent = last?.type === 'PLAY_EVENT' && last.playerId === me
+  // The plan saved in this browser on this game (or just before an event of its own: ../planStore.ts), else, after an Undo of this Civilise's plan, what was undone — as much as the rules still take; never a random draw.
+  const key = active && me ? planKey(state, me, s.kind === 'civilise' ? s.empireId : null, 'civilise') : null
+  const { seed, saved } = useMemo(() => {
+    const kept = key ? loadPlan<CivilisePart[]>(key, afterEvent ? [planStamp(state), planStamp(state, at - 1)] : [planStamp(state)]) : null
+    const parts = active && me ? (kept ?? undone(state, me, 'CIVILISE')?.parts ?? []).filter((p) => p.type !== 'DRAW_LEADER' && p.type !== 'KEEP_LEADER') : []
+    while (parts.length && run(state, me!, parts).error) parts.pop()
+    return { seed: parts, saved: Boolean(kept) }
+  }, [active, state, me, key, afterEvent, at])
+  const [raw, setRaw] = useState<{ at: number; parts: CivilisePart[] }>({ at, parts: seed })
+  const parts = raw.at === at ? raw.parts : raw.at === at - 1 && afterEvent ? raw.parts : seed
   const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
   const cache = useMemo(() => new Map<string, { state: GameState | null; error: string | null }>(), [result])
   if (!active || !me || !result) return null
   const preview = result.state ?? state
-  const set = (next: CivilisePart[]) => setRaw({ at, parts: next })
+  const set = (next: CivilisePart[]) => {
+    setRaw({ at, parts: next })
+    if (key) savePlan(key, planStamp(state), next)
+  }
   const probe = (part: CivilisePart) => {
     const key = JSON.stringify(part)
     if (cache.has(key)) return cache.get(key)!
@@ -110,7 +120,7 @@ export function useCivilisePlan(state: GameState, me: PlayerId | null): Civilise
   }
   return {
     parts,
-    restored: seed.length > 0 && parts === seed,
+    restored: !saved && seed.length > 0 && parts === seed,
     preview,
     error: result.error,
     check: (part) => probe(part).error,

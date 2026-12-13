@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
-import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
@@ -1040,6 +1040,7 @@ function StartFlow({ t }: { t: Table }) {
             {'age' in age ? <span className="rounded bg-emerald-700 px-2 py-1 text-lg font-bold text-white">Age {age.age}</span> : null}
             <div>
               <strong>{card.empire.name}</strong> <ArtefactBadge id={card.artefact} className="text-xs" />
+              <ArtefactEffect id={card.artefact} lines={0} />
               <div className="text-xs text-neutral-400">{'age' in age ? `enters at level ${age.level}` : age.problem}</div>
             </div>
           </div>
@@ -1880,6 +1881,7 @@ function DestinyFlow({ t }: { t: Table }) {
         <p className="text-sm">
           <strong>{c.empire.name}</strong> ({c.value}) · <ArtefactBadge id={c.artefact} />{c.event.name ? ` · ${c.event.name}` : ''}
         </p>
+        <ArtefactEffect id={c.artefact} lines={0} className="-mt-1 text-xs" />
         <div className="flex gap-1">
           <Act t={t} kind="chip" action={{ type: 'KISMET', keep: true }}>Keep it</Act>
           <Act t={t} kind="chip" action={{ type: 'KISMET', keep: false }}>Discard it and draw another</Act>

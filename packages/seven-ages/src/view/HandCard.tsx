@@ -18,7 +18,7 @@ import { agesText } from './agesText.ts'
 import { conditionalStarts, extraAges, onlyIfText, startAgesTitle } from './startConditionsText.ts'
 import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
-import { ArtefactBadge, ArtefactDetails } from './ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from './ArtefactBadge.tsx'
 
 /** One colour per age, early (earthy) to late (cool), so ages read at a glance. */
 const AGE_COLOURS: Record<number, string> = {
@@ -158,6 +158,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
           <span className="block truncate text-[11px] text-neutral-400">
             <ArtefactBadge id={card.artefact} /> · <span className="text-sky-300">{card.event.name}</span>
           </span>
+          {!open && <ArtefactEffect id={card.artefact} lines={1} />}
           {start && (
             <span className={`block text-[11px] ${canStart ? 'text-emerald-400' : 'text-neutral-500'}`} title={'problem' in start ? start.problem : undefined}>
               {'age' in start ? `Can start now · enters in age ${start.age}` : 'Can’t start now'}

@@ -9,7 +9,7 @@
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import { UNIT_TYPE } from '../engine/query.ts'
 import type { GameState } from '../rules.ts'
@@ -47,6 +47,9 @@ function f5() {
 }
 
 const view = (s: GameState, me: string, sent: GameAction[]) => <GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />
+
+// Each test starts with no plan saved in the browser from the one before (../view/planStore.ts).
+beforeEach(() => localStorage.clear())
 
 describe('ship transport in the planner', () => {
   it('a ship with two land units splits instead of going nowhere: overland and by sea, or the ship carrying one', () => {

@@ -27,7 +27,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
-import { ArtefactBadge } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { cardById } from '../../data/cards/index.ts'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
@@ -264,6 +264,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
             <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-0.5" />
             {card.kept.length + card.added.length + card.gone.length > 0 && <div className="mt-0.5 text-neutral-300">{[...card.kept, ...card.added].map(cardName).join(' · ')}{card.gone.length ? <span className="text-neutral-500 line-through"> · {card.gone.map(cardName).join(' · ')}</span> : null}</div>}
             <div className="mt-0.5 text-neutral-400">Its card’s artefact: <ArtefactBadge card={e.cardId} /></div>
+            <ArtefactEffect card={e.cardId} lines={0} />
             {cardById(e.cardId).empire.specialText && (
               <div className="mt-0.5 leading-snug">
                 <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
@@ -333,6 +334,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
         </div>
       )}
       <div className="mt-1 text-[11px] text-neutral-400">Its card’s artefact: <ArtefactBadge card={e.cardId} /></div>
+      <ArtefactEffect card={e.cardId} lines={0} />
       {cardById(e.cardId).empire.specialText && (
         <div className="mt-1 text-[11px] leading-snug">
           <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />

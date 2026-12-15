@@ -254,8 +254,16 @@ const pendingFile = (dir: string, params: unknown) => join(dir, `${hashOf(JSON.s
  * The api writer. `batches`: the batch writer's folder; a request answered
  * here that a batch was still sent for (a run stopped while waiting on its
  * batch, resumed with the api writer: Lior, 12 Dec 2026) drops that batch:
- * its note is removed, so no later resume picks it up, and it is cancelled.
+ * its note is removed, so no later resume picks it up, and it is cancelled —
+ * unless a batch writer in this lab is polling it right now (`waitedOn`).
  */
+/**
+ * Notes (pendingFile paths) a batch writer in this process is polling right
+ * now. A direct answer to an identical request (a fork or rerun of a run
+ * that is still waiting) must not drop or cancel a batch that job waits on.
+ */
+const waitedOn = new Set<string>()
+
 export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API_KEY, options: { batches?: string; concurrency?: number } = {}): Writer {
   const sdk = sdkLoader(apiKey, 'api')
   // Steps a run asks at once (parallel.ts) go out at most this many at a time.
@@ -274,7 +282,9 @@ export function apiWriter(apiKey: string | undefined = process.env.ANTHROPIC_API
     })
     const message = await stream.finalMessage()
     const answer = { ...replyOf(message, messages), usage: usageOf(message.usage), ms: Date.now() - started, firstTokenMs: first }
-    if (pending && existsSync(pending)) {
+    if (pending && waitedOn.has(pending)) {
+      log('Answered directly; the batch sent for this request stays, since another job is still waiting on it.')
+    } else if (pending && existsSync(pending)) {
       const { id, customId } = JSON.parse(readFileSync(pending, 'utf8')) as PendingBatch
       rmSync(pending, { force: true })
       logBatch(options.batches!, { id, ...(customId ? { custom: customId } : {}), event: 'dropped', step })
@@ -400,15 +410,20 @@ export function batchWriter(dir: string, options: { apiKey?: string; pollMs?: nu
       log(`Sent as batch ${pending.id}${together > 1 ? ` with ${together - 1} other step${together > 2 ? 's' : ''} asked at the same time` : ''}; checking every ${Math.round(pollMs / 1000)} s (most end within minutes, all within 24 hours).`)
     }
     const custom = pending.customId ?? 'ask'
-    for (let polls = 1; ; polls++) {
-      const status = await statusOf(client, pending.id)
-      if (status === 'ended') break
-      if (polls % 10 === 0) log(`Batch ${pending.id} still ${status} after ${Math.round((Date.now() - Date.parse(pending.submittedAt)) / 60_000)} min.`)
-      // Stopped while waiting: the batch stays noted; resuming as batch waits for it again, resuming as api asks now and drops it.
-      for (let waited = 0; waited < pollMs; waited += 1000) {
-        if (stopping()) throw new StoppedWaiting(`Stopped while batch ${pending.id} was still ${status}. Resume as batch to wait for it again, or as api to ask now (the batch is then dropped).`)
-        await new Promise((r) => setTimeout(r, Math.min(1000, pollMs - waited)))
+    waitedOn.add(file)
+    try {
+      for (let polls = 1; ; polls++) {
+        const status = await statusOf(client, pending.id)
+        if (status === 'ended') break
+        if (polls % 10 === 0) log(`Batch ${pending.id} still ${status} after ${Math.round((Date.now() - Date.parse(pending.submittedAt)) / 60_000)} min.`)
+        // Stopped while waiting: the batch stays noted; resuming as batch waits for it again, resuming as api asks now and drops it.
+        for (let waited = 0; waited < pollMs; waited += 1000) {
+          if (stopping()) throw new StoppedWaiting(`Stopped while batch ${pending.id} was still ${status}. Resume as batch to wait for it again, or as api to ask now (the batch is then dropped).`)
+          await new Promise((r) => setTimeout(r, Math.min(1000, pollMs - waited)))
+        }
       }
+    } finally {
+      waitedOn.delete(file)
     }
     const result = (await resultsOf(client, pending.id)).get(custom) ?? null
     rmSync(file, { force: true })
@@ -437,14 +452,18 @@ export function addMetrics(a: CallMetrics, b: CallMetrics): CallMetrics {
  * run is polling (stopped, or the lab restarted) are asked for their status;
  * one that has ended gets its end in the log (and a notice), but its note
  * stays and its reply is not kept: a resume of its run picks the reply up.
+ * A batch the API can't answer about (gone after its retention, another
+ * key's) is counted in `failed` and skipped, so it can't stop the others
+ * from being checked on every later press.
  */
-export async function checkBatches(dir: string, apiKey: string | undefined = process.env.ANTHROPIC_API_KEY, notify: typeof notifyBatch = notifyBatch): Promise<{ checked: number; ended: number }> {
+export async function checkBatches(dir: string, apiKey: string | undefined = process.env.ANTHROPIC_API_KEY, notify: typeof notifyBatch = notifyBatch): Promise<{ checked: number; ended: number; failed?: { id: string; error: string }[] }> {
   const waiting = batchList(dir).filter((r) => r.status === 'waiting')
   if (!waiting.length) return { checked: 0, ended: 0 }
   const client = await sdkLoader(apiKey, 'batch')()
   let ended = 0
   // A batch of several requests is asked about once; each request's result is its own row.
   const batches = new Map<string, Promise<Map<string, Anthropic.Messages.MessageBatchResult> | null>>()
+  const failed: { id: string; error: string }[] = []
   const resultsOf = (id: string) => {
     let p = batches.get(id)
     if (!p) {
@@ -455,7 +474,10 @@ export async function checkBatches(dir: string, apiKey: string | undefined = pro
         for await (const r of await client.messages.batches.results(id)) out.set(r.custom_id, r.result)
         out.set('@ended', { type: 'expired', ended_at: batch.ended_at } as unknown as Anthropic.Messages.MessageBatchResult)
         return out
-      })()
+      })().catch((e: unknown) => {
+        failed.push({ id, error: e instanceof Error ? e.message : String(e) })
+        return null
+      })
       batches.set(id, p)
     }
     return p
@@ -472,5 +494,5 @@ export async function checkBatches(dir: string, apiKey: string | undefined = pro
     void notify(e)
     ended++
   }
-  return { checked: waiting.length, ended }
+  return { checked: waiting.length, ended, ...(failed.length ? { failed } : {}) }
 }

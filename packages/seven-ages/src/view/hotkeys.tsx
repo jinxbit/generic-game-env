@@ -41,7 +41,8 @@ export function useHotkeys(keys: Hotkey[]): boolean {
   const [held, setHeld] = useState(false)
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return
+      // Already taken (a key badge's button, ./keyHints.tsx): one key press does one thing.
+      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return
       if (e.key === '?') {
         e.preventDefault()
         setHeld(true)

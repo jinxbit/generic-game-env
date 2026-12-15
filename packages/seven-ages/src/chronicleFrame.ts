@@ -199,15 +199,6 @@ function harvestOf(state: GameState, turn: number): StakeLine[] | null {
 }
 
 /**
- * The stakes, as the period began (Lior, 11 Dec 2026): not the strengths'
- * figures, which matter only at nothing, but where each people stands. Its
- * place among the peoples in glory at the last harvest, with whom it trails
- * and leads; for each glory icon it scores, its place, how far it is from the
- * one ahead and the one behind, and how many places score (what it could still
- * win); and how this period's harvest moved it, the plainest sign of what an
- * action was for (another land taken in the region it scores in).
- */
-/**
  * Only what was known when the action was taken (Lior, 12 Dec 2026: a
  * separate option beside noHindsight, so each can be compared on its own).
  * Frame's brief otherwise carries three things from after the action: how
@@ -221,6 +212,15 @@ function harvestOf(state: GameState, turn: number): StakeLine[] | null {
  */
 export type KnownThen = { onlyKnownThen?: boolean }
 
+/**
+ * The stakes, as the period began (Lior, 11 Dec 2026): not the strengths'
+ * figures, which matter only at nothing, but where each people stands. Its
+ * place among the peoples in glory at the last harvest, with whom it trails
+ * and leads; for each glory icon it scores, its place, how far it is from the
+ * one ahead and the one behind, and how many places score (what it could still
+ * win); and how this period's harvest moved it, the plainest sign of what an
+ * action was for (another land taken in the region it scores in).
+ */
 export function stakesText(state: GameState, feed: NarrativeFeed, turn: number, peoples: string[], o: KnownThen = {}): string[] {
   const out: string[] = ['# The stakes (the engine\'s reading: what each people prizes and where it stands; never the figures in the prose)', '']
   const fared = faredByHarvest(state)
@@ -520,13 +520,13 @@ function stancesText(state: GameState, action: EmpireAction, peoples: string[]):
   return out
 }
 
-/** The frame brief for one pass (one action's events in `only`), or null when it has nothing to frame. */
 /** `text` with `from` replaced by `to`, which must be there (a guide edited without its option would else go unnoticed). */
 function swap(text: string, from: string, to: string): string {
   if (!text.includes(from)) throw new Error(`The frame guide no longer says: ${from}`)
   return text.replace(from, to)
 }
 
+/** The frame brief for one pass (one action's events in `only`), or null when it has nothing to frame. */
 export function frameBrief(state: GameState, o: FrameBriefOptions): FrameBrief | null {
   const found = actionFor(state, o.only)
   if (!found || !found.told.length) return null

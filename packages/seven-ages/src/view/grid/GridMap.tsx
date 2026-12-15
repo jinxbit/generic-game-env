@@ -642,11 +642,20 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
             const hc = holderColour(id)
             return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? 0.45 : 0.14} opacity={faded(id) ? 0.3 : 1} />
           })}
+          {/* Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
+            if (!hc) return null
             const r = realm(id)
             const d = r ? segPath(outerEdges(g, id, landIds.filter((b) => realm(b) === r))) : outline.get(id)
-            return hc && <path key={id} d={d} fill="none" stroke={hc} strokeWidth={political ? 0.35 : 0.9} strokeLinecap="round" strokeLinejoin="round" opacity={faded(id) ? 0.3 : 1} />
+            return (
+              <g key={id} opacity={faded(id) ? 0.3 : 1}>
+                <clipPath id={`realm-clip-${id}`}>
+                  <path d={outline.get(id)} />
+                </clipPath>
+                <path d={d} fill="none" stroke={hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
+              </g>
+            )
           })}
         </g>
       )}
@@ -658,7 +667,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
       {/* Rivers along the shared edge, as on the map. */}
       <g pointerEvents="none">
         {rivers.map((d, i) => (
-          <path key={i} d={d} stroke="#38bdf8" strokeWidth={1.6} strokeLinecap="round" opacity={0.9} fill="none" />
+          <path key={i} d={d} stroke="#38bdf8" strokeWidth={RIVER_HALF * 2} strokeLinecap="round" opacity={0.9} fill="none" />
         ))}
       </g>
       {/* Neighbours one square apart, or across a crossing arrow. */}
@@ -766,6 +775,8 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
 
 /** Land in Contents mode: dark, so the lists read; the terrain stays as a corner flag. */
 const CONTENTS_LAND = '#111827'
+/** Half a river's width: the empire outlines start just inside it. */
+const RIVER_HALF = 0.6
 
 function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: string; island: boolean }) {
   if (!cell) return null

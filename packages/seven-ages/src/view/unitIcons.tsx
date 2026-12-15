@@ -54,12 +54,17 @@ export const UNIT_ICONS: Record<string, Draw> = {
   starwars: (k, i) => `<g transform="rotate(-35 15 12)"><path d="M11 6.5h8v11h-8z"/><path d="M-4 7.5H8.5v9H-4zM21.5 7.5H34v9H21.5z"/><path d="M8 11h14v2H8z"/><path d="M0 7.5v9M4.3 7.5v9M25.7 7.5v9M30 7.5v9" stroke="${k}" stroke-width="1"/><path d="M12 18.5h6l1.5 3h-9z"/></g><path d="M21 22l9.5 11" stroke="${i}" stroke-width="2.6" stroke-dasharray="4.5 1.8"/>`,
 }
 
+/** What can be built besides units, drawn the same way: a fort, a crenellated tower with a gate (Lior, 15 Dec 2026). */
+export const SITE_ICONS: Record<string, Draw> = {
+  fort: (k) => `<path d="M4 30V8h5v4h4V8h6v4h4V8h5v22z"/><path d="M12.5 30v-7q3.5-4.5 7 0v7z" fill="${k}"/><path d="M9 16h3v4H9zM20 16h3v4h-3z" fill="${k}"/>`,
+}
+
 /** A unit type's icon on a chip in the counter colour, `size` wide and high, its corner at (x, y). */
 export const UnitIcon = memo(function UnitIcon({ type, x, y, size, fill, ink }: { type: string; x: number; y: number; size: number; fill: string; ink: string }) {
   return (
     <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" data-unit-icon={type}>
       <rect x={-3} y={-3} width={38} height={38} rx={5} fill={fill} stroke="#0b0f17" strokeWidth={2} />
-      <g fill={ink} dangerouslySetInnerHTML={{ __html: UNIT_ICONS[type]?.(fill, ink) ?? '' }} />
+      <g fill={ink} dangerouslySetInnerHTML={{ __html: (UNIT_ICONS[type] ?? SITE_ICONS[type])?.(fill, ink) ?? '' }} />
     </svg>
   )
 })

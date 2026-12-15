@@ -146,3 +146,43 @@ export function sharedEdges(g: GridLayout, a: string, b: string): Seg[] {
       }
   return out
 }
+
+/**
+ * An area's outline as a path (grid units) of open strokes, less every stretch
+ * it shares with one of `same` (the other areas of its realm, for the
+ * political map: a realm gets one frontier, no lines inside it). Null when
+ * the area has no shape.
+ */
+export function frontierPath(g: GridLayout, id: string, same: readonly string[]): string | null {
+  const d = g.shapes.get(id)
+  if (!d) return null
+  const own = segments(d)
+  const others = same.flatMap((o) => (g.shapes.has(o) ? segments(g.shapes.get(o)!) : []))
+  const out: string[] = []
+  const f = (n: number) => +n.toFixed(2)
+  for (const p of own) {
+    const [ax, ay, bx, by] = p
+    const len = Math.hypot(bx - ax, by - ay)
+    if (len < 1e-9) continue
+    // The stretches of p shared with the same realm, as [from, to] along p.
+    const cut: [number, number][] = []
+    for (const shift of [0, g.w, -g.w])
+      for (const q of others) {
+        const o = overlapSeg(p, [q[0] + shift, q[1], q[2] + shift, q[3]])
+        if (!o) continue
+        const t = (x: number, y: number) => Math.hypot(x - ax, y - ay)
+        const [s, e] = [t(o[0], o[1]), t(o[2], o[3])].sort((x, y) => x - y)
+        cut.push([s, e])
+      }
+    cut.sort((x, y) => x[0] - y[0])
+    let at = 0
+    const keep: [number, number][] = []
+    for (const [s, e] of cut) {
+      if (s > at + 0.05) keep.push([at, s])
+      at = Math.max(at, e)
+    }
+    if (len > at + 0.05) keep.push([at, len])
+    for (const [s, e] of keep) out.push(`M${f(ax + ((bx - ax) * s) / len)},${f(ay + ((by - ay) * s) / len)} ${f(ax + ((bx - ax) * e) / len)},${f(ay + ((by - ay) * e) / len)}`)
+  }
+  return out.join('')
+}

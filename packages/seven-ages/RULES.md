@@ -440,6 +440,17 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   ships in the first movement may move again with the Strategist. No version
   bump: it only allows moves that were refused, so every logged game still
   replays.
+- **AMBIG-27 (ships hugging the coast, every rules version).** "Ships can't
+  move across land" (06.012, the Yucatan example) was read as: never from a
+  land area straight to another. Lior 2026-12-15: allow moving from coast to
+  coast without crossing a land mass. A ship may step from a coastal land
+  area to a neighbouring coastal land area when both border the same sea or
+  ocean area that ship could enter (galleys: not an ocean, unless their
+  special allows it), e.g. Greece to Epirus on the Central Mediterranean. It
+  costs 1 like any ship step and counts as a sea move: one land unit per
+  ship, which lands (and can't move on, 06.010). It is a move of its own, a
+  single step, so the ship never passes through a land area. No
+  version bump: it only allows moves that were refused.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

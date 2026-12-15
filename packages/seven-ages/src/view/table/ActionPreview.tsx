@@ -8,7 +8,6 @@
 // ./ProductionTip.tsx), a tooltip at the cursor.
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import type { Empire } from '../../types.ts'
@@ -50,60 +49,53 @@ function CiviliseCard({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
+/**
+ * Trade, kept short (Lior, 15 Dec: "much more concise. Empire, trade number,
+ * level"): this empire, then each one it could trade with, by trade number
+ * after every modifier (engine/trade.ts tradeValue: the card's number, wonders,
+ * Scientists, disorder — all but the cards traded), and progress level, green
+ * when ahead of this empire (a win there progresses one level more), red when
+ * behind. Then the values of the cards in hand.
+ */
 function TradeCard({ t, e }: { t: Table; e: Empire }) {
   const partners = tradePartners(t.ctx, e)
   // Partners who traded already this turn are offered only when no one else is (05.003).
   const inRange = Object.values(t.g.empires).filter((x) => x.owner !== e.owner && partners.includes(x.id))
-  const value = tradeValue(t.ctx, e).total
   const hand = (t.me ? (t.g.players[t.me]?.hand ?? []) : []).filter((c): c is number => Boolean(c)).map(cardById).sort((x, y) => y.value - x.value || x.id - y.id)
+  const row = (x: Empire, own: boolean) => (
+    <tr key={x.id} className={own ? 'text-neutral-50' : ''}>
+      <td className={`pr-2 ${own ? 'font-semibold' : 'text-emerald-300'}`}>
+        {x.name}
+        {!own && x.tradedTurn === t.g.turn && <span className="text-[10px] text-neutral-500"> traded</span>}
+      </td>
+      <td className="px-2 text-right font-bold text-amber-200">{tradeValue(t.ctx, x).total}</td>
+      <td className={`pl-2 text-right ${own ? '' : x.level > e.level ? 'text-emerald-300' : x.level < e.level ? 'text-rose-300' : 'text-neutral-400'}`}>{x.level}</td>
+    </tr>
+  )
   return (
-    <div className={card} role="tooltip" aria-label={`Who ${e.name} could trade with`}>
-      <strong className="text-sm text-neutral-50">Trade from {e.name}</strong>
-      <span className="text-[11px] text-neutral-500">{FORECAST}</span>
-      <div className="text-neutral-400">
-        Trade number <strong className="text-amber-200">{value}</strong> · progress level <strong className="text-neutral-100">{e.level}</strong>
+    <div className="flex w-60 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl" role="tooltip" aria-label={`Who ${e.name} could trade with`}>
+      <table>
+        <thead>
+          <tr className="text-[10px] text-neutral-500">
+            <th className="pr-2 text-left font-normal">Empire</th>
+            <th className="px-2 text-right font-normal">Trade</th>
+            <th className="pl-2 text-right font-normal">Level</th>
+          </tr>
+        </thead>
+        <tbody>
+          {row(e, true)}
+          {inRange.map((x) => row(x, false))}
+        </tbody>
+      </table>
+      {inRange.length === 0 && <div className="text-neutral-400">None in range: the deck.</div>}
+      <div className="flex flex-wrap items-center gap-1 border-t border-neutral-800 pt-1">
+        <span className="text-neutral-500">Cards</span>
+        {hand.length === 0 ? <span className="text-neutral-400">none</span> : hand.map((c) => (
+          <span key={c.id} className="rounded bg-neutral-800 px-1 font-bold text-amber-200" title={c.empire.name}>
+            {c.value}
+          </span>
+        ))}
       </div>
-      <div className="font-semibold text-neutral-300">In range</div>
-      {inRange.length === 0 ? (
-        <div className="text-neutral-400">No other player’s empire: you would trade with the deck.</div>
-      ) : (
-        <ul className="flex flex-col gap-0.5">
-          {inRange.map((x) => (
-            <li key={x.id} className="flex flex-col">
-              <span className="flex justify-between gap-2">
-                <span className="text-emerald-300">{x.name}</span>
-                <span className="text-neutral-400">
-                  {t.name(x.owner)}
-                  {x.tradedTurn === t.g.turn ? ' · traded this turn' : ''}
-                </span>
-              </span>
-              <span className="flex justify-between gap-2 text-[11px]">
-                <span className="text-neutral-400">
-                  Trade number <strong className="text-amber-200">{tradeValue(t.ctx, x).total}</strong>
-                </span>
-                {/* A win against a more advanced empire progresses one level more (engine/trade.ts); in a tie the partner chose, the empire behind progresses (05.010). */}
-                <span className={x.level > e.level ? 'text-emerald-300' : x.level < e.level ? 'text-rose-300' : 'text-neutral-400'} title={x.level > e.level ? 'Win this trade and you progress one level more' : undefined}>
-                  level {x.level} · {x.level > e.level ? `more advanced (+${x.level - e.level})` : x.level < e.level ? `less advanced (−${e.level - x.level})` : 'as advanced'}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-0.5 font-semibold text-neutral-300">Your cards</div>
-      {hand.length === 0 ? (
-        <div className="text-neutral-400">Your hand is empty.</div>
-      ) : (
-        <ul className="flex flex-col gap-0.5">
-          {hand.map((c) => (
-            <li key={c.id} className="flex items-baseline gap-2">
-              <span className="w-5 shrink-0 rounded bg-neutral-800 text-center font-bold text-amber-200">{c.value}</span>
-              <span className="text-neutral-100">{c.empire.name}</span>
-              <span className="truncate text-[11px] text-neutral-500">{ARTEFACT_BY_ID[c.artefact]?.name}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   )
 }

@@ -61,7 +61,7 @@ function TradeCard({ t, e }: { t: Table; e: Empire }) {
       <strong className="text-sm text-neutral-50">Trade from {e.name}</strong>
       <span className="text-[11px] text-neutral-500">{FORECAST}</span>
       <div className="text-neutral-400">
-        Trade number <strong className="text-amber-200">{value}</strong>
+        Trade number <strong className="text-amber-200">{value}</strong> · progress level <strong className="text-neutral-100">{e.level}</strong>
       </div>
       <div className="font-semibold text-neutral-300">In range</div>
       {inRange.length === 0 ? (
@@ -69,11 +69,22 @@ function TradeCard({ t, e }: { t: Table; e: Empire }) {
       ) : (
         <ul className="flex flex-col gap-0.5">
           {inRange.map((x) => (
-            <li key={x.id} className="flex justify-between gap-2">
-              <span className="text-emerald-300">{x.name}</span>
-              <span className="text-neutral-400">
-                {t.name(x.owner)}
-                {x.tradedTurn === t.g.turn ? ' · traded this turn' : ''}
+            <li key={x.id} className="flex flex-col">
+              <span className="flex justify-between gap-2">
+                <span className="text-emerald-300">{x.name}</span>
+                <span className="text-neutral-400">
+                  {t.name(x.owner)}
+                  {x.tradedTurn === t.g.turn ? ' · traded this turn' : ''}
+                </span>
+              </span>
+              <span className="flex justify-between gap-2 text-[11px]">
+                <span className="text-neutral-400">
+                  Trade number <strong className="text-amber-200">{tradeValue(t.ctx, x).total}</strong>
+                </span>
+                {/* A win against a more advanced empire progresses one level more (engine/trade.ts); in a tie the partner chose, the empire behind progresses (05.010). */}
+                <span className={x.level > e.level ? 'text-emerald-300' : x.level < e.level ? 'text-rose-300' : 'text-neutral-400'} title={x.level > e.level ? 'Win this trade and you progress one level more' : undefined}>
+                  level {x.level} · {x.level > e.level ? `more advanced (+${x.level - e.level})` : x.level < e.level ? `less advanced (−${e.level - x.level})` : 'as advanced'}
+                </span>
               </span>
             </li>
           ))}

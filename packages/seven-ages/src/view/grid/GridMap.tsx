@@ -833,8 +833,9 @@ function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
  * An area in Contents mode: its name, then one row per stack (a dot in the
  * empire's colour, then chips in the counter colour: the unit type's icon
  * with a count, ♛ per leader; a row that runs out of room wraps, and a full
- * square gets smaller chips before anything is left out), then what
- * stands there: city (★ a capital), fort, temple, artefacts, disorder. A thin
+ * square gets smaller chips before anything is left out). What
+ * stands there (city, ★ a capital, fort, temple, artefacts, disorder) on a
+ * line under the name, away from the outlines along the edges. A thin
  * bar along the top in the holder's colour says whose it is.
  */
 function ContentsList({ game, area, cell, island, me, layers }: { game: GameData; area: MapArea; cell: Cell | undefined; island: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
@@ -860,8 +861,12 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
   const k = island ? 0.8 : 1
   const font = 2.5 * k
   const nameSize = Math.min(3.2 * k, (w * 1.75) / Math.max(4, area.name.length))
-  const top = y0 + nameSize + 2.4
-  const bottom = y0 + w - (site.length ? font + 1.4 : 0.6)
+  // The site line sits right under the name, clear of the square's edges, where
+  // the empire and build outlines run and hid it (Lior, 15 Dec 2026).
+  const siteSize = font * 0.95
+  const siteY = y0 + nameSize + 2.2 + siteSize * 0.8
+  const top = y0 + nameSize + 2.4 + (site.length ? siteSize + 0.6 : 0)
+  const bottom = y0 + w - 1.8
   const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
   const chipW = (c: Chip, h: number) => (c.icon ? h : c.text.length * font * 0.62 + 1.2)
   /** The chips in rows of height `h`, wrapping inside the square; `cut` when some don't fit. */
@@ -928,7 +933,7 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
         </text>
       )}
       {site.length > 0 && (
-        <text x={x0 + 1.2} y={y0 + w - 1.2} fontSize={font * 0.95} fill="#fde68a">
+        <text x={x0 + w / 2} y={siteY} textAnchor="middle" fontSize={siteSize} fontWeight={700} fill="#fde68a" stroke="#0b0f17" strokeWidth={0.6} paintOrder="stroke">
           {site.join(' · ')}
         </text>
       )}

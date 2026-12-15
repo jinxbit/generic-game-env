@@ -664,6 +664,23 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
           {Object.entries(tint).map(([id, colour]) => (outline.has(id) ? <path key={id} d={outline.get(id)} fill={colour} opacity={0.45} /> : null))}
         </g>
       )}
+      {/* Selected (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}
+      <g pointerEvents="none">
+        {[...[...g.shapes.keys()].filter((id) => id !== selected), ...(selected ? [selected] : [])].map((id) => {
+          const colour = ring(id)
+          if (!colour) return null
+          const dash = dimmed?.includes(id) && selected !== id ? '2 1.5' : undefined
+          const d = id !== selected && mergeHighlight?.includes(id) ? segPath(outerEdges(g, id, mergeHighlight)) : outline.get(id)
+          return (
+            <g key={id}>
+              <clipPath id={`lit-clip-${id}`}>
+                <path d={outline.get(id)} />
+              </clipPath>
+              <path data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={RIVER_HALF * 2 + (selected === id ? 2.6 : 2)} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />
+            </g>
+          )
+        })}
+      </g>
       {/* Rivers along the shared edge, as on the map. */}
       <g pointerEvents="none">
         {rivers.map((d, i) => (
@@ -681,16 +698,6 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
           {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" strokeLinejoin="round" />)}
         </g>
       ) : null}
-      {/* Selected (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. */}
-      <g pointerEvents="none">
-        {[...[...g.shapes.keys()].filter((id) => id !== selected), ...(selected ? [selected] : [])].map((id) => {
-          const colour = ring(id)
-          if (!colour) return null
-          const dash = dimmed?.includes(id) && selected !== id ? '2 1.5' : undefined
-          const d = id !== selected && mergeHighlight?.includes(id) ? segPath(outerEdges(g, id, mergeHighlight)) : outline.get(id)
-          return <path key={id} data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={selected === id ? 2 : 1.5} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" />
-        })}
-      </g>
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
         if (!a) return null

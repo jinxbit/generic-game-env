@@ -114,7 +114,10 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
     2,
     Object.values(g.empires)
       .filter((x) => x.id !== e.id)
-      .flatMap((x) => x.cardArtefacts.filter(faith).filter((id) => ok({ type: 'ADOPT', artefact: id, fromEmpireId: x.id })).map((id) => `${ARTEFACT_BY_ID[id].name} from ${names.empire(x.id)}`)),
+      .flatMap((x) => x.cardArtefacts.filter(faith).filter((id) => ok({ type: 'ADOPT', artefact: id, fromEmpireId: x.id })))
+      // Who it comes from changes nothing: one line per religion or government.
+      .filter((id, i, all) => all.indexOf(id) === i)
+      .map((id) => ARTEFACT_BY_ID[id].name),
   )
   if (e.defenderOfFaith) {
     const holy = Object.keys(g.areas).filter((a) => g.areas[a].heldBy && g.areas[a].heldBy !== e.id && g.areas[a].heldBy !== 'kingdom' && ok({ type: 'PLACE_HOLY_WAR', area: a }))

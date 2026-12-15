@@ -184,7 +184,15 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const cargo = units.filter((u) => isCargo(u))
   const allAreas = [from, ...path]
   for (const a of path) if (!m.area.has(a)) fail(`Unknown area ${a}.`)
-  const touchesWater = path.some((a) => isWater(m, a))
+  // Ships hugging the coast (Lior 2026-12-15, RULES.md AMBIG-27): a step straight from one coastal land area to a neighbouring one
+  // that faces the same sea — one the ships could enter — crosses no land mass, so it is a sea move (Greece to Epirus, both on the Central Mediterranean).
+  const shipsHere = units.filter((u) => cls(u) === 'ship')
+  const galleys = shipsHere.some((u) => UNIT_TYPE[u.type].galley) && !specialsOf(ctx, e).galleysInOcean
+  const coastHop = (a: AreaId, b: AreaId) =>
+    shipsHere.length > 0 && isLand(m, a) && isLand(m, b) && m.coastal.has(a) && m.coastal.has(b) && (m.neighbours.get(a) ?? []).some((w) => isWater(m, w) && !(galleys && isOcean(m, w)) && (m.neighbours.get(b) ?? []).includes(w))
+  // A hop is a move of its own (one step): it never passes through a land area (06.012).
+  const hop = path.length === 1 && coastHop(from, path[0])
+  const touchesWater = hop || path.some((a) => isWater(m, a))
 
   if (starwars.length) {
     // Star Wars: unlimited movement, anywhere (06.005).
@@ -213,7 +221,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
       fail(`${m.area.get(prev)!.name} and ${m.area.get(to)!.name} are not adjacent.`)
     }
     if (border.canal && ships.length && !canalOpen(ctx, e, border.canal)) fail(`The ${border.canal} canal is closed to ${e.name}.`)
-    if (ships.length && isLand(m, prev) && isLand(m, to)) fail('Ships can’t move from land area to land area.')
+    if (ships.length && isLand(m, prev) && isLand(m, to) && !hop) fail('Ships can’t move from land area to land area unless both face the same sea (06.012, AMBIG-27).')
     if (ships.length && isLand(m, to) && !m.coastal.has(to)) fail('Ships enter only coastal land areas.')
     if (isLand(m, prev) && i > 0 && ships.length && !last) fail('Ships can’t pass through a land area (06.012).')
     if (water && cargo.length && !ships.length) fail('Land units need ships to cross the sea (06.015).')

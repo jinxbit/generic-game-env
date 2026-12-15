@@ -60,7 +60,8 @@ describe('artefacts on cards', () => {
     const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
     const offered = within(screen.getByRole('group', { name: 'Artefacts you can play' })).getAllByRole('button')
     expect(offered.map((b) => b.querySelector('[data-artefact]')?.getAttribute('data-artefact'))).toEqual(['pantheism'])
-    // The hand shows both cards' artefacts, Social Media included.
+    // The hand (its own panel, a tab of the left dock) shows both cards' artefacts, Social Media included.
+    fireEvent.click(screen.getByRole('tab', { name: 'Hand' }))
     const shown = new Set([...container.querySelectorAll('[data-artefact]')].map((x) => x.getAttribute('data-artefact')))
     expect(shown).toContain(cardById(61).artefact)
     expect(shown).toContain(ARTEFACT_BY_ID.pantheism.id)

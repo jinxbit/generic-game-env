@@ -35,6 +35,8 @@ import {
   leaderWeight,
   leadersIn,
   mayBuildType,
+  poolLeft,
+  poolSize,
   type Problems,
   religionsOf,
   removeUnit,
@@ -386,15 +388,20 @@ export function buildAreaProblem(ctx: Ctx, e: Empire, type: UnitType, area: Area
   return null
 }
 
+/** The counters a type is built from: how many are left, out of how many. Common units share one pool among all empires; the rest come from the empire's counter set, by line. */
+export function counterPool(ctx: Ctx, e: Empire, type: UnitType): { left: number; total: number } {
+  const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars' ? COMMON_POOL[type.cls] : null
+  if (common === null) return { left: Math.max(0, poolLeft(ctx, e, type.line)), total: poolSize(e.counterSet, type.line) }
+  return { left: Math.max(0, common - Object.values(ctx.g.units).filter((u) => u.type === type.id).length), total: common }
+}
+
 /** Why a common unit (elephants, nukes, Star Wars) can't be built now, split as typeProblems (query.ts) does. */
 export function commonProblems(ctx: Ctx, e: Empire, type: UnitType, commonBuilt: number): Problems {
   const out: Problems = { never: null, blocked: [] }
   if (!ctx.opts.kingdomsUnits) out.never = 'Common units need the Kingdoms expansion option.'
   else if (e.level < type.level) out.never = `${type.name} needs progress level ${type.level}.`
   else if (type.cls === 'elephant' && Object.values(ctx.g.empires).some((x) => ageOfEmpire(x) >= 7)) out.never = 'Elephants left the game when an empire entered age 7.'
-  const onMap = Object.values(ctx.g.units).filter((u) => u.type === type.id).length
-  const poolSize = type.cls === 'elephant' ? COMMON_POOL.elephant : type.cls === 'nuke' ? COMMON_POOL.nuke : COMMON_POOL.starwars
-  if (onMap >= poolSize) out.blocked.push(`No ${type.name} left in the common pool.`)
+  if (counterPool(ctx, e, type).left < 1) out.blocked.push(`No ${type.name} left in the common pool.`)
   if (type.cls === 'elephant') {
     const m = ix(ctx)
     if (!areasOf(ctx, e.id).some((a) => m.area.get(a)!.resources?.includes('elephant'))) out.blocked.push('Elephants need an elephant area in your pool (control one at level 10+).')

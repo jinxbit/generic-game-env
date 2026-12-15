@@ -318,7 +318,7 @@ describe('map table', () => {
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
     const chipFor = () => screen.getAllByRole('button').find((x) => x.textContent?.startsWith(area.name) && !x.getAttribute('aria-label'))!
     fireEvent.click(chipFor())
-    fireEvent.click(screen.getAllByRole('button').find((x) => x.textContent === `${unit.name} $${unit.cost}`)!)
+    fireEvent.click(screen.getAllByRole('button').find((x) => x.textContent === `${unit.name} $${unit.cost}${unit.pool!.left}/${unit.pool!.total} left`)!)
     fireEvent.mouseMove(chipFor(), { clientX: 100, clientY: 100 })
     const card = screen.getByRole('tooltip')
     expect(card.textContent).toContain(area.name)

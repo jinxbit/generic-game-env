@@ -39,7 +39,7 @@ import { CivilisePlanner } from './CivilisePlanner.tsx'
 import { undone } from '../undone.ts'
 import { PlanDock, PlanFlow, type PlanItem } from './PlanDock.tsx'
 import { convertAction } from '../christianityPlan.ts'
-import { ProductionHover, productionNet } from './ProductionTip.tsx'
+import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
 import { ActionPreviewHover } from './ActionPreview.tsx'
 import { areaHover } from './areaHover.ts'
@@ -637,9 +637,9 @@ function MarkersFlow({ t }: { t: Table }) {
       </div>
       <div className="flex flex-wrap gap-1">
         {FACES.filter((f) => pool.includes(f.face)).map((f) => {
-          // Production on an empire shows what it would net (income less tithes and upkeep), green or red;
+          // Production on an empire shows the treasury after it, green when that is more than now, red when less or short for upkeep;
           // Start turns red when no card in your hand can start now (./StartTip.tsx).
-          const net = f.face === 'production' && t.g.empires[key] ? productionNet(t, t.g.empires[key]) : null
+          const prod = f.face === 'production' && t.g.empires[key] ? productionAfter(t, t.g.empires[key]) : null
           const noStart = f.face === 'start' && !startNow.some((c) => 'age' in c)
           // A Wild card on the row (Lior 2026-12-13): the other action buttons say what it really is, so it is offered only at that action (ActionMarker.plan).
           const asWild = value === 'wild' && f.face !== 'wild'
@@ -648,9 +648,9 @@ function MarkersFlow({ t }: { t: Table }) {
           const planned = asWild && plans[key] === f.face
           const tone = value === f.face ? 'border-amber-300 bg-amber-600 text-white' : planned ? 'border-amber-300 bg-amber-900/70 text-amber-100 ring-1 ring-amber-300' : noStart ? 'border-rose-700 bg-rose-950/60 text-rose-300 hover:bg-rose-900/60' : 'border-neutral-600 bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
           const b = (
-            <button key={f.face} type="button" title={asWild ? `The Wild card is really ${f.label}: offered only then, not at every action` : net !== null || f.face === 'start' || preview ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={asWild ? `Wild as ${f.label}` : `${f.label} (${left(f.face)} left)`} aria-pressed={asWild ? planned : undefined} className={`h-8 ${net === null ? 'w-8' : 'min-w-8 px-1.5'} rounded border text-sm font-bold ${tone} disabled:opacity-25`} disabled={!asWild && value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => (asWild ? setPlans(withPlan(plans, key, planned ? null : (f.face as ActionKind))) : (set(value === f.face ? null : f.face), plans[key] && setPlans(withPlan(plans, key, null))))}>
+            <button key={f.face} type="button" title={asWild ? `The Wild card is really ${f.label}: offered only then, not at every action` : prod !== null || f.face === 'start' || preview ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={asWild ? `Wild as ${f.label}` : `${f.label} (${left(f.face)} left)`} aria-pressed={asWild ? planned : undefined} className={`h-8 ${prod === null ? 'w-8' : 'min-w-8 px-1.5'} rounded border text-sm font-bold ${tone} disabled:opacity-25`} disabled={!asWild && value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => (asWild ? setPlans(withPlan(plans, key, planned ? null : (f.face as ActionKind))) : (set(value === f.face ? null : f.face), plans[key] && setPlans(withPlan(plans, key, null))))}>
               {f.letter}
-              {net !== null && <span className={`ml-1 text-xs ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-neutral-300'}`}>{net > 0 ? `+$${net}` : net < 0 ? `−$${-net}` : '$0'}</span>}
+              {prod !== null && <span className={`ml-1 text-xs ${prod.after < 0 || prod.net < 0 ? 'text-rose-300' : prod.net > 0 ? 'text-emerald-300' : 'text-neutral-300'}`}>{prod.after < 0 ? `short $${-prod.after}` : `$${prod.after}`}</span>}
             </button>
           )
           // Production: hovering shows what it would bring this empire (income, upkeep, what's left).

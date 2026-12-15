@@ -152,10 +152,15 @@ export function ProductionBuilds({ ctx, e }: { ctx: Ctx; e: Empire }) {
   )
 }
 
-/** What a Production would add to (or take from) an empire's treasury: income less tithes and upkeep — the P face's text while placing markers. */
-export function productionNet(t: Table, e: Empire): number {
+/**
+ * What an empire's treasury would hold after a Production (negative: short
+ * for upkeep), and how much that changes it — the P face's text while placing
+ * markers (Lior, 15 Dec 2026: "show on the button what will the empire have
+ * after production").
+ */
+export function productionAfter(t: Table, e: Empire): { after: number; net: number } {
   const o = productionOutlook(t.ctx, e)
-  return o.remaining - o.money
+  return { after: o.remaining, net: o.remaining - o.money }
 }
 
 /** The outlook as one line (a title), in the Treasury window's words: "Income $9 from 5 areas · upkeep $4 · after production $12". */

@@ -16,7 +16,7 @@ import { artefactOnMap, artefactProblem, leaderOutlook } from '../../engine/civi
 import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { contextFor, gameDefinition, type GameState } from '../../rules.ts'
 import type { AreaId, CivilisePart, EmpireId, PlayerId } from '../../types.ts'
-import { playableEventCards } from '../eventTargets.ts'
+import { eventTargets, playableEventCards } from '../eventTargets.ts'
 
 export interface OutlookPart {
   /** The Civilise part (0 cards … 8 homeland, engine/civilise.ts STAGES). */
@@ -76,10 +76,23 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
   }
   const hand = [...new Set((g.players[me]?.hand ?? []).filter((c): c is number => Boolean(c)))]
 
-  // 0 cards: events playable in Civilise, and artefacts with the empires they could go on.
+  // 0 cards: events playable in Civilise and artefacts in hand, first those this empire can
+  // target on itself (Lior, 15 Dec 2026: "show which cards and artefacts an empire can target
+  // on itself"; an event counts when it may name the empire or one of its areas), then the rest.
   const cards: string[] = []
-  const events = playableEventCards(hypo, me, 'civilise')
-  if (events.length) cards.push(`Event: ${events.map((c) => cardById(c).event.name).join(', ')}`)
+  const ownAreas = new Set(areasOf(ctx, e.id))
+  const selfEvents: string[] = []
+  const freeEvents: string[] = []
+  const otherEvents: string[] = []
+  for (const c of playableEventCards(hypo, me, 'civilise')) {
+    const name = cardById(c).event.name
+    const to = eventTargets(hypo, me, c)
+    if (to.free) freeEvents.push(name)
+    else if (to.empires.includes(e.id) || to.areas.some((a) => ownAreas.has(a))) selfEvents.push(name)
+    else otherEvents.push(name)
+  }
+  const selfArtefacts: string[] = []
+  const otherArtefacts: string[] = []
   const empires = [e, ...Object.values(g.empires).filter((x) => x.id !== e.id)]
   for (const c of hand) {
     const def = ARTEFACT_BY_ID[cardById(c).artefact]
@@ -91,8 +104,15 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
     )
     // On this empire, the usual case: other empires it could go on only as a count.
     const others = on.filter((x) => x.id !== e.id)
-    if (on.length) cards.push(on[0].id === e.id ? `${def.name}${others.length ? ` (or on ${others.length} other empire${others.length === 1 ? '' : 's'})` : ''}` : `${def.name} on ${others.map((x) => names.empire(x.id)).join(', ')}`)
+    if (on.length && on[0].id === e.id) selfArtefacts.push(`${def.name}${others.length ? ` (or on ${others.length} other${others.length === 1 ? '' : 's'})` : ''}`)
+    else if (on.length) otherArtefacts.push(`${def.name} on ${others.map((x) => names.empire(x.id)).join(', ')}`)
   }
+  if (selfEvents.length) cards.push(`On itself, events: ${selfEvents.join(', ')}`)
+  if (selfArtefacts.length) cards.push(`On itself, artefacts: ${selfArtefacts.join(', ')}`)
+  if (!selfEvents.length && !selfArtefacts.length && (freeEvents.length || otherEvents.length || otherArtefacts.length)) cards.push('Nothing in hand it can aim at itself')
+  if (freeEvents.length) cards.push(`Events with no target: ${freeEvents.join(', ')}`)
+  if (otherEvents.length) cards.push(`Events only on others: ${otherEvents.join(', ')}`)
+  if (otherArtefacts.length) cards.push(`Artefacts only on others: ${otherArtefacts.join('; ')}`)
   add(0, cards)
 
   // 1 leaders: retire, raise a named one (somewhere it would go), draw from the cup.

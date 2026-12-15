@@ -88,6 +88,14 @@ function usesEdgeReads(game: GameRow): boolean {
 }
 
 /**
+ * `prev` when `next` holds the same data, else `next` — so a refetch that
+ * brings nothing new keeps every memo and child keyed on the old identity.
+ */
+function keepIfUnchanged<T>(prev: T, next: T): T {
+  return JSON.stringify(prev) === JSON.stringify(next) ? prev : next
+}
+
+/**
  * Picks getGameState vs getGameStateRedacted per usesEdgeReads above.
  * `previous`, when given, is the state to splice an incremental response onto
  * — ignored for a raw-row read.
@@ -314,21 +322,26 @@ export function GamePage() {
   useRefetchOnVisible(() => {
     if (!session) return
     listMyGames(session.user.id, game?.id)
-      .then(setOtherMyGames)
+      .then((fresh) => setOtherMyGames((prev) => keepIfUnchanged(prev, fresh)))
       .catch(() => {})
   })
 
   // Realtime subscriptions miss anything that changed while the tab was
-  // backgrounded and its socket dropped — refetch this room on focus.
+  // backgrounded and its socket dropped — refetch this room on focus. The
+  // refetched row and roster are nearly always what we already hold, so they
+  // only replace it when something changed (keepIfUnchanged): a new `game`
+  // or `players` identity rebuilds genesis, the whole narration log and the
+  // game's view, which on a phone is a visible "reload" on every return
+  // from another app.
   useRefetchOnVisible(() => {
     if (!roomCode || !game) return
     void getGameByRoomCode(roomCode).then((fresh) => {
-      if (fresh) setGame(fresh)
+      if (fresh) setGame((prev) => keepIfUnchanged(prev, fresh))
     })
     void fetchGameState(game, latestBaseRef.current, deltaContextRef.current).then((snapshot) => {
       if (snapshot) applyGameStateSnapshot(snapshot)
     })
-    void listPlayers(game.id).then(setPlayers)
+    void listPlayers(game.id).then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
   })
 
   useEffect(() => {
@@ -358,7 +371,7 @@ export function GamePage() {
 
     const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, edgeReads, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current, pushUserId)
     const unsubscribePlayers = subscribeToPlayers(gameId, () => {
-      void listPlayers(gameId).then(setPlayers)
+      void listPlayers(gameId).then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
     })
     // Merge onto the last known row: Realtime omits an unchanged TOASTed
     // column (a large `settings`) from an UPDATE's payload.

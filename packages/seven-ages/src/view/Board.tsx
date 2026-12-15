@@ -101,7 +101,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   detail?: Detail
 }
 
-const MAX_ZOOM = 8
+const MAX_ZOOM = 16
 const ZOOM_KEY = 'seven-ages:mapZoom'
 /** Wheel pixels to zoom factor: one mouse-wheel notch (~100 px) is about ×1.2. */
 const WHEEL_RATE = 0.0018
@@ -781,7 +781,7 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
         <filter id="realm-frontier" x="-5%" y="-5%" width="110%" height="110%">
           {/* Close hairline seams between neighbouring areas, then keep a band just inside the realm's outer edge. */}
           <feMorphology in="SourceAlpha" operator="dilate" radius={0.6} result="closed" />
-          <feMorphology in="closed" operator="erode" radius={2.4} result="inner" />
+          <feMorphology in="closed" operator="erode" radius={1.5} result="inner" />
           <feComposite in="SourceGraphic" in2="inner" operator="out" />
         </filter>
       </defs>

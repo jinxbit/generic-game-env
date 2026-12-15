@@ -11,11 +11,20 @@
 //
 // The numbers (levels per age, the dark spaces) come from data/progress.ts,
 // like everything else that reads the track.
+//
+// Each space can also show the unit types an empire gains on reaching it
+// (UNIT_TYPES' `level`, data/units.ts), drawn with the map's unit icons
+// (../unitIcons.tsx) — Lior, 15 Dec 2026: "show units gained on the progress
+// map. make optional". A checkbox under the track turns them off, remembered
+// in this browser.
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { useState } from 'react'
 import { ageOf, BEYOND, isDark, LAST_LEVEL, LEVELS_PER_AGE, maxCityValue } from '../../data/progress.ts'
-import type { Empire } from '../../types.ts'
+import { UNIT_TYPES } from '../../data/units.ts'
+import type { Empire, UnitType } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
+import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
@@ -35,11 +44,50 @@ function initials(name: string): string {
   return (words[0] ?? '?').slice(0, 2)
 }
 
+/** Unit types by the level that gives them (level 1's are the starting ones). */
+const GAINED = new Map<number, UnitType[]>()
+for (const u of UNIT_TYPES) GAINED.set(u.level, [...(GAINED.get(u.level) ?? []), u])
+
+const UNITS_KEY = 'seven-ages:progressUnits'
+
+function savedShowUnits(): boolean {
+  try {
+    return localStorage.getItem(UNITS_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+/** The units a level gives, as small icons in the cell's top-right corner. */
+function Gained({ level }: { level: number }) {
+  const types = GAINED.get(level)
+  if (!types) return null
+  return (
+    <span className="absolute top-0 right-0 flex gap-px" data-units-gained={level}>
+      {types.map((u) => (
+        <svg key={u.id} width={11} height={11} role="img" aria-label={`${u.name} from level ${level}`}>
+          <title>{`${u.name}: gained at level ${level}`}</title>
+          <UnitIcon type={u.id} x={0} y={0} size={11} fill="#334155" ink="#e2e8f0" />
+        </svg>
+      ))}
+    </span>
+  )
+}
+
 /** The cell a level is drawn in: 1-49 as printed, anything beyond in the 50+ box. */
 const cellOf = (level: number) => Math.min(Math.max(level, 1), BEYOND)
 
 export function ProgressTrack({ t }: { t: Table }) {
   const acting = actingEmpire(t)
+  const [showUnits, setShowUnitsState] = useState(savedShowUnits)
+  const setShowUnits = (on: boolean) => {
+    setShowUnitsState(on)
+    try {
+      localStorage.setItem(UNITS_KEY, on ? '1' : '0')
+    } catch {
+      // private mode: the choice just isn't remembered
+    }
+  }
   const empires = t.state.turnOrder.flatMap((p) => Object.values(t.view.empires).filter((e) => e.owner === p))
   const now = (e: Empire) => t.g.empires[e.id]?.level ?? e.level
   const at = new Map<number, Empire[]>()
@@ -83,6 +131,7 @@ export function ProgressTrack({ t }: { t: Table }) {
         title={dark ? `Level ${label}: Dark age space` : `Level ${label}`}
       >
         <span className={`absolute top-0 left-0.5 text-[8px] leading-tight ${dark ? 'text-neutral-400' : 'text-neutral-500'}`}>{label}</span>
+        {showUnits && <Gained level={level} />}
         {here.map((e) => chip(e, false))}
         {was.map((e) => chip(e, true))}
         {blues.map((name) => (
@@ -122,7 +171,13 @@ export function ProgressTrack({ t }: { t: Table }) {
         ))}
         {ranked.length === 0 && <li className="text-neutral-500">No empires on the track yet.</li>}
       </ol>
-      <p className="text-[10px] text-neutral-500">Shaded spaces are Dark ages. A ringed marker is acting now.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-neutral-500">
+        <p>Shaded spaces are Dark ages. A ringed marker is acting now.{showUnits ? ' Icons in a corner are the units gained there.' : ''}</p>
+        <label className="flex cursor-pointer items-center gap-1 text-neutral-400">
+          <input type="checkbox" checked={showUnits} onChange={(e) => setShowUnits(e.target.checked)} className="accent-amber-400" />
+          Units gained
+        </label>
+      </div>
     </div>
   )
 }

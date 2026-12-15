@@ -630,23 +630,23 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#4b5563') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
             {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
           </g>
         )
       })}
-      {/* The holders' colours (political), then their thin outlines (political and Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
+      {/* The holders' colours (faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
       {(political || contents) && (
         <g pointerEvents="none">
-          {political && [...landIds, ...g.islands.keys()].map((id) => {
+          {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
-            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={0.45} opacity={faded(id) ? 0.3 : 1} />
+            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? 0.45 : 0.14} opacity={faded(id) ? 0.3 : 1} />
           })}
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
             const r = realm(id)
             const d = r ? segPath(outerEdges(g, id, landIds.filter((b) => realm(b) === r))) : outline.get(id)
-            return hc && <path key={id} d={d} fill="none" stroke={hc} strokeWidth={0.35} strokeLinecap="round" strokeLinejoin="round" opacity={faded(id) ? 0.3 : 1} />
+            return hc && <path key={id} d={d} fill="none" stroke={hc} strokeWidth={political ? 0.35 : 0.9} strokeLinecap="round" strokeLinejoin="round" opacity={faded(id) ? 0.3 : 1} />
           })}
         </g>
       )}

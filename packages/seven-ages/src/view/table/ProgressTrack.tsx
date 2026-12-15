@@ -7,10 +7,12 @@
 // its marker shows where the plan leaves it, and a faint copy where it stands
 // now. Under the track, the empires in order of level, so a phone can read it
 // without picking out the chips. Hovering a marker shows the empire card
-// (./EmpireTip.tsx); a click glides the map to its capital. The empire acting
-// now gets a bigger, ringed marker, first in its space, and stands out in the
-// list too (Lior, 15 Dec 2026: "show the current empire bigger in the progress
-// chart").
+// (./EmpireTip.tsx); a click glides the map to its capital. The current
+// empire (EmpiresPanel.tsx focusEmpire: the one acting, or while you choose an
+// action the one highlighted in Orders) gets a marker twice the size, ringed,
+// first in its space, and stands out in the list too (Lior, 15 Dec 2026: "show
+// the current empire bigger in the progress chart", "during choose action, the
+// current empire should also have its progress marker doubled").
 //
 // The numbers (levels per age, the dark spaces) come from data/progress.ts,
 // like everything else that reads the track.
@@ -20,7 +22,7 @@ import { ageOf, BEYOND, isDark, LAST_LEVEL, LEVELS_PER_AGE, maxCityValue } from 
 import type { Empire } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import type { Table } from './context.ts'
-import { actingEmpire } from './EmpiresPanel.tsx'
+import { focusEmpire } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 
 /** Black or white, whichever reads on a counter colour. */
@@ -42,7 +44,9 @@ function initials(name: string): string {
 const cellOf = (level: number) => Math.min(Math.max(level, 1), BEYOND)
 
 export function ProgressTrack({ t }: { t: Table }) {
-  const acting = actingEmpire(t)
+  // The empire acting, or while choosing an action (placing markers, asked
+  // whether to flip one) the one highlighted in Orders.
+  const acting = focusEmpire(t)
   const empires = t.state.turnOrder.flatMap((p) => Object.values(t.view.empires).filter((e) => e.owner === p))
   const now = (e: Empire) => t.g.empires[e.id]?.level ?? e.level
   const at = new Map<number, Empire[]>()
@@ -66,10 +70,10 @@ export function ProgressTrack({ t }: { t: Table }) {
         type="button"
         {...(ghost ? {} : empireHover(t, e.id))}
         onClick={() => home && t.goTo(home)}
-        aria-label={`${e.name} (${t.name(e.owner)}), ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
+        aria-label={`${e.name} (${t.name(e.owner)})${current ? ', current empire' : ''}, ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
         title={ghost ? `${e.name} now, before the plan` : undefined}
-        aria-current={current ? 'true' : undefined}
-        className={`flex items-center justify-center rounded-sm leading-none font-bold ${current ? 'relative z-10 h-6 min-w-6 px-1 text-[11px] shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : 'h-4 min-w-4 px-0.5 text-[9px]'} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
+        data-current={current ? 'true' : undefined}
+        className={`flex items-center justify-center rounded-sm leading-none font-bold ${current ? 'relative z-10 h-8 min-w-8 px-1 text-[13px] shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : 'h-4 min-w-4 px-0.5 text-[9px]'} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
         style={{ background: bg, color: inkOn(bg) }}
       >
         {initials(e.name)}

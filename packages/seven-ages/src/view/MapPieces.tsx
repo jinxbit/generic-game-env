@@ -114,7 +114,7 @@ export function stackContents(units: Unit[]): { type: string; count: number }[] 
 /** Size of a stack token, in map units. */
 export const TOKEN = 9
 
-function ink(hex: string): string {
+export function ink(hex: string): string {
   const n = parseInt(hex.replace('#', ''), 16)
   if (Number.isNaN(n)) return '#fff'
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]

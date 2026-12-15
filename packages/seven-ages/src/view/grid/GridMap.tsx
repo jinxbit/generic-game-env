@@ -19,10 +19,10 @@
 // It zooms like the map: see GridScroller.
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
+import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { CLASS_ICON, DEFAULT_LAYERS, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridFor, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
@@ -671,13 +671,14 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           {Object.entries(badges).map(([id, b]) => {
             const p = centre(id)
             if (!p) return null
-            const w = Math.max(12, b.text.length * 4 + 5)
-            const h = 7.5
+            // Small, low on the square, so the pieces above it stay in sight (Lior, 15 Dec 2026).
+            const w = Math.max(7, b.text.length * 2.1 + 3)
+            const h = 4.2
             const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
             return (
-              <g key={id} transform={`translate(${p.x} ${p.y + S / 2 - h / 2 - 0.5})`}>
+              <g key={id} transform={`translate(${p.x} ${p.y + S / 2 - h / 2 - 0.4})`}>
                 <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.5} />
-                <text y={h * 0.3} textAnchor="middle" fontSize={5.4} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
+                <text y={h * 0.3} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
                   {b.text}
                 </text>
               </g>
@@ -737,21 +738,52 @@ function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: str
   return <path d={`M${x} ${y} h4 l-4 4 z`} fill={fill} pointerEvents="none" />
 }
 
-/** One empire's stack as text: own stacks by type with counts, another's top counter and how many more (all the rules let you see). */
-function stackLine(units: Unit[], mine: boolean): string {
-  if (!units.length) return ''
-  const icon = (type: string) => (type === HIDDEN_UNIT ? '?' : UNIT_TYPE[type] ? CLASS_ICON[UNIT_TYPE[type].cls] : '?')
-  if (!mine) return `${icon(units[0].type)}${units.length > 1 ? ` +${units.length - 1}` : ''}`
-  return stackContents(units)
-    .map((g) => `${icon(g.type)}${g.count > 1 ? g.count : ''}`)
-    .join(' ')
+/** A unit type in three letters or so, for the Contents mode's chips. */
+const SHORT: Record<string, string> = {
+  spear: 'Spr', rifle: 'Rif', sword: 'Swd', motorised: 'Mot', archer: 'Arc', cannon: 'Can', catapult: 'Cat', artillery: 'Art',
+  chariot: 'Cha', knight: 'Kni', ltHorse: 'LtH', tank: 'Tnk', hsArcher: 'HsA', horseArtillery: 'HoA',
+  galley: 'Gal', cruiser: 'Cru', shipOfTheLine: 'SoL', battleship: 'BSh', fighter: 'Ftr', bomber: 'Bmb',
+  elephant: 'Ele', nuke: 'Nuk', starwars: 'SW',
+}
+
+interface Chip {
+  text: string
+  fill: string
+  ink: string
+  /** Plain text after the chip ("2", "+3"). */
+  after?: string
+  title: string
 }
 
 /**
- * An area in Contents mode: its name, then one line per stack (a dot in the
- * empire's colour, the units, ♛ per leader), then what stands there: city
- * (★ a capital), fort, temple, artefacts, disorder. A thin bar along the top
- * in the holder's colour says whose it is.
+ * One empire's stack as chips: own stacks by type with counts (and what its
+ * ships carry), another's top counter and how many more (all the rules let
+ * you see), then its leaders.
+ */
+function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
+  const fg = ink(sk.colour)
+  const chip = (type: string, after?: string): Chip => {
+    const t = UNIT_TYPE[type]
+    return { text: type === HIDDEN_UNIT || !t ? '?' : (SHORT[type] ?? t.name.slice(0, 3)), fill: sk.colour, ink: fg, after, title: type === HIDDEN_UNIT || !t ? 'hidden unit' : t.name }
+  }
+  const out: Chip[] = []
+  if (sk.units.length) {
+    if (sk.mine) {
+      for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? String(g.count) : undefined))
+      const aboard = Object.values(game.units).filter((u) => u.area === area && u.aboard && u.empireId === sk.empireId).length
+      if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
+    } else out.push(chip(sk.units[0].type, sk.units.length > 1 ? `+${sk.units.length - 1}` : undefined))
+  }
+  for (const l of sk.leaders) out.push({ text: '♛', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: '#fff', title: l.named ? l.name : 'leader' })
+  return out
+}
+
+/**
+ * An area in Contents mode: its name, then one row per stack (a dot in the
+ * empire's colour, then chips in the counter colour: the unit type in short
+ * with a count, ♛ per leader; a row that runs out of room wraps), then what
+ * stands there: city (★ a capital), fort, temple, artefacts, disorder. A thin
+ * bar along the top in the holder's colour says whose it is.
  */
 function ContentsList({ game, area, cell, island, me, layers }: { game: GameData; area: MapArea; cell: Cell | undefined; island: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
   if (!cell) return null
@@ -765,7 +797,7 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
   const stacks = layers.units ? stacksIn(game, area.id, me) : []
   const site: string[] = []
   if (st && layers.sites) {
-    if (st.city) site.push(`${st.capitalOf ? '★' : ''}${st.city}`)
+    if (st.city) site.push(`${st.capitalOf ? '★' : 'city '}${st.city}`)
     if (st.fort) site.push('fort')
     if (st.disordered) site.push('disorder')
   }
@@ -773,32 +805,71 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
     if (st.temple) site.push('temple')
     if (st.artefacts.length) site.push(`◆${st.artefacts.length > 1 ? st.artefacts.length : ''}`)
   }
-  const font = island ? 2.4 : 3
-  const line = font + 0.9
-  const nameSize = Math.min(island ? 2.8 : 3.2, (w * 1.75) / Math.max(4, area.name.length))
-  const room = Math.floor((w - nameSize - 2.5 - (site.length ? line : 0)) / line)
-  const shown = stacks.slice(0, Math.max(1, room))
-  const more = stacks.length - shown.length
+  const k = island ? 0.8 : 1
+  const font = 2.5 * k
+  const chipH = 3.4 * k
+  const rowH = chipH + 0.6
+  const nameSize = Math.min(3.2 * k, (w * 1.75) / Math.max(4, area.name.length))
+  const top = y0 + nameSize + 2.4
+  const bottom = y0 + w - (site.length ? font + 1.4 : 0.6)
+  // Lay the chips out in rows, wrapping inside the square; what doesn't fit ends in "…".
+  const placed: { x: number; y: number; c: Chip; dot?: string }[] = []
+  let y = top
+  let cut = false
+  for (const sk of stacks) {
+    if (y + chipH > bottom) {
+      cut = true
+      break
+    }
+    let x = x0 + 3
+    placed.push({ x: x0 + 1.6, y, c: { text: '', fill: '', ink: '', title: '' }, dot: sk.colour })
+    for (const c of stackChips(game, area.id, sk)) {
+      const cw = c.text.length * font * 0.62 + 1.2 + (c.after ? c.after.length * font * 0.6 + 0.5 : 0)
+      if (x + cw > x0 + w - 0.4 && x > x0 + 3) {
+        y += rowH
+        x = x0 + 3
+        if (y + chipH > bottom) {
+          cut = true
+          break
+        }
+      }
+      placed.push({ x, y, c })
+      x += cw + 0.7
+    }
+    if (cut) break
+    y += rowH
+  }
   return (
     <g pointerEvents="none" data-contents={area.id}>
       {holderColour && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
       <text x={x0 + w / 2} y={y0 + 1.6 + nameSize} textAnchor="middle" fontSize={nameSize} fontWeight={700} fill={area.kind === 'land' ? '#e5e7eb' : '#bae6fd'} fontStyle={area.kind === 'land' ? undefined : 'italic'}>
         {area.name}
       </text>
-      {shown.map((sk, i) => {
-        const y = y0 + nameSize + 2.5 + (i + 1) * line - 0.8
-        const text = `${stackLine(sk.units, sk.mine)}${sk.leaders.length ? ` ${'♛'.repeat(Math.min(sk.leaders.length, 3))}` : ''}${i === shown.length - 1 && more > 0 ? ` …+${more}` : ''}`
+      {placed.map(({ x, y: cy, c, dot }, i) => {
+        if (dot) return <circle key={i} cx={x} cy={cy + chipH / 2} r={0.8 * k} fill={dot} stroke="#0b0f17" strokeWidth={0.2} />
+        const tw = c.text.length * font * 0.62 + 1.2
         return (
-          <g key={sk.empireId}>
-            <circle cx={x0 + 1.8} cy={y - font * 0.35} r={0.9} fill={sk.colour} stroke="#0b0f17" strokeWidth={0.2} />
-            <text x={x0 + 3.2} y={y} fontSize={font} fill="#f9fafb">
-              {text}
+          <g key={i}>
+            <title>{c.title}</title>
+            <rect x={x} y={cy} width={tw} height={chipH} rx={0.6} fill={c.fill} stroke="#0b0f17" strokeWidth={0.2} />
+            <text x={x + tw / 2} y={cy + chipH * 0.74} textAnchor="middle" fontSize={font} fontWeight={800} fill={c.ink}>
+              {c.text}
             </text>
+            {c.after && (
+              <text x={x + tw + 0.4} y={cy + chipH * 0.74} fontSize={font} fontWeight={700} fill="#f9fafb">
+                {c.after}
+              </text>
+            )}
           </g>
         )
       })}
+      {cut && (
+        <text x={x0 + w - 1} y={bottom + 0.2} textAnchor="end" fontSize={font} fontWeight={800} fill="#f9fafb">
+          …
+        </text>
+      )}
       {site.length > 0 && (
-        <text x={x0 + 1.2} y={y0 + w - 1.2} fontSize={font * 0.85} fill="#fde68a">
+        <text x={x0 + 1.2} y={y0 + w - 1.2} fontSize={font * 0.95} fill="#fde68a">
           {site.join(' · ')}
         </text>
       )}

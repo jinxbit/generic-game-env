@@ -1428,12 +1428,14 @@ function BuildFlow({ t }: { t: Table }) {
           {area.choices.map((c) => (
             <button key={`${c.kind}-${c.id}`} type="button" disabled={t.submitting || c.cost > b.money} className={secondary} onClick={() => buildNow(t, area.id, c)}>
               {c.name} <strong className="text-amber-300">${c.cost}</strong>
+              {c.pool && <span className="ml-1 text-[11px] text-neutral-400">{c.pool.left}/{c.pool.total} left</span>}
             </button>
           ))}
           {area.unavailable.map((c) => (
             <WhyNot key={`${c.kind}-${c.id}`} name={c.name} cost={c.cost} reasons={c.reasons}>
               <button type="button" disabled className={`${secondary} pointer-events-none`} aria-label={`${c.name} $${c.cost}: ${c.reasons.join(' ')}`}>
                 {c.name} <strong className="text-neutral-400">${c.cost}</strong>
+                {c.pool && <span className="ml-1 text-[11px]">{c.pool.left}/{c.pool.total} left</span>}
               </button>
             </WhyNot>
           ))}

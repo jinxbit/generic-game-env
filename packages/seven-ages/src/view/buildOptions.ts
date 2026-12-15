@@ -15,7 +15,7 @@
 import { cardById } from '../data/cards/index.ts'
 import { FORT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
-import { buildCheck, fortCheck } from '../engine/production.ts'
+import { buildCheck, counterPool, fortCheck } from '../engine/production.ts'
 import { ageOfEmpire, areasOf, startsOf } from '../engine/query.ts'
 import { setupLeader } from '../engine/start.ts'
 import { contextFor, type GameState } from '../rules.ts'
@@ -27,6 +27,8 @@ export interface BuildChoice {
   id: string
   name: string
   cost: number
+  /** Units: counters left to build from, out of how many (Lior, 15 Dec 2026). Types of one line share them. */
+  pool?: { left: number; total: number }
 }
 
 export interface BuildArea {
@@ -67,7 +69,7 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
     for (const t of UNIT_TYPES) {
       const check = buildCheck(ctx, t.id, id)
       if (check.never || check.cost === null) continue
-      const choice: BuildChoice = { kind: 'unit', id: t.id, name: t.name, cost: check.cost }
+      const choice: BuildChoice = { kind: 'unit', id: t.id, name: t.name, cost: check.cost, pool: counterPool(ctx, e, t) }
       if (check.blocked.length) unavailable.push({ ...choice, reasons: check.blocked })
       else choices.push(choice)
     }

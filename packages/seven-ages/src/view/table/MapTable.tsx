@@ -1043,12 +1043,13 @@ function BuildStrip({ t, area, onPlan }: { t: Table; area: AreaId; onPlan: () =>
               type="button"
               disabled={!afford}
               onClick={() => buildNow(t, area, c)}
-              aria-label={`Build ${c.name} for ${c.cost}`}
+              aria-label={`Build ${c.name} for ${c.cost}${c.pool ? `, ${c.pool.left} of ${c.pool.total} left` : ''}`}
               className="flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 active:border-amber-400 disabled:opacity-35"
             >
               {c.kind === 'unit' ? <UnitShield type={c.id} set={set} small /> : <span className="text-xl leading-6 text-amber-300">{c.kind === 'fort' ? '▣' : '♛'}</span>}
               <span className="w-full truncate text-center">{c.name}</span>
               <span className="font-semibold text-amber-300">${c.cost}</span>
+              {c.pool && <span className="whitespace-nowrap text-[10px] text-neutral-400">{c.pool.left}/{c.pool.total} left</span>}
             </button>
           )
         })}

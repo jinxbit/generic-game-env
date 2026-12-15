@@ -73,6 +73,30 @@ describe('builds that can’t be made now', () => {
     expect(unit.reasons.some((r) => /costs/.test(r))).toBe(true)
   })
 
+  it('counts the counters left of each unit, down to none when the pool runs out', () => {
+    const s = structuredClone(reachProduction())
+    const st = s.game.step
+    if (st.kind !== 'build') throw new Error('not building')
+    const area = buildOptions(s, st.player)!.areas.find((a) => a.choices.some((c) => c.kind === 'unit'))!
+    const unit = area.choices.find((c) => c.kind === 'unit')!
+    const { left, total } = unit.pool!
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThanOrEqual(total)
+    const find = () => {
+      const a = buildOptions(s, st.player)!.areas.find((x) => x.id === area.id)!
+      return { can: a.choices.find((c) => c.id === unit.id), cannot: a.unavailable.find((c) => c.id === unit.id) }
+    }
+    const set = s.game.empires[st.empireId].counterSet
+    const add = (n: number) => (s.game.units[`x${n}`] = { ...Object.values(s.game.units)[0], id: `x${n}`, type: unit.id, set })
+    add(0)
+    const one = find()
+    expect((one.can ?? one.cannot)?.pool).toEqual({ left: left - 1, total })
+    for (let i = 1; i < left; i++) add(i)
+    expect(find().can).toBeUndefined()
+    expect(find().cannot?.pool).toEqual({ left: 0, total })
+    expect(find().cannot?.reasons.some((r) => /left in the/.test(r))).toBe(true)
+  })
+
   it('never lists a type beyond the empire’s progress level', () => {
     const s = reachProduction()
     const st = s.game.step

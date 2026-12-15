@@ -31,8 +31,7 @@ import type { ActionKind, AreaId, Card, EmpireId, GameAction, MarkerFace, Player
 import { empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
-import type { BuildArea, BuildChoice } from '../buildOptions.ts'
-import { areaLayout } from './areaLayout.ts'
+import type { BuildChoice } from '../buildOptions.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
 import { handPickMode } from './HandTray.tsx'
@@ -1331,85 +1330,6 @@ function Upkeep({ t }: { t: Table }) {
   )
 }
 
-/** How the build panel lays out its area buttons: as they lie on the map, or as a list. */
-type AreaButtonsLayout = 'map' | 'list'
-const AREA_BUTTONS_KEY = 'sevenAges.buildAreaButtons'
-
-function readAreaButtonsLayout(): AreaButtonsLayout {
-  try {
-    return globalThis.localStorage?.getItem(AREA_BUTTONS_KEY) === 'list' ? 'list' : 'map'
-  } catch {
-    return 'map'
-  }
-}
-
-/**
- * The areas to build in, one button each, laid out the way the areas lie on
- * the map (areaLayout.ts: neighbours keep their sides, empty rows and columns
- * dropped) — or, switched to List, in one wrapping row as before. The choice
- * is kept in this browser.
- */
-function BuildAreaButtons({ t, areas, placed }: { t: Table; areas: BuildArea[]; placed?: Partial<Record<AreaId, number>> }) {
-  const [layout, setLayout] = useState<AreaButtonsLayout>(readAreaButtonsLayout)
-  const ids = useMemo(() => areas.map((a) => a.id), [areas])
-  const grid = useMemo(() => areaLayout(t.g.map, ids), [t.g.map, ids])
-  const pick = (l: AreaButtonsLayout) => {
-    setLayout(l)
-    try {
-      globalThis.localStorage?.setItem(AREA_BUTTONS_KEY, l)
-    } catch {
-      // Private mode: the choice lasts this page only.
-    }
-  }
-  const button = (a: BuildArea, inGrid: boolean) => {
-    // Nothing at all: struck through. Only things that can't be built now: open, to see why.
-    const full = a.choices.length === 0 && a.unavailable.length === 0
-    const blocked = a.choices.length === 0 && !full
-    const at = grid.at.get(a.id)
-    return (
-      <button
-        key={a.id}
-        type="button"
-        {...areaHover(t, a.id)}
-        disabled={full}
-        onClick={() => t.setSelected(t.selected === a.id ? null : a.id)}
-        className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''} ${blocked ? 'text-neutral-500' : ''} ${inGrid ? 'min-h-[2.5rem] px-1 leading-tight break-words' : ''}`}
-        style={inGrid && at ? { gridColumn: at.col + 1, gridRow: at.row + 1 } : undefined}
-        title={full ? 'Nothing more can be built here' : undefined}
-      >
-        {a.name}
-        {placed?.[a.id] ? <span className="ml-1 opacity-70">· {placed[a.id]} built</span> : null}
-      </button>
-    )
-  }
-  const seg = (on: boolean) => `px-1.5 py-0.5 ${on ? 'bg-neutral-700 text-neutral-100' : 'text-neutral-400 hover:text-neutral-200'}`
-  return (
-    <div>
-      {areas.length > 1 && (
-        <div className="mb-1 flex justify-end">
-          <span className="inline-flex overflow-hidden rounded border border-neutral-700 text-[10px]" role="group" aria-label="Lay out the areas">
-            <button type="button" className={seg(layout === 'map')} aria-pressed={layout === 'map'} onClick={() => pick('map')} title="Areas laid out as they lie on the map">
-              As on map
-            </button>
-            <button type="button" className={seg(layout === 'list')} aria-pressed={layout === 'list'} onClick={() => pick('list')} title="Areas in a list">
-              List
-            </button>
-          </span>
-        </div>
-      )}
-      {layout === 'map' ? (
-        <div className="overflow-x-auto">
-          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(4.5rem, 1fr))` }} data-testid="build-area-map">
-            {areas.map((a) => button(a, true))}
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-1">{areas.map((a) => button(a, false))}</div>
-      )}
-    </div>
-  )
-}
-
 function BuildFlow({ t }: { t: Table }) {
   const b = t.building
   const bp = t.buildPlan
@@ -1490,7 +1410,19 @@ function BuildFlow({ t }: { t: Table }) {
     <PlanFlow dock={dock}>
       <Upkeep t={t} />
       <Question sub={area ? `Click a unit to add it to the plan in ${area.name}.` : 'Click a pink area on the map (or below) — a ring of priced units opens. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
-      <BuildAreaButtons t={t} areas={b.areas} placed={s.kind === 'build' ? s.placed : undefined} />
+      <div className="flex flex-wrap gap-1">
+        {b.areas.map((a) => {
+          // Nothing at all: struck through. Only things that can't be built now: open, to see why.
+          const full = a.choices.length === 0 && a.unavailable.length === 0
+          const blocked = a.choices.length === 0 && !full
+          return (
+            <button key={a.id} type="button" {...areaHover(t, a.id)} disabled={full} onClick={() => t.setSelected(t.selected === a.id ? null : a.id)} className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''} ${blocked ? 'text-neutral-500' : ''}`} title={full ? 'Nothing more can be built here' : undefined}>
+              {a.name}
+              {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
+            </button>
+          )
+        })}
+      </div>
       {area && (
         <div className="mt-2 flex flex-wrap gap-1">
           {area.choices.map((c) => (

@@ -39,6 +39,7 @@ import { SourcesGraph } from './SourcesGraph.tsx'
 import { WorldGraph } from './WorldGraph.tsx'
 import { annalRecords, keeperBias, keeperRecords, sourceFateNote } from '../../chronicleRecords.ts'
 import { subjectGameRecord, type GameRecordTurn } from '../../chronicleGameRecord.ts'
+import { copyText } from './copyText.ts'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
@@ -59,7 +60,7 @@ function metaLine(m: AnnalMeta | undefined): string {
 }
 
 async function copy(text: string, done: () => void) {
-  await navigator.clipboard?.writeText(text)
+  await copyText(text)
   done()
 }
 

@@ -12,6 +12,7 @@ import type { GameState } from '../../rules.ts'
 import type { ChroniclePodcast, GameAction, PlayerId } from '../../types.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
+import { copyText } from './copyText.ts'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
 const button = 'rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40'
@@ -77,7 +78,7 @@ export function PodcastView({ state, me, submitting, onAction, askClaude }: { st
                       {background.busy ? 'Claude is writing it…' : 'Write the episode'}
                     </button>
                   )}
-                  <button className={small} disabled={!podcastBrief(state, asked, [...ids])} onClick={() => void navigator.clipboard?.writeText(podcastBrief(state, asked, [...ids])?.prompt ?? '').then(() => flash('brief'))}>
+                  <button className={small} disabled={!podcastBrief(state, asked, [...ids])} onClick={() => void copyText(podcastBrief(state, asked, [...ids])?.prompt ?? '').then(() => flash('brief'))}>
                     {copied === 'brief' ? 'Copied' : 'Copy prompt'}
                   </button>
                 </div>
@@ -106,7 +107,7 @@ export function PodcastView({ state, me, submitting, onAction, askClaude }: { st
 
 function Episode({ state, episode: p, canAct, canWrite, onDelete, onRegenerate }: { state: GameState; episode: ChroniclePodcast; canAct: boolean; canWrite: boolean; onDelete: () => void; onRegenerate: () => void }) {
   const [copied, setCopied] = useState('')
-  const copy = (what: string, text: string) => void navigator.clipboard?.writeText(text).then(() => (setCopied(what), setTimeout(() => setCopied(''), 2500)))
+  const copy = (what: string, text: string) => void copyText(text).then(() => (setCopied(what), setTimeout(() => setCopied(''), 2500)))
   return (
     <details className="rounded border border-neutral-800 p-2">
       <summary className="cursor-pointer">

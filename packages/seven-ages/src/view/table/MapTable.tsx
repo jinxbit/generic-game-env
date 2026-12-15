@@ -370,6 +370,8 @@ const MODES: { id: MapMode; label: string }[] = [
   { id: 'political', label: 'Political' },
   { id: 'range', label: 'Range' },
   { id: 'religion', label: 'Religion' },
+  // What each area holds, as text: the grid map only (a printed area has no room), so it switches the map to the grid.
+  { id: 'contents', label: 'Contents' },
 ]
 
 const LAYERS: { key: keyof Layers; label: string }[] = [
@@ -414,7 +416,7 @@ function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi
         </div>
       )}
       <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map mode">
-        {MODES.map((m) => (
+        {MODES.filter((m) => m.id !== 'contents' || hasGrid(t.g.map.id)).map((m) => (
           <button key={m.id} type="button" className={seg(t.mode === m.id)} aria-pressed={t.mode === m.id} onClick={() => t.setMode(m.id)}>
             {m.label}
           </button>
@@ -588,7 +590,8 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false, 
       onMouseLeave={() => setHover(null)}
     >
       <MapOrGrid
-        grid={mapViewOf(t, api) === 'grid'}
+        grid={mapViewOf(t, api) === 'grid' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
+        contents={t.mode === 'contents'}
         fill
         noZoomButtons={compact}
         map={t.g.map}

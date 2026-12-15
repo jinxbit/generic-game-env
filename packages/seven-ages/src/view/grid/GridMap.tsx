@@ -19,9 +19,10 @@
 // It zooms like the map: see GridScroller.
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AreaId, MapArea } from '../../types.ts'
+import type { AreaId, GameData, MapArea, Unit } from '../../types.ts'
+import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { DEFAULT_LAYERS, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { CLASS_ICON, DEFAULT_LAYERS, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridFor, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
@@ -545,7 +546,7 @@ function fitName(name: string, width: number, max: number): number {
   return Math.min(max, (width * 1.75) / Math.max(4, name.length))
 }
 
-function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, connectors, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -621,7 +622,8 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? '#4b5563' : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
             {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={1.4} strokeLinejoin="round" pointerEvents="none" />}
           </g>
         )
@@ -659,9 +661,11 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
       </g>
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
-        return a ? <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{pieces(a, g.islands.has(id))}</g> : null
+        if (!a) return null
+        const island = g.islands.has(id)
+        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList game={game} area={a} cell={g.anchor.get(id)} island={island} me={me} layers={layers} /> : pieces(a, island)}</g>
       })}
-      {fans}
+      {!contents && fans}
       {badges && (
         <g pointerEvents="none">
           {Object.entries(badges).map(([id, b]) => {
@@ -718,6 +722,85 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
             )
           })}
         </g>
+      )}
+    </g>
+  )
+}
+
+/** Land in Contents mode: dark, so the lists read; the terrain stays as a corner flag. */
+const CONTENTS_LAND = '#111827'
+
+function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: string; island: boolean }) {
+  if (!cell) return null
+  const x = cell[0] * S + (island ? 4 : 0.6)
+  const y = cell[1] * S + (island ? 4 : 0.6)
+  return <path d={`M${x} ${y} h4 l-4 4 z`} fill={fill} pointerEvents="none" />
+}
+
+/** One empire's stack as text: own stacks by type with counts, another's top counter and how many more (all the rules let you see). */
+function stackLine(units: Unit[], mine: boolean): string {
+  if (!units.length) return ''
+  const icon = (type: string) => (type === HIDDEN_UNIT ? '?' : UNIT_TYPE[type] ? CLASS_ICON[UNIT_TYPE[type].cls] : '?')
+  if (!mine) return `${icon(units[0].type)}${units.length > 1 ? ` +${units.length - 1}` : ''}`
+  return stackContents(units)
+    .map((g) => `${icon(g.type)}${g.count > 1 ? g.count : ''}`)
+    .join(' ')
+}
+
+/**
+ * An area in Contents mode: its name, then one line per stack (a dot in the
+ * empire's colour, the units, ♛ per leader), then what stands there: city
+ * (★ a capital), fort, temple, artefacts, disorder. A thin bar along the top
+ * in the holder's colour says whose it is.
+ */
+function ContentsList({ game, area, cell, island, me, layers }: { game: GameData; area: MapArea; cell: Cell | undefined; island: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
+  if (!cell) return null
+  const inset = island ? 4 : 0
+  const x0 = cell[0] * S + inset
+  const y0 = cell[1] * S + inset
+  const w = S - 2 * inset
+  const st = game.areas[area.id]
+  const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game.empires[st.heldBy] : null
+  const holderColour = holder ? unitColour(holder.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
+  const stacks = layers.units ? stacksIn(game, area.id, me) : []
+  const site: string[] = []
+  if (st && layers.sites) {
+    if (st.city) site.push(`${st.capitalOf ? '★' : ''}${st.city}`)
+    if (st.fort) site.push('fort')
+    if (st.disordered) site.push('disorder')
+  }
+  if (st && layers.artefacts) {
+    if (st.temple) site.push('temple')
+    if (st.artefacts.length) site.push(`◆${st.artefacts.length > 1 ? st.artefacts.length : ''}`)
+  }
+  const font = island ? 2.4 : 3
+  const line = font + 0.9
+  const nameSize = Math.min(island ? 2.8 : 3.2, (w * 1.75) / Math.max(4, area.name.length))
+  const room = Math.floor((w - nameSize - 2.5 - (site.length ? line : 0)) / line)
+  const shown = stacks.slice(0, Math.max(1, room))
+  const more = stacks.length - shown.length
+  return (
+    <g pointerEvents="none" data-contents={area.id}>
+      {holderColour && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
+      <text x={x0 + w / 2} y={y0 + 1.6 + nameSize} textAnchor="middle" fontSize={nameSize} fontWeight={700} fill={area.kind === 'land' ? '#e5e7eb' : '#bae6fd'} fontStyle={area.kind === 'land' ? undefined : 'italic'}>
+        {area.name}
+      </text>
+      {shown.map((sk, i) => {
+        const y = y0 + nameSize + 2.5 + (i + 1) * line - 0.8
+        const text = `${stackLine(sk.units, sk.mine)}${sk.leaders.length ? ` ${'♛'.repeat(Math.min(sk.leaders.length, 3))}` : ''}${i === shown.length - 1 && more > 0 ? ` …+${more}` : ''}`
+        return (
+          <g key={sk.empireId}>
+            <circle cx={x0 + 1.8} cy={y - font * 0.35} r={0.9} fill={sk.colour} stroke="#0b0f17" strokeWidth={0.2} />
+            <text x={x0 + 3.2} y={y} fontSize={font} fill="#f9fafb">
+              {text}
+            </text>
+          </g>
+        )
+      })}
+      {site.length > 0 && (
+        <text x={x0 + 1.2} y={y0 + w - 1.2} fontSize={font * 0.85} fill="#fde68a">
+          {site.join(' · ')}
+        </text>
       )}
     </g>
   )

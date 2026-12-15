@@ -27,7 +27,7 @@ export const PANELS: { id: PanelId; title: string }[] = [
   { id: 'combat', title: 'Combat' },
   { id: 'chat', title: 'Chat' },
   { id: 'chronicle', title: 'Chronicle' },
-  { id: 'cards', title: 'Cards & reference' },
+  { id: 'cards', title: 'Hand' },
 ]
 
 export const PANEL_TITLE = Object.fromEntries(PANELS.map((p) => [p.id, p.title])) as Record<PanelId, string>

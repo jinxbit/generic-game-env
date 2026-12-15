@@ -241,6 +241,26 @@ describe('map table', () => {
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
   })
 
+  it('shows the units gained on each Progress track space, and hides them when unticked', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    try {
+      render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+      fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
+      const track = screen.getAllByLabelText('Progress track')[0]
+      expect(within(track).getByRole('img', { name: 'Rifle from level 28' })).toBeTruthy()
+      expect(within(track).getByRole('img', { name: 'Star Wars from level 49' })).toBeTruthy()
+      fireEvent.click(within(track.parentElement!).getByRole('checkbox', { name: 'Units gained' }))
+      expect(within(track).queryByRole('img', { name: 'Rifle from level 28' })).toBeNull()
+      expect(localStorage.getItem('seven-ages:progressUnits')).toBe('0')
+    } finally {
+      localStorage.clear()
+    }
+  })
+
   it('floats the Treasury window over the map on M: every empire’s money, grouped by player or richest first', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 2000 && s.status === 'active'; i++) {

@@ -863,7 +863,8 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
   const nameSize = Math.min(3.2 * k, (w * 1.75) / Math.max(4, area.name.length))
   // The site line sits right under the name, clear of the square's edges, where
   // the empire and build outlines run and hid it (Lior, 15 Dec 2026).
-  const siteSize = font * 0.95
+  const siteText = site.join(' · ')
+  const siteSize = Math.min(font * 0.95, ((w - 1.5) * 1.7) / Math.max(1, siteText.length))
   const siteY = y0 + nameSize + 2.2 + siteSize * 0.8
   const top = y0 + nameSize + 2.4 + (site.length ? siteSize + 0.6 : 0)
   const bottom = y0 + w - 1.8
@@ -934,7 +935,7 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
       )}
       {site.length > 0 && (
         <text x={x0 + w / 2} y={siteY} textAnchor="middle" fontSize={siteSize} fontWeight={700} fill="#fde68a" stroke="#0b0f17" strokeWidth={0.6} paintOrder="stroke">
-          {site.join(' · ')}
+          {siteText}
         </text>
       )}
     </g>

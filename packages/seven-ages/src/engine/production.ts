@@ -654,6 +654,53 @@ export function isWaterArea(ctx: Ctx, area: AreaId): boolean {
   return isWater(ix(ctx), area)
 }
 
+/** One kind of thing a Production could build, as productionBuilds forecasts it. */
+export interface BuildForecast {
+  /** Unit type id, or 'fort'. */
+  id: string
+  name: string
+  /** Cheapest and dearest it would cost in the areas it may go (an Administrator makes one area cheaper), after total halvings. */
+  cost: number
+  maxCost: number
+  /** How many of the empire's areas it could be built in. */
+  areas: number
+  /** Units: counters left to build from, out of how many. */
+  pool?: { left: number; total: number }
+  /** Why none could be built, beyond money (no counters left, a trade it still needs…); empty when it can. */
+  blocked: string[]
+}
+
+/**
+ * What an empire could build if a Production began now (Lior, 15 Dec 2026:
+ * "in the production action selection pop up, show which units can be
+ * produced"): every unit type within its reach and a fort, each with its
+ * cost, its counters left and why it can't be built at all. The same checks
+ * buildCheck and fortCheck make once the Production is under way —
+ * typeProblems / commonProblems, buildAreaProblem, unitCost and costHalvings —
+ * but read outside a Production step, and leaving money to the caller (the
+ * treasury then is productionOutlook's `remaining`). Types the empire can
+ * never build at its level, or has no area for (ships with no coast), are left
+ * out. A forecast: a Production's own effects (Patrie en Danger) aren't known
+ * yet. Reads only.
+ */
+export function productionBuilds(ctx: Ctx, e: Empire): BuildForecast[] {
+  const m = ix(ctx)
+  const own = areasOf(ctx, e.id)
+  const halvings = costHalvings(ctx, e)
+  const out: BuildForecast[] = []
+  for (const type of Object.values(UNIT_TYPE)) {
+    const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
+    const p = common ? commonProblems(ctx, e, type, 0) : typeProblems(ctx, e, type)
+    if (p.never) continue
+    const costs = own.filter((a) => buildAreaProblem(ctx, e, type, a) === null).map((a) => halve(unitCost(ctx, e, type, a), halvings))
+    if (!costs.length) continue
+    out.push({ id: type.id, name: type.name, cost: Math.min(...costs), maxCost: Math.max(...costs), areas: costs.length, pool: counterPool(ctx, e, type), blocked: p.blocked })
+  }
+  const fortAreas = own.filter((a) => isLand(m, a) && !ctx.g.areas[a]?.fort).length
+  if (fortAreas) out.push({ id: 'fort', name: 'Fort', cost: FORT_COST, maxCost: FORT_COST, areas: fortAreas, blocked: isBarbarian(ctx, e) ? ['Barbarians can’t build forts (13.009).'] : [] })
+  return out
+}
+
 export const BUILDABLE = (ctx: Ctx, e: Empire): UnitType[] => Object.values(UNIT_TYPE).filter((t) => mayBuildType(ctx, e, t) === null)
 
 export function artefactName(id: string): string {

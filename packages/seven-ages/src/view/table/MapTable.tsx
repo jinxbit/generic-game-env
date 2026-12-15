@@ -124,12 +124,16 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     if (lastBattle > seenBattle.current) setBattleResult(lastBattle)
     seenBattle.current = lastBattle
   }, [lastBattle])
-  // The map mode follows the question: markers are placed on the political map, trade partners are found by range.
+  // The map mode follows the question: markers are placed on the political map, trade partners are found by range,
+  // and building shows what each area holds (Contents, on maps with a grid; Lior, 15 Dec 2026).
   const stepKind = g.step.kind
+  const buildStep = stepKind === 'build' || (stepKind === 'setup' && 'stage' in g.step && g.step.stage === 'build')
+  const gridMap = hasGrid(g.map.id)
   useEffect(() => {
     if (stepKind === 'markers') setMode('political')
     if (stepKind === 'tradePartner') setMode('range')
-  }, [stepKind])
+    if (buildStep && gridMap) setMode('contents')
+  }, [stepKind, buildStep, gridMap])
   const me = myPlayerId
   const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))
   // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
@@ -796,8 +800,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * side drawers and then a sheet opened from handles on both edges):
  *  - a tap on an area shows it in the panel — the area card a desktop shows
  *    on hover (./HoverCard.tsx), since a phone has no hover; there are no
- *    ring menus on the map: an area opened for a manoeuvre, or picked to
- *    build in, opens the Orders on its choices instead;
+ *    ring menus on the map: an area opened for a manoeuvre opens the Orders
+ *    on its choices instead, and one picked to build in shows only what can
+ *    be built there (BuildStrip);
  *  - otherwise the panel is one row of tabs with the Orders in the middle
  *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
  *    the turn: the Plan (what is planned and the button that sends it, drawn
@@ -825,7 +830,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  */
 function MobileTable({ t, api, platform, render }: { t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
   // What the panel shows: an area, the tabs, or nothing.
-  const [open, setOpen] = useState<'tabs' | 'area' | null>(null)
+  const [open, setOpen] = useState<'tabs' | 'area' | 'build' | null>(null)
   const [area, setArea] = useState<AreaId | null>(null)
   const [current, setCurrent] = useState('orders')
   const tabRow = useRef<HTMLDivElement>(null)
@@ -834,13 +839,18 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const planRef = useRef<HTMLDivElement>(null)
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planRef)
-  // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre, or picked to build in, brings the Orders up with its choices.
+  // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
   const movingFrom = t.moving?.origin ?? null
   const buildArea = t.building && t.selected && t.building.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length)) ? t.selected : null
+  // An area picked to build in shows only what can be built there (BuildStrip), not the whole Orders (Lior, 15 Dec 2026).
   useEffect(() => {
-    if (!movingFrom && !buildArea) return
-    setCurrent('orders')
-    setOpen('tabs')
+    if (movingFrom) {
+      setCurrent('orders')
+      setOpen('tabs')
+    } else if (buildArea) {
+      setArea(buildArea)
+      setOpen('build')
+    }
   }, [movingFrom, buildArea])
   // An empire's last move, held for its stances, brings the Stances tab up.
   // The battle board (or a battle's result) coming up closes the panel, so the board has the screen (Lior, 13 Dec 2026).
@@ -964,7 +974,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           </button>
         </div>
       </div>
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' || open === 'build' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
           {open === 'tabs' ? (
             // The tab row scrolls on its own (no swipe-to-turn here), so a far tab is a flick and a tap away (Lior, 13 Dec 2026).
@@ -977,7 +987,15 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
               ))}
             </div>
           ) : (
-            <div className="min-w-0 flex-1 px-2.5 py-2 text-xs text-neutral-400">Area</div>
+            <div className="min-w-0 flex-1 truncate px-2.5 py-2 text-xs text-neutral-400">
+              {open === 'build' && area ? (
+                <>
+                  Build in <span className="font-semibold text-neutral-200">{t.areaName(area)}</span> · <span className="text-amber-300">${t.building?.money ?? 0}</span> left
+                </>
+              ) : (
+                'Area'
+              )}
+            </div>
           )}
           {open === 'tabs' && (
             <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
@@ -988,6 +1006,11 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
             ✕
           </button>
         </div>
+        {open === 'build' && area && (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            <BuildStrip t={t} area={area} />
+          </div>
+        )}
         {open === 'area' && area && (
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
             <HoverCard t={t} area={area} inline />
@@ -1000,6 +1023,45 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           </div>
         ))}
       </section>
+    </div>
+  )
+}
+
+/**
+ * On a phone, an area picked to build in: only the units (and fort, leaders)
+ * that can be built there now, one tap each to add to the plan, rather than the
+ * whole Orders panel (Lior, 15 Dec 2026). What can't be built is left out; the
+ * Orders still list it with the reasons why, and hold the plan; its send button
+ * is mirrored over the map.
+ */
+function BuildStrip({ t, area }: { t: Table; area: AreaId }) {
+  const a = t.building?.areas.find((x) => x.id === area)
+  const money = t.building?.money ?? 0
+  const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
+  const planned = t.buildPlan?.parts.filter((p) => 'area' in p && p.area === area).length ?? 0
+  if (!a?.choices.length) return <p className="text-xs text-neutral-500">Nothing can be built here now.</p>
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {a.choices.map((c) => {
+          const afford = c.cost <= money && !t.submitting
+          return (
+            <button
+              key={`${c.kind}-${c.id}`}
+              type="button"
+              disabled={!afford}
+              onClick={() => buildNow(t, area, c)}
+              aria-label={`Build ${c.name} for ${c.cost}`}
+              className="flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 active:border-amber-400 disabled:opacity-35"
+            >
+              {c.kind === 'unit' ? <UnitShield type={c.id} set={set} small /> : <span className="text-xl leading-6 text-amber-300">{c.kind === 'fort' ? '▣' : '♛'}</span>}
+              <span className="w-full truncate text-center">{c.name}</span>
+              <span className="font-semibold text-amber-300">${c.cost}</span>
+            </button>
+          )
+        })}
+      </div>
+      {planned ? <p className="text-xs text-neutral-400">{planned} planned here; ↵ on the map sends the plan.</p> : null}
     </div>
   )
 }

@@ -77,6 +77,12 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   tint?: Record<AreaId, string>
   /** Areas greyed out (out of range, nothing to do there). */
   fade?: AreaId[]
+  /**
+   * Contents map mode (grid map only): every square drawn as a short list of
+   * what is in it — one line per stack, a line for the city, fort, temple and
+   * artefacts — instead of counters (grid/GridMap.tsx ContentsList).
+   */
+  contents?: boolean
   /** A small label on an area: "2 left", "$4", a movement cost. */
   badges?: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }>
   /** The pointer entered (an area) or left (null) an area. */

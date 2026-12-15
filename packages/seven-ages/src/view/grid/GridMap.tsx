@@ -514,7 +514,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
 }
 
 /** Props compared by content: the table rebuilds these lists and maps on every render (a hover, say). */
-const BY_CONTENT = new Set(['highlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'arrows', 'layers'])
+const BY_CONTENT = new Set(['highlight', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'arrows', 'layers'])
 
 /**
  * The three copies are hundreds of shapes each, so they re-render only when
@@ -550,7 +550,7 @@ function fitName(name: string, width: number, max: number): number {
   return Math.min(max, (width * 1.75) / Math.max(4, name.length))
 }
 
-function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, connectors, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -681,13 +681,14 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" strokeLinejoin="round" />)}
         </g>
       ) : null}
-      {/* Selected, where you can act, what's done. */}
+      {/* Selected (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. */}
       <g pointerEvents="none">
-        {[...g.shapes.keys()].map((id) => {
+        {[...[...g.shapes.keys()].filter((id) => id !== selected), ...(selected ? [selected] : [])].map((id) => {
           const colour = ring(id)
           if (!colour) return null
           const dash = dimmed?.includes(id) && selected !== id ? '2 1.5' : undefined
-          return <path key={id} data-lit={id} d={outline.get(id)} fill="none" stroke={colour} strokeWidth={selected === id ? 2 : 1.5} strokeDasharray={dash} strokeLinejoin="round" />
+          const d = id !== selected && mergeHighlight?.includes(id) ? segPath(outerEdges(g, id, mergeHighlight)) : outline.get(id)
+          return <path key={id} data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={selected === id ? 2 : 1.5} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" />
         })}
       </g>
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {

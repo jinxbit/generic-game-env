@@ -218,6 +218,8 @@ function stepMarks(t: Table, focus: number | null) {
   const g = t.g
   const s = g.step
   const highlight = new Set<AreaId>()
+  /** Where you can build: one outline round them all, so the empire isn't cut up by it (Lior, 15 Dec 2026). */
+  const buildable = new Set<AreaId>()
   const dimmed: AreaId[] = []
   const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }> = {}
   if (t.moving) {
@@ -241,6 +243,7 @@ function stepMarks(t: Table, focus: number | null) {
         continue
       }
       highlight.add(a.id)
+      buildable.add(a.id)
       if (s.kind === 'build' && e) {
         const limit = Math.max(...a.choices.filter((c) => c.kind === 'unit').map((c) => placementLimit(t.ctx, e, a.id, UNIT_TYPE[c.id])), 0)
         const left = limit === Infinity ? '∞' : String(Math.max(0, limit - (s.placed[a.id] ?? 0)))
@@ -289,11 +292,18 @@ function stepMarks(t: Table, focus: number | null) {
       badges[a] = { text: opts.length === 1 ? optionText(opts[0], t) : `${opts.length} options`, tone: 'ok' }
     }
   }
-  if (t.peek) highlight.add(t.peek.area)
-  for (const a of t.flash) highlight.add(a)
+  // An area pointed at keeps an outline of its own.
+  if (t.peek) {
+    highlight.add(t.peek.area)
+    buildable.delete(t.peek.area)
+  }
+  for (const a of t.flash) {
+    highlight.add(a)
+    buildable.delete(a)
+  }
   const focusAreas = focus ? startOptions(t.ctx, cardById(focus)).flat() : []
   for (const a of focusAreas) highlight.add(a)
-  return { highlight: [...highlight], dimmed, badges, focusAreas }
+  return { highlight: [...highlight], mergeHighlight: [...buildable], dimmed, badges, focusAreas }
 }
 
 /** Map-mode washes: the viewer's range, or each realm's religion. */
@@ -607,6 +617,7 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false, 
         political={t.mode === 'political'}
         tint={tint}
         highlight={marks.highlight}
+        mergeHighlight={marks.mergeHighlight}
         rings={t.moving?.starts.map((x) => x.area)}
         dimmed={marks.dimmed}
         badges={marks.badges}

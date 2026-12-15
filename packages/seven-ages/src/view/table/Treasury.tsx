@@ -144,7 +144,7 @@ function Row({ t, e, acting, compact, owner = false }: { t: Table; e: Empire; ac
   const planned = t.view.empires[e.id] ?? e
   const o = productionOutlook(t.ctx, e)
   const home = homeArea(t, e)
-  const upkeep = o.maintenance + o.tithes.length
+  const upkeep = o.upkeep
   return (
     <tr className={acting ? 'bg-amber-950/40' : undefined}>
       <td className="w-full py-0.5 pr-1">

@@ -6,6 +6,7 @@
 // Every story keeps its setup, so it can be copied again, regenerated
 // (deleted and written again the same way) or deleted.
 
+import { copyText } from '../copyText.ts'
 import { useMemo, useState } from 'react'
 import { narratorLabel, STORY_STYLES, STORY_VANTAGES, storyAction, storyBrief, storyEvents, storyPeople, storyPick, storyRoll, storyText, styleById, type StorySetup } from '../../chronicleStories.ts'
 import { shortStoryRequest } from '../../chronicleAI.ts'
@@ -138,7 +139,7 @@ export function StoriesView({ state, me, submitting, onAction, askClaude }: { st
                   {background.busy ? 'Claude is writing it…' : 'Write the story'}
                 </button>
               )}
-              <button className={small} disabled={!brief} onClick={() => void navigator.clipboard?.writeText(brief?.prompt ?? '').then(() => flash('brief'))}>
+              <button className={small} disabled={!brief} onClick={() => void copyText(brief?.prompt ?? '').then(() => flash('brief'))}>
                 {copied === 'brief' ? 'Copied' : 'Copy prompt'}
               </button>
             </div>
@@ -170,7 +171,7 @@ const setupOf = (x: ChronicleStory): StorySetup => ({ event: x.event, ...(x.focu
 
 function Story({ state, story: x, canAct, canWrite, onDelete, onRegenerate }: { state: GameState; story: ChronicleStory; canAct: boolean; canWrite: boolean; onDelete: () => void; onRegenerate: () => void }) {
   const [copied, setCopied] = useState('')
-  const copy = (what: string, text: string) => void navigator.clipboard?.writeText(text).then(() => (setCopied(what), setTimeout(() => setCopied(''), 2500)))
+  const copy = (what: string, text: string) => void copyText(text).then(() => (setCopied(what), setTimeout(() => setCopied(''), 2500)))
   const entry = (state.game.annals ?? []).find((a) => a.id === x.event)
   const style = styleById(x.style)
   return (

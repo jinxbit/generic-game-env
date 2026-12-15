@@ -5,6 +5,7 @@
 // Every episode keeps its request and items, so it can be copied again,
 // regenerated (deleted and written again from the same list) or deleted.
 
+import { copyText } from '../copyText.ts'
 import { useMemo, useState } from 'react'
 import { podcastAction, podcastBrief, podcastPick, podcastText } from '../../chroniclePodcast.ts'
 import { podcastRequest } from '../../chronicleAI.ts'
@@ -77,7 +78,7 @@ export function PodcastView({ state, me, submitting, onAction, askClaude }: { st
                       {background.busy ? 'Claude is writing it…' : 'Write the episode'}
                     </button>
                   )}
-                  <button className={small} disabled={!podcastBrief(state, asked, [...ids])} onClick={() => void navigator.clipboard?.writeText(podcastBrief(state, asked, [...ids])?.prompt ?? '').then(() => flash('brief'))}>
+                  <button className={small} disabled={!podcastBrief(state, asked, [...ids])} onClick={() => void copyText(podcastBrief(state, asked, [...ids])?.prompt ?? '').then(() => flash('brief'))}>
                     {copied === 'brief' ? 'Copied' : 'Copy prompt'}
                   </button>
                 </div>
@@ -106,7 +107,7 @@ export function PodcastView({ state, me, submitting, onAction, askClaude }: { st
 
 function Episode({ state, episode: p, canAct, canWrite, onDelete, onRegenerate }: { state: GameState; episode: ChroniclePodcast; canAct: boolean; canWrite: boolean; onDelete: () => void; onRegenerate: () => void }) {
   const [copied, setCopied] = useState('')
-  const copy = (what: string, text: string) => void navigator.clipboard?.writeText(text).then(() => (setCopied(what), setTimeout(() => setCopied(''), 2500)))
+  const copy = (what: string, text: string) => void copyText(text).then(() => (setCopied(what), setTimeout(() => setCopied(''), 2500)))
   return (
     <details className="rounded border border-neutral-800 p-2">
       <summary className="cursor-pointer">

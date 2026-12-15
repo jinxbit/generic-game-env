@@ -1,6 +1,8 @@
 // The Empires dock: every player with their empires. Your own empires are
 // cards — name in its counter colour, age and level, trade value, the treasury (the
-// biggest number), whether it is Barbarian and what it can't build
+// biggest number) with its income under it (income, upkeep and what the next
+// Production nets, the line-by-line breakdown in the empire tooltip; on a
+// phone the net beside the treasury), whether it is Barbarian and what it can't build
 // (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
 // hovering one shows how its category stands now, as a Harvest now would score it, ./AmbitionTip.tsx; a wonder's or Heimat's additions and its religion's extra glory are marked ✚), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit; an empire in a
@@ -8,7 +10,7 @@
 // plan, your cards show the empire as the plan leaves it (treasury, level,
 // areas, leaders), the figures it changes marked. Other
 // players are folded to one line (glory, cards, empires) and open on a click.
-// On a desktop the current empire — the one acting right now, else the one
+// The current empire (on a phone too) — the one acting right now, else the one
 // highlighted while you place markers, else your own first empire — is pinned as a full card at the top of the dock (its player
 // block keeps a one-line pointer to it), and the dock scrolls back up whenever
 // the current empire changes, so it is always in view without unfolding a
@@ -47,6 +49,8 @@ import { unitColour } from '../Board.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { listDiff } from './planDiff.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
+import { productionOutlook } from '../../engine/production.ts'
+import { productionTitle } from './ProductionTip.tsx'
 import type { Table } from './context.ts'
 
 /** The empire the step is about (building, moving, trading…), if any. */
@@ -220,6 +224,34 @@ function AreaList({ t, e }: { t: Table; e: Empire }) {
 }
 
 /** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
+/**
+ * The empire's income at the next Production: on a desktop card "income +$N"
+ * and any upkeep (units, tithes) as "−$M" — the dock is narrow; on a phone
+ * row only what it nets (income less upkeep), coloured. The title has the
+ * whole line (./ProductionTip.tsx productionTitle); hovering it (a long press on a phone) opens the empire
+ * tooltip, which lists the income line by line. Read from the plan's preview,
+ * like the treasury beside it.
+ */
+function Income({ t, e, compact = false }: { t: Table; e: Empire; compact?: boolean }) {
+  const o = productionOutlook(t.viewCtx, e)
+  const net = o.remaining - o.money
+  const tone = o.remaining < 0 ? 'text-rose-400' : net >= 0 ? 'text-emerald-300' : 'text-rose-300'
+  const text = net < 0 ? `−$${-net}` : `+$${net}`
+  const title = productionTitle(t.viewCtx, e)
+  if (compact)
+    return (
+      <span {...empireHover(t, e.id)} className={`shrink-0 cursor-help text-[10px] tabular-nums ${tone}`} title={title} aria-label={`Next Production: ${title}`}>
+        {text}
+      </span>
+    )
+  return (
+    <div {...empireHover(t, e.id)} className="mt-0.5 cursor-help text-[10px] whitespace-nowrap text-neutral-500 tabular-nums" title={title}>
+      income <span className="text-emerald-300">+${o.income.total}</span>
+      {o.upkeep > 0 && <span className="text-rose-300"> −${o.upkeep}</span>}
+    </div>
+  )
+}
+
 function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
   const [more, setMore] = useState(() => Boolean(t.me) && e.owner === t.me)
@@ -237,7 +269,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
       <div className={`rounded border px-1.5 py-1 ${acting ? 'border-amber-400 bg-amber-950/40' : 'border-neutral-800 bg-neutral-900'}`}>
         <div className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(e.counterSet) }} />
-          <button type="button" className="min-w-0 truncate text-left text-xs font-bold text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)} title={home ? `Go to ${t.areaName(home)}` : undefined}>
+          <button type="button" {...empireHover(t, e.id)} className="min-w-0 truncate text-left text-xs font-bold text-neutral-100" disabled={!home} onClick={() => home && t.goTo(home)} title={home ? `Go to ${t.areaName(home)}` : undefined}>
             {e.name}
           </button>
           <DarkAgeBadge dark={dark} className="text-[9px]" />
@@ -249,6 +281,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
           <span className="shrink-0 text-sm font-bold text-amber-300 tabular-nums">
             {was.money !== e.money && <span className="mr-0.5 text-[10px] font-normal text-neutral-500 line-through">${was.money}</span>}${e.money}
           </span>
+          <Income t={t} e={e} compact />
         </div>
         <div className="mt-0.5 text-[10px] leading-tight">
           <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} sources={gloryCategorySources(t.viewCtx, e)} extras={ambitionExtras(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
@@ -308,6 +341,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
           <div className="text-xl font-bold text-amber-300">
             {was.money !== e.money && <span className="mr-1 text-sm font-normal text-neutral-500 line-through">${was.money}</span>}${e.money}
           </div>
+          <Income t={t} e={e} />
         </div>
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
@@ -393,8 +427,8 @@ function PlayerBlock({ t, p, acting, pinned = null, compact = false }: { t: Tabl
 export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boolean }) {
   const acting = actingEmpire(t)
   const order = [...t.state.turnOrder].sort((a, b) => (a === t.me ? -1 : b === t.me ? 1 : 0))
-  // Desktop: the current empire pinned on top; back to the top when it changes.
-  const pinned = compact ? null : currentEmpire(t)
+  // The current empire pinned on top (on a phone too: Lior, 13 Dec 2026); back to the top when it changes.
+  const pinned = currentEmpire(t)
   const top = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (pinned) top.current?.scrollIntoView?.({ block: 'nearest' })
@@ -408,7 +442,7 @@ export function EmpiresPanel({ t, compact = false }: { t: Table; compact?: boole
             <span>{pinned === acting ? 'Acting now' : pinned === markerEmpire(t) ? (t.g.step.kind === 'flip' ? 'Act now?' : 'Choosing its action') : 'Your empire'}</span>
             <span className="ml-auto truncate normal-case text-neutral-400">{t.name(pinnedEmpire.owner)}{pinnedEmpire.owner === t.me ? ' (you)' : ''}</span>
           </div>
-          <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} />
+          <EmpireCard t={t} e={t.view.empires[pinnedEmpire.id] ?? pinnedEmpire} was={pinnedEmpire} acting={pinned === acting} compact={compact} />
         </section>
       )}
       {order.map((p) => (

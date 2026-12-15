@@ -7,6 +7,7 @@
 // paste Claude's reply back (CHRONICLE_ANNALS); a reply is read against the
 // stretch it tells (annalsReplyThrough).
 
+import { copyText } from '../copyText.ts'
 import { useMemo, useRef, useState } from 'react'
 import { annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsLedger, annalsReplyThrough, annalsThrough, arcsAction, arcsBackfillBrief, missingArcs, parseAnnalsReply, unwrittenTurns } from '../../chronicleAnnals.ts'
 import { arcsRequest, autoChronicleOn } from '../../chronicleAI.ts'
@@ -46,7 +47,7 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
   const copy = async (whole: boolean) => {
     const brief = annalsBrief(state, { feed: cachedFeed(state), ...(whole && all !== null ? { through: all } : {}) })
     if (!brief) return
-    await navigator.clipboard.writeText(brief.prompt)
+    await copyText(brief.prompt)
     setCopied(whole ? 'all' : 'next')
     setTimeout(() => setCopied('no'), 2500)
   }
@@ -135,7 +136,7 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
               </span>
             ))}
             {parsed && parsed.errors.length > 0 && (
-              <button className={`${button} self-start`} onClick={() => void navigator.clipboard?.writeText(annalsFixRequest(parsed)).then(() => setFixCopied(true))}>
+              <button className={`${button} self-start`} onClick={() => void copyText(annalsFixRequest(parsed)).then(() => setFixCopied(true))}>
                 {fixCopied ? 'Copied: paste it to Claude, then paste its new reply here' : 'Copy a fix request for Claude'}
               </button>
             )}
@@ -198,7 +199,7 @@ export function ArcsBackfill({ state, me, submitting, onAction, askClaude }: { s
             {waiting ? 'Claude is writing…' : `Add ambitions and results to past turns (${missing.length})`}
           </button>
         )}
-        <button className={button} onClick={() => void navigator.clipboard?.writeText(arcsBackfillBrief(state)?.prompt ?? '').then(() => setCopied(true))}>
+        <button className={button} onClick={() => void copyText(arcsBackfillBrief(state)?.prompt ?? '').then(() => setCopied(true))}>
           {copied ? 'Copied' : 'Copy the ambitions brief'}
         </button>
         {asked?.error && <span className="text-xs font-medium text-red-400">Couldn’t ask for them: {asked.error}</span>}

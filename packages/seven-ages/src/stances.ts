@@ -26,7 +26,7 @@ import type { EmpireId, GameData, Stance } from './types.ts'
 export const STANCES: Stance[] = ['none', 'threat', 'existential', 'shared', 'shared-threat', 'shared-existential']
 
 export const STANCE_LABEL: Record<Stance, string> = {
-  none: 'None',
+  none: 'No relationship',
   threat: 'Threat',
   existential: 'Existential threat',
   shared: 'Shared interests',

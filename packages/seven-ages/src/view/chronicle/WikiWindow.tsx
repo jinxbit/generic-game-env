@@ -16,6 +16,7 @@
 // prompts), categories and a last-edited line. Its own name and no logo, so
 // it borrows the look and not the brand.
 
+import { copyText } from '../copyText.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { WikiInline, WikiMarkdown } from './WikiMarkdown.tsx'
 import { AUTOMATIC_NARRATIVE, REQUEST_MAX, articleHistory, articleRequest, articleStatus, latestArticles } from '../../chronicleAI.ts'
@@ -58,6 +59,8 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null, upload
   // Titles of pages asked for by name that have no entity behind them yet ("Battle of Tel Ashur").
   const [asked, setAsked] = useState<Record<string, string>>({})
   const [query, setQuery] = useState('')
+  // On a phone the index can't sit beside the article, so it opens in its place (Lior, 13 Dec 2026: it was cut off).
+  const [indexOpen, setIndexOpen] = useState(false)
   const [history, setHistory] = useState<string[]>(() => {
     const first = start ?? GROUPS.map((g) => entries[g.id][0]?.id).find(Boolean)
     return first ? [first] : []
@@ -65,6 +68,7 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null, upload
   const current = history[history.length - 1] ?? null
   const open = (id: string) => {
     setQuery('')
+    setIndexOpen(false)
     setHistory((h) => (h[h.length - 1] === id ? h : [...h, id]))
   }
   const name = (id: string) => names.get(id)?.name ?? articles.find((a) => a.entityId === id)?.title ?? asked[id] ?? id
@@ -113,18 +117,21 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null, upload
             <div className={`text-[11px] ${MUTED}`}>The Encyclopedia of the World</div>
           </button>
           <form
-            className="flex min-w-[12rem] flex-1 sm:max-w-md"
+            className="order-last flex w-full min-w-0 sm:order-none sm:w-auto sm:min-w-[12rem] sm:max-w-md sm:flex-1"
             onSubmit={(e) => {
               e.preventDefault()
               if (results?.length) open(results[0].id)
             }}
           >
-            <input className={`flex-1 border ${RULE} px-2 py-1 text-sm outline-none focus:border-[#3366cc]`} placeholder="Search The Chronicle" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className={`min-w-0 flex-1 border ${RULE} px-2 py-1 text-sm outline-none focus:border-[#3366cc]`} placeholder="Search The Chronicle" value={query} onChange={(e) => setQuery(e.target.value)} />
             <button type="submit" className={`border border-l-0 ${RULE} bg-[#f8f9fa] px-3 text-sm hover:bg-white`}>
               Search
             </button>
           </form>
           <div className="ml-auto flex items-center gap-3 text-[13px]">
+            <button type="button" className={`md:hidden ${indexOpen ? 'font-semibold text-[#202122]' : BLUE}`} onClick={() => (setQuery(''), setIndexOpen(!indexOpen))}>
+              Index
+            </button>
             <button type="button" className={`${BLUE} disabled:text-[#a2a9b1] disabled:no-underline`} disabled={history.length < 2} onClick={() => setHistory((h) => h.slice(0, -1))}>
               ← Back
             </button>
@@ -134,7 +141,7 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null, upload
           </div>
         </header>
         <div className="flex min-h-0 flex-1">
-          <nav className="hidden w-48 shrink-0 overflow-auto px-4 py-3 md:block">
+          <nav className={`${indexOpen && !results ? 'block w-full' : 'hidden'} shrink-0 overflow-auto px-4 py-3 md:block md:w-48`}>
             <ul className="mb-3 space-y-0.5 text-[13px]">
               <li>
                 <button type="button" className={BLUE} onClick={random}>
@@ -151,7 +158,7 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null, upload
             ))}
             {GROUPS.every((g) => !entries[g.id].length) && <p className={`text-[13px] ${MUTED}`}>The encyclopedia fills as chapters are written.</p>}
           </nav>
-          <main className="min-w-0 flex-1 overflow-auto px-4 py-3 sm:px-8">
+          <main className={`${indexOpen && !results ? 'hidden md:block' : ''} min-w-0 flex-1 overflow-auto px-4 py-3 sm:px-8`}>
             {results ? (
               <SearchResults query={query} results={results} linkClass={linkClass} onOpen={open} onCreate={create} canCreate={!!askClaude && !!me && state.status === 'active'} />
             ) : current ? (
@@ -244,10 +251,14 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
   const [promptCopied, setPromptCopied] = useState(false)
   const copyPrompt = (request?: string) => {
     const req = articleRequest(state, id, { feed: cachedFeed(state), title: title ?? name(id), request })
-    void navigator.clipboard?.writeText(`${req.system}\n\n${req.prompt}`).then(() => {
-      setPromptCopied(true)
-      setTimeout(() => setPromptCopied(false), 2500)
-    })
+    const text = `${req.system}\n\n${req.prompt}`
+    void copyText(text).then(
+      () => {
+        setPromptCopied(true)
+        setTimeout(() => setPromptCopied(false), 2500)
+      },
+      () => copyByHand(text),
+    )
   }
   const write = (request?: string) => {
     if (!askClaude || busy) return
@@ -292,7 +303,10 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
     <ImageFrame caption={m.caption} image={m.image ?? null} onCopy={() => copy(i, m.prompt)} copied={copied === i} canPut={canPut} chosen={chosen === i} onChoose={() => setChosen(i)} putting={putting === i} onFile={(f) => put(i, f)} />
   )
   const copy = (i: number, prompt: string) => {
-    void navigator.clipboard?.writeText(prompt).then(() => setCopied(i))
+    void copyText(prompt).then(
+      () => setCopied(i),
+      () => copyByHand(prompt),
+    )
   }
   const tabs = (
     <div className={`mb-1 flex items-end justify-between border-b ${RULE} text-[13px]`}>
@@ -579,6 +593,11 @@ function Article({ state, id, title, name, me, askClaude, uploadImage, onAction,
       </p>
     </article>
   )
+}
+
+/** When the browser won't copy, show the text in a box the player can select and copy themselves. */
+function copyByHand(text: string) {
+  window.prompt('Copy this text:', text)
 }
 
 /** A picture frame: the picture a player put in, or a placeholder offering the ChatGPT prompt; players can paste, drop or choose a picture into it. */

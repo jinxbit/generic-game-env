@@ -29,7 +29,7 @@ import { pinchZoom } from '../pinch.ts'
 
 /** A square, in drawing units. */
 const S = 24
-const MAX_ZOOM = 8
+const MAX_ZOOM = 16
 /** The zoom (1 = one copy of the world as wide as the view), remembered per browser. */
 const ZOOM_KEY = 'seven-ages:gridZoomX'
 /** Wheel pixels to zoom factor, as on the map: one mouse-wheel notch (~100 px) is about ×1.2. */
@@ -624,7 +624,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
             <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? '#4b5563' : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
             {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
-            {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={1.4} strokeLinejoin="round" pointerEvents="none" />}
+            {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={0.7} strokeLinejoin="round" pointerEvents="none" />}
           </g>
         )
       })}

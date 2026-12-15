@@ -625,10 +625,19 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
             <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? '#4b5563' : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
             {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
-            {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={0.7} strokeLinejoin="round" pointerEvents="none" />}
+            {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} pointerEvents="none" />}
           </g>
         )
       })}
+      {/* The holders' outlines, thin, above every square so no neighbour covers them. */}
+      {political && (
+        <g pointerEvents="none">
+          {[...landIds, ...g.islands.keys()].map((id) => {
+            const hc = holderColour(id)
+            return hc && <path key={id} d={outline.get(id)} fill="none" stroke={hc} strokeWidth={0.35} strokeLinejoin="round" opacity={faded(id) ? 0.3 : 1} />
+          })}
+        </g>
+      )}
       {tint && (
         <g pointerEvents="none">
           {Object.entries(tint).map(([id, colour]) => (outline.has(id) ? <path key={id} d={outline.get(id)} fill={colour} opacity={0.45} /> : null))}

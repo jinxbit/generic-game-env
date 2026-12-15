@@ -574,7 +574,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
       })}
       {shapes && game && layers.homelands && political && (
         <g pointerEvents="none">
-          {homelandsOf(game).map((h) => (shapes[h.area] ? <path key={h.area} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={1.6} strokeDasharray="0.6 1.4" strokeLinecap="round" /> : null))}
+          {homelandsOf(game).map((h) => (shapes[h.area] ? <path key={h.area} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={0.8} strokeDasharray="0.1 1.5" strokeLinecap="round" /> : null))}
         </g>
       )}
       {map.areas.map((a) => {
@@ -781,7 +781,7 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
         <filter id="realm-frontier" x="-5%" y="-5%" width="110%" height="110%">
           {/* Close hairline seams between neighbouring areas, then keep a band just inside the realm's outer edge. */}
           <feMorphology in="SourceAlpha" operator="dilate" radius={0.6} result="closed" />
-          <feMorphology in="closed" operator="erode" radius={1.5} result="inner" />
+          <feMorphology in="closed" operator="erode" radius={1.05} result="inner" />
           <feComposite in="SourceGraphic" in2="inner" operator="out" />
         </filter>
       </defs>

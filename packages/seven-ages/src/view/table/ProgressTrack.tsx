@@ -7,7 +7,10 @@
 // its marker shows where the plan leaves it, and a faint copy where it stands
 // now. Under the track, the empires in order of level, so a phone can read it
 // without picking out the chips. Hovering a marker shows the empire card
-// (./EmpireTip.tsx); a click glides the map to its capital.
+// (./EmpireTip.tsx); a click glides the map to its capital. The empire acting
+// now gets a bigger, ringed marker, first in its space, and stands out in the
+// list too (Lior, 15 Dec 2026: "show the current empire bigger in the progress
+// chart").
 //
 // The numbers (levels per age, the dark spaces) come from data/progress.ts,
 // like everything else that reads the track.
@@ -55,6 +58,7 @@ export function ProgressTrack({ t }: { t: Table }) {
   const chip = (e: Empire, ghost: boolean) => {
     const bg = unitColour(e.counterSet)
     const mine = Boolean(t.me) && e.owner === t.me
+    const current = !ghost && e.id === acting
     const home = e.capital
     return (
       <button
@@ -64,7 +68,8 @@ export function ProgressTrack({ t }: { t: Table }) {
         onClick={() => home && t.goTo(home)}
         aria-label={`${e.name} (${t.name(e.owner)}), ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
         title={ghost ? `${e.name} now, before the plan` : undefined}
-        className={`flex h-4 min-w-4 items-center justify-center rounded-sm px-0.5 text-[9px] leading-none font-bold ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : e.id === acting ? 'ring-2 ring-amber-300' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
+        aria-current={current ? 'true' : undefined}
+        className={`flex items-center justify-center rounded-sm leading-none font-bold ${current ? 'relative z-10 h-6 min-w-6 px-1 text-[11px] shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : 'h-4 min-w-4 px-0.5 text-[9px]'} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
         style={{ background: bg, color: inkOn(bg) }}
       >
         {initials(e.name)}
@@ -83,7 +88,7 @@ export function ProgressTrack({ t }: { t: Table }) {
         title={dark ? `Level ${label}: Dark age space` : `Level ${label}`}
       >
         <span className={`absolute top-0 left-0.5 text-[8px] leading-tight ${dark ? 'text-neutral-400' : 'text-neutral-500'}`}>{label}</span>
-        {here.map((e) => chip(e, false))}
+        {[...here].sort((a, b) => Number(b.id === acting) - Number(a.id === acting)).map((e) => chip(e, false))}
         {was.map((e) => chip(e, true))}
         {blues.map((name) => (
           <span key={name} className="h-2.5 w-2.5 rounded-full bg-sky-500 ring-1 ring-black/60" title={`${name} (blue marker)`} aria-label={`${name} blue marker`} />
@@ -111,9 +116,9 @@ export function ProgressTrack({ t }: { t: Table }) {
       </div>
       <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-neutral-400">
         {ranked.map((e) => (
-          <li key={e.id} className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm ring-1 ring-black/60" style={{ background: unitColour(e.counterSet) }} />
-            <span className="text-neutral-200">{e.name}</span>
+          <li key={e.id} className={`flex items-center gap-1 ${e.id === acting ? 'font-semibold text-amber-200' : ''}`}>
+            <span className={`inline-block rounded-sm ${e.id === acting ? 'h-3.5 w-3.5 ring-2 ring-amber-300' : 'h-2.5 w-2.5 ring-1 ring-black/60'}`} style={{ background: unitColour(e.counterSet) }} />
+            <span className={e.id === acting ? 'text-amber-100' : 'text-neutral-200'}>{e.name}</span>
             <span>
               {now(e) !== e.level ? `${now(e)}→` : ''}
               {e.level > LAST_LEVEL ? `${LAST_LEVEL}+` : e.level} · A{ageOf(e.level)}
@@ -122,7 +127,7 @@ export function ProgressTrack({ t }: { t: Table }) {
         ))}
         {ranked.length === 0 && <li className="text-neutral-500">No empires on the track yet.</li>}
       </ol>
-      <p className="text-[10px] text-neutral-500">Shaded spaces are Dark ages. A ringed marker is acting now.</p>
+      <p className="text-[10px] text-neutral-500">Shaded spaces are Dark ages. The big ringed marker is the empire acting now.</p>
     </div>
   )
 }

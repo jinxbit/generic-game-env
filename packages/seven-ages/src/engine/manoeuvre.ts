@@ -5,7 +5,7 @@
 // keep the movement points they've used this action, so a stack can drop
 // units off (06.003) by moving again with fewer of them. Ships carry one
 // land or aircraft unit each plus leaders (06.010); cargo that lands can't
-// move again this action.
+// move again this action, except in the Strategist's movement (06.074).
 
 import { borderBetween, isLand, isOcean, isWater } from './map.ts'
 import { previousCityValue } from '../data/progress.ts'
@@ -532,7 +532,11 @@ export function afterConflicts(ctx: Ctx, markerId: string, player: PlayerId, emp
     return
   }
   if (!mem.strategistOnly && strategists) {
-    for (const u of Object.values(g.units)) if (u.empireId === e.id) u.mp = 0
+    // The Strategist's movement counts as a new Manoeuvre: units that landed from ships earlier in the action may move again (Lior, 15 Dec 2026).
+    for (const u of Object.values(g.units)) if (u.empireId === e.id) {
+      u.mp = 0
+      delete u.landed
+    }
     g.step = { ...base, pass: mem.pass + 1, strategistOnly: true, specialLeft: 0 }
     return
   }

@@ -553,7 +553,7 @@ export interface Unit {
   mp: number
   /** Ship it is aboard (naval transport, Marines). */
   aboard?: UnitId
-  /** Moved off a ship this action — can't move again (06.010). */
+  /** Moved off a ship this action — can't move again (06.010) until the Strategist's movement. */
   landed?: boolean
 }
 

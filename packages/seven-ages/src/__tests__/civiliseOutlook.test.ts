@@ -4,6 +4,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { cardById } from '../data/cards/index.ts'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { artefactOnMap } from '../engine/civilise.ts'
+import { contextFor } from '../rules.ts'
 import type { GameState } from '../rules.ts'
 import { play, rejection, scenarioGame } from '../testing.ts'
 import { civiliseOutlook } from '../view/table/civiliseOutlook.ts'
@@ -52,6 +57,30 @@ describe('civiliseOutlook', () => {
     }
     const home = !rejection(s, { type: 'CIVILISE', playerId: st.player, parts: [{ type: 'SET_HOMELAND' }] })
     expect(o.parts.some((p) => p.stage === 8)).toBe(home)
+  })
+})
+
+describe('civiliseOutlook cards', () => {
+  it('lists first the artefacts in hand that the empire can take on itself', () => {
+    const s0 = reach((x) => x.game.step.kind === 'civilise' && Boolean(x.game.step.empireId) && x.game.step.stage === 0 && !x.game.step.drawnLeader)
+    const st = s0.game.step
+    if (st.kind !== 'civilise') throw new Error('not civilising')
+    // A hand of many artefacts, so some can go on the empire and some can't.
+    const s = structuredClone(s0)
+    s.game.players[st.player].hand = Array.from({ length: 40 }, (_, i) => CE_ID_BASE + 1 + i)
+    const o = civiliseOutlook(s, st.player, st.empireId!, names)!
+    const lines = o.parts.find((p) => p.stage === 0)?.items ?? []
+    const self = lines.find((x) => x.startsWith('On itself, artefacts: ')) ?? ''
+    const ctx = contextFor(s, null)
+    let onSelf = 0
+    for (const c of s.game.players[st.player].hand) {
+      const def = ARTEFACT_BY_ID[cardById(c!).artefact]
+      if (!def || artefactOnMap(ctx, def) || (def.id === 'peaceTreaty' && s.options.artefactEffects)) continue
+      const legal = !rejection(s, { type: 'CIVILISE', playerId: st.player, parts: [{ type: 'PLAY_ARTEFACT', cardId: c!, empireId: st.empireId! }], end: false })
+      expect(self.includes(def.name)).toBe(legal)
+      if (legal) onSelf++
+    }
+    expect(onSelf).toBeGreaterThan(0)
   })
 })
 

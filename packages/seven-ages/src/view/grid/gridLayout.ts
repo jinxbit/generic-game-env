@@ -40,15 +40,21 @@ function build(w: number, h: number, raw: Record<string, string>, rawIslands: Re
   const cells = new Map(Object.entries(raw).map(([id, s]) => [id, parse(s)]))
   const islands = new Map(Object.entries(rawIslands).map(([id, s]) => [id, parse(s)[0]]))
   const anchor = new Map<string, Cell>()
-  for (const [id, cs] of cells) anchor.set(id, cs.length === 1 ? cs[0] : middleCell(cs, w))
+  const covered = new Set([...islands.values()].map(String))
+  for (const [id, cs] of cells) anchor.set(id, cs.length === 1 ? cs[0] : middleCell(cs, w, covered))
   for (const [id, c] of islands) anchor.set(id, c)
   const shapes = new Map(Object.entries(rawShapes))
   const connectors = rawConnectors.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
   return { w, h, cells, islands, anchor, shapes, connectors }
 }
 
-/** The square of a sea nearest its middle (columns unwrapped round its first square), and in it. */
-function middleCell(cs: Cell[], w: number): Cell {
+/**
+ * The square of a sea nearest its middle (columns unwrapped round its first
+ * square), and in it; one without an island on it, which would cover the
+ * sea's name and units (Lior, 15 Dec 2026), unless they all have one.
+ */
+function middleCell(cs: Cell[], w: number, covered: Set<string>): Cell {
+  const allCovered = cs.every((c) => covered.has(String(c)))
   const x0 = cs[0][0]
   const xs = cs.map(([x]) => x0 + dx(x0, x, w))
   const mx = xs.reduce((a, b) => a + b, 0) / cs.length
@@ -56,6 +62,7 @@ function middleCell(cs: Cell[], w: number): Cell {
   let best = cs[0]
   let bestD = Infinity
   cs.forEach((c, i) => {
+    if (!allCovered && covered.has(String(c))) return
     const d = (xs[i] - mx) ** 2 + (c[1] - my) ** 2
     if (d < bestD) {
       best = c
@@ -145,4 +152,45 @@ export function sharedEdges(g: GridLayout, a: string, b: string): Seg[] {
         if (o) out.push(o)
       }
   return out
+}
+
+const sharedCache = new WeakMap<GridLayout, Map<string, Seg[]>>()
+
+/** sharedEdges, worked out once per pair: the layout never changes. */
+function sharedOnce(g: GridLayout, a: string, b: string): Seg[] {
+  let pairs = sharedCache.get(g)
+  if (!pairs) sharedCache.set(g, (pairs = new Map()))
+  const key = `${a}|${b}`
+  let segs = pairs.get(key)
+  if (!segs) pairs.set(key, (segs = sharedEdges(g, a, b)))
+  return segs
+}
+
+/**
+ * The part of an area's outline that doesn't run along any area in `same`,
+ * in grid units: with the empire's other areas there, its outer border.
+ */
+export function outerEdges(g: GridLayout, area: string, same: string[]): Seg[] {
+  const d = g.shapes.get(area)
+  if (!d) return []
+  const inner = same.filter((b) => b !== area).flatMap((b) => sharedOnce(g, area, b))
+  return segments(d).flatMap((p): Seg[] => {
+    const [x1, y1, x2, y2] = p
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    if (len < 1e-9) return []
+    const along = (x: number, y: number) => ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / len
+    const gaps = inner
+      .map((q) => overlapSeg(p, q))
+      .filter((o) => o !== null)
+      .map((o) => [along(o[0], o[1]), along(o[2], o[3])])
+      .sort((a, b) => a[0] - b[0])
+    const at = (t: number): [number, number] => [x1 + ((x2 - x1) * t) / len, y1 + ((y2 - y1) * t) / len]
+    const out: Seg[] = []
+    let from = 0
+    for (const [s, e] of [...gaps, [len, len]]) {
+      if (s - from > 0.01) out.push([...at(from), ...at(s)])
+      from = Math.max(from, e)
+    }
+    return out
+  })
 }

@@ -17,7 +17,7 @@ import type { Placing } from './leaderPlacing.ts'
 import type { TurnNote } from './TurnNote.tsx'
 import type { Stances } from './Stances.tsx'
 
-export type MapMode = 'terrain' | 'political' | 'range' | 'religion'
+export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'contents'
 
 /** An action without its playerId — Table.act fills it in. */
 export type ActionBody = GameAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never

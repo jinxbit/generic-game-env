@@ -29,7 +29,7 @@ import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
-import { MapSvg } from '../Board.tsx'
+import { MapSvg, unitColour } from '../Board.tsx'
 import { GridMap } from '../grid/GridMap.tsx'
 import { hasGrid } from '../grid/gridLayout.ts'
 import { buildOptions, type BuildChoice } from '../buildOptions.ts'
@@ -38,9 +38,9 @@ import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
 import { HandList } from '../HandCard.tsx'
-import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
+import { ink, RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
+import { UnitIcon } from '../unitIcons.tsx'
 import { RadialUnits } from '../MovePanel.tsx'
-import { UnitShield } from '../UnitShield.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
@@ -124,12 +124,16 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     if (lastBattle > seenBattle.current) setBattleResult(lastBattle)
     seenBattle.current = lastBattle
   }, [lastBattle])
-  // The map mode follows the question: markers are placed on the political map, trade partners are found by range.
+  // The map mode follows the question: markers are placed on the political map, trade partners are found by range,
+  // and building shows what each area holds (Contents, on maps with a grid; Lior, 15 Dec 2026).
   const stepKind = g.step.kind
+  const buildStep = stepKind === 'build' || (stepKind === 'setup' && 'stage' in g.step && g.step.stage === 'build')
+  const gridMap = hasGrid(g.map.id)
   useEffect(() => {
     if (stepKind === 'markers') setMode('political')
     if (stepKind === 'tradePartner') setMode('range')
-  }, [stepKind])
+    if (buildStep && gridMap) setMode('contents')
+  }, [stepKind, buildStep, gridMap])
   const me = myPlayerId
   const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))
   // Every move the table sends carries the turn note, when one is written (./TurnNote.tsx), and an empire's last move opens the stance window first (./Stances.tsx): note, stances, move.
@@ -213,6 +217,8 @@ function stepMarks(t: Table, focus: number | null) {
   const g = t.g
   const s = g.step
   const highlight = new Set<AreaId>()
+  /** Where you can build: one outline round them all, so the empire isn't cut up by it (Lior, 15 Dec 2026). */
+  const buildable = new Set<AreaId>()
   const dimmed: AreaId[] = []
   const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }> = {}
   if (t.moving) {
@@ -236,6 +242,7 @@ function stepMarks(t: Table, focus: number | null) {
         continue
       }
       highlight.add(a.id)
+      buildable.add(a.id)
       if (s.kind === 'build' && e) {
         const limit = Math.max(...a.choices.filter((c) => c.kind === 'unit').map((c) => placementLimit(t.ctx, e, a.id, UNIT_TYPE[c.id])), 0)
         const left = limit === Infinity ? '∞' : String(Math.max(0, limit - (s.placed[a.id] ?? 0)))
@@ -284,11 +291,18 @@ function stepMarks(t: Table, focus: number | null) {
       badges[a] = { text: opts.length === 1 ? optionText(opts[0], t) : `${opts.length} options`, tone: 'ok' }
     }
   }
-  if (t.peek) highlight.add(t.peek.area)
-  for (const a of t.flash) highlight.add(a)
+  // An area pointed at keeps an outline of its own.
+  if (t.peek) {
+    highlight.add(t.peek.area)
+    buildable.delete(t.peek.area)
+  }
+  for (const a of t.flash) {
+    highlight.add(a)
+    buildable.delete(a)
+  }
   const focusAreas = focus ? startOptions(t.ctx, cardById(focus)).flat() : []
   for (const a of focusAreas) highlight.add(a)
-  return { highlight: [...highlight], dimmed, badges, focusAreas }
+  return { highlight: [...highlight], mergeHighlight: [...buildable], dimmed, badges, focusAreas }
 }
 
 /** Map-mode washes: the viewer's range, or each realm's religion. */
@@ -312,7 +326,7 @@ function modeTint(t: Table): Record<AreaId, string> | undefined {
   return undefined
 }
 
-/** The ring of priced builds around the area picked on the map; what can't be built now is greyed out and says why on hover. */
+/** The ring of priced builds around the area picked on the map, with the icons of the Contents map (Lior, 15 Dec 2026); what can't be built now is greyed out and says why on hover. */
 function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
   const [why, setWhy] = useState<{ i: number; x: number; y: number } | null>(null)
   const a = t.building?.areas.find((x) => x.id === area)
@@ -321,6 +335,8 @@ function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
   const w = 26 * k
   const radius = Math.max(40 * k, (items.length * (w + 10 * k)) / (2 * Math.PI))
   const money = t.building?.money ?? 0
+  const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
+  const colour = set ? unitColour(set) : '#6b7280'
   return (
     <g>
       <circle r={radius} fill="none" stroke="#f472b6" strokeOpacity={0.6} strokeWidth={1.2 * k} strokeDasharray={`${3 * k} ${3 * k}`} pointerEvents="none" />
@@ -343,12 +359,12 @@ function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
           >
             {!c.reasons && <title>{`${c.name} — $${c.cost}`}</title>}
             <circle cx={x} cy={y} r={w * 0.72} fill="#020617" fillOpacity={0.8} stroke="#f472b6" strokeWidth={1 * k} />
-            {c.kind === 'unit' ? (
-              <UnitShield box={{ x: x - w / 2, y: y - w * 0.68, width: w }} type={c.id} set={t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined} />
-            ) : (
+            {c.kind === 'leader' ? (
               <text x={x} y={y + 2 * k} textAnchor="middle" fontSize={14 * k} fill="#fbbf24">
-                {c.kind === 'fort' ? '▣' : '♛'}
+                ♛
               </text>
+            ) : (
+              <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={x - w / 2} y={y - w / 2} size={w} fill={colour} ink={ink(colour)} />
             )}
             <text x={x} y={y + w * 0.72 + 8 * k} textAnchor="middle" fontSize={8 * k} fontWeight={700} fill="#fde68a" stroke="#020617" strokeWidth={0.8 * k} paintOrder="stroke">
               ${c.cost}
@@ -370,6 +386,8 @@ const MODES: { id: MapMode; label: string }[] = [
   { id: 'political', label: 'Political' },
   { id: 'range', label: 'Range' },
   { id: 'religion', label: 'Religion' },
+  // What each area holds, as text: the grid map only (a printed area has no room), so it switches the map to the grid.
+  { id: 'contents', label: 'Contents' },
 ]
 
 const LAYERS: { key: keyof Layers; label: string }[] = [
@@ -414,7 +432,7 @@ function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi
         </div>
       )}
       <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map mode">
-        {MODES.map((m) => (
+        {MODES.filter((m) => m.id !== 'contents' || hasGrid(t.g.map.id)).map((m) => (
           <button key={m.id} type="button" className={seg(t.mode === m.id)} aria-pressed={t.mode === m.id} onClick={() => t.setMode(m.id)}>
             {m.label}
           </button>
@@ -588,7 +606,8 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false, 
       onMouseLeave={() => setHover(null)}
     >
       <MapOrGrid
-        grid={mapViewOf(t, api) === 'grid'}
+        grid={mapViewOf(t, api) === 'grid' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
+        contents={t.mode === 'contents'}
         fill
         noZoomButtons={compact}
         map={t.g.map}
@@ -599,6 +618,7 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false, 
         political={t.mode === 'political'}
         tint={tint}
         highlight={marks.highlight}
+        mergeHighlight={marks.mergeHighlight}
         rings={t.moving?.starts.map((x) => x.area)}
         dimmed={marks.dimmed}
         badges={marks.badges}
@@ -793,8 +813,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * side drawers and then a sheet opened from handles on both edges):
  *  - a tap on an area shows it in the panel — the area card a desktop shows
  *    on hover (./HoverCard.tsx), since a phone has no hover; there are no
- *    ring menus on the map: an area opened for a manoeuvre, or picked to
- *    build in, opens the Orders on its choices instead;
+ *    ring menus on the map: an area opened for a manoeuvre opens the Orders
+ *    on its choices instead, and one picked to build in a Build tab with only
+ *    what can be built there (BuildStrip), between the Orders and the Plan;
  *  - otherwise the panel is one row of tabs with the Orders in the middle
  *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
  *    the turn: the Plan (what is planned and the button that sends it, drawn
@@ -831,14 +852,22 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const planRef = useRef<HTMLDivElement>(null)
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planRef)
-  // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre, or picked to build in, brings the Orders up with its choices.
+  // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
   const movingFrom = t.moving?.origin ?? null
   const buildArea = t.building && t.selected && t.building.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length)) ? t.selected : null
+  // An area picked to build in shows only what can be built there, not the whole Orders: the Build tab (BuildStrip), there while such
+  // an area is picked, with the other tabs a tap away (Lior, 15 Dec 2026).
   useEffect(() => {
     if (!movingFrom && !buildArea) return
-    setCurrent('orders')
+    setCurrent(movingFrom ? 'orders' : 'build')
     setOpen('tabs')
   }, [movingFrom, buildArea])
+  // The Build tab goes with its area; if it was on show, the panel shuts.
+  useEffect(() => {
+    if (buildArea || current !== 'build') return
+    setCurrent('orders')
+    setOpen((o) => (o === 'tabs' ? null : o))
+  }, [buildArea, current])
   // An empire's last move, held for its stances, brings the Stances tab up.
   const holder = t.stances.holder
   useEffect(() => {
@@ -867,6 +896,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
         </PlanDockTarget.Provider>
       ),
     },
+    ...(buildArea ? [{ id: 'build', label: 'Build', render: () => <BuildStrip t={t} area={buildArea} onPlan={() => setCurrent('plan')} /> }] : []),
     {
       id: 'plan',
       label: 'Plan',
@@ -923,7 +953,10 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const onTurn = open === 'tabs' && turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {
-    if (a) {
+    if (a && a === buildArea) {
+      setCurrent('build')
+      setOpen('tabs')
+    } else if (a) {
       setArea(a)
       if (!onTurn) setOpen('area')
     } else if (open === 'area') setOpen(null)
@@ -955,7 +988,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           </button>
         </div>
       </div>
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' || current === 'build' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
           {open === 'tabs' ? (
             // The tab row scrolls on its own (no swipe-to-turn here), so a far tab is a flick and a tap away (Lior, 13 Dec 2026).
@@ -970,7 +1003,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           ) : (
             <div className="min-w-0 flex-1 px-2.5 py-2 text-xs text-neutral-400">Area</div>
           )}
-          {open === 'tabs' && (
+          {open === 'tabs' && current !== 'build' && (
             <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
               {tall ? '▾' : '▴'}
             </button>
@@ -991,6 +1024,54 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           </div>
         ))}
       </section>
+    </div>
+  )
+}
+
+/**
+ * On a phone, an area picked to build in: only the units (and fort, leaders)
+ * that can be built there now, one tap each to add to the plan, rather than the
+ * whole Orders panel (Lior, 15 Dec 2026). What can't be built is left out; the
+ * Orders tab still lists it with the reasons why. The whole plan is one tap
+ * away (`onPlan`), and its send button is mirrored over the map.
+ */
+function BuildStrip({ t, area, onPlan }: { t: Table; area: AreaId; onPlan: () => void }) {
+  const a = t.building?.areas.find((x) => x.id === area)
+  const money = t.building?.money ?? 0
+  const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
+  const planned = t.buildPlan?.parts.length ?? 0
+  const here = t.buildPlan?.parts.filter((p) => 'area' in p && p.area === area).length ?? 0
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-neutral-400">
+        Build in <span className="font-semibold text-neutral-200">{t.areaName(area)}</span> · <span className="text-amber-300">${money}</span> left
+      </p>
+      {!a?.choices.length && <p className="text-neutral-500">Nothing can be built here now; the Orders tab says why.</p>}
+      <div className="flex flex-wrap gap-2">
+        {a?.choices.map((c) => {
+          const afford = c.cost <= money && !t.submitting
+          return (
+            <button
+              key={`${c.kind}-${c.id}`}
+              type="button"
+              disabled={!afford}
+              onClick={() => buildNow(t, area, c)}
+              aria-label={`Build ${c.name} for ${c.cost}${c.pool ? `, ${c.pool.left} of ${c.pool.total} left` : ''}`}
+              className="flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 active:border-amber-400 disabled:opacity-35"
+            >
+              {c.kind === 'leader' ? <span className="text-xl leading-7 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={28} fill={set ? unitColour(set) : '#6b7280'} ink={ink(set ? unitColour(set) : '#6b7280')} />}
+              <span className="w-full truncate text-center">{c.name}</span>
+              <span className="font-semibold text-amber-300">${c.cost}</span>
+              {c.pool && <span className="whitespace-nowrap text-[10px] text-neutral-400">{c.pool.left}/{c.pool.total} left</span>}
+            </button>
+          )
+        })}
+      </div>
+      {planned ? (
+        <button type="button" onClick={onPlan} className="self-start rounded border border-neutral-600 px-3 py-1.5 text-neutral-200">
+          See the whole plan ({planned}{here < planned ? `, ${here} here` : ''})
+        </button>
+      ) : null}
     </div>
   )
 }

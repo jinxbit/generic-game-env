@@ -19,16 +19,18 @@
 // It zooms like the map: see GridScroller.
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AreaId, MapArea } from '../../types.ts'
+import type { AreaId, GameData, MapArea } from '../../types.ts'
+import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { DEFAULT_LAYERS, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
-import { cellsOf, dx, gridFor, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
+import { cellsOf, dx, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
+import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
 /** A square, in drawing units. */
 const S = 24
-const MAX_ZOOM = 8
+const MAX_ZOOM = 16
 /** The zoom (1 = one copy of the world as wide as the view), remembered per browser. */
 const ZOOM_KEY = 'seven-ages:gridZoomX'
 /** Wheel pixels to zoom factor, as on the map: one mouse-wheel notch (~100 px) is about ×1.2. */
@@ -49,6 +51,9 @@ function savedZoom(): number | null {
   }
   return null
 }
+
+/** Grid segments as path data, in drawing units. */
+const segPath = (segs: [number, number, number, number][]) => segs.map(([x1, y1, x2, y2]) => `M${+(x1 * S).toFixed(2)} ${+(y1 * S).toFixed(2)}L${+(x2 * S).toFixed(2)} ${+(y2 * S).toFixed(2)}`).join('')
 
 /** Everything about the layout that doesn't change with the game: outlines, connectors, rivers. */
 function useStatic(g: GridLayout, map: MapProps['map']) {
@@ -92,7 +97,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       riverPairs.add(`${b.a}|${b.b}`)
       riverPairs.add(`${b.b}|${b.a}`)
       const segs = sharedEdges(g, b.a, b.b)
-      if (segs.length) rivers.push(segs.map(([x1, y1, x2, y2]) => `M${+(x1 * S).toFixed(2)} ${+(y1 * S).toFixed(2)}L${+(x2 * S).toFixed(2)} ${+(y2 * S).toFixed(2)}`).join(''))
+      if (segs.length) rivers.push(segPath(segs))
     }
     return { byId, outline, connectors, rivers, riverPairs }
   }, [g, map])
@@ -509,7 +514,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
 }
 
 /** Props compared by content: the table rebuilds these lists and maps on every render (a hover, say). */
-const BY_CONTENT = new Set(['highlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'arrows', 'layers'])
+const BY_CONTENT = new Set(['highlight', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'arrows', 'layers'])
 
 /**
  * The three copies are hundreds of shapes each, so they re-render only when
@@ -545,7 +550,7 @@ function fitName(name: string, width: number, max: number): number {
   return Math.min(max, (width * 1.75) / Math.max(4, name.length))
 }
 
-function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, connectors, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -553,6 +558,11 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
     const st = game?.areas[id]
     const e = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
     return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
+  }
+  /** The empire holding an area; its areas show as one realm on the political and Contents maps, with no lines between them (Lior, 15 Dec 2026). Kingdoms stay apart. */
+  const realm = (id: AreaId) => {
+    const h = game?.areas[id]?.heldBy
+    return h && h !== 'kingdom' && game?.empires[h] ? h : null
   }
   const centre = (id: AreaId) => {
     const c = g.anchor.get(id)
@@ -617,24 +627,64 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
       {[...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
         if (!a) return null
-        const hc = political ? holderColour(id) : null
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
-            {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} stroke={hc} strokeWidth={1.4} strokeLinejoin="round" pointerEvents="none" />}
+            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
           </g>
         )
       })}
+      {/* The holders' colours (faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
+      {(political || contents) && (
+        <g pointerEvents="none">
+          {[...landIds, ...g.islands.keys()].map((id) => {
+            const hc = holderColour(id)
+            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? 0.45 : 0.14} opacity={faded(id) ? 0.3 : 1} />
+          })}
+          {/* Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
+          {[...landIds, ...g.islands.keys()].map((id) => {
+            const hc = holderColour(id)
+            if (!hc) return null
+            const r = realm(id)
+            const d = r ? segPath(outerEdges(g, id, landIds.filter((b) => realm(b) === r))) : outline.get(id)
+            return (
+              <g key={id} opacity={faded(id) ? 0.3 : 1}>
+                <clipPath id={`realm-clip-${id}`}>
+                  <path d={outline.get(id)} />
+                </clipPath>
+                <path d={d} fill="none" stroke={hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
+              </g>
+            )
+          })}
+        </g>
+      )}
       {tint && (
         <g pointerEvents="none">
           {Object.entries(tint).map(([id, colour]) => (outline.has(id) ? <path key={id} d={outline.get(id)} fill={colour} opacity={0.45} /> : null))}
         </g>
       )}
+      {/* Selected (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}
+      <g pointerEvents="none">
+        {[...[...g.shapes.keys()].filter((id) => id !== selected), ...(selected ? [selected] : [])].map((id) => {
+          const colour = ring(id)
+          if (!colour) return null
+          const dash = dimmed?.includes(id) && selected !== id ? '2 1.5' : undefined
+          const d = id !== selected && mergeHighlight?.includes(id) ? segPath(outerEdges(g, id, mergeHighlight)) : outline.get(id)
+          return (
+            <g key={id}>
+              <clipPath id={`lit-clip-${id}`}>
+                <path d={outline.get(id)} />
+              </clipPath>
+              <path data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={RIVER_HALF * 2 + (selected === id ? 2.6 : 2)} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />
+            </g>
+          )
+        })}
+      </g>
       {/* Rivers along the shared edge, as on the map. */}
       <g pointerEvents="none">
         {rivers.map((d, i) => (
-          <path key={i} d={d} stroke="#38bdf8" strokeWidth={1.6} strokeLinecap="round" opacity={0.9} fill="none" />
+          <path key={i} d={d} stroke="#38bdf8" strokeWidth={RIVER_HALF * 2} strokeLinecap="round" opacity={0.9} fill="none" />
         ))}
       </g>
       {/* Neighbours one square apart, or across a crossing arrow. */}
@@ -648,32 +698,40 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           {rings.filter((id) => id !== selected && !highlight?.includes(id)).map((id) => <path key={id} d={outline.get(id)} fill="none" stroke="#f9a8d4" strokeOpacity={0.75} strokeWidth={0.9} strokeDasharray="2 1.2" strokeLinejoin="round" />)}
         </g>
       ) : null}
-      {/* Selected, where you can act, what's done. */}
-      <g pointerEvents="none">
-        {[...g.shapes.keys()].map((id) => {
-          const colour = ring(id)
-          if (!colour) return null
-          const dash = dimmed?.includes(id) && selected !== id ? '2 1.5' : undefined
-          return <path key={id} data-lit={id} d={outline.get(id)} fill="none" stroke={colour} strokeWidth={selected === id ? 2 : 1.5} strokeDasharray={dash} strokeLinejoin="round" />
-        })}
-      </g>
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
-        return a ? <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{pieces(a, g.islands.has(id))}</g> : null
+        if (!a) return null
+        const island = g.islands.has(id)
+        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList game={game} area={a} cell={g.anchor.get(id)} island={island} me={me} layers={layers} /> : pieces(a, island)}</g>
       })}
-      {fans}
+      {!contents && fans}
       {badges && (
         <g pointerEvents="none">
           {Object.entries(badges).map(([id, b]) => {
             const p = centre(id)
             if (!p) return null
-            const w = Math.max(12, b.text.length * 4 + 5)
-            const h = 7.5
             const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
+            // "n left" (and "+n planned", and 0 for none now or full) is just the number, in a dot on the square's top right corner, so the pieces and the fort line stay in sight (Lior, 15 Dec 2026).
+            const left = /^(\d+|∞) left$/.exec(b.text) ?? /^(\+\d+) planned(?: · .*)?$/.exec(b.text) ?? (b.text === 'none now' || b.text === 'full' ? [b.text, '0'] : null)
+            if (left) {
+              const r = 2.3
+              return (
+                <g key={id} transform={`translate(${p.x + S / 2 - 1.2} ${p.y - S / 2 + 1.2})`}>
+                  <title>{b.text}</title>
+                  <circle r={r} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.4} />
+                  <text y={1.05} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
+                    {left[1]}
+                  </text>
+                </g>
+              )
+            }
+            // Small, low on the square, so the pieces above it stay in sight (Lior, 15 Dec 2026).
+            const w = Math.max(7, b.text.length * 2.1 + 3)
+            const h = 4.2
             return (
-              <g key={id} transform={`translate(${p.x} ${p.y + S / 2 - h / 2 - 0.5})`}>
+              <g key={id} transform={`translate(${p.x} ${p.y + S / 2 - h / 2 - 0.4})`}>
                 <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.5} />
-                <text y={h * 0.3} textAnchor="middle" fontSize={5.4} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
+                <text y={h * 0.3} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
                   {b.text}
                 </text>
               </g>
@@ -718,6 +776,161 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
             )
           })}
         </g>
+      )}
+    </g>
+  )
+}
+
+/** Land in Contents mode: dark, so the lists read; the terrain stays as a corner flag. */
+const CONTENTS_LAND = '#111827'
+/** Half a river's width: the empire outlines start just inside it. */
+const RIVER_HALF = 0.6
+
+function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: string; island: boolean }) {
+  if (!cell) return null
+  const x = cell[0] * S + (island ? 4 : 0.6)
+  const y = cell[1] * S + (island ? 4 : 0.6)
+  // Big enough to read at a glance, edged so a dark terrain still stands out on the dark square (Lior, 15 Dec 2026).
+  const d = island ? 4.5 : 6.5
+  return <path d={`M${x} ${y} h${d} l-${d} ${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
+}
+
+interface Chip {
+  text: string
+  /** The unit type drawn as an icon (../unitIcons.tsx) in place of the text. */
+  icon?: string
+  fill: string
+  ink: string
+  /** Plain text after the chip ("2", "+3"). */
+  after?: string
+  title: string
+}
+
+/**
+ * One empire's stack as chips: own stacks by type with counts (and what its
+ * ships carry), another's top counter and how many more (all the rules let
+ * you see), then its leaders.
+ */
+function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
+  const fg = ink(sk.colour)
+  const chip = (type: string, after?: string): Chip => {
+    const t = UNIT_TYPE[type]
+    return { text: type === HIDDEN_UNIT || !t ? '?' : t.name.slice(0, 3), icon: UNIT_ICONS[type] ? type : undefined, fill: sk.colour, ink: fg, after, title: type === HIDDEN_UNIT || !t ? 'hidden unit' : t.name }
+  }
+  const out: Chip[] = []
+  if (sk.units.length) {
+    if (sk.mine) {
+      for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? String(g.count) : undefined))
+      const aboard = Object.values(game.units).filter((u) => u.area === area && u.aboard && u.empireId === sk.empireId).length
+      if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
+    } else out.push(chip(sk.units[0].type, sk.units.length > 1 ? `+${sk.units.length - 1}` : undefined))
+  }
+  for (const l of sk.leaders) out.push({ text: '♛', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: '#fff', title: l.named ? l.name : 'leader' })
+  return out
+}
+
+/**
+ * An area in Contents mode: its name, then one row per stack (a dot in the
+ * empire's colour, then chips in the counter colour: the unit type's icon
+ * with a count, ♛ per leader; a row that runs out of room wraps, and a full
+ * square gets smaller chips before anything is left out), then what
+ * stands there: city (★ a capital), fort, temple, artefacts, disorder. A thin
+ * bar along the top in the holder's colour says whose it is.
+ */
+function ContentsList({ game, area, cell, island, me, layers }: { game: GameData; area: MapArea; cell: Cell | undefined; island: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
+  if (!cell) return null
+  const inset = island ? 4 : 0
+  const x0 = cell[0] * S + inset
+  const y0 = cell[1] * S + inset
+  const w = S - 2 * inset
+  const st = game.areas[area.id]
+  const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game.empires[st.heldBy] : null
+  const holderColour = holder ? unitColour(holder.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
+  const stacks = layers.units ? stacksIn(game, area.id, me) : []
+  const site: string[] = []
+  if (st && layers.sites) {
+    if (st.city) site.push(`${st.capitalOf ? '★' : 'city '}${st.city}`)
+    if (st.fort) site.push('fort')
+    if (st.disordered) site.push('disorder')
+  }
+  if (st && layers.artefacts) {
+    if (st.temple) site.push('temple')
+    if (st.artefacts.length) site.push(`◆${st.artefacts.length > 1 ? st.artefacts.length : ''}`)
+  }
+  const k = island ? 0.8 : 1
+  const font = 2.5 * k
+  const nameSize = Math.min(3.2 * k, (w * 1.75) / Math.max(4, area.name.length))
+  const top = y0 + nameSize + 2.4
+  const bottom = y0 + w - (site.length ? font + 1.4 : 0.6)
+  const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
+  const chipW = (c: Chip, h: number) => (c.icon ? h : c.text.length * font * 0.62 + 1.2)
+  /** The chips in rows of height `h`, wrapping inside the square; `cut` when some don't fit. */
+  const layOut = (h: number) => {
+    const placed: { x: number; y: number; c?: Chip; dot?: string }[] = []
+    let y = top
+    for (const row of rows) {
+      if (y + h > bottom) return { h, placed, cut: true }
+      let x = x0 + 3
+      placed.push({ x: x0 + 1.6, y, dot: row.dot })
+      for (const c of row.chips) {
+        const cw = chipW(c, h) + (c.after ? c.after.length * font * 0.6 + 0.5 : 0)
+        if (x + cw > x0 + w - 0.4 && x > x0 + 3) {
+          y += h + 0.4
+          x = x0 + 3
+          if (y + h > bottom) return { h, placed, cut: true }
+        }
+        placed.push({ x, y, c })
+        x += cw + 0.7
+      }
+      y += h + 0.4
+    }
+    return { h, placed, cut: false }
+  }
+  // As large as fits; only what is too much for the smallest chips ends in "…".
+  let fit = layOut(6.4 * k)
+  for (const h of [5.6, 4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h * k)
+  const { h: chipH, placed, cut } = fit
+  return (
+    <g pointerEvents="none" data-contents={area.id}>
+      {holderColour && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
+      <text x={x0 + w / 2} y={y0 + 1.6 + nameSize} textAnchor="middle" fontSize={nameSize} fontWeight={700} fill={area.kind === 'land' ? '#e5e7eb' : '#bae6fd'} fontStyle={area.kind === 'land' ? undefined : 'italic'}>
+        {area.name}
+      </text>
+      {placed.map(({ x, y: cy, c, dot }, i) => {
+        if (dot) return <circle key={i} cx={x} cy={cy + chipH / 2} r={0.8 * k} fill={dot} stroke="#0b0f17" strokeWidth={0.2} />
+        if (!c) return null
+        const tw = chipW(c, chipH)
+        const base = cy + chipH / 2 + font * 0.35
+        return (
+          <g key={i}>
+            <title>{c.title}</title>
+            {c.icon ? (
+              <UnitIcon type={c.icon} x={x} y={cy} size={chipH} fill={c.fill} ink={c.ink} />
+            ) : (
+              <>
+                <rect x={x} y={cy} width={tw} height={chipH} rx={0.6} fill={c.fill} stroke="#0b0f17" strokeWidth={0.2} />
+                <text x={x + tw / 2} y={base} textAnchor="middle" fontSize={font} fontWeight={800} fill={c.ink}>
+                  {c.text}
+                </text>
+              </>
+            )}
+            {c.after && (
+              <text x={x + tw + 0.4} y={base} fontSize={font} fontWeight={700} fill="#f9fafb">
+                {c.after}
+              </text>
+            )}
+          </g>
+        )
+      })}
+      {cut && (
+        <text x={x0 + w - 1} y={bottom + 0.2} textAnchor="end" fontSize={font} fontWeight={800} fill="#f9fafb">
+          …
+        </text>
+      )}
+      {site.length > 0 && (
+        <text x={x0 + 1.2} y={y0 + w - 1.2} fontSize={font * 0.95} fill="#fde68a">
+          {site.join(' · ')}
+        </text>
       )}
     </g>
   )

@@ -58,6 +58,8 @@ export function unitColour(set: string): string {
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
+  /** Highlighted areas outlined together, with no lines between neighbours (where you can build; Lior, 15 Dec 2026). Grid map only. */
+  mergeHighlight?: AreaId[]
   /** Areas given a faint ring under any highlight (e.g. where a Manoeuvre can still start). */
   rings?: AreaId[]
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
@@ -77,6 +79,12 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   tint?: Record<AreaId, string>
   /** Areas greyed out (out of range, nothing to do there). */
   fade?: AreaId[]
+  /**
+   * Contents map mode (grid map only): every square drawn as a short list of
+   * what is in it — one line per stack, a line for the city, fort, temple and
+   * artefacts — instead of counters (grid/GridMap.tsx ContentsList).
+   */
+  contents?: boolean
   /** A small label on an area: "2 left", "$4", a movement cost. */
   badges?: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }>
   /** The pointer entered (an area) or left (null) an area. */
@@ -95,7 +103,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   detail?: Detail
 }
 
-const MAX_ZOOM = 8
+const MAX_ZOOM = 16
 const ZOOM_KEY = 'seven-ages:mapZoom'
 /** Wheel pixels to zoom factor: one mouse-wheel notch (~100 px) is about ×1.2. */
 const WHEEL_RATE = 0.0018
@@ -474,6 +482,11 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
   const shiftHeld = useShiftHeld()
   const fans: ReactNode[] = []
   // Map mode: darken everything that isn't part of the current choice.
+  /** On the political map an empire's land shows as one realm: no dark lines between its areas (Lior, 15 Dec 2026). Kingdoms stay apart. */
+  const inRealm = (id: AreaId) => {
+    const h = political && game?.areas[id]?.heldBy
+    return Boolean(h && h !== 'kingdom' && game?.empires[h])
+  }
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   // An arrow head being dragged to another area: where it is now.
   const [dragging, setDragging] = useState<{ index: number; x: number; y: number } | null>(null)
@@ -522,7 +535,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
               key={`shape-${a.id}`}
               d={shapes[a.id]}
               fill={a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'}
-              stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : '#0f172a'}
+              stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
               strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
               opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : 0.7}
@@ -568,7 +581,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
       })}
       {shapes && game && layers.homelands && political && (
         <g pointerEvents="none">
-          {homelandsOf(game).map((h) => (shapes[h.area] ? <path key={h.area} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={1.6} strokeDasharray="0.6 1.4" strokeLinecap="round" /> : null))}
+          {homelandsOf(game).map((h) => (shapes[h.area] ? <path key={h.area} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={0.8} strokeDasharray="0.1 1.5" strokeLinecap="round" /> : null))}
         </g>
       )}
       {map.areas.map((a) => {
@@ -775,7 +788,7 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
         <filter id="realm-frontier" x="-5%" y="-5%" width="110%" height="110%">
           {/* Close hairline seams between neighbouring areas, then keep a band just inside the realm's outer edge. */}
           <feMorphology in="SourceAlpha" operator="dilate" radius={0.6} result="closed" />
-          <feMorphology in="closed" operator="erode" radius={2.4} result="inner" />
+          <feMorphology in="closed" operator="erode" radius={1} result="inner" />
           <feComposite in="SourceGraphic" in2="inner" operator="out" />
         </filter>
       </defs>

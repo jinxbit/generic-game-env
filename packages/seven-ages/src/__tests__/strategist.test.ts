@@ -62,6 +62,21 @@ describe('the Strategist’s movement', () => {
     expect(after.game.units[chariot].area).toBe('burgundy')
   })
 
+  it('counts as a new Manoeuvre: units that landed from ships move again with the Strategist (AMBIG-26)', () => {
+    const { moved, me, chariot, strategist } = f4()
+    // As if the chariot had been carried to the Alps by ship in the first movement.
+    let s = arrange(moved, (g) => {
+      g.units[chariot].landed = true
+    })
+    expect(rejection(s, { type: 'MOVE', playerId: me, unitIds: [chariot], leaderIds: [strategist], path: ['burgundy'] } as GameAction)).toMatch(/landed/)
+    s = play(s, { type: 'END_MOVEMENT', playerId: me } as GameAction)
+    for (let i = 0; i < 300 && s.game.step.kind !== 'move' && s.status === 'active'; i++) s = play(s, simplestMove(s, 1), 10 + i)
+    expect(s.game.step).toMatchObject({ kind: 'move', strategistOnly: true })
+    expect(s.game.units[chariot].landed).toBeUndefined()
+    expect(reachers(s, me, []).get('burgundy')?.some((r) => r.unitIds.includes(chariot))).toBe(true)
+    expect(play(s, { type: 'MOVE', playerId: me, unitIds: [chariot], leaderIds: [strategist], path: ['burgundy'] } as GameAction).game.units[chariot].area).toBe('burgundy')
+  })
+
   it('stops units that moved into another empire’s units until the battle (rules version 4)', () => {
     const { moved, me, attackers } = f4()
     expect(moved.game.stopAtConflict).toBe(true)

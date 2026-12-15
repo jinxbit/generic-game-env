@@ -432,6 +432,14 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     as before.
   - Games started under versions 12-14 keep the old asks; a player there can
     still mute Rout (right-click, "don't ask me").
+- **AMBIG-26 (landed units in the Strategist's movement, every rules version).**
+  Naval transport (06.010) says carried units "may not move further this
+  action", and the Strategist's movement (06.074) comes in the same
+  Manoeuvre action. Lior 2026-12-15, following the players' consensus: the
+  Strategist's movement counts as a new Manoeuvre, so units that landed from
+  ships in the first movement may move again with the Strategist. No version
+  bump: it only allows moves that were refused, so every logged game still
+  replays.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

@@ -17,7 +17,8 @@ import { afterMarkers, beginTurn, finishMarker, resumeWindow, runAction } from '
 import { destiny, kismet } from '../engine/destiny.ts'
 import { assassinationTargets, assassinPick } from '../engine/assassination.ts'
 import { keepLateral } from '../engine/cardEventsReact.ts'
-import { passWindow } from '../engine/windows.ts'
+import { passWindow, windowCards } from '../engine/windows.ts'
+import { allowedCounterSets, nativesAreas, startEmpire } from '../engine/start.ts'
 import { move } from '../engine/manoeuvre.ts'
 import { tradeCard, tradeWith } from '../engine/trade.ts'
 import { harvestScoring } from '../engine/harvest.ts'
@@ -494,8 +495,8 @@ describe('Rout and the other conflict asks (rules version 15)', () => {
   }
   const resume = (cx: Ctx, w: { moment: string }) => (w.moment === 'retreat' ? resumeRetreat(cx) : resumeConflict(cx))
 
-  it('new games start at rules version 15, with the tighter asks', () => {
-    expect(gameDefinition.rulesVersion).toBe(15)
+  it('new games start at rules version 15 or later, with the tighter asks', () => {
+    expect(gameDefinition.rulesVersion).toBeGreaterThanOrEqual(15)
     expect(world().g.tighterAsks).toBe(true)
     expect(gameDefinitionV14.rulesVersion).toBe(14)
   })
@@ -1067,5 +1068,81 @@ describe('La Belle Alliance (rules version 13)', () => {
     } catch (err) {
       expect(String(err)).not.toMatch(/twice as many|La Belle/)
     }
+  })
+})
+
+describe('Friendly Natives once the empire is chosen (rules version 16)', () => {
+  const ETRUSCANS = 52
+  const FRIENDLY_NATIVES = 141
+  const LOYAL_SATRAP = 140
+  function starting(hand: number[] = [FRIENDLY_NATIVES]) {
+    const ctx = world()
+    const x = raise(ctx, 12, 'p2', ['cisalpine', 'rome'])
+    ctx.g.players.p1.hand.push(card(ETRUSCANS), ...hand.map(card))
+    ctx.g.markers.push({ id: 'ms', owner: 'p1', face: 'start', empireId: null, flipped: true, usedAs: 'start' })
+    ctx.g.step = { kind: 'startEmpire', marker: 'ms', player: 'p1' }
+    const set = allowedCounterSets(ctx, 'p1')[0]
+    const mine = (e: string) => Object.values(ctx.g.units).filter((u) => u.area === 'cisalpine' && u.empireId === e).length
+    return { ctx, x, set, mine }
+  }
+  const started = (ctx: Ctx) => Object.values(ctx.g.empires).find((e) => e.cardId === card(ETRUSCANS))!
+
+  it('is not asked before the empire is chosen, then is offered on its start areas', () => {
+    const { ctx, x, set, mine } = starting()
+    expect(ctx.g.chosenStart).toBe(true)
+    expect(windowCards(ctx, 'p1', 'startStart')).toEqual([])
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    expect(ctx.g.window?.moment).toBe('startChosen')
+    expect(pendingOf(ctx.g)).toEqual(['p1'])
+    expect(mine(x.id)).toBe(2)
+    playEvent(ctx, 'p1', card(FRIENDLY_NATIVES), 'cisalpine')
+    passWindow(ctx, 'p1', resumeWindow)
+    expect(ctx.g.window).toBeUndefined()
+    const e = started(ctx)
+    expect(mine(e.id)).toBe(2)
+    expect(mine(x.id)).toBe(0)
+    expect(ctx.g.step).toMatchObject({ kind: 'setup', stage: 'build', empireId: e.id })
+  })
+
+  it('refuses an area that is not one of its start areas', () => {
+    const { ctx, set } = starting()
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    expect(() => playEvent(ctx, 'p1', card(FRIENDLY_NATIVES), 'rome')).toThrow(/start area/)
+  })
+
+  it('opens no window when nobody could play it, and converts nothing', () => {
+    const { ctx, x, set, mine } = starting([])
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    expect(ctx.g.window).toBeUndefined()
+    expect(mine(x.id)).toBe(2)
+    expect(ctx.g.step).toMatchObject({ kind: 'setup', stage: 'build' })
+  })
+
+  it('asks the owner of the units there with Loyal Satrap, which keeps them', () => {
+    const { ctx, x, set, mine } = starting([FRIENDLY_NATIVES])
+    ctx.g.players.p2.hand.push(card(LOYAL_SATRAP))
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    expect(ctx.g.window?.asked).toEqual(['p1', 'p2'])
+    playEvent(ctx, 'p1', card(FRIENDLY_NATIVES), 'cisalpine')
+    passWindow(ctx, 'p1', resumeWindow)
+    playEvent(ctx, 'p2', card(LOYAL_SATRAP), 'cisalpine')
+    passWindow(ctx, 'p2', resumeWindow)
+    expect(mine(x.id)).toBe(2)
+  })
+
+  it('names the start areas it could win over, not one with a leader or a capital', () => {
+    const { ctx, x } = starting()
+    expect(nativesAreas(ctx, ['cisalpine', 'rome'])).toEqual([{ area: 'cisalpine', units: 2 }, { area: 'rome', units: 2 }])
+    ctx.g.areas.rome.capitalOf = x.id
+    expect(nativesAreas(ctx, ['cisalpine', 'rome']).map((a) => a.area)).toEqual(['cisalpine'])
+  })
+
+  it('keeps the old timing in a version 15 game', () => {
+    const { ctx, set, x, mine } = starting()
+    delete ctx.g.chosenStart
+    expect(windowCards(ctx, 'p1', 'startStart')).toEqual([card(FRIENDLY_NATIVES)])
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    expect(ctx.g.window).toBeUndefined()
+    expect(mine(x.id)).toBe(2)
   })
 })

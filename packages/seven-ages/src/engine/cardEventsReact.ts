@@ -3,11 +3,12 @@
 // own-moment ones that needed the same engine work. Readings: RULES.md
 // AMBIG-22. Card numbers are the printed ones.
 
-import type { Conflict, Empire } from '../types.ts'
+import type { AreaId, Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
-import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix } from './query.ts'
+import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
+import { nativesAreas } from './start.ts'
 import type { Leader, PlayerId } from '../types.ts'
 import { startUprising } from './assassination.ts'
 import { cardById } from '../data/cards/index.ts'
@@ -257,7 +258,27 @@ function areaLabel(ctx: Ctx, area: string): string {
 
 // ---- Infiltration (c104): another empire's card event, played as if it were in hand.
 
-const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'actionEnd', 'discard', 'retreat']
+/** The empire being started, once chosen (rules version 16: the set-up step the 'startChosen' window stops). */
+function chosenEmpire(ctx: Ctx): Empire | null {
+  const st = ctx.g.step
+  return st.kind === 'setup' ? (ctx.g.empires[st.empireId] ?? null) : null
+}
+
+/** Friendly Natives once the empire is chosen: its start areas with units to win over, not already welcoming it. */
+function nativesChoices(ctx: Ctx): AreaId[] {
+  const e = chosenEmpire(ctx)
+  if (!e || !ctx.g.chosenStart) return []
+  return nativesAreas(ctx, startsOf(e), e.id).map((x) => x.area)
+}
+
+/** Loyal Satrap once the empire is chosen: its start areas with someone else's units in them. */
+function satrapChoices(ctx: Ctx): AreaId[] {
+  const e = chosenEmpire(ctx)
+  if (!e || !ctx.g.chosenStart) return []
+  return startsOf(e).filter((a) => unitsIn(ctx, a).some((u) => u.empireId !== e.id))
+}
+
+const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startChosen', 'actionEnd', 'discard', 'retreat']
 
 /** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. */
 function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
@@ -835,22 +856,36 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     },
   },
   // c141 Friendly Natives: on a leaderless non-capital area at the start of a Start empire; if it is a start area, its units all convert.
+  // From rules version 16 (`GameData.chosenStart`) it is played once the empire is chosen, on one of its start areas with units to win over.
   friendlyNatives: {
-    at: ['startStart'],
+    at: ['startStart', 'startChosen'],
+    can: (ctx, _player, moment) => (moment === 'startChosen' ? nativesChoices(ctx).length > 0 : !ctx.g.chosenStart),
     run(ctx, play) {
       const area = play.target
       if (!area || !ctx.g.areas[area] || !isLandArea(ctx, area)) fail('Play Friendly Natives on a land area.')
       if (ctx.g.areas[area].capitalOf || Object.values(ctx.g.leaders).some((l) => l.area === area)) fail('Play Friendly Natives on a leaderless area that is no capital.')
+      if (play.moment === 'startChosen') {
+        const e = play.acting
+        if (!e || !startsOf(e).includes(area)) fail(`Play Friendly Natives on a start area of the ${e?.name ?? 'new empire'}.`)
+        if (!nativesAreas(ctx, [area], e.id).length) fail(`No units in ${areaLabel(ctx, area)} to win over.`)
+      }
       markerEffect(ctx, play, `friendlyNatives:${area}`)
-      announce(ctx, `Friendly Natives: the people of ${areaLabel(ctx, area)} will welcome a new empire.`)
+      announce(ctx, `Friendly Natives: the people of ${areaLabel(ctx, area)} will welcome ${play.acting ? `the ${play.acting.name}` : 'a new empire'}.`)
     },
   },
   // c140 Loyal Satrap: on an area during Start empire; its units can't be converted this action.
+  // From rules version 16 it is played once the empire is chosen, on one of its start areas with other units in it.
   loyalSatrap: {
-    at: ['startStart'],
+    at: ['startStart', 'startChosen'],
+    can: (ctx, _player, moment) => (moment === 'startChosen' ? satrapChoices(ctx).length > 0 : !ctx.g.chosenStart),
     run(ctx, play) {
       const area = play.target
       if (!area || !ctx.g.areas[area]) fail('Play Loyal Satrap on an area.')
+      if (play.moment === 'startChosen') {
+        const e = play.acting
+        if (!e || !startsOf(e).includes(area)) fail(`Play Loyal Satrap on a start area of the ${e?.name ?? 'new empire'}.`)
+        if (!unitsIn(ctx, area).some((u) => u.empireId !== e.id)) fail(`No units in ${areaLabel(ctx, area)} to keep loyal.`)
+      }
       markerEffect(ctx, play, `loyalSatrap:${area}`)
       announce(ctx, `Loyal Satrap: ${areaLabel(ctx, area)} stays loyal.`)
     },

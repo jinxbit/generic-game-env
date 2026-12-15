@@ -58,6 +58,8 @@ export function unitColour(set: string): string {
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
+  /** Highlighted areas outlined together, with no lines between neighbours (where you can build; Lior, 15 Dec 2026). Grid map only. */
+  mergeHighlight?: AreaId[]
   /** Areas given a faint ring under any highlight (e.g. where a Manoeuvre can still start). */
   rings?: AreaId[]
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */

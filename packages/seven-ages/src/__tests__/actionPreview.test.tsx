@@ -49,5 +49,6 @@ describe('marker face previews', () => {
     const tt = screen.getByRole('tooltip', { name: `Who ${name} could trade with` })
     expect(tt.textContent).toMatch(/In range/)
     expect(tt.textContent).toMatch(/Your cards/)
+    expect(tt.textContent).toMatch(/progress level \d+/)
   })
 })

@@ -21,13 +21,14 @@ export type Preset = 'table' | 'commander' | 'twoScreens'
 export const PANELS: { id: PanelId; title: string }[] = [
   { id: 'orders', title: 'Orders' },
   { id: 'empires', title: 'Empires' },
+  // The hand first, so it is the tab a dock opens on and never off the end of the row.
+  { id: 'cards', title: 'Hand' },
   { id: 'progress', title: 'Progress' },
   { id: 'treasury', title: 'Treasury' },
   { id: 'log', title: 'Log' },
   { id: 'combat', title: 'Combat' },
   { id: 'chat', title: 'Chat' },
   { id: 'chronicle', title: 'Chronicle' },
-  { id: 'cards', title: 'Hand' },
 ]
 
 export const PANEL_TITLE = Object.fromEntries(PANELS.map((p) => [p.id, p.title])) as Record<PanelId, string>

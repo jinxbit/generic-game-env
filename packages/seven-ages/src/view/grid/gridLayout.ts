@@ -146,3 +146,44 @@ export function sharedEdges(g: GridLayout, a: string, b: string): Seg[] {
       }
   return out
 }
+
+const sharedCache = new WeakMap<GridLayout, Map<string, Seg[]>>()
+
+/** sharedEdges, worked out once per pair: the layout never changes. */
+function sharedOnce(g: GridLayout, a: string, b: string): Seg[] {
+  let pairs = sharedCache.get(g)
+  if (!pairs) sharedCache.set(g, (pairs = new Map()))
+  const key = `${a}|${b}`
+  let segs = pairs.get(key)
+  if (!segs) pairs.set(key, (segs = sharedEdges(g, a, b)))
+  return segs
+}
+
+/**
+ * The part of an area's outline that doesn't run along any area in `same`,
+ * in grid units: with the empire's other areas there, its outer border.
+ */
+export function outerEdges(g: GridLayout, area: string, same: string[]): Seg[] {
+  const d = g.shapes.get(area)
+  if (!d) return []
+  const inner = same.filter((b) => b !== area).flatMap((b) => sharedOnce(g, area, b))
+  return segments(d).flatMap((p): Seg[] => {
+    const [x1, y1, x2, y2] = p
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    if (len < 1e-9) return []
+    const along = (x: number, y: number) => ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / len
+    const gaps = inner
+      .map((q) => overlapSeg(p, q))
+      .filter((o) => o !== null)
+      .map((o) => [along(o[0], o[1]), along(o[2], o[3])])
+      .sort((a, b) => a[0] - b[0])
+    const at = (t: number): [number, number] => [x1 + ((x2 - x1) * t) / len, y1 + ((y2 - y1) * t) / len]
+    const out: Seg[] = []
+    let from = 0
+    for (const [s, e] of [...gaps, [len, len]]) {
+      if (s - from > 0.01) out.push([...at(from), ...at(s)])
+      from = Math.max(from, e)
+    }
+    return out
+  })
+}

@@ -480,6 +480,11 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
   const shiftHeld = useShiftHeld()
   const fans: ReactNode[] = []
   // Map mode: darken everything that isn't part of the current choice.
+  /** On the political map an empire's land shows as one realm: no dark lines between its areas (Lior, 15 Dec 2026). Kingdoms stay apart. */
+  const inRealm = (id: AreaId) => {
+    const h = political && game?.areas[id]?.heldBy
+    return Boolean(h && h !== 'kingdom' && game?.empires[h])
+  }
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   // An arrow head being dragged to another area: where it is now.
   const [dragging, setDragging] = useState<{ index: number; x: number; y: number } | null>(null)
@@ -528,7 +533,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
               key={`shape-${a.id}`}
               d={shapes[a.id]}
               fill={a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'}
-              stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : '#0f172a'}
+              stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
               strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
               opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : 0.7}

@@ -41,7 +41,6 @@ import { HandList } from '../HandCard.tsx'
 import { ink, RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { RadialUnits } from '../MovePanel.tsx'
-import { UnitShield } from '../UnitShield.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
@@ -327,7 +326,7 @@ function modeTint(t: Table): Record<AreaId, string> | undefined {
   return undefined
 }
 
-/** The ring of priced builds around the area picked on the map; what can't be built now is greyed out and says why on hover. */
+/** The ring of priced builds around the area picked on the map, with the icons of the Contents map (Lior, 15 Dec 2026); what can't be built now is greyed out and says why on hover. */
 function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
   const [why, setWhy] = useState<{ i: number; x: number; y: number } | null>(null)
   const a = t.building?.areas.find((x) => x.id === area)
@@ -336,6 +335,8 @@ function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
   const w = 26 * k
   const radius = Math.max(40 * k, (items.length * (w + 10 * k)) / (2 * Math.PI))
   const money = t.building?.money ?? 0
+  const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
+  const colour = set ? unitColour(set) : '#6b7280'
   return (
     <g>
       <circle r={radius} fill="none" stroke="#f472b6" strokeOpacity={0.6} strokeWidth={1.2 * k} strokeDasharray={`${3 * k} ${3 * k}`} pointerEvents="none" />
@@ -358,12 +359,12 @@ function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
           >
             {!c.reasons && <title>{`${c.name} — $${c.cost}`}</title>}
             <circle cx={x} cy={y} r={w * 0.72} fill="#020617" fillOpacity={0.8} stroke="#f472b6" strokeWidth={1 * k} />
-            {c.kind === 'unit' ? (
-              <UnitShield box={{ x: x - w / 2, y: y - w * 0.68, width: w }} type={c.id} set={t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined} />
-            ) : (
+            {c.kind === 'leader' ? (
               <text x={x} y={y + 2 * k} textAnchor="middle" fontSize={14 * k} fill="#fbbf24">
-                {c.kind === 'fort' ? '▣' : '♛'}
+                ♛
               </text>
+            ) : (
+              <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={x - w / 2} y={y - w / 2} size={w} fill={colour} ink={ink(colour)} />
             )}
             <text x={x} y={y + w * 0.72 + 8 * k} textAnchor="middle" fontSize={8 * k} fontWeight={700} fill="#fde68a" stroke="#020617" strokeWidth={0.8 * k} paintOrder="stroke">
               ${c.cost}

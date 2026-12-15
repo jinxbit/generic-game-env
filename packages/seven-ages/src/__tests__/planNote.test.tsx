@@ -74,7 +74,7 @@ describe('plan notes', () => {
     fireEvent.change(screen.getByLabelText(`Your note for ${name}`), { target: { value: ' Take the coast before Egypt does. ' } })
     // No marker in front; each empire gets the first face still left.
     for (const x of screen.queryAllByLabelText('Remove this marker')) fireEvent.click(x)
-    const rows = [...new Set(screen.getAllByRole('button', { name: /\(\d+ left\)$/ }).map((b) => b.parentElement!))]
+    const rows = [...new Set(screen.getAllByRole('button', { name: /\(\d+ left\)$/ }).map((b) => b.closest('.flex-wrap')!))] // a face may sit in a hover wrapper
     for (const row of rows) fireEvent.click([...row.querySelectorAll('button')].find((b) => !b.disabled)!)
     const face = (rows[0].querySelector('button.bg-amber-600') as HTMLElement).getAttribute('aria-label')!.split(' ')[0].toLowerCase()
     const lock = screen.getByText('Lock in markers').closest('button')!

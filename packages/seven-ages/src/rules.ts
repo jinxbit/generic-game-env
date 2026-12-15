@@ -1351,13 +1351,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * transcription had land and total areas swapped on most cards
  * (`GameData.printedAreaIcons`, data/cards/ce/gloryBeforeV14.ts). Version 15
  * asks a card only when it could matter: Rout as a side retreats, not before
- * every round (`GameData.tighterAsks`, RULES.md AMBIG-24). All run
+ * every round (`GameData.tighterAsks`, RULES.md AMBIG-24). Version 16 offers
+ * Friendly Natives and Loyal Satrap once the empire to start is chosen, on
+ * its start areas (`GameData.chosenStart`, RULES.md AMBIG-25). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V14`), so a game replays exactly as it was played.
+ * `V6`-`V15`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 15,
+  rulesVersion: 16,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1390,6 +1392,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 13 && lobby.playMode === 'hotseat') game.deepReactions = true
     if (lobby.rulesVersion >= 14) game.printedAreaIcons = true
     if (lobby.rulesVersion >= 15) game.tighterAsks = true
+    if (lobby.rulesVersion >= 16) game.chosenStart = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1488,3 +1491,6 @@ export const gameDefinitionV13: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 14 — Rout was asked before every round of a conflict, and Reserves Forward!, Second Wind and Scorched Earth whenever their holder fought. Kept registered so games started under it still replay. */
 export const gameDefinitionV14: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 14 }
+
+/** Rules version 15 — Friendly Natives and Loyal Satrap were played at the start of a Start empire, before the empire to start was chosen. Kept registered so games started under it still replay. */
+export const gameDefinitionV15: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 15 }

@@ -23,7 +23,7 @@ import { beginProduction } from './production.ts'
 import { involvedInAction, openWindow } from './windows.ts'
 import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
 import { closePrompt, openPrompt } from './setup.ts'
-import { beginStart } from './start.ts'
+import { beginStart, resumeChosenStart } from './start.ts'
 import { beginTrade } from './trade.ts'
 import { adjacentDiscardGlory, discardEmpire, endOfAction } from './upkeep.ts'
 import { marriageActionEnds } from './marriage.ts'
@@ -426,6 +426,7 @@ export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void
   if (w.moment === 'harvest') return startHarvest(ctx, true)
   if (w.moment === 'turnStart') return markerPhase(ctx)
   if (w.moment === 'markersPlaced') return afterMarkers(ctx)
+  if (w.moment === 'startChosen') return resumeChosenStart(ctx, w.marker, w.empireId)
   if (w.moment === 'actionEnd') {
     const m = ctx.g.markers.find((x) => x.id === w.marker)
     if (m) return finishMarker(ctx, m, true)

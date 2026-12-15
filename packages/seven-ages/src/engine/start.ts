@@ -12,13 +12,14 @@ import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { COLOURS, counterSetId, parseCounterSet, SHADES, UNIT_TYPES } from '../data/units.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { ActionMarker, AreaId, Card, ConvertRule, Empire, EmpireId, PlayerId, StartCondition } from '../types.ts'
-import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
+import { chronicle, fail, newId, playerName, playerOrder, power, say, type Ctx } from './context.ts'
+import { involvedInAction, openWindow } from './windows.ts'
 import { adoptableAtSetup, adoptAtSetup, cupContents, startWithArtefact } from './civilise.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
 import { startConflicts } from './conflict.ts'
 import { startSpecialManoeuvre } from './manoeuvre.ts'
 import { capitalValue } from './production.ts'
-import { inRegion, isOcean, isWater } from './map.ts'
+import { inRegion, isLand, isOcean, isWater } from './map.ts'
 import { drawCheck, ageOfEmpire, cardOf, claimSpecialOnce, controller, disorder, distance, gameAge, isBarbarian, ix, leaderNumber, leadersIn, leadersOf, mostAdvancedLevel, presentIn, religionsOf, specialsOf, specialsOfCard, startsOf, takeFromHand, typeProblems, unitsIn } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { discardEmpire } from './upkeep.ts'
@@ -328,16 +329,63 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   g.empires[id] = e
   chronicle(ctx, { kind: 'empireRises', text: `${playerName(ctx, player)} raises the ${c.name} in ${chosen.map((a) => ix(ctx).area.get(a)!.name).join(', ')}, in age ${when.age}.`, players: [player], empires: [id], areas: chosen, data: { card: cardId, level: when.level } })
   if (firstEmpireOfGame && ctx.opts.artefactEffects) placeLateStartBlueMarkers(ctx, when.age)
-  // Friendly Natives / Loyal Satrap (c141, c140; rules version 12): areas whose units it may, or may not, convert.
-  const cards = g.turnCards?.turn === g.turn ? (g.turnCards.markerEffects ?? []).filter((x) => x.marker === step.marker) : []
-  const areasFor = (name: string) => cards.filter((x) => x.effect.startsWith(`${name}:`)).map((x) => x.effect.slice(name.length + 1))
-  const friendly = areasFor('friendlyNatives')
-  const loyal = areasFor('loyalSatrap')
-  if (sp.convert || friendly.length) convertStartAreas(ctx, e, sp.convert || null, friendly, loyal)
+  // Rules version 16: Friendly Natives and Loyal Satrap are played once the empire is known, so its start areas convert after that window.
+  if (!g.chosenStart) convertAtStart(ctx, e, step.marker)
   if (inherits) power(ctx, 'inherits', { text: `The ${c.name} take after the ${from!.name}: their special${sp.inherit?.trade ? ', trade' : ''}${sp.inherit?.glory ? ', glory' : ''} and restrictions.`, empires: [id, from!.id], data: { card: inherits } })
   for (const artefact of sp.startsWith ?? []) startWithArtefact(ctx, e, artefact)
   if (startsWith) startWithArtefact(ctx, e, startsWith)
   g.step = { kind: 'setup', marker: step.marker, player, empireId: id, stage: 'build' }
+  if (!g.chosenStart) return
+  const marker = g.markers.find((m) => m.id === step.marker) ?? null
+  if (openWindow(ctx, 'startChosen', marker, e, involvedInChosenStart(ctx, e))) return
+  convertAtStart(ctx, e, step.marker)
+}
+
+/**
+ * The players asked once the empire to start is chosen (rules version 16):
+ * those of its action's Range (as at the start of any action) and the owners
+ * of units in its start areas, whose units it could win over.
+ */
+function involvedInChosenStart(ctx: Ctx, e: Empire): PlayerId[] {
+  const out = new Set(involvedInAction(ctx, e))
+  for (const a of startsOf(e)) for (const u of unitsIn(ctx, a)) if (u.empireId !== e.id && u.empireId !== 'kingdom') out.add(ctx.g.empires[u.empireId]?.owner ?? e.owner)
+  return playerOrder(ctx).filter((p) => out.has(p))
+}
+
+/** The window once the empire to start is chosen has closed (rules version 16): its start areas convert now. */
+export function resumeChosenStart(ctx: Ctx, markerId: string | null, empireId: EmpireId | null): void {
+  const e = empireId ? ctx.g.empires[empireId] : null
+  if (e && markerId) convertAtStart(ctx, e, markerId)
+}
+
+/** 03.014 with Friendly Natives / Loyal Satrap (c141, c140; rules version 12): the start areas whose units the new empire converts, or doesn't. */
+function convertAtStart(ctx: Ctx, e: Empire, markerId: string): void {
+  const g = ctx.g
+  const sp = specialsOfCard(g, cardById(e.cardId))
+  const cards = g.turnCards?.turn === g.turn ? (g.turnCards.markerEffects ?? []).filter((x) => x.marker === markerId) : []
+  const areasFor = (name: string) => cards.filter((x) => x.effect.startsWith(`${name}:`)).map((x) => x.effect.slice(name.length + 1))
+  const friendly = areasFor('friendlyNatives')
+  const loyal = areasFor('loyalSatrap')
+  if (sp.convert || friendly.length) convertStartAreas(ctx, e, sp.convert || null, friendly, loyal)
+}
+
+/**
+ * Friendly Natives (c141): the start areas it could be played on — land, no
+ * capital, no leader in it — with the units there it would win over (anyone's
+ * but the new empire's). Empty when no start area has units to win over.
+ * `self`: the new empire, once it exists.
+ */
+export function nativesAreas(ctx: Ctx, starts: AreaId[], self?: EmpireId): { area: AreaId; units: number }[] {
+  const g = ctx.g
+  const m = ix(ctx)
+  const out: { area: AreaId; units: number }[] = []
+  for (const area of starts) {
+    if (!isLand(m, area) || !g.areas[area] || g.areas[area].capitalOf) continue
+    if (Object.values(g.leaders).some((l) => l.area === area)) continue
+    const units = unitsIn(ctx, area).filter((u) => u.empireId !== self).length
+    if (units) out.push({ area, units })
+  }
+  return out
 }
 
 /** 03.022: blue artefacts whose first age is already past go on the leftmost space of their next age. */

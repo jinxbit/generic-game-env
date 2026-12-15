@@ -559,7 +559,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
     const e = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
     return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
   }
-  /** The empire holding an area; its areas show as one realm on the political map, with no lines between them (Lior, 15 Dec 2026). Kingdoms stay apart. */
+  /** The empire holding an area; its areas show as one realm on the political and Contents maps, with no lines between them (Lior, 15 Dec 2026). Kingdoms stay apart. */
   const realm = (id: AreaId) => {
     const h = game?.areas[id]?.heldBy
     return h && h !== 'kingdom' && game?.empires[h] ? h : null
@@ -630,15 +630,15 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? '#4b5563' : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#4b5563') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
             {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
           </g>
         )
       })}
-      {/* The holders' colours, then their thin outlines, above every square so no neighbour covers them; round an empire as a whole. */}
-      {political && (
+      {/* The holders' colours (political), then their thin outlines (political and Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
+      {(political || contents) && (
         <g pointerEvents="none">
-          {[...landIds, ...g.islands.keys()].map((id) => {
+          {political && [...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
             return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={0.45} opacity={faded(id) ? 0.3 : 1} />
           })}

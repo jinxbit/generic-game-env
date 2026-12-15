@@ -694,8 +694,8 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
             const p = centre(id)
             if (!p) return null
             const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
-            // "n left" (and "+n planned") is just the number, in a dot on the square's top right corner, so the pieces and the fort line stay in sight (Lior, 15 Dec 2026).
-            const left = /^(\d+) left$/.exec(b.text) ?? /^(\+\d+) planned$/.exec(b.text)
+            // "n left" (and "+n planned", and 0 for none now or full) is just the number, in a dot on the square's top right corner, so the pieces and the fort line stay in sight (Lior, 15 Dec 2026).
+            const left = /^(\d+|∞) left$/.exec(b.text) ?? /^(\+\d+) planned(?: · .*)?$/.exec(b.text) ?? (b.text === 'none now' || b.text === 'full' ? [b.text, '0'] : null)
             if (left) {
               const r = 2.3
               return (

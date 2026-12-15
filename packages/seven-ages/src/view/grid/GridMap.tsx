@@ -693,10 +693,24 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
           {Object.entries(badges).map(([id, b]) => {
             const p = centre(id)
             if (!p) return null
+            const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
+            // "n left" (and "+n planned") is just the number, in a dot on the square's top right corner, so the pieces and the fort line stay in sight (Lior, 15 Dec 2026).
+            const left = /^(\d+) left$/.exec(b.text) ?? /^(\+\d+) planned$/.exec(b.text)
+            if (left) {
+              const r = 2.3
+              return (
+                <g key={id} transform={`translate(${p.x + S / 2 - 1.2} ${p.y - S / 2 + 1.2})`}>
+                  <title>{b.text}</title>
+                  <circle r={r} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.4} />
+                  <text y={1.05} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
+                    {left[1]}
+                  </text>
+                </g>
+              )
+            }
             // Small, low on the square, so the pieces above it stay in sight (Lior, 15 Dec 2026).
             const w = Math.max(7, b.text.length * 2.1 + 3)
             const h = 4.2
-            const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
             return (
               <g key={id} transform={`translate(${p.x} ${p.y + S / 2 - h / 2 - 0.4})`}>
                 <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.5} />
@@ -757,7 +771,9 @@ function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: str
   if (!cell) return null
   const x = cell[0] * S + (island ? 4 : 0.6)
   const y = cell[1] * S + (island ? 4 : 0.6)
-  return <path d={`M${x} ${y} h4 l-4 4 z`} fill={fill} pointerEvents="none" />
+  // Big enough to read at a glance, edged so a dark terrain still stands out on the dark square (Lior, 15 Dec 2026).
+  const d = island ? 4.5 : 6.5
+  return <path d={`M${x} ${y} h${d} l-${d} ${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
 }
 
 interface Chip {

@@ -269,12 +269,12 @@ function stepMarks(t: Table, focus: number | null) {
     const n = (t.buildPlan?.notMaintained ?? []).filter((x) => g.units[x]?.area === u.area).length
     badges[u.area] = { text: `−${n} unpaid`, tone: 'danger' }
   }
-  // A leader being placed in Civilise: where it may go.
+  // A leader (or an artefact) being placed in Civilise: where it may go.
   const leader = placingNow(t)
   if (leader) {
     for (const a of placingAreas(t)) {
       highlight.add(a)
-      badges[a] = { text: `♛ ${leader.name}`, tone: 'ok' }
+      badges[a] = { text: leader.kind === 'artefact' ? `+ ${leader.name}` : `♛ ${leader.name}`, tone: 'ok' }
     }
   }
   // Urbanise in Civilise: only the areas the rules would take, each with what it would become (one click adds it).

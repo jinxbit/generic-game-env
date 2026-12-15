@@ -147,42 +147,43 @@ export function sharedEdges(g: GridLayout, a: string, b: string): Seg[] {
   return out
 }
 
+const sharedCache = new WeakMap<GridLayout, Map<string, Seg[]>>()
+
+/** sharedEdges, worked out once per pair: the layout never changes. */
+function sharedOnce(g: GridLayout, a: string, b: string): Seg[] {
+  let pairs = sharedCache.get(g)
+  if (!pairs) sharedCache.set(g, (pairs = new Map()))
+  const key = `${a}|${b}`
+  let segs = pairs.get(key)
+  if (!segs) pairs.set(key, (segs = sharedEdges(g, a, b)))
+  return segs
+}
+
 /**
- * An area's outline as a path (grid units) of open strokes, less every stretch
- * it shares with one of `same` (the other areas of its realm, for the
- * political map: a realm gets one frontier, no lines inside it). Null when
- * the area has no shape.
+ * The part of an area's outline that doesn't run along any area in `same`,
+ * in grid units: with the empire's other areas there, its outer border.
  */
-export function frontierPath(g: GridLayout, id: string, same: readonly string[]): string | null {
-  const d = g.shapes.get(id)
-  if (!d) return null
-  const own = segments(d)
-  const others = same.flatMap((o) => (g.shapes.has(o) ? segments(g.shapes.get(o)!) : []))
-  const out: string[] = []
-  const f = (n: number) => +n.toFixed(2)
-  for (const p of own) {
-    const [ax, ay, bx, by] = p
-    const len = Math.hypot(bx - ax, by - ay)
-    if (len < 1e-9) continue
-    // The stretches of p shared with the same realm, as [from, to] along p.
-    const cut: [number, number][] = []
-    for (const shift of [0, g.w, -g.w])
-      for (const q of others) {
-        const o = overlapSeg(p, [q[0] + shift, q[1], q[2] + shift, q[3]])
-        if (!o) continue
-        const t = (x: number, y: number) => Math.hypot(x - ax, y - ay)
-        const [s, e] = [t(o[0], o[1]), t(o[2], o[3])].sort((x, y) => x - y)
-        cut.push([s, e])
-      }
-    cut.sort((x, y) => x[0] - y[0])
-    let at = 0
-    const keep: [number, number][] = []
-    for (const [s, e] of cut) {
-      if (s > at + 0.05) keep.push([at, s])
-      at = Math.max(at, e)
+export function outerEdges(g: GridLayout, area: string, same: string[]): Seg[] {
+  const d = g.shapes.get(area)
+  if (!d) return []
+  const inner = same.filter((b) => b !== area).flatMap((b) => sharedOnce(g, area, b))
+  return segments(d).flatMap((p): Seg[] => {
+    const [x1, y1, x2, y2] = p
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    if (len < 1e-9) return []
+    const along = (x: number, y: number) => ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / len
+    const gaps = inner
+      .map((q) => overlapSeg(p, q))
+      .filter((o) => o !== null)
+      .map((o) => [along(o[0], o[1]), along(o[2], o[3])])
+      .sort((a, b) => a[0] - b[0])
+    const at = (t: number): [number, number] => [x1 + ((x2 - x1) * t) / len, y1 + ((y2 - y1) * t) / len]
+    const out: Seg[] = []
+    let from = 0
+    for (const [s, e] of [...gaps, [len, len]]) {
+      if (s - from > 0.01) out.push([...at(from), ...at(s)])
+      from = Math.max(from, e)
     }
-    if (len > at + 0.05) keep.push([at, len])
-    for (const [s, e] of keep) out.push(`M${f(ax + ((bx - ax) * s) / len)},${f(ay + ((by - ay) * s) / len)} ${f(ax + ((bx - ax) * e) / len)},${f(ay + ((by - ay) * e) / len)}`)
-  }
-  return out.join('')
+    return out
+  })
 }

@@ -24,7 +24,7 @@ import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
-import { cellsOf, dx, frontierPath, gridFor, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
+import { cellsOf, dx, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
@@ -51,6 +51,9 @@ function savedZoom(): number | null {
   }
   return null
 }
+
+/** Grid segments as path data, in drawing units. */
+const segPath = (segs: [number, number, number, number][]) => segs.map(([x1, y1, x2, y2]) => `M${+(x1 * S).toFixed(2)} ${+(y1 * S).toFixed(2)}L${+(x2 * S).toFixed(2)} ${+(y2 * S).toFixed(2)}`).join('')
 
 /** Everything about the layout that doesn't change with the game: outlines, connectors, rivers. */
 function useStatic(g: GridLayout, map: MapProps['map']) {
@@ -94,7 +97,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       riverPairs.add(`${b.a}|${b.b}`)
       riverPairs.add(`${b.b}|${b.a}`)
       const segs = sharedEdges(g, b.a, b.b)
-      if (segs.length) rivers.push(segs.map(([x1, y1, x2, y2]) => `M${+(x1 * S).toFixed(2)} ${+(y1 * S).toFixed(2)}L${+(x2 * S).toFixed(2)} ${+(y2 * S).toFixed(2)}`).join(''))
+      if (segs.length) rivers.push(segPath(segs))
     }
     return { byId, outline, connectors, rivers, riverPairs }
   }, [g, map])
@@ -556,31 +559,15 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
     const e = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
     return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
   }
+  /** The empire holding an area; its areas show as one realm on the political map, with no lines between them (Lior, 15 Dec 2026). Kingdoms stay apart. */
+  const realm = (id: AreaId) => {
+    const h = game?.areas[id]?.heldBy
+    return h && h !== 'kingdom' && game?.empires[h] ? h : null
+  }
   const centre = (id: AreaId) => {
     const c = g.anchor.get(id)
     return c ? { x: (c[0] + 0.5) * S, y: (c[1] + 0.5) * S } : null
   }
-  // Political map: each realm's frontier only, no lines between two areas of the same realm.
-  const holders = political && game ? JSON.stringify(Object.entries(game.areas).map(([id, a]) => [id, a.heldBy])) : ''
-  const frontiers = useMemo(() => {
-    const out = new Map<string, string>()
-    if (!political || !game) return out
-    const holder = (id: AreaId) => game.areas[id]?.heldBy ?? null
-    const same = new Map<string, string[]>()
-    for (const b of map.borders) {
-      const h = holder(b.a)
-      if (!h || h !== holder(b.b)) continue
-      same.set(b.a, [...(same.get(b.a) ?? []), b.b])
-      same.set(b.b, [...(same.get(b.b) ?? []), b.a])
-    }
-    for (const id of g.shapes.keys()) {
-      if (!holder(id)) continue
-      const d = frontierPath(g, id, same.get(id) ?? [])
-      if (d) out.set(id, scalePath(d, S))
-    }
-    return out
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed when who holds what changes, not on every new game object
-  }, [political, holders, g, map])
   const fans: ReactNode[] = []
   const ring = (id: AreaId) => (selected === id ? '#fbbf24' : highlight?.includes(id) ? '#f472b6' : dimmed?.includes(id) ? '#9ca3af' : null)
   const handlers = (id: AreaId) => ({
@@ -640,22 +627,26 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, di
       {[...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
         if (!a) return null
-        const hc = political ? holderColour(id) : null
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? '#4b5563' : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? '#4b5563' : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
             {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
-            {hc && <path d={outline.get(id)} fill={hc} fillOpacity={0.45} pointerEvents="none" />}
           </g>
         )
       })}
-      {/* Each realm's frontier, thin, above every square so no neighbour covers it; none between two areas of one realm. */}
+      {/* The holders' colours, then their thin outlines, above every square so no neighbour covers them; round an empire as a whole. */}
       {political && (
         <g pointerEvents="none">
-          {[...frontiers].map(([id, d]) => {
+          {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
-            return hc ? <path key={id} d={d} fill="none" stroke={hc} strokeWidth={0.35} strokeLinecap="round" opacity={faded(id) ? 0.3 : 1} /> : null
+            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={0.45} opacity={faded(id) ? 0.3 : 1} />
+          })}
+          {[...landIds, ...g.islands.keys()].map((id) => {
+            const hc = holderColour(id)
+            const r = realm(id)
+            const d = r ? segPath(outerEdges(g, id, landIds.filter((b) => realm(b) === r))) : outline.get(id)
+            return hc && <path key={id} d={d} fill="none" stroke={hc} strokeWidth={0.35} strokeLinecap="round" strokeLinejoin="round" opacity={faded(id) ? 0.3 : 1} />
           })}
         </g>
       )}

@@ -29,7 +29,7 @@ import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
-import { MapSvg } from '../Board.tsx'
+import { MapSvg, unitColour } from '../Board.tsx'
 import { GridMap } from '../grid/GridMap.tsx'
 import { hasGrid } from '../grid/gridLayout.ts'
 import { buildOptions, type BuildChoice } from '../buildOptions.ts'
@@ -38,8 +38,9 @@ import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
 import { HandList } from '../HandCard.tsx'
-import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
+import { ink, RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
 import { RadialUnits } from '../MovePanel.tsx'
+import { UnitIcon } from '../unitIcons.tsx'
 import { UnitShield } from '../UnitShield.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
@@ -1043,6 +1044,7 @@ function BuildStrip({ t, area, onPlan }: { t: Table; area: AreaId; onPlan: () =>
   const a = t.building?.areas.find((x) => x.id === area)
   const money = t.building?.money ?? 0
   const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
+  const colour = set ? unitColour(set) : '#6b7280'
   const planned = t.buildPlan?.parts.length ?? 0
   const here = t.buildPlan?.parts.filter((p) => 'area' in p && p.area === area).length ?? 0
   return (
@@ -1063,7 +1065,7 @@ function BuildStrip({ t, area, onPlan }: { t: Table; area: AreaId; onPlan: () =>
               aria-label={`Build ${c.name} for ${c.cost}${c.pool ? `, ${c.pool.left} of ${c.pool.total} left` : ''}`}
               className="flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 active:border-amber-400 disabled:opacity-35"
             >
-              {c.kind === 'unit' ? <UnitShield type={c.id} set={set} small /> : <span className="text-xl leading-6 text-amber-300">{c.kind === 'fort' ? '▣' : '♛'}</span>}
+              {c.kind === 'leader' ? <span className="text-xl leading-7 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={28} fill={colour} ink={ink(colour)} />}
               <span className="w-full truncate text-center">{c.name}</span>
               <span className="font-semibold text-amber-300">${c.cost}</span>
               {c.pool && <span className="whitespace-nowrap text-[10px] text-neutral-400">{c.pool.left}/{c.pool.total} left</span>}

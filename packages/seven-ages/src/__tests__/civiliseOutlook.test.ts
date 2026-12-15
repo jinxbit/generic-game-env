@@ -54,3 +54,15 @@ describe('civiliseOutlook', () => {
     expect(o.parts.some((p) => p.stage === 8)).toBe(home)
   })
 })
+
+describe('civiliseOutlook parts', () => {
+  it('lists each Civilise part once, in order', () => {
+    const s = reach((x) => x.game.step.kind === 'markers' && x.game.turn >= 3)
+    const me = s.pendingPlayerIds[0]
+    for (const e of Object.values(s.game.empires).filter((x) => x.owner === me)) {
+      const stages = civiliseOutlook(s, me, e.id, names)!.parts.map((p) => p.stage)
+      expect(new Set(stages).size).toBe(stages.length)
+      expect(civiliseOutlook(s, me, e.id, names)).toBe(civiliseOutlook(s, me, e.id, names))
+    }
+  })
+})

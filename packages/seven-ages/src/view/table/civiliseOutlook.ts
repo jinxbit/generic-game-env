@@ -37,7 +37,18 @@ export function civilisingState(state: GameState, me: PlayerId, empireId: Empire
   return { ...state, game: { ...state.game, step }, activePlayerId: me, pendingPlayerIds: [me] }
 }
 
+const cache = new WeakMap<GameState, Map<string, CiviliseOutlook | null>>()
+
+/** What a Civilise of this empire could do now, part by part (null for an empire that isn't yours or a finished game). Cached per state object. */
 export function civiliseOutlook(state: GameState, me: PlayerId, empireId: EmpireId, names: { area: (a: AreaId) => string; empire: (e: EmpireId) => string }): CiviliseOutlook | null {
+  let seen = cache.get(state)
+  if (!seen) cache.set(state, (seen = new Map()))
+  const key = `${me}|${empireId}`
+  if (!seen.has(key)) seen.set(key, outlookOf(state, me, empireId, names))
+  return seen.get(key)!
+}
+
+function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { area: (a: AreaId) => string; empire: (e: EmpireId) => string }): CiviliseOutlook | null {
   if (state.status !== 'active') return null
   const hypo = civilisingState(state, me, empireId)
   const g = hypo.game
@@ -56,7 +67,13 @@ export function civiliseOutlook(state: GameState, me: PlayerId, empireId: Empire
   }
   const ok = (part: CivilisePart) => run(part) !== null
   const parts: OutlookPart[] = []
-  const add = (stage: number, items: string[]) => items.length && parts.push({ stage, items })
+  // One entry per part (adopting and a holy war share one), so the popup can key rows by part.
+  const add = (stage: number, items: string[]) => {
+    if (!items.length) return
+    const at = parts.find((p) => p.stage === stage)
+    if (at) at.items.push(...items)
+    else parts.push({ stage, items })
+  }
   const hand = [...new Set((g.players[me]?.hand ?? []).filter((c): c is number => Boolean(c)))]
 
   // 0 cards: events playable in Civilise, and artefacts with the empires they could go on.

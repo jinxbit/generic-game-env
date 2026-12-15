@@ -64,7 +64,7 @@ function describePart(t: Table, p: CivilisePart): string {
     case 'KEEP_LEADER':
       return p.keep ? `Keep the leader${p.area ? ` in ${area(p.area)}` : ''}` : 'Return the leader'
     case 'ADOPT':
-      return `Adopt ${ARTEFACT_BY_ID[p.artefact]?.name ?? p.artefact} from ${t.empireName(p.fromEmpireId)}`
+      return `Adopt ${ARTEFACT_BY_ID[p.artefact]?.name ?? p.artefact}`
     case 'PLACE_HOLY_WAR':
       return `Holy war on ${area(p.area)}`
     case 'DISCARD_FAITH':
@@ -564,7 +564,19 @@ export function CivilisePlanner({ t }: { t: Table }) {
   const outlook = pe ? leaderOutlook(ctx, pe) : null
   const named = outlook?.named ?? []
   const faiths = pe ? pe.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion' || ARTEFACT_BY_ID[id]?.kind === 'government') : []
-  const adoptable = pe ? Object.values(g.empires).filter((x) => x.id !== pe.id).flatMap((x) => x.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion' || ARTEFACT_BY_ID[id]?.kind === 'government').map((id) => ({ id, from: x }))) : []
+  // One choice per religion or government: who it is adopted from changes nothing, so take the first empire the rules accept (the plan's check), else the first that has it (Add then hides it).
+  const adoptable: CivilisePart[] = []
+  if (pe) {
+    const sources = new Map<string, EmpireId[]>()
+    for (const x of Object.values(g.empires)) {
+      if (x.id === pe.id) continue
+      for (const id of x.cardArtefacts) if (ARTEFACT_BY_ID[id]?.kind === 'religion' || ARTEFACT_BY_ID[id]?.kind === 'government') sources.set(id, [...(sources.get(id) ?? []), x.id])
+    }
+    for (const [artefact, from] of sources) {
+      const parts = from.map((fromEmpireId): CivilisePart => ({ type: 'ADOPT', artefact, fromEmpireId }))
+      adoptable.push(parts.find((part) => !plan.check(part)) ?? parts[0])
+    }
+  }
   const disordered = pe ? areasOf(ctx, pe.id).filter((a) => g.areas[a].disordered) : []
   const land = pe ? landAreasOf(ctx, pe.id).filter((a) => !g.areas[a].disordered) : []
   const religions: Religion[] = pe ? religionsOf(pe) : []
@@ -636,9 +648,9 @@ export function CivilisePlanner({ t }: { t: Table }) {
             <LeaderPicker t={t} leaders={leaders} named={named} max={outlook?.number ?? 0} />
           </Section>
           <Section n={2} now={now}>
-              {adoptable.map(({ id, from }) => (
-                <Add key={`${id}-${from.id}`} t={t} part={{ type: 'ADOPT', artefact: id, fromEmpireId: from.id }}>
-                  Adopt {ARTEFACT_BY_ID[id]?.name} from {from.name}
+              {adoptable.map((part) => part.type === 'ADOPT' && (
+                <Add key={part.artefact} t={t} part={part}>
+                  Adopt {ARTEFACT_BY_ID[part.artefact]?.name}
                 </Add>
               ))}
               {holyWarTargets.map((a) => (

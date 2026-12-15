@@ -641,5 +641,10 @@ describe('asked whether to flip a marker', () => {
     const pinned = screen.getByRole('region', { name: `Current empire: ${s.game.empires[first.empireId!].name}` })
     expect(within(pinned).getByText('Act now?')).toBeTruthy()
     expect(document.querySelectorAll('[aria-current="true"]').length).toBe(1)
+    // The Progress track doubles that empire's marker too.
+    const progressTab = screen.queryAllByRole('tab', { name: 'Progress' })[0]
+    if (progressTab && progressTab.getAttribute('aria-selected') !== 'true') fireEvent.click(progressTab)
+    const big = [...document.querySelectorAll('[data-current="true"]')]
+    expect(big.map((el) => el.getAttribute('aria-label'))).toEqual([expect.stringContaining(`${s.game.empires[first.empireId!].name} (`)])
   })
 })

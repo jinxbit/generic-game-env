@@ -991,17 +991,6 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
               )}
             </div>
           )}
-          {/* The build panel keeps the plan and every other panel a tap away (Lior, 15 Dec 2026). */}
-          {open === 'build' && (
-            <>
-              <button type="button" className="shrink-0 rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200" onClick={() => press('plan')}>
-                Plan{t.buildPlan?.parts.length ? ` (${t.buildPlan.parts.length})` : ''}
-              </button>
-              <button type="button" className="ml-1 shrink-0 rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200" onClick={() => press('orders')} aria-label="All panels: the Orders and the other tabs">
-                All panels
-              </button>
-            </>
-          )}
           {open === 'tabs' && (
             <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
               {tall ? '▾' : '▴'}

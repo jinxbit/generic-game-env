@@ -26,6 +26,7 @@ import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, stackContents, StackFan, StackP
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridFor, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
+import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
 /** A square, in drawing units. */
 const S = 24
@@ -738,16 +739,10 @@ function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: str
   return <path d={`M${x} ${y} h4 l-4 4 z`} fill={fill} pointerEvents="none" />
 }
 
-/** A unit type in three letters or so, for the Contents mode's chips. */
-const SHORT: Record<string, string> = {
-  spear: 'Spr', rifle: 'Rif', sword: 'Swd', motorised: 'Mot', archer: 'Arc', cannon: 'Can', catapult: 'Cat', artillery: 'Art',
-  chariot: 'Cha', knight: 'Kni', ltHorse: 'LtH', tank: 'Tnk', hsArcher: 'HsA', horseArtillery: 'HoA',
-  galley: 'Gal', cruiser: 'Cru', shipOfTheLine: 'SoL', battleship: 'BSh', fighter: 'Ftr', bomber: 'Bmb',
-  elephant: 'Ele', nuke: 'Nuk', starwars: 'SW',
-}
-
 interface Chip {
   text: string
+  /** The unit type drawn as an icon (../unitIcons.tsx) in place of the text. */
+  icon?: string
   fill: string
   ink: string
   /** Plain text after the chip ("2", "+3"). */
@@ -764,7 +759,7 @@ function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
   const fg = ink(sk.colour)
   const chip = (type: string, after?: string): Chip => {
     const t = UNIT_TYPE[type]
-    return { text: type === HIDDEN_UNIT || !t ? '?' : (SHORT[type] ?? t.name.slice(0, 3)), fill: sk.colour, ink: fg, after, title: type === HIDDEN_UNIT || !t ? 'hidden unit' : t.name }
+    return { text: type === HIDDEN_UNIT || !t ? '?' : t.name.slice(0, 3), icon: UNIT_ICONS[type] ? type : undefined, fill: sk.colour, ink: fg, after, title: type === HIDDEN_UNIT || !t ? 'hidden unit' : t.name }
   }
   const out: Chip[] = []
   if (sk.units.length) {
@@ -780,8 +775,9 @@ function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
 
 /**
  * An area in Contents mode: its name, then one row per stack (a dot in the
- * empire's colour, then chips in the counter colour: the unit type in short
- * with a count, ♛ per leader; a row that runs out of room wraps), then what
+ * empire's colour, then chips in the counter colour: the unit type's icon
+ * with a count, ♛ per leader; a row that runs out of room wraps, and a full
+ * square gets smaller chips before anything is left out), then what
  * stands there: city (★ a capital), fort, temple, artefacts, disorder. A thin
  * bar along the top in the holder's colour says whose it is.
  */
@@ -807,38 +803,37 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
   }
   const k = island ? 0.8 : 1
   const font = 2.5 * k
-  const chipH = 3.4 * k
-  const rowH = chipH + 0.6
   const nameSize = Math.min(3.2 * k, (w * 1.75) / Math.max(4, area.name.length))
   const top = y0 + nameSize + 2.4
   const bottom = y0 + w - (site.length ? font + 1.4 : 0.6)
-  // Lay the chips out in rows, wrapping inside the square; what doesn't fit ends in "…".
-  const placed: { x: number; y: number; c: Chip; dot?: string }[] = []
-  let y = top
-  let cut = false
-  for (const sk of stacks) {
-    if (y + chipH > bottom) {
-      cut = true
-      break
-    }
-    let x = x0 + 3
-    placed.push({ x: x0 + 1.6, y, c: { text: '', fill: '', ink: '', title: '' }, dot: sk.colour })
-    for (const c of stackChips(game, area.id, sk)) {
-      const cw = c.text.length * font * 0.62 + 1.2 + (c.after ? c.after.length * font * 0.6 + 0.5 : 0)
-      if (x + cw > x0 + w - 0.4 && x > x0 + 3) {
-        y += rowH
-        x = x0 + 3
-        if (y + chipH > bottom) {
-          cut = true
-          break
+  const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
+  const chipW = (c: Chip, h: number) => (c.icon ? h : c.text.length * font * 0.62 + 1.2)
+  /** The chips in rows of height `h`, wrapping inside the square; `cut` when some don't fit. */
+  const layOut = (h: number) => {
+    const placed: { x: number; y: number; c?: Chip; dot?: string }[] = []
+    let y = top
+    for (const row of rows) {
+      if (y + h > bottom) return { h, placed, cut: true }
+      let x = x0 + 3
+      placed.push({ x: x0 + 1.6, y, dot: row.dot })
+      for (const c of row.chips) {
+        const cw = chipW(c, h) + (c.after ? c.after.length * font * 0.6 + 0.5 : 0)
+        if (x + cw > x0 + w - 0.4 && x > x0 + 3) {
+          y += h + 0.4
+          x = x0 + 3
+          if (y + h > bottom) return { h, placed, cut: true }
         }
+        placed.push({ x, y, c })
+        x += cw + 0.7
       }
-      placed.push({ x, y, c })
-      x += cw + 0.7
+      y += h + 0.4
     }
-    if (cut) break
-    y += rowH
+    return { h, placed, cut: false }
   }
+  // As large as fits; only what is too much for the smallest chips ends in "…".
+  let fit = layOut(6.4 * k)
+  for (const h of [5.6, 4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h * k)
+  const { h: chipH, placed, cut } = fit
   return (
     <g pointerEvents="none" data-contents={area.id}>
       {holderColour && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
@@ -847,16 +842,24 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
       </text>
       {placed.map(({ x, y: cy, c, dot }, i) => {
         if (dot) return <circle key={i} cx={x} cy={cy + chipH / 2} r={0.8 * k} fill={dot} stroke="#0b0f17" strokeWidth={0.2} />
-        const tw = c.text.length * font * 0.62 + 1.2
+        if (!c) return null
+        const tw = chipW(c, chipH)
+        const base = cy + chipH / 2 + font * 0.35
         return (
           <g key={i}>
             <title>{c.title}</title>
-            <rect x={x} y={cy} width={tw} height={chipH} rx={0.6} fill={c.fill} stroke="#0b0f17" strokeWidth={0.2} />
-            <text x={x + tw / 2} y={cy + chipH * 0.74} textAnchor="middle" fontSize={font} fontWeight={800} fill={c.ink}>
-              {c.text}
-            </text>
+            {c.icon ? (
+              <UnitIcon type={c.icon} x={x} y={cy} size={chipH} fill={c.fill} ink={c.ink} />
+            ) : (
+              <>
+                <rect x={x} y={cy} width={tw} height={chipH} rx={0.6} fill={c.fill} stroke="#0b0f17" strokeWidth={0.2} />
+                <text x={x + tw / 2} y={base} textAnchor="middle" fontSize={font} fontWeight={800} fill={c.ink}>
+                  {c.text}
+                </text>
+              </>
+            )}
             {c.after && (
-              <text x={x + tw + 0.4} y={cy + chipH * 0.74} fontSize={font} fontWeight={700} fill="#f9fafb">
+              <text x={x + tw + 0.4} y={base} fontSize={font} fontWeight={700} fill="#f9fafb">
                 {c.after}
               </text>
             )}

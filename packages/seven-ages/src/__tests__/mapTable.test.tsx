@@ -191,13 +191,15 @@ describe('map table', () => {
     const card = screen.getByRole('tooltip', { name: 'Production outlook' })
     for (const text of ['Treasury now', 'Upkeep for', 'Income']) expect(card.textContent).toContain(text)
     expect(card.textContent).toMatch(/After production|Short for upkeep/)
-    // The P face itself shows the net: income less tithes and upkeep, green when positive, red when negative.
+    // The P face itself shows the treasury after production, green when more than now, red when less (or short for upkeep).
     const empire = Object.values(s.game.empires).find((e) => e.owner === me)!
     const o = productionOutlook(contextFor(s, null), empire)
     const net = o.remaining - o.money
     const p = screen.getAllByRole('button', { name: /^Production \(/ })[0]
-    expect(p.textContent).toBe(`P${net > 0 ? `+$${net}` : net < 0 ? `−$${-net}` : '$0'}`)
-    if (net !== 0) expect(p.querySelector('span')!.className).toContain(net > 0 ? 'text-emerald-300' : 'text-rose-300')
+    expect(p.textContent).toBe(`P${o.remaining < 0 ? `short $${-o.remaining}` : `$${o.remaining}`}`)
+    if (net !== 0) expect(p.querySelector('span')!.className).toContain(net > 0 && o.remaining >= 0 ? 'text-emerald-300' : 'text-rose-300')
+    // The card lists what the empire could build after it (productionBuilds).
+    expect(card.textContent).toMatch(/Can build/)
   })
 
   it('lists the empires that can start when the Start face is hovered, and turns it red when none can', () => {

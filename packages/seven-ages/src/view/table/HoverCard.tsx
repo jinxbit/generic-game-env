@@ -85,7 +85,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
               {pays.tribute ? 'Pays tribute ' : 'Income '}
               <strong className="text-emerald-300">+{money(pays.value)}</strong>
               {` to the ${t.empireName(pays.empireId)} at Production`}
-              {pays.halvings.length > 0 && <span className="text-amber-300"> (halved: {pays.halvings.join(', ')})</span>}
+              {pays.halvings.length > 0 && (
+                <span className="text-amber-300">
+                  {/* The empire's total is halved and rounded once (04.008), so an area's halved share is only near what it adds. */}
+                  , {pays.halvings.length > 1 ? `halved ${pays.halvings.length} times` : 'halved'} to {money(Math.round((pays.value / 2 ** pays.halvings.length) * 2) / 2)} ({pays.halvings.join(', ')})
+                </span>
+              )}
             </>
           )}
         </div>

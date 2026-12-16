@@ -460,8 +460,10 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   both the Baltic and the North Sea coast, which Schleswig's borders with
   both seas already give. The border keeps its `kiel` canal (so a Great
   Canal may still go next to it) but is marked as open water too (`^`), and
-  ships cross it in every age. No version bump: it only allows moves that
-  were refused, so every logged game still replays.
+  ships cross it in every age. A game keeps the copy of the map it started
+  with, so the engine lays this over that copy (`STRAITS`, engine/map.ts)
+  and games already under way get it too. No version bump: it only allows
+  moves that were refused, so every logged game still replays.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

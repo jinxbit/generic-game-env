@@ -129,6 +129,47 @@ export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null): IncomeBre
   return { areas, halvings, total: halve(sum, halvings.length) }
 }
 
+/** What one area pays at the next Production (./HoverCard.tsx's Income line), or null when it pays nobody. */
+export interface AreaPays {
+  empireId: string
+  /** Before the empire's total halvings and the one rounding at the end (04.008); 0 when disordered. */
+  value: number
+  /** Paid as tribute (c27) by a neutral area rather than by an area the empire controls. */
+  tribute: boolean
+  disordered: boolean
+  /** The empire's total halvings, which this area's share is cut by too. */
+  halvings: string[]
+}
+
+/**
+ * One area's share of its controller's income, read off the same
+ * `incomeOf` Production runs, so the figure matches what the action pays —
+ * or, for a neutral area under tribute, what it pays the empire holding the
+ * tribute. Null for an area nobody draws income from (no controller, the
+ * kingdom, a sea before rules version 10).
+ */
+export function areaPays(ctx: Ctx, area: AreaId): AreaPays | null {
+  const g = ctx.g
+  const who = controller(ctx, area)
+  const e = who && who !== 'kingdom' ? g.empires[who] : undefined
+  if (e) {
+    const income = incomeOf(ctx, e)
+    const land = ix(ctx).area.get(area)?.kind === 'land'
+    const entry = income.areas.find((x) => x.area === area)
+    const disordered = land && Boolean(g.areas[area]?.disordered) && !entry
+    if (!entry && !disordered) return null
+    return { empireId: e.id, value: entry?.value ?? 0, tribute: false, disordered, halvings: income.halvings }
+  }
+  for (const t of g.tributes ?? []) {
+    const payee = t.neutral === area ? g.empires[t.empireId] : undefined
+    if (!payee) continue
+    const income = incomeOf(ctx, payee)
+    const entry = income.areas.find((x) => x.area === area)
+    if (entry) return { empireId: payee.id, value: entry.value, tribute: true, disordered: false, halvings: income.halvings }
+  }
+  return null
+}
+
 /**
  * A Production's income as a chronicle event, in relative words only: the
  * figures mean nothing to a reader (Lior, 11 Dec 2026). It says which lands

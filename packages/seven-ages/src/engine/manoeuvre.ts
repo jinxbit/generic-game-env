@@ -185,14 +185,15 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   const allAreas = [from, ...path]
   for (const a of path) if (!m.area.has(a)) fail(`Unknown area ${a}.`)
   // Ships hugging the coast (Lior 2026-12-15, RULES.md AMBIG-27): a step straight from one coastal land area to a neighbouring one
-  // that faces the same sea — one the ships could enter — crosses no land mass, so it is a sea move (Greece to Epirus, both on the Central Mediterranean).
+  // that faces the same sea — one the ships could enter — crosses no land mass (Greece to Epirus, both on the Central Mediterranean).
   const shipsHere = units.filter((u) => cls(u) === 'ship')
   const galleys = shipsHere.some((u) => UNIT_TYPE[u.type].galley) && !specialsOf(ctx, e).galleysInOcean
   const coastHop = (a: AreaId, b: AreaId) =>
     shipsHere.length > 0 && isLand(m, a) && isLand(m, b) && m.coastal.has(a) && m.coastal.has(b) && (m.neighbours.get(a) ?? []).some((w) => isWater(m, w) && !(galleys && isOcean(m, w)) && (m.neighbours.get(b) ?? []).includes(w))
   // A hop is a move of its own (one step): it never passes through a land area (06.012).
   const hop = path.length === 1 && coastHop(from, path[0])
-  const touchesWater = hop || path.some((a) => isWater(m, a))
+  // The land units with them walk across the land border: no transport is needed, so none is used (Lior 2026-12-16).
+  const touchesWater = path.some((a) => isWater(m, a))
 
   if (starwars.length) {
     // Star Wars: unlimited movement, anywhere (06.005).

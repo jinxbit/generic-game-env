@@ -38,3 +38,15 @@ describe('the Baltic and the North Sea (AMBIG-28)', () => {
     expect(rejection(s, { type: 'MOVE', playerId: me, unitIds: ['g2'], leaderIds: [], path: ['redSea'] } as GameAction)).toMatch(/suez canal is closed/)
   })
 })
+
+describe('a game started before the fix (AMBIG-28)', () => {
+  it('its own copy of the map, with the canal only, still lets the galley through', () => {
+    const { s, me } = withGalleys()
+    const old = arrange(s, (g) => {
+      g.map = { ...g.map, borders: g.map.borders.map((b) => (b.canal === 'kiel' ? { a: b.a, b: b.b, canal: 'kiel' } : b)) }
+    })
+    expect(old.game.map.borders.find((b) => b.canal === 'kiel')?.strait).toBeUndefined()
+    const after = play(old, { type: 'MOVE', playerId: me, unitIds: ['g1'], leaderIds: [], path: ['northSea'] } as GameAction)
+    expect(after.game.units.g1.area).toBe('northSea')
+  })
+})

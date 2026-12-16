@@ -221,7 +221,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
     if (!border) {
       fail(`${m.area.get(prev)!.name} and ${m.area.get(to)!.name} are not adjacent.`)
     }
-    if (border.canal && ships.length && !canalOpen(ctx, e, border.canal)) fail(`The ${border.canal} canal is closed to ${e.name}.`)
+    if (border.canal && !border.strait && ships.length && !canalOpen(ctx, e, border.canal)) fail(`The ${border.canal} canal is closed to ${e.name}.`)
     if (ships.length && isLand(m, prev) && isLand(m, to) && !hop) fail('Ships can’t move from land area to land area unless both face the same sea (06.012, AMBIG-27).')
     if (ships.length && isLand(m, to) && !m.coastal.has(to)) fail('Ships enter only coastal land areas.')
     if (isLand(m, prev) && i > 0 && ships.length && !last) fail('Ships can’t pass through a land area (06.012).')

@@ -1,8 +1,9 @@
 // Ships hugging the coast (RULES.md AMBIG-27): a ship may step straight from
 // one coastal land area to a neighbouring one when both face a sea it could
 // enter, as from Greece to Epirus (both on the Central Mediterranean) — it
-// crosses no land mass. A step between land areas that share no such sea is
-// still refused (06.012), and so is one only across an ocean for galleys.
+// crosses no land mass. Land units with them walk across; they aren't
+// loaded. A step between land areas that share no such sea is still refused
+// (06.012), and so is one only across an ocean for galleys.
 
 import { describe, expect, it } from 'vitest'
 import { CASES, buildCase } from '../../ux/playtestCases.ts'
@@ -26,18 +27,15 @@ function withFleetInGreece() {
 }
 
 describe('ships hugging the coast (AMBIG-27)', () => {
-  it('sail straight from Greece to Epirus, carrying a land unit, which lands', () => {
+  it('sail straight from Greece to Epirus; land units with them walk across, not loaded', () => {
     const { s, me } = withFleetInGreece()
-    const after = play(s, { type: 'MOVE', playerId: me, unitIds: ['g1', 's1'], leaderIds: [], path: ['epirus'] } as GameAction)
-    expect(after.game.units.g1.area).toBe('epirus')
-    expect(after.game.units.s1.area).toBe('epirus')
-    expect(after.game.units.s1.landed).toBe(true)
+    const after = play(s, { type: 'MOVE', playerId: me, unitIds: ['g1', 's1', 's2'], leaderIds: [], path: ['epirus'] } as GameAction)
+    for (const id of ['g1', 's1', 's2']) expect(after.game.units[id].area).toBe('epirus')
     expect(after.game.units.g1.mp).toBe(1)
-  })
-
-  it('still carry only one land unit per ship', () => {
-    const { s, me } = withFleetInGreece()
-    expect(rejection(s, { type: 'MOVE', playerId: me, unitIds: ['g1', 's1', 's2'], leaderIds: [], path: ['epirus'] } as GameAction)).toMatch(/carries one land unit/)
+    // Not transported: no one-per-ship limit, not landed, and they paid to walk in.
+    expect(after.game.units.s1.landed).toBeUndefined()
+    expect(after.game.units.s1.aboard).toBeUndefined()
+    expect(after.game.units.s1.mp).toBeGreaterThan(0)
   })
 
   it('can’t step between coastal areas that face no common sea', () => {

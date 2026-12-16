@@ -469,10 +469,11 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   area to a neighbouring coastal land area when both border the same sea or
   ocean area that ship could enter (galleys: not an ocean, unless their
   special allows it), e.g. Greece to Epirus on the Central Mediterranean. It
-  costs 1 like any ship step and counts as a sea move: one land unit per
-  ship, which lands (and can't move on, 06.010). It is a move of its own, a
-  single step, so the ship never passes through a land area. No
-  version bump: it only allows moves that were refused.
+  costs the ships 1 like any ship step. It is a move of its own, a single
+  step, so the ship never passes through a land area. Land units moving with
+  them aren't loaded (Lior 2026-12-16: no transport where none is needed):
+  they walk across the land border, paying its land cost, with no
+  one-per-ship limit, and don't count as landed (06.010). No version bump.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

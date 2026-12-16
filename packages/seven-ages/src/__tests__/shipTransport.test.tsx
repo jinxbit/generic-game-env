@@ -52,14 +52,16 @@ const view = (s: GameState, me: string, sent: GameAction[]) => <GameView state={
 beforeEach(() => localStorage.clear())
 
 describe('ship transport in the planner', () => {
-  it('a ship with two land units splits instead of going nowhere: overland and by sea, or the ship carrying one', () => {
+  it('a ship with two land units goes coast to coast with them walking, and every way the rules accept is sent as one action', () => {
     const { s, me, ship, spears } = f5()
     const pick = [ship, spears[0], spears[1]]
-    expect(destinations(s, s.game, me, pick, []).size, 'as one stack they can’t move (one land unit per ship)').toBe(0)
+    // As one stack they can't go to sea (one land unit per ship); only a coast-to-coast step, where the spears walk (AMBIG-27).
+    const together = [...destinations(s, s.game, me, pick, []).values()]
+    expect(together.every((path) => path.length === 1 && s.game.map.areas.find((a) => a.id === path[0])?.kind === 'land'), JSON.stringify(together)).toBe(true)
     const r = routes(s, me, [], pick, [])
     expect(r.size).toBeGreaterThan(0)
-    // Split: the spears overland, the galley by sea (it enters coastal land areas).
-    expect([...r.values()].some((legs) => legs.length === 2 && legs[0].how === 'by land' && legs[1].how === 'by sea')).toBe(true)
+    // Together to a coast-to-coast neighbour, the spears walking (AMBIG-27): no split is needed there.
+    expect([...r.values()].every((legs) => legs.length === 1)).toBe(true)
     // A ship and one land unit go together, overseas too.
     const pair = routes(s, me, [], [ship, spears[0]], [])
     const overseas = [...pair.keys()].filter((to) => !destinations(s, s.game, me, [spears[0]], []).has(to) && s.game.map.areas.find((a) => a.id === to)?.kind === 'land')
@@ -150,6 +152,8 @@ describe('ship transport in the planner', () => {
     fireEvent.click(within(unitsBox).getByRole('button', { name: /^Spear: 1 of/ }))
     const split = sendTo()
     expect(split.length).toBeGreaterThan(0)
-    expect(split.some((x) => /by land|carries/.test(x ?? '')), JSON.stringify(split)).toBe(true)
+    // Where they can't all go as one stack, they split; coast-to-coast neighbours they reach together, the spears walking (AMBIG-27).
+    const three = routes(s, me, [], [ship, spears[0], spears[1]], [])
+    expect(split.map((x) => x!.replace(/^Send to (.*?) \(.*$/, '$1')).sort()).toEqual([...three.keys()].map(areaName).sort())
   }, 30000)
 })

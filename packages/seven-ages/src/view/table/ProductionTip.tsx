@@ -11,11 +11,21 @@
 // tooltip (./EmpireTip.tsx), and `productionTitle` the title of the income
 // on the Empires cards (./EmpiresPanel.tsx; Lior, 13 Dec 2026: "Show
 // the empires current income on its card and popup … with breakdown").
+//
+// Under the outlook, the card lists what the Production could build (Lior,
+// 15 Dec 2026: "in the production action selection pop up, show which units
+// can be produced"): each unit type within the empire's reach and a fort,
+// with its cost and counters left (engine `productionBuilds`), dimmed when
+// what is left after production won't pay for one, or when it can't be built
+// at all (no counters, a trade still needed: the reason in its title).
 
 import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../../engine/context.ts'
-import { isWaterArea, productionOutlook } from '../../engine/production.ts'
+import { isWaterArea, productionBuilds, productionOutlook, type BuildForecast } from '../../engine/production.ts'
 import type { Empire } from '../../types.ts'
+import { unitColour } from '../Board.tsx'
+import { ink } from '../MapPieces.tsx'
+import { UnitIcon } from '../unitIcons.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import type { Table } from './context.ts'
 
@@ -29,6 +39,7 @@ export function ProductionCard({ t, empires }: { t: Table; empires: Empire[] }) 
             <strong className="text-sm text-neutral-50">Production · {e.name}</strong>
           </div>
           <ProductionLines t={t} ctx={t.ctx} e={e} areas={5} />
+          <ProductionBuilds ctx={t.ctx} e={e} />
         </div>
       ))}
     </div>
@@ -98,10 +109,58 @@ export function ProductionLines({ t, ctx, e, areas = Infinity }: { t: Table; ctx
   )
 }
 
-/** What a Production would add to (or take from) an empire's treasury: income less tithes and upkeep — the P face's text while placing markers. */
-export function productionNet(t: Table, e: Empire): number {
+/** Why `b` can't be built after this Production, or null when it can: `remaining` is what the treasury will hold then. */
+export function buildBlock(b: BuildForecast, remaining: number): string | null {
+  if (b.blocked.length) return b.blocked.join(' ')
+  if (b.pool && b.pool.left < 1) return `No ${b.name} counters left.`
+  if (b.cost > remaining) return `Costs $${b.cost}; $${Math.max(0, remaining)} will be left after production.`
+  return null
+}
+
+/** What the empire could build with what a Production leaves it: each type with its icon, cost and counters left. */
+export function ProductionBuilds({ ctx, e }: { ctx: Ctx; e: Empire }) {
+  const builds = productionBuilds(ctx, e)
+  const { remaining } = productionOutlook(ctx, e)
+  const fill = unitColour(e.counterSet)
+  const can = builds.filter((b) => buildBlock(b, remaining) === null).length
+  return (
+    <div className="mt-1.5 border-t border-neutral-800 pt-1">
+      <div className="mb-0.5 text-neutral-400">
+        {can ? `Can build ${can} kind${can === 1 ? '' : 's'}` : 'Can build nothing'} with ${Math.max(0, remaining)}
+      </div>
+      {builds.length === 0 ? (
+        <div className="text-neutral-500">Nothing within reach.</div>
+      ) : (
+        <ul className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+          {builds.map((b) => {
+            const why = buildBlock(b, remaining)
+            const cost = b.maxCost > b.cost ? `$${b.cost}–${b.maxCost}` : `$${b.cost}`
+            return (
+              <li key={b.id} className={`flex min-w-0 items-center gap-1 ${why ? 'opacity-40' : ''}`} title={why ?? `${b.name}: ${cost}${b.pool ? `, ${b.pool.left} of ${b.pool.total} counters left` : ''}${b.areas > 1 ? `, in ${b.areas} areas` : ''}`} data-build={b.id} data-can={why ? undefined : 'true'}>
+                <svg width={16} height={16} className="shrink-0" aria-hidden>
+                  <UnitIcon type={b.id} x={0} y={0} size={16} fill={fill} ink={ink(fill)} />
+                </svg>
+                <span className="min-w-0 truncate text-neutral-100">{b.name}</span>
+                <span className="ml-auto shrink-0 font-semibold text-amber-300">{cost}</span>
+                {b.pool && <span className={`shrink-0 text-[10px] ${b.pool.left ? 'text-neutral-500' : 'text-rose-300'}`}>×{b.pool.left}</span>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
+ * What an empire's treasury would hold after a Production (negative: short
+ * for upkeep), and how much that changes it — the P face's text while placing
+ * markers (Lior, 15 Dec 2026: "show on the button what will the empire have
+ * after production").
+ */
+export function productionAfter(t: Table, e: Empire): { after: number; net: number } {
   const o = productionOutlook(t.ctx, e)
-  return o.remaining - o.money
+  return { after: o.remaining, net: o.remaining - o.money }
 }
 
 /** The outlook as one line (a title), in the Treasury window's words: "Income $9 from 5 areas · upkeep $4 · after production $12". */

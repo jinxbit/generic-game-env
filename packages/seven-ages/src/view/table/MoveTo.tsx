@@ -11,7 +11,9 @@
 //    its kinds of unit ("Spear ×3 · 2 mp", a click for one more), a
 //    "redirect" tag on units already planned elsewhere (those last, and a
 //    start area whose units are all planned already after the rest), and its
-//    leaders.
+//    leaders. Units that get there only with one of those leaders (in the
+//    Strategist's movement, a Strategist: 06.074) say so, and picking them
+//    picks the leader too.
 // 3. Send: one move per start area (each area's units are a stack), checked
 //    together against the rules first (movesTo): a row that can't go, or a
 //    plan the rules refuse, is shown in red and nothing is sent. Arriving
@@ -150,13 +152,18 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
                     type="button"
                     className={chip(picked.length > 0)}
                     aria-pressed={picked.length > 0}
-                    aria-label={`${name} from ${t.areaName(start)}: ${picked.length} of ${r.unitIds.length} chosen${r.redirect ? ', redirect' : ''}${r.byShip ? `, by sea, carried by ${shipName(start)}` : ''}`}
-                    onClick={() => setUnits(free.length ? [...units, free[0]] : units.filter((id) => !picked.includes(id)))}
+                    aria-label={`${name} from ${t.areaName(start)}: ${picked.length} of ${r.unitIds.length} chosen${r.redirect ? ', redirect' : ''}${r.byShip ? `, by sea, carried by ${shipName(start)}` : ''}${r.leaderIds ? `, with ${r.leaderIds.map((id) => t.g.leaders[id]?.name).join(', ')}` : ''}`}
+                    onClick={() => {
+                      setUnits(free.length ? [...units, free[0]] : units.filter((id) => !picked.includes(id)))
+                      // They get there only with a leader of their area (the Strategist's movement, 06.074): it goes with them.
+                      if (free.length && r.leaderIds) setLeaders([...leaders, ...r.leaderIds.filter((id) => !leaders.includes(id))])
+                    }}
                   >
                     {name} <span className="opacity-70">{picked.length ? `${picked.length}/${r.unitIds.length}` : `×${r.unitIds.length}`}</span>
                     <span className="ml-1 text-[10px] text-sky-300">{mp === Infinity ? '∞' : mp} mp</span>
                     {r.redirect && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
                     {r.byShip && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">by sea, carried by {shipName(start)}</span>}
+                    {r.leaderIds && <span className="ml-1 rounded bg-emerald-900/60 px-1 text-[10px] text-emerald-200">with {r.leaderIds.map((id) => t.g.leaders[id]?.name).join(', ')}</span>}
                   </button>
                 )
               })}

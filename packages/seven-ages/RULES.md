@@ -454,6 +454,38 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - Shooting Star stays at the start of the Start empire (it is played
     before the card is chosen). Games started under versions 12-15 keep the
     old timing.
+- **AMBIG-26 (landed units in the Strategist's movement, every rules version).**
+  Naval transport (06.010) says carried units "may not move further this
+  action", and the Strategist's movement (06.074) comes in the same
+  Manoeuvre action. Lior 2026-12-15, following the players' consensus: the
+  Strategist's movement counts as a new Manoeuvre, so units that landed from
+  ships in the first movement may move again with the Strategist. No version
+  bump: it only allows moves that were refused, so every logged game still
+  replays.
+- **AMBIG-27 (ships hugging the coast, every rules version).** "Ships can't
+  move across land" (06.012, the Yucatan example) was read as: never from a
+  land area straight to another. Lior 2026-12-15: allow moving from coast to
+  coast without crossing a land mass. A ship may step from a coastal land
+  area to a neighbouring coastal land area when both border the same sea or
+  ocean area that ship could enter (galleys: not an ocean, unless their
+  special allows it), e.g. Greece to Epirus on the Central Mediterranean. It
+  costs the ships 1 like any ship step. It is a move of its own, a single
+  step, so the ship never passes through a land area. Land units moving with
+  them aren't loaded (Lior 2026-12-16: no transport where none is needed):
+  they walk across the land border, paying its land cost, with no
+  one-per-ship limit, and don't count as landed (06.010). No version bump.
+- **AMBIG-28 (the Baltic and the North Sea, every rules version).** The map
+  digitised the Baltic Sea to North Sea border only as the Kiel Canal
+  (06.013: ages 5-7), so before age 5 no ship could pass between them. Lior
+  2026-12-16, from the printed map: the two seas are connected (round
+  Denmark), and the Kiel Canal's effect is that ships in Schleswig are on
+  both the Baltic and the North Sea coast, which Schleswig's borders with
+  both seas already give. The border keeps its `kiel` canal (so a Great
+  Canal may still go next to it) but is marked as open water too (`^`), and
+  ships cross it in every age. A game keeps the copy of the map it started
+  with, so the engine lays this over that copy (`STRAITS`, engine/map.ts)
+  and games already under way get it too. No version bump: it only allows
+  moves that were refused, so every logged game still replays.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

@@ -129,6 +129,47 @@ export function incomeOf(ctx: Ctx, e: Empire, marker?: string | null): IncomeBre
   return { areas, halvings, total: halve(sum, halvings.length) }
 }
 
+/** What one area pays at the next Production (./HoverCard.tsx's Income line), or null when it pays nobody. */
+export interface AreaPays {
+  empireId: string
+  /** Before the empire's total halvings and the one rounding at the end (04.008); 0 when disordered. */
+  value: number
+  /** Paid as tribute (c27) by a neutral area rather than by an area the empire controls. */
+  tribute: boolean
+  disordered: boolean
+  /** The empire's total halvings, which this area's share is cut by too. */
+  halvings: string[]
+}
+
+/**
+ * One area's share of its controller's income, read off the same
+ * `incomeOf` Production runs, so the figure matches what the action pays —
+ * or, for a neutral area under tribute, what it pays the empire holding the
+ * tribute. Null for an area nobody draws income from (no controller, the
+ * kingdom, a sea before rules version 10).
+ */
+export function areaPays(ctx: Ctx, area: AreaId): AreaPays | null {
+  const g = ctx.g
+  const who = controller(ctx, area)
+  const e = who && who !== 'kingdom' ? g.empires[who] : undefined
+  if (e) {
+    const income = incomeOf(ctx, e)
+    const land = ix(ctx).area.get(area)?.kind === 'land'
+    const entry = income.areas.find((x) => x.area === area)
+    const disordered = land && Boolean(g.areas[area]?.disordered) && !entry
+    if (!entry && !disordered) return null
+    return { empireId: e.id, value: entry?.value ?? 0, tribute: false, disordered, halvings: income.halvings }
+  }
+  for (const t of g.tributes ?? []) {
+    const payee = t.neutral === area ? g.empires[t.empireId] : undefined
+    if (!payee) continue
+    const income = incomeOf(ctx, payee)
+    const entry = income.areas.find((x) => x.area === area)
+    if (entry) return { empireId: payee.id, value: entry.value, tribute: true, disordered: false, halvings: income.halvings }
+  }
+  return null
+}
+
 /**
  * A Production's income as a chronicle event, in relative words only: the
  * figures mean nothing to a reader (Lior, 11 Dec 2026). It says which lands
@@ -611,6 +652,53 @@ export function capitalValue(ctx: Ctx, e: Empire, area: AreaId): number {
 
 export function isWaterArea(ctx: Ctx, area: AreaId): boolean {
   return isWater(ix(ctx), area)
+}
+
+/** One kind of thing a Production could build, as productionBuilds forecasts it. */
+export interface BuildForecast {
+  /** Unit type id, or 'fort'. */
+  id: string
+  name: string
+  /** Cheapest and dearest it would cost in the areas it may go (an Administrator makes one area cheaper), after total halvings. */
+  cost: number
+  maxCost: number
+  /** How many of the empire's areas it could be built in. */
+  areas: number
+  /** Units: counters left to build from, out of how many. */
+  pool?: { left: number; total: number }
+  /** Why none could be built, beyond money (no counters left, a trade it still needs…); empty when it can. */
+  blocked: string[]
+}
+
+/**
+ * What an empire could build if a Production began now (Lior, 15 Dec 2026:
+ * "in the production action selection pop up, show which units can be
+ * produced"): every unit type within its reach and a fort, each with its
+ * cost, its counters left and why it can't be built at all. The same checks
+ * buildCheck and fortCheck make once the Production is under way —
+ * typeProblems / commonProblems, buildAreaProblem, unitCost and costHalvings —
+ * but read outside a Production step, and leaving money to the caller (the
+ * treasury then is productionOutlook's `remaining`). Types the empire can
+ * never build at its level, or has no area for (ships with no coast), are left
+ * out. A forecast: a Production's own effects (Patrie en Danger) aren't known
+ * yet. Reads only.
+ */
+export function productionBuilds(ctx: Ctx, e: Empire): BuildForecast[] {
+  const m = ix(ctx)
+  const own = areasOf(ctx, e.id)
+  const halvings = costHalvings(ctx, e)
+  const out: BuildForecast[] = []
+  for (const type of Object.values(UNIT_TYPE)) {
+    const common = type.cls === 'elephant' || type.cls === 'nuke' || type.cls === 'starwars'
+    const p = common ? commonProblems(ctx, e, type, 0) : typeProblems(ctx, e, type)
+    if (p.never) continue
+    const costs = own.filter((a) => buildAreaProblem(ctx, e, type, a) === null).map((a) => halve(unitCost(ctx, e, type, a), halvings))
+    if (!costs.length) continue
+    out.push({ id: type.id, name: type.name, cost: Math.min(...costs), maxCost: Math.max(...costs), areas: costs.length, pool: counterPool(ctx, e, type), blocked: p.blocked })
+  }
+  const fortAreas = own.filter((a) => isLand(m, a) && !ctx.g.areas[a]?.fort).length
+  if (fortAreas) out.push({ id: 'fort', name: 'Fort', cost: FORT_COST, maxCost: FORT_COST, areas: fortAreas, blocked: isBarbarian(ctx, e) ? ['Barbarians can’t build forts (13.009).'] : [] })
+  return out
 }
 
 export const BUILDABLE = (ctx: Ctx, e: Empire): UnitType[] => Object.values(UNIT_TYPE).filter((t) => mayBuildType(ctx, e, t) === null)

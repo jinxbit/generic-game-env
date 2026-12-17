@@ -61,6 +61,8 @@ export interface MapBorder {
   arrow?: { seas: AreaId[] }
   /** Canal (Panama/Suez/Kiel style) joining two seas for age 5-7 ships (06.013). */
   canal?: string
+  /** The two seas also meet in open water (the Baltic and the North Sea, round Denmark), so ships pass between them in every age; a canal here never closes the way (AMBIG-28). */
+  strait?: boolean
   /** The two areas meet round the edge of the map (the Pacific wraps); for drawing only. */
   wrap?: boolean
 }

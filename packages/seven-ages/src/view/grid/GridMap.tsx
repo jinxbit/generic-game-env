@@ -24,7 +24,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
-import { frontierColour, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, KINGDOM_FILL, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
@@ -578,7 +578,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
   const holderColour = (id: AreaId) => {
     const st = game?.areas[id]
     const e = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
-    return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
+    return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? (political ? KINGDOM_FILL : '#9ca3af') : null
   }
   /** The empire holding an area; its areas show as one realm on the political and Contents maps, with no lines between them (Lior, 15 Dec 2026). Kingdoms stay apart. */
   const realm = (id: AreaId) => {
@@ -665,12 +665,12 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
           </g>
         )
       })}
-      {/* The holders' colours (opaque for an empire on the political map, with a darker outline, and neutral land's terrain muted under a faint kingdom wash: Lior, 17 Dec 2026; faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
+      {/* The holders' colours (opaque for an empire on the political map, with a darker outline, kingdoms one opaque neutral grey, land no one holds in muted terrain: Lior, 17 Dec 2026; faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
       {(political || contents) && (
         <g pointerEvents="none">
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
-            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? (realm(id) ? 1 : 0.3) : 0.14} opacity={faded(id) ? 0.3 : 1} />
+            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? 1 : 0.14} opacity={faded(id) ? 0.3 : 1} />
           })}
           {/* Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
           {[...landIds, ...g.islands.keys()].map((id) => {
@@ -683,7 +683,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
                 <clipPath id={`realm-clip-${id}`}>
                   <path d={outline.get(id)} />
                 </clipPath>
-                <path d={d} fill="none" stroke={political && r ? frontierColour(hc) : hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
+                <path d={d} fill="none" stroke={political ? frontierColour(hc) : hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
               </g>
             )
           })}

@@ -59,13 +59,16 @@ export function mixColour(a: string, b: string, t: number): string {
 /** Neutral land on the political map: its terrain colour greyed and darkened, so the empires stand out (Lior, 17 Dec 2026). */
 export const MUTED_TERRAIN_FILL: Record<string, string> = Object.fromEntries(Object.entries(TERRAIN_FILL).map(([k, c]) => [k, mixColour(c, '#475569', 0.6)]))
 
+/** Kingdom land on the political map: one opaque warm grey, each kingdom's border kept (Lior, 17 Dec 2026: "show neutral kingdoms"); hatched on the outline map, so it is never taken for a grey empire. */
+export const KINGDOM_FILL = '#7c7466'
+
 /** A realm's frontier on the political map: its colour darkened, so it shows on the realm's own opaque wash. */
 export const frontierColour = (colour: string) => mixColour(colour, '#0b1220', 0.45)
 
 export function unitColour(set: string): string {
   if (set === 'kingdom') return COLOUR_HEX.kingdom.striped
   const { colour, shade } = parseCounterSet(set)
-  return COLOUR_HEX[colour]?.[shade] ?? '#999'
+  return COLOUR_HEX[colour]?.[shade] ?? '#999999'
 }
 
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
@@ -500,6 +503,17 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
     const h = political && game?.areas[id]?.heldBy
     return Boolean(h && h !== 'kingdom' && game?.empires[h])
   }
+  /**
+   * A sea's colour; an empire's sea on the political map mixes in the
+   * empire's colour here, under the land, rather than in Realms on top: a
+   * sea's outline is traced with its islands filled in, so an opaque wash
+   * over it would hide them (Corsica & Sardinia, the Balearics).
+   */
+  const heldSea = (a: MapData['areas'][number]) => {
+    const base = a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
+    const h = game?.areas[a.id]?.heldBy
+    return inRealm(a.id) && h ? mixColour(base, unitColour(game!.empires[h].counterSet), 0.6) : base
+  }
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   // An arrow head being dragged to another area: where it is now.
   const [dragging, setDragging] = useState<{ index: number; x: number; y: number } | null>(null)
@@ -547,7 +561,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
             <path
               key={`shape-${a.id}`}
               d={shapes[a.id]}
-              fill={a.kind === 'land' ? (political && !inRealm(a.id) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'}
+              fill={a.kind === 'land' ? (political && !inRealm(a.id) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : heldSea(a)}
               stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
               strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
@@ -775,8 +789,10 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
  * drawn under the markers; the areas' own names are left out inside realms).
  * The wash is opaque (Lior, 17 Dec 2026: terrain showing through made one
  * realm look several shades) and the frontier a darker shade of it; land no
- * empire holds keeps its terrain, muted (MUTED_TERRAIN_FILL), and kingdom
- * areas get a faint grey wash on top of that.
+ * empire holds keeps its terrain, muted (MUTED_TERRAIN_FILL), an empire's
+ * seas are water tinted in its colour, drawn under the land, and kingdom
+ * areas are one opaque neutral grey (KINGDOM_FILL) with their own borders,
+ * named Neutral.
  */
 function realmsOf(map: MapData, game: GameData, shapes: Record<string, string>): Map<string, MapData['areas']> {
   const realms = new Map<string, MapData['areas']>()
@@ -794,7 +810,7 @@ function RealmNames({ map, game, shapes }: { map: MapData; game: GameData; shape
   return (
     <g pointerEvents="none">
       {labels.map((l) => (
-        <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} />
+        <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} colour={l.empireId === 'kingdom' ? KINGDOM_FILL : unitColour(game.empires[l.empireId].counterSet)} />
       ))}
     </g>
   )
@@ -802,7 +818,7 @@ function RealmNames({ map, game, shapes }: { map: MapData; game: GameData; shape
 
 function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: Record<string, string> }) {
   const realms = realmsOf(map, game, shapes)
-  const colour = (holder: string) => (holder === 'kingdom' ? '#9ca3af' : unitColour(game.empires[holder].counterSet))
+  const colour = (holder: string) => (holder === 'kingdom' ? KINGDOM_FILL : unitColour(game.empires[holder].counterSet))
   return (
     <g pointerEvents="none">
       <defs>
@@ -812,15 +828,19 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
           <feMorphology in="closed" operator="erode" radius={1.05} result="inner" />
           <feComposite in="SourceGraphic" in2="inner" operator="out" />
         </filter>
+        <pattern id="neutral-hatch" width={3} height={3} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width={3} height={3} fill={KINGDOM_FILL} />
+          <line x1={0} y1={0} x2={0} y2={3} stroke="#5c554a" strokeWidth={1} />
+        </pattern>
       </defs>
       {[...realms].map(([holder, areas]) => (
         <g key={holder}>
-          {/* A kingdom's wash is faint and keeps its areas' borders; an empire's is opaque, stroked to close the seams between its areas. */}
-          <g opacity={holder === 'kingdom' ? 0.3 : 1}>
-            {areas.map((a) => (
-              <path key={a.id} d={shapes[a.id]} fill={colour(holder)} stroke={holder === 'kingdom' ? undefined : colour(holder)} strokeWidth={0.6} strokeLinejoin="round" />
+          {/* Opaque: a kingdom's keeps its areas' borders, an empire's is stroked in its own colour to close the seams between its areas. Seas are coloured under the land instead (heldSea in MapDrawing). */}
+          {areas
+            .filter((a) => a.kind === 'land')
+            .map((a) => (
+              <path key={a.id} d={shapes[a.id]} fill={holder === 'kingdom' ? 'url(#neutral-hatch)' : colour(holder)} stroke={holder === 'kingdom' ? '#0f172a' : colour(holder)} strokeWidth={holder === 'kingdom' ? 0.4 : 0.6} strokeLinejoin="round" />
             ))}
-          </g>
           {holder !== 'kingdom' && (
             <g filter="url(#realm-frontier)">
               {areas.map((a) => (
@@ -834,10 +854,25 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
   )
 }
 
-/** A realm's name on one piece of it (realmLabels.ts places it). */
-function RealmName({ label }: { label: RealmLabel }) {
+/** Relative luminance of a #rrggbb colour, 0 (black) to 1 (white). */
+function luminance(hex: string): number {
+  const [r, g, b] = [0, 1, 2].map((i) => {
+    const c = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/**
+ * A realm's name on one piece of it (realmLabels.ts places it), lettered like
+ * an atlas: in a deep or pale shade of the realm's own colour, whichever
+ * reads on it, with only a hairline halo — not cream with a heavy black
+ * outline, which looked like a sticker (Lior, 17 Dec 2026).
+ */
+function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
   const { x, y, angle, fontSize: size, length } = label
   const text = label.name.toUpperCase()
+  const light = luminance(colour) > 0.3
   return (
     <text
       x={x}
@@ -850,10 +885,10 @@ function RealmName({ label }: { label: RealmLabel }) {
       fontFamily="Georgia, 'Times New Roman', serif"
       textLength={length}
       lengthAdjust="spacing"
-      fill="#fefce8"
-      stroke="#1c1917"
-      strokeOpacity={0.85}
-      strokeWidth={size * 0.08}
+      fill={light ? mixColour(colour, '#0b1220', 0.72) : mixColour(colour, '#ffffff', 0.82)}
+      stroke={light ? mixColour(colour, '#ffffff', 0.35) : mixColour(colour, '#0b1220', 0.35)}
+      strokeOpacity={0.7}
+      strokeWidth={size * 0.035}
       paintOrder="stroke"
     >
       {text}

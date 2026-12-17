@@ -757,6 +757,8 @@ export interface Conflict {
   log: ConflictRound[]
   /** Cards played on this conflict (rules version 12, engine/cardEventsReact.ts): each effect, and the side it is for (absent = the area). */
   cards?: { effect: string; side?: 'active' | 'defender' }[]
+  /** Every card played during this conflict, with what it did, for the battle's result (engine/battleCards.ts). A record only: no rule reads it. */
+  played?: BattleCard[]
   /** Unit types each side lost in the last round (Reserves Forward!, c20, rules version 12). */
   lastLost?: { active: string[]; defender: string[] }
   /** The round a card window was last offered at (rules version 12), so it is offered once a round. */
@@ -765,6 +767,29 @@ export interface Conflict {
   pendingRetreat?: { side: 'active' | 'defender'; to: Record<UnitId, AreaId>; treachery?: boolean }
   duringStart: boolean
   controllerBefore: EmpireId | 'kingdom' | null
+}
+
+/** A card played during a battle, and what it did (engine/battleCards.ts): on the 'battle' chronicle event as `data.cards`. */
+export interface BattleCard {
+  cardId: number
+  player: PlayerId
+  /** The round it was played before (or, with `onRetreat`, in which a side retreated). */
+  round: number
+  onRetreat?: true
+  /** The event's effect (data/cards/ce/events.ts) and the side it is on (absent = the area). */
+  effect?: string
+  side?: 'active' | 'defender'
+  /** Its own chronicle line. */
+  text?: string
+  /** What it brought about, beyond the totals. */
+  did?: string[]
+  /** Each later round as it would have gone without this card, the same units committed. */
+  without?: { round: number; active: number; defender: number; loser: 'active' | 'defender' | 'both' }[]
+  /** For a reaction: the card it answered, whether it changed that rather than cancelling it. */
+  answers?: number
+  changes?: true
+  /** Another card cancelled it. */
+  cancelled?: true
 }
 
 /** One side's conflict total, itemised (06.036-06.040): for the combat log. */

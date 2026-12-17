@@ -2,7 +2,7 @@
 // to a region, 11.012) and validation of a map payload (a saved map asset
 // comes from a client-writable row, so it must accept anything).
 
-import type { AreaId, MapArea, MapBorder, MapData, Religion } from '../types.ts'
+import type { AreaId, MapArea, MapBorder, MapData, MapRegion, Religion } from '../types.ts'
 
 export interface MapIndex {
   map: MapData
@@ -96,6 +96,19 @@ export function isWater(ix: MapIndex, a: AreaId): boolean {
 export function inRegion(ix: MapIndex, a: AreaId, region: string): boolean {
   if (region === 'world') return true
   return ix.regionsOf.get(a)?.has(region) ?? false
+}
+
+/**
+ * Every region an area counts as in, for showing (the area card): its own
+ * regions, the continents they lie on, and for a sea the regions of the land
+ * it touches (11.012) — exactly what `inRegion` answers. Regions first, then
+ * continents, each in the map's own order.
+ */
+export function regionsOfArea(ix: MapIndex, a: AreaId): MapRegion[] {
+  const ids = ix.regionsOf.get(a)
+  if (!ids) return []
+  const all = ix.map.regions.filter((r) => ids.has(r.id))
+  return [...all.filter((r) => !r.isContinent), ...all.filter((r) => r.isContinent)]
 }
 
 /** Areas of a river: land areas on a river border (Irrigation, "River area"). */

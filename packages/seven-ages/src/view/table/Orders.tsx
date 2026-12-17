@@ -260,7 +260,8 @@ function OrdersFlow({ t }: { t: Table }) {
   const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.window)
   // Simultaneous steps say who is done even while you are. A window at the start of a turn or once
   // every marker is down leaves the step at markers with nobody placing: that is the window's, not this.
-  if (s.kind === 'markers' && !interrupted) return <MarkersFlow t={t} />
+  // Keyed: in hotseat the next player places on the same page, and must not inherit the last one's rows.
+  if (s.kind === 'markers' && !interrupted) return <MarkersFlow key={`${t.me}-${s.prompt}`} t={t} />
   if (!t.myTurn) return <Waiting t={t} />
   // A card waiting for this player's answer, whatever the step (rules version 11).
   if (t.g.reaction) return <ReactionFlow t={t} />

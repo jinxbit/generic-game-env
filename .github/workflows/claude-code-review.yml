@@ -13,8 +13,26 @@ name: Claude Code Review
 # it still shows as enabled there, since a disabled workflow fails silently.
 #
 # A PR that changes this file is NOT reviewed: claude-code-action skips
-# unless the file matches main's, and the job still ends green. So
-# `automerge.yml` never merges such a PR; it gets a human read.
+# unless the file matches main's. Since the posted-review check below, the
+# job then fails (red) instead of ending green. `automerge.yml` never merges
+# such a PR either way; it gets a human read.
+#
+# A green run is not proof of a review. On PRs 190 and 203 (2026-12-17) the
+# plugin started its eligibility check as a BACKGROUND agent, the main turn
+# ended with "The eligibility check is still running...", and the one-shot
+# session exited: nothing posted, job green, and `automerge.yml` merged #203
+# unreviewed. So:
+# - CLAUDE_CODE_DISABLE_BACKGROUND_TASKS makes every agent run in the
+#   foreground, which is the cause;
+# - after the action, a step looks for what claude[bot] posted during this
+#   run (a PR comment, an inline comment or a review). If there is nothing,
+#   the review is run once more, and if that posts nothing either the job
+#   FAILS, so the check is red and nobody mistakes it for "no issues";
+# - `automerge.yml` also requires such a post made after the passing run
+#   started, so even a green run that posted nothing cannot merge a PR.
+# The prompt also tells the plugin to review every commit: by default it
+# skips a PR Claude has commented on before, which would leave every push
+# after the first unreviewed (and, with the check above, red).
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
@@ -42,9 +60,15 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Note when the review starts
+        run: echo "REVIEW_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Run Claude Code Review
         id: claude-review
         uses: anthropics/claude-code-action@v1
+        env:
+          # Agents in the foreground: a background one outlives the session.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Shows Claude's own output in the job log, so a failed run says why
@@ -52,8 +76,66 @@ jobs:
           show_full_output: true
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }} (This repository reviews every commit: in step 1 stop only for a closed or draft PR. Review trivial and automated PRs too, and a Claude comment on an earlier commit does not count as already reviewed. Wait for every agent you launch to finish before you end.)'
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
 
+      - name: Check that the review was posted
+        id: posted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Anything claude[bot] posted since this job started: a summary
+          # comment, an inline comment, or a review.
+          posted=$(
+            {
+              gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.user.login == "claude[bot]") | .created_at'
+              gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --jq '.[] | select(.user.login == "claude[bot]") | .created_at'
+              gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --jq '.[] | select(.user.login == "claude[bot]") | .submitted_at'
+            } | awk -v since="$REVIEW_STARTED_AT" '$0 >= since' | wc -l
+          )
+          echo "claude[bot] posted $posted comment(s) or review(s) since $REVIEW_STARTED_AT"
+          if [ "$posted" -gt 0 ]; then echo posted=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo posted=false >> "$GITHUB_OUTPUT"
+          echo '::warning::The review ended without posting anything; running it once more.'
+
+      - name: Run Claude Code Review again (the first run posted nothing)
+        id: claude-review-retry
+        if: steps.posted.outputs.posted != 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          # Agents in the foreground: a background one outlives the session.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Shows Claude's own output in the job log, so a failed run says why
+          # (without it a rejected token or a bad prompt fails with no reason).
+          show_full_output: true
+          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
+          plugins: 'code-review@claude-code-plugins'
+          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }} (This repository reviews every commit: in step 1 stop only for a closed or draft PR. Review trivial and automated PRs too, and a Claude comment on an earlier commit does not count as already reviewed. Wait for every agent you launch to finish before you end.)'
+          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"'
+
+      - name: Check that the review was posted
+        id: posted-retry
+        if: steps.posted.outputs.posted != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Anything claude[bot] posted since this job started: a summary
+          # comment, an inline comment, or a review.
+          posted=$(
+            {
+              gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.user.login == "claude[bot]") | .created_at'
+              gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --jq '.[] | select(.user.login == "claude[bot]") | .created_at'
+              gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --jq '.[] | select(.user.login == "claude[bot]") | .submitted_at'
+            } | awk -v since="$REVIEW_STARTED_AT" '$0 >= since' | wc -l
+          )
+          echo "claude[bot] posted $posted comment(s) or review(s) since $REVIEW_STARTED_AT"
+          if [ "$posted" -gt 0 ]; then echo posted=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo posted=false >> "$GITHUB_OUTPUT"
+          echo '::error::The Claude review ran twice and posted nothing, so this commit is NOT reviewed. Re-run this job, or review by hand.'
+          exit 1

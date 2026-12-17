@@ -48,6 +48,7 @@ import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestGloryChip, HarvestNotice, harvestJustHappened, lastHarvestGlory } from './HarvestReport.tsx'
+import { LastActionChip, lastActions } from './LastActionChip.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
@@ -631,6 +632,8 @@ function MarkersFlow({ t }: { t: Table }) {
   const lit = markerEmpire(t)
   // Each empire's glory and place at the last Harvest, beside its name (Lior, 17 Dec 2026).
   const harvested = lastHarvestGlory(t)
+  // What each empire did last time it acted (Lior, 17 Dec 2026).
+  const acted = lastActions(t.g)
   const pick = (key: string) => {
     if (!t.g.empires[key]) return
     if (key === lit) {
@@ -719,7 +722,7 @@ function MarkersFlow({ t }: { t: Table }) {
         {mine.map((e) =>
           row(
             e.id,
-            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong><HarvestGloryChip id={e.id} last={harvested} /></>,
+            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong><HarvestGloryChip id={e.id} last={harvested} /><LastActionChip id={e.id} last={acted} turn={t.g.turn} /></>,
             faces[e.id] ?? null,
             (f) => {
               setFaces({ ...faces, [e.id]: f })

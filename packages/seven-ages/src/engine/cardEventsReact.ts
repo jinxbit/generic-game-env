@@ -5,6 +5,7 @@
 
 import type { AreaId, Conflict, Empire } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
+import { battleCardText } from './battleCards.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
@@ -40,6 +41,7 @@ function progressMods(ctx: Ctx): NonNullable<Ctx['g']['progressMods']> {
 }
 
 function announce(ctx: Ctx, text: string, e?: Empire): void {
+  battleCardText(ctx, text)
   chronicle(ctx, { kind: 'event', text, ...(e ? { players: [e.owner], empires: [e.id] } : {}) })
 }
 

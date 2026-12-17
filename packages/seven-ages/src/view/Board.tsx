@@ -35,6 +35,7 @@ import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
+import { frontierPath } from './realmFrontier.ts'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { ReligionSign } from './religionSigns.tsx'
@@ -295,7 +296,7 @@ function ScrollableMap(props: MapProps) {
     apply(live.current * Math.exp(gap * (1 - Math.exp(-dt / 45))), g.vx, g.vy)
     requestAnimationFrame(glideFrame)
   }
-  // Two fingers pinch (and pan) round their midpoint, drawn as a transform until they lift (./pinch.ts); touch events, so the browser's own page zoom stays out. One finger scrolls natively.
+  // Two fingers pinch (and pan) round their midpoint, drawn as a transform until they lift (./pinch.ts); passive touch events; the browser's own page zoom stays out by touch-action. One finger scrolls natively.
   const pinchFns = useRef({ clamp, apply, later })
   pinchFns.current = { clamp, apply, later }
   const pinchRef = useRef<((e: TouchEvent) => void) | null>(null)
@@ -315,10 +316,11 @@ function ScrollableMap(props: MapProps) {
     const onWheel = (e: WheelEvent) => latestWheel.current(e)
     const onTouch = (e: TouchEvent) => latestTouch.current(e)
     el.addEventListener('wheel', onWheel, { passive: false })
-    el.addEventListener('touchstart', onTouch, { passive: false })
-    el.addEventListener('touchmove', onTouch, { passive: false })
-    el.addEventListener('touchend', onTouch)
-    el.addEventListener('touchcancel', onTouch)
+    // Passive, so a one-finger scroll never waits for the page (../pinch.ts).
+    el.addEventListener('touchstart', onTouch, { passive: true })
+    el.addEventListener('touchmove', onTouch, { passive: true })
+    el.addEventListener('touchend', onTouch, { passive: true })
+    el.addEventListener('touchcancel', onTouch, { passive: true })
     return () => {
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('touchstart', onTouch)
@@ -814,8 +816,9 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
 
 /**
  * The political map: every realm's areas tinted in its counter colour, a bold
- * frontier around the realm as a whole (an SVG filter keeps only the outer
- * edge of the union of its areas, so borders between its own areas vanish),
+ * frontier around the realm as a whole (Frontier: only the parts of its
+ * areas' outlines that border no other area of it, so borders between its
+ * own areas vanish),
  * and the realm's name spread across it along its longest axis (RealmNames,
  * drawn under the markers; the areas' own names are left out inside realms).
  * The wash is opaque (Lior, 17 Dec 2026: terrain showing through made one
@@ -853,12 +856,6 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
   return (
     <g pointerEvents="none">
       <defs>
-        <filter id="realm-frontier" x="-5%" y="-5%" width="110%" height="110%">
-          {/* Close hairline seams between neighbouring areas, then keep a band just inside the realm's outer edge. */}
-          <feMorphology in="SourceAlpha" operator="dilate" radius={0.6} result="closed" />
-          <feMorphology in="closed" operator="erode" radius={1} result="inner" />
-          <feComposite in="SourceGraphic" in2="inner" operator="out" />
-        </filter>
         <NeutralHatch step={3} />
       </defs>
       {[...realms].map(([holder, areas]) => (
@@ -869,15 +866,35 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
             .map((a) => (
               <path key={a.id} d={shapes[a.id]} fill={holder === 'kingdom' ? 'url(#neutral-hatch)' : colour(holder)} stroke={holder === 'kingdom' ? '#0f172a' : colour(holder)} strokeWidth={holder === 'kingdom' ? 0.4 : 0.6} strokeLinejoin="round" />
             ))}
-          {holder !== 'kingdom' && (
-            <g filter="url(#realm-frontier)">
-              {areas.map((a) => (
-                <path key={a.id} d={shapes[a.id]} fill={frontierColour(colour(holder))} stroke={frontierColour(colour(holder))} strokeWidth={0.6} />
-              ))}
-            </g>
-          )}
+          {holder !== 'kingdom' && <Frontier areas={areas} shapes={shapes} colour={frontierColour(colour(holder))} />}
         </g>
       ))}
+    </g>
+  )
+}
+
+/**
+ * A band just inside the realm's outer edge: each area's frontier part of its
+ * outline (./realmFrontier.ts), stroked and clipped to the area so only the
+ * inner half shows. Strokes, not a filter: a filter made the zoomed-in map
+ * scroll in jerks on a phone (Lior, 17 Dec 2026).
+ */
+function Frontier({ areas, shapes, colour }: { areas: MapData['areas']; shapes: Record<string, string>; colour: string }) {
+  const realm = new Set(areas.map((a) => a.id))
+  return (
+    <g>
+      {areas.map((a) => {
+        const d = frontierPath(shapes, a.id, realm)
+        if (!d) return null
+        return (
+          <g key={a.id}>
+            <clipPath id={`frontier-clip-${a.id}`}>
+              <path d={shapes[a.id]} />
+            </clipPath>
+            <path d={d} fill="none" stroke={colour} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#frontier-clip-${a.id})`} />
+          </g>
+        )
+      })}
     </g>
   )
 }

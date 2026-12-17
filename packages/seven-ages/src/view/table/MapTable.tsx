@@ -489,7 +489,7 @@ function CombatTab({ t }: { t: Table }) {
           {c.log.length > 0 ? <CombatRounds rounds={c.log} names={{ active: t.empireName(c.active.empireId), defender: t.empireName(c.defender.empireId) }} /> : <p className="text-neutral-500">No round fought yet.</p>}
         </div>
       )}
-      <RecentBattles events={t.g.chronicle} areaName={t.areaName} />
+      <RecentBattles events={t.g.chronicle} areaName={t.areaName} playerName={t.name} onOpen={t.setBattleResult} />
     </div>
   )
 }
@@ -840,10 +840,14 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
  *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Progress
  *    track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
- *    (with Combat and Chat) and the Chronicle.
+ *    (with Chat) and the Chronicle. The Combat tab is the nearest of them
+ *    (Lior, 17 Dec 2026: "on mobile, the combat panel doesn't exist" — it was
+ *    inside the Log): marked while a battle is being fought, it opens the
+ *    battle board and the result of any recent battle again.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
- *    the plan's send button is mirrored above it.
+ *    the plan's send button is mirrored above it, and so is a Battle button
+ *    while a battle is being fought with its board minimised.
  * A sideways swipe on the panel's content moves to the next or previous tab.
  * The tab row scrolls on its own, apart from the content, so a far tab is a
  * flick of the row and a tap away; it is scrolled to the tab on show when that
@@ -887,6 +891,8 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   // An empire's last move, held for its stances, brings the Stances tab up.
   // The battle board (or a battle's result) coming up closes the panel, so the board has the screen (Lior, 13 Dec 2026).
   const conflict = t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
+  // Whether the board (or a result) is over the map now; if not, a button brings a battle's board back.
+  const boardUp = t.battleResult !== null || (conflict !== null && t.combatOpen)
   const combatKey = t.battleResult !== null ? `result:${t.battleResult}` : conflict && t.combatOpen ? `${conflict.area}:${conflict.round}:${conflict.sub}` : null
   useEffect(() => {
     if (combatKey) setOpen(null)
@@ -910,6 +916,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> },
     { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
+    { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },
     {
       id: 'orders',
       label: 'Orders',
@@ -994,6 +1001,11 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={onAreaPick} />
         <div className="absolute bottom-3 left-3 z-30 flex flex-col items-start gap-2">
+          {conflict && !boardUp && (
+            <button type="button" onClick={() => t.setCombatOpen(true)} className="max-w-[60vw] truncate rounded-lg border border-rose-500 bg-rose-800 px-3 py-2 text-sm font-semibold text-white shadow-xl">
+              Battle in {t.areaName(conflict.area)}
+            </button>
+          )}
           {!(open === 'tabs' && current === 'plan') && submit && (
             <button
               type="button"
@@ -1156,13 +1168,13 @@ function useSwipe(step: (d: 1 | -1) => void) {
   return { dx, handlers }
 }
 
-/** The Log tab of the sheet: the log, the combat rounds and the chat. */
+/** The Log tab of the sheet: the log and the chat. */
 function LogTabs({ render, chatUnread }: { render: RenderPanel; chatUnread: number }) {
   const [tab, setTab] = useState<PanelId>('log')
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 gap-0.5 border-b border-neutral-800" role="tablist">
-        {(['log', 'combat', 'chat'] as const).map((id) => (
+        {(['log', 'chat'] as const).map((id) => (
           <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => setTab(id)} className={`rounded-t px-2 py-1 text-xs ${id === tab ? 'bg-neutral-800 text-amber-200' : 'text-neutral-400'}`}>
             {PANEL_TITLE[id]}
             {id === 'chat' && chatUnread ? <span className="ml-1 rounded-full bg-sky-600 px-1 text-[10px] font-semibold text-white">{chatUnread}</span> : null}

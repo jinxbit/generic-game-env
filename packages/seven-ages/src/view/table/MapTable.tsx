@@ -53,7 +53,7 @@ import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandTray, handPickMode } from './HandTray.tsx'
-import { HarvestOverlay } from './HarvestReport.tsx'
+import { HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
@@ -533,6 +533,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <ProgressTrack t={t} />
       case 'treasury':
         return <TreasuryPanel t={t} />
+      case 'harvest':
+        return <HarvestPanel t={t} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -546,6 +548,16 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
     }
   }
+}
+
+/** A sheaf of grain, drawn in the text colour: the Harvest panel's icon on the folded dock's strip. */
+function HarvestIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
+      <path d="M8 15V6M8 11 5 6.5M8 11l3-4.5M5 15l3-4 3 4" />
+      <path d="M8 6c-1-1-1-3 0-4.5C9 3 9 5 8 6ZM5 6.5C3.8 5.8 3.4 4 4 2.8c1.2.6 1.6 2.4 1 3.7ZM11 6.5c1.2-.7 1.6-2.5 1-3.7-1.2.6-1.6 2.4-1 3.7Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
 }
 
 /** The outlined map, or the same props drawn as the grid of squares. */
@@ -684,7 +696,17 @@ export function MapTable(props: Props) {
   const platform = props.platform && { ...props.platform, askClaude }
   useAutoChapter(t.state, t.me, askClaude, platform?.chatLines ?? null)
   const render = usePanelRenderer(t, platform)
-  const badges = { chat: platform?.chatUnread ?? 0 }
+  // Right after a Harvest the Orders keep one line; its details are the Harvest panel's (./HarvestReport.tsx): a • on its tab, and a docked one comes to the front once.
+  const harvestNew = harvestJustHappened(t)?.seq ?? null
+  const badges = { chat: platform?.chatUnread ?? 0, harvest: harvestNew !== null ? 1 : 0 }
+  const harvestShown = useRef<number | null>(null)
+  const harvestDock = api.layout.dock.harvest
+  const showTab = api.showTab
+  useEffect(() => {
+    if (harvestNew === null || harvestShown.current === harvestNew) return
+    harvestShown.current = harvestNew
+    if (harvestDock !== 'float') showTab(harvestDock, 'harvest')
+  }, [harvestNew, harvestDock, showTab])
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
   useEffect(() => {
     const on = () => setNarrow(window.innerWidth < 900)
@@ -733,8 +755,8 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {PANEL_ICON[id]}
-                          {badges[id as 'chat'] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as 'chat']}</span> : null}
+                          {id === 'harvest' ? <HarvestIcon /> : PANEL_ICON[id]}
+                          {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
                   </div>
@@ -812,11 +834,12 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - otherwise the panel is one row of tabs with the Orders in the middle
  *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
  *    the turn: the Plan (what is planned and the button that sends it, drawn
- *    there from the Orders: ./PlanDock.tsx PlanDockTarget), Rate empires (the
- *    stance window, ./Stances.tsx; it comes up by itself after an empire's
- *    last move), Thoughts (the turn note, ./TurnNote.tsx) and the Hand.
+ *    there from the Orders: ./PlanDock.tsx PlanDockTarget), the Hand, Rate
+ *    empires (the stance window, ./Stances.tsx; it comes up by itself after an
+ *    empire's last move) and Thoughts (the turn note, ./TurnNote.tsx).
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
- *    Progress track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
+ *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Progress
+ *    track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
  *    (with Combat and Chat) and the Chronicle.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
@@ -885,6 +908,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
+    { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> },
     { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     {
       id: 'orders',
@@ -906,6 +930,8 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
         </div>
       ),
     },
+    // The hand right after the plan (Lior, 17 Dec 2026).
+    { id: 'hand', label: 'Hand', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
     {
       id: 'stances',
       label: 'Rate empires',
@@ -928,7 +954,6 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       label: 'Thoughts',
       render: () => (t.me && t.state.status === 'active' ? <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} expanded /> : <p className="text-neutral-500">No note to write now.</p>),
     },
-    { id: 'hand', label: 'Hand', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
   ]
   const at = tabs.findIndex((x) => x.id === current)
   const step = (d: 1 | -1) => {
@@ -948,7 +973,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     setOpen('tabs')
   }
   const planStart = handAsked ? 'hand' : 'orders'
-  const turnTabs = ['orders', 'plan', 'stances', 'thoughts', 'hand']
+  const turnTabs = ['orders', 'plan', 'hand', 'stances', 'thoughts']
   const onTurn = open === 'tabs' && turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {

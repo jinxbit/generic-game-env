@@ -59,7 +59,9 @@ import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../en
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
 import { reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
-import { LeaderTags } from '../LeaderTags.tsx'
+import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
+import { ink } from '../MapPieces.tsx'
+import { UnitIcon } from '../unitIcons.tsx'
 import { askedParts, rightClick, toggleOfferedMute } from './muteReaction.ts'
 
 // ------------------------------------------------------------------ pieces
@@ -1636,6 +1638,7 @@ function MoveFlow({ t }: { t: Table }) {
           <>
             {i + 1}. {mv.unitIds.length} unit{mv.unitIds.length === 1 ? '' : 's'}
             {mv.leaderIds.length ? ` + ${mv.leaderIds.length} leader${mv.leaderIds.length === 1 ? '' : 's'}` : ''}: {[mv.from, ...mv.path].filter((a): a is string => Boolean(a)).map(name).join(' → ')}
+            <MovingUnits t={t} unitIds={mv.unitIds} leaderIds={mv.leaderIds} />
           </>
         ),
         area: mv.path[mv.path.length - 1],
@@ -1719,6 +1722,48 @@ function MoveFlow({ t }: { t: Table }) {
       </div>
       <DisorderButtons t={t} />
     </PlanFlow>
+  )
+}
+
+/**
+ * Under a planned move, which units go (Lior, 17 Dec 2026): each kind once,
+ * as its drawn icon in the counter colour with a count and its name, then the
+ * leaders going with them. Only the moving empire's own units, so nothing the
+ * planner may not see.
+ */
+function MovingUnits({ t, unitIds, leaderIds }: { t: Table; unitIds: string[]; leaderIds: string[] }) {
+  const kinds: { type: string; set: string; count: number }[] = []
+  for (const id of unitIds) {
+    const u = t.g.units[id]
+    if (!u) continue
+    const hit = kinds.find((k) => k.type === u.type && k.set === u.set)
+    if (hit) hit.count++
+    else kinds.push({ type: u.type, set: u.set, count: 1 })
+  }
+  const leaders = leaderIds.map((id) => t.g.leaders[id]).filter((l) => Boolean(l))
+  if (!kinds.length && !leaders.length) return null
+  return (
+    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-neutral-400" aria-label="Moving units">
+      {kinds.map((k) => {
+        const fill = unitColour(k.set)
+        const label = UNIT_TYPE[k.type]?.name ?? k.type
+        return (
+          <span key={`${k.type}|${k.set}`} className="inline-flex items-center gap-0.5 whitespace-nowrap" title={`${k.count} × ${label}`}>
+            <svg width={14} height={14} className="shrink-0" aria-hidden>
+              <UnitIcon type={k.type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} />
+            </svg>
+            {k.count > 1 && <span className="font-semibold text-neutral-200">{k.count}×</span>}
+            {label}
+          </span>
+        )
+      })}
+      {leaders.map((l) => (
+        <span key={l.id} className="inline-flex items-center gap-0.5 whitespace-nowrap">
+          <LeaderChip named={l.named} types={l.types} name={l.name} />
+          {l.named ? l.name : 'Leader'}
+        </span>
+      ))}
+    </span>
   )
 }
 

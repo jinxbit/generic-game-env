@@ -122,14 +122,14 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     seenBattle.current = lastBattle
   }, [lastBattle])
   // The map mode follows the question: markers are placed on the political map, trade partners are found by range,
-  // and building shows what each area holds (Contents, on maps with a grid; Lior, 15 Dec 2026).
+  // and building and manoeuvring show what each area holds (Contents, on maps with a grid; Lior, 15 and 17 Dec 2026).
   const stepKind = g.step.kind
   const buildStep = stepKind === 'build' || (stepKind === 'setup' && 'stage' in g.step && g.step.stage === 'build')
   const gridMap = hasGrid(g.map.id)
   useEffect(() => {
     if (stepKind === 'markers') setMode('political')
     if (stepKind === 'tradePartner') setMode('range')
-    if (buildStep && gridMap) setMode('contents')
+    if ((buildStep || stepKind === 'move') && gridMap) setMode('contents')
   }, [stepKind, buildStep, gridMap])
   const me = myPlayerId
   const myTurn = Boolean(me && state.status === 'active' && state.pendingPlayerIds.includes(me))

@@ -834,9 +834,9 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - otherwise the panel is one row of tabs with the Orders in the middle
  *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
  *    the turn: the Plan (what is planned and the button that sends it, drawn
- *    there from the Orders: ./PlanDock.tsx PlanDockTarget), Rate empires (the
- *    stance window, ./Stances.tsx; it comes up by itself after an empire's
- *    last move), Thoughts (the turn note, ./TurnNote.tsx) and the Hand.
+ *    there from the Orders: ./PlanDock.tsx PlanDockTarget), the Hand, Rate
+ *    empires (the stance window, ./Stances.tsx; it comes up by itself after an
+ *    empire's last move) and Thoughts (the turn note, ./TurnNote.tsx).
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
  *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Progress
  *    track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
@@ -930,6 +930,8 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
         </div>
       ),
     },
+    // The hand right after the plan (Lior, 17 Dec 2026).
+    { id: 'hand', label: 'Hand', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
     {
       id: 'stances',
       label: 'Rate empires',
@@ -952,7 +954,6 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       label: 'Thoughts',
       render: () => (t.me && t.state.status === 'active' ? <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} expanded /> : <p className="text-neutral-500">No note to write now.</p>),
     },
-    { id: 'hand', label: 'Hand', render: () => (t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : render('cards')) },
   ]
   const at = tabs.findIndex((x) => x.id === current)
   const step = (d: 1 | -1) => {
@@ -972,7 +973,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     setOpen('tabs')
   }
   const planStart = handAsked ? 'hand' : 'orders'
-  const turnTabs = ['orders', 'plan', 'stances', 'thoughts', 'hand']
+  const turnTabs = ['orders', 'plan', 'hand', 'stances', 'thoughts']
   const onTurn = open === 'tabs' && turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {

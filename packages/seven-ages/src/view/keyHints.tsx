@@ -41,7 +41,9 @@
 // switch in the top bar; remembered in this browser), so the grid skips both.
 // Only one region is keyed at a time: the last one mounted, so a window that
 // opens over another takes the keys and the one under it loses its badges
-// until it closes.
+// until it closes. A window that must win whatever mounts after it (the
+// battle board over the Orders, which remount on a reload or a panel moved)
+// passes a higher priority.
 //
 // The badge is drawn by CSS from `data-key` (its label; `data-key-code` holds
 // the physical key) as a ::before inside the button, so a scrolling panel
@@ -318,9 +320,11 @@ function endPeek() {
 interface Region {
   root: () => HTMLElement | null
   rescan: () => void
+  priority: number
 }
 const regions: Region[] = []
-const top = () => regions[regions.length - 1]
+/** The keyed region: the highest priority, and among those the last mounted. */
+const top = () => regions.reduce<Region | undefined>((best, r) => (!best || r.priority >= best.priority ? r : best), undefined)
 const rescanAll = () => regions.forEach((r) => r.rescan())
 
 function clear(root: HTMLElement) {
@@ -369,9 +373,10 @@ export function keyBlocked(e: KeyboardEvent): boolean {
 /**
  * Keys the buttons inside `ref`: badges on them, and their keys pressed from
  * anywhere on the page (and from a popped-out panel's own window). Pass
- * `on: false` to stand the region down.
+ * `on: false` to stand the region down. A higher `priority` keeps the keys
+ * from regions of a lower one, whichever mounted last.
  */
-export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void {
+export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true, priority = 0): void {
   const [enabled] = useKeyHintsSetting()
   useEffect(() => {
     const root = ref.current
@@ -382,6 +387,7 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
     let frame = 0
     const region: Region = {
       root: () => ref.current,
+      priority,
       rescan: () => {
         cancelAnimationFrame(frame)
         frame = requestAnimationFrame(() => label(region))
@@ -437,7 +443,7 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
       clear(root)
       rescanAll()
     }
-  }, [ref, on, enabled])
+  }, [ref, on, enabled, priority])
 }
 
 // ---------------------------------------------------------------- badge

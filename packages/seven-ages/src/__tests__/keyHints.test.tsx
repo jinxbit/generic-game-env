@@ -60,6 +60,37 @@ describe('key hints', () => {
     expect(s).toHaveBeenCalledTimes(1)
   })
 
+  it('keys a higher priority region even when another mounts after it', async () => {
+    function Prio({ children, priority }: { children: React.ReactNode; priority: number }) {
+      const ref = useRef<HTMLDivElement>(null)
+      useKeyHints(ref, true, priority)
+      return <div ref={ref}>{children}</div>
+    }
+    const board = vi.fn()
+    const { getByText, rerender } = render(
+      <>
+        <Prio priority={1}>
+          <button onClick={board}>Board</button>
+        </Prio>
+      </>,
+    )
+    rerender(
+      <>
+        <Prio priority={1}>
+          <button onClick={board}>Board</button>
+        </Prio>
+        <Keyed>
+          <button>Orders</button>
+        </Keyed>
+      </>,
+    )
+    await flush()
+    expect(getByText('Board').getAttribute('data-key')).toBe('1')
+    expect(getByText('Orders').hasAttribute('data-key')).toBe(false)
+    key('1')
+    expect(board).toHaveBeenCalledTimes(1)
+  })
+
   it('pins a section to a keyboard row, whatever sits above it, and the other rows skip that one even while it is empty', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const y = Number(this.dataset.y ?? 0)

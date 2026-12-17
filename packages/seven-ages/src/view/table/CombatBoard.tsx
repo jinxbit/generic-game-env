@@ -21,7 +21,7 @@
 // which opens the Orders to play a card between rounds.
 //
 // Keyboard play (../keyHints.tsx): while the board or the result is up it is
-// the keyed region, so its buttons wear the key badges and the Orders' come
+// the keyed region (priority over the Orders, even when they mount after it), so its buttons wear the key badges and the Orders' come
 // back when it is minimised or closed. Each zone's shields are pinned to a
 // keyboard row, so their keys hold as units move between zones: held back on
 // the bottom row Z X C, front line on the digits, support on Q W E (the other
@@ -87,7 +87,7 @@ export function CombatBoard({ t }: { t: Table }) {
   // decision meanwhile and leaves the keys to the Orders, where the cards are.
   const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.window)
   const ref = useRef<HTMLDivElement>(null)
-  useKeyHints(ref, Boolean(c && t.combatOpen && !result && !interrupted))
+  useKeyHints(ref, Boolean(c && t.combatOpen && !result && !interrupted), 1)
   if (result) return <BattleResult t={t} event={result} />
   if (!c) return null
   const committing = c.sub === 'commit' && mine !== null && !interrupted
@@ -384,7 +384,7 @@ export function CombatBoard({ t }: { t: Table }) {
 /** A finished battle, from its 'battle' chronicle event: who holds the field, the losses, and every round. */
 function BattleResult({ t, event }: { t: Table; event: ChronicleEvent }) {
   const ref = useRef<HTMLDivElement>(null)
-  useKeyHints(ref)
+  useKeyHints(ref, true, 1)
   const d = (event.data ?? {}) as { rounds?: ConflictRound[]; sides?: { active: string; defender: string }; losses?: { active: number; defender: number }; winner?: 'active' | 'defender' | null }
   const names = d.sides ?? { active: 'Attacker', defender: 'Defender' }
   const area = event.areas?.[0]

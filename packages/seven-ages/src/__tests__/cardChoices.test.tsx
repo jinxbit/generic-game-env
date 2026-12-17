@@ -67,8 +67,9 @@ describe('cards from the Orders panel', () => {
     const first = within(box).getAllByRole('button')[0]
     fireEvent.click(first)
     expect(first.getAttribute('aria-pressed')).toBe('true')
-    // No details panel opens in the planner (the tooltip has them); the tray shows the same pick.
+    // No details panel opens in the planner (the tooltip has them); the hand (its own panel, a tab of the left dock) shows the same pick.
     expect(screen.queryByLabelText(/^About /)).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Hand' }))
     expect(within(screen.getByLabelText('Your hand')).getAllByRole('button', { pressed: true })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Discard 1 and draw' })).toBeEnabled()
     // Hovering a card shows the whole card, here and in the tray.

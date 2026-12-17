@@ -1,4 +1,5 @@
-// Your hand, as a tray along the bottom of the map: one small card each —
+// Your hand, as a tray of small cards in the Hand panel (on a phone, the
+// sheet's Hand tab) — no longer over the map on a desktop: one small card each —
 // the starting age badge first and biggest (the question asked of a hand most
 // is "what can I start, and when?"), the value, and the event's name with the
 // letters of when it may be played. A card glows when it is usable in the

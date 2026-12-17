@@ -10,6 +10,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useChronicleBatches } from '../hooks/useChronicleBatches'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
+import { useWarmGameFunctions } from '../hooks/useWarmGameFunctions'
 import { useTrafficStats } from '../hooks/useTrafficStats'
 import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
 import type { GameRow, PlayerRow } from '../lib/dbTypes'
@@ -427,6 +428,10 @@ export function GamePage() {
       : players.find((p) => p.user_id === session?.user.id)
   /** The signed-in user's own seat, regardless of admin mode — who SET_ADMIN_MODE is narrated as. */
   const ownSeat = players.find((p) => p.user_id === session?.user.id)
+  // A rule-enforced game's next move goes to apply-action: have a worker
+  // started for it while this browser may act (functionWarmup.ts).
+  const mayActNow = Boolean(game?.settings.ruleEnforcementEnabled) && gameState?.status === 'active' && (isHotseat ? gameState.pendingPlayerIds.length > 0 : !!ownSeat && gameState.pendingPlayerIds.includes(ownSeat.id))
+  useWarmGameFunctions(mayActNow, version)
   // Chronicle requests sent as batches are collected while the game is open (useChronicleBatches).
   const chronicleBatches = useChronicleBatches(game?.id ?? null, !!ownSeat && !!game && !!findGameDefinition(game.game_type, game.settings.rulesVersion)?.chronicleAI)
   const canConcede = !!me && gameState?.status === 'active' && !gameState.players.find((p) => p.id === me.id)?.eliminated

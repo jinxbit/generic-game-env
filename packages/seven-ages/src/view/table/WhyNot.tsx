@@ -1,7 +1,7 @@
 // Why a build can't be planned right now: the reasons the rules give
 // (../buildOptions.ts `unavailable`, from engine/production.ts `buildCheck` /
 // `fortCheck`), in a near-cursor tooltip (../tooltip.tsx). Used on the disabled
-// buttons of the build panel and on the greyed-out items of the map's ring.
+// buttons of the Orders' build panel.
 
 import { useState, type ReactNode } from 'react'
 import { Tooltip } from '../tooltip.tsx'

@@ -38,7 +38,6 @@ import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
 import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
-import { RadialUnits } from '../MovePanel.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
@@ -533,9 +532,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
-  // On a phone the units to move are picked in the Orders, not on a ring round the area (Lior, 13 Dec 2026); builds are picked
-  // in the Orders everywhere (./Orders.tsx BuildPicker; Lior, 17 Dec 2026: no build ring on a desktop either).
-  const overlay = compact || !t.moving?.origin ? undefined : { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
+  // Units to move and builds are picked in the Orders on every screen (./Orders.tsx MoveFlow, BuildPicker), never on a ring round the area (Lior, 17 Dec 2026).
   const onSelect = (a: AreaId) => {
     if (t.moving) return t.moving.clickArea(a)
     if (placingNow(t) && placingAreas(t).includes(a)) return placeAt(t, a)
@@ -582,7 +579,6 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         arrows={t.moving?.arrows}
         onArrowClick={t.moving ? (i) => t.moving!.pickMove(i) : undefined}
         onArrowDrop={t.moving ? (i, a) => void t.moving!.retarget(i, a) : undefined}
-        overlay={overlay}
         selected={t.moving ? t.moving.origin : t.selected}
         onSelect={onSelect}
         onHover={setHover}
@@ -593,7 +589,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
       </div>
       {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
-      {hover && !compact && !t.moving?.origin && (
+      {hover && !compact && (
         <Tooltip x={pointer.x} y={pointer.y}>
           <HoverCard t={t} area={hover} />
         </Tooltip>

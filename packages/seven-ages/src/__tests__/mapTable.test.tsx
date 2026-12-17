@@ -507,6 +507,10 @@ describe('map table', () => {
     const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    // An area opened to move from: its units are picked in the Orders, with no ring of them on the map.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0])
+    expect(screen.getByRole('group', { name: /^Move from .* to$/ })).toBeTruthy()
+    expect(document.querySelector('svg [role="button"][aria-label*=" chosen"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
     // The targets are the areas units can reach, each with how many can.
     const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')

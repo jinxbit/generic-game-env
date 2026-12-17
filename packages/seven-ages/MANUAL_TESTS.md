@@ -3,7 +3,7 @@
 Hands-on checks for the map table and the rules behind it, written for the
 local build (uncommitted work of 2026-12-06: full-window desktop layout,
 plan-then-submit building, Production with upkeep folded in, the manoeuvre
-radial menu, Civilise planner, battle board, trade table, retreat, heresy,
+planner, Civilise planner, battle board, trade table, retreat, heresy,
 Undo reopening a plan, stack tokens, map modes and wheel zoom).
 
 Empire **special abilities** run (rules version 2; every CE special from
@@ -205,7 +205,7 @@ Chinese for the endgame.
   dedicated colour first (03.002, 03.007). The set-up build opens.
 
 ### C2 (R) Set-up build as a plan
-- **Steps:** click Egypt (pink) → the ring opens with priced units; add 3 units,
+- **Steps:** click Egypt (pink) → the Orders list its priced units (no ring on the map); add 3 units,
   drop one with ✕, add a fort if offered, add the named leader (Imhotep) if
   offered; watch the Treasury; *Finish the set-up build*.
 - **Expected:** nothing is sent until Finish; the treasury shows "after"
@@ -324,8 +324,8 @@ Chinese for the endgame.
 
 ### F1 (R) Plan several moves, submit once
 - **Setup:** `conflict`, Romans take Manoeuvre.
-- **Steps:** click Padania → pick 2 units in the ring → click a lit area;
-  then Latium → 1 unit → Padania; check *What this will do*; drop move 1 with ✕;
+- **Steps:** click Padania (no ring opens on the map) → in the Orders pick where to, then 2
+  units, *Send*; *Back to areas*; then Latium → Padania → 1 unit; check *What this will do*; drop move 1 with ✕;
   re-add; *Submit 2 moves*.
 - **Expected:** arrows for each move; the map previews where units end; costs
   shown while moving; red arrow + "conflict" when a move ends among another

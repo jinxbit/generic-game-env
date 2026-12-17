@@ -4,8 +4,8 @@
 // the plan, with an arrow for each move.
 //
 // Clicking an area picks it: its units (where they'll be under the plan) are
-// offered in the bottom bar. Picked units and a click on an outlined area plan
-// them there (the menu stays open on the area for the rest) — measured from where they actually stand, so picking units
+// offered in the Orders. Picked units and a click on an outlined area plan
+// them there (the area stays open for the rest) — measured from where they actually stand, so picking units
 // already planned somewhere and sending them elsewhere redirects them (their
 // old move is replaced, not chained). "Send back" drops picked units from
 // the plan. Everything resets when the game moves on (a new action in the
@@ -87,7 +87,7 @@ export interface MovePlan {
    * they'll stand, since picking them there redirects them.
    */
   starts: { area: AreaId; count: number }[]
-  /** Open an area's units (the radial menu), as clicking it with nothing picked does; again closes it. */
+  /** Open an area's units, as clicking it with nothing picked does; again closes it. */
   open: (area: AreaId) => void
   /** Arrows for the map; `danger` = the move ends where another empire stands (a conflict). */
   arrows: { from: AreaId; path: AreaId[]; count: number; danger: boolean }[]
@@ -233,7 +233,7 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
       const sent = legs.get(area)
       if (draft.units.length && sent) {
         const moves: PlannedMove[] = sent.map(({ unitIds, leaderIds, path, from }) => ({ unitIds, leaderIds, path, from }))
-        // Christianity's plan is its one move; a Manoeuvre's grows, and the radial menu stays open on the area for sending the rest elsewhere.
+        // Christianity's plan is its one move; a Manoeuvre's grows, and the area stays open for sending the rest elsewhere.
         if (convert) update({ plan: moves, origin: null, target: null, units: [], leaders: [] })
         else update({ plan: [...without(draft.plan, draft.units, draft.leaders), ...moves], target: null, units: [], leaders: [] })
       } else if (draft.units.length && Object.values(g.units).some((u) => draft.units.includes(u.id) && u.area === area)) {

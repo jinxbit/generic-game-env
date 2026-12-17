@@ -1,4 +1,6 @@
-// Planning a Manoeuvre (see ./useMovePlan.ts). Two pieces:
+// Planning a Manoeuvre (see ./useMovePlan.ts) on the plain page view
+// (GameView.tsx PageView, used without the platform's slots). The map table has
+// no ring: units are picked in its Orders (Lior, 17 Dec 2026). Two pieces:
 //  - RadialUnits: drawn on the map around the area you clicked — a ring of
 //    small unit shields (with their movement points left) and the leaders
 //    there. Click a shield for one more of that kind; past the last it goes

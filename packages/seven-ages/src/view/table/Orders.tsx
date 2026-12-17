@@ -1777,7 +1777,7 @@ function MoveFlow({ t }: { t: Table }) {
   const p = t.moving
   const s = t.g.step
   // "From an area" (pick a start, then where, then which of its units can get there) or "To an area" (./MoveTo.tsx, which serves both); one plan either way.
-  // Units picked in the map's ring (or a clicked arrow) show as before: those units, then where they can go (MoveSteps).
+  // Units picked by clicking a planned move's arrow on the map show as before: those units, then where they can go (MoveSteps).
   // The map switches too: an area the empire doesn't hold, clicked, is the target (useMovePlan) — with no start area open, "To an area";
   // one of its own, opened, is "From an area".
   const [mode, setMode] = useState<'from' | 'to'>('from')
@@ -1862,7 +1862,7 @@ function MoveFlow({ t }: { t: Table }) {
           !p.origin
             ? 'Pick where to move from — below, or an outlined area on the map. On the map an arrow can be clicked to pick its units again, or its head dragged elsewhere. Nothing is final until you submit.'
             : !p.units.length
-              ? `Pick where to move from ${name(p.origin)}, then which units go — or pick units in the ring on the map.`
+              ? `Pick where to move from ${name(p.origin)}, then which units go.`
               : p.targets.size
                 ? 'Pick where to send them — below, or an outlined area on the map.'
                 : 'These units can’t go anywhere together.'
@@ -1947,7 +1947,7 @@ function MovingUnits({ t, unitIds, leaderIds }: { t: Table; unitIds: string[]; l
   )
 }
 
-/** Every area movement can still start from, with the plan so far; a click opens its units as the map's ring menu does. */
+/** Every area movement can still start from, with the plan so far; a click opens its units, as a click on the area on the map does. */
 function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
   return (
     <div className="mb-2" role="group" aria-label="Movement can start from">
@@ -2003,11 +2003,11 @@ function DisorderButtons({ t }: { t: Table }) {
 }
 
 /**
- * Units first, then where: for units already picked in the map's ring (or a
- * clicked arrow), for moving the starting units at setup, and for
+ * Units first, then where: for units already picked (by clicking a planned
+ * move's arrow on the map), for moving the starting units at setup, and for
  * Christianity's conversion. (A Manoeuvre from the panel picks where first:
  * ./MoveTo.tsx with `from`.) The picked area's units
- * (grouped as the map's ring groups them, a click for one more of a kind) and
+ * (grouped by pickGroups, a click for one more of a kind) and
  * leaders, then where the picked units can go — `p.targets`, the same engine
  * dry runs the map outlines — nearest first, a ⚔ where another empire stands.
  * A destination plans the move (the map draws its arrow) and keeps the area

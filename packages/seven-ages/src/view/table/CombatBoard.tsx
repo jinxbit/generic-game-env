@@ -22,11 +22,15 @@
 //
 // Keyboard play (../keyHints.tsx): while the board or the result is up it is
 // the keyed region, so its buttons wear the key badges and the Orders' come
-// back when it is minimised or closed. Shields keep the grid of rows (front
-// line 1 2 3, support Q W E, held back A S D, as they sit on screen), each
-// press moving one unit along like a click; their badge sits on the shield's
+// back when it is minimised or closed. Each zone's shields are pinned to a
+// keyboard row, so their keys hold as units move between zones: held back on
+// the bottom row Z X C, front line on the digits, support on Q W E (the other
+// buttons get A S D); each press moves one unit along like a click; their badge sits on the shield's
 // corner (data-key-corner) so it doesn't shift the shield. Enter commits (or
-// closes the result); Minimise keeps Esc and gets no key of its own.
+// closes the result); Minimise keeps Esc and gets no key of its own. While a
+// card is asked for first (a window before a round or a retreat, a reaction),
+// the board offers no decision and says so, and leaves the keys to the Orders,
+// where the cards are picked.
 
 import { useMemo, useRef, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
@@ -79,11 +83,14 @@ export function CombatBoard({ t }: { t: Table }) {
   const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id) && !u.aboard) : []), [c, mine, t.g.units])
   // A battle just fought: its result stays up until closed (before any next battle's board).
   const result = t.battleResult !== null ? t.g.chronicle.find((e) => e.seq === t.battleResult && e.kind === 'battle') : undefined
+  // A card asked for first (a window before a round or a retreat, a reaction): it is answered in the Orders, so the board offers no
+  // decision meanwhile and leaves the keys to the Orders, where the cards are.
+  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.window)
   const ref = useRef<HTMLDivElement>(null)
-  useKeyHints(ref, Boolean(c && t.combatOpen && !result))
+  useKeyHints(ref, Boolean(c && t.combatOpen && !result && !interrupted))
   if (result) return <BattleResult t={t} event={result} />
   if (!c) return null
-  const committing = c.sub === 'commit' && mine !== null
+  const committing = c.sub === 'commit' && mine !== null && !interrupted
   // Your units' values as they count in this conflict (terrain, specials, cards), not as printed.
   const here = committing && t.me ? commitValues(t.ctx, t.me, free.map((u) => u.id)) : null
   const valueOf = (u: Unit) => here?.values[u.id] ?? statsOf(u)
@@ -118,21 +125,21 @@ export function CombatBoard({ t }: { t: Table }) {
   const commitWhy = t.me && committing ? problem(t.state, { ...commit, playerId: t.me } as never) : null
   const last = c.log[c.log.length - 1]
   const retreatSide = pendingRetreatSide(c)
-  const myRetreat = retreatSide && c[retreatSide].player === t.me
+  const myRetreat = !interrupted && retreatSide && c[retreatSide].player === t.me
   const retreating = myRetreat ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === c[retreatSide].empireId) : []
   const retreatGroups = groups(retreating).map((g) => ({ units: g, options: retreatOptions(t.ctx, c.area, g[0]) }))
   const destOf = (g: { units: Unit[]; options: AreaId[] }) => retreatTo[g.units[0].id] ?? g.options[0]
   const to: Record<UnitId, AreaId> = {}
   for (const g of retreatGroups) if (destOf(g)) for (const u of g.units) to[u.id] = destOf(g)
   const bribe = pendingBribe(t.ctx, c)
-  const myBribe = bribe && c[bribe.side].player === t.me
+  const myBribe = !interrupted && bribe && c[bribe.side].player === t.me
   const redrawSide = pendingRedrawSide(c)
-  const myRedraw = redrawSide && c[redrawSide].player === t.me
+  const myRedraw = !interrupted && redrawSide && c[redrawSide].player === t.me
   const name = (side: ConflictSide) => t.empireName(side.empireId)
   const zone = (z: Zone, label: string) => {
     const units = free.filter((u) => zoneOf(u.id) === z)
     return (
-      <div className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
+      <div data-key-row={z === 'front' ? 0 : z === 'support' ? 1 : 3} className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
         <div className="mb-1 text-[10px] font-semibold tracking-wide text-neutral-400 uppercase">{label}</div>
         <div className="flex flex-wrap gap-1.5">
           {groups(units, valueOf).map((g) => {
@@ -357,7 +364,12 @@ export function CombatBoard({ t }: { t: Table }) {
             </button>
           </div>
         )}
-        {!committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
+        {interrupted && (
+          <p className="text-sm text-amber-200">
+            {t.myTurn ? 'Cards first: play one or pass in the Orders, then the battle goes on.' : `Cards first: waiting for ${t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'} to play one or pass.`}
+          </p>
+        )}
+        {!interrupted && !committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
       </div>
       {c.log.length > 0 && (
         <details className="border-t border-neutral-800 px-3 py-2 text-xs">

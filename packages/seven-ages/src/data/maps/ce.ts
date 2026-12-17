@@ -380,7 +380,7 @@ const AREAS: Row[] = [
   ['szechwan', 'Szechwan', 'R3', 'land', 'fertile', 683, 238, 'china asia', { res: ['grain'] }],
 ]
 
-/** Borders, `a b` plus flags: `~` river, `>s1,s2` crossing arrow over those seas (`>` alone: over a lake or a narrow strait), `=name` canal, `@` joined round the edge of the map. */
+/** Borders, `a b` plus flags: `~` river, `>s1,s2` crossing arrow over those seas (`>` alone: over a lake or a narrow strait), `=name` canal, `^` the two seas also meet in open water (a canal there never closes the way, AMBIG-28), `@` joined round the edge of the map. */
 const BORDERS = `
   achaea centralMediterranean | achaea easternMediterranean | alamut assyria ~ | alamut mesopotamia ~ | alamut persia | alaska aleutianIs >beringSea,gulfOfAlaska
   alaska beringSea | alaska koryakskoye >beringSea | alberta britishColumbia | alberta coastRange | alberta manitoba | alberta oregon
@@ -397,7 +397,7 @@ const BORDERS = `
   azanianSea tanzania | badlands greatPlains | badlands minnesota | baelericIs westernMediterranean | baffinBay baffinIs | baffinBay dungavaPeninsula
   baffinIs keewatin >hudsonBay | bahia brazilianCoast | bahia rioGrandeDoSul | baja grandCanyon ~ | baltic novgorod
   baltic pripetMarshes | balticSea baltic | balticSea denmark | balticSea finland | balticSea germany | balticSea karelia
-  balticSea lapland | balticSea northSea =kiel | balticSea novgorod | balticSea poland | balticSea schleswig | bashkir kalmyk
+  balticSea lapland | balticSea northSea =kiel ^ | balticSea novgorod | balticSea poland | balticSea schleswig | bashkir kalmyk
   bashkir transOxiana | bashkir volga | bayOfBengal arabianSea | bayOfBengal indianOcean | bayOfBengal srivijaya | bayOfBengal sumatra
   bayOfBiscay castile | bayOfBiscay england | bayOfBiscay gascony | bayOfBiscay ireland | bayOfBiscay normandy | bayOfBiscay northSea
   bayOfBiscay pillarsOfHercules | bayOfBiscay portugal | bayOfBiscay scotland | bayOfBiscay theAzores | bayOfBiscay wales | bengal bayOfBengal
@@ -554,6 +554,7 @@ function borders(text: string): MapBorder[] {
         else if (f.startsWith('>')) border.arrow = { seas: f.slice(1).split(',').filter(Boolean) }
         else if (f.startsWith('=')) border.canal = f.slice(1)
         else if (f === '@') border.wrap = true
+        else if (f === '^') border.strait = true
       }
       return border
     })

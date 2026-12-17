@@ -18,6 +18,17 @@ export interface MapIndex {
 
 const CACHE = new WeakMap<MapData, MapIndex>()
 
+/**
+ * Seas a built-in map joins in open water that its first digitisation had
+ * only as a canal, by map id. A game keeps the copy of the map it started
+ * with, so these are laid over that copy here, and games already under way
+ * get them too: each only allows ship moves that were refused, so every
+ * logged game still replays (RULES.md AMBIG-28).
+ */
+const STRAITS: Record<string, [AreaId, AreaId][]> = {
+  'ce-world': [['balticSea', 'northSea']],
+}
+
 function key(a: AreaId, b: AreaId): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`
 }
@@ -31,7 +42,8 @@ export function indexMap(map: MapData): MapIndex {
   for (const b of map.borders) {
     if (!area.has(b.a) || !area.has(b.b) || b.a === b.b) continue
     if (border.has(key(b.a, b.b))) continue
-    border.set(key(b.a, b.b), b)
+    const strait = !b.strait && STRAITS[map.id]?.some(([x, y]) => key(x, y) === key(b.a, b.b))
+    border.set(key(b.a, b.b), strait ? { ...b, strait: true } : b)
     neighbours.get(b.a)!.push(b.b)
     neighbours.get(b.b)!.push(b.a)
   }

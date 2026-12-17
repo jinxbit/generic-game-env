@@ -1348,9 +1348,12 @@ function BuildPicker({ t }: { t: Table }) {
   const [pointed, setPointed] = useState<string | null>(null)
   const units = useRef<HTMLDivElement>(null)
   const pickKey = picks.map((a) => a.id).join(',')
-  // A pick (on the map or here) brings its builds into view: on a phone the panel is short.
+  // A pick on the map brings its builds into view (on a phone the panel is short); one made here doesn't,
+  // so the area buttons stay put while more are picked (Lior, 17 Dec 2026).
+  const pickedHere = useRef(false)
   useEffect(() => {
-    if (pickKey) units.current?.scrollIntoView?.({ block: 'nearest' })
+    if (pickedHere.current) pickedHere.current = false
+    else if (pickKey) units.current?.scrollIntoView?.({ block: 'nearest' })
   }, [pickKey])
   if (!b) return null
   const set = 'empireId' in s && typeof s.empireId === 'string' ? t.g.empires[s.empireId]?.counterSet : undefined
@@ -1361,6 +1364,7 @@ function BuildPicker({ t }: { t: Table }) {
   const toggle = (id: AreaId) => {
     const ids = picks.map((a) => a.id)
     const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+    pickedHere.current = true
     t.setBuildPicks(next)
     t.setSelected(next[next.length - 1] ?? null)
   }
@@ -1398,6 +1402,7 @@ function BuildPicker({ t }: { t: Table }) {
             type="button"
             className="rounded px-1.5 py-1 text-xs text-neutral-400 hover:text-neutral-200"
             onClick={() => {
+              pickedHere.current = true
               t.setBuildPicks([])
               t.setSelected(null)
             }}

@@ -1340,6 +1340,8 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
     return false
   })
   if (!conserve) st.fort = false
+  // A temple stays and is now the liberator's (rules version 17, `GameData.templesStay`).
+  if (ctx.g.templesStay && winner && st.temple) st.temple = { ...st.temple, empireId: winner.id }
   // Guerillas (c149, rules version 12): the winner removes one of its units in each area it liberates this action.
   if (winner && loser && winner.id !== loser.id && actionEffect(ctx, winner, 'guerillas')) {
     const weakest = unitsIn(ctx, area, winner.id).sort((x, y) => statsOf(x).front - statsOf(y).front)[0]

@@ -5,8 +5,9 @@
 //  - The site: a small ring with the city value (a star for a capital). A fort
 //    squares it off (a fort without a city is a small square bastion); its
 //    artefacts are one diamond at the top right in the artefact's colour (a
-//    number for two or more); a temple a small glyph at the bottom left in its
-//    religion's colour; disorder turns it dashed and grey. Nothing there, no
+//    number for two or more); a temple a small disc at the bottom left in its
+//    religion's colour with the religion's sign (./religionSigns.tsx; its name
+//    when close); disorder turns it dashed and grey. Nothing there, no
 //    site.
 //  - The stack tokens: one per empire in the area, side by side. A token is
 //    the stack's top counter — the only one the other players may see (RULES:
@@ -28,6 +29,7 @@ import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
 import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit, UnitClass } from '../types.ts'
 import { unitColour } from './Board.tsx'
+import { ReligionSign } from './religionSigns.tsx'
 
 export type Detail = 'far' | 'normal' | 'close'
 
@@ -60,6 +62,9 @@ export const RELIGION_COLOUR: Record<Religion, string> = {
   judaism: '#3b82f6',
   pantheism: '#a3e635',
 }
+
+/** "Islam", "Pantheism"… — a religion's name for a label. */
+export const religionName = (r: Religion): string => r[0].toUpperCase() + r.slice(1)
 
 
 /** One empire's stack in an area, as the viewer may know it. */
@@ -275,10 +280,11 @@ export function Site({ g, area, cx, cy, detail, layers }: { g: GameData; area: M
       )}
       {glyphs && temple && (
         <g>
-          <path d={`M${cx - r - 1.8} ${cy + r + 1} l1.4 -2 l1.4 2 z`} fill={RELIGION_COLOUR[temple.religion]} stroke="#0b0f17" strokeWidth={0.3} />
+          <circle cx={cx - r - 0.6} cy={cy + r} r={2.5} fill={RELIGION_COLOUR[temple.religion]} stroke="#0b0f17" strokeWidth={0.35} />
+          <ReligionSign religion={temple.religion} cx={cx - r - 0.6} cy={cy + r} size={3.5} back={RELIGION_COLOUR[temple.religion]} />
           {detail === 'close' && (
-            <text x={cx - r - 1.1} y={cy + r + 3.6} textAnchor="middle" fontSize={2.4} fontWeight={700} fill="#fef3c7">
-              temple
+            <text x={cx - r - 0.6} y={cy + r + 4.6} textAnchor="middle" fontSize={2.2} fontWeight={700} fill="#fef3c7" stroke="#0b0f17" strokeWidth={0.25} paintOrder="stroke">
+              {religionName(temple.religion)}
             </text>
           )}
         </g>

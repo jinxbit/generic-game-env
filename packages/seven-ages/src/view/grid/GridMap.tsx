@@ -24,7 +24,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, ink, LEADER_FILL, religionName, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
@@ -867,7 +867,7 @@ function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
  * empire's colour, then chips in the counter colour: the unit type's icon
  * with a count, ♛ per leader; a row that runs out of room wraps, and a full
  * square gets smaller chips before anything is left out). What
- * stands there (city, ★ a capital, fort, temple, artefacts, disorder) on a
+ * stands there (city, ★ a capital, fort, a temple by its religion, artefacts, disorder) on a
  * line under the name, away from the outlines along the edges. A thin
  * bar along the top in the holder's colour says whose it is.
  */
@@ -888,7 +888,7 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
     if (st.disordered) site.push('disorder')
   }
   if (st && layers.artefacts) {
-    if (st.temple) site.push('temple')
+    if (st.temple) site.push(`${religionName(st.temple.religion)} temple`)
     if (st.artefacts.length) site.push(`◆${st.artefacts.length > 1 ? st.artefacts.length : ''}`)
   }
   const k = island ? 0.8 : 1

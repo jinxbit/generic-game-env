@@ -45,7 +45,7 @@ import { ActionPreviewHover } from './ActionPreview.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
-import { HarvestPreview, harvestJustHappened } from './HarvestReport.tsx'
+import { HarvestNotice, harvestJustHappened } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
@@ -240,7 +240,7 @@ function OrdersBody({ t }: { t: Table }) {
   if (!harvest) return <OrdersFlow t={t} />
   return (
     <div className="flex flex-col gap-3">
-      <HarvestPreview t={t} event={harvest} onExpand={() => t.setHarvestView(harvest.seq)} />
+      <HarvestNotice t={t} event={harvest} />
       {planned && <PlanReminder t={t} empireId={planned} />}
       <OrdersFlow t={t} />
     </div>

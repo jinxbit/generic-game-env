@@ -54,7 +54,7 @@ import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandTray, handPickMode } from './HandTray.tsx'
-import { HarvestOverlay } from './HarvestReport.tsx'
+import { HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { buildNow, Orders } from './Orders.tsx'
@@ -534,6 +534,8 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
         return <ProgressTrack t={t} />
       case 'treasury':
         return <TreasuryPanel t={t} />
+      case 'harvest':
+        return <HarvestPanel t={t} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -691,7 +693,17 @@ export function MapTable(props: Props) {
   const platform = props.platform && { ...props.platform, askClaude }
   useAutoChapter(t.state, t.me, askClaude, platform?.chatLines ?? null)
   const render = usePanelRenderer(t, platform)
-  const badges = { chat: platform?.chatUnread ?? 0 }
+  // Right after a Harvest the Orders keep one line; its details are the Harvest panel's (./HarvestReport.tsx): a • on its tab, and a docked one comes to the front once.
+  const harvestNew = harvestJustHappened(t)?.seq ?? null
+  const badges = { chat: platform?.chatUnread ?? 0, harvest: harvestNew !== null ? 1 : 0 }
+  const harvestShown = useRef<number | null>(null)
+  const harvestDock = api.layout.dock.harvest
+  const showTab = api.showTab
+  useEffect(() => {
+    if (harvestNew === null || harvestShown.current === harvestNew) return
+    harvestShown.current = harvestNew
+    if (harvestDock !== 'float') showTab(harvestDock, 'harvest')
+  }, [harvestNew, harvestDock, showTab])
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900)
   useEffect(() => {
     const on = () => setNarrow(window.innerWidth < 900)
@@ -741,7 +753,7 @@ export function MapTable(props: Props) {
                           }}
                         >
                           {PANEL_ICON[id]}
-                          {badges[id as 'chat'] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as 'chat']}</span> : null}
+                          {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
                   </div>
@@ -823,7 +835,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    stance window, ./Stances.tsx; it comes up by itself after an empire's
  *    last move), Thoughts (the turn note, ./TurnNote.tsx) and the Hand.
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
- *    Progress track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
+ *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Progress
+ *    track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
  *    (with Combat and Chat) and the Chronicle.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
@@ -892,6 +905,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
+    { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> },
     { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     {
       id: 'orders',

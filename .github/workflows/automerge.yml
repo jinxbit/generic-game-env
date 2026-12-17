@@ -33,7 +33,9 @@ name: Auto-merge
 # (`claude-code-review.yml`): both workflows trigger this one, and whichever
 # finishes second finds the other's successful run on the same head commit
 # and merges, provided no review thread is left unresolved. Resolving a
-# thread is how a comment is marked fixed or answered.
+# thread is how a comment is marked fixed or answered. Since 2026-12-17 the
+# review must also have POSTED something (a green review run that posted
+# nothing let #203 through unreviewed); see the check in the script.
 on:
   workflow_run:
     workflows: ['CI', 'Claude Code Review']
@@ -99,6 +101,24 @@ jobs:
               // commit. The run that triggered us is one of them; look up the
               // other. A review run whose job was skipped (a draft) does not
               // count, so require a job that actually succeeded.
+              //
+              // A green review run is still not proof of a review: on #190
+              // and #203 the review quit early ("eligibility check still
+              // running"), posted nothing and ended green, and #203 was
+              // merged unreviewed. So a review run also needs something
+              // claude[bot] posted on this PR (a summary comment, an inline
+              // comment or a review) after that run started, which ties the
+              // review to this head commit. claude-code-review.yml now fails
+              // such a run itself; this is the second lock.
+              const claudePostTimes = []
+              for (const [list, params, at] of [
+                [github.rest.issues.listComments, { issue_number: number }, 'created_at'],
+                [github.rest.pulls.listReviewComments, { pull_number: number }, 'created_at'],
+                [github.rest.pulls.listReviews, { pull_number: number }, 'submitted_at'],
+              ]) {
+                const items = await github.paginate(list, { owner, repo, ...params, per_page: 100 })
+                for (const item of items) if (item.user?.login === 'claude[bot]' && item[at]) claudePostTimes.push(Date.parse(item[at]))
+              }
               let missing = null
               for (const workflow of ['ci.yml', 'claude-code-review.yml']) {
                 const { data: runs } = await github.rest.actions.listWorkflowRuns({
@@ -107,10 +127,17 @@ jobs:
                 let ok = false
                 for (const r of runs.workflow_runs.filter(r => r.conclusion === 'success')) {
                   const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({ owner, repo, run_id: r.id })
-                  if (jobs.jobs.some(j => j.conclusion === 'success')) { ok = true; break }
+                  if (!jobs.jobs.some(j => j.conclusion === 'success')) continue
+                  if (workflow === 'claude-code-review.yml') {
+                    const started = Date.parse(r.run_started_at ?? r.created_at)
+                    if (!claudePostTimes.some(t => t >= started)) continue
+                  }
+                  ok = true
+                  break
                 }
                 if (!ok) { missing = workflow; break }
               }
+              if (missing === 'claude-code-review.yml') { skip(`no Claude review was posted for ${run.head_sha.slice(0, 7)} (the review check may be green without one); re-run the review`); continue }
               if (missing) { skip(`${missing} has not passed on ${run.head_sha.slice(0, 7)} yet`); continue }
 
               // Every review comment must be fixed or answered, and marked so

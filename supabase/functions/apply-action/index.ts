@@ -18,11 +18,15 @@
 // the acting player's own submission would otherwise be the easiest way to
 // see what the game keeps secret, since it hands back the very state the
 // action just produced. See redactedResponseState.
-import type { Action } from '@game-platform/sdk'
+import { definitionFor, type Action } from '@game-platform/sdk'
+import { hydrateStateHistory } from '../../../src/lib/historyStubs.ts'
 import {
   applyActionEnforced,
   corsHeaders,
   getCallerUserId,
+  historyEntryReader,
+  historyStorageOf,
+  hydrateForResponse,
   isAuthorizedToActAs,
   jsonResponse,
   loadGameContext,
@@ -77,8 +81,13 @@ Deno.serve(async (req) => {
   // saving a database round trip on every move; it never leaves the server,
   // so reading it for a request that is then refused gives nothing away.
   // Only a game without one yet makes it below (loadRandomSeed).
-  const [ctx, existingSeed] = await Promise.all([loadGameContext(supabase, gameId, callerUserId), readRandomSeed(supabase, gameId)])
-  if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
+  // Loaded with its large old log entries left as stubs (src/lib/historyStubs.ts):
+  // a move needs only the entries' types and player ids, and reading the
+  // large ones back on every move is the cost the stubs exist to save.
+  const [loaded, existingSeed] = await Promise.all([loadGameContext(supabase, gameId, callerUserId, { hydrate: false }), readRandomSeed(supabase, gameId)])
+  if (!loaded) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
+  // Unless the game's rules read the log themselves.
+  const ctx = definitionFor(loaded.gameState.state).rulesReadActionHistory ? { ...loaded, gameState: { ...loaded.gameState, state: await hydrateStateHistory(historyEntryReader(supabase), loaded.gameState.state) } } : loaded
 
   // SET_ADMIN_MODE has no seat to check `isAuthorizedToActAs` against
   // (`playerId` is narration-only, like Undo/Redo) — only the room owner or a
@@ -116,12 +125,13 @@ Deno.serve(async (req) => {
   const result = applyActionEnforced(ctx.gameState.state, action, randomSeed, ctx)
   if (!result.ok) return jsonResponse(400, { ok: false, error: result.error })
 
-  const newVersion = await writeGameStateCAS(supabase, gameId, result.state, ctx.gameState.version)
+  const newVersion = await writeGameStateCAS(supabase, gameId, result.state, ctx.gameState.version, historyStorageOf(ctx))
   if (newVersion === null) {
     return jsonResponse(409, { ok: false, error: 'Game state changed concurrently — refetch and retry.' })
   }
 
   // The response is redacted the same way get-game-state's read is — the CAS
   // write above always persists the real, unredacted result.state.
-  return respondToWrite('apply-action', ctx, callerUserId, result.state, newVersion, { sinceActionIndex, protocol, fallbackReason, viewLog })
+  const request = { sinceActionIndex, protocol, fallbackReason, viewLog }
+  return respondToWrite('apply-action', ctx, callerUserId, await hydrateForResponse(supabase, result.state, request), newVersion, request)
 })

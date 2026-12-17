@@ -48,6 +48,7 @@ import {
   corsHeaders,
   getCallerUserId,
   jsonResponse,
+  historyStorageOf,
   loadGameContext,
   loadRandomSeed,
   redactedViewer,
@@ -221,7 +222,7 @@ async function keepReply(p: KeepParams, first: string, fixed: boolean, fix: (mes
     }
     const result = applyActionEnforced(state, kept.action as Action, await loadRandomSeed(p.supabase, p.gameId), ctx)
     if (!result.ok) return fail(422, result.error, { text: kept.text })
-    const version = await writeGameStateCAS(p.supabase, p.gameId, result.state, ctx.gameState.version)
+    const version = await writeGameStateCAS(p.supabase, p.gameId, result.state, ctx.gameState.version, historyStorageOf(ctx))
     if (version !== null) {
       // Like every write endpoint's respondToWrite: each player gets their view of it pushed.
       await sendViewPush(viewPushMessages(ctx, result.state, version, state.actionHistory.length))

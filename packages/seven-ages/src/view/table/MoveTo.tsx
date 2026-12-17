@@ -137,7 +137,7 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
               {problem && <span className="ml-1 text-rose-300">— {problem}</span>}
             </div>
             <div className="mb-1">
-              <LoadButtons t={t} area={start} picked={units} setPicked={setUnits} />
+              <LoadButtons t={t} area={start} picked={units} setPicked={setUnits} to={target} />
             </div>
             <div className="flex flex-wrap gap-1.5">
               {rs.map((r) => {

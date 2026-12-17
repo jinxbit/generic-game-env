@@ -5,7 +5,8 @@
 // overland and the ship by sea, or the ship carrying one of them. The
 // planner offers those (movePlanner.ts `routes`), lists land units that
 // reach a place only aboard a ship ("by sea, carried by Galley"), and says
-// what a picked ship can load.
+// what a picked ship can load — not to a land neighbour along the coast,
+// where the land units walk (RULES.md AMBIG-27).
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -155,5 +156,34 @@ describe('ship transport in the planner', () => {
     // Where they can't all go as one stack, they split; coast-to-coast neighbours they reach together, the spears walking (AMBIG-27).
     const three = routes(s, me, [], [ship, spears[0], spears[1]], [])
     expect(split.map((x) => x!.replace(/^Send to (.*?) \(.*$/, '$1')).sort()).toEqual([...three.keys()].map(areaName).sort())
+  }, 30000)
+
+  it('to a land neighbour along the coast, nothing is loaded: no load buttons, the land units walk (AMBIG-27)', () => {
+    const { s, me, ship, spears } = f5()
+    // A land neighbour of Syria the galley reaches straight along the coast.
+    const hop = [...routes(s, me, [], [ship, spears[0], spears[1]], [])].find(([, legs]) => legs.length === 1 && legs[0].path.length === 1 && s.game.map.areas.find((a) => a.id === legs[0].path[0])?.kind === 'land')
+    expect(hop, 'a coast-to-coast neighbour').toBeTruthy()
+    const [target] = hop!
+    const name = s.game.map.areas.find((a) => a.id === target)!.name
+    render(view(s, me, []))
+    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name}: `) }))
+    const box = screen.getByRole('group', { name: `Units that can reach ${name}` })
+    fireEvent.click(within(box).getByRole('button', { name: /^Galley from / }))
+    expect(within(box).queryByRole('group', { name: /^Load the ship/ })).toBeNull()
+    fireEvent.click(within(box).getByRole('button', { name: /^Spear from / }))
+    fireEvent.click(within(box).getByRole('button', { name: /^Spear from / }))
+    fireEvent.click(within(box).getByRole('button', { name: /^Send 3 / }))
+    expect(screen.getByRole('button', { name: /^Submit 1 move$/ })).toBeTruthy()
+  }, 30000)
+
+  it('says when the pick must leave a unit behind (06.021)', () => {
+    const { s, me } = f5()
+    const all = Object.values(s.game.units).filter((u) => u.area === 'syria' && u.empireId === (s.game.step as { empireId: string }).empireId).map((u) => u.id)
+    // A land neighbour along the coast, where the whole stack could go but for 06.021.
+    const ship = all.find((id) => UNIT_TYPE[s.game.units[id].type].cls === 'ship')!
+    const land = all.filter((id) => id !== ship)
+    const [target] = [...routes(s, me, [], [ship, ...land.slice(1)], [])].find(([, legs]) => legs.length === 1 && legs[0].path.length === 1)!
+    expect(movesTo(s, me, [], target, [{ start: 'syria', unitIds: all, leaderIds: [] }]).problems.syria).toMatch(/06\.021/)
   }, 30000)
 })

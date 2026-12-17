@@ -149,6 +149,8 @@ export interface Reacher {
   redirect: boolean
   /** Land units that get there only aboard a ship from their area (06.010: one per ship) — pick a ship too. */
   byShip?: boolean
+  /** Leaders of their area they get there only with — in the Strategist's movement, a Strategist (06.074); picking the units picks them too. */
+  leaderIds?: LeaderId[]
 }
 
 /**
@@ -173,18 +175,23 @@ export function reachers(state: GameState, me: PlayerId, plan: PlannedMove[]): M
   for (const units of groups.values()) {
     const rep = units[0]
     const rest = applyPlan(state, me, without(plan, [rep.id], [])).g
-    const alone = destinations(state, rest, me, [rep.id], [])
-    for (const [to, path] of alone) {
-      out.set(to, [...(out.get(to) ?? []), { start: rep.area, unitIds: units.map((u) => u.id), path, redirect: planned.has(rep.id) }])
+    // Alone first; else with one leader of their area at a time — in the Strategist's movement only units stacked with a Strategist move (06.074).
+    const leaders = Object.values(rest.leaders).filter((l) => l.area === rep.area && l.empireId === s.empireId).map((l) => l.id)
+    const reached = new Set<AreaId>()
+    const add = (unitIds: UnitId[], byShip: boolean) => {
+      for (const ls of [[], ...leaders.map((l) => [l])]) {
+        for (const [to, path] of destinations(state, rest, me, unitIds, ls)) {
+          if (reached.has(to)) continue
+          reached.add(to)
+          out.set(to, [...(out.get(to) ?? []), { start: rep.area, unitIds: units.map((u) => u.id), path, redirect: planned.has(rep.id), ...(byShip ? { byShip } : {}), ...(ls.length ? { leaderIds: ls } : {}) }])
+        }
+      }
     }
+    add([rep.id], false)
     // Overseas: a land unit aboard a ship of its area reaches more.
     if (UNIT_TYPE[rep.type].cls === 'ship') continue
     const ship = Object.values(rest.units).find((x) => x.area === rep.area && x.empireId === s.empireId && UNIT_TYPE[x.type].cls === 'ship' && !x.landed && movesLeft(x) > 0)
-    if (!ship) continue
-    for (const [to, path] of destinations(state, rest, me, [rep.id, ship.id], [])) {
-      if (alone.has(to)) continue
-      out.set(to, [...(out.get(to) ?? []), { start: rep.area, unitIds: units.map((u) => u.id), path, redirect: planned.has(rep.id), byShip: true }])
-    }
+    if (ship) add([rep.id, ship.id], true)
   }
   return out
 }

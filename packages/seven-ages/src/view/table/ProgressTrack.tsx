@@ -7,17 +7,31 @@
 // its marker shows where the plan leaves it, and a faint copy where it stands
 // now. Under the track, the empires in order of level, so a phone can read it
 // without picking out the chips. Hovering a marker shows the empire card
-// (./EmpireTip.tsx); a click glides the map to its capital.
+// (./EmpireTip.tsx); a click glides the map to its capital. The current
+// empire (EmpiresPanel.tsx focusEmpire: the one acting, or while you choose an
+// action the one highlighted in Orders) gets a marker twice the size, ringed,
+// first in its space, and stands out in the list too (Lior, 15 Dec 2026: "show
+// the current empire bigger in the progress chart", "during choose action, the
+// current empire should also have its progress marker doubled").
 //
 // The numbers (levels per age, the dark spaces) come from data/progress.ts,
 // like everything else that reads the track.
+//
+// Each space can also show the unit types an empire gains on reaching it
+// (UNIT_TYPES' `level`, data/units.ts), drawn with the map's unit icons
+// (../unitIcons.tsx) — Lior, 15 Dec 2026: "show units gained on the progress
+// map. make optional". A checkbox under the track turns them off, remembered
+// in this browser.
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { useState } from 'react'
 import { ageOf, BEYOND, isDark, LAST_LEVEL, LEVELS_PER_AGE, maxCityValue } from '../../data/progress.ts'
-import type { Empire } from '../../types.ts'
+import { UNIT_TYPES } from '../../data/units.ts'
+import type { Empire, UnitType } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
+import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
-import { actingEmpire } from './EmpiresPanel.tsx'
+import { focusEmpire } from './EmpiresPanel.tsx'
 import { empireHover } from './EmpireTip.tsx'
 
 /** Black or white, whichever reads on a counter colour. */
@@ -35,11 +49,52 @@ function initials(name: string): string {
   return (words[0] ?? '?').slice(0, 2)
 }
 
+/** Unit types by the level that gives them (level 1's are the starting ones). */
+const GAINED = new Map<number, UnitType[]>()
+for (const u of UNIT_TYPES) GAINED.set(u.level, [...(GAINED.get(u.level) ?? []), u])
+
+const UNITS_KEY = 'seven-ages:progressUnits'
+
+function savedShowUnits(): boolean {
+  try {
+    return localStorage.getItem(UNITS_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+/** The units a level gives, as small icons in the cell's top-right corner. */
+function Gained({ level }: { level: number }) {
+  const types = GAINED.get(level)
+  if (!types) return null
+  return (
+    <span className="absolute top-0 right-0 flex gap-px" data-units-gained={level}>
+      {types.map((u) => (
+        <svg key={u.id} width={11} height={11} role="img" aria-label={`${u.name} from level ${level}`}>
+          <title>{`${u.name}: gained at level ${level}`}</title>
+          <UnitIcon type={u.id} x={0} y={0} size={11} fill="#334155" ink="#e2e8f0" />
+        </svg>
+      ))}
+    </span>
+  )
+}
+
 /** The cell a level is drawn in: 1-49 as printed, anything beyond in the 50+ box. */
 const cellOf = (level: number) => Math.min(Math.max(level, 1), BEYOND)
 
 export function ProgressTrack({ t }: { t: Table }) {
-  const acting = actingEmpire(t)
+  // The empire acting, or while choosing an action (placing markers, asked
+  // whether to flip one) the one highlighted in Orders.
+  const acting = focusEmpire(t)
+  const [showUnits, setShowUnitsState] = useState(savedShowUnits)
+  const setShowUnits = (on: boolean) => {
+    setShowUnitsState(on)
+    try {
+      localStorage.setItem(UNITS_KEY, on ? '1' : '0')
+    } catch {
+      // private mode: the choice just isn't remembered
+    }
+  }
   const empires = t.state.turnOrder.flatMap((p) => Object.values(t.view.empires).filter((e) => e.owner === p))
   const now = (e: Empire) => t.g.empires[e.id]?.level ?? e.level
   const at = new Map<number, Empire[]>()
@@ -55,6 +110,7 @@ export function ProgressTrack({ t }: { t: Table }) {
   const chip = (e: Empire, ghost: boolean) => {
     const bg = unitColour(e.counterSet)
     const mine = Boolean(t.me) && e.owner === t.me
+    const current = !ghost && e.id === acting
     const home = e.capital
     return (
       <button
@@ -62,9 +118,10 @@ export function ProgressTrack({ t }: { t: Table }) {
         type="button"
         {...(ghost ? {} : empireHover(t, e.id))}
         onClick={() => home && t.goTo(home)}
-        aria-label={`${e.name} (${t.name(e.owner)}), ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
+        aria-label={`${e.name} (${t.name(e.owner)})${current ? ', current empire' : ''}, ${ghost ? 'now at' : 'level'} ${ghost ? now(e) : e.level}${!ghost && now(e) !== e.level ? `, planned from ${now(e)}` : ''}`}
         title={ghost ? `${e.name} now, before the plan` : undefined}
-        className={`flex h-4 min-w-4 items-center justify-center rounded-sm px-0.5 text-[9px] leading-none font-bold ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : e.id === acting ? 'ring-2 ring-amber-300' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
+        data-current={current ? 'true' : undefined}
+        className={`flex items-center justify-center rounded-sm leading-none font-bold ${current ? 'relative z-10 h-8 min-w-8 px-1 text-[13px] shadow-[0_0_8px_2px_rgba(252,211,77,0.6)] ring-2 ring-amber-300' : 'h-4 min-w-4 px-0.5 text-[9px]'} ${ghost ? 'opacity-35 outline-1 outline-dashed outline-neutral-300' : current ? '' : mine ? 'ring-1 ring-white/70' : 'ring-1 ring-black/60'}`}
         style={{ background: bg, color: inkOn(bg) }}
       >
         {initials(e.name)}
@@ -83,7 +140,8 @@ export function ProgressTrack({ t }: { t: Table }) {
         title={dark ? `Level ${label}: Dark age space` : `Level ${label}`}
       >
         <span className={`absolute top-0 left-0.5 text-[8px] leading-tight ${dark ? 'text-neutral-400' : 'text-neutral-500'}`}>{label}</span>
-        {here.map((e) => chip(e, false))}
+        {showUnits && <Gained level={level} />}
+        {[...here].sort((a, b) => Number(b.id === acting) - Number(a.id === acting)).map((e) => chip(e, false))}
         {was.map((e) => chip(e, true))}
         {blues.map((name) => (
           <span key={name} className="h-2.5 w-2.5 rounded-full bg-sky-500 ring-1 ring-black/60" title={`${name} (blue marker)`} aria-label={`${name} blue marker`} />
@@ -111,9 +169,9 @@ export function ProgressTrack({ t }: { t: Table }) {
       </div>
       <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-neutral-400">
         {ranked.map((e) => (
-          <li key={e.id} className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm ring-1 ring-black/60" style={{ background: unitColour(e.counterSet) }} />
-            <span className="text-neutral-200">{e.name}</span>
+          <li key={e.id} className={`flex items-center gap-1 ${e.id === acting ? 'font-semibold text-amber-200' : ''}`}>
+            <span className={`inline-block rounded-sm ${e.id === acting ? 'h-3.5 w-3.5 ring-2 ring-amber-300' : 'h-2.5 w-2.5 ring-1 ring-black/60'}`} style={{ background: unitColour(e.counterSet) }} />
+            <span className={e.id === acting ? 'text-amber-100' : 'text-neutral-200'}>{e.name}</span>
             <span>
               {now(e) !== e.level ? `${now(e)}→` : ''}
               {e.level > LAST_LEVEL ? `${LAST_LEVEL}+` : e.level} · A{ageOf(e.level)}
@@ -122,7 +180,13 @@ export function ProgressTrack({ t }: { t: Table }) {
         ))}
         {ranked.length === 0 && <li className="text-neutral-500">No empires on the track yet.</li>}
       </ol>
-      <p className="text-[10px] text-neutral-500">Shaded spaces are Dark ages. A ringed marker is acting now.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-neutral-500">
+        <p>Shaded spaces are Dark ages. The big ringed marker is the current empire.{showUnits ? ' Icons in a corner are the units gained there.' : ''}</p>
+        <label className="flex cursor-pointer items-center gap-1 text-neutral-400">
+          <input type="checkbox" checked={showUnits} onChange={(e) => setShowUnits(e.target.checked)} className="accent-amber-400" />
+          Units gained
+        </label>
+      </div>
     </div>
   )
 }

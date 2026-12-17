@@ -11,7 +11,7 @@ import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import type { GameState } from '../rules.ts'
 import { arrange, play, rejection, simplestMove } from '../testing.ts'
 import type { GameAction } from '../types.ts'
-import { destinations } from '../view/movePlanner.ts'
+import { destinations, movesTo, reachers } from '../view/movePlanner.ts'
 
 function f4() {
   const s = buildCase(CASES.find((c) => c.id === 'F4')!).genesis
@@ -42,6 +42,39 @@ describe('the Strategist’s movement', () => {
     const after = play(s, { type: 'MOVE', playerId: me, unitIds: [chariot], leaderIds: [strategist], path: ['burgundy'] } as GameAction)
     expect(after.game.units[chariot].area).toBe('burgundy')
     expect(after.game.leaders[strategist].area).toBe('burgundy')
+  })
+
+  it('offers the planner’s "From"/"To an area" the units that can move with their Strategist', () => {
+    const { moved, me, chariot, strategist } = f4()
+    let s = play(moved, { type: 'END_MOVEMENT', playerId: me } as GameAction)
+    for (let i = 0; i < 300 && s.game.step.kind !== 'move' && s.status === 'active'; i++) s = play(s, simplestMove(s, 1), 10 + i)
+    expect(s.game.step).toMatchObject({ kind: 'move', strategistOnly: true })
+    // Alone they can't move now; with the Strategist they can, and the planner says so.
+    const reach = reachers(s, me, [])
+    const burgundy = reach.get('burgundy') ?? []
+    const r = burgundy.find((x) => x.unitIds.includes(chariot))
+    expect(r, 'the chariot reaches Burgundy with its Strategist').toBeTruthy()
+    expect(r!.leaderIds).toEqual([strategist])
+    const sent = movesTo(s, me, [], 'burgundy', [{ start: r!.start, unitIds: [chariot], leaderIds: r!.leaderIds! }])
+    expect(sent.error).toBeNull()
+    expect(sent.problems).toEqual({})
+    const after = play(s, { type: 'MOVES', playerId: me, moves: sent.plan } as GameAction)
+    expect(after.game.units[chariot].area).toBe('burgundy')
+  })
+
+  it('counts as a new Manoeuvre: units that landed from ships move again with the Strategist (AMBIG-26)', () => {
+    const { moved, me, chariot, strategist } = f4()
+    // As if the chariot had been carried to the Alps by ship in the first movement.
+    let s = arrange(moved, (g) => {
+      g.units[chariot].landed = true
+    })
+    expect(rejection(s, { type: 'MOVE', playerId: me, unitIds: [chariot], leaderIds: [strategist], path: ['burgundy'] } as GameAction)).toMatch(/landed/)
+    s = play(s, { type: 'END_MOVEMENT', playerId: me } as GameAction)
+    for (let i = 0; i < 300 && s.game.step.kind !== 'move' && s.status === 'active'; i++) s = play(s, simplestMove(s, 1), 10 + i)
+    expect(s.game.step).toMatchObject({ kind: 'move', strategistOnly: true })
+    expect(s.game.units[chariot].landed).toBeUndefined()
+    expect(reachers(s, me, []).get('burgundy')?.some((r) => r.unitIds.includes(chariot))).toBe(true)
+    expect(play(s, { type: 'MOVE', playerId: me, unitIds: [chariot], leaderIds: [strategist], path: ['burgundy'] } as GameAction).game.units[chariot].area).toBe('burgundy')
   })
 
   it('stops units that moved into another empire’s units until the battle (rules version 4)', () => {

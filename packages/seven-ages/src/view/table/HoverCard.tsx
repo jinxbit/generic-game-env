@@ -1,9 +1,10 @@
 // The area hover card: everything about one area, where the map itself only
 // shows a site and stack tokens — terrain and resources, the city (capital,
-// fort, disorder), artefacts by name with what each does, a temple, whose homeland it is, and
-// the stacks there. Your own stacks are listed in full; anyone else's only
-// as the map shows them (top counter, height, leaders), whatever the client
-// happens to hold.
+// fort, disorder), what it pays its controller at Production (the engine's
+// own `areaPays`, read from the real state, not the plan), artefacts by name
+// with what each does, a temple, whose homeland it is, and the stacks there.
+// Your own stacks are listed in full; anyone else's only as the map shows
+// them (top counter, height, leaders), whatever the client happens to hold.
 //
 // While you plan (a build, a manoeuvre, Civilise…) it shows the area as your
 // plan leaves it (`t.view`, the same state the map draws), with what the plan
@@ -19,6 +20,7 @@
 
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
+import { areaPays } from '../../engine/production.ts'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
@@ -27,6 +29,13 @@ import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff, type UnitGroup } from './planDiff.ts'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+/** Money with a half as ½ (an area's share before the one rounding at the end, 04.008). */
+const money = (v: number) => {
+  const whole = Math.floor(v)
+  const half = v % 1 ? '½' : ''
+  return `$${whole || !half ? whole : ''}${half}`
+}
 
 const Planned = ({ children }: { children: string }) => <span className="ml-0.5 rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
 
@@ -44,6 +53,8 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   const stacksBefore = g === was ? stacks : stacksIn(was, area, t.me)
   const cityChanged = Boolean(before && st && before.city !== st.city)
   const upkeep = t.g.step.kind === 'maintain'
+  // What the area pays now, from the real state (not the plan): the same figure Production adds.
+  const pays = areaPays(t.ctx, area)
   const artefactKey = (x: { id: string; empireId: string }) => `${x.id}|${x.empireId}`
   const arts = listDiff((g === was ? st : before)?.artefacts.map(artefactKey) ?? [], st?.artefacts.map(artefactKey) ?? [])
   const artName = (k: string) => {
@@ -63,6 +74,25 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
         <div>
           Held by <strong>{holder}</strong>
           {before && before.heldBy !== st?.heldBy && <Planned>planned</Planned>}
+        </div>
+      )}
+      {pays && (
+        <div>
+          {pays.disordered ? (
+            <span className="text-rose-300">No income to the {t.empireName(pays.empireId)} while disordered</span>
+          ) : (
+            <>
+              {pays.tribute ? 'Pays tribute ' : 'Income '}
+              <strong className="text-emerald-300">+{money(pays.value)}</strong>
+              {` to the ${t.empireName(pays.empireId)} at Production`}
+              {pays.halvings.length > 0 && (
+                <span className="text-amber-300">
+                  {/* The empire's total is halved and rounded once (04.008), so an area's halved share is only near what it adds. */}
+                  , {pays.halvings.length > 1 ? `halved ${pays.halvings.length} times` : 'halved'} to {money(Math.round((pays.value / 2 ** pays.halvings.length) * 2) / 2)} ({pays.halvings.join(', ')})
+                </span>
+              )}
+            </>
+          )}
         </div>
       )}
       {st && (st.city > 0 || st.fort || st.disordered || cityChanged || before?.disordered) && (

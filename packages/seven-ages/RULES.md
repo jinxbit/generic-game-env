@@ -364,7 +364,8 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     moment. Eavesdropper shows the owner's cards in its choice list.
   - Friendly Natives and Loyal Satrap: played at the start of a Start empire
     on an area; if it is one of the new empire's start areas, its units all
-    convert (or none do).
+    convert (or none do). From version 16 played once the empire is chosen
+    (AMBIG-25).
   - Text only in version 12, done in version 13 (AMBIG-23): La Belle
     Alliance (c77), Secret Mobilisation (c79), Miracle Cure's leader part
     (c87), Infiltration (c104), Intervention (c138), Blowback (c28), Nine
@@ -432,6 +433,27 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     as before.
   - Games started under versions 12-14 keep the old asks; a player there can
     still mute Rout (right-click, "don't ask me").
+- **AMBIG-25 (Friendly Natives once the empire is chosen, rules version 16).**
+  Lior 2026-12-15: Friendly Natives should be played after the empire to
+  start is chosen, and shown when choosing it. From version 16
+  (`GameData.chosenStart`):
+  - Friendly Natives (c141) and Loyal Satrap (c140) are no longer asked at
+    the start of a Start empire, before anyone knows which empire it is.
+    Once the card is chosen (START_EMPIRE), a window 'startChosen' opens for
+    the players of the new empire's Range and the owners of units in its
+    start areas, holding either card where it could do something: Friendly
+    Natives on a land start area with no capital and no leader that holds
+    someone else's units, Loyal Satrap on a start area with someone else's
+    units. Each is played on such a start area only.
+  - The start areas convert (03.014, the special's rule or Friendly
+    Natives') once that window closes, after the empire's progress marker,
+    money and start-with artefacts are set; then set-up goes on as before.
+  - The start choice shows, for each card that could start, the start areas
+    Friendly Natives could win over and how many units, when the player
+    holds it.
+  - Shooting Star stays at the start of the Start empire (it is played
+    before the card is chosen). Games started under versions 12-15 keep the
+    old timing.
 - **AMBIG-26 (landed units in the Strategist's movement, every rules version).**
   Naval transport (06.010) says carried units "may not move further this
   action", and the Strategist's movement (06.074) comes in the same

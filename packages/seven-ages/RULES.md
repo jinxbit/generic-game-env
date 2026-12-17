@@ -488,6 +488,17 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   sync. The engine lays the strait over each game's copy instead (`STRAITS`,
   engine/map.ts), which gives it to games already under way too. No version bump: it only allows
   moves that were refused, so every logged game still replays.
+- **AMBIG-29 (temples stay until destroyed, rules version 17).** Discard
+  empire (09.002) removes the empire's "non-city markers", which read
+  literally takes its temples (Option 12) with it; versions 1-16 did so. Lior
+  2026-12-17: the intention is that temples stay on the map unless an empire
+  takes an action to destroy them. From version 17 (`GameData.templesStay`):
+  - A discarded empire's temples stay. One in an area someone else now holds
+    is theirs; otherwise it stays marked as the fallen empire's.
+  - A temple in an area that changes hands in conflict stays and becomes the
+    liberator's. Destroying it on liberation (06.065) is not offered yet.
+  - A room started earlier can take it on with the `templesStay` game option
+    (no room button; set by hand, like Lior's Restless Wilds).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

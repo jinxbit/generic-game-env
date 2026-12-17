@@ -516,6 +516,12 @@ export interface GameOptions {
    */
   maxEmpires: number
   /**
+   * Temples stay on the map until an empire destroys one (`GameData.templesStay`,
+   * RULES.md AMBIG-29). Every room from rules version 17 has it; this option
+   * gives it to a room started before, set by hand (no room button).
+   */
+  templesStay: boolean
+  /**
    * Skip the bid for First player (00.008-00.010): the first seated player
    * moves first, colours are chosen in seat order from them, and each hand
    * is dealt one card short (the card a bid would have spent), so the turn
@@ -1269,6 +1275,8 @@ export interface GameData {
   tighterAsks?: boolean
   /** Friendly Natives and Loyal Satrap are played once the empire to start is chosen (rules version 16, window 'startChosen'), on its start areas, rather than before anyone knows which empire it is ('startStart'); the start areas' units convert after that window (RULES.md AMBIG-25). */
   chosenStart?: boolean
+  /** Temples stay on the map until an empire destroys one (rules version 17, Lior 17 Dec 2026): a discarded empire's temples stay where they are, and a temple in an area that changes hands passes to its new holder (RULES.md AMBIG-29). Under 1-16 a discarded empire's temples leave the map with it (09.002, "non-city markers"). */
+  templesStay?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

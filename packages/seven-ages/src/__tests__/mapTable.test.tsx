@@ -431,9 +431,14 @@ describe('map table', () => {
     const send = within(box).getByRole('button', { name: /^Send / })
     if (send.hasAttribute('disabled')) fireEvent.click(within(within(box).getByRole('group', { name: /^Load the ship/ })).getAllByRole('button')[0])
     fireEvent.click(within(box).getByRole('button', { name: /^Send / }))
+    // Under the planned move, which units go: each kind by name, as drawn icons.
+    const moving = within(screen.getByRole('region', { name: 'Your moves' })).getByLabelText('Moving units')
     fireEvent.click(screen.getByRole('button', { name: /^Submit 1 move$/ }))
     expect(sent).toHaveLength(1)
     expect(sent[0].type).toBe('MOVES')
+    const ids = (sent[0] as Extract<GameAction, { type: 'MOVES' }>).moves[0].unitIds
+    for (const id of ids) expect(moving.textContent).toContain(UNIT_TYPE[s.game.units[id].type].name)
+    expect(moving.querySelectorAll('[data-unit-icon]').length).toBeGreaterThan(0)
   })
 
   it('plans a Manoeuvre "to an area": the targets the units can reach, units from several areas, one send', () => {

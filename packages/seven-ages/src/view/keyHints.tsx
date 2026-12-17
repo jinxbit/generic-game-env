@@ -42,7 +42,9 @@
 //
 // The badge is drawn by CSS from `data-key` (its label; `data-key-code` holds
 // the physical key) as a ::before inside the button, so a scrolling panel
-// never clips it. React does not own those attributes, so setting them from
+// never clips it. A button marked `data-key-corner` (a unit shield
+// on the battle board) wears it on its top right corner instead, over the
+// picture rather than beside it; the button must be positioned. React does not own those attributes, so setting them from
 // here is safe. Hidden on touch-only screens (no keyboard).
 
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
@@ -435,6 +437,13 @@ const CSS = `
 }
 [data-key-enter][data-key=""]::before {
   content: "↵";
+}
+[data-key-corner][data-key]::before {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 1;
+  margin: 0;
 }
 [data-key-kind="info"]::before {
   border-style: dashed;

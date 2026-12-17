@@ -15,7 +15,7 @@ import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, GloryEntry } from '../types.ts'
 import { makeQueries, type Table } from '../view/table/context.ts'
-import { empiresByGlory, HarvestNotice, HarvestOverlay, HarvestPanel, HarvestPreview, HarvestReport, harvestJustHappened, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
+import { empiresByGlory, HarvestGloryChip, HarvestNotice, HarvestOverlay, HarvestPanel, HarvestPreview, HarvestReport, harvestJustHappened, lastHarvestGlory, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
 
 const card = (no: number) => CE_ID_BASE + no
 
@@ -245,6 +245,17 @@ describe('the Harvest report', () => {
     expect(screen.getByLabelText('Harvest scored').textContent).toContain(`Harvest of turn ${ev.turn} scored`)
     fireEvent.click(screen.getByLabelText('Open the Harvest report'))
     expect(view).toBe(ev.seq)
+  })
+
+  it('the action selection shows each empire\'s glory and place at the last Harvest', () => {
+    const { s, ctx, ev } = scored()
+    const t = table(ctx, s)
+    const last = lastHarvestGlory(t)!
+    const rows = empiresByGlory(t, ev.data as HarvestData)
+    expect(last.of).toBe(rows.length)
+    const top = rows[0]
+    render(<HarvestGloryChip id={top.empireId} last={last} />)
+    expect(screen.getByLabelText(/^Last Harvest:/).getAttribute('aria-label')).toContain(`glory, 1st of ${rows.length}`)
   })
 
   it('is shown in Orders only until the viewer places markers in the next turn', () => {

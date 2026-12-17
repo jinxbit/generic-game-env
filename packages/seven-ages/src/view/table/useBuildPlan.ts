@@ -2,7 +2,7 @@
 // Production. Like a manoeuvre or a Civilise, it's a plan until it is sent:
 // the units not maintained (when the treasury can't keep them all), then
 // every placement (a unit, a fort, the named leader, an elite), go into a
-// local list, can be dropped again, and the map and the build ring show the
+// local list, can be dropped again, and the map and the Orders' build panel show the
 // game as the plan leaves it — so only what the rules would still accept is
 // offered, with the money left. One button sends the whole build as one
 // BUILD_PLAN action and ends it. The action's own events (Brilliant

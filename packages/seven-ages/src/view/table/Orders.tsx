@@ -1245,14 +1245,6 @@ function plan(t: Table, part: BuildPlanPart, what: string, price: number): void 
   t.buildPlan?.add(part)
 }
 
-/**
- * Add a choice in an area to the build plan (set-up or Production), sent
- * with the step's finish button. Exported for the radial menu on the map.
- */
-export function buildNow(t: Table, area: AreaId, c: BuildChoice): void {
-  plan(t, partFor(area, c), c.name, c.cost)
-}
-
 /** The planned part for a choice in an area. */
 function partFor(area: AreaId, c: BuildChoice): BuildPlanPart {
   return c.kind === 'unit' ? { type: 'BUILD', unitType: c.id, area, count: 1 } : c.kind === 'fort' ? { type: 'BUILD_FORT', area } : { type: 'SETUP_LEADER', name: c.id, area }
@@ -1665,7 +1657,7 @@ function BuildFlow({ t }: { t: Table }) {
   return (
     <PlanFlow dock={dock}>
       <Upkeep t={t} />
-      <Question sub={picks.length ? `Click a unit to add it to the plan in ${picks.length > 1 ? `each of the ${picks.length} areas picked` : picks[0].name}. Click more areas to build in several at once.` : 'Click a pink area on the map, or one or more below. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
+      <Question sub={picks.length ? `Click a unit to add it to the plan in ${picks.length > 1 ? `each of the ${picks.length} areas picked` : picks[0].name}. Click more areas to build in several at once.` : 'Click a pink area on the map, or pick one or more below. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
       <BuildPicker t={t} />
       {elite !== null && (
         <div className="mt-2">

@@ -6,7 +6,8 @@
 //    squares it off (a fort without a city is a small square bastion); its
 //    artefacts are one diamond at the top right in the artefact's colour (a
 //    number for two or more); a temple a small disc at the bottom left in its
-//    religion's colour with the religion's sign (its name when close); disorder turns it dashed and grey. Nothing there, no
+//    religion's colour with the religion's sign (./religionSigns.tsx; its name
+//    when close); disorder turns it dashed and grey. Nothing there, no
 //    site.
 //  - The stack tokens: one per empire in the area, side by side. A token is
 //    the stack's top counter — the only one the other players may see (RULES:
@@ -28,6 +29,7 @@ import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
 import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit, UnitClass } from '../types.ts'
 import { unitColour } from './Board.tsx'
+import { ReligionSign } from './religionSigns.tsx'
 
 export type Detail = 'far' | 'normal' | 'close'
 
@@ -59,21 +61,6 @@ export const RELIGION_COLOUR: Record<Religion, string> = {
   islam: '#22c55e',
   judaism: '#3b82f6',
   pantheism: '#a3e635',
-}
-
-/**
- * Each religion's sign, drawn on its temples so a temple's type reads on the
- * map without hovering (Lior, 17 Dec 2026). Confucianism and Pantheism have
- * no single standard sign: ☯ and ☀ stand in for them.
- */
-export const RELIGION_SYMBOL: Record<Religion, string> = {
-  buddhism: '☸',
-  christianity: '✝',
-  confucianism: '☯',
-  hinduism: 'ॐ',
-  islam: '☪',
-  judaism: '✡',
-  pantheism: '☀',
 }
 
 /** "Islam", "Pantheism"… — a religion's name for a label. */
@@ -294,9 +281,7 @@ export function Site({ g, area, cx, cy, detail, layers }: { g: GameData; area: M
       {glyphs && temple && (
         <g>
           <circle cx={cx - r - 0.4} cy={cy + r - 0.2} r={1.7} fill={RELIGION_COLOUR[temple.religion]} stroke="#0b0f17" strokeWidth={0.3} />
-          <text x={cx - r - 0.4} y={cy + r + 0.75} textAnchor="middle" fontSize={2.5} fontWeight={700} fill="#0b0f17">
-            {RELIGION_SYMBOL[temple.religion]}
-          </text>
+          <ReligionSign religion={temple.religion} cx={cx - r - 0.4} cy={cy + r - 0.2} size={2.3} back={RELIGION_COLOUR[temple.religion]} />
           {detail === 'close' && (
             <text x={cx - r - 0.4} y={cy + r + 3.6} textAnchor="middle" fontSize={2.2} fontWeight={700} fill="#fef3c7" stroke="#0b0f17" strokeWidth={0.25} paintOrder="stroke">
               {religionName(temple.religion)}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { CHRONICLE_BATCH_POLL_MS, collectChronicleBatches } from '../lib/gameApi'
 
 /**
@@ -15,14 +15,15 @@ import { CHRONICLE_BATCH_POLL_MS, collectChronicleBatches } from '../lib/gameApi
 export function useChronicleBatches(gameId: string | null, enabled: boolean, pollMs = CHRONICLE_BATCH_POLL_MS): { pending: number; sent: () => void } {
   const [pending, setPending] = useState(0)
   const [kick, setKick] = useState(0)
-  const alive = useRef(true)
   useEffect(() => {
     if (!gameId || !enabled) return
-    alive.current = true
+    // Per run, not a shared ref: a check still in flight when this effect
+    // re-runs (a send, a new game) must not start a second polling chain.
+    let alive = true
     let timer: ReturnType<typeof setTimeout> | null = null
     const check = async () => {
       const r = await collectChronicleBatches(gameId)
-      if (!alive.current) return
+      if (!alive) return
       const out = r.ok ? r.pending : 0
       setPending(out)
       if (out > 0) timer = setTimeout(check, pollMs)
@@ -30,7 +31,7 @@ export function useChronicleBatches(gameId: string | null, enabled: boolean, pol
     // Right away when the view opens; a little later after a send, when the batch can't have ended yet.
     timer = setTimeout(check, kick === 0 ? 0 : pollMs)
     return () => {
-      alive.current = false
+      alive = false
       if (timer) clearTimeout(timer)
     }
   }, [gameId, enabled, kick, pollMs])

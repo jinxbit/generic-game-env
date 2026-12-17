@@ -1593,10 +1593,10 @@ function BatchesScreen() {
     setError(null)
     setChecking(true)
     try {
-      const r = await call<{ rows: LinkedBatch[]; topic: string; checked: number; ended: number }>('POST', '/api/batches/check')
+      const r = await call<{ rows: LinkedBatch[]; topic: string; checked: number; ended: number; failed?: { id: string; error: string }[] }>('POST', '/api/batches/check')
       setData(r)
       setNow(Date.now())
-      setChecked(`Asked about ${r.checked} waiting batch${r.checked === 1 ? '' : 'es'}: ${r.ended} had ended.`)
+      setChecked(`Asked about ${r.checked} waiting batch${r.checked === 1 ? '' : 'es'}: ${r.ended} had ended.${r.failed?.length ? ` Couldn’t ask about ${r.failed.map((f) => `${f.id} (${f.error})`).join(', ')}.` : ''}`)
     } catch (e) {
       setError((e as Error).message)
     } finally {

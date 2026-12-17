@@ -380,7 +380,7 @@ const AREAS: Row[] = [
   ['szechwan', 'Szechwan', 'R3', 'land', 'fertile', 683, 238, 'china asia', { res: ['grain'] }],
 ]
 
-/** Borders, `a b` plus flags: `~` river, `>s1,s2` crossing arrow over those seas (`>` alone: over a lake or a narrow strait), `=name` canal, `^` the two seas also meet in open water (a canal there never closes the way, AMBIG-28), `@` joined round the edge of the map. */
+/** Borders, `a b` plus flags: `~` river, `>s1,s2` crossing arrow over those seas (`>` alone: over a lake or a narrow strait), `=name` canal, `^` the two seas also meet in open water (a canal there never closes the way; for a border added after games started on this map, use STRAITS in engine/map.ts instead, see the CE map test), `@` joined round the edge of the map. */
 const BORDERS = `
   achaea centralMediterranean | achaea easternMediterranean | alamut assyria ~ | alamut mesopotamia ~ | alamut persia | alaska aleutianIs >beringSea,gulfOfAlaska
   alaska beringSea | alaska koryakskoye >beringSea | alberta britishColumbia | alberta coastRange | alberta manitoba | alberta oregon

@@ -359,7 +359,7 @@ Chinese for the endgame.
   two; try to move the landed unit again; end a galley away from friendly
   coast; try an ocean area with a galley.
 - **Expected:** one land unit per ship (06.010); landed units can't move again
-  this action (06.010); galleys can't enter oceans (06.014) and are lost at
+  this action (06.010), except with a Strategist in its movement (AMBIG-26); galleys can't enter oceans (06.014) and are lost at
   the end of the action away from a friendly coast; land units can't cross sea
   without ships (06.015); only empires with Rutters enter oceans under
   Option 16 (06.025). Landing on an enemy shore counts as an invasion (13.010).

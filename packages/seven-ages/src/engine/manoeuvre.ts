@@ -541,7 +541,7 @@ export function afterConflicts(ctx: Ctx, markerId: string, player: PlayerId, emp
     return
   }
   if (!mem.strategistOnly && strategists) {
-    // The Strategist's movement counts as a new Manoeuvre: units that landed from ships earlier in the action may move again (Lior, 15 Dec 2026).
+    // The Strategist's movement counts as a new Manoeuvre: units that landed from ships may move again (Lior 2026-12-15, the players' consensus reading of 06.010 / 06.074; RULES.md AMBIG-26).
     for (const u of Object.values(g.units)) if (u.empireId === e.id) {
       u.mp = 0
       delete u.landed

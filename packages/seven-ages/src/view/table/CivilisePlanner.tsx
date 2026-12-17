@@ -7,7 +7,7 @@
 // the reason.
 
 import { reactionPossible } from '../../engine/reactions.ts'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
@@ -129,11 +129,55 @@ function Section({ n, now, children }: { n: number; now: number; children: React
 }
 
 /**
+ * One choice of a multi-step pick (the artefact picker: card, empire, area):
+ * a numbered question, and under it the choices. A step already answered
+ * folds to its answer, with "change"; the step waiting for an answer has an
+ * accent border, and when it appears it is scrolled into view and flashes
+ * once (not with reduced motion) — players missed the area row when it was
+ * just another row of buttons appearing under the last.
+ */
+function PickStep({ n, question, label, answer, onChange, children }: { n: number; question: string; label?: string; answer?: ReactNode; onChange?: () => void; children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const active = answer === undefined
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !active || n === 1) return
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+    if (!reduce) el.animate?.([{ backgroundColor: 'rgba(245, 158, 11, 0.35)' }, { backgroundColor: 'rgba(245, 158, 11, 0)' }], { duration: 900, easing: 'ease-out' })
+  }, [active, n])
+  if (!active) {
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 text-xs" data-pick-step={n} data-answered>
+        <span className="text-neutral-500">{n}. {question}</span>
+        <span className={`${on} flex items-center gap-1`}>✓ {answer}</span>
+        {onChange && (
+          <button type="button" className="text-[11px] text-neutral-500 underline hover:text-neutral-300" onClick={onChange}>
+            change
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div ref={ref} className="rounded-md border border-amber-500/70 bg-amber-950/20 px-2 py-1.5" data-pick-step={n} role="group" aria-label={label ?? question}>
+      <div className="mb-1.5 text-xs font-semibold text-amber-200">
+        {n}. {question}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+    </div>
+  )
+}
+
+/**
  * Cards: an artefact from the hand — the card, the empire it goes on, then its
- * area(s) if it goes on the map. Only artefacts the rules would take now are
- * offered, each on only the empires it could go on: a cheap pre-filter with
- * the engine's own `artefactProblem`, then the plan's dry run
- * (useCivilisePlan.ts `check`) on the first place that passes it.
+ * area(s) if it goes on the map, each a step of its own (PickStep). Only
+ * artefacts the rules would take now are offered, each on only the empires it
+ * could go on: a cheap pre-filter with the engine's own `artefactProblem`,
+ * then the plan's dry run (useCivilisePlan.ts `check`) on the first place
+ * that passes it. An artefact for the map waits for its area like a named
+ * leader (./leaderPlacing.ts): the areas are lit on the map and listed, and
+ * either adds it.
  */
 function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
   const plan = t.civilising!
@@ -167,84 +211,105 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx, plan.preview, held.join(','), effects])
   const hand = held.filter((c) => targets.get(c)?.length)
-  if (!held.length) return <span className="text-xs text-neutral-500">No artefact in your hand.</span>
-  if (!hand.length) return <span className="text-xs text-neutral-500">No artefact in your hand can be played now.</span>
   const card = pick.card && hand.includes(pick.card) ? cardById(pick.card) : null
   const def = card ? ARTEFACT_BY_ID[card.artefact] : null
-  const target = card && pick.on && targets.get(card.id)?.includes(pick.on) ? g.empires[pick.on] : null
   const onMap = def ? artefactOnMap(ctx, def) : false
   const treaty = def?.id === 'peaceTreaty' && effects
-  const part = (area?: AreaId, second?: EmpireId, secondArea?: AreaId): CivilisePart => ({ type: 'PLAY_ARTEFACT', cardId: pick.card!, empireId: pick.on!, ...(area ? { area } : {}), ...(second ? { secondEmpireId: second } : {}), ...(secondArea ? { secondArea } : {}) })
-  const reset = () => setPick({ card: null, on: null, area: null, second: null })
+  // The empire: for a map artefact it is the placing (so the map lights its areas), else the local pick.
+  const placing = t.placing?.kind === 'artefact' && card && t.placing.cardId === card.id ? t.placing : null
+  const chosen = onMap && !treaty ? (placing?.empireId ?? null) : pick.on
+  const target = card && chosen && targets.get(card.id)?.includes(chosen) ? g.empires[chosen] : null
+  // A map artefact added from the map (or a part dropped) leaves a stale pick: start over.
+  useEffect(() => {
+    if (pick.card && !hand.includes(pick.card)) setPick({ card: null, on: null, area: null, second: null })
+  }, [pick.card, hand])
+  if (!held.length) return <span className="text-xs text-neutral-500">No artefact in your hand.</span>
+  if (!hand.length) return <span className="text-xs text-neutral-500">No artefact in your hand can be played now.</span>
+  const part = (area?: AreaId, second?: EmpireId, secondArea?: AreaId): CivilisePart => ({ type: 'PLAY_ARTEFACT', cardId: card!.id, empireId: target!.id, ...(area ? { area } : {}), ...(second ? { secondEmpireId: second } : {}), ...(secondArea ? { secondArea } : {}) })
+  const unplace = () => {
+    if (t.placing?.kind === 'artefact') t.setPlacing(null)
+  }
+  const reset = () => {
+    unplace()
+    setPick({ card: null, on: null, area: null, second: null })
+  }
+  const chooseEmpire = (x: EmpireId) => {
+    if (onMap && !treaty) t.setPlacing({ kind: 'artefact', cardId: card!.id, empireId: x, name: def!.name })
+    setPick({ ...pick, on: x, area: null, second: null })
+  }
+  const changeEmpire = () => {
+    unplace()
+    setPick({ ...pick, on: null, area: null, second: null })
+  }
+  const where = target && onMap && !treaty ? placingAreas(t) : []
   return (
-    <div className="flex w-full flex-col gap-1">
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Artefacts you can play">
+    <div className="flex w-full flex-col gap-2">
+      <PickStep n={1} question="Which artefact?" label="Artefacts you can play" answer={card ? <ArtefactBadge card={card.id} /> : undefined} onChange={reset}>
         {hand.map((c) => (
-          <button key={c} type="button" className={pick.card === c ? on : btn} onClick={() => setPick({ card: pick.card === c ? null : c, on: null, area: null, second: null })}>
+          <button key={c} type="button" className={btn} onClick={() => setPick({ card: c, on: null, area: null, second: null })}>
             <ArtefactBadge card={c} />
             {borrowed.includes(c) && <span className="text-[10px] text-neutral-400"> · from the {cardById(c).empire.name} card</span>}
           </button>
         ))}
-      </div>
+      </PickStep>
       {card && <ArtefactEffect id={card.artefact} lines={0} className="pl-3 text-[11px]" />}
       {card && (
-        <div className="flex flex-wrap items-center gap-1 pl-3">
-          <span className="text-[11px] text-neutral-500">on</span>
+        <PickStep key={`on-${card.id}`} n={2} question={`On which empire? (${def!.name})`} answer={target ? target.name : undefined} onChange={changeEmpire}>
           {empires.filter((x) => targets.get(card.id)?.includes(x.id)).map((x) => (
-            <button key={x.id} type="button" {...empireHover(t, x.id)} className={pick.on === x.id ? on : btn} onClick={() => setPick({ ...pick, on: x.id, area: null, second: null })}>
+            <button key={x.id} type="button" {...empireHover(t, x.id)} className={btn} onClick={() => chooseEmpire(x.id)}>
               {x.name}
             </button>
           ))}
-        </div>
+        </PickStep>
       )}
       {card && target && !onMap && !treaty && (
-        <div className="pl-3">
+        <PickStep key={`add-${card.id}-${target.id}`} n={3} question="Add it to the plan">
           <Add t={t} part={part()}>
             + {def?.name} on {target.name}
           </Add>
-        </div>
+        </PickStep>
       )}
       {card && target && onMap && !treaty && (
-        <div className="flex flex-wrap items-center gap-1 pl-3">
-          <span className="text-[11px] text-neutral-500">in</span>
-          {landAreasOf(ctx, target.id).map((a) => (
-            <Add key={a} t={t} part={part(a)}>
-              {t.areaName(a)}
-            </Add>
+        <PickStep key={`in-${card.id}-${target.id}`} n={3} question={`In which ${target.name} area?`}>
+          {where.map((a) => (
+            <button key={a} type="button" {...areaHover(t, a)} className={btn} onClick={() => placeAt(t, a)}>
+              + {def?.name} in {t.areaName(a)}
+            </button>
           ))}
-        </div>
+          {where.length === 0 && <span className="text-[11px] text-rose-300">no area of the {target.name} takes {def?.name} now</span>}
+          <span className="text-[11px] text-neutral-400">· or click a lit area on the map</span>
+        </PickStep>
       )}
       {card && target && treaty && (
-        <div className="flex flex-col gap-1 pl-3">
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[11px] text-neutral-500">its area</span>
+        <>
+          <PickStep key={`area-${target.id}`} n={3} question={`Which ${target.name} area?`} answer={pick.area ? t.areaName(pick.area) : undefined} onChange={() => setPick({ ...pick, area: null, second: null })}>
             {landAreasOf(ctx, target.id).map((a) => (
-              <button key={a} type="button" {...areaHover(t, a)} className={pick.area === a ? on : btn} onClick={() => setPick({ ...pick, area: a })}>
+              <button key={a} type="button" {...areaHover(t, a)} className={btn} onClick={() => setPick({ ...pick, area: a })}>
                 {t.areaName(a)}
               </button>
             ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[11px] text-neutral-500">with</span>
-            {Object.values(g.empires)
-              .filter((x) => x.id !== target.id)
-              .map((x) => (
-                <button key={x.id} type="button" {...empireHover(t, x.id)} className={pick.second === x.id ? on : btn} onClick={() => setPick({ ...pick, second: x.id })}>
-                  {x.name}
-                </button>
-              ))}
-          </div>
+          </PickStep>
+          {pick.area && (
+            <PickStep key={`with-${pick.area}`} n={4} question="With which empire?" answer={pick.second ? g.empires[pick.second]?.name : undefined} onChange={() => setPick({ ...pick, second: null })}>
+              {Object.values(g.empires)
+                .filter((x) => x.id !== target.id)
+                .map((x) => (
+                  <button key={x.id} type="button" {...empireHover(t, x.id)} className={btn} onClick={() => setPick({ ...pick, second: x.id })}>
+                    {x.name}
+                  </button>
+                ))}
+            </PickStep>
+          )}
           {pick.area && pick.second && (
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[11px] text-neutral-500">their area</span>
+            <PickStep key={`theirs-${pick.second}`} n={5} question={`In which ${g.empires[pick.second]?.name} area?`}>
               {landAreasOf(ctx, pick.second).map((a) => (
                 <Add key={a} t={t} part={part(pick.area!, pick.second!, a)}>
                   {t.areaName(a)}
                 </Add>
               ))}
-            </div>
+            </PickStep>
           )}
-        </div>
+        </>
       )}
       {card && (
         <button type="button" className="self-start text-[11px] text-neutral-500 underline" onClick={reset}>
@@ -454,7 +519,7 @@ function namedTypes(t: Table, name: string): LeaderType[] {
  */
 function LeaderPicker({ t, leaders, named, max }: { t: Table; leaders: Leader[]; named: { name: string; types: LeaderType[] }[]; max: number }) {
   const plan = t.civilising!
-  const picking = t.placing
+  const picking = t.placing?.kind === 'named' ? t.placing : null
   const where = picking ? placingAreas(t) : []
   // Only the named leaders some area would take now (the rules decide: room under the Leader number, once per Civilise).
   const raisable = named.filter((l) => areasFor(t, l.name).length > 0)

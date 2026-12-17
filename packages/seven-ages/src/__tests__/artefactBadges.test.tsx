@@ -72,11 +72,48 @@ describe('artefacts on cards', () => {
     // Picking it offers only the empires the rules take it on.
     fireEvent.click(offered[0])
     const ctx = contextFor(s, null)
+    const onWhich = within(screen.getByRole('group', { name: /^On which empire\?/ }))
     for (const e of Object.values(s.game.empires)) {
       const ok = [undefined, ...landAreasOf(ctx, e.id)].some((area) => !rejection(s, { type: 'CIVILISE', playerId: me, parts: [{ type: 'PLAY_ARTEFACT', cardId: 9, empireId: e.id, ...(area ? { area } : {}) }], end: false }))
-      const button = screen.queryAllByRole('button').find((b) => b.textContent === e.name && b.parentElement?.textContent?.startsWith('on'))
+      const button = onWhich.queryAllByRole('button').find((b) => b.textContent === e.name)
       expect(Boolean(button), e.name).toBe(ok)
     }
+  }, 60000)
+
+  // Players missed the area row: it was one more row of look-alike buttons under the empire row.
+  it('an artefact for the map is picked in numbered steps, the area last, and the areas are lit on the map', () => {
+    let s = civiliseMoment()
+    const st = s.game.step
+    if (st.kind !== 'civilise' || !st.empireId) throw new Error('not civilising')
+    const me = st.player
+    const e = s.game.empires[st.empireId]
+    const ctx = contextFor(s, null)
+    const [a, b] = landAreasOf(ctx, e.id)
+    // The Forum (any age): only on an undisordered area with a city — give one of the empire's areas a city.
+    s = arrange(s, (g) => {
+      g.players[me].hand = [1069]
+      for (const x of landAreasOf(ctx, e.id)) g.areas[x].city = 0
+      g.areas[a].city = 1
+      g.areas[a].disordered = false
+    })
+    const takes = (area: string) => !rejection(s, { type: 'CIVILISE', playerId: me, parts: [{ type: 'PLAY_ARTEFACT', cardId: 1069, empireId: e.id, area }], end: false })
+    expect(takes(a)).toBe(true)
+    if (b) expect(takes(b)).toBe(false)
+    const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Artefacts you can play' })).getByRole('button'))
+    // Step 1 folds to its answer; step 2 asks for the empire.
+    expect(container.querySelector('[data-pick-step="1"][data-answered]')?.textContent).toContain('Forum')
+    fireEvent.click(within(screen.getByRole('group', { name: /^On which empire\?/ })).getByRole('button', { name: e.name }))
+    expect(container.querySelector('[data-pick-step="2"][data-answered]')?.textContent).toContain(e.name)
+    // Step 3: its own question, only the areas the rules take, and the map lights them.
+    const step3 = within(screen.getByRole('group', { name: `In which ${e.name} area?` }))
+    const areaName = (x: string) => s.game.map.areas.find((m) => m.id === x)!.name
+    expect(step3.getAllByRole('button').map((x) => x.textContent)).toEqual([`+ Forum in ${areaName(a)}`])
+    expect(screen.getAllByText('+ Forum').length).toBeGreaterThan(0)
+    // Picking the area adds it to the plan, and the picker starts over.
+    fireEvent.click(step3.getByRole('button'))
+    expect(screen.queryByRole('group', { name: `In which ${e.name} area?` })).toBeNull()
+    expect(screen.getAllByText(new RegExp(`Play Forum on ${e.name} in ${areaName(a)}`)).length).toBeGreaterThan(0)
   }, 60000)
 })
 

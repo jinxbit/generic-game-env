@@ -401,7 +401,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   let state = prepared.state
   const playerId = state.players[0].id
   // The witnesses and compilers (recipe stage "witnesses") take the annals' place: their own runner, period by period.
-  if (recipe.stage === 'witnesses') return finishWitnesses(runs, id, config.label, recipe, sliceLabel(slices), await runWitnesses({ dir, recipe, writer, api: runApi(config), runLlm, state, feed, story: prepared.story, playerId, ...(config.maxSteps !== undefined ? { maxSteps: config.maxSteps } : {}), log }))
+  if (recipe.stage === 'witnesses') return finishWitnesses(runs, id, config.label, recipe, sliceLabel(slices), await runWitnesses({ dir, recipe, writer, api: runApi(config), runLlm, state, feed, story: prepared.story, playerId, ...(config.maxSteps !== undefined ? { maxSteps: config.maxSteps } : {}), log, onPeriod: (w) => finishWitnesses(runs, id, config.label, recipe, sliceLabel(slices), { ...w, status: 'waiting' }) }))
   const passes: StepRecord[] = []
   const sourcePasses: StepRecord[] = []
   const relationPasses: StepRecord[] = []

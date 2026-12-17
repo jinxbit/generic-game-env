@@ -242,6 +242,9 @@ export function plusGoAvailable(ctx: Ctx, player: PlayerId): boolean {
  * (02.004) and move on to the next action when everyone is done. Only public
  * facts decide a skip: whether a player still holds a face-down marker of
  * this action — which the physical game shows too, as nobody flips one.
+ * The one exception is the owner's own Wild plan (WILD_PLAN, `marker.plan`):
+ * a Wild marker planned as another action is skipped here as if its owner
+ * passed, which the others see as exactly that, a pass.
  */
 export function advanceFlip(ctx: Ctx): void {
   const g = ctx.g

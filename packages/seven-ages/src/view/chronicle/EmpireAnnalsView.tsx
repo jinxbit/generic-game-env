@@ -26,6 +26,7 @@
 // A source written in any subject's pass is read by every subject its
 // entries are about, so a person's story enriches the empire's.
 
+import { copyText } from '../copyText.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { autoSourcesOn, questionAction, questionRequest, sourcesAction } from '../../chronicleAI.ts'
 import { entityDirectory } from '../../chronicleIndex.ts'
@@ -59,7 +60,7 @@ function metaLine(m: AnnalMeta | undefined): string {
 }
 
 async function copy(text: string, done: () => void) {
-  await navigator.clipboard?.writeText(text)
+  await copyText(text)
   done()
 }
 

@@ -105,6 +105,13 @@ describe('key hints', () => {
     expect(send).not.toHaveBeenCalled()
     key('Enter', window, { code: 'Enter' })
     expect(send).toHaveBeenCalledTimes(1)
+    // Enter on another focused button is that button's own: the plan is not sent.
+    key('Enter', getByText('Clear'), { code: 'Enter' })
+    key('Enter', getByText('Choice'), { code: 'Enter' })
+    expect(send).toHaveBeenCalledTimes(1)
+    // On the send button itself it sends, once.
+    key('Enter', getByText('Finish building'), { code: 'Enter' })
+    expect(send).toHaveBeenCalledTimes(2)
   })
 
   it('tells the map when a key is not its to take: typing, modifiers, a modal window, already handled', () => {

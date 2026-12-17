@@ -665,13 +665,14 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
           </g>
         )
       })}
-      {/* The holders' colours (faint in Contents), then their outlines, above every square so no neighbour covers them; round an empire as a whole, with no lines inside it. Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
+      {/* The holders' colours (faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
       {(political || contents) && (
         <g pointerEvents="none">
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
             return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? 0.45 : 0.14} opacity={faded(id) ? 0.3 : 1} />
           })}
+          {/* Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
             if (!hc) return null
@@ -812,7 +813,6 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
 
 /** Land in Contents mode: dark, so the lists read; the terrain stays as a corner flag. */
 const CONTENTS_LAND = '#111827'
-
 /** Half a river's width: the empire outlines start just inside it. */
 const RIVER_HALF = 0.6
 /** A land crossing's strip: its width in drawing units, and its colour (sand, any terrain's neighbour). */

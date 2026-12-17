@@ -8,6 +8,7 @@
 // has Claude, and otherwise copies a brief for Claude (chronicleRetelling.ts)
 // whose reply is pasted back; either way CHRONICLE_RETELLING keeps it.
 
+import { copyText } from '../copyText.ts'
 import { useMemo, useState } from 'react'
 import { appearsWith, entityAliases, entityDirectory, entityTimeline, notebookLines } from '../../chronicleIndex.ts'
 import { parseRetellingReply, retellingBrief, retellingStatus } from '../../chronicleRetelling.ts'
@@ -44,7 +45,7 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen, askCla
   const canAct = me !== null && state.status === 'active'
   const copy = async (update: boolean) => {
     const brief = retellingBrief(state, id, { feed, update })
-    await navigator.clipboard.writeText(brief.text)
+    await copyText(brief.text)
     setCopied({ tokens: estimateTokens(brief.text), covers: brief.covers })
   }
   /** Claude writing the retelling on the server, in the background: busy until a newer retelling arrives, or why it failed. */

@@ -7,7 +7,8 @@
 // The list starts with the areas the step lets you choose (outlined on the
 // map, with the map's badge beside them); typing searches every area, choosable
 // ones first (../areaSearch.ts). The area under the cursor glides into view
-// and flashes on the map, and its hover card shows beside the list.
+// and flashes on the map once it has rested there a second, and its hover
+// card shows beside the list at once.
 //
 // While open it is a modal window (aria-modal), so the key badges stand down
 // (../keyHints.tsx), and the box takes every key, so the map's arrows don't
@@ -28,10 +29,13 @@ function typing(target: EventTarget | null): boolean {
 }
 
 /** The key that opens (and closes) the window: the physical key left of 1, or a typed ~ (AltGr + on a German keyboard). */
-export function isAreaSearchKey(e: KeyboardEvent): boolean {
+function isAreaSearchKey(e: KeyboardEvent): boolean {
   if (e.key === '~') return true
   return e.code === 'Backquote' && !e.ctrlKey && !e.altKey && !e.metaKey
 }
+
+/** How long the cursor rests on an area before the map glides to it. */
+const MAP_DELAY_MS = 1000
 
 const TONE: Record<NonNullable<Badge['tone']>, string> = {
   ok: 'text-emerald-300',
@@ -64,6 +68,8 @@ export function AreaSearch({ t, choosable, badges, onPick }: { t: Table; choosab
       onClose={() => setOpen(null)}
       onPick={(a) => {
         setOpen(null)
+        // Picked before the map got there: it goes there now.
+        t.showAreas([a])
         onPick(a)
       }}
     />
@@ -83,11 +89,13 @@ function SearchBox({ t, choosable, badges, onClose, onPick }: { t: Table; choosa
     const id = requestAnimationFrame(() => input.current?.focus())
     return () => cancelAnimationFrame(id)
   }, [])
-  // The area under the cursor: into view on the map, and in view in the list.
+  // The area under the cursor: in view in the list at once; on the map once the cursor has rested on it a second (Lior, 17 Dec 2026), so typing and walking the list don't keep the map gliding.
   const showAreas = t.showAreas
   useEffect(() => {
-    if (current) showAreas([current])
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }) // jsdom has none
+    if (!current) return
+    const id = setTimeout(() => showAreas([current]), MAP_DELAY_MS)
+    return () => clearTimeout(id)
   }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     const step = (d: number) => {

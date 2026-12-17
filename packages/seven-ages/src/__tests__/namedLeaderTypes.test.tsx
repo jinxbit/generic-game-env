@@ -7,6 +7,8 @@ import { ALL_CARDS } from '../data/cards/index.ts'
 import { newGame } from '../testing.ts'
 import { HandList } from '../view/HandCard.tsx'
 import { leaderTypeName, NamedLeader } from '../view/LeaderTags.tsx'
+import { stackChips } from '../view/grid/GridMap.tsx'
+import type { GameData, Leader } from '../types.ts'
 
 describe('named leader types', () => {
   it('spells out every type beside the name', () => {
@@ -25,5 +27,13 @@ describe('named leader types', () => {
     const name = screen.getByText(leader.name)
     const tags = [...name.parentElement!.querySelectorAll('span[title]')].map((x) => x.textContent)
     expect(tags).toEqual(leader.types.map(leaderTypeName))
+  })
+
+  it('shows each leader on the Contents map as its types\' letters', () => {
+    const leader = (named: boolean, types: Leader['types']): Leader => ({ id: named ? 'l1' : 'l2', counter: 'c', name: named ? 'Hammurabi' : 'Leader', types, named, empireId: 'e1', area: 'a1' })
+    const chips = stackChips({ units: {} } as unknown as GameData, 'a1', { empireId: 'e1', colour: '#f00', name: 'Babylon', units: [], leaders: [leader(true, ['administrator', 'tactician']), leader(false, [])], mine: true })
+    expect(chips.map((c) => c.text)).toEqual(['Ad·Ta', '—'])
+    expect(chips[0].title).toBe('Hammurabi: Administrator, Tactician')
+    expect(chips[1].title).toBe('Leader: no ability')
   })
 })

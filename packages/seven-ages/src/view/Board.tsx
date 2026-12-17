@@ -35,6 +35,7 @@ import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
+import { frontierPath } from './realmFrontier.ts'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { ReligionSign } from './religionSigns.tsx'
@@ -758,8 +759,9 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
 
 /**
  * The political map: every realm's areas tinted in its counter colour, a bold
- * frontier around the realm as a whole (an SVG filter keeps only the outer
- * edge of the union of its areas, so borders between its own areas vanish),
+ * frontier around the realm as a whole (Frontier: only the parts of its
+ * areas' outlines that border no other area of it, so borders between its
+ * own areas vanish),
  * and the realm's name spread across it along its longest axis (RealmNames,
  * drawn under the markers; the areas' own names are left out inside realms).
  * Kingdom areas get a neutral grey wash.
@@ -791,14 +793,6 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
   const colour = (holder: string) => (holder === 'kingdom' ? '#9ca3af' : unitColour(game.empires[holder].counterSet))
   return (
     <g pointerEvents="none">
-      <defs>
-        <filter id="realm-frontier" x="-5%" y="-5%" width="110%" height="110%">
-          {/* Close hairline seams between neighbouring areas, then keep a band just inside the realm's outer edge. */}
-          <feMorphology in="SourceAlpha" operator="dilate" radius={0.6} result="closed" />
-          <feMorphology in="closed" operator="erode" radius={1} result="inner" />
-          <feComposite in="SourceGraphic" in2="inner" operator="out" />
-        </filter>
-      </defs>
       {[...realms].map(([holder, areas]) => (
         <g key={holder}>
           <g opacity={holder === 'kingdom' ? 0.3 : 0.5}>
@@ -806,15 +800,35 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
               <path key={a.id} d={shapes[a.id]} fill={colour(holder)} />
             ))}
           </g>
-          {holder !== 'kingdom' && (
-            <g filter="url(#realm-frontier)">
-              {areas.map((a) => (
-                <path key={a.id} d={shapes[a.id]} fill={colour(holder)} stroke={colour(holder)} strokeWidth={0.6} />
-              ))}
-            </g>
-          )}
+          {holder !== 'kingdom' && <Frontier areas={areas} shapes={shapes} colour={colour(holder)} />}
         </g>
       ))}
+    </g>
+  )
+}
+
+/**
+ * A band just inside the realm's outer edge: each area's frontier part of its
+ * outline (./realmFrontier.ts), stroked and clipped to the area so only the
+ * inner half shows. Strokes, not a filter: a filter made the zoomed-in map
+ * scroll in jerks on a phone (Lior, 17 Dec 2026).
+ */
+function Frontier({ areas, shapes, colour }: { areas: MapData['areas']; shapes: Record<string, string>; colour: string }) {
+  const realm = new Set(areas.map((a) => a.id))
+  return (
+    <g>
+      {areas.map((a) => {
+        const d = frontierPath(shapes, a.id, realm)
+        if (!d) return null
+        return (
+          <g key={a.id}>
+            <clipPath id={`frontier-clip-${a.id}`}>
+              <path d={shapes[a.id]} />
+            </clipPath>
+            <path d={d} fill="none" stroke={colour} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#frontier-clip-${a.id})`} />
+          </g>
+        )
+      })}
     </g>
   )
 }

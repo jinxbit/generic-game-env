@@ -51,10 +51,47 @@ export const TERRAIN_FILL: Record<string, string> = {
   desert: '#d6a85c',
 }
 
+/** Mix two #rrggbb colours: `t` = 0 gives `a`, 1 gives `b`. */
+export function mixColour(a: string, b: string, t: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
+  return `#${[0, 1, 2].map((i) => Math.round(ch(a, i) * (1 - t) + ch(b, i) * t).toString(16).padStart(2, '0')).join('')}`
+}
+
+/** Neutral land on the political map: its terrain colour greyed and darkened, so the empires stand out (Lior, 17 Dec 2026). */
+export const MUTED_TERRAIN_FILL: Record<string, string> = Object.fromEntries(Object.entries(TERRAIN_FILL).map(([k, c]) => [k, mixColour(c, '#475569', 0.6)]))
+
+/** Kingdom land on the political map: one opaque warm grey, each kingdom's border kept (Lior, 17 Dec 2026: "show neutral kingdoms"); hatched, and lighter than any muted terrain, so it is taken neither for a grey empire nor for empty land. */
+export const KINGDOM_FILL = '#a8a294'
+/** The hatching's lines on KINGDOM_FILL. */
+export const KINGDOM_HATCH = '#7f7a6d'
+
+/** The hatched Neutral fill, as an SVG pattern (id `neutral-hatch`); `step` = line spacing in map units. */
+export function NeutralHatch({ step }: { step: number }) {
+  return (
+    <pattern id="neutral-hatch" width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width={step} height={step} fill={KINGDOM_FILL} />
+      <line x1={0} y1={0} x2={0} y2={step} stroke={KINGDOM_HATCH} strokeWidth={step / 3} />
+    </pattern>
+  )
+}
+
+/** An empire's sea on the political map: the water striped in its colour (id `sea-<kind>-<holder>`), so it still reads as water and keeps its islands. */
+export function HeldSeaStripes({ kind, holder, colour, step = 5 }: { kind: string; holder: string; colour: string; step?: number }) {
+  return (
+    <pattern id={`sea-${kind}-${holder}`} width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width={step} height={step} fill={kind === 'ocean' ? '#0c4a6e' : '#0369a1'} />
+      <line x1={0} y1={0} x2={0} y2={step} stroke={colour} strokeWidth={step * 0.4} />
+    </pattern>
+  )
+}
+
+/** A realm's frontier on the political map: its colour darkened, so it shows on the realm's own opaque wash. */
+export const frontierColour = (colour: string) => mixColour(colour, '#0b1220', 0.45)
+
 export function unitColour(set: string): string {
   if (set === 'kingdom') return COLOUR_HEX.kingdom.striped
   const { colour, shade } = parseCounterSet(set)
-  return COLOUR_HEX[colour]?.[shade] ?? '#999'
+  return COLOUR_HEX[colour]?.[shade] ?? '#999999'
 }
 
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
@@ -490,6 +527,18 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
     const h = political && game?.areas[id]?.heldBy
     return Boolean(h && h !== 'kingdom' && game?.empires[h])
   }
+  /**
+   * A sea's colour; an empire's sea on the political map is striped in the
+   * empire's colour here, under the land, rather than in Realms on top: a
+   * sea's outline is traced with its islands filled in, so an opaque wash
+   * over it would hide them (Corsica & Sardinia, the Balearics).
+   */
+  const heldSea = (a: MapData['areas'][number]) => {
+    const h = game?.areas[a.id]?.heldBy
+    return inRealm(a.id) && h ? `url(#sea-${a.kind}-${h})` : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
+  }
+  // Water striped in the holder's colour (mixing the two read as land: orange into blue made brown).
+  const seaHolders = political && game ? [...new Set(map.areas.filter((a) => a.kind !== 'land' && inRealm(a.id)).map((a) => `${a.kind}|${game.areas[a.id]!.heldBy}`))] : []
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   // An arrow head being dragged to another area: where it is now.
   const [dragging, setDragging] = useState<{ index: number; x: number; y: number } | null>(null)
@@ -529,6 +578,14 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
         if (target) onArrowDrop?.(index, target)
       }}
     >
+      {seaHolders.length > 0 && (
+        <defs>
+          {seaHolders.map((k) => {
+            const [kind, h] = k.split('|')
+            return <HeldSeaStripes key={k} kind={kind} holder={h} colour={unitColour(game!.empires[h].counterSet)} />
+          })}
+        </defs>
+      )}
       {shapes &&
         // Seas first: a sea's outline is traced with its islands filled in,
         // so drawn after an island it would paint over it.
@@ -537,11 +594,11 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
             <path
               key={`shape-${a.id}`}
               d={shapes[a.id]}
-              fill={a.kind === 'land' ? TERRAIN_FILL[a.terrain ?? 'fertile'] : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'}
+              fill={a.kind === 'land' ? (political && !inRealm(a.id) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : heldSea(a)}
               stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
               strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
-              opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : 0.7}
+              opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : inRealm(a.id) ? 0.95 : 0.7}
               data-area={a.id}
               onClick={() => onSelect?.(a.id)}
               onMouseEnter={() => hover(a.id)}
@@ -566,8 +623,8 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
           {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={0.55} /> : null))}
         </g>
       )}
-      {/* Under the markers, so cities, leaders and stacks stay readable; faint when zoomed in close. */}
-      {political && shapes && game && <RealmNames map={map} game={game} shapes={shapes} faint={detail === 'close'} />}
+      {/* Under the markers, so cities, leaders and stacks stay readable. */}
+      {political && shapes && game && <RealmNames map={map} game={game} shapes={shapes} />}
       {map.borders.map((b, i) => {
         const a = pos.get(b.a)
         const c = pos.get(b.b)
@@ -615,7 +672,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
           return (
             <g key={a.id} data-area={a.id} onClick={() => onSelect?.(a.id)} onMouseEnter={() => hover(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }} opacity={faded(a.id) ? 0.3 : undefined}>
               {!nameless && (busy || isSel || lit || detail !== 'far') && (
-                <text x={a.x} y={busy ? a.y - TOKEN / 2 - 2 : a.y} textAnchor="middle" fontSize={busy ? 4.2 : 5} fill="#e2e8f0" pointerEvents="none" opacity={busy ? 0.85 : 1}>
+                <text x={a.x} y={busy ? a.y - TOKEN / 2 - 2 : a.y} textAnchor="middle" fontSize={busy ? 4.2 : 5} fill="#e2e8f0" pointerEvents="none" opacity={busy ? 0.85 : 1} {...(political ? { stroke: '#0b1220', strokeWidth: 0.6, strokeOpacity: 0.8, paintOrder: 'stroke' } : {})}>
                   {a.name}
                 </text>
               )}
@@ -764,7 +821,12 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
  * own areas vanish),
  * and the realm's name spread across it along its longest axis (RealmNames,
  * drawn under the markers; the areas' own names are left out inside realms).
- * Kingdom areas get a neutral grey wash.
+ * The wash is opaque (Lior, 17 Dec 2026: terrain showing through made one
+ * realm look several shades) and the frontier a darker shade of it; land no
+ * empire holds keeps its terrain, muted (MUTED_TERRAIN_FILL), an empire's
+ * seas are water striped in its colour, drawn under the land, and kingdom
+ * areas are one opaque neutral grey (KINGDOM_FILL) with their own borders,
+ * named Neutral.
  */
 function realmsOf(map: MapData, game: GameData, shapes: Record<string, string>): Map<string, MapData['areas']> {
   const realms = new Map<string, MapData['areas']>()
@@ -776,13 +838,13 @@ function realmsOf(map: MapData, game: GameData, shapes: Record<string, string>):
   return realms
 }
 
-/** The realms' names, one on each separate piece of a realm — drawn under the markers (see Realms), and faint when zoomed in close. */
-function RealmNames({ map, game, shapes, faint }: { map: MapData; game: GameData; shapes: Record<string, string>; faint?: boolean }) {
+/** The realms' names, one on each separate piece of a realm — drawn above the wash and under the markers (see Realms), solid at every zoom (Lior, 17 Dec 2026: faded, they looked buried under the colour). */
+function RealmNames({ map, game, shapes }: { map: MapData; game: GameData; shapes: Record<string, string> }) {
   const labels = useMemo(() => realmLabels(map, game, (id) => Boolean(shapes[id]), shapes), [map, game, shapes])
   return (
     <g pointerEvents="none">
       {labels.map((l) => (
-        <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} faint={faint} />
+        <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} colour={l.empireId === 'kingdom' ? KINGDOM_FILL : unitColour(game.empires[l.empireId].counterSet)} />
       ))}
     </g>
   )
@@ -790,17 +852,21 @@ function RealmNames({ map, game, shapes, faint }: { map: MapData; game: GameData
 
 function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: Record<string, string> }) {
   const realms = realmsOf(map, game, shapes)
-  const colour = (holder: string) => (holder === 'kingdom' ? '#9ca3af' : unitColour(game.empires[holder].counterSet))
+  const colour = (holder: string) => (holder === 'kingdom' ? KINGDOM_FILL : unitColour(game.empires[holder].counterSet))
   return (
     <g pointerEvents="none">
+      <defs>
+        <NeutralHatch step={3} />
+      </defs>
       {[...realms].map(([holder, areas]) => (
         <g key={holder}>
-          <g opacity={holder === 'kingdom' ? 0.3 : 0.5}>
-            {areas.map((a) => (
-              <path key={a.id} d={shapes[a.id]} fill={colour(holder)} />
+          {/* Opaque: a kingdom's keeps its areas' borders, an empire's is stroked in its own colour to close the seams between its areas. Seas are coloured under the land instead (heldSea in MapDrawing). */}
+          {areas
+            .filter((a) => a.kind === 'land')
+            .map((a) => (
+              <path key={a.id} d={shapes[a.id]} fill={holder === 'kingdom' ? 'url(#neutral-hatch)' : colour(holder)} stroke={holder === 'kingdom' ? '#0f172a' : colour(holder)} strokeWidth={holder === 'kingdom' ? 0.4 : 0.6} strokeLinejoin="round" />
             ))}
-          </g>
-          {holder !== 'kingdom' && <Frontier areas={areas} shapes={shapes} colour={colour(holder)} />}
+          {holder !== 'kingdom' && <Frontier areas={areas} shapes={shapes} colour={frontierColour(colour(holder))} />}
         </g>
       ))}
     </g>
@@ -833,12 +899,33 @@ function Frontier({ areas, shapes, colour }: { areas: MapData['areas']; shapes: 
   )
 }
 
-/** A realm's name on one piece of it (realmLabels.ts places it). */
-function RealmName({ label, faint }: { label: RealmLabel; faint?: boolean }) {
-  const { x, y, angle, fontSize: size, length } = label
+/** Relative luminance of a #rrggbb colour, 0 (black) to 1 (white). */
+function luminance(hex: string): number {
+  const [r, g, b] = [0, 1, 2].map((i) => {
+    const c = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/**
+ * A realm's name on one piece of it (realmLabels.ts places it), lettered like
+ * an atlas: in a deep or pale shade of the realm's own colour, whichever
+ * reads on it, with only a hairline halo — not cream with a heavy black
+ * outline, which looked like a sticker (Lior, 17 Dec 2026).
+ */
+function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
+  // Neutral is background, not a power: smaller and quieter than the empires' names.
+  const neutral = label.empireId === 'kingdom'
+  const shrink = neutral ? 0.55 : 1
+  const { x, y, angle } = label
+  const size = label.fontSize * shrink
+  const length = label.length * shrink
   const text = label.name.toUpperCase()
+  const light = luminance(colour) > 0.3
   return (
     <text
+      opacity={neutral ? 0.6 : 1}
       x={x}
       y={y}
       transform={`rotate(${angle} ${x} ${y})`}
@@ -849,11 +936,10 @@ function RealmName({ label, faint }: { label: RealmLabel; faint?: boolean }) {
       fontFamily="Georgia, 'Times New Roman', serif"
       textLength={length}
       lengthAdjust="spacing"
-      fill="#fefce8"
-      fillOpacity={faint ? 0.3 : 0.8}
-      stroke="#1c1917"
-      strokeOpacity={faint ? 0.2 : 0.6}
-      strokeWidth={size * 0.08}
+      fill={light ? mixColour(colour, '#0b1220', 0.72) : mixColour(colour, '#ffffff', 0.82)}
+      stroke={light ? mixColour(colour, '#ffffff', 0.35) : mixColour(colour, '#0b1220', 0.35)}
+      strokeOpacity={0.7}
+      strokeWidth={size * 0.035}
       paintOrder="stroke"
     >
       {text}

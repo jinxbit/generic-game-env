@@ -29,16 +29,15 @@ import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
-import { MapSvg, unitColour } from '../Board.tsx'
+import { MapSvg } from '../Board.tsx'
 import { GridMap } from '../grid/GridMap.tsx'
 import { hasGrid } from '../grid/gridLayout.ts'
-import { buildOptions, type BuildChoice } from '../buildOptions.ts'
+import { buildOptions } from '../buildOptions.ts'
 import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
-import { ink, RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
-import { UnitIcon } from '../unitIcons.tsx'
+import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
 import { RadialUnits } from '../MovePanel.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
@@ -56,7 +55,7 @@ import { HandTray, handPickMode } from './HandTray.tsx'
 import { HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
-import { buildNow, Orders } from './Orders.tsx'
+import { Orders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
@@ -67,7 +66,6 @@ import { TopBar } from './TopBar.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
-import { WhyNotCard } from './WhyNot.tsx'
 
 const GAME_TYPE = 'seven-ages'
 
@@ -328,61 +326,6 @@ function modeTint(t: Table): Record<AreaId, string> | undefined {
   return undefined
 }
 
-/** The ring of priced builds around the area picked on the map, with the icons of the Contents map (Lior, 15 Dec 2026); what can't be built now is greyed out and says why on hover. */
-function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
-  const [why, setWhy] = useState<{ i: number; x: number; y: number } | null>(null)
-  const a = t.building?.areas.find((x) => x.id === area)
-  if (!a || !(a.choices.length || a.unavailable.length)) return null
-  const items: (BuildChoice & { reasons?: string[] })[] = [...a.choices, ...a.unavailable]
-  const w = 26 * k
-  const radius = Math.max(40 * k, (items.length * (w + 10 * k)) / (2 * Math.PI))
-  const money = t.building?.money ?? 0
-  const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
-  const colour = set ? unitColour(set) : '#6b7280'
-  return (
-    <g>
-      <circle r={radius} fill="none" stroke="#f472b6" strokeOpacity={0.6} strokeWidth={1.2 * k} strokeDasharray={`${3 * k} ${3 * k}`} pointerEvents="none" />
-      {items.map((c, i) => {
-        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / items.length
-        const x = Math.cos(angle) * radius
-        const y = Math.sin(angle) * radius
-        const afford = !c.reasons && c.cost <= money && !t.submitting
-        return (
-          <g
-            key={`${c.kind}-${c.id}`}
-            role="button"
-            aria-label={c.reasons ? `${c.name} $${c.cost}: ${c.reasons.join(' ')}` : `Build ${c.name} for ${c.cost}`}
-            aria-disabled={!afford}
-            onClick={(ev) => (ev.stopPropagation(), afford && buildNow(t, area, c))}
-            onMouseMove={c.reasons ? (ev) => setWhy({ i, x: ev.clientX, y: ev.clientY }) : undefined}
-            onMouseLeave={c.reasons ? () => setWhy(null) : undefined}
-            style={{ cursor: afford ? 'pointer' : 'not-allowed' }}
-            opacity={afford ? 1 : 0.35}
-          >
-            {!c.reasons && <title>{`${c.name} — $${c.cost}`}</title>}
-            <circle cx={x} cy={y} r={w * 0.72} fill="#020617" fillOpacity={0.8} stroke="#f472b6" strokeWidth={1 * k} />
-            {c.kind === 'leader' ? (
-              <text x={x} y={y + 2 * k} textAnchor="middle" fontSize={14 * k} fill="#fbbf24">
-                ♛
-              </text>
-            ) : (
-              <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={x - w / 2} y={y - w / 2} size={w} fill={colour} ink={ink(colour)} />
-            )}
-            <text x={x} y={y + w * 0.72 + 8 * k} textAnchor="middle" fontSize={8 * k} fontWeight={700} fill="#fde68a" stroke="#020617" strokeWidth={0.8 * k} paintOrder="stroke">
-              ${c.cost}
-            </text>
-          </g>
-        )
-      })}
-      {why && items[why.i]?.reasons && (
-        <Tooltip x={why.x} y={why.y}>
-          <WhyNotCard name={items[why.i].name} cost={items[why.i].cost} reasons={items[why.i].reasons!} />
-        </Tooltip>
-      )}
-    </g>
-  )
-}
-
 const MODES: { id: MapMode; label: string }[] = [
   { id: 'terrain', label: 'Terrain' },
   { id: 'political', label: 'Political' },
@@ -590,14 +533,9 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
-  // On a phone the units to move and the builds are picked in the Orders, not on a ring round the area (Lior, 13 Dec 2026).
-  const overlay = compact
-    ? undefined
-    : t.moving?.origin
-    ? { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
-    : b && t.selected && t.buildPicks.length <= 1 && b.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length))
-      ? { area: t.selected, render: (k: number) => <BuildRadial t={t} area={t.selected!} k={k} /> }
-      : undefined
+  // On a phone the units to move are picked in the Orders, not on a ring round the area (Lior, 13 Dec 2026); builds are picked
+  // in the Orders everywhere (./Orders.tsx BuildPicker; Lior, 17 Dec 2026: no build ring on a desktop either).
+  const overlay = compact || !t.moving?.origin ? undefined : { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
   const onSelect = (a: AreaId) => {
     if (t.moving) return t.moving.clickArea(a)
     if (placingNow(t) && placingAreas(t).includes(a)) return placeAt(t, a)

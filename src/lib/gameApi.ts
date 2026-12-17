@@ -1167,7 +1167,7 @@ export async function getGameStateRedacted(
   if (error) return null
   const result = data as
     | ({ ok: true } & ViewLogResponse)
-    | { ok: true; state: RedactedGameState; stateHash?: string; version: number }
+    | { ok: true; state: RedactedGameState; stateHash?: string; stateIsBase?: boolean; version: number }
     | ({ ok: true; version: number } & RedactedGameStateDelta)
     | { ok: true; version: number; actionHistoryFrom: number; actionHistoryAppend: RedactedLoggedAction[]; actionHistoryLength: number; overlay?: InFlightOverlay; stateHash: string }
     | { ok: false; error: string }
@@ -1191,7 +1191,7 @@ export async function getGameStateRedacted(
 
   if (!('actionHistoryAppend' in result)) {
     const state = toClientGameState(result.state)
-    return { state, base: replay ? deriveBaseFromView(state, replay) : undefined, version: result.version }
+    return { state, base: baseOfFullState(state, result, replay), version: result.version }
   }
   // A protocol-2 delta that reached here has no replay context to apply it
   // with (only possible if `replay`/`previous` went missing between request
@@ -1294,7 +1294,7 @@ async function invokeGameFunction(
   }
   const result = data as
     | ({ ok: true } & ViewLogResponse)
-    | { ok: true; state: RedactedGameState; stateHash?: string; version: number }
+    | { ok: true; state: RedactedGameState; stateHash?: string; stateIsBase?: boolean; version: number }
     | ({ ok: true } & ReplayDeltaResponse)
     | { ok: false; error: string }
   if (!result.ok) return result
@@ -1325,7 +1325,20 @@ async function invokeGameFunction(
     if (!fresh) return { ok: false, error: 'The move was applied, but its result could not be read back. Refresh to continue.' }
     return { ok: true, state: fresh.state, base: fresh.base, version: fresh.version }
   }
-  return { ok: true, state: toClientGameState(result.state), version: result.version }
+  const state = toClientGameState(result.state)
+  return { ok: true, state, base: baseOfFullState(state, result), version: result.version }
+}
+
+/**
+ * The delta base for a full response: the state itself when the server says
+ * it is one (`stateIsBase`, see fullStateBody in
+ * supabase/functions/_shared/gameEnforcement.ts), so a long game's cold open
+ * or undo doesn't replay the whole log from genesis on the main thread.
+ * Otherwise rebuilt by that replay when there is a context to do it with.
+ */
+function baseOfFullState(state: EngineGameState, result: { stateIsBase?: boolean }, replay?: DeltaReplayContext): EngineGameState | undefined {
+  if (result.stateIsBase) return state
+  return replay ? deriveBaseFromView(state, replay) : undefined
 }
 
 /**

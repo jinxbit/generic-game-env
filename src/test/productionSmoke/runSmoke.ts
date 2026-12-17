@@ -34,6 +34,8 @@ export interface SmokeReport {
   deltaResponses?: number
   /** Full states received — a seat's first call, or the server declining a delta (see `ProtocolStats`). */
   fullResponses?: number
+  /** Full states sent as the new base in place of a re-folding delta (an undo or redo; see `ProtocolStats`). */
+  baseStateResponses?: number
 }
 
 export type SmokeLogger = (message: string) => void
@@ -171,7 +173,7 @@ export async function runProductionSmoke(
       // engine disagreeing about what the game is — silent in production
       // (the client just pays for a full fetch), and invisible to this file
       // until now, because neither smoke entry point sent `protocol` at all.
-      const { deltaResponses, fullResponses, rebuildFailures } = room.protocolStats
+      const { deltaResponses, fullResponses, baseStateResponses, rebuildFailures } = room.protocolStats
       assertThat(
         rebuildFailures.length === 0,
         `[${fixture.name}] ${rebuildFailures.length} of ${deltaResponses + rebuildFailures.length} protocol-2 deltas could not be rebuilt ` +
@@ -226,7 +228,7 @@ export async function runProductionSmoke(
 
       log(
         `ok    ${fixture.name}: ${outcome.version} actions, finished ${winners.map(roomFixture.describePlayer).join(', ')} ahead ` +
-          `(${averageActionMs.toFixed(0)}ms/action, ${deltaResponses} deltas / ${fullResponses} full)`,
+          `(${averageActionMs.toFixed(0)}ms/action, ${deltaResponses} deltas / ${baseStateResponses} bases / ${fullResponses} full)`,
       )
       reports.push({
         fixture: fixture.name,
@@ -236,6 +238,7 @@ export async function runProductionSmoke(
         averageActionMs,
         deltaResponses,
         fullResponses,
+        baseStateResponses,
       })
     } finally {
       await room.teardown()

@@ -181,23 +181,28 @@ describe('apply-action/undo-action/redo-action write-path redaction', () => {
       expect(gameData(rebuilt).rounds[0].picks).toEqual(PICKS)
     })
 
-    it('undo and redo answer in the same shape', async () => {
+    // An undo or redo makes a delta's client re-fold its whole log, which it
+    // can only do by replaying everything from genesis (extendReplay) —
+    // seconds on a long game. So when the view needs no overlay, both answer
+    // with the state itself, marked as the client's new base, and that state
+    // is exactly what the replay would have reached.
+    it('undo and redo answer with the whole state, ready to keep as the base', async () => {
       const genesis = await seedRoundOne()
       const chose = await stack.applyAction(BOB, GAME_ID, pick('seat-bob'))
       if (!chose.ok) throw new Error(chose.error)
 
       const undoBase = await baseFor(BOB, genesis)
-      const undone = await stack.undoAction(BOB, GAME_ID, undoBase.actionHistory.length, 2)
-      if (!undone.ok) throw new Error(undone.error)
-      if (!('stateHash' in undone)) throw new Error('expected a protocol-2 delta from undo-action')
-      expect(undone).not.toHaveProperty('state')
-      expect(hashGameStateView(rebuild(genesis, undoBase, undone))).toBe(undone.stateHash)
+      const undone = (await stack.undoAction(BOB, GAME_ID, undoBase.actionHistory.length, 2)) as Record<string, unknown>
+      expect(undone).toMatchObject({ ok: true, stateIsBase: true })
+      expect(undone).not.toHaveProperty('actionHistoryAppend')
+      const undoneState = toClientGameState(undone.state as RedactedGameState)
+      expect(hashGameStateView(undoneState)).toBe(undone.stateHash)
+      expect(hashGameStateView({ ...replayActions(genesis, undoneState.actionHistory), actionHistory: undoneState.actionHistory })).toBe(undone.stateHash)
 
-      const redoBase = await baseFor(BOB, genesis)
-      const redone = await stack.redoAction(BOB, GAME_ID, redoBase.actionHistory.length, 2)
-      if (!redone.ok) throw new Error(redone.error)
-      if (!('stateHash' in redone)) throw new Error('expected a protocol-2 delta from redo-action')
-      expect(hashGameStateView(rebuild(genesis, redoBase, redone))).toBe(redone.stateHash)
+      const redone = (await stack.redoAction(BOB, GAME_ID, undoneState.actionHistory.length, 2)) as Record<string, unknown>
+      expect(redone).toMatchObject({ ok: true, stateIsBase: true })
+      const redoneState = toClientGameState(redone.state as RedactedGameState)
+      expect(hashGameStateView({ ...replayActions(genesis, redoneState.actionHistory), actionHistory: redoneState.actionHistory })).toBe(redone.stateHash)
     })
 
     it('leaves a client that never asks for protocol 2 on the old full-state shape', async () => {
@@ -287,12 +292,14 @@ describe("undo-action leaves the Redo button usable for a viewer whose actionHis
     // with the server.
     const bobUndo = await stack.undoAction(BOB, GAME_ID)
     if (!bobUndo.ok) throw new Error(bobUndo.error)
-    const delta = await stack.getGameState(CHARLIE, GAME_ID, 0, 2)
-    if (!delta.ok) throw new Error(delta.error)
-    if (!('stateHash' in delta)) throw new Error('expected a protocol-2 delta')
-    expect(delta.actionHistoryAppend.map((entry) => entry.action.type)).toEqual(['HIDDEN_ACTION', 'UNDO_ACTION'])
-    const rebuilt = applyInFlightOverlay(extendReplay(genesis, charlieBase, delta.actionHistoryAppend as unknown as LoggedAction[]), delta.overlay)
-    expect(hashGameStateView(rebuilt)).toBe(delta.stateHash)
+    // The undo makes a delta re-fold, so his read comes back whole, as his
+    // new base (respondWithState's 'refold'); it is what his replay would reach.
+    const read = (await stack.getGameState(CHARLIE, GAME_ID, 0, 2)) as Record<string, unknown>
+    expect(read).toMatchObject({ ok: true, stateIsBase: true })
+    const rebuilt = toClientGameState(read.state as RedactedGameState)
+    expect(rebuilt.actionHistory.map((entry) => entry.action.type)).toEqual(['HIDDEN_ACTION', 'UNDO_ACTION'])
+    expect(hashGameStateView(rebuilt)).toBe(read.stateHash)
+    expect(hashGameStateView(applyInFlightOverlay(extendReplay(genesis, charlieBase, rebuilt.actionHistory as unknown as LoggedAction[]), undefined))).toBe(read.stateHash)
     expect(resolveHistory(rebuilt.actionHistory).canRedo).toBe(true)
 
     // A redo puts Alice's secret pick back in effect, so Charlie's safe

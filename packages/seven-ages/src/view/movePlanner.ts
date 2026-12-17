@@ -225,12 +225,22 @@ export function movesTo(state: GameState, me: PlayerId, plan: PlannedMove[], tar
     if (!legs) {
       const g = state.game
       const shipless = !p.unitIds.some((id) => UNIT_TYPE[g.units[id]?.type]?.cls === 'ship')
-      problems[p.start] = shipless && reachers(state, me, plan).get(target)?.some((r) => r.byShip && r.start === p.start) ? 'These need a ship: pick one here too (one land unit per ship).' : (emptiedOnTheWay(state, me, next, p, target) ?? 'These can’t get there, together or split.')
+      problems[p.start] = shipless && reachers(state, me, plan).get(target)?.some((r) => r.byShip && r.start === p.start) ? 'These need a ship: pick one here too (one land unit per ship).' : (emptiedOnTheWay(state, me, next, p, target) ?? leaveOne(state, me, next, p, target) ?? 'These can’t get there, together or split.')
       continue
     }
     next = [...next, ...legs.map(({ unitIds, leaderIds, path, from }) => ({ unitIds, leaderIds, path, from }))]
   }
   return { plan: next, problems, error: applyPlan(state, me, next).error }
+}
+
+/** When the stack would empty its start area (06.021), the rules' own words for it — the move tried along the path its units take on their own. Null otherwise. */
+function leaveOne(state: GameState, me: PlayerId, plan: PlannedMove[], p: Pick, target: AreaId): string | null {
+  const walked = reachers(state, me, plan).get(target)?.find((r) => r.start === p.start && !r.byShip)?.path
+  for (const path of [[target], ...(walked ? [walked] : [])]) {
+    const error = applyPlan(state, me, [...plan, { unitIds: p.unitIds, leaderIds: p.leaderIds, path }]).error
+    if (error && /06\.021/.test(error)) return error.replace(/^Move \d+: /, '')
+  }
+  return null
 }
 
 /**

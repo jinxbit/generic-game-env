@@ -288,7 +288,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     apply(live.current * Math.exp(gap * (1 - Math.exp(-dt / 45))), gl.vx, gl.vy)
     requestAnimationFrame(glideFrame)
   }
-  // Two fingers pinch (and pan) round their midpoint, drawn as a transform until they lift (../pinch.ts); touch events, so the browser's own page zoom stays out. One finger scrolls natively.
+  // Two fingers pinch (and pan) round their midpoint, drawn as a transform until they lift (../pinch.ts); passive touch events; the browser's own page zoom stays out by touch-action. One finger scrolls natively.
   const pinchFns = useRef({ clamp, apply, later })
   pinchFns.current = { clamp, apply, later }
   const pinchRef = useRef<((e: TouchEvent) => void) | null>(null)
@@ -308,10 +308,11 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     const onWheel = (e: WheelEvent) => latestWheel.current(e)
     const onTouch = (e: TouchEvent) => latestTouch.current(e)
     el.addEventListener('wheel', onWheel, { passive: false })
-    el.addEventListener('touchstart', onTouch, { passive: false })
-    el.addEventListener('touchmove', onTouch, { passive: false })
-    el.addEventListener('touchend', onTouch)
-    el.addEventListener('touchcancel', onTouch)
+    // Passive, so a one-finger scroll never waits for the page (../pinch.ts).
+    el.addEventListener('touchstart', onTouch, { passive: true })
+    el.addEventListener('touchmove', onTouch, { passive: true })
+    el.addEventListener('touchend', onTouch, { passive: true })
+    el.addEventListener('touchcancel', onTouch, { passive: true })
     return () => {
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('touchstart', onTouch)

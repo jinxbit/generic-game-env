@@ -2,7 +2,8 @@
 // on hover — wherever a leader is named: the Civilise promote buttons and
 // plan, the empire cards, the hover card and the map's stack fan-out.
 // Popups and card descriptions can't be hovered inside, so there a named
-// leader carries its types spelled out (`NamedLeader`, `full` tags).
+// leader carries its types spelled out (`NamedLeader`, `full` tags), and so
+// does every leader the planner names (moves, Civilise retire and draw).
 
 import { LEADER_TYPE_LABEL } from '../data/leaders.ts'
 import type { LeaderType } from '../types.ts'

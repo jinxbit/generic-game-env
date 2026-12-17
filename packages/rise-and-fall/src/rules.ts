@@ -251,6 +251,8 @@ function describeAction(action: GameAction, before: GameState, after: GameState)
 // ---------------------------------------------------------------------------
 
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
+  // purchasesThisPhase reads this round's purchases from the log.
+  rulesReadActionHistory: true,
   id: GAME_ID,
   rulesVersion: 1,
   title: 'Rise & Fall',

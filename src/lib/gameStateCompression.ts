@@ -25,6 +25,10 @@ import type { GameState } from '@game-platform/sdk'
  * `state` column, visible to the same RLS-gated audience, just gzipped —
  * duplicating a few of them in plaintext doesn't reveal anything a reader
  * couldn't already decompress.
+ *
+ * Its log may hold stubs for large entries kept in game_history_entries
+ * (historyStubs.ts): only the Edge Functions write those, and they fill the
+ * stubs back in before any entry reaches a browser.
  */
 export interface CompressedGameState {
   __gz: string
@@ -34,6 +38,13 @@ export interface CompressedGameState {
   pendingPlayerIds: GameState['pendingPlayerIds']
   activePlayerId: GameState['activePlayerId']
   turnOrder: GameState['turnOrder']
+  /**
+   * How many log entries the stored write measured for stubbing: entries
+   * before this are as stored, entries from here on are measured on the next
+   * write (stubLargeEntries in historyStubs.ts). Absent on rows written before
+   * stubs existed, which reads as 0: the next write measures the whole log once.
+   */
+  stubbedTo?: number
 }
 
 export type StoredGameState = GameState | CompressedGameState
@@ -42,7 +53,7 @@ function isCompressedGameState(value: StoredGameState): value is CompressedGameS
   return typeof value === 'object' && value !== null && '__gz' in value
 }
 
-export async function compressGameStateForStorage(state: GameState): Promise<CompressedGameState> {
+export async function compressGameStateForStorage(state: GameState, stubbedTo?: number): Promise<CompressedGameState> {
   return {
     __gz: await gzipToBase64(JSON.stringify(state)),
     status: state.status,
@@ -51,7 +62,13 @@ export async function compressGameStateForStorage(state: GameState): Promise<Com
     pendingPlayerIds: state.pendingPlayerIds,
     activePlayerId: state.activePlayerId,
     turnOrder: state.turnOrder,
+    ...(stubbedTo !== undefined ? { stubbedTo } : {}),
   }
+}
+
+/** Where a stored row's log was measured to for stubbing (CompressedGameState.stubbedTo); 0 for a plain or older row. */
+export function storedStubbedTo(stored: StoredGameState): number {
+  return isCompressedGameState(stored) && typeof stored.stubbedTo === 'number' ? stored.stubbedTo : 0
 }
 
 export async function decompressGameStateFromStorage(stored: StoredGameState): Promise<GameState> {

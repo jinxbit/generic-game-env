@@ -24,6 +24,7 @@ import {
   getCallerUserId,
   jsonResponse,
   loadFullGameAndPlayers,
+  historyStorageOf,
   loadGameContext,
   loadReplayCheckpoints,
   keepReplayCheckpoints,
@@ -116,7 +117,7 @@ Deno.serve(async (req) => {
 
   const written = withViewLog(ctx, ctx.gameState.state, result.state)
 
-  const newVersion = await writeGameStateCAS(supabase, gameId, written, ctx.gameState.version)
+  const newVersion = await writeGameStateCAS(supabase, gameId, written, ctx.gameState.version, historyStorageOf(ctx))
   if (newVersion === null) {
     return jsonResponse(409, { ok: false, error: 'Game state changed concurrently — refetch and retry.' })
   }

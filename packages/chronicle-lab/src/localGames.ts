@@ -144,19 +144,45 @@ export async function listLocalGames(): Promise<LocalGame[]> {
   return out
 }
 
-async function stateOf(db: SupabaseClient, gameId: string): Promise<{ state: GameState; version: number; compressed: boolean }> {
+/**
+ * A local game's stored state. Its log may hold stubs for large entries the
+ * Edge Functions keep in game_history_entries (src/lib/historyStubs.ts):
+ * `hydrate` puts each whole entry back, for anything that reads the log.
+ */
+async function stateOf(db: SupabaseClient, gameId: string, options: { hydrate?: boolean } = {}): Promise<{ state: GameState; version: number; compressed: boolean }> {
   const { data, error } = await db.from('game_state').select('state, version').eq('game_id', gameId).maybeSingle()
   if (error) throw new Error(error.message)
   if (!data) throw new Error('That game has no state yet (not started).')
   const stored = data.state as Stored
-  return { state: fromStorage(stored), version: data.version as number, compressed: '__gz' in stored }
+  const state = fromStorage(stored)
+  return { state: options.hydrate ? await hydrated(db, state) : state, version: data.version as number, compressed: '__gz' in stored }
+}
+
+/** `state` with every stub in its log replaced by the whole entry from game_history_entries (the same encoding as src/lib/historyStubs.ts). */
+async function hydrated(db: SupabaseClient, state: GameState): Promise<GameState> {
+  const ids = state.actionHistory.map((e) => (e as { stubOf?: unknown }).stubOf).filter((id): id is string => typeof id === 'string')
+  if (ids.length === 0) return state
+  const found = new Map<string, string>()
+  for (let i = 0; i < ids.length; i += 50) {
+    const { data, error } = await db.from('game_history_entries').select('id, entry').in('id', ids.slice(i, i + 50))
+    if (error) throw new Error(error.message)
+    for (const row of data ?? []) found.set(row.id as string, row.entry as string)
+  }
+  const actionHistory = state.actionHistory.map((e) => {
+    const id = (e as { stubOf?: unknown }).stubOf
+    if (typeof id !== 'string') return e
+    const gzipped = found.get(id)
+    if (gzipped === undefined) throw new Error(`Log entry ${id} is missing from game_history_entries.`)
+    return JSON.parse(ungz(gzipped)) as GameState['actionHistory'][number]
+  })
+  return { ...state, actionHistory }
 }
 
 /** Save a local game's state as an export file under `<runs>/games/`; returns its path, for a new run's `file`. */
 export async function importLocalGame(runs: string, gameId: string): Promise<{ file: string; name: string }> {
   registerSevenAges()
   const db = client()
-  const { state } = await stateOf(db, gameId)
+  const { state } = await stateOf(db, gameId, { hydrate: true })
   const text = exportText(state)
   decodeExport(text)
   const dir = join(runs, 'games')
@@ -193,7 +219,9 @@ export function keptPasses(runDir: string): { pass: string; through: number; ent
 export async function pushRunToGame(runDir: string, gameId: string): Promise<{ written: string[]; skipped: string[]; annalsThrough: number }> {
   registerSevenAges()
   const db = client()
-  const { state: stored, version } = await stateOf(db, gameId)
+  // Hydrated, so the whole log is written back: the next server write stubs
+  // its large entries again (as new rows; the old ones are left unused).
+  const { state: stored, version } = await stateOf(db, gameId, { hydrate: true })
   if (stored.hiddenInformationEnabled) throw new Error('That game hides information: its log is written only by the server. Use a game without hidden information (a hotseat game).')
   const runGame = decodeExport(readFileSync(join(runDir, '0-game', 'game.json'), 'utf8'))
   if (runGame.gameId !== stored.gameId) throw new Error(`This run was made from another game (${runGame.gameId}).`)

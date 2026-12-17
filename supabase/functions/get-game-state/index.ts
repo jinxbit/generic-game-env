@@ -31,7 +31,8 @@
 // ../_shared/gameEnforcement.ts). Anything inconsistent just costs one full
 // response rather than a wrong splice.
 import { redactStateForPlayer, revealedGameStateView } from '@game-platform/sdk'
-import { buildGenesisState, canReadGameState, corsHeaders, getCallerUserId, jsonResponse, loadFullGameAndPlayers, loadGameContext, respondWithState, respondWithViewLog, serviceRoleClient } from '../_shared/gameEnforcement.ts'
+import { buildGenesisState, canReadGameState, corsHeaders, getCallerUserId, historyEntryReader, hydrateForResponse, jsonResponse, loadFullGameAndPlayers, loadGameContext, respondWithState, respondWithViewLog, serviceRoleClient } from '../_shared/gameEnforcement.ts'
+import { hasHistoryStubsFrom, hydrateStateHistory } from '../../../src/lib/historyStubs.ts'
 
 interface GetGameStateRequest {
   gameId: string
@@ -78,10 +79,12 @@ Deno.serve(async (req) => {
   if (!gameId) return jsonResponse(400, { ok: false, error: 'Request body must be { gameId }.' })
 
   const supabase = serviceRoleClient()
-  const ctx = await loadGameContext(supabase, gameId, callerUserId)
-  if (!ctx) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
+  // Large old log entries stay stubs until the answer needs them
+  // (hydrateForResponse below): a caught-up reader is sent only new entries.
+  const loaded = await loadGameContext(supabase, gameId, callerUserId, { hydrate: false })
+  if (!loaded) return jsonResponse(404, { ok: false, error: 'Game not found, or has no state yet (still in the lobby?).' })
 
-  if (!canReadGameState(ctx, callerUserId)) {
+  if (!canReadGameState(loaded, callerUserId)) {
     return jsonResponse(403, { ok: false, error: 'You may not view this game.' })
   }
 
@@ -95,11 +98,18 @@ Deno.serve(async (req) => {
   // first in `ctx.players` — meaningless for per-seat masking, and actively
   // wrong (it would hide a local player's own move from the very device
   // they're using to make it).
-  const shouldRedact = ctx.gameState.state.hiddenInformationEnabled && ctx.game.play_mode !== 'hotseat'
+  const shouldRedact = loaded.gameState.state.hiddenInformationEnabled && loaded.game.play_mode !== 'hotseat'
 
-  if (ctx.isAdmin || !shouldRedact) {
-    return respondWithState('get-game-state', ctx.gameState.state, revealedGameStateView(ctx.gameState.state), ctx.gameState.version, { sinceActionIndex, protocol, fallbackReason })
+  if (loaded.isAdmin || !shouldRedact) {
+    const request = { sinceActionIndex, protocol, fallbackReason }
+    const state = await hydrateForResponse(supabase, loaded.gameState.state, request)
+    return respondWithState('get-game-state', state, revealedGameStateView(state), loaded.gameState.version, request)
   }
+
+  // A redacted reader's game keeps a view log and is never stubbed
+  // (historyStorageOf); hydrated anyway if a stub turns up, since the view
+  // log slices entries by recorded flips, not only by cursor.
+  const ctx = hasHistoryStubsFrom(loaded.gameState.state.actionHistory) ? { ...loaded, gameState: { ...loaded.gameState, state: await hydrateStateHistory(historyEntryReader(supabase), loaded.gameState.state) } } : loaded
 
   const callerPlayerId = ctx.players.find((p) => p.user_id === callerUserId)?.id ?? null
 

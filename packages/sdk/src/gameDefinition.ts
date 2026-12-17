@@ -190,6 +190,16 @@ export interface GameDefinition<TData = unknown, TOptions = unknown, TAction ext
   assetKinds?: Record<string, AssetKind<any, GameState<TData, TOptions>>>
 
   /**
+   * Set when the rules read `state.actionHistory` beyond its length (Rise &
+   * Fall reads this round's purchases from it). A server that keeps large old
+   * log entries elsewhere must then hand the rules every entry in full before
+   * applying a move; for a game without it, a move only ever needs the
+   * entries' types and player ids (undo/redo bookkeeping) and the log's length.
+   * Omit for a game whose rules never look at the log.
+   */
+  rulesReadActionHistory?: boolean
+
+  /**
    * Optional narrative export: a self-contained text (Markdown) telling the
    * story so far, for a writer — usually Claude — to continue a chronicle of
    * the game, called with the state the viewer sees (already redacted for

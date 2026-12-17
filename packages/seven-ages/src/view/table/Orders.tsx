@@ -1842,6 +1842,8 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
   const manoeuvre = p.source === 'manoeuvre'
   const cost = (paths: Map<AreaId, AreaId[]>) => Math.max(...[...paths.values()].map((x) => x.length))
   // Split stacks (land units overland, ships by sea, a ship carrying one) say how they go.
+  // Every unit of the area picked, where it must keep one (06.021): say so when they can go nowhere.
+  const emptiesOrigin = Boolean(p.origin) && g.areas[p.origin!]?.heldBy === mover && Object.values(t.g.units).filter((u) => u.area === p.origin && u.empireId === mover && UNIT_TYPE[u.type]?.cls !== 'aircraft').every((u) => p.units.includes(u.id))
   const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
   // Conflicts first, the empire's own areas last, the richest first in each, then the nearest (../destinationOrder.ts).
   const info = new Map([...p.targets].map(([area, paths]) => [area, { area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) }]))
@@ -1900,7 +1902,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
       </div>
       {p.units.length > 0 && (
         <div role="group" aria-label="Send them to">
-          <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : manoeuvre ? 'These units can’t go anywhere together.' : 'Christianity sends one unit: pick just one.'}</div>
+          <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : manoeuvre ? (emptiesOrigin ? `These units can’t go anywhere together: leave at least one unit in ${t.areaName(p.origin!)} (06.021).` : 'These units can’t go anywhere together.') : 'Christianity sends one unit: pick just one.'}</div>
           <div className="flex flex-wrap gap-1.5">
             {targets.map(({ area, steps, conflict, how }) => (
               <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${conflict ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)} (${steps} area${steps === 1 ? '' : 's'} away${conflict ? ', conflict' : ''}${how ? `, ${how}` : ''})`}>

@@ -483,7 +483,7 @@ describe('map table', () => {
       if (!/: (\d+) of \1 chosen/.test(b.getAttribute('aria-label')!)) fireEvent.click(b)
     }
     if (!routes(s, st.player, [], all.flatMap((r) => r.unitIds), []).has(target)) {
-      expect(within(box).getByText(/These can’t get there/)).toBeTruthy()
+      expect(within(box).getByText(/These can’t get there|Leave at least one unit/)).toBeTruthy()
       expect(send()).toBeDisabled()
     }
     // Back to one unit per area, and send: the plan has a move per area, submitted as one action.

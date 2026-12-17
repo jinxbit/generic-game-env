@@ -23,7 +23,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
-import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, religionName, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
@@ -660,17 +660,17 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : (political && !realm(id) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
             {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
           </g>
         )
       })}
-      {/* The holders' colours (faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
+      {/* The holders' colours (opaque for an empire on the political map, with a darker outline, and neutral land's terrain muted under a faint kingdom wash: Lior, 17 Dec 2026; faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
       {(political || contents) && (
         <g pointerEvents="none">
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
-            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? 0.45 : 0.14} opacity={faded(id) ? 0.3 : 1} />
+            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? (realm(id) ? 1 : 0.3) : 0.14} opacity={faded(id) ? 0.3 : 1} />
           })}
           {/* Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
           {[...landIds, ...g.islands.keys()].map((id) => {
@@ -683,7 +683,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
                 <clipPath id={`realm-clip-${id}`}>
                   <path d={outline.get(id)} />
                 </clipPath>
-                <path d={d} fill="none" stroke={hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
+                <path d={d} fill="none" stroke={political && r ? frontierColour(hc) : hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
               </g>
             )
           })}

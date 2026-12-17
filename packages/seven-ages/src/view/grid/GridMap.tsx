@@ -889,7 +889,7 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
   // the empire and build outlines run and hid it (Lior, 15 Dec 2026); it draws
   // the map's own city, fort, temple and artefact icons (SiteRow, 17 Dec).
   const siteH = 3.2 * k
-  const siteY = y0 + nameSize + 1.2 + siteH / 2
+  const siteY = y0 + nameSize + 2.2 + siteH / 2
   const top = y0 + nameSize + 2.4 + (hasSite ? siteH + 0.6 : 0)
   const bottom = y0 + w - 1.8
   const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ChatPanel } from '../components/ChatPanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
-import { applyAction, buildGameLog, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, createGameLogBuilder, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameUiFor } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
@@ -543,17 +543,20 @@ export function GamePage() {
    * the log panel marks the reviewed step and what hasn't happened yet at that
    * point, and its lines jump the review to their move.
    */
+  // Keeps its work between moves: rebuilding a long game's log from genesis
+  // after every move froze the page for seconds (createGameLogBuilder).
+  const gameLogBuilder = useMemo(() => (genesis ? createGameLogBuilder(genesis) : null), [genesis])
   const visibleGameLog = useMemo(() => {
     // A view-log game's entries carry their narration, already worded for
     // this viewer by the server.
     if (viewLog && gameState) return buildGameLogFromViewerEntries(gameState.actionHistory as unknown as ViewerLogEntry[])
-    if (!genesis || !gameState) return []
+    if (!gameLogBuilder || !gameState) return []
     try {
-      return redactGameLog(buildGameLog(genesis, gameState.actionHistory), gameState, me?.id ?? null)
+      return redactGameLog(gameLogBuilder.build(gameState.actionHistory).events, gameState, me?.id ?? null)
     } catch {
       return []
     }
-  }, [genesis, gameState, me?.id, viewLog])
+  }, [gameLogBuilder, gameState, me?.id, viewLog])
 
   /** The most recently updated other game that's waiting on one of this user's seats. */
   const nextGameNeedingInput = useMemo(() => {

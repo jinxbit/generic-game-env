@@ -26,6 +26,7 @@ import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
+import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
@@ -844,7 +845,7 @@ interface Chip {
  * ships carry), another's top counter and how many more (all the rules let
  * you see), then its leaders.
  */
-function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
+export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
   const fg = ink(sk.colour)
   const chip = (type: string, after?: string): Chip => {
     const t = UNIT_TYPE[type]
@@ -858,14 +859,15 @@ function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
       if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
     } else out.push(chip(sk.units[0].type, sk.units.length > 1 ? `+${sk.units.length - 1}` : undefined))
   }
-  for (const l of sk.leaders) out.push({ text: '♛', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: '#fff', title: l.named ? l.name : 'leader' })
+  // A leader shows its types' letters, like its counter (Ta·St), so the list says what each one is (Lior, 17 Dec 2026).
+  for (const l of sk.leaders) out.push({ text: l.types.length ? l.types.map(leaderAbbr).join('·') : '—', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: l.named ? '#fff' : '#111827', title: `${l.named ? l.name : 'Leader'}: ${leaderTypesText(l.types)}` })
   return out
 }
 
 /**
  * An area in Contents mode: its name, then one row per stack (a dot in the
  * empire's colour, then chips in the counter colour: the unit type's icon
- * with a count, ♛ per leader; a row that runs out of room wraps, and a full
+ * with a count, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
  * square gets smaller chips before anything is left out). What
  * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
  * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. A thin

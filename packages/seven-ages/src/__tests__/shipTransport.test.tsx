@@ -125,37 +125,12 @@ describe('ship transport in the planner', () => {
     expect(screen.getByRole('group', { name: 'Move from Syria to' })).toBeTruthy()
   }, 30000)
 
-  it('units picked in the map ring: picking a ship offers to load one land unit, and the destinations follow', () => {
-    const { s, me, ship, spears } = f5()
+  it('no ring of units on the map: an area picked to move from opens its destinations in the Orders (Lior, 17 Dec 2026)', () => {
+    const { s, me } = f5()
     const { container } = render(view(s, me, []))
     fireEvent.click(screen.getByRole('button', { name: /^Syria: \d+ units? can move$/ }))
-    // The ring on the map: units first, as before.
-    const galley = [...container.querySelectorAll('svg g[role="button"]')].find((el) => /^galley: 0 of /i.test(el.getAttribute('aria-label') ?? ''))
-    expect(galley, 'the galley in the ring').toBeTruthy()
-    fireEvent.click(galley!)
-    const unitsBox = screen.getByRole('group', { name: 'Units in Syria' })
-    expect(within(unitsBox).getByRole('button', { name: /^Galley: 1 of 1/ })).toBeTruthy()
-    const sendTo = () => within(screen.getByRole('group', { name: 'Send them to' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    const shipOnly = sendTo()
-    const load = within(unitsBox).getByRole('group', { name: /^Load the ship/ })
-    fireEvent.click(within(load).getByRole('button', { name: 'Load Spear' }))
-    // One land unit per ship: loaded, the button unloads; the carried pair reaches land overseas.
-    expect(within(load).getByRole('button', { name: 'Unload Spear' })).toBeTruthy()
-    const carried = sendTo()
-    expect(shipOnly.length).toBeGreaterThan(0)
-    // The destinations are the pair's, as the rules give them — overseas land the spear can't reach on foot among them.
-    const areaName = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
-    const names = carried.map((x) => x!.replace(/^Send to (.*?) \(.*$/, '$1')).sort()
-    const pair = [...routes(s, me, [], [ship, spears[0]], []).keys()]
-    expect(names).toEqual(pair.map(areaName).sort())
-    expect(pair.some((a) => !destinations(s, s.game, me, [spears[0]], []).has(a) && s.game.map.areas.find((x) => x.id === a)?.kind === 'land')).toBe(true)
-    // A second spear: the stack splits (land overland, galley by sea) or the galley carries one.
-    fireEvent.click(within(unitsBox).getByRole('button', { name: /^Spear: 1 of/ }))
-    const split = sendTo()
-    expect(split.length).toBeGreaterThan(0)
-    // Where they can't all go as one stack, they split; coast-to-coast neighbours they reach together, the spears walking (AMBIG-27).
-    const three = routes(s, me, [], [ship, spears[0], spears[1]], [])
-    expect(split.map((x) => x!.replace(/^Send to (.*?) \(.*$/, '$1')).sort()).toEqual([...three.keys()].map(areaName).sort())
+    expect([...container.querySelectorAll('svg g[role="button"]')].some((el) => /^galley: \d+ of /i.test(el.getAttribute('aria-label') ?? ''))).toBe(false)
+    expect(screen.getByRole('group', { name: 'Move from Syria to' })).toBeTruthy()
   }, 30000)
 
   it('to a land neighbour along the coast, nothing is loaded: no load buttons, the land units walk (AMBIG-27)', () => {

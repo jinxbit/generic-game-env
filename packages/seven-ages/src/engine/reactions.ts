@@ -34,6 +34,7 @@ import type { PlayerId, ReactionPart, ReactionPlay, WindowMoment } from '../type
 
 /** The moments other players are asked at (./windows.ts). */
 export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startChosen', 'actionEnd', 'discard', 'retreat']
+import { recordBattleReactions } from './battleCards.ts'
 import { chronicle, clone, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
 
 /** An event name as the cancel clauses write it: lower case, letters only, without the "(C)" timing notes. */
@@ -327,6 +328,7 @@ function resolve(ctx: Ctx, run: ReactionRun): void {
     }
     if (p.kind === 'intervention') g.intervention = { cardId: Number(p.choice), player: p.player }
   }
+  recordBattleReactions(ctx, plays, stands, base)
   try {
     run(ctx, base, stands[0])
   } finally {

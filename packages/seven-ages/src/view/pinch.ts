@@ -5,9 +5,16 @@
 // down the drawing is only scaled and moved with a CSS transform (the
 // compositor's job, once per frame), round the point between the fingers;
 // when they lift, the transform goes and the zoom is applied once for real —
-// width and scroll — landing exactly where the transform showed it. The
-// browser's own page zoom stays out (the scroller is `touch-action: pan-x
-// pan-y`, and these touchmoves are cancelled); one finger scrolls natively.
+// width and scroll — landing exactly where the transform showed it. One
+// finger scrolls natively.
+//
+// The listeners are passive: a touchmove listener that may cancel makes
+// iPhone Safari wait for the page's script on every finger move, so the
+// scroll stuttered whenever the page was busy drawing the map (Lior, 17 Dec
+// 2026). Nothing needs cancelling: the scroller is `touch-action: pan-x
+// pan-y`, which keeps the browser's own page zoom out, and while two fingers
+// are down the scroller is `overflow: hidden`, so their native two-finger pan
+// doesn't move the map under the transform.
 
 type Pinch = {
   /** Finger distance and midpoint (box coordinates) when the pinch began. */
@@ -35,6 +42,7 @@ export function pinchZoom(o: {
   /** The pinch ended (React catches up). */
   done: () => void
 }): (e: TouchEvent) => void {
+  // Register it with { passive: true } (see the top of this file).
   let p: Pinch | null = null
   const paint = () => {
     const inn = o.inner()
@@ -54,6 +62,7 @@ export function pinchZoom(o: {
     inn.style.transform = ''
     inn.style.transformOrigin = ''
     inn.style.willChange = ''
+    el.style.overflow = ''
     o.apply(was.z0 * was.scale, was.m0x, was.m0y)
     el.scrollLeft -= was.mx - was.m0x
     el.scrollTop -= was.my - was.m0y
@@ -69,13 +78,13 @@ export function pinchZoom(o: {
     const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     const mx = (a.clientX + b.clientX) / 2 - box.left
     const my = (a.clientY + b.clientY) / 2 - box.top
-    if (e.cancelable) e.preventDefault()
     if (!p) {
       if (!dist) return
       const r = inn.getBoundingClientRect()
       p = { d0: dist, m0x: mx, m0y: my, z0: o.zoom(), ox: r.left - box.left, oy: r.top - box.top, mx, my, scale: 1, frame: null }
       inn.style.transformOrigin = '0 0'
       inn.style.willChange = 'transform'
+      el.style.overflow = 'hidden'
       return
     }
     p.scale = o.clamp((p.z0 * dist) / p.d0) / p.z0

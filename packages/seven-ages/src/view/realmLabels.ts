@@ -6,7 +6,8 @@
 // when they share a land border or a crossing arrow (a strait). Areas joined
 // only by sea are separate pieces, and so are areas that meet only round the
 // edge of the map (a `wrap` border, drawn apart). Seas an empire holds are
-// tinted but never named.
+// tinted but never named. Kingdom land (held by no empire) is treated as one
+// more realm, named "Neutral" (Lior, 17 Dec 2026).
 //
 // With the areas' outlines (the CE map's shapes), a label is fitted inside its
 // own piece: candidate positions (the piece's centre and its areas' centres)
@@ -14,8 +15,8 @@
 // each, the label is centred on the piece's interior chord, and its font is
 // the largest (up to a cap by the piece's size, down to a minimum) whose
 // whole text box stays inside the piece. A name too long even at the minimum
-// is shortened ("Celts, Gauls" → "Celts"; "Phoenicians" → "Phoe.", then
-// "Pho", at any slant); if even that won't fit, the piece goes unnamed (its
+// is shortened to its first word ("Celts, Gauls" → "Celts", at any slant;
+// never clipped mid-word); if even that won't fit, the piece goes unnamed (its
 // hover card still says whose it is).
 // Labels are then placed biggest piece first, each taking its best candidate
 // that overlaps no label already placed (rotated boxes), shrinking before
@@ -32,6 +33,14 @@ import type { AreaId, EmpireId, GameData, MapData } from '../types.ts'
 
 type Area = MapData['areas'][number]
 
+/** What the Political map calls kingdom land. */
+export const NEUTRAL_NAME = 'Neutral'
+
+/** A realm's name: its empire's, or Neutral for the kingdoms. */
+function realmName(game: GameData, holder: EmpireId): string {
+  return holder === 'kingdom' ? NEUTRAL_NAME : game.empires[holder].name
+}
+
 export interface RealmLabel {
   empireId: EmpireId
   name: string
@@ -46,12 +55,12 @@ export interface RealmLabel {
   length: number
 }
 
-/** Each empire's land areas, in connected groups (see the header). Largest group first. */
+/** Each empire's land areas, and the kingdoms' (under 'kingdom'), in connected groups (see the header). Largest group first. */
 export function realmGroups(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean): Map<EmpireId, AreaId[][]> {
   const m = indexMap(map)
   const holder = (id: AreaId) => {
     const h = game.areas[id]?.heldBy
-    return h && h !== 'kingdom' && game.empires[h] && isLand(m, id) && (!drawn || drawn(id)) ? h : null
+    return h && (h === 'kingdom' || game.empires[h]) && isLand(m, id) && (!drawn || drawn(id)) ? h : null
   }
   const out = new Map<EmpireId, AreaId[][]>()
   const seen = new Set<AreaId>()
@@ -83,7 +92,7 @@ export function realmLabels(map: MapData, game: GameData, drawn?: (id: AreaId) =
   if (shapes) return fittedLabels(map, game, drawn, shapes)
   const labels: RealmLabel[] = []
   for (const [empireId, groups] of realmGroups(map, game, drawn)) {
-    for (const ids of groups) labels.push(place(empireId, game.empires[empireId].name, ids.map((id) => byId.get(id)!)))
+    for (const ids of groups) labels.push(place(empireId, realmName(game, empireId), ids.map((id) => byId.get(id)!)))
   }
   labels.sort((a, b) => b.fontSize - a.fontSize)
   const placed: RealmLabel[] = []
@@ -203,14 +212,15 @@ function chordMid(inside: Inside, x: number, y: number, angle: number): [number,
   return [x + m * ux, y + m * uy]
 }
 
-/** Shorter forms of a name, longest first: "Celts, Gauls" → "Celts", "Celt."; "Phoenicians" → "Phoe.", "Pho". */
+/**
+ * Shorter forms of a name, longest first: only its first word ("Celts, Gauls"
+ * → "Celts", "Beaker People" → "Beaker"). Never a clipped word: "BEA", "ETR",
+ * "SYRA" on small pieces looked broken (Lior, 17 Dec 2026), so a piece too
+ * small for a whole word goes unnamed.
+ */
 export function shortNames(name: string): string[] {
-  const out: string[] = []
   const first = name.split(/[,\s]+/).filter(Boolean)[0] ?? name
-  if (first.length < name.length && first.length >= 3) out.push(first)
-  if (first.length > 5) out.push(`${first.slice(0, 4)}.`)
-  if (first.length > 3) out.push(first.slice(0, 3))
-  return out
+  return first.length < name.length && first.length >= 3 ? [first] : []
 }
 
 /** A label's text box as four corners. */
@@ -276,7 +286,8 @@ export function candidates(empireId: EmpireId, fullName: string, areas: Area[], 
   const centres: [number, number][] = [[cx, cy], ...near.map((a): [number, number] => [a.x, a.y]), ...big.map((p): [number, number] => [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])]
   const cap = n === 1 ? 7 : Math.max(7, Math.min(22, 4 + Math.sqrt(n) * 3.2))
   const ids = areas.map((a) => a.id)
-  for (const [name, angles] of [[fullName, base], ...shortNames(fullName).map((x) => [x, base] as const), ...shortNames(fullName).slice(-1).map((x) => [x, wide] as const)] as const) {
+  const names = [fullName, ...shortNames(fullName)]
+  for (const [name, angles] of [...names.map((x) => [x, base] as const), [names[names.length - 1], wide] as const] as const) {
     const out: Candidate[] = []
     for (const angle of angles) {
       for (const [x0, y0] of centres) {
@@ -303,7 +314,7 @@ function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => bool
     for (const ids of groups) {
       const polys = () => ids.flatMap((id) => polysOf(shapes, id))
       // A piece's candidates depend only on its areas and name: cached, so a redraw after an action that moves no border is cheap.
-      const name = game.empires[empireId].name
+      const name = realmName(game, empireId)
       const key = `${name}|${[...ids].sort().join(',')}`
       let cache = FIT_CACHE.get(shapes)
       if (!cache) FIT_CACHE.set(shapes, (cache = new Map()))

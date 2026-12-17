@@ -6,7 +6,8 @@
 // events carry the rounds).
 
 import { cardById } from '../data/cards/index.ts'
-import type { ConflictBreakdown, ConflictRound } from '../types.ts'
+import type { ChronicleEvent, ConflictBreakdown, ConflictRound, PlayerId } from '../types.ts'
+import { battleCardLines } from './battleCards.ts'
 import { groupUnits } from './groupUnits.ts'
 import { UnitStack } from './UnitShield.tsx'
 import { ArtefactBadge } from './ArtefactBadge.tsx'
@@ -166,9 +167,37 @@ export function CombatRounds({ rounds, names }: { rounds: ConflictRound[]; names
   )
 }
 
-/** Recent battles from the chronicle, newest first; the newest is open. */
-export function RecentBattles({ events, areaName }: { events: { seq: number; turn: number; text: string; areas?: string[]; data?: Record<string, unknown> }[]; areaName: (id: string) => string }) {
-  const battles = events.filter((e) => (e as { kind?: string }).kind === 'battle').slice(-3).reverse()
+/** The event cards played in a battle: who played each, and what it did. Nothing when none was. */
+export function BattleCards({ event, chronicle, playerName }: { event: ChronicleEvent; chronicle: readonly ChronicleEvent[]; playerName: (id: PlayerId) => string }) {
+  const cards = battleCardLines(event, chronicle)
+  if (!cards.length) return null
+  return (
+    <section aria-label="Cards played" className="mb-2 flex flex-col gap-1">
+      <h4 className="text-xs font-semibold text-neutral-300">Cards played</h4>
+      {cards.map((c, i) => (
+        <div key={i} className={`rounded border-l-2 bg-neutral-900 px-2 py-1 text-xs ${c.changed === 'yes' ? 'border-emerald-600' : c.changed === 'no' ? 'border-neutral-600' : 'border-amber-600'}`}>
+          <div className="text-neutral-400">
+            <strong className="text-amber-200" title={cardById(c.cardId).event.text}>
+              {c.name}
+            </strong>
+            {c.player && ` · played by ${playerName(c.player)}`}
+            {c.on && ` on ${c.on}`}
+            {c.when && `, ${c.when}`}
+          </div>
+          {c.lines.map((l, k) => (
+            <div key={k} className="text-neutral-200">
+              {l}
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** Recent battles from the chronicle, newest first; the newest is open. `onOpen`: show a battle's result window again. */
+export function RecentBattles({ events, areaName, playerName, onOpen }: { events: ChronicleEvent[]; areaName: (id: string) => string; playerName: (id: PlayerId) => string; onOpen?: (seq: number) => void }) {
+  const battles = events.filter((e) => e.kind === 'battle').slice(-3).reverse()
   if (battles.length === 0) return null
   return (
     <div className="flex flex-col gap-1 rounded border border-neutral-800 p-2">
@@ -187,6 +216,14 @@ export function RecentBattles({ events, areaName }: { events: { seq: number; tur
                 </span>
               )}
             </summary>
+            <div className="mt-1">
+              {onOpen && (
+                <button type="button" className="mb-2 rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800" onClick={() => onOpen(b.seq)}>
+                  Open the result
+                </button>
+              )}
+              <BattleCards event={b} chronicle={events} playerName={playerName} />
+            </div>
             {d.rounds?.length ? <div className="mt-1"><CombatRounds rounds={d.rounds} names={d.sides ?? { active: 'Attacker', defender: 'Defender' }} /></div> : <p className="text-xs text-neutral-500">{b.text}</p>}
           </details>
         )

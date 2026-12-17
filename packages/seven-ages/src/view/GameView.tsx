@@ -165,7 +165,7 @@ function PageView({ state, myPlayerId, submitting, onAction }: GameViewProps<Gam
               <ActionPanel state={s} me={myPlayerId} submitting={submitting} onAction={onAction} selected={selected} onSelect={setSelected} hide={moving ? (moving.plan.length ? ['MOVE', 'END_MOVEMENT', 'REMOVE_DISORDER'] : ['MOVE']) : []} />
             </>}
 
-            <RecentBattles events={g.chronicle} areaName={(id) => g.map.areas.find((a) => a.id === id)?.name ?? id} />
+            <RecentBattles events={g.chronicle} areaName={(id) => g.map.areas.find((a) => a.id === id)?.name ?? id} playerName={(id) => s.players.find((p) => p.id === id)?.displayName ?? id} />
           </div>
           <Sidebar state={s} me={myPlayerId} focusCard={focusCard} onFocusCard={onFocusCard} />
         </div>

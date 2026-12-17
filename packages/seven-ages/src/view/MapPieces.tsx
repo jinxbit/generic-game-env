@@ -292,6 +292,103 @@ export function Site({ g, area, cx, cy, detail, layers }: { g: GameData; area: M
   )
 }
 
+/** A fort as a round icon: a grey disc with a crenellated tower (Lior, 17 Dec 2026), for compact site rows. */
+export function FortIcon({ cx, cy, r }: { cx: number; cy: number; r: number }) {
+  const u = r / 10
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={r} fill="#cbd5e1" stroke="#0b0f17" strokeWidth={r * 0.14} />
+      <path
+        transform={`translate(${cx - 6 * u} ${cy - 6.5 * u}) scale(${u})`}
+        d="M0 0h2.4v2h2.4V0h2.4v2h2.4V0H12v4.6h-1.2V13H1.2V4.6H0z"
+        fill="#0b0f17"
+      />
+      <path transform={`translate(${cx - 1.4 * u} ${cy + 1.8 * u}) scale(${u})`} d="M0 4.7V1.4a1.4 1.4 0 0 1 2.8 0v3.3z" fill="#cbd5e1" />
+    </g>
+  )
+}
+
+/**
+ * What stands in an area as a compact row of icons, `h` high and centred on
+ * (cx, cy): the city ring with its value (★ a capital, dashed grey when
+ * disordered), the round fort, the temple disc with its religion's sign and
+ * the artefacts' diamond — the same pieces the map draws (Site), for the grid
+ * map's Contents squares (Lior, 17 Dec 2026). Returns null when there's
+ * nothing to show.
+ */
+export function SiteRow({ g, area, cx, cy, h, layers }: { g: GameData; area: AreaId; cx: number; cy: number; h: number; layers: Layers }): ReactNode {
+  const st = g.areas[area]
+  if (!st) return null
+  const r = h / 2
+  const gap = h * 0.25
+  const items: { w: number; draw: (x: number) => ReactNode }[] = []
+  if (layers.sites) {
+    const holder = st.heldBy && st.heldBy !== 'kingdom' ? g.empires[st.heldBy] : null
+    const ring = st.disordered ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#e2e8f0'
+    if (st.city) {
+      const label = st.capitalOf ? `★${st.city}` : `${st.city}`
+      const w = Math.max(h, label.length * h * 0.6 + h * 0.35)
+      items.push({
+        w,
+        draw: (x) => (
+          <g key="city">
+            <rect x={x} y={cy - r} width={w} height={h} rx={r} fill="#0f172a" fillOpacity={0.75} stroke={ring} strokeWidth={h * 0.11} strokeDasharray={st.disordered ? `${h * 0.25} ${h * 0.18}` : undefined} />
+            <text x={x + w / 2} y={cy + h * 0.29} textAnchor="middle" fontSize={h * 0.78} fontWeight={700} fill={st.capitalOf ? '#fde047' : st.disordered ? '#d1d5db' : '#fff'}>
+              {label}
+            </text>
+          </g>
+        ),
+      })
+    } else if (st.disordered) {
+      items.push({ w: h * 0.8, draw: (x) => <circle key="dis" cx={x + h * 0.4} cy={cy} r={h * 0.34} fill="none" stroke="#9ca3af" strokeWidth={h * 0.11} strokeDasharray={`${h * 0.2} ${h * 0.15}`} /> })
+    }
+    if (st.fort) items.push({ w: h, draw: (x) => <FortIcon key="fort" cx={x + r} cy={cy} r={r} /> })
+  }
+  if (layers.artefacts) {
+    const temple = st.temple
+    if (temple) {
+      items.push({
+        w: h,
+        draw: (x) => (
+          <g key="temple">
+            <circle cx={x + r} cy={cy} r={r} fill={RELIGION_COLOUR[temple.religion]} stroke="#0b0f17" strokeWidth={h * 0.07} />
+            <ReligionSign religion={temple.religion} cx={x + r} cy={cy} size={h * 0.7} back={RELIGION_COLOUR[temple.religion]} />
+          </g>
+        ),
+      })
+    }
+    if (st.artefacts.length) {
+      const n = st.artefacts.length
+      const w = n > 1 ? h * 1.45 : h * 0.8
+      items.push({
+        w,
+        draw: (x) => (
+          <g key="art">
+            <path d={`M${x + h * 0.4} ${cy - r}l${h * 0.4} ${r}l${-h * 0.4} ${r}l${-h * 0.4} ${-r}z`} fill={ARTEFACT_COLOUR[ARTEFACT_BY_ID[st.artefacts[0].id]?.colour ?? 'green'] ?? '#34d399'} stroke="#0b0f17" strokeWidth={h * 0.07} />
+            {n > 1 && (
+              <text x={x + h * 0.88} y={cy + h * 0.3} fontSize={h * 0.75} fontWeight={800} fill="#ecfdf5" stroke="#0b0f17" strokeWidth={h * 0.08} paintOrder="stroke">
+                {n}
+              </text>
+            )}
+          </g>
+        ),
+      })
+    }
+  }
+  if (!items.length) return null
+  const total = items.reduce((t, it) => t + it.w, 0) + gap * (items.length - 1)
+  let x = cx - total / 2
+  return (
+    <g pointerEvents="none">
+      {items.map((it) => {
+        const el = it.draw(x)
+        x += it.w + gap
+        return el
+      })}
+    </g>
+  )
+}
+
 /**
  * An own stack fanned out: its counters grouped by type with counts, and its
  * leaders — drawn above the token on hover, pinned while the area is

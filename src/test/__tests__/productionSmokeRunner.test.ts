@@ -57,7 +57,9 @@ describe('production smoke runner', () => {
         // hash-verified. `runProductionSmoke` already fails on a rebuild that
         // missed; this is the other half — a deployment that quietly ignored
         // `protocol: 2` and answered everything in full used to pass silently.
-        expect(report.deltaResponses).toBeGreaterThan(report.actionsSubmitted! * 0.9)
+        // An undo or redo is answered with the state itself as the new base
+        // (`baseStateResponses`), which the runner still checks by replay.
+        expect(report.deltaResponses! + report.baseStateResponses!).toBeGreaterThan(report.actionsSubmitted! * 0.9)
         expect(report.fullResponses).toBeLessThanOrEqual(fixture.finalState.players.length + 2)
       } else {
         // A client-trusted game is skipped with a reason rather than forced

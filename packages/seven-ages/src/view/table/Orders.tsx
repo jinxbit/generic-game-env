@@ -2002,11 +2002,11 @@ function DisorderButtons({ t }: { t: Table }) {
 }
 
 /**
- * Units first, then where: for units already picked in the map's ring (or a
- * clicked arrow), for moving the starting units at setup, and for
+ * Units first, then where: for units picked again from a clicked arrow (the
+ * map has no ring of units any more, Lior, 17 Dec 2026), for moving the starting units at setup, and for
  * Christianity's conversion. (A Manoeuvre from the panel picks where first:
  * ./MoveTo.tsx with `from`.) The picked area's units
- * (grouped as the map's ring groups them, a click for one more of a kind) and
+ * (grouped by kind, a click for one more of a kind) and
  * leaders, then where the picked units can go — `p.targets`, the same engine
  * dry runs the map outlines — nearest first, a ⚔ where another empire stands.
  * A destination plans the move (the map draws its arrow) and keeps the area

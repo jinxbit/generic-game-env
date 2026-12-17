@@ -172,6 +172,30 @@ export function empiresByGlory(t: Table, d: HarvestData): EmpireHarvest[] {
   return rows.sort((a, b) => a.rank - b.rank || seat(a.owner) - seat(b.owner) || t.empireName(a.empireId).localeCompare(t.empireName(b.empireId)))
 }
 
+/**
+ * Each empire's glory and place at the latest Harvest (empiresByGlory), for a
+ * line beside it elsewhere — the action selection's rows (./Orders.tsx
+ * MarkersFlow; Lior, 17 Dec 2026). Empty before the first Harvest.
+ */
+export function lastHarvestGlory(t: Table): { turn: number; of: number; byEmpire: Map<EmpireId, EmpireHarvest> } | null {
+  const ev = harvestEvents(t.g).at(-1)
+  if (!ev) return null
+  const rows = empiresByGlory(t, (ev.data ?? {}) as HarvestData)
+  return { turn: ev.turn, of: rows.length, byEmpire: new Map(rows.map((r) => [r.empireId, r])) }
+}
+
+/** "+3 · 2nd of 9": an empire's glory and place at the latest Harvest, with the why in its title; nothing if it wasn't scored. */
+export function HarvestGloryChip({ id, last }: { id: EmpireId; last: ReturnType<typeof lastHarvestGlory> }) {
+  const r = last?.byEmpire.get(id)
+  if (!last || !r) return null
+  const why = r.scored.map((l) => `${l.what}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${signed(l.glory)}`).join(' · ') || 'nothing scored'
+  return (
+    <span className="shrink-0 rounded bg-neutral-800/80 px-1 text-[11px] text-neutral-400 tabular-nums" title={`Last Harvest (turn ${last.turn}): ${signed(r.glory)} glory, ${ordinal(r.rank)} of ${last.of} empires — ${why}`} aria-label={`Last Harvest: ${signed(r.glory)} glory, ${ordinal(r.rank)} of ${last.of}`}>
+      <strong className={gloryClass({ glory: r.glory })}>{signed(r.glory)}</strong> · {ordinal(r.rank)}/{last.of}
+    </span>
+  )
+}
+
 /** Why `a` was placed above `b` on equal values (11.005), or null if they don't tie. */
 export function tieBreak(a: HarvestCompetitor, b: HarvestCompetitor): 'philosophers' | 'seat' | null {
   if (a.value !== b.value || a.value <= 0 || a.rank === undefined || b.rank === undefined) return null

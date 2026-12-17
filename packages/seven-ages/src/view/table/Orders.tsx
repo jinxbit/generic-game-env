@@ -47,7 +47,7 @@ import { ActionPreviewHover } from './ActionPreview.tsx'
 import { areaHover } from './areaHover.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
-import { HarvestNotice, harvestJustHappened } from './HarvestReport.tsx'
+import { HarvestGloryChip, HarvestNotice, harvestJustHappened, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
@@ -625,6 +625,8 @@ function MarkersFlow({ t }: { t: Table }) {
   const startNow = startChecks(t)
   // The highlighted empire row (the top one until another is clicked; choosing a face moves it to the next empire without one): its card is pinned in the Empires dock and the map turns to it (./EmpiresPanel.tsx markerEmpire).
   const lit = markerEmpire(t)
+  // Each empire's glory and place at the last Harvest, beside its name (Lior, 17 Dec 2026).
+  const harvested = lastHarvestGlory(t)
   const pick = (key: string) => {
     if (!t.g.empires[key]) return
     if (key === lit) {
@@ -713,7 +715,7 @@ function MarkersFlow({ t }: { t: Table }) {
         {mine.map((e) =>
           row(
             e.id,
-            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
+            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong><HarvestGloryChip id={e.id} last={harvested} /></>,
             faces[e.id] ?? null,
             (f) => {
               setFaces({ ...faces, [e.id]: f })

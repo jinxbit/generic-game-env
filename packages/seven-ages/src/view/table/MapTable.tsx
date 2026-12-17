@@ -65,6 +65,7 @@ import { TopBar } from './TopBar.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
+import { AreaSearch } from './AreaSearch.tsx'
 
 const GAME_TYPE = 'seven-ages'
 
@@ -290,6 +291,8 @@ function stepMarks(t: Table, focus: number | null) {
       badges[a] = { text: opts.length === 1 ? optionText(opts[0], t) : `${opts.length} options`, tone: 'ok' }
     }
   }
+  // What the step lets you choose, before the outlines only pointed or flashed areas get (the ~ search lists these first, ./AreaSearch.tsx).
+  const choosable = [...highlight]
   // An area pointed at keeps an outline of its own.
   if (t.peek) {
     highlight.add(t.peek.area)
@@ -301,7 +304,7 @@ function stepMarks(t: Table, focus: number | null) {
   }
   const focusAreas = focus ? startOptions(t.ctx, cardById(focus)).flat() : []
   for (const a of focusAreas) highlight.add(a)
-  return { highlight: [...highlight], mergeHighlight: [...buildable], dimmed, badges, focusAreas }
+  return { highlight: [...highlight], choosable, mergeHighlight: [...buildable], dimmed, badges, focusAreas }
 }
 
 /** Map-mode washes: the viewer's range, or each realm's religion. */
@@ -614,6 +617,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
           <AmbitionTipCard t={t} peek={t.ambitionPeek} />
         </Tooltip>
       )}
+      {!compact && <AreaSearch t={t} choosable={marks.choosable} badges={marks.badges} onPick={onSelect} />}
       <CombatBoard t={t} />
       <TradeTable t={t} />
       <FloatingPanels api={api} render={render} />

@@ -49,6 +49,7 @@ import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestGloryChip, HarvestNotice, harvestJustHappened, lastHarvestGlory } from './HarvestReport.tsx'
 import { LastActionChip, lastActions } from './LastActionChip.tsx'
+import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
@@ -632,7 +633,7 @@ function MarkersFlow({ t }: { t: Table }) {
   const lit = markerEmpire(t)
   // Each empire's glory and place at the last Harvest, beside its name (Lior, 17 Dec 2026).
   const harvested = lastHarvestGlory(t)
-  // What each empire did last time it acted (Lior, 17 Dec 2026).
+  // What each empire did last time it acted, and whether it is in a Dark age (../DarkAge.tsx) (Lior, 17 Dec 2026).
   const acted = lastActions(t.g)
   const pick = (key: string) => {
     if (!t.g.empires[key]) return
@@ -722,7 +723,7 @@ function MarkersFlow({ t }: { t: Table }) {
         {mine.map((e) =>
           row(
             e.id,
-            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong><HarvestGloryChip id={e.id} last={harvested} /><LastActionChip id={e.id} last={acted} turn={t.g.turn} /></>,
+            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong><HarvestGloryChip id={e.id} last={harvested} /><LastActionChip id={e.id} last={acted} turn={t.g.turn} /><DarkAgeBadge dark={darkAgeOf(t.viewCtx, e)} /></>,
             faces[e.id] ?? null,
             (f) => {
               setFaces({ ...faces, [e.id]: f })

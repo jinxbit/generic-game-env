@@ -45,6 +45,7 @@ function tableHotkeys(t: Table, treasury?: () => void): Hotkey[] {
     { key: 'Shift+key', keyLabel: 'Shift+key', label: 'Show that button’s tooltip instead of pressing it, while Shift is held', scope: 'Orders' },
     { key: 'k', label: 'Turn the key badges and their keys on or off (remembered in this browser)', scope: 'Orders', run: () => setKeyHintsOn(!keyHintsOn()) },
     ...(treasury ? [{ key: 'm', label: 'Show or hide the Treasury window: every empire’s money (floats it over the map, then puts it back)', scope: 'Map', run: treasury }] : []),
+    { key: '~ (area search)', keyLabel: '~', label: 'Find an area by name: type part of it (or its grid square), ↑↓ to choose, Enter picks it as a click on the map would, Esc closes (the key left of 1; ^ on a German keyboard)', scope: 'Map' },
     { key: 'h', label: 'Go to your empire’s homeland (the one acting)', scope: 'Map', run: () => t.showAreas(homelandAreas(t)) },
     { key: 'Wheel', keyLabel: 'Wheel', label: 'Zoom the map', scope: 'Map' },
     { key: 'Drag', keyLabel: 'Drag', label: 'Pan the map', scope: 'Map' },

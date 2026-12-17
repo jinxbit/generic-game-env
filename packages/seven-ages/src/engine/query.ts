@@ -226,7 +226,11 @@ export function leadersIn(ctx: Ctx, area: AreaId, empireId?: EmpireId): Leader[]
 /** Empires (and 'kingdom') with units in an area. */
 export function presentIn(ctx: Ctx, area: AreaId): (EmpireId | 'kingdom')[] {
   const out: (EmpireId | 'kingdom')[] = []
-  for (const u of Object.values(ctx.g.units)) if (u.area === area && !out.includes(u.empireId)) out.push(u.empireId)
+  const units = ctx.g.units
+  for (const k in units) {
+    const u = units[k]
+    if (u.area === area && !out.includes(u.empireId)) out.push(u.empireId)
+  }
   return out
 }
 
@@ -317,14 +321,32 @@ export function artefactMarkers(ctx: Ctx, empireId: EmpireId): string[] {
   const e = ctx.g.empires[empireId]
   if (!e) return []
   const out = [...e.cardArtefacts]
-  for (const [, a] of Object.entries(ctx.g.areas)) for (const m of a.artefacts) if (m.empireId === empireId) out.push(m.id)
+  // A plain key loop, not Object.entries: this runs for every artefact
+  // check (holds, hasEffect), and building the entry pairs of every area
+  // each time was most of a move's rules time on the CE map.
+  const areas = ctx.g.areas
+  for (const k in areas) {
+    const markers = areas[k].artefacts
+    for (let i = 0; i < markers.length; i++) if (markers[i].empireId === empireId) out.push(markers[i].id)
+  }
   return out
+}
+
+/** Whether `artefactMarkers(ctx, e.id)` includes `id`, without building the list. */
+function holdsMarker(ctx: Ctx, e: Empire, id: string): boolean {
+  if (e.cardArtefacts.includes(id)) return true
+  const areas = ctx.g.areas
+  for (const k in areas) {
+    const markers = areas[k].artefacts
+    for (let i = 0; i < markers.length; i++) if (markers[i].id === id && markers[i].empireId === e.id) return true
+  }
+  return false
 }
 
 /** Whether an empire holds an artefact marker (for prerequisites and glory). Blue benefits count (08.023). */
 export function holds(ctx: Ctx, empireId: EmpireId, id: string): boolean {
-  if (artefactMarkers(ctx, empireId).includes(id)) return true
   const e = ctx.g.empires[empireId]
+  if (e && holdsMarker(ctx, e, id)) return true
   const blue = ctx.g.blueMarkers[id]
   return Boolean(e && ctx.opts.artefactEffects && blue !== undefined && e.level >= blue)
 }
@@ -434,15 +456,45 @@ export function canCountIntoOcean(ctx: Ctx, e: Empire): boolean {
 }
 
 /**
+ * Who controls each area, from one pass over the units: the same answer as
+ * `controller(ctx, area)` for any area, without walking every unit again per
+ * area. Built per call by the range checks below, never kept between calls:
+ * the engine changes `ctx.g` in place while it applies a move.
+ */
+function controllerLookup(ctx: Ctx): (area: AreaId) => EmpireId | 'kingdom' | null {
+  const present = new Map<AreaId, (EmpireId | 'kingdom')[]>()
+  for (const u of Object.values(ctx.g.units)) {
+    const list = present.get(u.area)
+    if (!list) present.set(u.area, [u.empireId])
+    else if (!list.includes(u.empireId)) list.push(u.empireId)
+  }
+  return (area) => controllerOf(present.get(area) ?? [], ctx.g.areas[area]?.heldBy)
+}
+
+/** What a Range count needs to know about the counting empire, worked out once per check. */
+interface RangeRules {
+  controllerAt: (area: AreaId) => EmpireId | 'kingdom' | null
+  oceans: boolean
+  radio: boolean
+}
+
+function rangeRules(ctx: Ctx, e: Empire): RangeRules {
+  return { controllerAt: controllerLookup(ctx), oceans: canCountIntoOcean(ctx, e), radio: hasEffect(ctx, e.id, 'radio') || Boolean(specialsOf(ctx, e).rangeThrough) }
+}
+
+/**
  * Smallest number of areas from `from` to any of `targets` (05.002): you may
  * count into, but not through, another empire's areas (unless Radio), and into
  * oceans only if the empire may (05.003). Returns Infinity when unreachable.
  */
 export function distance(ctx: Ctx, e: Empire, from: AreaId, targets: Set<AreaId>, limit: number): number {
   if (targets.has(from)) return 0
+  return distanceWith(ctx, e, rangeRules(ctx, e), from, targets, limit)
+}
+
+function distanceWith(ctx: Ctx, e: Empire, rules: RangeRules, from: AreaId, targets: Set<AreaId>, limit: number): number {
+  if (targets.has(from)) return 0
   const m = ix(ctx)
-  const oceans = canCountIntoOcean(ctx, e)
-  const radio = hasEffect(ctx, e.id, 'radio') || Boolean(specialsOf(ctx, e).rangeThrough)
   const seen = new Set<AreaId>([from])
   let frontier = [from]
   for (let d = 1; d <= limit && frontier.length; d++) {
@@ -450,11 +502,11 @@ export function distance(ctx: Ctx, e: Empire, from: AreaId, targets: Set<AreaId>
     for (const a of frontier) {
       for (const n of m.neighbours.get(a) ?? []) {
         if (seen.has(n)) continue
-        if (isOcean(m, n) && !oceans) continue
+        if (isOcean(m, n) && !rules.oceans) continue
         seen.add(n)
         if (targets.has(n)) return d
-        const c = controller(ctx, n)
-        const blocked = c !== null && c !== 'kingdom' && c !== e.id && !radio
+        const c = rules.controllerAt(n)
+        const blocked = c !== null && c !== 'kingdom' && c !== e.id && !rules.radio
         if (!blocked) next.push(n)
       }
     }
@@ -468,9 +520,10 @@ export function inRangeOfAreas(ctx: Ctx, e: Empire, targets: AreaId[]): boolean 
   if (hasEffect(ctx, e.id, 'satellites')) return true
   const set = new Set(targets)
   const base = rangeOf(ctx, e)
+  const rules = rangeRules(ctx, e)
   for (const a of areasOf(ctx, e.id)) {
     const limit = hasLeaderIn(ctx, e.id, 'explorer', a) ? base * 2 : base
-    if (distance(ctx, e, a, set, limit) <= limit) return true
+    if (distanceWith(ctx, e, rules, a, set, limit) <= limit) return true
   }
   return false
 }

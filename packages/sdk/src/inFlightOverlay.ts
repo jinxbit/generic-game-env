@@ -28,6 +28,9 @@ export type InFlightOverlay = Omit<GameState, 'actionHistory'>
  */
 export function needsInFlightOverlay(trueState: GameState, view: GameState): boolean {
   if (view.actionHistory.length < trueState.actionHistory.length) return true
+  // An unredacted view (hotseat, admin, a game without hidden information)
+  // shares the true state's game: no need to serialise a big game twice.
+  if (view.game === trueState.game) return false
   return JSON.stringify(view.game) !== JSON.stringify(trueState.game)
 }
 

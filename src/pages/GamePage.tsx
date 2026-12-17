@@ -3,13 +3,15 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ChatPanel } from '../components/ChatPanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
-import { applyAction, buildGameLog, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameUiFor } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useChronicleBatches } from '../hooks/useChronicleBatches'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
+import { useWarmGameFunctions } from '../hooks/useWarmGameFunctions'
+import { createMovesAhead, type MovesAhead } from '../lib/movesAhead'
 import { useTrafficStats } from '../hooks/useTrafficStats'
 import { CHAT_PAGE_SIZE, formatUnreadBadge, getChatDisplayNames, isChatEnabled, listChatMessages, listOlderChatMessages } from '../lib/chatApi'
 import type { GameRow, PlayerRow } from '../lib/dbTypes'
@@ -163,8 +165,34 @@ export function GamePage() {
     if (latestVersionRef.current !== null && snapshot.version <= latestVersionRef.current) return
     latestVersionRef.current = snapshot.version
     latestBaseRef.current = snapshot.base ?? null
-    setGameState(snapshot.state)
+    confirmedStateRef.current = snapshot.state
     setVersion(snapshot.version)
+    // While moves shown ahead of the server are still on their way, they stay
+    // on screen; the server's state replaces them once the last is confirmed
+    // (submitShownAhead).
+    if (!movesAheadRef.current?.pending) showState(snapshot.state)
+  }
+
+  /** The state the server last confirmed, and the state on screen — ahead of it while moves shown at once are on their way (submitShownAhead). */
+  const confirmedStateRef = useRef<EngineGameState | null>(null)
+  const shownStateRef = useRef<EngineGameState | null>(null)
+  const [movesAheadCount, setMovesAheadCount] = useState(0)
+  /** Sends the moves shown at once, in order (src/lib/movesAhead.ts). Built once; its handlers only touch refs and state setters. */
+  const movesAheadRef = useRef<MovesAhead<{ gameId: string; action: Action }> | null>(null)
+  if (!movesAheadRef.current) {
+    movesAheadRef.current = createMovesAhead<{ gameId: string; action: Action }, { state: EngineGameState; base?: EngineGameState; version: number }>({
+      send: ({ gameId, action }) => applyActionEnforced(gameId, action, latestBaseRef.current, deltaContextRef.current ?? undefined),
+      confirmed: (result) => applyGameStateSnapshot({ state: result.state, base: result.base, version: result.version }),
+      refused: (error) => setActionError(typeof error === 'string' ? simpleError(error) : toAppError(error, 'Failed to send the move')),
+      settled: () => {
+        if (confirmedStateRef.current) showState(confirmedStateRef.current)
+      },
+      pendingChanged: setMovesAheadCount,
+    })
+  }
+  function showState(state: EngineGameState) {
+    shownStateRef.current = state
+    setGameState(state)
   }
 
   /**
@@ -178,7 +206,8 @@ export function GamePage() {
     let base = latestBaseRef.current
     if (!base) {
       const replay = deltaContextRef.current
-      if (!replay) return
+      // `gameState` is a move shown ahead of the server: not this version's base.
+      if (!replay || movesAheadRef.current?.pending) return
       base = deriveBaseFromView(gameState, replay) ?? null
       latestBaseRef.current = base
     }
@@ -427,6 +456,10 @@ export function GamePage() {
       : players.find((p) => p.user_id === session?.user.id)
   /** The signed-in user's own seat, regardless of admin mode — who SET_ADMIN_MODE is narrated as. */
   const ownSeat = players.find((p) => p.user_id === session?.user.id)
+  // A rule-enforced game's next move goes to apply-action: have a worker
+  // started for it while this browser may act (functionWarmup.ts).
+  const mayActNow = Boolean(game?.settings.ruleEnforcementEnabled) && gameState?.status === 'active' && (isHotseat ? gameState.pendingPlayerIds.length > 0 : !!ownSeat && gameState.pendingPlayerIds.includes(ownSeat.id))
+  useWarmGameFunctions(mayActNow, version)
   // Chronicle requests sent as batches are collected while the game is open (useChronicleBatches).
   const chronicleBatches = useChronicleBatches(game?.id ?? null, !!ownSeat && !!game && !!findGameDefinition(game.game_type, game.settings.rulesVersion)?.chronicleAI)
   const canConcede = !!me && gameState?.status === 'active' && !gameState.players.find((p) => p.id === me.id)?.eliminated
@@ -485,6 +518,13 @@ export function GamePage() {
    */
   const viewLog = isViewLogState(gameState)
   /**
+   * Whether a move can be shown before the server confirms it
+   * (submitShownAhead): only where this page holds the whole game — hotseat,
+   * or a game without hidden information. A hidden-information view holds
+   * placeholders the rules could read as if they were real.
+   */
+  const showsMovesAhead = !!gameState && !viewLog && (isHotseat || !gameState.hiddenInformationEnabled)
+  /**
    * History review for a view-log game: this viewer's view of genesis and
    * every entry's patch, fetched when review opens (reads never need it) and
    * again whenever the log has grown past what was fetched.
@@ -538,17 +578,20 @@ export function GamePage() {
    * the log panel marks the reviewed step and what hasn't happened yet at that
    * point, and its lines jump the review to their move.
    */
+  // Keeps its work between moves: rebuilding a long game's log from genesis
+  // after every move froze the page for seconds (createGameLogBuilder).
+  const gameLogBuilder = useMemo(() => (genesis ? createGameLogBuilder(genesis) : null), [genesis])
   const visibleGameLog = useMemo(() => {
     // A view-log game's entries carry their narration, already worded for
     // this viewer by the server.
     if (viewLog && gameState) return buildGameLogFromViewerEntries(gameState.actionHistory as unknown as ViewerLogEntry[])
-    if (!genesis || !gameState) return []
+    if (!gameLogBuilder || !gameState) return []
     try {
-      return redactGameLog(buildGameLog(genesis, gameState.actionHistory), gameState, me?.id ?? null)
+      return redactGameLog(gameLogBuilder.build(gameState.actionHistory).events, gameState, me?.id ?? null)
     } catch {
       return []
     }
-  }, [genesis, gameState, me?.id, viewLog])
+  }, [gameLogBuilder, gameState, me?.id, viewLog])
 
   /** The most recently updated other game that's waiting on one of this user's seats. */
   const nextGameNeedingInput = useMemo(() => {
@@ -625,6 +668,16 @@ export function GamePage() {
    * runs applyAction() locally and writes the result directly.
    */
   async function submitAction(action: Action) {
+    if (game?.settings.ruleEnforcementEnabled && showsMovesAhead && !writeGuardError()) {
+      const shown = shownStateRef.current ?? gameState
+      // No random source: a move that draws one (dice, a shuffle) can't be
+      // known before the server rolls it, and is sent the ordinary way.
+      const ahead = shown && !isFrameworkAction(action) ? applyAction(shown, action) : null
+      if (ahead?.ok) return submitShownAhead(action, ahead.state)
+    }
+    // Anything else waits for moves already on their way, so it is sent
+    // against the state they lead to.
+    await movesAheadRef.current?.idle()
     setSubmitting(true)
     try {
       const result = game?.settings.ruleEnforcementEnabled
@@ -634,6 +687,25 @@ export function GamePage() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  /**
+   * Shows a move at once and sends it in the background, as 18xx.games does:
+   * the page already ran the same rules the server will (`next`), so the
+   * player can carry on while the server checks it. src/lib/movesAhead.ts
+   * sends them one after another; the server's answer replaces what was shown
+   * once the last is confirmed, and a refusal drops the moves after it and
+   * goes back to the last state the server confirmed, with its reason.
+   *
+   * Only where this page sees the whole game (showsMovesAhead): a hidden-
+   * information view could make the rules read a placeholder and show the
+   * wrong result.
+   */
+  async function submitShownAhead(action: Action, next: EngineGameState) {
+    if (!game || !movesAheadRef.current) return
+    setActionError(null)
+    showState(next)
+    await movesAheadRef.current.submit({ gameId: game.id, action })
   }
 
   /** Toggles room admin mode. `playerId` is narration-only: the signed-in owner/admin's own seat, not admin mode's `me`. */
@@ -660,6 +732,7 @@ export function GamePage() {
    */
   async function handleUndo() {
     if (!game) return
+    await movesAheadRef.current?.idle()
     setUndoing(true)
     try {
       if (game.settings.ruleEnforcementEnabled) {
@@ -696,6 +769,7 @@ export function GamePage() {
   /** Redo: appends a REDO_ACTION, re-checked fresh against the current state (see handleUndo). */
   async function handleRedo() {
     if (!game) return
+    await movesAheadRef.current?.idle()
     setRedoing(true)
     try {
       if (game.settings.ruleEnforcementEnabled) {
@@ -1117,7 +1191,7 @@ export function GamePage() {
   )
   const historyNode = (
     <div className="flex flex-wrap items-center gap-2">
-      {submitting && <span className="text-xs text-neutral-500">Sending…</span>}
+      {(submitting || movesAheadCount > 0) && <span className="text-xs text-neutral-500">Sending…</span>}
       <button
         type="button"
         disabled={undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal}

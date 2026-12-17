@@ -33,6 +33,7 @@ import type { ProductionGameFixture } from '../fixtures/productionGames/loadFixt
 import type { EnforcedCallResult } from '../supabaseStack/index.ts'
 import type { ReplayTarget } from '../supabaseStack/replayFixture.ts'
 import { buildDeltaReplayContextFromState, type DeltaReplayContext } from '../../lib/deltaReplayContext.ts'
+import { hashGameStateView } from '../../lib/gameStateHash.ts'
 import { applyReplayDelta, deriveBaseFromView, type ReplayDeltaFailure, type ReplayDeltaResponse } from '../../lib/replayDelta.ts'
 import { remapFixtureToRoom, type RemappedFixture, type RoomIdentity } from './remapFixture.ts'
 
@@ -168,6 +169,13 @@ export interface ProtocolStats {
   deltaResponses: number
   /** Full states received — a first call for a seat, or the server declining to send a delta. */
   fullResponses: number
+  /**
+   * Full states sent in place of a delta that would have made this client
+   * re-fold its whole log (an undo or redo), marked as ready to keep as the
+   * base (`stateIsBase`). The app keeps them without replaying; this file
+   * still replays each one and counts a disagreement as a rebuild failure.
+   */
+  baseStateResponses: number
   /** One entry per delta this client could not reproduce, with `applyReplayDelta`'s own reason. */
   rebuildFailures: ReplayDeltaFailure[]
 }
@@ -426,7 +434,7 @@ export async function provisionLiveRoom(config: LiveProjectConfig, fixture: Prod
     // The base — the unredacted-replayable state — not the rendered view, the
     // same distinction GamePage.tsx's `latestBaseRef` draws.
     const baseByUserId = new Map<string, GameState>()
-    const protocolStats: ProtocolStats = { deltaResponses: 0, fullResponses: 0, rebuildFailures: [] }
+    const protocolStats: ProtocolStats = { deltaResponses: 0, fullResponses: 0, baseStateResponses: 0, rebuildFailures: [] }
 
     async function invokeWithDelta(userId: string, name: string, body: Record<string, unknown>): Promise<EnforcedCallResult> {
       const base = baseByUserId.get(userId)
@@ -436,7 +444,7 @@ export async function provisionLiveRoom(config: LiveProjectConfig, fixture: Prod
         ...(useDelta ? { sinceActionIndex: base!.actionHistory.length, protocol: 2 } : {}),
       })
       if (!raw.ok) return raw
-      const result = raw.data as ({ ok: true; state: RedactedGameState; version: number }) | ({ ok: true } & ReplayDeltaResponse)
+      const result = raw.data as ({ ok: true; state: RedactedGameState; stateHash?: string; stateIsBase?: boolean; version: number }) | ({ ok: true } & ReplayDeltaResponse)
 
       if (useDelta && 'stateHash' in result && 'actionHistoryAppend' in result) {
         const rebuilt = applyReplayDelta(base!, replayContext!, result)
@@ -454,6 +462,15 @@ export async function provisionLiveRoom(config: LiveProjectConfig, fixture: Prod
         const fresh = await rawInvoke(clientFor(userId), 'get-game-state', { gameId, fallbackReason: rebuilt.reason })
         if (!fresh.ok) return fresh
         return collapseFull(userId, fresh.data, result.version)
+      }
+
+      if (useDelta && 'state' in result && result.stateIsBase) {
+        const state = toClientGameState(result.state)
+        const replayed = deriveBaseFromView(state, replayContext!)
+        if (!replayed || hashGameStateView(replayed) !== result.stateHash) protocolStats.rebuildFailures.push('hash-mismatch')
+        protocolStats.baseStateResponses += 1
+        baseByUserId.set(userId, state)
+        return { ok: true, state, version: result.version, status: 200 }
       }
 
       if (!('state' in result)) {

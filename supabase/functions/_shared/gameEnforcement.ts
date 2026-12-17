@@ -731,7 +731,15 @@ export function respondWithState(
       const actionHistoryAppend = actionHistory.slice(sinceActionIndex, safePrefixLength)
       if (protocolVersion >= 2) {
         const clientView = toClientGameState(view)
-        const overlay = needsInFlightOverlay(trueState, clientView) ? buildInFlightOverlay(clientView) : undefined
+        const overlayNeeded = needsInFlightOverlay(trueState, clientView)
+        // An undo or redo in the append makes the client re-fold its whole
+        // log, which it can only do by replaying every entry from genesis
+        // (extendReplay): seconds on a long game, on the main thread. The
+        // view is ready here, so send it instead, as the client's new base.
+        if (!overlayNeeded && actionHistoryAppend.some((entry) => entry.action.type === 'UNDO_ACTION' || entry.action.type === 'REDO_ACTION')) {
+          return tagged('full', 'refold', { ok: true, state: view, stateHash: hashGameStateView(clientView), stateIsBase: true, version }, {})
+        }
+        const overlay = overlayNeeded ? buildInFlightOverlay(clientView) : undefined
         return tagged(
           'delta',
           'ok',
@@ -758,9 +766,7 @@ export function respondWithState(
     // Asked from beyond the safe prefix: entries this caller already held
     // were re-masked. Distinct from a cold start, and worth counting
     // separately.
-    if (protocolVersion >= 2) {
-      return tagged('full', 'prefix-moved-back', { ok: true, state: view, stateHash: hashGameStateView(toClientGameState(view)), version }, {})
-    }
+    if (protocolVersion >= 2) return tagged('full', 'prefix-moved-back', fullStateBody(trueState, view, version), {})
     return tagged('full', 'prefix-moved-back', { ok: true, state: view, version }, {})
   }
 
@@ -768,8 +774,19 @@ export function respondWithState(
   // delta and didn't like the result — `fallbackReason` is the only thing that
   // tells those apart, and the second is the one that matters.
   const reason = fallbackReason ?? (protocolVersion >= 2 ? 'cold-start' : 'protocol-1')
-  if (protocolVersion >= 2) {
-    return tagged('full', reason, { ok: true, state: view, stateHash: hashGameStateView(toClientGameState(view)), version }, {})
-  }
+  if (protocolVersion >= 2) return tagged('full', reason, fullStateBody(trueState, view, version), {})
   return tagged('full', reason, { ok: true, state: view, version }, {})
+}
+
+/**
+ * A protocol-2 full response. `stateIsBase` tells the client that the view
+ * needs no in-flight overlay, so it is exactly the state the client's own
+ * replay of its log would reach: the client keeps it as its delta base
+ * instead of replaying the whole log from genesis to rebuild one
+ * (deriveBaseFromView, src/lib/replayDelta.ts), which froze a cold open of a
+ * long game for seconds.
+ */
+function fullStateBody(trueState: GameState, view: RedactedGameState, version: number) {
+  const clientView = toClientGameState(view)
+  return { ok: true, state: view, stateHash: hashGameStateView(clientView), ...(needsInFlightOverlay(trueState, clientView) ? {} : { stateIsBase: true }), version }
 }

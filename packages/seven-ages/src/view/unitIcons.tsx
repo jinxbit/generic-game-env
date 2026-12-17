@@ -1,4 +1,4 @@
-// The unit icons of the grid map's Contents mode: the weapon, machine or animal
+// The unit icons of the maps, the counters and the grid map's Contents mode: the weapon, machine or animal
 // each unit type is named for, one flat shape that still reads at 14 px (Lior
 // chose the "weapons" style, 15 Dec 2026). Drawn for this game, so no licence
 // or credit goes with them.
@@ -65,6 +65,19 @@ export const UnitIcon = memo(function UnitIcon({ type, x, y, size, fill, ink }: 
     <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" data-unit-icon={type}>
       <rect x={-3} y={-3} width={38} height={38} rx={5} fill={fill} stroke="#0b0f17" strokeWidth={2} />
       <g fill={ink} dangerouslySetInnerHTML={{ __html: (UNIT_ICONS[type] ?? SITE_ICONS[type])?.(fill, ink) ?? '' }} />
+    </svg>
+  )
+})
+
+/**
+ * A unit type's icon alone, for a counter that draws its own background (`fill`
+ * its colour, for the cut-outs). Every counter uses these rather than emoji,
+ * which each device draws in its own style (Lior, 17 Dec 2026).
+ */
+export const UnitGlyph = memo(function UnitGlyph({ type, x, y, size, fill, ink }: { type: string; x: number; y: number; size: number; fill: string; ink: string }) {
+  return (
+    <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" data-unit-icon={type}>
+      <g fill={ink} dangerouslySetInnerHTML={{ __html: UNIT_ICONS[type]?.(fill, ink) ?? '' }} />
     </svg>
   )
 })

@@ -1761,6 +1761,7 @@ function MovingUnits({ t, unitIds, leaderIds }: { t: Table; unitIds: string[]; l
         <span key={l.id} className="inline-flex items-center gap-0.5 whitespace-nowrap">
           <LeaderChip named={l.named} types={l.types} name={l.name} />
           {l.named ? l.name : 'Leader'}
+          <LeaderTags types={l.types} full />
         </span>
       ))}
     </span>
@@ -1887,7 +1888,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
             const on = p.leaders.includes(l.id)
             return (
               <button key={l.id} type="button" className={chip(on)} aria-pressed={on} onClick={() => p.setLeaders(on ? p.leaders.filter((id) => id !== l.id) : [...p.leaders, l.id])} title={`${l.types.join(', ')} — ${on ? 'leave behind' : 'take along'}`}>
-                ♛ {l.name}
+                ♛ {l.name} <LeaderTags types={l.types} full />
               </button>
             )
           })}

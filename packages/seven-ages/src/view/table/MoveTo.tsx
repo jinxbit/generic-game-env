@@ -35,6 +35,7 @@ import { movesLeft, movesTo, reachers, type Pick, type Reacher } from '../movePl
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
 import { LoadButtons } from './LoadButtons.tsx'
+import { LeaderTags } from '../LeaderTags.tsx'
 
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
 
@@ -163,7 +164,17 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
                     <span className="ml-1 text-[10px] text-sky-300">{mp === Infinity ? '∞' : mp} mp</span>
                     {r.redirect && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
                     {r.byShip && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">by sea, carried by {shipName(start)}</span>}
-                    {r.leaderIds && <span className="ml-1 rounded bg-emerald-900/60 px-1 text-[10px] text-emerald-200">with {r.leaderIds.map((id) => t.g.leaders[id]?.name).join(', ')}</span>}
+                    {r.leaderIds && (
+                      <span className="ml-1 rounded bg-emerald-900/60 px-1 text-[10px] text-emerald-200">
+                        with{' '}
+                        {r.leaderIds.map((id, i) => (
+                          <span key={id}>
+                            {i > 0 ? ', ' : ''}
+                            {t.g.leaders[id]?.name} <LeaderTags types={t.g.leaders[id]?.types ?? []} full />
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </button>
                 )
               })}
@@ -171,7 +182,7 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
                 const on = leaders.includes(l.id)
                 return (
                   <button key={l.id} type="button" className={chip(on)} aria-pressed={on} onClick={() => setLeaders(on ? leaders.filter((x) => x !== l.id) : [...leaders, l.id])}>
-                    ♛ {l.name}
+                    ♛ {l.name} <LeaderTags types={l.types} full />
                   </button>
                 )
               })}

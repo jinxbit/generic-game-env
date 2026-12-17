@@ -117,7 +117,8 @@ function dropArtefactsOfLostAreas(ctx: Ctx): void {
 
 /**
  * Discard an empire (09.002): its capital becomes a city; units, leaders and
- * non-city markers leave the map. With Neutral Kingdoms, units leaving land
+ * non-city markers leave the map — but from rules version 17 its temples
+ * stay (`GameData.templesStay`, RULES.md AMBIG-29). With Neutral Kingdoms, units leaving land
  * areas are replaced by kingdom units of the same type (09.003).
  */
 export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
@@ -135,7 +136,8 @@ export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
   for (const [id, a] of Object.entries(ctx.g.areas)) {
     if (a.capitalOf === e.id) a.capitalOf = null
     a.artefacts = a.artefacts.filter((mk) => mk.empireId !== e.id)
-    if (a.temple?.empireId === e.id) a.temple = null
+    // Temples stay from rules version 17 (Lior: only an empire's action destroys one); they belong to whoever holds the area next.
+    if (a.temple?.empireId === e.id) a.temple = ctx.g.templesStay ? { ...a.temple, empireId: a.heldBy && a.heldBy !== e.id && a.heldBy !== 'kingdom' ? a.heldBy : e.id } : null
     if (a.heldBy === e.id) {
       const kingdom = unitsIn(ctx, id, 'kingdom').length > 0
       a.heldBy = kingdom ? 'kingdom' : null

@@ -34,9 +34,10 @@ import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
 import { keyBlocked } from './keyHints.tsx'
-import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
+import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, Site, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
+import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
 
 export const TERRAIN_FILL: Record<string, string> = {
@@ -659,7 +660,12 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
               </text>
             )}
             {st?.fort && <rect x={a.x - r - 2 * k} y={a.y - r - 2 * k} width={7 * k} height={7 * k} fill="#e5e7eb" />}
-            {st?.temple && <text x={a.x + r - 2 * k} y={a.y - r + 4 * k} fontSize={10 * k} fill="#fef3c7">⛪</text>}
+            {st?.temple && (
+              <g>
+                <circle cx={a.x + r + 2 * k} cy={a.y - r + 1 * k} r={6 * k} fill={RELIGION_COLOUR[st.temple.religion]} stroke="#0b0f17" strokeWidth={0.6 * k} />
+                <ReligionSign religion={st.temple.religion} cx={a.x + r + 2 * k} cy={a.y - r + 1 * k} size={8 * k} back={RELIGION_COLOUR[st.temple.religion]} />
+              </g>
+            )}
             {!!st?.artefacts.length && <text x={a.x - r - 4 * k} y={a.y + r + 2 * k} fontSize={10 * k} fill="#a7f3d0">◆{st.artefacts.length}</text>}
             {a.religiousSite && <text x={a.x + r - 4 * k} y={a.y + r + 2 * k} fontSize={9 * k} fill="#fde68a">✦</text>}
             {leaders.length > 0 && <text x={a.x - 4 * k} y={a.y - r - 3 * k} fontSize={10 * k} fill="#fbbf24">{'♛'.repeat(Math.min(3, leaders.length))}</text>}

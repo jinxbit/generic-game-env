@@ -2,7 +2,7 @@
 // shows a site and stack tokens — terrain and resources, the city (capital,
 // fort, disorder), what it pays its controller at Production (the engine's
 // own `areaPays`, read from the real state, not the plan), artefacts by name
-// with what each does, a temple, whose homeland it is, and the stacks there.
+// with what each does, the regions and continents it counts in, a temple, whose homeland it is, and the stacks there.
 // Your own stacks are listed in full; anyone else's only as the map shows
 // them (top counter, height, leaders), whatever the client happens to hold.
 //
@@ -21,6 +21,7 @@
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
+import { indexMap, regionsOfArea } from '../../engine/map.ts'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
@@ -55,6 +56,8 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   const upkeep = t.g.step.kind === 'maintain'
   // What the area pays now, from the real state (not the plan): the same figure Production adds.
   const pays = areaPays(t.ctx, area)
+  // Regions and continents (a sea counts in those of the land it touches, 11.012): what region-wide cards and glory read.
+  const regions = regionsOfArea(indexMap(g.map), area)
   const artefactKey = (x: { id: string; empireId: string }) => `${x.id}|${x.empireId}`
   const arts = listDiff((g === was ? st : before)?.artefacts.map(artefactKey) ?? [], st?.artefacts.map(artefactKey) ?? [])
   const artName = (k: string) => {
@@ -68,6 +71,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
         <span className="text-neutral-500">{a.grid}</span>
         <span className="ml-auto text-neutral-400">{a.kind === 'land' ? cap(a.terrain ?? 'land') : cap(a.kind)}</span>
       </div>
+      {regions.length > 0 && (
+        <div className="text-neutral-400">
+          {a.kind === 'land' ? 'Region' : 'Counts in'}
+          {regions.length > 1 && a.kind === 'land' ? 's' : ''}: {regions.map((r) => r.name).join(', ')}
+        </div>
+      )}
       {a.resources?.length ? <div className="text-neutral-400">Resources: {a.resources.map(cap).join(', ')}</div> : null}
       {a.religiousSite && <div className="text-neutral-400">Religious site: {(a.religiousSites ?? [a.religiousSite]).map(cap).join(', ')}</div>}
       {holder && (

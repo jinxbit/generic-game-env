@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { WARM_AFTER_WRITE_MS, warmFunction } from './functionWarmup'
 import { decompressGameStateFromStorage, type StoredGameState } from './gameStateCompression'
 import type { GameStateSummary } from './gameCardView'
 import { buildGenesisState } from './gameGenesis'
@@ -1278,6 +1279,11 @@ async function invokeGameFunction(
   // Same protocol-2 contract as the read path (respondWithState builds both).
   const useDelta = Boolean(previous && replay)
   const { data, error } = await supabase.functions.invoke(name, { body: { ...body, ...cursorFor(previous, replay) } })
+  // The worker that served this may be retired for the CPU it has used up:
+  // start its replacement now, while the player is choosing the next move
+  // (functionWarmup.ts). An undo or redo is usually followed by a move.
+  warmFunction(name, WARM_AFTER_WRITE_MS)
+  if (name !== 'apply-action') warmFunction('apply-action', WARM_AFTER_WRITE_MS)
   if (error) {
     const message = await functionErrorMessage(error)
     if (name !== 'apply-action' && previous && !isRefusal(error)) {

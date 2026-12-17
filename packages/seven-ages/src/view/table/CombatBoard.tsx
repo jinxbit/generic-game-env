@@ -19,8 +19,20 @@
 // result (BattleResult: winner, losses, the cards played and what each did, every round) until Close or Esc.
 // On a phone both stop above the corner button (./MapTable.tsx MobileTable),
 // which opens the Orders to play a card between rounds.
+//
+// Keyboard play (../keyHints.tsx): while the board or the result is up it is
+// the keyed region (priority over the Orders, even when they mount after it), so its buttons wear the key badges and the Orders' come
+// back when it is minimised or closed. Each zone's shields are pinned to a
+// keyboard row, so their keys hold as units move between zones: held back on
+// the bottom row Z X C, front line on the digits, support on Q W E (the other
+// buttons get A S D); each press moves one unit along like a click; their badge sits on the shield's
+// corner (data-key-corner) so it doesn't shift the shield. Enter commits (or
+// closes the result); Minimise keeps Esc and gets no key of its own. While a
+// card is asked for first (a window before a round or a retreat, a reaction),
+// the board offers no decision and says so, and leaves the keys to the Orders,
+// where the cards are picked.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
@@ -33,6 +45,7 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
 import { areaHover } from './areaHover.ts'
 import { undone } from '../undone.ts'
+import { useKeyHints } from '../keyHints.tsx'
 
 type Zone = 'front' | 'support' | 'held'
 
@@ -70,9 +83,14 @@ export function CombatBoard({ t }: { t: Table }) {
   const free = useMemo(() => (c && mine ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === mine.empireId && !mine.setAside.includes(u.id) && !u.aboard) : []), [c, mine, t.g.units])
   // A battle just fought: its result stays up until closed (before any next battle's board).
   const result = t.battleResult !== null ? t.g.chronicle.find((e) => e.seq === t.battleResult && e.kind === 'battle') : undefined
+  // A card asked for first (a window before a round or a retreat, a reaction): it is answered in the Orders, so the board offers no
+  // decision meanwhile and leaves the keys to the Orders, where the cards are.
+  const interrupted = Boolean(t.g.reaction || t.g.plague || t.g.nineLives || t.g.window)
+  const ref = useRef<HTMLDivElement>(null)
+  useKeyHints(ref, Boolean(c && t.combatOpen && !result && !interrupted), 1)
   if (result) return <BattleResult t={t} event={result} />
   if (!c) return null
-  const committing = c.sub === 'commit' && mine !== null
+  const committing = c.sub === 'commit' && mine !== null && !interrupted
   // Your units' values as they count in this conflict (terrain, specials, cards), not as printed.
   const here = committing && t.me ? commitValues(t.ctx, t.me, free.map((u) => u.id)) : null
   const valueOf = (u: Unit) => here?.values[u.id] ?? statsOf(u)
@@ -107,27 +125,27 @@ export function CombatBoard({ t }: { t: Table }) {
   const commitWhy = t.me && committing ? problem(t.state, { ...commit, playerId: t.me } as never) : null
   const last = c.log[c.log.length - 1]
   const retreatSide = pendingRetreatSide(c)
-  const myRetreat = retreatSide && c[retreatSide].player === t.me
+  const myRetreat = !interrupted && retreatSide && c[retreatSide].player === t.me
   const retreating = myRetreat ? Object.values(t.g.units).filter((u) => u.area === c.area && u.empireId === c[retreatSide].empireId) : []
   const retreatGroups = groups(retreating).map((g) => ({ units: g, options: retreatOptions(t.ctx, c.area, g[0]) }))
   const destOf = (g: { units: Unit[]; options: AreaId[] }) => retreatTo[g.units[0].id] ?? g.options[0]
   const to: Record<UnitId, AreaId> = {}
   for (const g of retreatGroups) if (destOf(g)) for (const u of g.units) to[u.id] = destOf(g)
   const bribe = pendingBribe(t.ctx, c)
-  const myBribe = bribe && c[bribe.side].player === t.me
+  const myBribe = !interrupted && bribe && c[bribe.side].player === t.me
   const redrawSide = pendingRedrawSide(c)
-  const myRedraw = redrawSide && c[redrawSide].player === t.me
+  const myRedraw = !interrupted && redrawSide && c[redrawSide].player === t.me
   const name = (side: ConflictSide) => t.empireName(side.empireId)
   const zone = (z: Zone, label: string) => {
     const units = free.filter((u) => zoneOf(u.id) === z)
     return (
-      <div className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
+      <div data-key-row={z === 'front' ? 0 : z === 'support' ? 1 : 3} className={`min-h-16 rounded border border-dashed p-1.5 ${z === 'front' ? 'border-rose-500/60' : z === 'support' ? 'border-sky-500/60' : 'border-neutral-700'}`}>
         <div className="mb-1 text-[10px] font-semibold tracking-wide text-neutral-400 uppercase">{label}</div>
         <div className="flex flex-wrap gap-1.5">
           {groups(units, valueOf).map((g) => {
             const st = valueOf(g[0])
             return (
-              <button key={g[0].id} type="button" onClick={() => step(g[0])} className="relative rounded hover:brightness-110" title={z === 'held' ? 'Commit one (to the front line)' : z === 'front' ? 'Move one to support' : 'Hold one back'}>
+              <button key={g[0].id} type="button" data-key-corner onClick={() => step(g[0])} className="relative rounded hover:brightness-110" title={z === 'held' ? 'Commit one (to the front line)' : z === 'front' ? 'Move one to support' : 'Hold one back'}>
                 <UnitShield type={g[0].type} set={g[0].set} front={st.front} support={st.support} role={z === 'held' ? undefined : z} />
                 {g.length > 1 && <span className="absolute -top-1 -left-1 rounded-full bg-neutral-950 px-1 text-xs font-bold text-white ring-1 ring-neutral-600">{g.length}×</span>}
               </button>
@@ -197,7 +215,7 @@ export function CombatBoard({ t }: { t: Table }) {
               return (
                 <span key={g[0].id} className="relative">
                   {forcing ? (
-                    <button type="button" onClick={toggle} title="Sun of Austerlitz: they must commit this unit" className={named ? 'rounded ring-2 ring-amber-400' : 'rounded'}>
+                    <button type="button" data-key-corner onClick={toggle} title="Sun of Austerlitz: they must commit this unit" className={named ? 'relative rounded ring-2 ring-amber-400' : 'relative rounded'}>
                       <UnitShield type={g[0].type} set={g[0].set} front={statsOf(g[0]).front} support={statsOf(g[0]).support} small />
                     </button>
                   ) : (
@@ -216,7 +234,7 @@ export function CombatBoard({ t }: { t: Table }) {
   }
   if (!t.combatOpen) return null
   return (
-    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Battle in ${t.areaName(c.area)}`}>
+    <div ref={ref} className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Battle in ${t.areaName(c.area)}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
         <strong className="text-base">Battle in {t.areaName(c.area)}</strong>
         <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs">Round {c.round}</span>
@@ -225,7 +243,7 @@ export function CombatBoard({ t }: { t: Table }) {
             Last round: {last.active.total} – {last.defender.total} · {last.loser === 'none' ? 'no losses' : last.loser === 'both' ? 'both lost' : `${last.loser === 'active' ? name(c.active) : name(c.defender)} lost`}
           </span>
         )}
-        <button type="button" className="ml-auto rounded px-2 py-0.5 text-xs text-neutral-400 hover:bg-neutral-800" onClick={() => t.setCombatOpen(false)} title="Minimise (Esc)">
+        <button type="button" data-key-role="none" className="ml-auto rounded px-2 py-0.5 text-xs text-neutral-400 hover:bg-neutral-800" onClick={() => t.setCombatOpen(false)} title="Minimise (Esc)">
           ▁ Minimise
         </button>
       </div>
@@ -284,7 +302,7 @@ export function CombatBoard({ t }: { t: Table }) {
               </button>
             )}
             <span className="ml-auto flex flex-col items-end">
-              <button type="button" className="rounded bg-rose-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-40" disabled={t.submitting || Boolean(commitWhy)} onClick={() => t.act(commit)}>
+              <button type="button" data-key-submit className="rounded bg-rose-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-40" disabled={t.submitting || Boolean(commitWhy)} onClick={() => t.act(commit)}>
                 Commit {draft.committed.length || ''}
               </button>
               {commitWhy && draft.committed.length > 0 && <span className="text-xs text-rose-300">{commitWhy}</span>}
@@ -346,7 +364,12 @@ export function CombatBoard({ t }: { t: Table }) {
             </button>
           </div>
         )}
-        {!committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
+        {interrupted && (
+          <p className="text-sm text-amber-200">
+            {t.myTurn ? 'Cards first: play one or pass in the Orders, then the battle goes on.' : `Cards first: waiting for ${t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'} to play one or pass.`}
+          </p>
+        )}
+        {!interrupted && !committing && !myRetreat && !myRedraw && !myBribe && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ') || 'the rules'}…</p>}
       </div>
       {c.log.length > 0 && (
         <details className="border-t border-neutral-800 px-3 py-2 text-xs">
@@ -360,18 +383,20 @@ export function CombatBoard({ t }: { t: Table }) {
 
 /** A finished battle, from its 'battle' chronicle event: who holds the field, the losses, and every round. */
 function BattleResult({ t, event }: { t: Table; event: ChronicleEvent }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useKeyHints(ref, true, 1)
   const d = (event.data ?? {}) as { rounds?: ConflictRound[]; sides?: { active: string; defender: string }; losses?: { active: number; defender: number }; winner?: 'active' | 'defender' | null }
   const names = d.sides ?? { active: 'Attacker', defender: 'Defender' }
   const area = event.areas?.[0]
   return (
-    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Result of the battle${area ? ` of ${t.areaName(area)}` : ''}`}>
+    <div ref={ref} className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Result of the battle${area ? ` of ${t.areaName(area)}` : ''}`}>
       <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 px-3 py-2">
         <strong className="text-base">Battle of {area ? t.areaName(area) : '?'} — over</strong>
         <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-200">
           {d.winner === null ? 'Both armies destroyed' : d.winner ? `${d.winner === 'active' ? names.active : names.defender} hold the field` : event.text}
           {d.losses ? ` · losses ${names.active} ${d.losses.active}, ${names.defender} ${d.losses.defender}` : ''}
         </span>
-        <button type="button" className="ml-auto rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600" onClick={() => t.setBattleResult(null)} title="Close (Esc)">
+        <button type="button" data-key-submit className="ml-auto rounded bg-rose-700 px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600" onClick={() => t.setBattleResult(null)} title="Close (Enter or Esc)">
           Close
         </button>
       </div>

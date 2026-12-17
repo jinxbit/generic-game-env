@@ -7,7 +7,10 @@
 //
 // The keys follow the buttons' layout on screen, like the keyboard: the first
 // row of buttons gets 1 2 3…, the second Q W E…, the third A S D…, the fourth
-// Z X C… (keyedButtons). They are physical keys (KeyboardEvent.code), so the
+// Z X C… (keyedButtons). A section can pin its buttons to one keyboard row
+// instead (`data-key-row`: 0 the digits, 1 Q W E, 2 A S D, 3 Z X C), so their
+// keys hold when other rows come and go above them (the battle board's units:
+// ./table/CombatBoard.tsx); the other rows then skip that one. They are physical keys (KeyboardEvent.code), so the
 // grid holds on any layout, and each badge shows what your keyboard prints on
 // that key where the browser can tell (navigator.keyboard's layout map: Z on
 // the German key Y, say), else the US letter.
@@ -38,11 +41,15 @@
 // switch in the top bar; remembered in this browser), so the grid skips both.
 // Only one region is keyed at a time: the last one mounted, so a window that
 // opens over another takes the keys and the one under it loses its badges
-// until it closes.
+// until it closes. A window that must win whatever mounts after it (the
+// battle board over the Orders, which remount on a reload or a panel moved)
+// passes a higher priority.
 //
 // The badge is drawn by CSS from `data-key` (its label; `data-key-code` holds
 // the physical key) as a ::before inside the button, so a scrolling panel
-// never clips it. React does not own those attributes, so setting them from
+// never clips it. A button marked `data-key-corner` (a unit shield
+// on the battle board) wears it on its top right corner instead, over the
+// picture rather than beside it; the button must be positioned. React does not own those attributes, so setting them from
 // here is safe. Hidden on touch-only screens (no keyboard).
 
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
@@ -205,10 +212,36 @@ export function keyedButtons(root: HTMLElement): { code: string; el: HTMLElement
     taken.add(c)
     code.set(el, c)
   }
+  // Buttons pinned to a keyboard row (`data-key-row`, on them or a section) take that row's keys, in reading order, wherever they sit on screen.
+  // A pinned row is kept even while its section is empty, so the other rows' keys don't move as it fills.
+  const pinned = new Map<number, HTMLElement[]>()
+  for (const sec of root.querySelectorAll('[data-key-row]')) {
+    const n = Number(sec.getAttribute('data-key-row'))
+    if (Number.isInteger(n) && KEY_ROWS[n]) pinned.set(n, [])
+  }
+  for (const el of main) {
+    if (code.has(el)) continue
+    const n = Number(el.closest('[data-key-row]')?.getAttribute('data-key-row'))
+    if (Number.isInteger(n) && KEY_ROWS[n]) pinned.set(n, [...(pinned.get(n) ?? []), el])
+  }
   const overflow: HTMLElement[] = []
+  for (const [n, els] of pinned) {
+    const keys = KEY_ROWS[n].filter((k) => !taken.has(k) && !reserved(k))
+    for (const el of screenRows(els).flat()) {
+      const k = keys.shift()
+      if (!k) {
+        overflow.push(el)
+        continue
+      }
+      taken.add(k)
+      code.set(el, k)
+    }
+  }
+  // The rest follow the rows on screen, over the keyboard rows nothing is pinned to.
+  const rowsLeft = KEY_ROWS.filter((_, i) => !pinned.has(i))
   let r = 0
-  for (const row of screenRows(main.filter((el) => !code.has(el)))) {
-    const keys = (KEY_ROWS[r++] ?? []).filter((k) => !taken.has(k) && !reserved(k))
+  for (const row of screenRows(main.filter((el) => !code.has(el) && !overflow.includes(el)))) {
+    const keys = (rowsLeft[r++] ?? []).filter((k) => !taken.has(k) && !reserved(k))
     for (const el of row) {
       const k = keys.shift()
       if (!k) {
@@ -287,9 +320,11 @@ function endPeek() {
 interface Region {
   root: () => HTMLElement | null
   rescan: () => void
+  priority: number
 }
 const regions: Region[] = []
-const top = () => regions[regions.length - 1]
+/** The keyed region: the highest priority, and among those the last mounted. */
+const top = () => regions.reduce<Region | undefined>((best, r) => (!best || r.priority >= best.priority ? r : best), undefined)
 const rescanAll = () => regions.forEach((r) => r.rescan())
 
 function clear(root: HTMLElement) {
@@ -338,9 +373,10 @@ export function keyBlocked(e: KeyboardEvent): boolean {
 /**
  * Keys the buttons inside `ref`: badges on them, and their keys pressed from
  * anywhere on the page (and from a popped-out panel's own window). Pass
- * `on: false` to stand the region down.
+ * `on: false` to stand the region down. A higher `priority` keeps the keys
+ * from regions of a lower one, whichever mounted last.
  */
-export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void {
+export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true, priority = 0): void {
   const [enabled] = useKeyHintsSetting()
   useEffect(() => {
     const root = ref.current
@@ -351,6 +387,7 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
     let frame = 0
     const region: Region = {
       root: () => ref.current,
+      priority,
       rescan: () => {
         cancelAnimationFrame(frame)
         frame = requestAnimationFrame(() => label(region))
@@ -406,7 +443,7 @@ export function useKeyHints(ref: RefObject<HTMLElement | null>, on = true): void
       clear(root)
       rescanAll()
     }
-  }, [ref, on, enabled])
+  }, [ref, on, enabled, priority])
 }
 
 // ---------------------------------------------------------------- badge
@@ -435,6 +472,13 @@ const CSS = `
 }
 [data-key-enter][data-key=""]::before {
   content: "↵";
+}
+[data-key-corner][data-key]::before {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 1;
+  margin: 0;
 }
 [data-key-kind="info"]::before {
   border-style: dashed;

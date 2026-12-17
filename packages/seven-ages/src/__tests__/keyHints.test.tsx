@@ -60,6 +60,73 @@ describe('key hints', () => {
     expect(s).toHaveBeenCalledTimes(1)
   })
 
+  it('keys a higher priority region even when another mounts after it', async () => {
+    function Prio({ children, priority }: { children: React.ReactNode; priority: number }) {
+      const ref = useRef<HTMLDivElement>(null)
+      useKeyHints(ref, true, priority)
+      return <div ref={ref}>{children}</div>
+    }
+    const board = vi.fn()
+    const { getByText, rerender } = render(
+      <>
+        <Prio priority={1}>
+          <button onClick={board}>Board</button>
+        </Prio>
+      </>,
+    )
+    rerender(
+      <>
+        <Prio priority={1}>
+          <button onClick={board}>Board</button>
+        </Prio>
+        <Keyed>
+          <button>Orders</button>
+        </Keyed>
+      </>,
+    )
+    await flush()
+    expect(getByText('Board').getAttribute('data-key')).toBe('1')
+    expect(getByText('Orders').hasAttribute('data-key')).toBe(false)
+    key('1')
+    expect(board).toHaveBeenCalledTimes(1)
+  })
+
+  it('pins a section to a keyboard row, whatever sits above it, and the other rows skip that one even while it is empty', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const y = Number(this.dataset.y ?? 0)
+      return { left: 0, right: 40, top: y, bottom: y + 20, x: 0, y, width: 40, height: 20, toJSON: () => ({}) } as DOMRect
+    })
+    // The battle board's zones: front line on the digits, held back on Z X C, even when the front line is empty.
+    const { getByText, rerender } = render(
+      <Keyed>
+        <div data-key-row="0" />
+        <div data-key-row="1" />
+        <div data-key-row="3">
+          <button data-y="40">Held 1</button>
+          <button data-y="40">Held 2</button>
+        </div>
+        <button data-y="80">Commit</button>
+      </Keyed>,
+    )
+    await flush()
+    expect(['Held 1', 'Held 2', 'Commit'].map((x) => getByText(x).getAttribute('data-key'))).toEqual(['Z', 'X', 'A'])
+    rerender(
+      <Keyed>
+        <div data-key-row="0">
+          <button data-y="0">Front</button>
+        </div>
+        <div data-key-row="1" />
+        <div data-key-row="3">
+          <button data-y="40">Held 1</button>
+          <button data-y="40">Held 2</button>
+        </div>
+        <button data-y="80">Commit</button>
+      </Keyed>,
+    )
+    await flush()
+    expect(['Front', 'Held 1', 'Held 2', 'Commit'].map((x) => getByText(x).getAttribute('data-key'))).toEqual(['1', 'Z', 'X', 'A'])
+  })
+
   it('follows the layout on screen: row 1 takes 1 2 3, row 2 Q W E, row 3 A S D', async () => {
     // Three rows of buttons, given as data-x / data-y; the rects are what the browser would report.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {

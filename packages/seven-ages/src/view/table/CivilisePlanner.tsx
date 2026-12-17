@@ -16,7 +16,7 @@ import { contextFor } from '../../rules.ts'
 import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, CivilisePart, Empire, EmpireId, Leader, LeaderType, Religion } from '../../types.ts'
 import { LEADER_CUP } from '../../data/leaders.ts'
-import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
+import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { placeAt, placingAreas } from './leaderPlacing.ts'
 import type { Table } from './context.ts'
 import { PlanDock, PlanFlow } from './PlanDock.tsx'
@@ -535,7 +535,7 @@ function LeaderPicker({ t, leaders, named, max }: { t: Table; leaders: Leader[];
         <div className="flex flex-wrap items-center gap-1">
           {leaders.map((l) => (
             <Add key={l.id} t={t} part={{ type: 'REMOVE_LEADER', leaderId: l.id }}>
-              ✕ Retire <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : 'leader'} <span className="text-neutral-500">in {t.areaName(l.area)}</span>
+              ✕ Retire <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : 'leader'} <LeaderTags types={l.types} full /> <span className="text-neutral-500">in {t.areaName(l.area)}</span>
             </Add>
           ))}
         </div>
@@ -603,7 +603,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
     return (
       <div>
         <h3 className="text-base font-semibold">
-          You {namedDrawn ? 'chose' : 'drew'} {drawn?.types.length ? <><LeaderChip named={false} types={drawn.types} big /> {drawn.name}</> : '“no leader”'}
+          You {namedDrawn ? 'chose' : 'drew'} {drawn?.types.length ? <><LeaderChip named={false} types={drawn.types} big /> {drawn.name} <LeaderTags types={drawn.types} full /></> : '“no leader”'}
         </h3>
         <p className="mb-2 text-xs text-neutral-400">{drawn?.types.length ? 'Keep it in an area with your units (lit on the map: click one), or return it to the cup.' : 'A “no leader” marker goes back to the cup.'}</p>
         <div className="flex flex-wrap gap-1">

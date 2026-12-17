@@ -104,6 +104,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   endAtAge: 0,
   maxEmpires: 0,
   firstPlayerStarts: false,
+  templesStay: false,
   map: DEFAULT_MAP,
   cardSets: ['core-sample'],
   expansions: [],
@@ -169,6 +170,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     endAtAge: int(o.endAtAge, 0, 7, 0),
     maxEmpires: int(o.maxEmpires, 0, 21, 0),
     firstPlayerStarts: bool('firstPlayerStarts'),
+    templesStay: bool('templesStay'),
     map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
     expansions: Array.isArray(o.expansions) ? o.expansions.filter((s): s is string => typeof s === 'string') : [],
@@ -1353,13 +1355,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * asks a card only when it could matter: Rout as a side retreats, not before
  * every round (`GameData.tighterAsks`, RULES.md AMBIG-24). Version 16 offers
  * Friendly Natives and Loyal Satrap once the empire to start is chosen, on
- * its start areas (`GameData.chosenStart`, RULES.md AMBIG-25). All run
+ * its start areas (`GameData.chosenStart`, RULES.md AMBIG-25). Version 17
+ * leaves temples on the map until an empire destroys one, a discarded
+ * empire's included (`GameData.templesStay`, RULES.md AMBIG-29). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V15`), so a game replays exactly as it was played.
+ * `V6`-`V16`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 16,
+  rulesVersion: 17,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1393,6 +1397,8 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 14) game.printedAreaIcons = true
     if (lobby.rulesVersion >= 15) game.tighterAsks = true
     if (lobby.rulesVersion >= 16) game.chosenStart = true
+    // A room started before version 17 can take it on as an option (Lior's game, 17 Dec 2026).
+    if (lobby.rulesVersion >= 17 || options.templesStay) game.templesStay = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1494,3 +1500,6 @@ export const gameDefinitionV14: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 15 — Friendly Natives and Loyal Satrap were played at the start of a Start empire, before the empire to start was chosen. Kept registered so games started under it still replay. */
 export const gameDefinitionV15: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 15 }
+
+/** Rules version 16 — a discarded empire's temples left the map with it, and a conquered area's temple stayed its old owner's. Kept registered so games started under it still replay. */
+export const gameDefinitionV16: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 16 }

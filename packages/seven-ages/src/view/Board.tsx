@@ -59,8 +59,20 @@ export function mixColour(a: string, b: string, t: number): string {
 /** Neutral land on the political map: its terrain colour greyed and darkened, so the empires stand out (Lior, 17 Dec 2026). */
 export const MUTED_TERRAIN_FILL: Record<string, string> = Object.fromEntries(Object.entries(TERRAIN_FILL).map(([k, c]) => [k, mixColour(c, '#475569', 0.6)]))
 
-/** Kingdom land on the political map: one opaque warm grey, each kingdom's border kept (Lior, 17 Dec 2026: "show neutral kingdoms"); hatched on the outline map, so it is never taken for a grey empire. */
-export const KINGDOM_FILL = '#7c7466'
+/** Kingdom land on the political map: one opaque warm grey, each kingdom's border kept (Lior, 17 Dec 2026: "show neutral kingdoms"); hatched, and lighter than any muted terrain, so it is taken neither for a grey empire nor for empty land. */
+export const KINGDOM_FILL = '#a8a294'
+/** The hatching's lines on KINGDOM_FILL. */
+export const KINGDOM_HATCH = '#7f7a6d'
+
+/** The hatched Neutral fill, as an SVG pattern (id `neutral-hatch`); `step` = line spacing in map units. */
+export function NeutralHatch({ step }: { step: number }) {
+  return (
+    <pattern id="neutral-hatch" width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width={step} height={step} fill={KINGDOM_FILL} />
+      <line x1={0} y1={0} x2={0} y2={step} stroke={KINGDOM_HATCH} strokeWidth={step / 3} />
+    </pattern>
+  )
+}
 
 /** A realm's frontier on the political map: its colour darkened, so it shows on the realm's own opaque wash. */
 export const frontierColour = (colour: string) => mixColour(colour, '#0b1220', 0.45)
@@ -504,16 +516,17 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
     return Boolean(h && h !== 'kingdom' && game?.empires[h])
   }
   /**
-   * A sea's colour; an empire's sea on the political map mixes in the
+   * A sea's colour; an empire's sea on the political map is striped in the
    * empire's colour here, under the land, rather than in Realms on top: a
    * sea's outline is traced with its islands filled in, so an opaque wash
    * over it would hide them (Corsica & Sardinia, the Balearics).
    */
   const heldSea = (a: MapData['areas'][number]) => {
-    const base = a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
     const h = game?.areas[a.id]?.heldBy
-    return inRealm(a.id) && h ? mixColour(base, unitColour(game!.empires[h].counterSet), 0.6) : base
+    return inRealm(a.id) && h ? `url(#sea-${a.kind}-${h})` : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
   }
+  // Water striped in the holder's colour (mixing the two read as land: orange into blue made brown).
+  const seaHolders = political && game ? [...new Set(map.areas.filter((a) => a.kind !== 'land' && inRealm(a.id)).map((a) => `${a.kind}|${game.areas[a.id]!.heldBy}`))] : []
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   // An arrow head being dragged to another area: where it is now.
   const [dragging, setDragging] = useState<{ index: number; x: number; y: number } | null>(null)
@@ -553,6 +566,19 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
         if (target) onArrowDrop?.(index, target)
       }}
     >
+      {seaHolders.length > 0 && (
+        <defs>
+          {seaHolders.map((k) => {
+            const [kind, h] = k.split('|')
+            return (
+              <pattern key={k} id={`sea-${kind}-${h}`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width={5} height={5} fill={kind === 'ocean' ? '#0c4a6e' : '#0369a1'} />
+                <line x1={0} y1={0} x2={0} y2={5} stroke={unitColour(game!.empires[h].counterSet)} strokeWidth={2} />
+              </pattern>
+            )
+          })}
+        </defs>
+      )}
       {shapes &&
         // Seas first: a sea's outline is traced with its islands filled in,
         // so drawn after an island it would paint over it.
@@ -790,7 +816,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
  * The wash is opaque (Lior, 17 Dec 2026: terrain showing through made one
  * realm look several shades) and the frontier a darker shade of it; land no
  * empire holds keeps its terrain, muted (MUTED_TERRAIN_FILL), an empire's
- * seas are water tinted in its colour, drawn under the land, and kingdom
+ * seas are water striped in its colour, drawn under the land, and kingdom
  * areas are one opaque neutral grey (KINGDOM_FILL) with their own borders,
  * named Neutral.
  */
@@ -828,10 +854,7 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
           <feMorphology in="closed" operator="erode" radius={1.05} result="inner" />
           <feComposite in="SourceGraphic" in2="inner" operator="out" />
         </filter>
-        <pattern id="neutral-hatch" width={3} height={3} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width={3} height={3} fill={KINGDOM_FILL} />
-          <line x1={0} y1={0} x2={0} y2={3} stroke="#5c554a" strokeWidth={1} />
-        </pattern>
+        <NeutralHatch step={3} />
       </defs>
       {[...realms].map(([holder, areas]) => (
         <g key={holder}>
@@ -870,11 +893,17 @@ function luminance(hex: string): number {
  * outline, which looked like a sticker (Lior, 17 Dec 2026).
  */
 function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
-  const { x, y, angle, fontSize: size, length } = label
+  // Neutral is background, not a power: smaller and quieter than the empires' names.
+  const neutral = label.empireId === 'kingdom'
+  const shrink = neutral ? 0.55 : 1
+  const { x, y, angle } = label
+  const size = label.fontSize * shrink
+  const length = label.length * shrink
   const text = label.name.toUpperCase()
   const light = luminance(colour) > 0.3
   return (
     <text
+      opacity={neutral ? 0.6 : 1}
       x={x}
       y={y}
       transform={`rotate(${angle} ${x} ${y})`}

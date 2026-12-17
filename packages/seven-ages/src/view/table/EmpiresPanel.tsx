@@ -39,7 +39,7 @@ import { candidates } from '../../engine/turn.ts'
 import { ambitionExtras, ambitionStandings, gloryCategoriesOf, gloryCategorySources } from '../../engine/harvest.ts'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, empireLimits } from '../Limits.tsx'
-import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
+import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { ambitionHover, extraHover } from './AmbitionTip.tsx'
@@ -169,7 +169,7 @@ function LeaderLine({ t, e }: { t: Table; e: Empire }) {
           <span className="rounded bg-amber-700/70 px-1 font-semibold text-amber-50">{o.named.length} to raise</span>{' '}
           {o.named.map((l) => (
             <span key={l.name} className="mr-1 whitespace-nowrap" title={leaderTypesText(l.types)}>
-              <LeaderChip named types={l.types} name={l.name} /> {l.name}
+              <LeaderChip named types={l.types} name={l.name} /> {l.name} <LeaderTags types={l.types} full />
             </span>
           ))}
         </span>

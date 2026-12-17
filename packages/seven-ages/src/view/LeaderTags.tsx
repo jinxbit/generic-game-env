@@ -1,6 +1,8 @@
 // A leader's abilities as small tags (Ad, Ta, Re…), each with its full name
 // on hover — wherever a leader is named: the Civilise promote buttons and
 // plan, the empire cards, the hover card and the map's stack fan-out.
+// Popups and card descriptions can't be hovered inside, so there a named
+// leader carries its types spelled out (`NamedLeader`, `full` tags).
 
 import { LEADER_TYPE_LABEL } from '../data/leaders.ts'
 import type { LeaderType } from '../types.ts'
@@ -12,7 +14,7 @@ export function leaderAbbr(type: LeaderType): string {
 
 /** 'Tactician, Strategist' — for titles and plain text. */
 export function leaderTypesText(types: LeaderType[]): string {
-  return types.length ? types.map((x) => LEADER_TYPE_LABEL[x].replace(/ \(\w+\)$/, '')).join(', ') : 'no ability'
+  return types.length ? types.map(leaderTypeName).join(', ') : 'no ability'
 }
 
 const TONE: Record<LeaderType, string> = {
@@ -28,14 +30,34 @@ const TONE: Record<LeaderType, string> = {
   tactician: 'bg-rose-700',
 }
 
-export function LeaderTags({ types }: { types: LeaderType[] }) {
+/** 'Tactician' for a tactician: the type's name without the counter's letters. */
+export function leaderTypeName(type: LeaderType): string {
+  return LEADER_TYPE_LABEL[type].replace(/ \(\w+\)$/, '')
+}
+
+/** The types as coloured tags: the counter's letters, or with `full` the names spelled out (for popups, which can't be hovered). */
+export function LeaderTags({ types, full = false }: { types: LeaderType[]; full?: boolean }) {
+  if (!types.length) return full ? <span className="text-neutral-500">no ability</span> : null
   return (
-    <span className="inline-flex gap-0.5 align-middle">
+    <span className="inline-flex flex-wrap gap-0.5 align-middle">
       {types.map((x) => (
         <span key={x} title={LEADER_TYPE_LABEL[x]} className={`rounded px-1 text-[9px] leading-tight font-semibold text-white ${TONE[x]}`}>
-          {leaderAbbr(x)}
+          {full ? leaderTypeName(x) : leaderAbbr(x)}
         </span>
       ))}
+    </span>
+  )
+}
+
+/** A named leader in a popup or a card's description: its name, then its types spelled out as tags. */
+export function NamedLeader({ name, types, age }: { name: string; types: LeaderType[]; age?: number }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1 align-middle whitespace-nowrap">
+      <span>
+        {name}
+        {age !== undefined ? <span className="text-neutral-500"> (age {age})</span> : null}
+      </span>
+      <LeaderTags types={types} full />
     </span>
   )
 }

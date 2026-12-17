@@ -19,6 +19,7 @@ import { conditionalStarts, extraAges, onlyIfText, startAgesTitle } from './star
 import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from './ArtefactBadge.tsx'
+import { NamedLeader } from './LeaderTags.tsx'
 
 /** One colour per age, early (earthy) to late (cool), so ages read at a glance. */
 const AGE_COLOURS: Record<number, string> = {
@@ -98,7 +99,12 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
       </Row>
       <Row label="Leaders">
         {e.leaders}
-        {e.namedLeaders?.length ? ` · ${e.namedLeaders.map((l) => `${l.name} (age ${l.age}, ${l.types.join('/')})`).join(', ')}` : ''}
+        {e.namedLeaders?.map((l) => (
+          <span key={l.name}>
+            {' · '}
+            <NamedLeader name={l.name} types={l.types} age={l.age} />
+          </span>
+        ))}
       </Row>
       <Row label="Ambitions">
         <Ambitions cats={e.glory} immediate={immediateAmbitions(card)} map={map} />

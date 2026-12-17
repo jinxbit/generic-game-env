@@ -59,6 +59,7 @@ import { cancelsPlay, modifierOf, modifiesPlay, muted, playName } from '../../en
 import { plagueOptions } from '../../engine/cardEventsMore.ts'
 import { reserveAreas, reserveHolders } from '../../engine/cardEventsReact.ts'
 import { cardHover } from './CardTip.tsx'
+import { LeaderTags } from '../LeaderTags.tsx'
 import { askedParts, rightClick, toggleOfferedMute } from './muteReaction.ts'
 
 // ------------------------------------------------------------------ pieces
@@ -150,7 +151,7 @@ function AssassinRow({ t, leaders }: { t: Table; leaders: string[] }) {
           const l = t.g.leaders[id]
           return (
             <Act key={id} t={t} kind="chip" action={{ type: 'ASSASSINATE', leaderId: id }}>
-              {l.name ?? 'Leader'} ({t.empireName(l.empireId)})
+              {l.name ?? 'Leader'} ({t.empireName(l.empireId)}) <LeaderTags types={l.types} />
             </Act>
           )
         })}

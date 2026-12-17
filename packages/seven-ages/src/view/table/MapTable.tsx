@@ -1040,12 +1040,16 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
             <HoverCard t={t} area={area} inline />
           </div>
         )}
-        {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible, it scrolls, and a sideways swipe turns to the next. */}
-        {tabs.map((x) => (
-          <div key={x.id} hidden={!visibleTab(x)} {...(visibleTab(x) ? swipe.handlers : {})} style={visibleTab(x) && swipe.dx ? { transform: `translateX(${swipe.dx}px)` } : undefined} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:text-sm!">
-            {x.render()}
-          </div>
-        ))}
+        {/* Every tab stays mounted (a plan in the Orders, a chat draft); only the one on show is visible, it scrolls, and a sideways swipe turns to the next.
+            The swipe is caught around all the tabs, not on the one on show: the Plan tab's dock is portalled from the Orders tab (./PlanDock.tsx),
+            so React hands its touches to the Orders, never to the Plan tab; this wrapper holds both (Lior, 17 Dec 2026). */}
+        <div hidden={open !== 'tabs'} {...swipe.handlers} className="flex min-h-0 flex-1 flex-col">
+          {tabs.map((x) => (
+            <div key={x.id} hidden={!visibleTab(x)} style={visibleTab(x) && swipe.dx ? { transform: `translateX(${swipe.dx}px)` } : undefined} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 text-xs [&_h3]:text-sm!">
+              {x.render()}
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   )

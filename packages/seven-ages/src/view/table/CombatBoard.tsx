@@ -16,14 +16,16 @@
 // units may fall back to are lit, each kind of unit has its destination
 // (the first one by default) as buttons, and Retreat sends them all. Minimise (or Esc) to look at the map; the Orders panel
 // brings the board back. When the battle ends, the board stays up with its
-// result (BattleResult: winner, losses, every round) until Close or Esc.
+// result (BattleResult: winner, losses, the cards played and what each did, every round) until Close or Esc.
+// On a phone both stop above the corner button (./MapTable.tsx MobileTable),
+// which opens the Orders to play a card between rounds.
 
 import { useMemo, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { bestFront, commitChoices, commitValues, pendingBribe, pendingRedrawSide, pendingRetreatSide, previewCommit, retreatOptions } from '../../engine/conflict.ts'
 import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ChronicleEvent, ConflictRound, ConflictSide, Unit, UnitId } from '../../types.ts'
-import { CombatRounds } from '../CombatLog.tsx'
+import { BattleCards, CombatRounds } from '../CombatLog.tsx'
 import { problem } from '../probe.ts'
 import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
@@ -214,9 +216,9 @@ export function CombatBoard({ t }: { t: Table }) {
   }
   if (!t.combatOpen) return null
   return (
-    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Battle in ${t.areaName(c.area)}`}>
-      <div className="flex items-center gap-3 border-b border-neutral-800 px-3 py-2">
-        <strong className="text-base">⚔ Battle in {t.areaName(c.area)}</strong>
+    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Battle in ${t.areaName(c.area)}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
+        <strong className="text-base">Battle in {t.areaName(c.area)}</strong>
         <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs">Round {c.round}</span>
         {last && (
           <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300" title="The previous round">
@@ -362,9 +364,9 @@ function BattleResult({ t, event }: { t: Table; event: ChronicleEvent }) {
   const names = d.sides ?? { active: 'Attacker', defender: 'Defender' }
   const area = event.areas?.[0]
   return (
-    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Result of the battle${area ? ` of ${t.areaName(area)}` : ''}`}>
+    <div className="pointer-events-auto absolute inset-x-4 top-4 z-30 mx-auto flex max-h-[calc(100%-5rem)] min-[900px]:max-h-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-rose-800 bg-neutral-950/95 shadow-2xl" role="dialog" aria-label={`Result of the battle${area ? ` of ${t.areaName(area)}` : ''}`}>
       <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 px-3 py-2">
-        <strong className="text-base">⚔ Battle of {area ? t.areaName(area) : '?'} — over</strong>
+        <strong className="text-base">Battle of {area ? t.areaName(area) : '?'} — over</strong>
         <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-200">
           {d.winner === null ? 'Both armies destroyed' : d.winner ? `${d.winner === 'active' ? names.active : names.defender} hold the field` : event.text}
           {d.losses ? ` · losses ${names.active} ${d.losses.active}, ${names.defender} ${d.losses.defender}` : ''}
@@ -373,7 +375,10 @@ function BattleResult({ t, event }: { t: Table; event: ChronicleEvent }) {
           Close
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">{d.rounds?.length ? <CombatRounds rounds={d.rounds} names={names} /> : <p className="text-neutral-400">{event.text}</p>}</div>
+      <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
+        <BattleCards event={event} chronicle={t.g.chronicle} playerName={t.name} />
+        {d.rounds?.length ? <CombatRounds rounds={d.rounds} names={names} /> : <p className="text-neutral-400">{event.text}</p>}
+      </div>
     </div>
   )
 }

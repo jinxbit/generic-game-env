@@ -34,8 +34,8 @@ export const PANELS: { id: PanelId; title: string }[] = [
 
 export const PANEL_TITLE = Object.fromEntries(PANELS.map((p) => [p.id, p.title])) as Record<PanelId, string>
 
-/** Icons for the folded left dock's strip, which opens a panel with one click. */
-export const PANEL_ICON: Record<PanelId, string> = { orders: '✎', empires: '♛', log: '☰', combat: '⚔', chat: '✉', chronicle: '📜', cards: '🂠', progress: '▦', treasury: '$', harvest: '🌾' }
+/** Icons for the folded left dock's strip, which opens a panel with one click; the Harvest's is drawn (HarvestIcon, ./MapTable.tsx), no emoji (Lior, 17 Dec 2026). */
+export const PANEL_ICON: Record<Exclude<PanelId, 'harvest'>, string> = { orders: '✎', empires: '♛', log: '☰', combat: '⚔', chat: '✉', chronicle: '📜', cards: '🂠', progress: '▦', treasury: '$' }
 
 /** The panel a dock shows on top, with the rest as tabs under it: Orders, else the Empires. */
 export function headOf(layout: TableLayout, dock: Dock): PanelId | null {

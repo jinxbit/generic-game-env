@@ -550,6 +550,16 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
   }
 }
 
+/** A sheaf of grain, drawn in the text colour: the Harvest panel's icon on the folded dock's strip. */
+function HarvestIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
+      <path d="M8 15V6M8 11 5 6.5M8 11l3-4.5M5 15l3-4 3 4" />
+      <path d="M8 6c-1-1-1-3 0-4.5C9 3 9 5 8 6ZM5 6.5C3.8 5.8 3.4 4 4 2.8c1.2.6 1.6 2.4 1 3.7ZM11 6.5c1.2-.7 1.6-2.5 1-3.7-1.2.6-1.6 2.4-1 3.7Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 /** The outlined map, or the same props drawn as the grid of squares. */
 function MapOrGrid({ grid, ...props }: Parameters<typeof MapSvg>[0] & { grid: boolean }) {
   return grid ? <GridMap {...props} /> : <MapSvg {...props} />
@@ -752,7 +762,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}

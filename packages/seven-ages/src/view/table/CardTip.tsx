@@ -8,7 +8,7 @@
 //
 // The card: its empire face (ages, with the special starting ages and their
 // conditions (../startConditionsText.ts), value, the age and level it would
-// start at now or why it can't, money, trade number, leaders, start areas,
+// start at now or why it can't, money, trade number, leaders (named ones with their types), start areas,
 // whether it is Barbarian and what it can't build (../Limits.tsx), its
 // ambitions (glory categories, ../Ambitions.tsx), the special with what the engine runs), its artefact and its event (when it
 // may be played, its text, and whether this version runs it).
@@ -23,6 +23,7 @@ import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from '../Ambitions.tsx'
 import { LimitsLine, cardLimits } from '../Limits.tsx'
 import { ArtefactDetails } from '../ArtefactBadge.tsx'
+import { NamedLeader } from '../LeaderTags.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
 
 export interface CardPeek {
@@ -91,7 +92,14 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
       </div>
       {starts && <div className="text-neutral-400">Starts in {starts}</div>}
       <LimitsLine limits={cardLimits(t.g, c)} />
-      {e.namedLeaders?.length ? <div className="text-neutral-400">Named leaders: {e.namedLeaders.map((l) => `${l.name} (age ${l.age})`).join(', ')}</div> : null}
+      {e.namedLeaders?.length ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-neutral-400">
+          Named leaders:
+          {e.namedLeaders.map((l) => (
+            <NamedLeader key={l.name} name={l.name} types={l.types} age={l.age} />
+          ))}
+        </div>
+      ) : null}
       <div className="border-t border-neutral-800 pt-1">
         <div className="mb-0.5 text-amber-200">Ambitions · glory at Harvest</div>
         <Ambitions cats={e.glory} immediate={immediateAmbitions(c)} map={t.g.map} rows />

@@ -25,7 +25,7 @@ import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
 import type { Table } from './context.ts'
-import { LeaderChip, leaderTypesText } from '../LeaderTags.tsx'
+import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff, type UnitGroup } from './planDiff.ts'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -171,6 +171,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                           {s.leaders.map((l) => (
                             <span key={l.id} className="mr-1 whitespace-nowrap">
                               <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : leaderTypesText(l.types)}
+                              {l.named && (
+                                <>
+                                  {' '}
+                                  <LeaderTags types={l.types} full />
+                                </>
+                              )}
                               {arriving.has(l.id) && <Planned>{arriving.get(l.id) ? `from ${t.areaName(arriving.get(l.id)!)} (planned)` : 'planned'}</Planned>}
                             </span>
                           ))}
@@ -207,7 +213,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                               <span className="opacity-50">
                                 <LeaderChip named={l.named} types={l.types} name={l.name} />
                               </span>{' '}
-                              <span className="text-neutral-500 line-through">{l.named ? l.name : leaderTypesText(l.types)}</span>
+                              <span className="text-neutral-500 line-through">{l.named ? `${l.name} (${leaderTypesText(l.types)})` : leaderTypesText(l.types)}</span>
                               <Planned>{to ? `leaving → ${t.areaName(to)} (planned)` : 'retiring (planned)'}</Planned>
                             </span>
                           ))}

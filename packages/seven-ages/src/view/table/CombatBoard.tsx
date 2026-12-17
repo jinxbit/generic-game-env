@@ -25,7 +25,7 @@ import { statsOf } from '../../engine/query.ts'
 import type { AreaId, ChronicleEvent, ConflictRound, ConflictSide, Unit, UnitId } from '../../types.ts'
 import { CombatRounds } from '../CombatLog.tsx'
 import { problem } from '../probe.ts'
-import { LeaderChip } from '../LeaderTags.tsx'
+import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { UnitShield } from '../UnitShield.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { ActionBody, Table } from './context.ts'
@@ -163,6 +163,7 @@ export function CombatBoard({ t }: { t: Table }) {
                 {leaders.map((l) => (
                   <span key={l.id} className="flex items-center gap-0.5">
                     <LeaderChip named={l.named} types={l.types} name={l.name} /> {l.named ? l.name : ''}
+                    {l.named && <LeaderTags types={l.types} full />}
                   </span>
                 ))}
               </div>

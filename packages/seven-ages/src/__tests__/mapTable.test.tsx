@@ -399,6 +399,18 @@ describe('map table', () => {
     expect(leave().getAttribute('aria-label')).toMatch(/1 of 3/)
   })
 
+  it('opens a Manoeuvre on the Contents map, where each area shows what it holds (Lior, 17 Dec 2026)', () => {
+    let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'move' && !s.game.disorderRemovedThisPass) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('no Manoeuvre reached')
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('plans a whole Manoeuvre from the Orders panel: area, destination, then the units that can get there', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 3000 && s.status === 'active'; i++) {

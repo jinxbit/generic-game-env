@@ -274,10 +274,10 @@ export function Site({ g, area, cx, cy, detail, layers }: { g: GameData; area: M
       )}
       {glyphs && temple && (
         <g>
-          <circle cx={cx - r - 0.4} cy={cy + r - 0.2} r={1.7} fill={RELIGION_COLOUR[temple.religion]} stroke="#0b0f17" strokeWidth={0.3} />
-          <ReligionSign religion={temple.religion} cx={cx - r - 0.4} cy={cy + r - 0.2} size={2.3} back={RELIGION_COLOUR[temple.religion]} />
+          <circle cx={cx - r - 0.6} cy={cy + r} r={2.5} fill={RELIGION_COLOUR[temple.religion]} stroke="#0b0f17" strokeWidth={0.35} />
+          <ReligionSign religion={temple.religion} cx={cx - r - 0.6} cy={cy + r} size={3.5} back={RELIGION_COLOUR[temple.religion]} />
           {detail === 'close' && (
-            <text x={cx - r - 0.4} y={cy + r + 3.6} textAnchor="middle" fontSize={2.2} fontWeight={700} fill="#fef3c7" stroke="#0b0f17" strokeWidth={0.25} paintOrder="stroke">
+            <text x={cx - r - 0.6} y={cy + r + 4.6} textAnchor="middle" fontSize={2.2} fontWeight={700} fill="#fef3c7" stroke="#0b0f17" strokeWidth={0.25} paintOrder="stroke">
               {religionName(temple.religion)}
             </text>
           )}

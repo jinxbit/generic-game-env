@@ -1,10 +1,10 @@
 // The Political map names a realm once on every separate piece of it
 // (realmLabels.ts): land areas joined by a land border or a crossing arrow
 // are one piece; areas joined only by sea, or only round the map's edge, are
-// separate pieces; seas are never named.
+// separate pieces; seas are never named; kingdom land is named Neutral.
 
 import { describe, expect, it } from 'vitest'
-import { labelsOverlap, MIN_FONT, parseShape, realmGroups, realmLabels, type RealmLabel } from '../view/realmLabels.ts'
+import { labelsOverlap, MIN_FONT, parseShape, realmGroups, realmLabels, shortNames, type RealmLabel } from '../view/realmLabels.ts'
 import type { GameData, MapData } from '../types.ts'
 
 const land = (id: string, x: number, y: number) => ({ id, name: id, grid: '', kind: 'land' as const, x, y, regions: [] })
@@ -32,11 +32,12 @@ function game(held: Record<string, string>): GameData {
 }
 
 describe('realm pieces on the Political map', () => {
-  it('joins land borders and crossing arrows; splits sea-only and edge-only links; ignores seas and kingdoms', () => {
+  it('joins land borders and crossing arrows; splits sea-only and edge-only links; ignores seas; kingdoms are one more realm, Neutral', () => {
     const g = game({ a: 'e1', b: 'e1', c: 'e1', d: 'e1', s: 'e1', e: 'e1', f: 'e1', g: 'kingdom' })
     const groups = realmGroups(map, g).get('e1')!
     expect(groups.map((x) => [...x].sort())).toEqual([['a', 'b', 'c', 'd'], ['e'], ['f']])
-    expect(realmGroups(map, g).has('kingdom' as never)).toBe(false)
+    expect(realmGroups(map, g).get('kingdom' as never)).toEqual([['g']])
+    expect(realmLabels(map, g).find((l) => l.empireId === 'kingdom')?.name).toBe('Neutral')
   })
 
   it('another empire’s area cuts a realm in two', () => {
@@ -125,12 +126,14 @@ describe('fitted realm names on an outlined map', () => {
     expect(Math.abs(bab!.angle)).toBeGreaterThan(20)
   })
 
-  it('shortens a name that will not fit whole, and drops one that fits nowhere', () => {
-    const tiny = { ...shapes, syria: rect(0, 0, 18, 9), lebanon: rect(200, 200, 2, 2) }
-    const map2 = { ...outlined, areas: [land('syria', 9, 4), land('lebanon', 201, 201)], borders: [] } as unknown as MapData
-    const g2 = { areas: { syria: { heldBy: 'e1' }, lebanon: { heldBy: 'e2' } }, empires: g.empires } as unknown as GameData
+  it('shortens a name to its first word, never clips a word, and drops one that fits nowhere', () => {
+    const tiny = { ...shapes, syria: rect(0, 0, 22, 9), lebanon: rect(200, 200, 2, 2), babylon: rect(100, 100, 24, 9) }
+    const map2 = { ...outlined, areas: [land('syria', 11, 4), land('lebanon', 201, 201), land('babylon', 112, 104)], borders: [] } as unknown as MapData
+    const g2 = { areas: { syria: { heldBy: 'e1' }, lebanon: { heldBy: 'e2' }, babylon: { heldBy: 'e3' } }, empires: { ...g.empires, e3: { id: 'e3', name: 'Beaker People' } } } as unknown as GameData
     const labels = realmLabels(map2, g2, undefined, tiny)
-    expect(labels.find((l) => l.empireId === 'e1')?.name).toBe('Phoe.')
+    expect(labels.find((l) => l.empireId === 'e3')?.name).toBe('Beaker')
+    expect(labels.find((l) => l.empireId === 'e1')).toBeUndefined()
     expect(labels.find((l) => l.empireId === 'e2')).toBeUndefined()
+    expect(shortNames('Phoenicians')).toEqual([])
   })
 })

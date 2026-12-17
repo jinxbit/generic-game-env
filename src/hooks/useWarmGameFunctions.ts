@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { warmFunction } from '../lib/functionWarmup'
+import { WARM_AFTER_WRITE_MS, warmFunction } from '../lib/functionWarmup'
 
 /** While it stays this player's turn, warm apply-action this often — under the local Edge Runtime's few minutes of worker wall clock. */
 const REWARM_EVERY_MS = 60_000
@@ -19,7 +19,10 @@ export function useWarmGameFunctions(canAct: boolean, stateKey: unknown): void {
     const warmIfVisible = () => {
       if (document.visibilityState === 'visible') warmFunction('apply-action')
     }
-    warmIfVisible()
+    // Delayed like the warm-up after a write (gameApi.ts): a new state is
+    // most often this browser's own move landing, and an immediate request
+    // would replace that one and could still reach the worker being retired.
+    if (document.visibilityState === 'visible') warmFunction('apply-action', WARM_AFTER_WRITE_MS)
     const timer = setInterval(() => {
       if (Date.now() - startedAt > REWARM_FOR_MS) clearInterval(timer)
       else warmIfVisible()

@@ -23,7 +23,9 @@ const CACHE = new WeakMap<MapData, MapIndex>()
  * only as a canal, by map id. A game keeps the copy of the map it started
  * with, so these are laid over that copy here, and games already under way
  * get them too: each only allows ship moves that were refused, so every
- * logged game still replays (RULES.md AMBIG-28).
+ * logged game still replays (RULES.md AMBIG-28). Keep them out of the map
+ * data: a client rebuilds a game's start from that data, and a change there
+ * makes its state differ from the server's for every game under way.
  */
 const STRAITS: Record<string, [AreaId, AreaId][]> = {
   'ce-world': [['balticSea', 'northSea']],

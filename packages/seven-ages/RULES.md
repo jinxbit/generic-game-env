@@ -481,11 +481,13 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Denmark), and the Kiel Canal's effect is that ships in Schleswig are on
   both the Baltic and the North Sea coast, which Schleswig's borders with
   both seas already give. The border keeps its `kiel` canal (so a Great
-  Canal may still go next to it) but is marked as open water too (`^`), and
-  ships cross it in every age. A game keeps the copy of the map it started
-  with, so the engine lays this over that copy (`STRAITS`, engine/map.ts)
-  and games already under way get it too. No version bump: it only allows
-  moves that were refused, so every logged game still replays.
+  Canal may still go next to it), and the engine lays the open water over
+  every game's copy of the map (`STRAITS`, engine/map.ts), so ships cross it
+  in every age, in games already under way too. The built-in map itself
+  doesn't change: a game keeps the copy it started with, and a client that
+  rebuilds its start from a changed map no longer matches the server's state
+  (every move then costs a full refetch and replay). No version bump: it only
+  allows moves that were refused, so every logged game still replays.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

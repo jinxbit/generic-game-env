@@ -397,7 +397,7 @@ const BORDERS = `
   azanianSea tanzania | badlands greatPlains | badlands minnesota | baelericIs westernMediterranean | baffinBay baffinIs | baffinBay dungavaPeninsula
   baffinIs keewatin >hudsonBay | bahia brazilianCoast | bahia rioGrandeDoSul | baja grandCanyon ~ | baltic novgorod
   baltic pripetMarshes | balticSea baltic | balticSea denmark | balticSea finland | balticSea germany | balticSea karelia
-  balticSea lapland | balticSea northSea =kiel ^ | balticSea novgorod | balticSea poland | balticSea schleswig | bashkir kalmyk
+  balticSea lapland | balticSea northSea =kiel | balticSea novgorod | balticSea poland | balticSea schleswig | bashkir kalmyk
   bashkir transOxiana | bashkir volga | bayOfBengal arabianSea | bayOfBengal indianOcean | bayOfBengal srivijaya | bayOfBengal sumatra
   bayOfBiscay castile | bayOfBiscay england | bayOfBiscay gascony | bayOfBiscay ireland | bayOfBiscay normandy | bayOfBiscay northSea
   bayOfBiscay pillarsOfHercules | bayOfBiscay portugal | bayOfBiscay scotland | bayOfBiscay theAzores | bayOfBiscay wales | bengal bayOfBengal

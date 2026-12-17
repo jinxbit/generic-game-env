@@ -36,13 +36,13 @@ export function PanelMoves({ id, api }: { id: PanelId; api: TableLayoutApi }) {
   )
 }
 
-/** A set of panels as tabs; `badges` put a number on a tab (unread chat). */
+/** A set of panels as tabs, the row wrapping so every tab shows; `badges` put a number on a tab (unread chat). */
 export function Tabs({ dock, ids, api, render, badges }: { dock: Dock; ids: PanelId[]; api: TableLayoutApi; render: RenderPanel; badges?: Partial<Record<PanelId, number>> }) {
   const active = ids.includes(api.layout.tab[dock] as PanelId) ? (api.layout.tab[dock] as PanelId) : ids[0]
   if (!active) return null
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-0.5 border-b border-neutral-800 px-1" role="tablist">
+      <div className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-neutral-800 px-1" role="tablist">
         {ids.map((id) => (
           <button key={id} type="button" role="tab" aria-selected={id === active} onClick={() => api.showTab(dock, id)} className={`relative rounded-t px-2 py-1 text-xs ${id === active ? 'bg-neutral-800 text-amber-200' : 'text-neutral-400 hover:text-neutral-200'}`}>
             {PANEL_TITLE[id]}

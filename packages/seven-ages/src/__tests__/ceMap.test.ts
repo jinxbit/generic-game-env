@@ -39,6 +39,11 @@ describe('7 Ages CE world map', () => {
     expect(border('apulia', 'sicily')?.arrow).toBeTruthy()
     expect(border('bismarckArchipelago', 'solomons')?.arrow).toBeTruthy()
     expect(border('balticSea', 'northSea')?.canal).toBe('kiel')
+    // The Baltic and the North Sea also meet round Denmark (AMBIG-28): laid
+    // over the map by indexMap (STRAITS), not written into it.
+    expect(border('balticSea', 'northSea')?.strait).toBeUndefined()
+    expect(ix.border.get('balticSea|northSea')?.strait).toBe(true)
+    expect(border('easternMediterranean', 'redSea')?.strait).toBeUndefined()
     expect(border('easternMediterranean', 'redSea')?.canal).toBe('suez')
     expect(border('carribean', 'gulfOfPanama')?.canal).toBe('panama')
     const area = (id: string) => CE_MAP.areas.find((a) => a.id === id)!

@@ -364,7 +364,8 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     moment. Eavesdropper shows the owner's cards in its choice list.
   - Friendly Natives and Loyal Satrap: played at the start of a Start empire
     on an area; if it is one of the new empire's start areas, its units all
-    convert (or none do).
+    convert (or none do). From version 16 played once the empire is chosen
+    (AMBIG-25).
   - Text only in version 12, done in version 13 (AMBIG-23): La Belle
     Alliance (c77), Secret Mobilisation (c79), Miracle Cure's leader part
     (c87), Infiltration (c104), Intervention (c138), Blowback (c28), Nine
@@ -432,6 +433,27 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     as before.
   - Games started under versions 12-14 keep the old asks; a player there can
     still mute Rout (right-click, "don't ask me").
+- **AMBIG-25 (Friendly Natives once the empire is chosen, rules version 16).**
+  Lior 2026-12-15: Friendly Natives should be played after the empire to
+  start is chosen, and shown when choosing it. From version 16
+  (`GameData.chosenStart`):
+  - Friendly Natives (c141) and Loyal Satrap (c140) are no longer asked at
+    the start of a Start empire, before anyone knows which empire it is.
+    Once the card is chosen (START_EMPIRE), a window 'startChosen' opens for
+    the players of the new empire's Range and the owners of units in its
+    start areas, holding either card where it could do something: Friendly
+    Natives on a land start area with no capital and no leader that holds
+    someone else's units, Loyal Satrap on a start area with someone else's
+    units. Each is played on such a start area only.
+  - The start areas convert (03.014, the special's rule or Friendly
+    Natives') once that window closes, after the empire's progress marker,
+    money and start-with artefacts are set; then set-up goes on as before.
+  - The start choice shows, for each card that could start, the start areas
+    Friendly Natives could win over and how many units, when the player
+    holds it.
+  - Shooting Star stays at the start of the Start empire (it is played
+    before the card is chosen). Games started under versions 12-15 keep the
+    old timing.
 - **AMBIG-26 (landed units in the Strategist's movement, every rules version).**
   Naval transport (06.010) says carried units "may not move further this
   action", and the Strategist's movement (06.074) comes in the same
@@ -452,6 +474,20 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   them aren't loaded (Lior 2026-12-16: no transport where none is needed):
   they walk across the land border, paying its land cost, with no
   one-per-ship limit, and don't count as landed (06.010). No version bump.
+- **AMBIG-28 (the Baltic and the North Sea, every rules version).** The map
+  digitised the Baltic Sea to North Sea border only as the Kiel Canal
+  (06.013: ages 5-7), so before age 5 no ship could pass between them. Lior
+  2026-12-16, from the printed map: the two seas are connected (round
+  Denmark), and the Kiel Canal's effect is that ships in Schleswig are on
+  both the Baltic and the North Sea coast, which Schleswig's borders with
+  both seas already give. The border keeps its `kiel` canal (so a Great
+  Canal may still go next to it) and the engine treats it as open water too,
+  so ships cross it in every age. The map data itself is unchanged: a game
+  keeps the copy of the map it started with, and a game's genesis is rebuilt
+  from the built-in map, so editing it would break every running game's
+  sync. The engine lays the strait over each game's copy instead (`STRAITS`,
+  engine/map.ts), which gives it to games already under way too. No version bump: it only allows
+  moves that were refused, so every logged game still replays.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

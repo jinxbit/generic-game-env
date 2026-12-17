@@ -14,7 +14,9 @@
 // grid sit side by side and the scroll position jumps by one copy whenever it
 // leaves the middle one, so the map scrolls round without end. Neighbours that
 // sit one square apart (or across a crossing arrow) are joined by a dashed
-// connector: a connector means you can cross.
+// connector: a connector means you can cross. A crossing arrow between two
+// land areas near each other (an island and its mainland) is drawn instead as
+// a strip of land between them, so land movement across it reads at a glance.
 //
 // It zooms like the map: see GridScroller.
 
@@ -24,7 +26,7 @@ import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
-import { cellsOf, dx, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
+import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
@@ -65,7 +67,26 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
     // Neighbours that don't touch: a connector between their nearest squares (the far end unwrapped).
     const connectors: { a: string; b: string; x1: number; y1: number; x2: number; y2: number; arrow: boolean }[] = []
     const arrows = new Set(map.borders.filter((b) => b.arrow).map((b) => `${b.a}|${b.b}`))
+    // Land crossings (a crossing arrow between two land areas, one of them an
+    // island or the two not sharing an edge) are a strip of land from square to
+    // square, drawn under both, so it shows in the gap: an island laid inset on
+    // its sea otherwise looked cut off from the land it joins (Lior: the
+    // Japanese islands, 16 Dec 2026). Further apart than one square between, it
+    // stays a dashed connector.
+    const crossings: { a: string; b: string; d: string }[] = []
+    const crossed = new Set<string>()
+    for (const b of map.borders) {
+      if (!b.arrow || byId.get(b.a)?.kind !== 'land' || byId.get(b.b)?.kind !== 'land') continue
+      if (!g.islands.has(b.a) && !g.islands.has(b.b) && sharedEdges(g, b.a, b.b).length) continue
+      const p = g.anchor.get(b.a)
+      const q = g.anchor.get(b.b)
+      if (!p || !q || gridDistance(g, b.a, b.b) > 2) continue
+      const qx = p[0] + dx(p[0], q[0], g.w)
+      crossings.push({ a: b.a, b: b.b, d: `M${(p[0] + 0.5) * S} ${(p[1] + 0.5) * S}L${(qx + 0.5) * S} ${(q[1] + 0.5) * S}` })
+      crossed.add(`${b.a}|${b.b}`).add(`${b.b}|${b.a}`)
+    }
     for (const [ba, bb] of g.connectors) {
+      if (crossed.has(`${ba}|${bb}`)) continue
       const b = { a: ba, b: bb, arrow: arrows.has(`${ba}|${bb}`) || arrows.has(`${bb}|${ba}`) }
       let best: { p: Cell; q: Cell; d: number } | null = null
       for (const p of cellsOf(g, b.a))
@@ -99,7 +120,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       const segs = sharedEdges(g, b.a, b.b)
       if (segs.length) rivers.push(segPath(segs))
     }
-    return { byId, outline, connectors, rivers, riverPairs }
+    return { byId, outline, connectors, crossings, rivers, riverPairs }
   }, [g, map])
 }
 
@@ -551,7 +572,7 @@ function fitName(name: string, width: number, max: number): number {
 }
 
 function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, outline, connectors, rivers, riverPairs } = useStatic(g, map)
+  const { byId, outline, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -623,6 +644,15 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
       {seaIds.map((id) => (
         <path key={id} {...handlers(id)} d={outline.get(id)} fill={byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
       ))}
+      {/* Land crossings: a strip of land, outlined, showing between the two squares it joins. */}
+      <g pointerEvents="none">
+        {crossings.map((c) => (
+          <g key={`${c.a}|${c.b}`} opacity={faded(c.a) && faded(c.b) ? 0.3 : 1}>
+            <path d={c.d} stroke="#0b1220" strokeWidth={CROSSING_WIDTH + 1.2} strokeLinecap="round" />
+            <path d={c.d} stroke={CROSSING_FILL} strokeWidth={CROSSING_WIDTH} strokeLinecap="round" />
+          </g>
+        ))}
+      </g>
       {/* Land, coloured by its terrain; islands sit on their sea with sea all round. */}
       {[...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
@@ -785,6 +815,9 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
 const CONTENTS_LAND = '#111827'
 /** Half a river's width: the empire outlines start just inside it. */
 const RIVER_HALF = 0.6
+/** A land crossing's strip: its width in drawing units, and its colour (sand, any terrain's neighbour). */
+const CROSSING_WIDTH = 4
+const CROSSING_FILL = '#d6c49a'
 
 function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: string; island: boolean }) {
   if (!cell) return null

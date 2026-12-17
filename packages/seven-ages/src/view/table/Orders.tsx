@@ -19,10 +19,12 @@ import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
-import { areasOf, specialsOfCard, UNIT_TYPE } from '../../engine/query.ts'
+import { areasOf, specialsOfCard, startsOf, UNIT_TYPE, unitsIn } from '../../engine/query.ts'
 import { pickable, pickGroups } from '../MovePanel.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
-import { allowedCounterSets, artefactLabel, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
+import { allowedCounterSets, artefactLabel, nativesAreas, setupSpecialChoices, startAge, startOptions } from '../../engine/start.ts'
+import { CE_ID_BASE } from '../../data/cards/ce/index.ts'
+import { ceEventEffect } from '../../engine/events.ts'
 import { marriageTargets } from '../../engine/marriage.ts'
 import { assassinationTargets, pendingAssassinSide } from '../../engine/assassination.ts'
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
@@ -402,8 +404,8 @@ function ChangeEvent({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', actionEnd: 'any', discard: 'discard', retreat: 'manoeuvre' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire', retreat: 'A retreat' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', startChosen: 'start', actionEnd: 'any', discard: 'discard', retreat: 'manoeuvre' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', startChosen: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire', retreat: 'A retreat' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {
@@ -425,7 +427,7 @@ function WindowFlow({ t }: { t: Table }) {
   return (
     <div>
       <Question sub="Only the cards you could play now are shown. Pass when you are done.">
-        {retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
+        {w.moment === 'startChosen' && w.empireId && t.g.empires[w.empireId] ? `The ${who} rise in ${startsOf(t.g.empires[w.empireId]).map(t.areaName).join(', ')}.` : retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />
@@ -1026,6 +1028,29 @@ function PreActionFlow({ t }: { t: Table }) {
 
 // ------------------------------------------------------------------ start
 
+const FRIENDLY_NATIVES = CE_ID_BASE + 141
+
+/**
+ * Friendly Natives in your hand (c141, rules version 16: played once the
+ * empire is chosen): the start areas of this card it could win over, with
+ * whose units, in words — null when you don't hold it or it could do nothing.
+ * A card with a start rule counts every area it could start in.
+ */
+function nativesNote(t: Table, card: Card): string | null {
+  if (!t.me || !t.g.chosenStart || !t.g.players[t.me]?.hand.includes(FRIENDLY_NATIVES) || !ceEventEffect(t.g, FRIENDLY_NATIVES)) return null
+  if (specialsOfCard(t.g, card).convert === true) return null
+  const starts = [...new Set(card.empire.startRule ? startOptions(t.ctx, card).flat() : card.empire.starts)]
+  const areas = nativesAreas(t.ctx, starts)
+  if (!areas.length) return null
+  const whose = (a: AreaId) => {
+    const owners = [...new Set(unitsIn(t.ctx, a).map((u) => u.empireId))]
+    return owners.map((o) => (o === 'kingdom' ? 'neutral' : t.empireName(o))).join(' and ')
+  }
+  const shown = areas.slice(0, 3).map((x) => `${t.areaName(x.area)} (${x.units} ${whose(x.area)})`)
+  const more = areas.length > 3 ? ` and ${areas.length - 3} more` : ''
+  return `Friendly Natives: once it starts, you may play it to win over ${shown.join(', ')}${more}.`
+}
+
 function StartFlow({ t }: { t: Table }) {
   const me = t.me!
   const hand = (t.g.players[me]?.hand ?? []).filter(Boolean)
@@ -1042,7 +1067,7 @@ function StartFlow({ t }: { t: Table }) {
     <div>
       <Question sub="Pick a card — below or in your hand (the green ones can start now), then its counters.">Start an empire?</Question>
       {startable.length === 0 && <p className="mb-1 text-xs text-neutral-500">No card in your hand can start now.</p>}
-      <CardChoices t={t} many={false} label="Cards to start" why={(id) => { const a = startAge(t.ctx, cardById(id)); return 'problem' in a ? a.problem : null }} />
+      <CardChoices t={t} many={false} label="Cards to start" why={(id) => { const a = startAge(t.ctx, cardById(id)); return 'problem' in a ? a.problem : null }} note={(id) => ('age' in startAge(t.ctx, cardById(id)) ? nativesNote(t, cardById(id)) : null)} />
       {card && age && (
         <div className="mt-2 rounded border border-emerald-800 bg-emerald-950/30 p-2">
           <div className="flex items-center gap-2">
@@ -1053,6 +1078,7 @@ function StartFlow({ t }: { t: Table }) {
               <div className="text-xs text-neutral-400">{'age' in age ? `enters at level ${age.level}` : age.problem}</div>
             </div>
           </div>
+          {'age' in age && nativesNote(t, card) && <p className="mt-1 text-xs text-sky-300">{nativesNote(t, card)}</p>}
           <div className="mt-2 text-xs text-neutral-400">Counters</div>
           <div className="mt-1 flex flex-wrap gap-1">
             {sets.map((cs) => (

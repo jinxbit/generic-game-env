@@ -14,7 +14,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
 
-export function CardChoices({ t, many, why, label = 'Your hand' }: { t: Table; many: boolean; why?: (id: number) => string | null; label?: string }) {
+export function CardChoices({ t, many, why, note, label = 'Your hand' }: { t: Table; many: boolean; why?: (id: number) => string | null; /** A line under a card that can be picked (Start empire: what Friendly Natives could win over). */ note?: (id: number) => string | null; label?: string }) {
   const hand = (t.me ? (t.g.players[t.me]?.hand ?? []) : []).filter((id): id is number => Boolean(id))
   const cards = [...new Set(hand)].map(cardById).sort((x, y) => Math.min(...x.empire.ages) - Math.min(...y.empire.ages) || x.id - y.id)
   if (!cards.length) return <span className="text-xs text-neutral-500">Your hand is empty.</span>
@@ -57,6 +57,7 @@ export function CardChoices({ t, many, why, label = 'Your hand' }: { t: Table; m
                 {on && <span className="text-amber-300">✓</span>}
               </button>
               {reason && <span className="ml-1 text-[11px] text-rose-300">{reason}</span>}
+              {!reason && note?.(c.id) && <span className="ml-1 text-[11px] text-sky-300">{note(c.id)}</span>}
             </div>
           )
         })}

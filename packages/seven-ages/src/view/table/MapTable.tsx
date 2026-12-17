@@ -5,7 +5,7 @@
 //   ┌──────────────────────── top bar (TopBar.tsx) ────────────────────────┐
 //   │ Empires │            the map, with its overlays           │ Orders   │
 //   │─────────│  mode bar · layers · zoom · hover card │ (choices │
-//   │ Log|…   │  battle board / trade table · hand tray         │  + plan) │
+//   │ Log|…   │  battle board / trade table                     │  + plan) │
 //   └─────────┴──────────── optional bottom dock ─────────────────┴──────────┘
 //
 // The docks are resizable and collapsible (react-resizable-panels) and every
@@ -37,7 +37,6 @@ import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
-import { HandList } from '../HandCard.tsx'
 import { ink, RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import { RadialUnits } from '../MovePanel.tsx'
@@ -506,7 +505,7 @@ function KeyedOrders({ t }: { t: Table }) {
   )
 }
 
-function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): RenderPanel {
+function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: number | null) => void }, platform: PlatformSlots | undefined): RenderPanel {
   return (id: PanelId): ReactNode => {
     switch (id) {
       case 'orders':
@@ -545,7 +544,8 @@ function usePanelRenderer(t: Table, platform: PlatformSlots | undefined): Render
       case 'chronicle':
         return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} loadChat={platform?.chatLines ?? null} actionError={platform?.actionError ?? null} askClaude={platform?.askClaude ?? null} connectorLink={platform?.connectorLink ?? null} uploadImage={platform?.uploadImage ?? null} />
       case 'cards':
-        return t.me ? <HandList state={t.state} hand={t.g.players[t.me]?.hand ?? []} expanded /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
+        // The hand is a panel, not a tray over the map (Lior, 15 Dec 2026: no card overlay on a desktop) — the same tray the phone's Hand tab shows.
+        return t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
     }
   }
 }
@@ -567,7 +567,7 @@ function MapOrGrid({ grid, ...props }: Parameters<typeof MapSvg>[0] & { grid: bo
 
 /** The map and everything drawn over it. */
 /** `onAreaPick`: a tap that only selects an area (or clears it), not one a plan or a step takes — the phone shows the area in its sheet. */
-function MapStage({ t, api, platform, render, focus, setFocus, compact = false, onAreaPick }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; setFocus: (id: number | null) => void; compact?: boolean; onAreaPick?: (area: AreaId | null) => void }) {
+function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; compact?: boolean; onAreaPick?: (area: AreaId | null) => void }) {
   const [hover, setHover] = useState<AreaId | null>(null)
   const [pointer, setPointer] = useState({ x: 0, y: 0 })
   const stage = useRef<HTMLDivElement>(null)
@@ -677,13 +677,6 @@ function MapStage({ t, api, platform, render, focus, setFocus, compact = false, 
       )}
       <CombatBoard t={t} />
       <TradeTable t={t} />
-      {/* The hand: inside the map's visible part, clear of its scrollbars (HandTray.tsx keeps the cards whole). */}
-      {/* On a phone (compact) the hand is not over the map but in the panel sheet's Hand tab (MobileTable). */}
-      {!compact && (
-        <div className="pointer-events-none absolute inset-x-3 bottom-4 z-20 flex justify-center">
-          <HandTray t={t} focus={focus} setFocus={setFocus} />
-        </div>
-      )}
       <FloatingPanels api={api} render={render} />
       <HarvestOverlay t={t} />
     </div>
@@ -788,7 +781,7 @@ export function MapTable(props: Props) {
           {showBottom ? (
             <Group key={`${bottomKey}:${api.generation}`} orientation="vertical" id="seven-ages-centre" defaultLayout={savedSizes(GAME_TYPE, bottomKey)} onLayoutChanged={(l) => saveSizes(GAME_TYPE, bottomKey, l)}>
               <Panel id="map" minSize="30">
-                <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} />
+                <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} />
               </Panel>
               <Separator className="h-1 bg-neutral-800 transition-colors hover:bg-amber-600" />
               <Panel id="bottom" defaultSize={String(sizes.bottom)} minSize="10" collapsible collapsedSize="0" className="bg-neutral-950">
@@ -796,7 +789,7 @@ export function MapTable(props: Props) {
               </Panel>
             </Group>
           ) : (
-            <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} />
+            <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} />
           )}
         </Panel>
         {showRight && (
@@ -998,7 +991,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       {pressTip}
       <TopBar t={t} platform={platform} />
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} setFocus={t.setFocus} compact onAreaPick={onAreaPick} />
+        <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={onAreaPick} />
         <div className="absolute bottom-3 left-3 z-30 flex flex-col items-start gap-2">
           {!(open === 'tabs' && current === 'plan') && submit && (
             <button

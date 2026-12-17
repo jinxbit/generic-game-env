@@ -340,12 +340,58 @@ describe('map table', () => {
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
     const chipFor = () => screen.getAllByRole('button').find((x) => x.textContent?.startsWith(area.name) && !x.getAttribute('aria-label'))!
     fireEvent.click(chipFor())
-    fireEvent.click(screen.getAllByRole('button').find((x) => x.textContent === `${unit.name} $${unit.cost}${unit.pool!.left}/${unit.pool!.total} left`)!)
+    fireEvent.click(screen.getByRole('button', { name: `Build ${unit.name} for ${unit.cost}, ${unit.pool!.left} of ${unit.pool!.total} left` }))
     fireEvent.mouseMove(chipFor(), { clientX: 100, clientY: 100 })
     const card = screen.getByRole('tooltip')
     expect(card.textContent).toContain(area.name)
     expect(card.textContent).toContain('new (planned)')
     expect(sent).toHaveLength(0)
+  })
+
+  it('builds in several picked areas at once, and marks a unit the treasury can only pay for in some', () => {
+    let s = newGame({ players: 2 })
+    let b = null as ReturnType<typeof buildOptions>
+    const takers = (o: NonNullable<typeof b>) => {
+      const unit = o.areas.flatMap((a) => a.choices).find((c) => c.kind === 'unit' && (c.pool?.left ?? 0) >= 2 && o.areas.filter((a) => a.choices.some((x) => x.kind === 'unit' && x.id === c.id)).length >= 2)
+      return unit ? { unit, areas: o.areas.filter((a) => a.choices.some((x) => x.kind === 'unit' && x.id === unit.id)).slice(0, 2) } : null
+    }
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'build') {
+        b = buildOptions(s, st.player)
+        if (b && takers(b)) break
+      }
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'build' || !b) throw new Error('no Production reached')
+    const { unit, areas } = takers(b)!
+    // Money for both builds.
+    s = arrange(s, (g) => {
+      g.empires[st.empireId].money = Math.max(g.empires[st.empireId].money, unit.cost * 2 + 10)
+    })
+    const view = (state: GameState) => render(<GameView state={state} players={state.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const chip = (name: string) => screen.getAllByRole('button').find((x) => x.getAttribute('aria-pressed') !== null && x.textContent?.startsWith(name))!
+    view(s)
+    fireEvent.click(chip(areas[0].name))
+    fireEvent.click(chip(areas[1].name))
+    expect(chip(areas[0].name).getAttribute('aria-pressed')).toBe('true')
+    expect(chip(areas[1].name).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Build ${unit.name} in 2 of 2 areas for `) }))
+    expect(screen.getByText(/Finish building \(2\)/)).toBeTruthy()
+    cleanup()
+    localStorage.clear() // the plan kept in this browser (planStore.ts)
+    // Money for only one: the unit says so, and one click plans one.
+    const poor = arrange(s, (g) => {
+      g.empires[st.empireId].money = unit.cost
+    })
+    view(poor)
+    fireEvent.click(chip(areas[0].name))
+    fireEvent.click(chip(areas[1].name))
+    const button = screen.getByRole('button', { name: new RegExp(`^Build ${unit.name} in 1 of 2 areas for .*\\(money for 1\\)$`) })
+    expect(button.textContent).toContain('×1/2')
+    fireEvent.click(button)
+    expect(screen.getByText(/Finish building \(1\)/)).toBeTruthy()
   })
 
   it('opens a build plan again, filled, after it is undone', () => {

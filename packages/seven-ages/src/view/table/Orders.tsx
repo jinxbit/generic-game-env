@@ -12,7 +12,7 @@
 // common choices inside a flow) fall back to the generic forms of
 // ../ActionPanel.tsx, behind "All options" — they too are buttons, not menus.
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { COLOURS } from '../../data/units.ts'
@@ -33,7 +33,7 @@ import type { ActionKind, AreaId, Card, EmpireId, GameAction, MarkerFace, Player
 import { empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
-import type { BuildChoice } from '../buildOptions.ts'
+import type { BuildArea, BuildChoice } from '../buildOptions.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
 import { handPickMode } from './HandTray.tsx'
@@ -1245,13 +1245,222 @@ function plan(t: Table, part: BuildPlanPart, what: string, price: number): void 
   t.buildPlan?.add(part)
 }
 
+/** The planned part for a choice in an area. */
+function partFor(area: AreaId, c: BuildChoice): BuildPlanPart {
+  return c.kind === 'unit' ? { type: 'BUILD', unitType: c.id, area, count: 1 } : c.kind === 'fort' ? { type: 'BUILD_FORT', area } : { type: 'SETUP_LEADER', name: c.id, area }
+}
+
 /**
- * Add a choice in an area to the build plan (set-up or Production), sent
- * with the step's finish button. Exported for the radial menu on the map.
+ * The areas picked to build in (Table.buildPicks), or the area selected on the
+ * map when none are; only those the build offers.
  */
-export function buildNow(t: Table, area: AreaId, c: BuildChoice): void {
-  const part: BuildPlanPart = c.kind === 'unit' ? { type: 'BUILD', unitType: c.id, area, count: 1 } : c.kind === 'fort' ? { type: 'BUILD_FORT', area } : { type: 'SETUP_LEADER', name: c.id, area }
-  plan(t, part, c.name, c.cost)
+function pickedBuildAreas(t: Table): BuildArea[] {
+  const b = t.building
+  if (!b) return []
+  const ids = t.buildPicks.length ? t.buildPicks : t.selected ? [t.selected] : []
+  return ids.flatMap((id) => b.areas.filter((a) => a.id === id))
+}
+
+const choiceKey = (c: BuildChoice) => `${c.kind}-${c.id}`
+
+/** One choice over every area picked: where it can be built now, where not (and why), and how many of those the counters and the treasury allow. */
+interface PickedChoice {
+  choice: BuildChoice
+  can: { area: BuildArea; choice: BuildChoice }[]
+  cant: { area: BuildArea; reasons: string[] }[]
+  /** How many a click adds, at most: the counters left and the treasury, in the order the areas were picked. */
+  fits: number
+  /** Why `fits` is short of `can`, or null. */
+  short: string | null
+}
+
+function pickedChoices(picks: BuildArea[], money: number): PickedChoice[] {
+  const keys: string[] = []
+  const first = new Map<string, BuildChoice>()
+  for (const a of picks)
+    for (const c of [...a.choices, ...a.unavailable])
+      if (!first.has(choiceKey(c))) {
+        first.set(choiceKey(c), c)
+        keys.push(choiceKey(c))
+      }
+  return keys.map((k) => {
+    const choice = first.get(k)!
+    const can: PickedChoice['can'] = []
+    const cant: PickedChoice['cant'] = []
+    for (const area of picks) {
+      const c = area.choices.find((x) => choiceKey(x) === k)
+      if (c) can.push({ area, choice: c })
+      else cant.push({ area, reasons: area.unavailable.find((x) => choiceKey(x) === k)?.reasons ?? [`${choice.name} can't be built in ${area.name}.`] })
+    }
+    // A named leader is placed once; a unit draws on its counters (shared by the type's line); each costs its price.
+    const counters = choice.kind === 'leader' ? 1 : (can[0]?.choice.pool?.left ?? Infinity)
+    let fits = 0
+    let spent = 0
+    let why: string | null = null
+    for (const x of can) {
+      if (fits >= counters) {
+        why = choice.kind === 'leader' ? 'one leader' : `only ${counters} counter${counters === 1 ? '' : 's'} left`
+        break
+      }
+      if (spent + x.choice.cost > money) {
+        why = `money for ${fits}`
+        break
+      }
+      spent += x.choice.cost
+      fits++
+    }
+    return { choice, can, cant, fits, short: fits < can.length ? why : null }
+  })
+}
+
+/** Add a choice to the plan in every picked area that takes it, as far as the rules allow (counters, treasury, each area's limit). */
+function buildInPicked(t: Table, pc: PickedChoice): void {
+  const parts = pc.can.map(({ area, choice }) => {
+    const part = partFor(area.id, choice)
+    plannedPrice.set(part, { what: choice.name, price: choice.cost })
+    return part
+  })
+  t.buildPlan?.addAll(parts)
+}
+
+/**
+ * The build's areas and what can be built in those picked: the Orders' build
+ * panel, on a desktop and on a phone alike (Lior, 17 Dec 2026: one panel,
+ * no separate Build tab). Areas are picked several at once — a click adds or
+ * drops one; a click on the map picks only that one — and a unit clicked is
+ * planned in each picked area that takes it. A picked area that can't take
+ * anything more while others still can is marked, and so is one that can't
+ * take the unit pointed at; a unit with too few counters (or too little money)
+ * for every picked area says how many it will add.
+ */
+function BuildPicker({ t }: { t: Table }) {
+  const b = t.building
+  const s = (t.buildPlan?.preview.game ?? t.g).step
+  const picks = pickedBuildAreas(t)
+  const [pointed, setPointed] = useState<string | null>(null)
+  const units = useRef<HTMLDivElement>(null)
+  const pickKey = picks.map((a) => a.id).join(',')
+  // A pick on the map brings its builds into view (on a phone the panel is short); one made here doesn't,
+  // so the area buttons stay put while more are picked (Lior, 17 Dec 2026).
+  const pickedHere = useRef(false)
+  useEffect(() => {
+    if (pickedHere.current) pickedHere.current = false
+    else if (pickKey) units.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [pickKey])
+  if (!b) return null
+  const set = 'empireId' in s && typeof s.empireId === 'string' ? t.g.empires[s.empireId]?.counterSet : undefined
+  const colour = set ? unitColour(set) : '#6b7280'
+  const anyLeft = picks.some((a) => a.choices.length > 0)
+  const options = pickedChoices(picks, b.money)
+  const pointedAt = options.find((o) => choiceKey(o.choice) === pointed) ?? null
+  const toggle = (id: AreaId) => {
+    const ids = picks.map((a) => a.id)
+    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+    pickedHere.current = true
+    t.setBuildPicks(next)
+    t.setSelected(next[next.length - 1] ?? null)
+  }
+  return (
+    <>
+      <div className="flex flex-wrap gap-1">
+        {b.areas.map((a) => {
+          // Nothing at all: struck through. Only things that can't be built now: open, to see why.
+          const full = a.choices.length === 0 && a.unavailable.length === 0
+          const blocked = a.choices.length === 0 && !full
+          const on = picks.some((x) => x.id === a.id)
+          // Picked, but nothing more can be built here while other picks still can (or not the unit pointed at): marked.
+          const spent = on && a.choices.length === 0 && anyLeft
+          const notThis = on && !spent && pointedAt !== null && pointedAt.can.length > 0 && !pointedAt.can.some((x) => x.area.id === a.id)
+          const mark = spent ? (full ? 'full' : 'none now') : notThis ? `no ${pointedAt!.choice.name}` : null
+          return (
+            <button
+              key={a.id}
+              type="button"
+              {...areaHover(t, a.id)}
+              disabled={full && !on}
+              aria-pressed={on}
+              onClick={() => toggle(a.id)}
+              className={`${chip(on)} ${full ? 'line-through' : ''} ${blocked && !on ? 'text-neutral-500' : ''} ${mark ? 'border-dashed border-rose-400! bg-rose-950/60! text-rose-200!' : ''}`}
+              title={spent ? 'Nothing more can be built here now; the other picked areas still take builds' : notThis ? `${pointedAt!.choice.name} can't be built here` : full ? 'Nothing more can be built here' : on ? 'Picked: click to drop it' : 'Click to pick it too'}
+            >
+              {a.name}
+              {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
+              {mark && <span className="ml-1 rounded bg-rose-900/80 px-1 text-[10px] text-rose-100 no-underline">{mark}</span>}
+            </button>
+          )
+        })}
+        {picks.length > 1 && (
+          <button
+            type="button"
+            className="rounded px-1.5 py-1 text-xs text-neutral-400 hover:text-neutral-200"
+            onClick={() => {
+              pickedHere.current = true
+              t.setBuildPicks([])
+              t.setSelected(null)
+            }}
+          >
+            Clear picks
+          </button>
+        )}
+      </div>
+      {picks.length > 0 && (
+        <div ref={units} className="mt-2 flex flex-wrap gap-2">
+          {options.map((o) => {
+            const k = choiceKey(o.choice)
+            if (!o.can.length) {
+              const reasons = picks.length > 1 ? o.cant.flatMap((x) => x.reasons.map((r) => `${x.area.name}: ${r}`)) : (o.cant[0]?.reasons ?? [])
+              return (
+                <WhyNot key={k} name={o.choice.name} cost={o.choice.cost} reasons={reasons}>
+                  <span className="pointer-events-none flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-800 px-1 py-1.5 text-[11px] text-neutral-500 opacity-60" aria-label={`${o.choice.name} $${o.choice.cost}: ${reasons.join(' ')}`}>
+                    <ChoiceIcon c={o.choice} colour={colour} />
+                    <span className="w-full truncate text-center">{o.choice.name}</span>
+                    <span>${o.choice.cost}</span>
+                    {o.choice.pool && <span className="text-[10px]">{o.choice.pool.left}/{o.choice.pool.total} left</span>}
+                  </span>
+                </WhyNot>
+              )
+            }
+            const several = picks.length > 1
+            const costs = o.can.map((x) => x.choice.cost)
+            const total = o.can.slice(0, o.fits).reduce((n, x) => n + x.choice.cost, 0)
+            const pool = o.can[0].choice.pool
+            return (
+              <button
+                key={k}
+                type="button"
+                disabled={t.submitting || o.fits === 0}
+                onClick={() => buildInPicked(t, o)}
+                onMouseEnter={() => setPointed(k)}
+                onMouseLeave={() => setPointed((x) => (x === k ? null : x))}
+                onFocus={() => setPointed(k)}
+                onBlur={() => setPointed((x) => (x === k ? null : x))}
+                title={o.short ? `Picked areas that take it: ${o.can.length}; ${o.short}, so ${o.fits} will be planned` : o.cant.length ? `Not in ${o.cant.map((x) => x.area.name).join(', ')}` : undefined}
+                aria-label={`Build ${o.choice.name}${several ? ` in ${o.fits} of ${picks.length} areas` : ''} for ${several ? total : costs[0]}${pool ? `, ${pool.left} of ${pool.total} left` : ''}${o.short ? ` (${o.short})` : ''}`}
+                className={`relative flex w-16 flex-col items-center gap-0.5 rounded-lg border bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 hover:border-amber-400 active:border-amber-400 disabled:opacity-35 ${o.short ? 'border-dashed border-amber-500' : 'border-neutral-700'}`}
+              >
+                <ChoiceIcon c={o.choice} colour={colour} />
+                <span className="w-full truncate text-center">{o.choice.name}</span>
+                <span className="font-semibold text-amber-300">${Math.min(...costs)}{Math.max(...costs) > Math.min(...costs) ? `–${Math.max(...costs)}` : ''}</span>
+                {pool && <span className={`whitespace-nowrap text-[10px] ${o.short && pool.left < o.can.length ? 'font-semibold text-amber-300' : 'text-neutral-400'}`}>{pool.left}/{pool.total} left</span>}
+                {several && (
+                  <span className={`absolute -top-1.5 -right-1.5 rounded-full px-1 text-[10px] font-semibold tabular-nums ${o.short ? 'bg-amber-600 text-white' : o.cant.length ? 'bg-neutral-700 text-neutral-100' : 'bg-emerald-700 text-white'}`}>
+                    ×{o.fits}
+                    {o.fits < picks.length ? `/${picks.length}` : ''}
+                  </span>
+                )}
+                {o.short && <span className="text-[9px] leading-tight text-amber-300">{o.short}</span>}
+              </button>
+            )
+          })}
+          {picks.length === 1 && !options.length && <span className="text-xs text-neutral-500">Nothing more can be built in {picks[0].name}.</span>}
+        </div>
+      )}
+    </>
+  )
+}
+
+function ChoiceIcon({ c, colour }: { c: BuildChoice; colour: string }) {
+  return c.kind === 'leader' ? <span className="text-xl leading-7 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={28} fill={colour} ink={ink(colour)} />
 }
 
 function partName(t: Table, p: BuildPlanPart): string {
@@ -1417,7 +1626,7 @@ function BuildFlow({ t }: { t: Table }) {
   }
   if (!b || !bp || (s.kind !== 'build' && s.kind !== 'setup')) return null
   const e = pg.empires[s.empireId]
-  const area = b.areas.find((a) => a.id === t.selected) ?? null
+  const picks = pickedBuildAreas(t)
   const elite = s.kind === 'build' && e && !problem(bp.preview, { type: 'BUILD_ELITE', playerId: t.me ?? '' } as GameAction) ? eliteCost(contextFor(bp.preview, null), e) : null
   const built = bp.parts.filter((p) => p.type !== 'DISBAND')
   const dock = (
@@ -1448,39 +1657,8 @@ function BuildFlow({ t }: { t: Table }) {
   return (
     <PlanFlow dock={dock}>
       <Upkeep t={t} />
-      <Question sub={area ? `Click a unit to add it to the plan in ${area.name}.` : 'Click a pink area on the map (or below) — a ring of priced units opens. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
-      <div className="flex flex-wrap gap-1">
-        {b.areas.map((a) => {
-          // Nothing at all: struck through. Only things that can't be built now: open, to see why.
-          const full = a.choices.length === 0 && a.unavailable.length === 0
-          const blocked = a.choices.length === 0 && !full
-          return (
-            <button key={a.id} type="button" {...areaHover(t, a.id)} disabled={full} onClick={() => t.setSelected(t.selected === a.id ? null : a.id)} className={`${chip(t.selected === a.id)} ${full ? 'line-through' : ''} ${blocked ? 'text-neutral-500' : ''}`} title={full ? 'Nothing more can be built here' : undefined}>
-              {a.name}
-              {s.kind === 'build' && s.placed[a.id] ? <span className="ml-1 opacity-70">· {s.placed[a.id]} built</span> : null}
-            </button>
-          )
-        })}
-      </div>
-      {area && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {area.choices.map((c) => (
-            <button key={`${c.kind}-${c.id}`} type="button" disabled={t.submitting || c.cost > b.money} className={secondary} onClick={() => buildNow(t, area.id, c)}>
-              {c.name} <strong className="text-amber-300">${c.cost}</strong>
-              {c.pool && <span className="ml-1 text-[11px] text-neutral-400">{c.pool.left}/{c.pool.total} left</span>}
-            </button>
-          ))}
-          {area.unavailable.map((c) => (
-            <WhyNot key={`${c.kind}-${c.id}`} name={c.name} cost={c.cost} reasons={c.reasons}>
-              <button type="button" disabled className={`${secondary} pointer-events-none`} aria-label={`${c.name} $${c.cost}: ${c.reasons.join(' ')}`}>
-                {c.name} <strong className="text-neutral-400">${c.cost}</strong>
-                {c.pool && <span className="ml-1 text-[11px]">{c.pool.left}/{c.pool.total} left</span>}
-              </button>
-            </WhyNot>
-          ))}
-          {area.choices.length === 0 && area.unavailable.length === 0 && <span className="text-xs text-neutral-500">Nothing more can be built in {area.name}.</span>}
-        </div>
-      )}
+      <Question sub={picks.length ? `Click a unit to add it to the plan in ${picks.length > 1 ? `each of the ${picks.length} areas picked` : picks[0].name}. Click more areas to build in several at once.` : 'Click a pink area on the map, or pick one or more below. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
+      <BuildPicker t={t} />
       {elite !== null && (
         <div className="mt-2">
           <button type="button" className={secondary} disabled={t.submitting} onClick={() => plan(t, { type: 'BUILD_ELITE' }, 'Elite marker', elite)}>
@@ -1825,11 +2003,11 @@ function DisorderButtons({ t }: { t: Table }) {
 }
 
 /**
- * Units first, then where: for units already picked in the map's ring (or a
- * clicked arrow), for moving the starting units at setup, and for
+ * Units first, then where: for units picked again from a clicked arrow (the
+ * map has no ring of units any more, Lior, 17 Dec 2026), for moving the starting units at setup, and for
  * Christianity's conversion. (A Manoeuvre from the panel picks where first:
  * ./MoveTo.tsx with `from`.) The picked area's units
- * (grouped as the map's ring groups them, a click for one more of a kind) and
+ * (grouped by kind, a click for one more of a kind) and
  * leaders, then where the picked units can go — `p.targets`, the same engine
  * dry runs the map outlines — nearest first, a ⚔ where another empire stands.
  * A destination plans the move (the map draws its arrow) and keeps the area

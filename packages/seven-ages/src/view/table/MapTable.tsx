@@ -29,17 +29,15 @@ import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
-import { MapSvg, unitColour } from '../Board.tsx'
+import { MapSvg } from '../Board.tsx'
 import { GridMap } from '../grid/GridMap.tsx'
 import { hasGrid } from '../grid/gridLayout.ts'
-import { buildOptions, type BuildChoice } from '../buildOptions.ts'
+import { buildOptions } from '../buildOptions.ts'
 import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
-import { ink, RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
-import { UnitIcon } from '../unitIcons.tsx'
-import { RadialUnits } from '../MovePanel.tsx'
+import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
@@ -56,7 +54,7 @@ import { HandTray, handPickMode } from './HandTray.tsx'
 import { HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
-import { buildNow, Orders } from './Orders.tsx'
+import { Orders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
@@ -67,7 +65,6 @@ import { TopBar } from './TopBar.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
-import { WhyNotCard } from './WhyNot.tsx'
 
 const GAME_TYPE = 'seven-ages'
 
@@ -79,6 +76,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const g = state.game
   const at = state.actionHistory.length
   const [selected, setSelected] = useState<AreaId | null>(null)
+  const [buildPicks, setBuildPicks] = useState<{ at: number; ids: AreaId[] }>({ at, ids: [] })
   const [mode, setMode] = useState<MapMode>('terrain')
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
   const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
@@ -161,6 +159,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     players,
     selected,
     setSelected,
+    buildPicks: buildPicks.at === at ? buildPicks.ids : [],
+    setBuildPicks: (ids) => setBuildPicks({ at, ids }),
     mode,
     setMode,
     rangeFrom,
@@ -323,61 +323,6 @@ function modeTint(t: Table): Record<AreaId, string> | undefined {
     return out
   }
   return undefined
-}
-
-/** The ring of priced builds around the area picked on the map, with the icons of the Contents map (Lior, 15 Dec 2026); what can't be built now is greyed out and says why on hover. */
-function BuildRadial({ t, area, k }: { t: Table; area: AreaId; k: number }) {
-  const [why, setWhy] = useState<{ i: number; x: number; y: number } | null>(null)
-  const a = t.building?.areas.find((x) => x.id === area)
-  if (!a || !(a.choices.length || a.unavailable.length)) return null
-  const items: (BuildChoice & { reasons?: string[] })[] = [...a.choices, ...a.unavailable]
-  const w = 26 * k
-  const radius = Math.max(40 * k, (items.length * (w + 10 * k)) / (2 * Math.PI))
-  const money = t.building?.money ?? 0
-  const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
-  const colour = set ? unitColour(set) : '#6b7280'
-  return (
-    <g>
-      <circle r={radius} fill="none" stroke="#f472b6" strokeOpacity={0.6} strokeWidth={1.2 * k} strokeDasharray={`${3 * k} ${3 * k}`} pointerEvents="none" />
-      {items.map((c, i) => {
-        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / items.length
-        const x = Math.cos(angle) * radius
-        const y = Math.sin(angle) * radius
-        const afford = !c.reasons && c.cost <= money && !t.submitting
-        return (
-          <g
-            key={`${c.kind}-${c.id}`}
-            role="button"
-            aria-label={c.reasons ? `${c.name} $${c.cost}: ${c.reasons.join(' ')}` : `Build ${c.name} for ${c.cost}`}
-            aria-disabled={!afford}
-            onClick={(ev) => (ev.stopPropagation(), afford && buildNow(t, area, c))}
-            onMouseMove={c.reasons ? (ev) => setWhy({ i, x: ev.clientX, y: ev.clientY }) : undefined}
-            onMouseLeave={c.reasons ? () => setWhy(null) : undefined}
-            style={{ cursor: afford ? 'pointer' : 'not-allowed' }}
-            opacity={afford ? 1 : 0.35}
-          >
-            {!c.reasons && <title>{`${c.name} — $${c.cost}`}</title>}
-            <circle cx={x} cy={y} r={w * 0.72} fill="#020617" fillOpacity={0.8} stroke="#f472b6" strokeWidth={1 * k} />
-            {c.kind === 'leader' ? (
-              <text x={x} y={y + 2 * k} textAnchor="middle" fontSize={14 * k} fill="#fbbf24">
-                ♛
-              </text>
-            ) : (
-              <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={x - w / 2} y={y - w / 2} size={w} fill={colour} ink={ink(colour)} />
-            )}
-            <text x={x} y={y + w * 0.72 + 8 * k} textAnchor="middle" fontSize={8 * k} fontWeight={700} fill="#fde68a" stroke="#020617" strokeWidth={0.8 * k} paintOrder="stroke">
-              ${c.cost}
-            </text>
-          </g>
-        )
-      })}
-      {why && items[why.i]?.reasons && (
-        <Tooltip x={why.x} y={why.y}>
-          <WhyNotCard name={items[why.i].name} cost={items[why.i].cost} reasons={items[why.i].reasons!} />
-        </Tooltip>
-      )}
-    </g>
-  )
 }
 
 const MODES: { id: MapMode; label: string }[] = [
@@ -587,14 +532,6 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
-  // On a phone the units to move and the builds are picked in the Orders, not on a ring round the area (Lior, 13 Dec 2026).
-  const overlay = compact
-    ? undefined
-    : t.moving?.origin
-    ? { area: t.moving.origin, render: (k: number) => <RadialUnits game={t.g} plan={t.moving!} k={k} /> }
-    : b && t.selected && b.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length))
-      ? { area: t.selected, render: (k: number) => <BuildRadial t={t} area={t.selected!} k={k} /> }
-      : undefined
   const onSelect = (a: AreaId) => {
     if (t.moving) return t.moving.clickArea(a)
     if (placingNow(t) && placingAreas(t).includes(a)) return placeAt(t, a)
@@ -606,8 +543,10 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     const s = t.g.step
     if (t.myTurn && s.kind === 'setup' && s.stage === 'capital' && t.selected === a) return t.act({ type: 'SETUP_CAPITAL', area: a })
     if (t.myTurn && s.kind === 'conflicts' && !s.conflict && s.areas.includes(a)) return t.act({ type: 'RESOLVE_CONFLICT', area: a })
-    const next = a === t.selected ? null : a
+    const next = a === t.selected && t.buildPicks.length <= 1 ? null : a
     t.setSelected(next)
+    // Building: a click on the map picks only that area; the Orders' area buttons pick several (./Orders.tsx BuildPicker).
+    if (b) t.setBuildPicks(next && b.areas.some((x) => x.id === next) ? [next] : [])
     onAreaPick?.(next)
   }
   return (
@@ -631,7 +570,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         tint={tint}
         highlight={marks.highlight}
         mergeHighlight={marks.mergeHighlight}
-        rings={t.moving?.starts.map((x) => x.area)}
+        rings={t.moving ? t.moving.starts.map((x) => x.area) : t.buildPicks.length > 1 ? t.buildPicks : undefined}
         dimmed={marks.dimmed}
         badges={marks.badges}
         focus={glide.areas}
@@ -639,7 +578,6 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         arrows={t.moving?.arrows}
         onArrowClick={t.moving ? (i) => t.moving!.pickMove(i) : undefined}
         onArrowDrop={t.moving ? (i, a) => void t.moving!.retarget(i, a) : undefined}
-        overlay={overlay}
         selected={t.moving ? t.moving.origin : t.selected}
         onSelect={onSelect}
         onHover={setHover}
@@ -650,7 +588,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
       </div>
       {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
-      {hover && !compact && !t.moving?.origin && (
+      {hover && !compact && (
         <Tooltip x={pointer.x} y={pointer.y}>
           <HoverCard t={t} area={hover} />
         </Tooltip>
@@ -829,8 +767,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *  - a tap on an area shows it in the panel — the area card a desktop shows
  *    on hover (./HoverCard.tsx), since a phone has no hover; there are no
  *    ring menus on the map: an area opened for a manoeuvre opens the Orders
- *    on its choices instead, and one picked to build in a Build tab with only
- *    what can be built there (BuildStrip), between the Orders and the Plan;
+ *    on its choices instead, and one picked to build in the Orders on its
+ *    builds (more areas can be picked there, ./Orders.tsx BuildPicker);
  *  - otherwise the panel is one row of tabs with the Orders in the middle
  *    (Lior, 13 Dec 2026: "unify the left and right button panes"). Rightwards
  *    the turn: the Plan (what is planned and the button that sends it, drawn
@@ -875,19 +813,13 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
   const movingFrom = t.moving?.origin ?? null
   const buildArea = t.building && t.selected && t.building.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length)) ? t.selected : null
-  // An area picked to build in shows only what can be built there, not the whole Orders: the Build tab (BuildStrip), there while such
-  // an area is picked, with the other tabs a tap away (Lior, 15 Dec 2026).
+  // An area picked to build in brings the Orders up on its builds (./Orders.tsx BuildPicker), where more areas can be picked
+  // (Lior, 17 Dec 2026: one build panel, the Orders, rather than a Build tab of its own).
   useEffect(() => {
     if (!movingFrom && !buildArea) return
-    setCurrent(movingFrom ? 'orders' : 'build')
+    setCurrent('orders')
     setOpen('tabs')
   }, [movingFrom, buildArea])
-  // The Build tab goes with its area; if it was on show, the panel shuts.
-  useEffect(() => {
-    if (buildArea || current !== 'build') return
-    setCurrent('orders')
-    setOpen((o) => (o === 'tabs' ? null : o))
-  }, [buildArea, current])
   // An empire's last move, held for its stances, brings the Stances tab up.
   // The battle board (or a battle's result) coming up closes the panel, so the board has the screen (Lior, 13 Dec 2026).
   const conflict = t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
@@ -926,7 +858,6 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
         </PlanDockTarget.Provider>
       ),
     },
-    ...(buildArea ? [{ id: 'build', label: 'Build', render: () => <BuildStrip t={t} area={buildArea} onPlan={() => setCurrent('plan')} /> }] : []),
     {
       id: 'plan',
       label: 'Plan',
@@ -984,8 +915,8 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const onTurn = open === 'tabs' && turnTabs.includes(current)
   // A tap that selects an area shows it (unless the plan is open: the tap is part of it); clearing the selection closes it.
   const onAreaPick = (a: AreaId | null) => {
-    if (a && a === buildArea) {
-      setCurrent('build')
+    if (a && t.building?.areas.some((x) => x.id === a && (x.choices.length || x.unavailable.length))) {
+      setCurrent('orders')
       setOpen('tabs')
     } else if (a) {
       setArea(a)
@@ -1024,7 +955,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           </button>
         </div>
       </div>
-      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' || current === 'build' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
+      <section hidden={!open} aria-label="Panel" className={`flex shrink-0 flex-col rounded-t-xl border-t border-neutral-700 bg-neutral-950 shadow-[0_-8px_20px_rgba(0,0,0,0.5)] ${open === 'area' ? 'max-h-[48dvh]' : tall ? 'h-[80dvh]' : 'h-[48dvh]'}`}>
         <div className="flex shrink-0 items-center border-b border-neutral-800 pr-1">
           {open === 'tabs' ? (
             // The tab row scrolls on its own (no swipe-to-turn here), so a far tab is a flick and a tap away (Lior, 13 Dec 2026).
@@ -1039,7 +970,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           ) : (
             <div className="min-w-0 flex-1 px-2.5 py-2 text-xs text-neutral-400">Area</div>
           )}
-          {open === 'tabs' && current !== 'build' && (
+          {open === 'tabs' && (
             <button type="button" className="shrink-0 px-2 py-2 text-sm text-neutral-400" onClick={() => setTall(!tall)} aria-label={tall ? 'Lower the panel' : 'Raise the panel'}>
               {tall ? '▾' : '▴'}
             </button>
@@ -1064,54 +995,6 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
           ))}
         </div>
       </section>
-    </div>
-  )
-}
-
-/**
- * On a phone, an area picked to build in: only the units (and fort, leaders)
- * that can be built there now, one tap each to add to the plan, rather than the
- * whole Orders panel (Lior, 15 Dec 2026). What can't be built is left out; the
- * Orders tab still lists it with the reasons why. The whole plan is one tap
- * away (`onPlan`), and its send button is mirrored over the map.
- */
-function BuildStrip({ t, area, onPlan }: { t: Table; area: AreaId; onPlan: () => void }) {
-  const a = t.building?.areas.find((x) => x.id === area)
-  const money = t.building?.money ?? 0
-  const set = t.g.step.kind !== 'gameOver' && 'empireId' in t.g.step && typeof t.g.step.empireId === 'string' ? t.g.empires[t.g.step.empireId]?.counterSet : undefined
-  const planned = t.buildPlan?.parts.length ?? 0
-  const here = t.buildPlan?.parts.filter((p) => 'area' in p && p.area === area).length ?? 0
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-neutral-400">
-        Build in <span className="font-semibold text-neutral-200">{t.areaName(area)}</span> · <span className="text-amber-300">${money}</span> left
-      </p>
-      {!a?.choices.length && <p className="text-neutral-500">Nothing can be built here now; the Orders tab says why.</p>}
-      <div className="flex flex-wrap gap-2">
-        {a?.choices.map((c) => {
-          const afford = c.cost <= money && !t.submitting
-          return (
-            <button
-              key={`${c.kind}-${c.id}`}
-              type="button"
-              disabled={!afford}
-              onClick={() => buildNow(t, area, c)}
-              aria-label={`Build ${c.name} for ${c.cost}${c.pool ? `, ${c.pool.left} of ${c.pool.total} left` : ''}`}
-              className="flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-700 bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 active:border-amber-400 disabled:opacity-35"
-            >
-              {c.kind === 'leader' ? <span className="text-xl leading-7 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={28} fill={set ? unitColour(set) : '#6b7280'} ink={ink(set ? unitColour(set) : '#6b7280')} />}
-              <span className="w-full truncate text-center">{c.name}</span>
-              <span className="font-semibold text-amber-300">${c.cost}</span>
-              {c.pool && <span className="whitespace-nowrap text-[10px] text-neutral-400">{c.pool.left}/{c.pool.total} left</span>}
-            </button>
-          )
-        })}
-      </div>
-      {planned ? (
-        <button type="button" onClick={onPlan} className="self-start rounded border border-neutral-600 px-3 py-1.5 text-neutral-200">
-          See the whole plan ({planned}{here < planned ? `, ${here} here` : ''})
-        </button>
-      ) : null}
     </div>
   )
 }

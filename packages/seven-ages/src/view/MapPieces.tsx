@@ -27,9 +27,10 @@ import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ARTEFACT_COLOUR } from './ArtefactBadge.tsx'
 import { HIDDEN_UNIT, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { leaderAbbr, leaderTypesText } from './LeaderTags.tsx'
-import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit, UnitClass } from '../types.ts'
+import type { AreaId, EmpireId, GameData, Leader, MapArea, PlayerId, Religion, Unit } from '../types.ts'
 import { unitColour } from './Board.tsx'
 import { ReligionSign } from './religionSigns.tsx'
+import { UnitGlyph } from './unitIcons.tsx'
 
 export type Detail = 'far' | 'normal' | 'close'
 
@@ -41,17 +42,6 @@ export interface Layers {
 }
 
 export const DEFAULT_LAYERS: Layers = { units: true, sites: true, artefacts: true, homelands: true }
-
-export const CLASS_ICON: Record<UnitClass, string> = {
-  infantry: '⚔',
-  cavalry: '🐎',
-  missile: '🏹',
-  ship: '⛵',
-  aircraft: '✈',
-  elephant: '🐘',
-  nuke: '☢',
-  starwars: '🛰',
-}
 
 export const RELIGION_COLOUR: Record<Religion, string> = {
   buddhism: '#f59e0b',
@@ -220,9 +210,13 @@ export function StackToken({ s, x, y, detail, onEnter, onLeave }: { s: StackInfo
       ))}
       <rect x={x} y={y} width={TOKEN} height={TOKEN} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.6} />
       <rect x={x + 0.7} y={y + 0.7} width={TOKEN - 1.4} height={TOKEN - 1.4} rx={0.7} fill="none" stroke={fg} strokeOpacity={0.35} strokeWidth={0.3} />
-      <text x={x + TOKEN / 2} y={y + (detail === 'close' ? 5 : 6.3)} textAnchor="middle" fontSize={detail === 'close' ? 4.4 : 5.4} fill={fg}>
-        {hidden || !t ? '?' : CLASS_ICON[t.cls]}
-      </text>
+      {hidden || !t ? (
+        <text x={x + TOKEN / 2} y={y + (detail === 'close' ? 5 : 6.3)} textAnchor="middle" fontSize={detail === 'close' ? 4.4 : 5.4} fill={fg}>
+          ?
+        </text>
+      ) : (
+        <UnitGlyph type={t.id} x={x + TOKEN / 2 - (detail === 'close' ? 2.7 : 3.4)} y={y + (detail === 'close' ? 0.7 : TOKEN / 2 - 3.4)} size={detail === 'close' ? 5.4 : 6.8} fill={s.colour} ink={fg} />
+      )}
       {detail === 'close' && !hidden && (
         <text x={x + TOKEN / 2} y={y + 8.2} textAnchor="middle" fontSize={2.6} fontWeight={800} fill={fg}>
           {stats.front}·{stats.support}
@@ -318,9 +312,13 @@ export function StackFan({ s, x, y }: { s: StackInfo; x: number; y: number }) {
         return (
           <g key={gr.type}>
             <rect x={gx + 1} y={y - 14} width={9} height={9} rx={1} fill={s.colour} stroke="#0b0f17" strokeWidth={0.4} />
-            <text x={gx + 5.5} y={y - 8.2} textAnchor="middle" fontSize={4.4} fill={ink(s.colour)}>
-              {t ? CLASS_ICON[t.cls] : '?'}
-            </text>
+            {t ? (
+              <UnitGlyph type={gr.type} x={gx + 2.8} y={y - 13.5} size={5.4} fill={s.colour} ink={ink(s.colour)} />
+            ) : (
+              <text x={gx + 5.5} y={y - 8.2} textAnchor="middle" fontSize={4.4} fill={ink(s.colour)}>
+                ?
+              </text>
+            )}
             <text x={gx + 5.5} y={y - 5.8} textAnchor="middle" fontSize={2.3} fontWeight={800} fill={ink(s.colour)}>
               {stats.front}·{stats.support}
             </text>

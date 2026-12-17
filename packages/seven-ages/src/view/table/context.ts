@@ -52,6 +52,9 @@ export interface Table {
   players: SeatInfo[]
   selected: AreaId | null
   setSelected: (a: AreaId | null) => void
+  /** The areas picked to build in, several at once (./Orders.tsx BuildFlow; Lior, 17 Dec 2026): a unit picked is built in each that takes it. A map click picks only the area clicked. Resets when the game moves on. */
+  buildPicks: AreaId[]
+  setBuildPicks: (a: AreaId[]) => void
   mode: MapMode
   setMode: (m: MapMode) => void
   /** The empire Range mode measures from: the acting one, or the viewer's selection. */

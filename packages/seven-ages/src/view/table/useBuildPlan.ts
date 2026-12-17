@@ -2,7 +2,7 @@
 // Production. Like a manoeuvre or a Civilise, it's a plan until it is sent:
 // the units not maintained (when the treasury can't keep them all), then
 // every placement (a unit, a fort, the named leader, an elite), go into a
-// local list, can be dropped again, and the map and the build ring show the
+// local list, can be dropped again, and the map and the Orders' build panel show the
 // game as the plan leaves it — so only what the rules would still accept is
 // offered, with the money left. One button sends the whole build as one
 // BUILD_PLAN action and ends it. The action's own events (Brilliant
@@ -27,6 +27,8 @@ export interface BuildPlan {
   /** Why the rules refuse the plan as it stands (after dropping a part), or null. */
   error: string | null
   add: (part: BuildPlanPart) => void
+  /** Add several parts in turn, each only if the rules still take it after those before it (money, counters, an area's limit); returns the ones added. */
+  addAll: (parts: BuildPlanPart[]) => BuildPlanPart[]
   /** Null when the rules would accept this part in its place in the plan; else why not. */
   check: (part: BuildPlanPart) => string | null
   /** The units not maintained (a Production that can't pay for them all): the plan's first part. */
@@ -80,6 +82,18 @@ export function useBuildPlan(state: GameState, me: PlayerId | null): BuildPlan |
     preview: result.state ?? state,
     error: result.error,
     add: (part) => set(placed(parts, part)),
+    addAll: (more) => {
+      let next = parts
+      const added: BuildPlanPart[] = []
+      for (const part of more) {
+        const tried = placed(next, part)
+        if (run(state, me, tried).error) continue
+        next = tried
+        added.push(part)
+      }
+      if (added.length) set(next)
+      return added
+    },
     check: (part) => run(state, me, placed(parts, part)).error,
     notMaintained: parts[0]?.type === 'DISBAND' ? parts[0].unitIds : [],
     setNotMaintained: (ids) => {

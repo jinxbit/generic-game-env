@@ -19,8 +19,9 @@ import { cardById } from '../data/cards/index.ts'
 import { previousCityValue, UNIT_COST } from '../data/progress.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../data/terrain.ts'
-import type { AreaId, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
+import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, PlayerId, Unit, UnitId } from '../types.ts'
 import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
+import { battleCardDid } from './battleCards.ts'
 import { openWindow } from './windows.ts'
 import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
@@ -451,7 +452,10 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   const g = ctx.g
   const m = ix(ctx)
   // Sauve Qui Peut! (c163, rules version 12): this side retreats with no (further) loss.
-  if (conflictCard(c, 'sauveQuiPeut', side)) pursue = false
+  if (conflictCard(c, 'sauveQuiPeut', side)) {
+    pursue = false
+    battleCardDid(c, 'sauveQuiPeut', sideKey(c, side), 'They retreated with no further loss.')
+  }
   let units = unitsIn(ctx, c.area, side.empireId)
   const pursued: string[] = []
   const stranded: string[] = []
@@ -494,6 +498,7 @@ function doRetreat(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
     const n = Math.max(1, pick + (other.empireId === 'kingdom' ? 0 : leadersOf(ctx, other.empireId).length) - leadersOf(ctx, side.empireId).length)
     const pool = [...units].sort((x, y) => statsOf(x).front - statsOf(y).front).slice(0, n)
     for (const u of pool) loseUnit(ctx, side, u.id)
+    battleCardDid(c, 'rout', sideKey(c, side), pool.length ? `They lost ${unitWords(ctx, pool.map((u) => u.type), true)} as they fled.` : 'No units were left to lose.')
     say(ctx, `Rout: the ${sideName(ctx, side)} lose ${unitWords(ctx, pool.map((u) => u.type), true)} as they flee (picked ${pick}).`)
     units = unitsIn(ctx, c.area, side.empireId)
     if (!units.length) for (const l of leadersIn(ctx, c.area, side.empireId)) if (l.empireId === side.empireId) loseLeader(ctx, l.id, 'lost in the rout')
@@ -658,6 +663,7 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
     if (!offer) fail('No reinforcements may come from there.')
     if (!cards.reinforce.unitIds.length || cards.reinforce.unitIds.some((id) => !offer.unitIds.includes(id))) fail('Bring in only units that may come (all but the last one there).')
     for (const id of cards.reinforce.unitIds) g.units[id].area = c.area
+    battleCardDid(c, 'reinforcements', sideKey(c, side), `Round ${c.round}: ${unitWords(ctx, cards.reinforce.unitIds.map((id) => g.units[id].type), true)} joined the battle.`)
     say(ctx, `Reinforcements: ${unitWords(ctx, cards.reinforce.unitIds.map((id) => g.units[id].type), true)} join the ${sideName(ctx, side)} in ${ix(ctx).area.get(c.area)!.name}.`)
   }
   const free = uncommitted(ctx, c, side)
@@ -712,6 +718,7 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
   if (cards.force?.length) side.force = cards.force
   // Deserter (c69): this side's committed units are shown before the other commits.
   if (conflictCard(c, 'deserter', side) && !other.ready) say(ctx, `Deserter: the ${sideName(ctx, side)} commit ${unitWords(ctx, unitIds.map((id) => g.units[id].type), true)}${side.kamikaze ? ', as kamikazes' : ''}.`)
+  if (cards.force?.length) battleCardDid(c, 'austerlitz', sideKey(c, side), `Round ${c.round}: the ${sideName(ctx, other)} had to commit ${unitWords(ctx, cards.force.map((id) => g.units[id].type), true)}.`)
   if (cards.force?.length) say(ctx, `Sun of Austerlitz: the ${sideName(ctx, other)} must commit ${unitWords(ctx, cards.force.map((id) => g.units[id].type), true)}.`)
   // Pirate State (c98): the prize it would take for winning at sea — the last choice stands.
   if (prize && side.empireId !== 'kingdom' && specialsOf(ctx, g.empires[side.empireId]).prize) c.prize = prize
@@ -949,6 +956,44 @@ function fortified(ctx: Ctx, area: AreaId, side: ConflictSide): boolean {
   return false
 }
 
+function sideKey(c: Conflict, side: ConflictSide): 'active' | 'defender' {
+  return side === c.active ? 'active' : 'defender'
+}
+
+/** Cards that change a round's totals or how they are read: the result says what the round would have been without each. */
+const TOTAL_CARDS = ['cataphracts', 'darkeningTheSun', 'crossingTheT', 'trainedBands', 'backbone', 'kamikaze', 'outflank', 'amphibiousTraining', 'sappers', 'wrongHill', 'stoutWalls', 'totalerKrieg', 'secretValley']
+
+/** For each such card in play, this round's totals without it (the same units committed), on its record (engine/battleCards.ts). Called before any losses are taken. */
+function recordWithout(ctx: Ctx, c: Conflict): void {
+  for (const p of c.played ?? []) {
+    if (p.cancelled || p.answers !== undefined || !p.effect || !TOTAL_CARDS.includes(p.effect)) continue
+    p.without = [...(p.without ?? []), { round: c.round, ...roundWithout(ctx, c, p) }]
+  }
+}
+
+function roundWithout(ctx: Ctx, c: Conflict, p: BattleCard): { active: number; defender: number; loser: 'active' | 'defender' | 'both' } {
+  const strip = (key: 'active' | 'defender'): ConflictSide => {
+    const side = c[key]
+    if (p.side !== key) return side
+    if (p.effect === 'kamikaze') return { ...side, kamikaze: undefined }
+    if (p.effect !== 'outflank' || !side.doubled?.length) return side
+    const own = (ids: UnitId[]) => ids.filter((id) => !side.doubled!.includes(id))
+    return { ...side, committed: own(side.committed), front: side.front && own(side.front), doubled: undefined }
+  }
+  const active = strip('active')
+  const defender = strip('defender')
+  const without: Conflict = { ...c, active, defender, cards: c.cards?.filter((x) => x.effect !== p.effect || x.side !== p.side) }
+  let cx = ctx
+  if (p.effect === 'secretValley' && active.empireId !== 'kingdom') {
+    const e = ctx.g.empires[active.empireId]
+    cx = { ...ctx, g: { ...ctx.g, empires: { ...ctx.g.empires, [e.id]: { ...e, eventEffects: e.eventEffects?.filter((x) => x.effect !== 'secretValley') } } } }
+  }
+  const a = breakdown(cx, without, active, defender, false).total
+  const d = breakdown(cx, without, defender, active, true).total
+  const draw = a === d || (conflictCard(without, 'totalerKrieg') && Math.abs(a - d) === 1)
+  return { active: a, defender: d, loser: draw ? 'both' : a < d ? 'active' : 'defender' }
+}
+
 function resolveRound(ctx: Ctx): void {
   const g = ctx.g
   const c = current(ctx)
@@ -986,6 +1031,7 @@ function resolveRound(ctx: Ctx): void {
     const bonus = (hasLeaderIn(ctx, side.empireId, 'tactician', c.area) ? 1 : 0) + (hasLeaderIn(ctx, side.empireId, 'strategist', c.area) ? 1 : 0)
     const keep = [...ids].sort((x, y) => statsOf(g.units[y]).front - statsOf(g.units[x]).front).slice(0, Math.max(0, pick + bonus))
     const gone = ids.filter((id) => !keep.includes(id))
+    battleCardDid(c, 'outflank', sideKey(c, side), `Round ${c.round}: ${keep.length} of ${ids.length} held-back unit${ids.length > 1 ? 's' : ''} got round the flank${gone.length ? `, ${gone.length} lost` : ''}.`)
     say(ctx, `Outflank: the ${sideName(ctx, side)} pick ${pick}${bonus ? ` +${bonus}` : ''}; ${keep.length} of ${ids.length} unit${ids.length > 1 ? 's' : ''} get round the flank${gone.length ? `, ${gone.length} lost` : ''}.`)
     for (const id of gone) loseUnit(ctx, side, id)
     side.committed = [...side.committed, ...keep]
@@ -1006,6 +1052,7 @@ function resolveRound(ctx: Ctx): void {
   const totaler = conflictCard(c, 'totalerKrieg')
   const margin = Math.abs(a.total - d.total)
   if (totaler && margin === 1) round.loser = 'both'
+  recordWithout(ctx, c)
   c.log.push(round)
   g.table = g.table.filter((x) => x !== a.card && x !== d.card)
   if (a.card !== null) g.discard.push(a.card)
@@ -1030,6 +1077,7 @@ function resolveRound(ctx: Ctx): void {
     const winner = round.loser === 'active' ? d : a
     const weakest = [...winner.committed].sort((x, y) => statsOf(g.units[x]).front - statsOf(g.units[y]).front)[0]
     if (weakest) {
+      battleCardDid(c, 'totalerKrieg', undefined, `Round ${c.round}: won by 2, so the ${sideName(ctx, winner)} lost ${unitWords(ctx, [g.units[weakest].type], true)} too.`)
       loseUnit(ctx, winner, weakest)
       winner.committed = winner.committed.filter((id) => id !== weakest)
     }
@@ -1058,6 +1106,7 @@ function resolveRound(ctx: Ctx): void {
         const id = newId(ctx, 'u')
         g.units[id] = { id, empireId: e.id, type, set: e.counterSet, area: c.area, mp: 0 }
         win.setAside = [...win.setAside, id]
+        battleCardDid(c, 'treason', sideKey(c, win), `Round ${c.round}: they gained a ${UNIT_TYPE[type].name}.`)
         say(ctx, `Treason!: a ${UNIT_TYPE[type].name} goes over to the ${e.name}.`)
       }
     }
@@ -1149,7 +1198,7 @@ function endConflict(ctx: Ctx): void {
     text: `Battle of ${name}: ${sideName(ctx, c.active)} against ${sideName(ctx, c.defender).replace('The kingdom', 'a neutral kingdom')} — ${after === null ? 'both armies destroyed' : `${winnerName} hold the field`} (losses ${c.active.lost} and ${c.defender.lost}).`,
     empires: [c.active.empireId, c.defender.empireId].filter((x) => x !== 'kingdom') as EmpireId[],
     areas: [c.area],
-    data: { rounds: c.log, ...(c.startUnits ? { units: unitFates(ctx, c.startUnits) } : {}), losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
+    data: { rounds: c.log, ...(c.played ? { cards: c.played } : {}), ...(c.startUnits ? { units: unitFates(ctx, c.startUnits) } : {}), losses: { active: c.active.lost, defender: c.defender.lost }, sides: { active: sideName(ctx, c.active), defender: sideName(ctx, c.defender) }, winner: after === null ? null : after === c.active.empireId ? 'active' : 'defender' },
   })
   // The disorder the fighting leaves comes after the battle, and names it (Lior, 11 Dec 2026: the battle is its cause).
   if (c.active.lost > 0 && c.defender.lost > 0 && after && !veni) disorder(ctx, c.area, `the battle of ${name}`)

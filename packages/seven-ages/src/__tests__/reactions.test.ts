@@ -33,6 +33,7 @@ import { askReaction, cancelClause, cancels, eventKey, reactionParts } from '../
 import { answerReaction as reactToEvent, contextFor, gameDefinition, gameDefinitionV10, gameDefinitionV14, pendingOf } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire } from '../types.ts'
+import { battleCardLines } from '../view/battleCards.ts'
 
 const card = (no: number) => CE_ID_BASE + no
 const BAD_AUGURY = 15
@@ -372,6 +373,42 @@ describe('conflict cards (rules version 12)', () => {
     const st = ctx.g.step
     expect(st.kind === 'conflicts' && st.conflict?.cards).toEqual([{ effect: 'trainedBands', side: 'defender' }])
     void before
+  })
+
+  it('the battle records each card played and what the round would have been without it', () => {
+    const { ctx, e, x } = fight()
+    ctx.g.players.p2.hand.push(card(106))
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    playEvent(ctx, 'p2', card(106), x.id)
+    passWindow(ctx, 'p2', (c) => resumeConflict(c))
+    const st = ctx.g.step
+    if (st.kind !== 'conflicts' || !st.conflict) throw new Error('no conflict')
+    const c = st.conflict
+    const mine = Object.values(ctx.g.units).filter((u) => u.area === 'egypt' && u.empireId === x.id).map((u) => u.id)
+    commit(ctx, 'p1', c.prompt, ['a1', 'a2'], false, false)
+    commit(ctx, 'p2', c.prompt, mine, false, false)
+    const [round] = c.log
+    const [played] = c.played!
+    expect(played).toMatchObject({ cardId: card(106), player: 'p2', round: 1, effect: 'trainedBands', side: 'defender' })
+    // Two spears: one in front, one in support, +1 each.
+    expect(played.without).toMatchObject([{ round: 1, active: round.active.total, defender: round.defender.total - 2 }])
+  })
+
+  it('a cancelled card is recorded as cancelled, with the card that cancelled it', () => {
+    const { ctx, e, x } = fight()
+    const augury = card(BAD_AUGURY)
+    ctx.g.players.p2.hand.push(card(106))
+    ctx.g.players.p1.hand.push(augury)
+    startConflicts(ctx, 'mm', 'p1', e, ['egypt'], 'move')
+    playEvent(ctx, 'p2', card(106), e.id)
+    reactToEvent(ctx, 'p1', augury)
+    const st = ctx.g.step
+    const c = st.kind === 'conflicts' ? st.conflict! : null
+    expect(c?.cards).toBeUndefined()
+    expect(c?.played).toMatchObject([{ cardId: card(106), cancelled: true }, { cardId: augury, player: 'p1', answers: card(106) }])
+    const lines = battleCardLines({ seq: 1, data: { rounds: [], cards: c!.played } }, [])
+    expect(lines.map((l) => l.lines)).toEqual([['No effect: cancelled by Bad Augury.'], ['Cancelled Trained Bands.']])
+    void x
   })
 
   it('Treachery ends the conflict for the chosen side', () => {

@@ -23,9 +23,10 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
-import { TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
+import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
@@ -288,7 +289,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     apply(live.current * Math.exp(gap * (1 - Math.exp(-dt / 45))), gl.vx, gl.vy)
     requestAnimationFrame(glideFrame)
   }
-  // Two fingers pinch (and pan) round their midpoint, drawn as a transform until they lift (../pinch.ts); touch events, so the browser's own page zoom stays out. One finger scrolls natively.
+  // Two fingers pinch (and pan) round their midpoint, drawn as a transform until they lift (../pinch.ts); passive touch events; the browser's own page zoom stays out by touch-action. One finger scrolls natively.
   const pinchFns = useRef({ clamp, apply, later })
   pinchFns.current = { clamp, apply, later }
   const pinchRef = useRef<((e: TouchEvent) => void) | null>(null)
@@ -308,10 +309,11 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     const onWheel = (e: WheelEvent) => latestWheel.current(e)
     const onTouch = (e: TouchEvent) => latestTouch.current(e)
     el.addEventListener('wheel', onWheel, { passive: false })
-    el.addEventListener('touchstart', onTouch, { passive: false })
-    el.addEventListener('touchmove', onTouch, { passive: false })
-    el.addEventListener('touchend', onTouch)
-    el.addEventListener('touchcancel', onTouch)
+    // Passive, so a one-finger scroll never waits for the page (../pinch.ts).
+    el.addEventListener('touchstart', onTouch, { passive: true })
+    el.addEventListener('touchmove', onTouch, { passive: true })
+    el.addEventListener('touchend', onTouch, { passive: true })
+    el.addEventListener('touchcancel', onTouch, { passive: true })
     return () => {
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('touchstart', onTouch)
@@ -578,7 +580,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
   const holderColour = (id: AreaId) => {
     const st = game?.areas[id]
     const e = st?.heldBy && st.heldBy !== 'kingdom' ? game?.empires[st.heldBy] : null
-    return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
+    return e ? unitColour(e.counterSet) : st?.heldBy === 'kingdom' ? (political ? KINGDOM_FILL : '#9ca3af') : null
   }
   /** The empire holding an area; its areas show as one realm on the political and Contents maps, with no lines between them (Lior, 15 Dec 2026). Kingdoms stay apart. */
   const realm = (id: AreaId) => {
@@ -640,9 +642,17 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
     <g>
-      {/* Seas and oceans in the map's colours, a quiet dashed line where two meet. */}
+      {/* Seas and oceans in the map's colours (an empire's striped in its colour on the political map), a quiet dashed line where two meet. */}
+      {political && game && (
+        <defs>
+          {[...new Set(seaIds.filter((id) => realm(id)).map((id) => `${byId.get(id)?.kind}|${realm(id)}`))].map((k) => {
+            const [kind, h] = k.split('|')
+            return <HeldSeaStripes key={k} kind={kind} holder={h} colour={unitColour(game.empires[h].counterSet)} step={6} />
+          })}
+        </defs>
+      )}
       {seaIds.map((id) => (
-        <path key={id} {...handlers(id)} d={outline.get(id)} fill={byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
+        <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
       ))}
       {/* Land crossings: a strip of land, outlined, showing between the two squares it joins. */}
       <g pointerEvents="none">
@@ -660,17 +670,22 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : TERRAIN_FILL[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : (political && !realm(id) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
             {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
           </g>
         )
       })}
-      {/* The holders' colours (faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
+      {/* The holders' colours (opaque for an empire on the political map, with a darker outline, kingdoms one opaque neutral grey, land no one holds in muted terrain: Lior, 17 Dec 2026; faint in Contents, where the text must read: Lior found its borders unclear, 15 Dec 2026), then their outlines (thin on the political map, bolder in Contents), above every square so no neighbour covers them; round an empire as a whole, with no lines inside it (Lior, 15 Dec 2026). */}
       {(political || contents) && (
         <g pointerEvents="none">
+          {political && (
+            <defs>
+              <NeutralHatch step={4} />
+            </defs>
+          )}
           {[...landIds, ...g.islands.keys()].map((id) => {
             const hc = holderColour(id)
-            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={hc} fillOpacity={political ? 0.45 : 0.14} opacity={faded(id) ? 0.3 : 1} />
+            return hc && <path key={`wash-${id}`} d={outline.get(id)} fill={political && game?.areas[id]?.heldBy === 'kingdom' ? 'url(#neutral-hatch)' : hc} fillOpacity={political ? 1 : 0.14} opacity={faded(id) ? 0.3 : 1} />
           })}
           {/* Each outline is a band just inside its area (a stroke twice as wide, clipped to the area), so a river along the border runs beside it, neither hiding it nor hidden (Lior, 15 Dec 2026). */}
           {[...landIds, ...g.islands.keys()].map((id) => {
@@ -683,7 +698,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
                 <clipPath id={`realm-clip-${id}`}>
                   <path d={outline.get(id)} />
                 </clipPath>
-                <path d={d} fill="none" stroke={hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
+                <path d={d} fill="none" stroke={political ? frontierColour(hc) : hc} strokeWidth={political ? RIVER_HALF * 2 + 1 : RIVER_HALF * 2 + 2} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#realm-clip-${id})`} />
               </g>
             )
           })}
@@ -844,7 +859,7 @@ interface Chip {
  * ships carry), another's top counter and how many more (all the rules let
  * you see), then its leaders.
  */
-function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
+export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
   const fg = ink(sk.colour)
   const chip = (type: string, after?: string): Chip => {
     const t = UNIT_TYPE[type]
@@ -858,14 +873,15 @@ function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
       if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
     } else out.push(chip(sk.units[0].type, sk.units.length > 1 ? `+${sk.units.length - 1}` : undefined))
   }
-  for (const l of sk.leaders) out.push({ text: '♛', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: '#fff', title: l.named ? l.name : 'leader' })
+  // A leader shows its types' letters, like its counter (Ta·St), so the list says what each one is (Lior, 17 Dec 2026).
+  for (const l of sk.leaders) out.push({ text: l.types.length ? l.types.map(leaderAbbr).join('·') : '—', fill: l.named ? LEADER_FILL.named : LEADER_FILL.unnamed, ink: l.named ? '#fff' : '#111827', title: `${l.named ? l.name : 'Leader'}: ${leaderTypesText(l.types)}` })
   return out
 }
 
 /**
  * An area in Contents mode: its name, then one row per stack (a dot in the
  * empire's colour, then chips in the counter colour: the unit type's icon
- * with a count, ♛ per leader; a row that runs out of room wraps, and a full
+ * with a count, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
  * square gets smaller chips before anything is left out). What
  * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
  * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. A thin

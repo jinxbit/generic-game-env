@@ -8,12 +8,21 @@ import { simplestMove } from '../bots.ts'
 import { CE_CARDS } from '../data/cards/ce/index.ts'
 import { CE_MAP } from '../data/maps/ce.ts'
 import { MAPS } from '../data/maps/index.ts'
-import { indexMap, normalizeMap, siteReligions } from '../engine/map.ts'
+import { indexMap, normalizeMap, regionsOfArea, siteReligions } from '../engine/map.ts'
 import { normalizeGameOptions } from '../rules.ts'
 import { newGame, play, withoutTimestamps } from '../testing.ts'
 
 describe('7 Ages CE world map', () => {
   const ix = indexMap(CE_MAP)
+
+  it('names the regions an area counts in, regions before continents (the area card)', () => {
+    const names = (a: string) => regionsOfArea(ix, a).map((r) => r.name)
+    expect(names('fukien')).toEqual(['China', 'Asia'])
+    expect(names('palestine')).toEqual(['Asia'])
+    // A sea counts in the regions of the land it touches (11.012).
+    expect(names('southChinaSea')).toEqual(expect.arrayContaining(['China', 'S.E. Asia', 'Asia']))
+    expect(names('southChinaSea').indexOf('Asia')).toBeGreaterThan(names('southChinaSea').indexOf('China'))
+  })
 
   it('is a valid map with unique ids, every land area with a terrain', () => {
     expect(normalizeMap(CE_MAP)).not.toBeNull()

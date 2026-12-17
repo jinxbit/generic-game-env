@@ -24,7 +24,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { frontierColour, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { DEFAULT_LAYERS, ink, LEADER_FILL, religionName, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
@@ -880,8 +880,8 @@ function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
  * empire's colour, then chips in the counter colour: the unit type's icon
  * with a count, ♛ per leader; a row that runs out of room wraps, and a full
  * square gets smaller chips before anything is left out). What
- * stands there (city, ★ a capital, fort, a temple by its religion, artefacts, disorder) on a
- * line under the name, away from the outlines along the edges. A thin
+ * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
+ * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. A thin
  * bar along the top in the holder's colour says whose it is.
  */
 function ContentsList({ game, area, cell, island, me, layers }: { game: GameData; area: MapArea; cell: Cell | undefined; island: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
@@ -894,25 +894,16 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
   const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game.empires[st.heldBy] : null
   const holderColour = holder ? unitColour(holder.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
   const stacks = layers.units ? stacksIn(game, area.id, me) : []
-  const site: string[] = []
-  if (st && layers.sites) {
-    if (st.city) site.push(`${st.capitalOf ? '★' : 'city '}${st.city}`)
-    if (st.fort) site.push('fort')
-    if (st.disordered) site.push('disorder')
-  }
-  if (st && layers.artefacts) {
-    if (st.temple) site.push(`${religionName(st.temple.religion)} temple`)
-    if (st.artefacts.length) site.push(`◆${st.artefacts.length > 1 ? st.artefacts.length : ''}`)
-  }
+  const hasSite = Boolean(st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.temple || st.artefacts.length))))
   const k = island ? 0.8 : 1
   const font = 2.5 * k
   const nameSize = Math.min(3.2 * k, (w * 1.75) / Math.max(4, area.name.length))
-  // The site line sits right under the name, clear of the square's edges, where
-  // the empire and build outlines run and hid it (Lior, 15 Dec 2026).
-  const siteText = site.join(' · ')
-  const siteSize = Math.min(font * 0.95, ((w - 1.5) * 1.7) / Math.max(1, siteText.length))
-  const siteY = y0 + nameSize + 2.2 + siteSize * 0.8
-  const top = y0 + nameSize + 2.4 + (site.length ? siteSize + 0.6 : 0)
+  // The site row sits right under the name, clear of the square's edges, where
+  // the empire and build outlines run and hid it (Lior, 15 Dec 2026); it draws
+  // the map's own city, fort, temple and artefact icons (SiteRow, 17 Dec).
+  const siteH = 3.2 * k
+  const siteY = y0 + nameSize + 2.2 + siteH / 2
+  const top = y0 + nameSize + 2.4 + (hasSite ? siteH + 0.6 : 0)
   const bottom = y0 + w - 1.8
   const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
   const chipW = (c: Chip, h: number) => (c.icon ? h : c.text.length * font * 0.62 + 1.2)
@@ -979,11 +970,7 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
           …
         </text>
       )}
-      {site.length > 0 && (
-        <text x={x0 + w / 2} y={siteY} textAnchor="middle" fontSize={siteSize} fontWeight={700} fill="#fde68a" stroke="#0b0f17" strokeWidth={0.6} paintOrder="stroke">
-          {siteText}
-        </text>
-      )}
+      {st && hasSite && <SiteRow g={game} area={area.id} cx={x0 + w / 2} cy={siteY} h={siteH} layers={layers} />}
     </g>
   )
 }

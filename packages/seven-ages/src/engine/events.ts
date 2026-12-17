@@ -16,6 +16,7 @@ import type { Empire, GameData, PlayerId, ReactionPlay } from '../types.ts'
 import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
+import { recordBattleCard } from './battleCards.ts'
 import { chronicle, fail, playerName, say, type Ctx } from './context.ts'
 import { openReaction, reactionPossible } from './reactions.ts'
 import { addMoney, areasOf, disorder, drawCheck, drawInto, inRangeOfEmpire, ix } from './query.ts'
@@ -135,6 +136,7 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
     players: [player],
     data: { cardId, event: card.event.name, target: target ?? null, ...(choice ? { choice } : {}), implemented: Boolean(hook || effect) },
   })
+  recordBattleCard(ctx, play)
   if (effect) {
     const waiting: ReactionPlay = { player, cardId, target, ...(choice ? { choice } : {}), moment: at.moment, acting: at.acting?.id ?? null, marker: at.marker }
     if (!openReaction(ctx, waiting, (c) => runEventPlay(c, waiting, true))) effect.run(ctx, play)

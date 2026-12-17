@@ -74,6 +74,16 @@ export function NeutralHatch({ step }: { step: number }) {
   )
 }
 
+/** An empire's sea on the political map: the water striped in its colour (id `sea-<kind>-<holder>`), so it still reads as water and keeps its islands. */
+export function HeldSeaStripes({ kind, holder, colour, step = 5 }: { kind: string; holder: string; colour: string; step?: number }) {
+  return (
+    <pattern id={`sea-${kind}-${holder}`} width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width={step} height={step} fill={kind === 'ocean' ? '#0c4a6e' : '#0369a1'} />
+      <line x1={0} y1={0} x2={0} y2={step} stroke={colour} strokeWidth={step * 0.4} />
+    </pattern>
+  )
+}
+
 /** A realm's frontier on the political map: its colour darkened, so it shows on the realm's own opaque wash. */
 export const frontierColour = (colour: string) => mixColour(colour, '#0b1220', 0.45)
 
@@ -570,12 +580,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
         <defs>
           {seaHolders.map((k) => {
             const [kind, h] = k.split('|')
-            return (
-              <pattern key={k} id={`sea-${kind}-${h}`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                <rect width={5} height={5} fill={kind === 'ocean' ? '#0c4a6e' : '#0369a1'} />
-                <line x1={0} y1={0} x2={0} y2={5} stroke={unitColour(game!.empires[h].counterSet)} strokeWidth={2} />
-              </pattern>
-            )
+            return <HeldSeaStripes key={k} kind={kind} holder={h} colour={unitColour(game!.empires[h].counterSet)} />
           })}
         </defs>
       )}
@@ -591,7 +596,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
               stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
               strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
-              opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : 0.7}
+              opacity={faded(a.id) ? 0.2 : a.kind === 'land' ? 0.85 : inRealm(a.id) ? 0.95 : 0.7}
               data-area={a.id}
               onClick={() => onSelect?.(a.id)}
               onMouseEnter={() => hover(a.id)}
@@ -665,7 +670,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
           return (
             <g key={a.id} data-area={a.id} onClick={() => onSelect?.(a.id)} onMouseEnter={() => hover(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }} opacity={faded(a.id) ? 0.3 : undefined}>
               {!nameless && (busy || isSel || lit || detail !== 'far') && (
-                <text x={a.x} y={busy ? a.y - TOKEN / 2 - 2 : a.y} textAnchor="middle" fontSize={busy ? 4.2 : 5} fill="#e2e8f0" pointerEvents="none" opacity={busy ? 0.85 : 1}>
+                <text x={a.x} y={busy ? a.y - TOKEN / 2 - 2 : a.y} textAnchor="middle" fontSize={busy ? 4.2 : 5} fill="#e2e8f0" pointerEvents="none" opacity={busy ? 0.85 : 1} {...(political ? { stroke: '#0b1220', strokeWidth: 0.6, strokeOpacity: 0.8, paintOrder: 'stroke' } : {})}>
                   {a.name}
                 </text>
               )}

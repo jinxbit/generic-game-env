@@ -23,7 +23,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
-import { frontierColour, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, religionName, Site, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
@@ -640,9 +640,17 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
     <g>
-      {/* Seas and oceans in the map's colours, a quiet dashed line where two meet. */}
+      {/* Seas and oceans in the map's colours (an empire's striped in its colour on the political map), a quiet dashed line where two meet. */}
+      {political && game && (
+        <defs>
+          {[...new Set(seaIds.filter((id) => realm(id)).map((id) => `${byId.get(id)?.kind}|${realm(id)}`))].map((k) => {
+            const [kind, h] = k.split('|')
+            return <HeldSeaStripes key={k} kind={kind} holder={h} colour={unitColour(game.empires[h].counterSet)} step={6} />
+          })}
+        </defs>
+      )}
       {seaIds.map((id) => (
-        <path key={id} {...handlers(id)} d={outline.get(id)} fill={byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
+        <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
       ))}
       {/* Land crossings: a strip of land, outlined, showing between the two squares it joins. */}
       <g pointerEvents="none">

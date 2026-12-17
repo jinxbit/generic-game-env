@@ -7,21 +7,10 @@
 
 import { useId } from 'react'
 import { UNIT_TYPES } from '../data/units.ts'
-import type { UnitClass } from '../types.ts'
 import { unitColour } from './Board.tsx'
+import { UnitGlyph } from './unitIcons.tsx'
 
 const TYPE = Object.fromEntries(UNIT_TYPES.map((t) => [t.id, t]))
-
-const ICON: Record<UnitClass, string> = {
-  infantry: '⚔',
-  cavalry: '🐎',
-  missile: '🏹',
-  ship: '⛵',
-  aircraft: '✈',
-  elephant: '🐘',
-  nuke: '☢',
-  starwars: '🛰',
-}
 
 function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace('#', ''), 16)
@@ -95,9 +84,13 @@ export function UnitShield({ type, set, front, support, role, value, tag, small,
       <path d={SHIELD} fill={`url(#g${id})`} stroke="#0b0f17" strokeWidth={2.5} strokeLinejoin="round" />
       <path d={INNER} fill="none" stroke={fg} strokeOpacity={0.35} strokeWidth={0.9} />
       <circle cx={24} cy={18} r={12} fill={fg === '#ffffff' ? 'rgba(0,0,0,0.32)' : 'rgba(255,255,255,0.6)'} stroke={fg} strokeOpacity={0.55} strokeWidth={1} />
-      <text x={24} y={23.4} textAnchor="middle" fontSize={15} fill={fg} stroke={fg === '#ffffff' ? 'rgba(0,0,0,0.35)' : 'none'} strokeWidth={0.4}>
-        {t ? ICON[t.cls] : '?'}
-      </text>
+      {t ? (
+        <UnitGlyph type={type} x={14.5} y={8.5} size={19} fill={base} ink={fg} />
+      ) : (
+        <text x={24} y={23.4} textAnchor="middle" fontSize={15} fill={fg}>
+          ?
+        </text>
+      )}
       <text x={24} y={36.4} textAnchor="middle" fontSize={5.5} fontWeight={700} letterSpacing={0.2} fill={fg}>
         {(t?.name ?? type).length > 11 ? `${(t?.name ?? type).slice(0, 10)}…` : (t?.name ?? type)}
       </text>

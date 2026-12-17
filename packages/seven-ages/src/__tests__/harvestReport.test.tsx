@@ -15,7 +15,7 @@ import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, GloryEntry } from '../types.ts'
 import { makeQueries, type Table } from '../view/table/context.ts'
-import { HarvestOverlay, HarvestPreview, HarvestReport, harvestJustHappened, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
+import { empiresByGlory, HarvestGloryChip, HarvestNotice, HarvestOverlay, HarvestPanel, HarvestPreview, HarvestReport, harvestJustHappened, lastHarvestGlory, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
 
 const card = (no: number) => CE_ID_BASE + no
 
@@ -213,6 +213,49 @@ describe('the Harvest report', () => {
       fireEvent.keyDown(window, { key: 'Escape' })
     })
     expect(view).toBeNull()
+  })
+
+  it('ranks every empire by the glory it received at the Harvest, ties sharing a place', () => {
+    const { s, ctx, ev } = scored()
+    const t = table(ctx, s)
+    const d = ev.data as HarvestData
+    const rows = empiresByGlory(t, d)
+    const lines = d.lines ?? []
+    expect(rows.map((r) => r.empireId).sort()).toEqual([...new Set(lines.map((l) => l.empireId))].sort())
+    for (const r of rows) expect(r.glory).toBe(lines.filter((l) => l.empireId === r.empireId).reduce((n, l) => n + l.glory, 0))
+    for (let i = 1; i < rows.length; i++) expect(rows[i - 1].glory).toBeGreaterThanOrEqual(rows[i].glory)
+    expect(rows[0].rank).toBe(1)
+    // The Romans' earlier triumph is theirs, marked apart from the Harvest's glory.
+    expect(rows.find((r) => r.empireId === 'e12')!.earlier).toBe(2)
+  })
+
+  it('the Harvest panel lists the standings and the empires by glory; the Orders keep one line that opens the report', () => {
+    const { s, ctx, ev } = scored()
+    let view: number | null = null
+    const t = table(ctx, s, { setHarvestView: (seq: number | null) => (view = seq) })
+    const { unmount } = render(<HarvestPanel t={t} />)
+    const ranked = within(screen.getByLabelText('Empires by glory')).getAllByRole('listitem')
+    expect(ranked).toHaveLength(empiresByGlory(t, ev.data as HarvestData).length)
+    expect(ranked[0].textContent).toContain('1st')
+    fireEvent.click(screen.getByLabelText('Expand the Harvest report'))
+    expect(view).toBe(ev.seq)
+    unmount()
+    view = null
+    render(<HarvestNotice t={t} event={ev} />)
+    expect(screen.getByLabelText('Harvest scored').textContent).toContain(`Harvest of turn ${ev.turn} scored`)
+    fireEvent.click(screen.getByLabelText('Open the Harvest report'))
+    expect(view).toBe(ev.seq)
+  })
+
+  it('the action selection shows each empire\'s glory and place at the last Harvest', () => {
+    const { s, ctx, ev } = scored()
+    const t = table(ctx, s)
+    const last = lastHarvestGlory(t)!
+    const rows = empiresByGlory(t, ev.data as HarvestData)
+    expect(last.of).toBe(rows.length)
+    const top = rows[0]
+    render(<HarvestGloryChip id={top.empireId} last={last} />)
+    expect(screen.getByLabelText(/^Last Harvest:/).getAttribute('aria-label')).toContain(`glory, 1st of ${rows.length}`)
   })
 
   it('is shown in Orders only until the viewer places markers in the next turn', () => {

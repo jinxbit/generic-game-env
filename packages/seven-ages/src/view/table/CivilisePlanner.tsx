@@ -19,6 +19,7 @@ import { LEADER_CUP } from '../../data/leaders.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { placeAt, placingAreas } from './leaderPlacing.ts'
 import type { Table } from './context.ts'
+import { problem } from '../probe.ts'
 import { PlanDock, PlanFlow } from './PlanDock.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -600,6 +601,9 @@ export function CivilisePlanner({ t }: { t: Table }) {
     const namedDrawn = s.drawnLeader.startsWith('named:') ? s.drawnLeader.slice('named:'.length) : null
     const drawn = namedDrawn ? { name: namedDrawn, types: namedTypes(t, namedDrawn) } : LEADER_CUP.find((x) => x.id === s.drawnLeader)
     const where = placingAreas(t)
+    // Return it and draw another in one go, when the rules allow another draw (Lior, 18 Dec 2026): one CIVILISE action, so one Undo takes both back.
+    const again: CivilisePart[] = [{ type: 'KEEP_LEADER', keep: false }, { type: 'DRAW_LEADER' }]
+    const canDrawAgain = Boolean(t.me) && !problem(t.state, { type: 'CIVILISE', playerId: t.me!, parts: again, end: false })
     return (
       <div>
         <h3 className="text-base font-semibold">
@@ -615,6 +619,11 @@ export function CivilisePlanner({ t }: { t: Table }) {
           <button type="button" className={btn} disabled={t.submitting} onClick={() => t.act({ type: 'KEEP_LEADER', keep: false })}>
             Return it
           </button>
+          {canDrawAgain && (
+            <button type="button" className={btn} disabled={t.submitting} title={drawn?.types.length ? 'Return it to the cup and draw another' : 'Draw another from the cup'} onClick={() => t.act({ type: 'CIVILISE', parts: again, end: false })}>
+              ♛ {drawn?.types.length ? 'Return it and draw again' : 'Draw again'}
+            </button>
+          )}
         </div>
       </div>
     )

@@ -16,10 +16,16 @@
 // in the event's place in the plan. An event whose effect is random (a card
 // pick) can't be previewed, so it sends the plan so far with it.
 //
+// An area question (the event's target, or a second choice of areas like New
+// World's) can be answered three ways (Lior, 19 Dec 2026): its buttons — more
+// than a dozen are grouped by continent, A to Z inside each (../areaGroups.ts),
+// with a box to filter them by name —, a click on the map, where its areas are
+// outlined (Table.eventPick), or the ~ area search, which lists them first.
+//
 // In a reaction window ("Play a card?") a right-click on a card stops you
 // being asked about it (`mute`, ./muteReaction.ts).
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { ceEventEffect } from '../../engine/events.ts'
 import type { ActionBody, Table } from './context.ts'
@@ -31,6 +37,9 @@ import { empireHover } from './EmpireTip.tsx'
 import { cardHover } from './CardTip.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { rightClick } from './muteReaction.ts'
+import { groupAreasByContinent } from '../areaGroups.ts'
+import { foldName } from '../areaSearch.ts'
+import type { AreaId } from '../../types.ts'
 
 const chip = (on: boolean) => `rounded border px-2 py-1 text-xs ${on ? 'border-amber-400 bg-amber-900/60 text-amber-100' : 'border-neutral-700 text-neutral-200 hover:bg-neutral-800'} disabled:cursor-not-allowed disabled:opacity-35`
 
@@ -72,6 +81,23 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   const pickCount = chosen !== null ? eventPickCount(state, chosen) : 1
   const tickedNow = ticked.filter((id) => choices.some((c) => c.id === id))
   const tickedProblem = chosen !== null && me && aim !== null && tickedNow.length ? eventPlayProblem(state, me, { type: 'PLAY_EVENT', cardId: chosen, target: aim, choice: tickedNow.join('|') }, probe) : null
+  // The area question now, for the map and the ~ search (Table.eventPick): the target's areas, or — once it is picked — its choices when they are areas.
+  const areaIds = useMemo(() => new Set(t.g.map.areas.map((a) => a.id)), [t.g.map.areas])
+  const choiceAreas = aim !== null && choices.length > 0 && choices.every((c) => areaIds.has(c.id))
+  const mapAreas: AreaId[] = !targets ? [] : aim === null ? targets.areas : choiceAreas ? choices.map((c) => c.id) : []
+  const handler = useRef<(a: AreaId) => void>(() => {})
+  handler.current = (a) => {
+    if (aim === null) play(a)
+    else if (pickCount === 1) send(aim, a)
+    else tick(a)
+  }
+  const mapKey = `${chosen}|${aim}|${mapAreas.join(',')}|${tickedNow.join(',')}`
+  const setEventPick = t.setEventPick
+  useEffect(() => {
+    if (!mapAreas.length || chosen === null) return
+    setEventPick({ areas: mapAreas, picked: tickedNow, label: cardById(chosen).event.name, pick: (a) => handler.current(a) })
+    return () => setEventPick(null)
+  }, [mapKey]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return null
   if (!cards.length) return <span className="text-xs text-neutral-500">No {TIMING_LABEL[timing]}event in your hand can be played now.</span>
   const send = (target?: string, choice?: string) => {
@@ -135,9 +161,14 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           )}
           {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
           {on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id))}
-          {on('On an area', targets.areas, t.areaName, (id) => areaHover(t, id))}
+          {targets.areas.length > 0 && (
+            <AreaButtons t={t} label="On an area" ids={targets.areas} name={t.areaName} on={(id) => aim === id} disabled={() => t.submitting} onClick={(id) => play(id)} aria={(id) => `Play ${ev!.name} on ${t.areaName(id)}`} />
+          )}
           {on('On a player', targets.players, (id) => t.state.players.find((p) => p.id === id)?.displayName ?? id, () => ({}))}
-          {aim !== null && choices.length > 0 && pickCount === 1 && (
+          {aim !== null && choiceAreas && pickCount === 1 && (
+            <AreaButtons t={t} label="Then" ids={choices.map((c) => c.id)} name={(id) => choices.find((c) => c.id === id)?.label ?? t.areaName(id)} on={() => false} disabled={() => t.submitting} onClick={(id) => send(aim, id)} aria={(id) => `Play ${ev!.name}: ${choices.find((c) => c.id === id)?.label ?? id}`} />
+          )}
+          {aim !== null && !choiceAreas && choices.length > 0 && pickCount === 1 && (
             <div>
               <div className="mb-1 text-[11px] text-neutral-400">Then</div>
               <div className="flex flex-wrap gap-1.5">
@@ -151,14 +182,20 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           )}
           {aim !== null && choices.length > 0 && pickCount > 1 && (
             <div>
-              <div className="mb-1 text-[11px] text-neutral-400">Then choose up to {pickCount}</div>
-              <div className="flex flex-wrap gap-1.5">
-                {choices.map((c) => (
-                  <button key={c.id} type="button" className={chip(tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
-                    {c.label}
-                  </button>
-                ))}
-              </div>
+              {choiceAreas ? (
+                <AreaButtons t={t} label={`Then choose up to ${pickCount}`} ids={choices.map((c) => c.id)} name={(id) => choices.find((c) => c.id === id)?.label ?? t.areaName(id)} on={(id) => tickedNow.includes(id)} disabled={(id) => t.submitting || (!tickedNow.includes(id) && tickedNow.length >= pickCount)} onClick={tick} aria={(id) => `${ev.name}: ${choices.find((c) => c.id === id)?.label ?? id}`} />
+              ) : (
+                <>
+                  <div className="mb-1 text-[11px] text-neutral-400">Then choose up to {pickCount}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {choices.map((c) => (
+                      <button key={c.id} type="button" className={chip(tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 <button type="button" className={chip(false)} disabled={t.submitting || !tickedNow.length || Boolean(tickedProblem)} onClick={() => send(aim, tickedNow.join('|'))}>
                   {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}{tickedNow.length ? ` (${tickedNow.length})` : ''}
@@ -168,6 +205,67 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
             </div>
           )}
         </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * An event's area buttons. More than a dozen: grouped by continent, A to Z
+ * inside each (../areaGroups.ts), with a box that filters them by name (Enter
+ * picks the only one left). The map and the ~ search answer the same question
+ * (Table.eventPick).
+ */
+function AreaButtons({ t, label, ids, name, on, disabled, onClick, aria }: { t: Table; label: string; ids: AreaId[]; name: (id: AreaId) => string; on: (id: AreaId) => boolean; disabled: (id: AreaId) => boolean; onClick: (id: AreaId) => void; aria: (id: AreaId) => string }) {
+  const [filter, setFilter] = useState('')
+  const groups = useMemo(() => groupAreasByContinent(t.g.map, ids, t.areaName), [t.g.map, ids, t.areaName])
+  const q = foldName(filter)
+  const shown = (id: AreaId) => !q || foldName(name(id)).includes(q) || foldName(t.areaName(id)).includes(q)
+  const left = ids.filter(shown)
+  const button = (id: AreaId) => (
+    <button key={id} type="button" {...areaHover(t, id)} className={chip(on(id))} aria-pressed={on(id)} disabled={disabled(id)} onClick={() => onClick(id)} aria-label={aria(id)}>
+      {name(id)}
+    </button>
+  )
+  return (
+    <div>
+      <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-neutral-400">
+        <span>{label}</span>
+        <span className="text-neutral-500">· or click it on the map{groups ? ' · ~ to search' : ''}</span>
+        {groups && (
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setFilter('')
+              if (e.key === 'Enter' && left.length === 1 && !disabled(left[0])) {
+                e.preventDefault()
+                onClick(left[0])
+                setFilter('')
+              }
+            }}
+            placeholder="Filter areas…"
+            aria-label="Filter areas"
+            className="ml-auto w-36 rounded border border-neutral-700 bg-neutral-900 px-1.5 py-0.5 text-xs text-neutral-100 outline-none placeholder:text-neutral-500 focus:border-amber-400"
+          />
+        )}
+      </div>
+      {groups ? (
+        <div className="flex flex-col gap-1.5">
+          {groups.map((grp) => {
+            const mine = grp.areas.filter(shown)
+            if (!mine.length) return null
+            return (
+              <div key={grp.name}>
+                <div className="mb-0.5 text-[10px] tracking-wide text-neutral-500 uppercase">{grp.name}</div>
+                <div className="flex flex-wrap gap-1.5">{mine.map(button)}</div>
+              </div>
+            )
+          })}
+          {!left.length && <span className="text-xs text-neutral-500">No area by that name</span>}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">{ids.map(button)}</div>
       )}
     </div>
   )

@@ -45,7 +45,7 @@ import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { useBuildPlan } from './useBuildPlan.ts'
 import { useMovePlan } from '../useMovePlan.ts'
 import { CombatBoard } from './CombatBoard.tsx'
-import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
+import { makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
@@ -82,6 +82,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
   const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
+  const [eventPick, setEventPick] = useState<{ at: number; p: EventAreaPick | null }>({ at, p: null })
   const [focus, setFocus] = useState<number | null>(null)
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
   const [markerFocus, setMarkerFocus] = useState<{ at: number; id: EmpireId | null }>({ at, id: null })
@@ -198,6 +199,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     ambitionPeek: ambitionPeek.at === at ? ambitionPeek.p : null,
     setAmbitionPeek: (p) => setAmbitionPeek({ at, p }),
     setPlacing: (p) => setPlacing({ at, p }),
+    eventPick: eventPick.at === at ? eventPick.p : null,
+    setEventPick: (p) => setEventPick({ at, p }),
     combatOpen,
     setCombatOpen,
     battleResult,
@@ -289,6 +292,15 @@ function stepMarks(t: Table, focus: number | null) {
     for (const [a, opts] of urbaniseOptions(t)) {
       highlight.add(a)
       badges[a] = { text: opts.length === 1 ? optionText(opts[0], t) : `${opts.length} options`, tone: 'ok' }
+    }
+  }
+  // An event's area question open in the Orders (./EventPicker.tsx): it is the question now, so only its areas are outlined.
+  if (t.eventPick) {
+    highlight.clear()
+    buildable.clear()
+    for (const a of t.eventPick.areas) {
+      highlight.add(a)
+      badges[a] = t.eventPick.picked.includes(a) ? { text: 'picked', tone: 'info' } : { text: t.eventPick.label, tone: 'ok' }
     }
   }
   // What the step lets you choose, before the outlines only pointed or flashed areas get (the ~ search lists these first, ./AreaSearch.tsx).
@@ -537,6 +549,8 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
   const b = t.building
   const onSelect = (a: AreaId) => {
     if (t.moving) return t.moving.clickArea(a)
+    // An event card's area question: a click on one of its areas answers it (Lior, 19 Dec 2026: choose on the map).
+    if (t.eventPick?.areas.includes(a)) return t.eventPick.pick(a)
     if (placingNow(t) && placingAreas(t).includes(a)) return placeAt(t, a)
     // One Urbanise outcome there: the click adds it (several: the area is selected, the Orders list them).
     if (t.civilising && !placingNow(t)) {

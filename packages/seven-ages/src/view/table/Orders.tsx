@@ -1953,13 +1953,14 @@ function MovingUnits({ t, unitIds, leaderIds }: { t: Table; unitIds: string[]; l
   )
 }
 
-/** Every area movement can still start from, with the plan so far; a click opens its units, as a click on the area on the map does. */
+/** Every area movement can still start from, with the plan so far, left-most first, then top-most (./areaOrder.ts); a click opens its units, as a click on the area on the map does. */
 function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  const starts = byMapPosition(t.g.map, p.starts.map((x) => ({ ...x, id: x.area })))
   return (
     <div className="mb-2" role="group" aria-label="Movement can start from">
       <div className="mb-1 text-[11px] text-neutral-400">{p.starts.length ? 'Movement can start from' : 'Nothing left can move.'}</div>
       <div className="flex flex-wrap gap-1.5">
-        {p.starts.map(({ area, count }) => (
+        {starts.map(({ area, count }) => (
           <button key={area} type="button" {...areaHover(t, area)} className={chip(p.origin === area)} onClick={() => p.open(area)} aria-label={`${t.areaName(area)}: ${count} unit${count === 1 ? '' : 's'} can move`}>
             {t.areaName(area)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count}</span>
           </button>
@@ -2030,7 +2031,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
   // Every unit of the area picked, where it must keep one (06.021): say so when they can go nowhere.
   const emptiesOrigin = Boolean(p.origin) && g.areas[p.origin!]?.heldBy === mover && Object.values(t.g.units).filter((u) => u.area === p.origin && u.empireId === mover && UNIT_TYPE[u.type]?.cls !== 'aircraft').every((u) => p.units.includes(u.id))
   const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
-  // Conflicts first, the empire's own areas last, the richest first in each, then the nearest (../destinationOrder.ts).
+  // Conflicts first, the empire's own areas last, in map order in each (left-most, then top-most), then the nearest (../destinationOrder.ts).
   const info = new Map([...p.targets].map(([area, paths]) => [area, { area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) }]))
   const targets = orderDestinations([...info.keys()], { ctx: t.ctx, preview: g, empireId: mover, name: t.areaName, tie: (a, b) => info.get(a)!.steps - info.get(b)!.steps }).map((a) => info.get(a)!)
   return (

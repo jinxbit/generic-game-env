@@ -344,7 +344,7 @@ describe('map table', () => {
     const build = screen.getByRole('button', { name: `Build ${unit.name} for ${unit.cost}, ${unit.pool!.left} of ${unit.pool!.total} left` })
     // The unit's printed strength and movement, from the empire's counter shade (Lior, 19 Dec 2026).
     const stats = STATS[unit.id][parseCounterSet(s.game.empires[st.empireId].counterSet).shade]
-    expect(build.textContent).toContain(`${stats.front},${stats.support}|${stats.move}`)
+    expect(build.textContent).toContain(`${stats.front}-${stats.support}|${stats.move}`)
     fireEvent.click(build)
     fireEvent.mouseMove(chipFor(), { clientX: 100, clientY: 100 })
     const card = screen.getByRole('tooltip')

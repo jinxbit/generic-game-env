@@ -17,6 +17,14 @@ import type { Placing } from './leaderPlacing.ts'
 import type { TurnNote } from './TurnNote.tsx'
 import type { Stances } from './Stances.tsx'
 
+/** An event's areas to choose from on the map: `picked` are those ticked so far (an event that takes several), `label` the map badge. */
+export interface EventAreaPick {
+  areas: AreaId[]
+  picked: AreaId[]
+  label: string
+  pick: (area: AreaId) => void
+}
+
 export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'contents'
 
 /** An action without its playerId — Table.act fills it in. */
@@ -97,6 +105,9 @@ export interface Table {
   /** A named leader or a map artefact picked in Civilise, waiting for its area (./leaderPlacing.ts). */
   placing: Placing | null
   setPlacing: (p: Placing | null) => void
+  /** An event card's area question, open in the Orders (./EventPicker.tsx; Lior, 19 Dec 2026): the map outlines these areas and a click on one, or Enter in the ~ search, answers it. Resets when the game moves on. */
+  eventPick: EventAreaPick | null
+  setEventPick: (p: EventAreaPick | null) => void
   /** Hand cards picked for the current choice (Destiny discards, a trade card, an empire to start). */
   handPick: number[]
   setHandPick: (ids: number[]) => void

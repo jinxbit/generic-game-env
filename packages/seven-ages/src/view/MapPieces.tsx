@@ -308,10 +308,13 @@ export function FortIcon({ cx, cy, r }: { cx: number; cy: number; r: number }) {
   )
 }
 
+/** Disorder in the Contents rows: red, so it stands out (Lior, 19 Dec 2026). */
+const DISORDER_RED = '#ef4444'
+
 /**
  * What stands in an area as a compact row of icons, `h` high and centred on
- * (cx, cy): the city ring with its value (★ a capital, dashed grey when
- * disordered), the round fort, the temple disc with its religion's sign and
+ * (cx, cy): the city ring with its value (★ a capital, dashed red when
+ * disordered, so disorder stands out in Contents: Lior, 19 Dec 2026), the round fort, the temple disc with its religion's sign and
  * the artefacts' diamond — the same pieces the map draws (Site), for the grid
  * map's Contents squares (Lior, 17 Dec 2026). Returns null when there's
  * nothing to show.
@@ -324,7 +327,7 @@ export function SiteRow({ g, area, cx, cy, h, layers }: { g: GameData; area: Are
   const items: { w: number; draw: (x: number) => ReactNode }[] = []
   if (layers.sites) {
     const holder = st.heldBy && st.heldBy !== 'kingdom' ? g.empires[st.heldBy] : null
-    const ring = st.disordered ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#e2e8f0'
+    const ring = st.disordered ? DISORDER_RED : holder ? unitColour(holder.counterSet) : '#e2e8f0'
     if (st.city) {
       const label = st.capitalOf ? `★${st.city}` : `${st.city}`
       const w = Math.max(h, label.length * h * 0.6 + h * 0.35)
@@ -333,14 +336,14 @@ export function SiteRow({ g, area, cx, cy, h, layers }: { g: GameData; area: Are
         draw: (x) => (
           <g key="city">
             <rect x={x} y={cy - r} width={w} height={h} rx={r} fill="#0f172a" fillOpacity={0.75} stroke={ring} strokeWidth={h * 0.11} strokeDasharray={st.disordered ? `${h * 0.25} ${h * 0.18}` : undefined} />
-            <text x={x + w / 2} y={cy + h * 0.29} textAnchor="middle" fontSize={h * 0.78} fontWeight={700} fill={st.capitalOf ? '#fde047' : st.disordered ? '#d1d5db' : '#fff'}>
+            <text x={x + w / 2} y={cy + h * 0.29} textAnchor="middle" fontSize={h * 0.78} fontWeight={700} fill={st.capitalOf ? '#fde047' : st.disordered ? '#fca5a5' : '#fff'}>
               {label}
             </text>
           </g>
         ),
       })
     } else if (st.disordered) {
-      items.push({ w: h * 0.8, draw: (x) => <circle key="dis" cx={x + h * 0.4} cy={cy} r={h * 0.34} fill="none" stroke="#9ca3af" strokeWidth={h * 0.11} strokeDasharray={`${h * 0.2} ${h * 0.15}`} /> })
+      items.push({ w: h * 0.8, draw: (x) => <circle key="dis" cx={x + h * 0.4} cy={cy} r={h * 0.34} fill="none" stroke={DISORDER_RED} strokeWidth={h * 0.11} strokeDasharray={`${h * 0.2} ${h * 0.15}`} /> })
     }
     if (st.fort) items.push({ w: h, draw: (x) => <FortIcon key="fort" cx={x + r} cy={cy} r={r} /> })
   }

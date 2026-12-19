@@ -11,10 +11,13 @@
 // card that can react (↯) stops you being asked about it, or asks again
 // (./muteReaction.ts).
 //
-// Cards are always whole: the row keeps room above them (a picked card
-// rises) and below them (its own scrollbar), and when the hand is wider than
-// the map it scrolls sideways, with ‹ › buttons at the ends that show while
-// there is more to see. The mouse wheel scrolls it sideways too
+// Cards are always whole. On a desktop (`wrap`, the dock's Hand panel) they
+// wrap into rows as wide as the panel and the panel scrolls top to bottom
+// (Lior, 19 Dec 2026: a narrow dock scrolling the hand sideways made no
+// sense). On a phone they stay one row that keeps room above them (a picked
+// card rises) and below them (its own scrollbar), and when the hand is wider
+// than the screen it scrolls sideways, with ‹ › buttons at the ends that show
+// while there is more to see. The mouse wheel scrolls that row sideways too
 // (useWheelSideways.ts).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -53,7 +56,7 @@ export function handPickMode(t: Table): { many: boolean; label: string } | null 
   }
 }
 
-export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | null; setFocus: (id: number | null) => void }) {
+export function HandTray({ t, focus, setFocus, wrap = false }: { t: Table; focus: number | null; setFocus: (id: number | null) => void; wrap?: boolean }) {
   const hand = useMemo(() => (t.me ? (t.g.players[t.me]?.hand ?? []) : []), [t.me, t.g.players])
   const mode = handPickMode(t)
   const startable = useMemo(() => {
@@ -74,7 +77,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
   const measure = () => {
     const el = row.current
     if (!el) return
-    const next = { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
+    const next = wrap ? { left: false, right: false } : { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
     setMore((m) => (m.left === next.left && m.right === next.right ? m : next))
   }
   useEffect(() => {
@@ -85,7 +88,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
     ro.observe(el)
     return () => ro.disconnect()
   })
-  useWheelSideways(row, Boolean(t.me) && hand.length > 0)
+  useWheelSideways(row, !wrap && Boolean(t.me) && hand.length > 0)
   const scrollBy = (dir: number) => row.current?.scrollBy({ left: dir * Math.max(140, (row.current?.clientWidth ?? 0) * 0.8), behavior: 'smooth' })
   if (!t.me || hand.length === 0) return null
   const cards = hand.filter(Boolean).map((id) => cardById(id)).sort((x, y) => Math.min(...x.empire.ages) - Math.min(...y.empire.ages) || x.id - y.id)
@@ -97,7 +100,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
   }
   const focused = focus ? cardById(focus) : null
   return (
-    <div className="pointer-events-auto flex max-w-full flex-col items-center gap-1">
+    <div className={`pointer-events-auto flex max-w-full flex-col gap-1 ${wrap ? 'items-stretch' : 'items-center'}`}>
       {focused && !mode && (
         <div className="max-w-xl rounded border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl">
           <strong className="text-sm">{focused.empire.name}</strong> <span className="text-neutral-500">#{focused.id}</span>
@@ -133,7 +136,7 @@ export function HandTray({ t, focus, setFocus }: { t: Table; focus: number | nul
             ‹
           </button>
         )}
-      <div ref={row} onScroll={measure} className="flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden px-2 pt-3 pb-2 [scrollbar-width:thin]" aria-label="Your hand">
+      <div ref={row} onScroll={measure} className={wrap ? 'flex min-w-0 flex-1 flex-wrap gap-1.5 px-2 pt-3 pb-2' : 'flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden px-2 pt-3 pb-2 [scrollbar-width:thin]'} aria-label="Your hand">
         {cards.map((c, i) => {
           const picked = t.handPick.includes(c.id)
           const usable = mode ? true : t.g.step.kind === 'startEmpire' ? startable.has(c.id) : false

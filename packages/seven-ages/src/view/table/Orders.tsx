@@ -1417,12 +1417,18 @@ function BuildPicker({ t }: { t: Table }) {
               const reasons = picks.length > 1 ? o.cant.flatMap((x) => x.reasons.map((r) => `${x.area.name}: ${r}`)) : (o.cant[0]?.reasons ?? [])
               return (
                 <WhyNot key={k} name={o.choice.name} cost={o.choice.cost} reasons={reasons}>
-                  <span className="pointer-events-none flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-800 px-1 py-1.5 text-[11px] text-neutral-500 opacity-60" aria-label={`${o.choice.name} $${o.choice.cost}: ${reasons.join(' ')}`}>
+                  <span className="pointer-events-none flex w-16 flex-col items-center rounded-lg border border-neutral-800 px-1 py-1 text-[11px] leading-tight text-neutral-500 opacity-60" aria-label={`${o.choice.name} $${o.choice.cost}: ${reasons.join(' ')}`}>
                     <ChoiceIcon c={o.choice} colour={colour} />
                     <ChoiceStats c={o.choice} set={set} />
                     <span className="w-full truncate text-center">{o.choice.name}</span>
-                    <span>${o.choice.cost}</span>
-                    {o.choice.pool && <span className="text-[10px]">{o.choice.pool.left}/{o.choice.pool.total} left</span>}
+                    <span className="whitespace-nowrap">
+                      ${o.choice.cost}
+                      {o.choice.pool && (
+                        <span className="text-[10px]" title={`${o.choice.pool.left} of ${o.choice.pool.total} counters left`}>
+                          {' '}· {o.choice.pool.left}/{o.choice.pool.total}
+                        </span>
+                      )}
+                    </span>
                   </span>
                 </WhyNot>
               )
@@ -1443,13 +1449,15 @@ function BuildPicker({ t }: { t: Table }) {
                 onBlur={() => setPointed((x) => (x === k ? null : x))}
                 title={o.short ? `Picked areas that take it: ${o.can.length}; ${o.short}, so ${o.fits} will be planned` : o.cant.length ? `Not in ${o.cant.map((x) => x.area.name).join(', ')}` : undefined}
                 aria-label={`Build ${o.choice.name}${several ? ` in ${o.fits} of ${picks.length} areas` : ''} for ${several ? total : costs[0]}${pool ? `, ${pool.left} of ${pool.total} left` : ''}${o.short ? ` (${o.short})` : ''}`}
-                className={`relative flex w-16 flex-col items-center gap-0.5 rounded-lg border bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 hover:border-amber-400 active:border-amber-400 disabled:opacity-35 ${o.short ? 'border-dashed border-amber-500' : 'border-neutral-700'}`}
+                className={`relative flex w-16 flex-col items-center rounded-lg border bg-neutral-900 px-1 py-1 text-[11px] leading-tight text-neutral-200 hover:border-amber-400 active:border-amber-400 disabled:opacity-35 ${o.short ? 'border-dashed border-amber-500' : 'border-neutral-700'}`}
               >
                 <ChoiceIcon c={o.choice} colour={colour} />
                 <ChoiceStats c={o.choice} set={set} />
                 <span className="w-full truncate text-center">{o.choice.name}</span>
-                <span className="font-semibold text-amber-300">${Math.min(...costs)}{Math.max(...costs) > Math.min(...costs) ? `–${Math.max(...costs)}` : ''}</span>
-                {pool && <span className={`whitespace-nowrap text-[10px] ${o.short && pool.left < o.can.length ? 'font-semibold text-amber-300' : 'text-neutral-400'}`}>{pool.left}/{pool.total} left</span>}
+                <span className="whitespace-nowrap">
+                  <span className="font-semibold text-amber-300">${Math.min(...costs)}{Math.max(...costs) > Math.min(...costs) ? `–${Math.max(...costs)}` : ''}</span>
+                  {pool && <span className={`text-[10px] ${o.short && pool.left < o.can.length ? 'font-semibold text-amber-300' : 'text-neutral-400'}`} title={`${pool.left} of ${pool.total} counters left`}> · {pool.left}/{pool.total}</span>}
+                </span>
                 {several && (
                   <span className={`absolute -top-1.5 -right-1.5 rounded-full px-1 text-[10px] font-semibold tabular-nums ${o.short ? 'bg-amber-600 text-white' : o.cant.length ? 'bg-neutral-700 text-neutral-100' : 'bg-emerald-700 text-white'}`}>
                     ×{o.fits}
@@ -1499,7 +1507,7 @@ function ChoiceStats({ c, set }: { c: BuildChoice; set: string | undefined }) {
 }
 
 function ChoiceIcon({ c, colour }: { c: BuildChoice; colour: string }) {
-  return c.kind === 'leader' ? <span className="text-xl leading-7 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={28} fill={colour} ink={ink(colour)} />
+  return c.kind === 'leader' ? <span className="text-lg leading-6 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={24} fill={colour} ink={ink(colour)} />
 }
 
 function partName(t: Table, p: BuildPlanPart): string {

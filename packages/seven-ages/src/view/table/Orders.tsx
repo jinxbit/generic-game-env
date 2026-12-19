@@ -45,6 +45,7 @@ import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
 import { ActionPreviewHover } from './ActionPreview.tsx'
 import { areaHover } from './areaHover.ts'
+import { byMapPosition } from './areaOrder.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestGloryChip, HarvestNotice, harvestJustHappened, lastHarvestGlory } from './HarvestReport.tsx'
@@ -1326,8 +1327,9 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
 /**
  * The build's areas and what can be built in those picked: the Orders' build
  * panel, on a desktop and on a phone alike (Lior, 17 Dec 2026: one panel,
- * no separate Build tab). Areas are picked several at once — a click adds or
- * drops one; a click on the map picks only that one — and a unit clicked is
+ * no separate Build tab). The area buttons go left-most first, then top-most,
+ * as the areas lie on the map (./areaOrder.ts). Areas are picked several at once — a click here or
+ * on the map adds or drops one (Lior, 19 Dec 2026) — and a unit clicked is
  * planned in each picked area that takes it. A picked area that can't take
  * anything more while others still can is marked, and so is one that can't
  * take the unit pointed at; a unit with too few counters (or too little money)
@@ -1363,7 +1365,7 @@ function BuildPicker({ t }: { t: Table }) {
   return (
     <>
       <div className="flex flex-wrap gap-1">
-        {b.areas.map((a) => {
+        {byMapPosition(t.g.map, b.areas).map((a) => {
           // Nothing at all: struck through. Only things that can't be built now: open, to see why.
           const full = a.choices.length === 0 && a.unavailable.length === 0
           const blocked = a.choices.length === 0 && !full
@@ -1947,13 +1949,14 @@ function MovingUnits({ t, unitIds, leaderIds }: { t: Table; unitIds: string[]; l
   )
 }
 
-/** Every area movement can still start from, with the plan so far; a click opens its units as the map's ring menu does. */
+/** Every area movement can still start from, with the plan so far, left-most first, then top-most (./areaOrder.ts); a click opens its units as the map's ring menu does. */
 function MoveStarts({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  const starts = byMapPosition(t.g.map, p.starts.map((x) => ({ ...x, id: x.area })))
   return (
     <div className="mb-2" role="group" aria-label="Movement can start from">
       <div className="mb-1 text-[11px] text-neutral-400">{p.starts.length ? 'Movement can start from' : 'Nothing left can move.'}</div>
       <div className="flex flex-wrap gap-1.5">
-        {p.starts.map(({ area, count }) => (
+        {starts.map(({ area, count }) => (
           <button key={area} type="button" {...areaHover(t, area)} className={chip(p.origin === area)} onClick={() => p.open(area)} aria-label={`${t.areaName(area)}: ${count} unit${count === 1 ? '' : 's'} can move`}>
             {t.areaName(area)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count}</span>
           </button>
@@ -2024,7 +2027,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
   // Every unit of the area picked, where it must keep one (06.021): say so when they can go nowhere.
   const emptiesOrigin = Boolean(p.origin) && g.areas[p.origin!]?.heldBy === mover && Object.values(t.g.units).filter((u) => u.area === p.origin && u.empireId === mover && UNIT_TYPE[u.type]?.cls !== 'aircraft').every((u) => p.units.includes(u.id))
   const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
-  // Conflicts first, the empire's own areas last, the richest first in each, then the nearest (../destinationOrder.ts).
+  // Conflicts first, the empire's own areas last, in map order in each (left-most, then top-most), then the nearest (../destinationOrder.ts).
   const info = new Map([...p.targets].map(([area, paths]) => [area, { area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) }]))
   const targets = orderDestinations([...info.keys()], { ctx: t.ctx, preview: g, empireId: mover, name: t.areaName, tie: (a, b) => info.get(a)!.steps - info.get(b)!.steps }).map((a) => info.get(a)!)
   return (

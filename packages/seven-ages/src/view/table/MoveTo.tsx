@@ -3,8 +3,8 @@
 // 1. Targets: every area some movable unit of the empire can reach
 //    (../movePlanner.ts reachers — the engine's move() for each kind of unit
 //    in each area), grouped: a conflict (another empire stands there),
-//    elsewhere, your areas last; the richest first in each, then most
-//    reachers (../destinationOrder.ts). The target is the plan's
+//    elsewhere, your areas last; in map order in each (left-most, then
+//    top-most), then most reachers (../destinationOrder.ts). The target is the plan's
 //    (useMovePlan `target`): tapping an area the empire doesn't hold on the
 //    map picks it, as a button here does.
 // 2. Who can reach it: one row per start area — its path (cheapest only),

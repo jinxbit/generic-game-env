@@ -4,7 +4,7 @@
 //
 //   ┌──────────────────────── top bar (TopBar.tsx) ────────────────────────┐
 //   │ Empires │            the map, with its overlays           │ Orders   │
-//   │─────────│  mode bar · layers · zoom · hover card │ (choices │
+//   │─────────│  mode bar · layers · hover card         │ (choices │
 //   │ Log|…   │  battle board / trade table                     │  + plan) │
 //   └─────────┴──────────── optional bottom dock ─────────────────┴──────────┘
 //
@@ -14,6 +14,8 @@
 // Political, Range, Religion) and layers colour it for the question at hand;
 // the step being played adds its own marks: pink outlines where you can act,
 // "n left" badges while building, movement costs while moving, conflicts in red.
+// The mode bar folds away to one button (▸) to clear the map, and the map has
+// no zoom buttons: the wheel or a trackpad pinch zooms (Lior, 19 Dec 2026).
 //
 // Under 900px wide the map fills the screen under the top bar, and a panel at
 // the bottom shows an area tapped, the game's information or the plan, from
@@ -355,17 +357,26 @@ function mapViewOf(t: Table, api: TableLayoutApi): MapView {
   return api.layout.mapView ?? (typeof window !== 'undefined' && window.innerWidth < 900 ? 'grid' : 'map')
 }
 
-/** The map's view, mode and layers; on a phone (compact) folded into one button so the map keeps the screen. */
+/**
+ * The map's view, mode and layers, folding into one button: folded at first on
+ * a phone (compact) so the map keeps the screen; open at first on a desktop,
+ * where the button (◂ / ▸) folds it away to clear the map (Lior, 19 Dec 2026).
+ */
 function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi; compact?: boolean }) {
-  const [unfolded, setUnfolded] = useState(false)
+  const [unfolded, setUnfolded] = useState(!compact)
   const layers = api.layout.layers
   const seg = (on: boolean) => `px-2 py-1 text-xs ${on ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`
-  const fold = compact && (
+  const mode = MODES.find((m) => m.id === t.mode)?.label ?? 'Map'
+  const fold = compact ? (
     <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title="Map view, mode and layers">
-      🗺 {MODES.find((m) => m.id === t.mode)?.label ?? 'Map'} {unfolded ? '▴' : '▾'}
+      🗺 {mode} {unfolded ? '▴' : '▾'}
+    </button>
+  ) : (
+    <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title={unfolded ? 'Hide the map view, mode and layers' : 'Show the map view, mode and layers'}>
+      {unfolded ? '◂' : `${mode} ▸`}
     </button>
   )
-  if (compact && !unfolded) return <div className="pointer-events-auto flex">{fold}</div>
+  if (!unfolded) return <div className="pointer-events-auto flex">{fold}</div>
   return (
     <div className="pointer-events-auto flex flex-wrap items-center gap-2">
       {fold}
@@ -578,7 +589,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         grid={mapViewOf(t, api) === 'grid' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
         contents={t.mode === 'contents'}
         fill
-        noZoomButtons={compact}
+        noZoomButtons
         map={t.g.map}
         game={t.view}
         me={t.me}
@@ -600,7 +611,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         onSelect={onSelect}
         onHover={setHover}
       />
-      <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 ${compact ? 'max-w-[calc(100%-1rem)]' : 'max-w-[calc(100%-14rem)]'}`}>
+      <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
         <MapModeBar t={t} api={api} compact={compact} />
         {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}

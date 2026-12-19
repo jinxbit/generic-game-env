@@ -14,6 +14,7 @@ import { productionOutlook } from '../engine/production.ts'
 import { startAge } from '../engine/start.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
+import { parseCounterSet, STATS } from '../data/units.ts'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE } from '../engine/query.ts'
 import { problem } from '../view/probe.ts'
@@ -340,7 +341,11 @@ describe('map table', () => {
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
     const chipFor = () => screen.getAllByRole('button').find((x) => x.textContent?.startsWith(area.name) && !x.getAttribute('aria-label'))!
     fireEvent.click(chipFor())
-    fireEvent.click(screen.getByRole('button', { name: `Build ${unit.name} for ${unit.cost}, ${unit.pool!.left} of ${unit.pool!.total} left` }))
+    const build = screen.getByRole('button', { name: `Build ${unit.name} for ${unit.cost}, ${unit.pool!.left} of ${unit.pool!.total} left` })
+    // The unit's printed strength and movement, from the empire's counter shade (Lior, 19 Dec 2026).
+    const stats = STATS[unit.id][parseCounterSet(s.game.empires[st.empireId].counterSet).shade]
+    expect(build.textContent).toContain(`${stats.front}-${stats.support}|${stats.move}`)
+    fireEvent.click(build)
     fireEvent.mouseMove(chipFor(), { clientX: 100, clientY: 100 })
     const card = screen.getByRole('tooltip')
     expect(card.textContent).toContain(area.name)

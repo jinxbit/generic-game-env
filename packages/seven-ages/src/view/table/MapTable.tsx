@@ -4,7 +4,7 @@
 //
 //   ┌──────────────────────── top bar (TopBar.tsx) ────────────────────────┐
 //   │ Empires │            the map, with its overlays           │ Orders   │
-//   │─────────│  mode bar · layers · zoom · hover card │ (choices │
+//   │─────────│  mode bar · layers · hover card         │ (choices │
 //   │ Log|…   │  battle board / trade table                     │  + plan) │
 //   └─────────┴──────────── optional bottom dock ─────────────────┴──────────┘
 //
@@ -14,6 +14,8 @@
 // Political, Range, Religion) and layers colour it for the question at hand;
 // the step being played adds its own marks: pink outlines where you can act,
 // "n left" badges while building, movement costs while moving, conflicts in red.
+// The mode bar folds away to one button (▸) to clear the map, and the map has
+// no zoom buttons: the wheel or a trackpad pinch zooms (Lior, 19 Dec 2026).
 //
 // Under 900px wide the map fills the screen under the top bar, and a panel at
 // the bottom shows an area tapped, the game's information or the plan, from
@@ -45,7 +47,7 @@ import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { useBuildPlan } from './useBuildPlan.ts'
 import { useMovePlan } from '../useMovePlan.ts'
 import { CombatBoard } from './CombatBoard.tsx'
-import { makeQueries, type ActionBody, type MapMode, type Table } from './context.ts'
+import { makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
 import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
@@ -82,6 +84,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
   const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
+  // Not tied to the history length like the others: the event picker publishes and clears it itself, on every change of its question (./EventPicker.tsx).
+  const [eventPick, setEventPick] = useState<EventAreaPick | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
   const [markerFocus, setMarkerFocus] = useState<{ at: number; id: EmpireId | null }>({ at, id: null })
@@ -198,6 +202,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     ambitionPeek: ambitionPeek.at === at ? ambitionPeek.p : null,
     setAmbitionPeek: (p) => setAmbitionPeek({ at, p }),
     setPlacing: (p) => setPlacing({ at, p }),
+    eventPick,
+    setEventPick,
     combatOpen,
     setCombatOpen,
     battleResult,
@@ -291,6 +297,15 @@ function stepMarks(t: Table, focus: number | null) {
       badges[a] = { text: opts.length === 1 ? optionText(opts[0], t) : `${opts.length} options`, tone: 'ok' }
     }
   }
+  // An event's area question open in the Orders (./EventPicker.tsx): it is the question now, so only its areas are outlined.
+  if (t.eventPick) {
+    highlight.clear()
+    buildable.clear()
+    for (const a of t.eventPick.areas) {
+      highlight.add(a)
+      badges[a] = t.eventPick.picked.includes(a) ? { text: 'picked', tone: 'info' } : { text: t.eventPick.label, tone: 'ok' }
+    }
+  }
   // What the step lets you choose, before the outlines only pointed or flashed areas get (the ~ search lists these first, ./AreaSearch.tsx).
   const choosable = [...highlight]
   // An area pointed at keeps an outline of its own.
@@ -344,6 +359,14 @@ const LAYERS: { key: keyof Layers; label: string }[] = [
   { key: 'homelands', label: 'Homelands' },
 ]
 
+/** Contents lists what each area holds, so it always shows these, whatever the layer toggles say (Lior, 19 Dec 2026). */
+const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'sites', 'artefacts']
+
+/** The layers the map draws: the player's toggles, with Contents' own always on. */
+function shownLayers(layers: Layers, mode: MapMode): Layers {
+  return mode === 'contents' ? { ...layers, units: true, sites: true, artefacts: true } : layers
+}
+
 const VIEWS: { id: MapView; label: string; title: string }[] = [
   { id: 'map', label: 'Map', title: 'The printed map' },
   { id: 'grid', label: 'Grid', title: 'Every area a square, kept where it lies: easier to tap and read' },
@@ -355,17 +378,26 @@ function mapViewOf(t: Table, api: TableLayoutApi): MapView {
   return api.layout.mapView ?? (typeof window !== 'undefined' && window.innerWidth < 900 ? 'grid' : 'map')
 }
 
-/** The map's view, mode and layers; on a phone (compact) folded into one button so the map keeps the screen. */
+/**
+ * The map's view, mode and layers, folding into one button: folded at first on
+ * a phone (compact) so the map keeps the screen; open at first on a desktop,
+ * where the button (◂ / ▸) folds it away to clear the map (Lior, 19 Dec 2026).
+ */
 function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi; compact?: boolean }) {
-  const [unfolded, setUnfolded] = useState(false)
+  const [unfolded, setUnfolded] = useState(!compact)
   const layers = api.layout.layers
   const seg = (on: boolean) => `px-2 py-1 text-xs ${on ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`
-  const fold = compact && (
+  const mode = MODES.find((m) => m.id === t.mode)?.label ?? 'Map'
+  const fold = compact ? (
     <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title="Map view, mode and layers">
-      🗺 {MODES.find((m) => m.id === t.mode)?.label ?? 'Map'} {unfolded ? '▴' : '▾'}
+      🗺 {mode} {unfolded ? '▴' : '▾'}
+    </button>
+  ) : (
+    <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title={unfolded ? 'Hide the map view, mode and layers' : 'Show the map view, mode and layers'}>
+      {unfolded ? '◂' : `${mode} ▸`}
     </button>
   )
-  if (compact && !unfolded) return <div className="pointer-events-auto flex">{fold}</div>
+  if (!unfolded) return <div className="pointer-events-auto flex">{fold}</div>
   return (
     <div className="pointer-events-auto flex flex-wrap items-center gap-2">
       {fold}
@@ -388,8 +420,10 @@ function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi
       <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
         {LAYERS.map((l) => {
           const off = l.key === 'homelands' && t.mode !== 'political'
+          const always = t.mode === 'contents' && CONTENTS_LAYERS.includes(l.key)
+          const on = always || (layers[l.key] && !off)
           return (
-            <button key={l.key} type="button" disabled={off} title={off ? 'Homelands show in Political mode' : undefined} className={`${seg(layers[l.key] && !off)} disabled:opacity-40`} aria-pressed={layers[l.key]} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
+            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political mode' : always ? 'Always shown in Contents' : undefined} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
               {l.label}
             </button>
           )
@@ -493,7 +527,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <ChroniclePanel state={t.state} me={t.me} submitting={t.submitting} onAction={t.onAction} loadChat={platform?.chatLines ?? null} actionError={platform?.actionError ?? null} askClaude={platform?.askClaude ?? null} connectorLink={platform?.connectorLink ?? null} uploadImage={platform?.uploadImage ?? null} />
       case 'cards':
         // The hand is a panel, not a tray over the map (Lior, 15 Dec 2026: no card overlay on a desktop) — the same tray the phone's Hand tab shows.
-        return t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
+        // Its cards wrap and the panel scrolls top to bottom (Lior, 19 Dec 2026); the phone's tab keeps one sideways row.
+        return t.me ? <HandTray t={t} focus={t.focus} setFocus={t.setFocus} wrap /> : <p className="text-xs text-neutral-500">Spectating: no hand.</p>
     }
   }
 }
@@ -521,6 +556,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
   const stage = useRef<HTMLDivElement>(null)
   const marks = stepMarks(t, focus)
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
+  const layers = useMemo(() => shownLayers(api.layout.layers, t.mode), [api.layout.layers, t.mode])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
   const [glide, setGlide] = useState<{ areas: AreaId[]; key: number }>({ areas: [], key: 0 })
   useEffect(() => setGlide((x) => ({ areas: marks.focusAreas, key: x.key + 1 })), [focus]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -537,6 +573,8 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
   const b = t.building
   const onSelect = (a: AreaId) => {
     if (t.moving) return t.moving.clickArea(a)
+    // An event card's area question: a click on one of its areas answers it (Lior, 19 Dec 2026: choose on the map).
+    if (t.eventPick?.areas.includes(a)) return t.eventPick.pick(a)
     if (placingNow(t) && placingAreas(t).includes(a)) return placeAt(t, a)
     // One Urbanise outcome there: the click adds it (several: the area is selected, the Orders list them).
     if (t.civilising && !placingNow(t)) {
@@ -577,11 +615,11 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         grid={mapViewOf(t, api) === 'grid' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
         contents={t.mode === 'contents'}
         fill
-        noZoomButtons={compact}
+        noZoomButtons
         map={t.g.map}
         game={t.view}
         me={t.me}
-        layers={api.layout.layers}
+        layers={layers}
         openStacks={api.layout.openStacks}
         political={t.mode === 'political'}
         tint={tint}
@@ -599,7 +637,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         onSelect={onSelect}
         onHover={setHover}
       />
-      <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 ${compact ? 'max-w-[calc(100%-1rem)]' : 'max-w-[calc(100%-14rem)]'}`}>
+      <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
         <MapModeBar t={t} api={api} compact={compact} />
         {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}

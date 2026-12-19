@@ -7,7 +7,7 @@
 // the reason.
 
 import { reactionPossible } from '../../engine/reactions.ts'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
@@ -27,7 +27,8 @@ import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
 import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
-import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
+import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from '../ArtefactBadge.tsx'
+import { Tooltip } from '../tooltip.tsx'
 
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
@@ -101,16 +102,34 @@ function partArea(p: CivilisePart, t: Table): AreaId | undefined {
   return undefined
 }
 
-/** A button that adds one part to the plan — shown only when the rules would accept it after the plan so far. */
-function Add({ t, part, children }: { t: Table; part: CivilisePart; children: ReactNode }) {
+/**
+ * A button that adds one part to the plan — shown only when the rules would accept it after the plan so far.
+ * `artefact`: the religion or government it adopts or discards — hovering it (a long
+ * press on a phone) shows what that faith does (Lior, 19 Dec 2026: "under adopt
+ * religion, show in the buttons pop-up the religion's effects").
+ */
+function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; artefact?: string; children: ReactNode }) {
   const plan = t.civilising!
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   if (plan.check(part)) return null
   // Hotseat (rules version 12): an artefact another player could cancel (Strange Omen) is sent with the plan so far.
   const answerable = part.type === 'PLAY_ARTEFACT' && Boolean(plan.preview.game.moreReactions) && Boolean(t.me) && reactionPossible(plan.preview.game, t.me!, part.cardId, true)
   return (
-    <button type="button" {...areaHover(t, partArea(part, t))} className={btn} title={answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined} onClick={() => (answerable ? t.onAction(plan.action(false, part)) : plan.add(part))}>
+    <button
+      type="button"
+      {...areaHover(t, partArea(part, t))}
+      {...(artefact ? { onMouseMove: (ev: MouseEvent) => setAt({ x: ev.clientX, y: ev.clientY }), onMouseLeave: () => setAt(null), onMouseDown: () => setAt(null) } : {})}
+      className={btn}
+      title={answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined}
+      onClick={() => (answerable ? t.onAction(plan.action(false, part)) : plan.add(part))}
+    >
       {children}
       {answerable ? ' (sends the plan so far)' : ''}
+      {artefact && at && (
+        <Tooltip x={at.x} y={at.y}>
+          <ArtefactDetails id={artefact} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" />
+        </Tooltip>
+      )}
     </button>
   )
 }
@@ -723,7 +742,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
           </Section>
           <Section n={2} now={now}>
               {adoptable.map((part) => part.type === 'ADOPT' && (
-                <Add key={part.artefact} t={t} part={part}>
+                <Add key={part.artefact} t={t} part={part} artefact={part.artefact}>
                   Adopt {ARTEFACT_BY_ID[part.artefact]?.name}
                 </Add>
               ))}
@@ -735,7 +754,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
             </Section>
             <Section n={3} now={now}>
               {faiths.map((id) => (
-                <Add key={id} t={t} part={{ type: 'DISCARD_FAITH', artefact: id }}>
+                <Add key={id} t={t} part={{ type: 'DISCARD_FAITH', artefact: id }} artefact={id}>
                   Discard {ARTEFACT_BY_ID[id]?.name}
                 </Add>
               ))}
@@ -743,7 +762,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
                 handCards
                   .filter((c) => c && cardById(c).artefact === id)
                   .map((c) => (
-                    <Add key={`${id}-${c}`} t={t} part={{ type: 'DISCARD_FAITH', artefact: id, cardId: c }}>
+                    <Add key={`${id}-${c}`} t={t} part={{ type: 'DISCARD_FAITH', artefact: id, cardId: c }} artefact={id}>
                       Discard {ARTEFACT_BY_ID[id]?.name} with its card (no unrest)
                     </Add>
                   )),

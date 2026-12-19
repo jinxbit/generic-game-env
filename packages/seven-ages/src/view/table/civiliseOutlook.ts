@@ -15,13 +15,17 @@ import { UNIT_TYPES } from '../../data/units.ts'
 import { artefactOnMap, artefactProblem, leaderOutlook } from '../../engine/civilise.ts'
 import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { contextFor, gameDefinition, type GameState } from '../../rules.ts'
-import type { AreaId, CivilisePart, EmpireId, PlayerId } from '../../types.ts'
+import type { AreaId, CivilisePart, Empire, EmpireId, PlayerId } from '../../types.ts'
 import { eventTargets, playableEventCards } from '../eventTargets.ts'
 
 export interface OutlookPart {
   /** The Civilise part (0 cards … 8 homeland, engine/civilise.ts STAGES). */
   stage: number
+  /** The row's title when it isn't the part's own (OUTLOOK_TITLE): part 0 has an Events and an Artefacts row. */
+  title?: string
   items: string[]
+  /** The items that can go on the civilising empire itself (part 0's cards). */
+  own?: string[]
 }
 
 export interface CiviliseOutlook {
@@ -67,53 +71,44 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
   }
   const ok = (part: CivilisePart) => run(part) !== null
   const parts: OutlookPart[] = []
-  // One entry per part (adopting and a holy war share one), so the popup can key rows by part.
-  const add = (stage: number, items: string[]) => {
+  // One entry per part and title (adopting and a holy war share one), so the popup can key rows by them.
+  const add = (stage: number, items: string[], title?: string, own?: string[]) => {
     if (!items.length) return
-    const at = parts.find((p) => p.stage === stage)
+    const at = parts.find((p) => p.stage === stage && p.title === title)
     if (at) at.items.push(...items)
-    else parts.push({ stage, items })
+    else parts.push({ stage, items, ...(title ? { title } : {}), ...(own?.length ? { own } : {}) })
   }
   const hand = [...new Set((g.players[me]?.hand ?? []).filter((c): c is number => Boolean(c)))]
 
-  // 0 cards: events playable in Civilise and artefacts in hand, first those this empire can
-  // target on itself (Lior, 15 Dec 2026: "show which cards and artefacts an empire can target
-  // on itself"; an event counts when it may name the empire or one of its areas), then the rest.
-  const cards: string[] = []
+  // 0 cards: the events playable in Civilise and the artefacts in hand that could go
+  // somewhere, by name only (Lior, 19 Dec 2026: "just list the playable events and
+  // artifacts instead of also showing on who they can be played. Do indicate if they can be
+  // played on the executing empire"). Those it can aim at itself come first and are marked
+  // (`own`); an event counts when it may name the empire or one of its areas.
   const ownAreas = new Set(areasOf(ctx, e.id))
-  const selfEvents: string[] = []
-  const freeEvents: string[] = []
-  const otherEvents: string[] = []
+  const events: string[] = []
+  const ownEvents: string[] = []
   for (const c of playableEventCards(hypo, me, 'civilise')) {
     const name = cardById(c).event.name
     const to = eventTargets(hypo, me, c)
-    if (to.free) freeEvents.push(name)
-    else if (to.empires.includes(e.id) || to.areas.some((a) => ownAreas.has(a))) selfEvents.push(name)
-    else otherEvents.push(name)
+    if (!to.free && (to.empires.includes(e.id) || to.areas.some((a) => ownAreas.has(a)))) ownEvents.push(name)
+    else events.push(name)
   }
-  const selfArtefacts: string[] = []
-  const otherArtefacts: string[] = []
-  const empires = [e, ...Object.values(g.empires).filter((x) => x.id !== e.id)]
+  const artefacts: string[] = []
+  const ownArtefacts: string[] = []
+  const others = Object.values(g.empires).filter((x) => x.id !== e.id)
   for (const c of hand) {
     const def = ARTEFACT_BY_ID[cardById(c).artefact]
     if (!def) continue
     const onMap = artefactOnMap(ctx, def)
     const treaty = def.id === 'peaceTreaty' && state.options.artefactEffects
-    const on = empires.filter((x) =>
-      (onMap || treaty ? landAreasOf(ctx, x.id) : [undefined]).some((a) => !artefactProblem(ctx, def, x, { area: a }) && (treaty || ok({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) }))),
-    )
-    // On this empire, the usual case: other empires it could go on only as a count.
-    const others = on.filter((x) => x.id !== e.id)
-    if (on.length && on[0].id === e.id) selfArtefacts.push(`${def.name}${others.length ? ` (or on ${others.length} other${others.length === 1 ? '' : 's'})` : ''}`)
-    else if (on.length) otherArtefacts.push(`${def.name} on ${others.map((x) => names.empire(x.id)).join(', ')}`)
+    const fits = (x: Empire) =>
+      (onMap || treaty ? landAreasOf(ctx, x.id) : [undefined]).some((a) => !artefactProblem(ctx, def, x, { area: a }) && (treaty || ok({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) })))
+    if (fits(e)) ownArtefacts.push(def.name)
+    else if (others.some(fits)) artefacts.push(def.name)
   }
-  if (selfEvents.length) cards.push(`On itself, events: ${selfEvents.join(', ')}`)
-  if (selfArtefacts.length) cards.push(`On itself, artefacts: ${selfArtefacts.join(', ')}`)
-  if (!selfEvents.length && !selfArtefacts.length && (freeEvents.length || otherEvents.length || otherArtefacts.length)) cards.push('Nothing in hand it can aim at itself')
-  if (freeEvents.length) cards.push(`Events with no target: ${freeEvents.join(', ')}`)
-  if (otherEvents.length) cards.push(`Events only on others: ${otherEvents.join(', ')}`)
-  if (otherArtefacts.length) cards.push(`Artefacts only on others: ${otherArtefacts.join('; ')}`)
-  add(0, cards)
+  add(0, [...ownEvents, ...events], 'Events', ownEvents)
+  add(0, [...ownArtefacts, ...artefacts], 'Artefacts', ownArtefacts)
 
   // 1 leaders: retire, raise a named one (somewhere it would go), draw from the cup.
   const leaders: string[] = []

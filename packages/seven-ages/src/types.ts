@@ -437,7 +437,15 @@ export interface EmpireSpecials {
 export type EventMomentName = 'civilise' | 'destiny' | 'production' | 'setup' | 'startEmpire' | WindowMoment
 
 /** A moment at which the players involved may play a card (rules version 12, hotseat; engine/windows.ts). */
-export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'startChosen' | 'actionEnd' | 'discard' | 'retreat'
+/** A START_EMPIRE choice waiting while the cards played on it are (rules version 18, window 'startPicked'). */
+export interface StartPick {
+  cardId: number
+  counterSet: string
+  starts?: AreaId[]
+  startsWith?: string
+}
+
+export type WindowMoment = 'productionStart' | 'manoeuvreStart' | 'tradeStart' | 'freeProgress' | 'harvest' | 'conflict' | 'turnStart' | 'markersPlaced' | 'destinyStart' | 'startStart' | 'startPicked' | 'startChosen' | 'actionEnd' | 'discard' | 'retreat'
 
 /** An event played into a reaction window (engine/reactions.ts): the PLAY_EVENT and where it was played. */
 export interface ReactionPlay {
@@ -521,6 +529,15 @@ export interface GameOptions {
    * gives it to a room started before, set by hand (no room button).
    */
   templesStay: boolean
+  /**
+   * From this turn on, the cards played on a player starting an empire wait
+   * until the empire is chosen (`GameData.chosenStart` and
+   * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from
+   * rules version 18 has both from the start; this option gives them to a room
+   * started before, set by hand (no room button). It counts from a turn so the
+   * turns already played replay as they were. 0 = off.
+   */
+  startChoiceFromTurn: number
   /**
    * Skip the bid for First player (00.008-00.010): the first seated player
    * moves first, colours are chosen in seat order from them, and each hand
@@ -862,8 +879,8 @@ export type Step =
   | { kind: 'flip'; action: ActionKind; player: PlayerId; passed: PlayerId[] }
   | { kind: 'preAction'; marker: string; action: ActionKind; player: PlayerId; used: string[] }
   | { kind: 'heresyVote'; marker: string; player: PlayerId; prompt: number; pick: number; proposal: Record<EmpireId, number> | null; votes: Record<PlayerId, boolean>; waiting: PlayerId[] }
-  /** `ripple`: Time Ripple (c24) was played — the starting card's age range is one wider each way this action. */
-  | { kind: 'startEmpire'; marker: string; player: PlayerId; ripple?: boolean }
+  /** `ripple`: Time Ripple (c24) was played — the starting card's age range is one wider each way this action. `picked`: the empire chosen, waiting while the 'startPicked' window is open (rules version 18). */
+  | { kind: 'startEmpire'; marker: string; player: PlayerId; ripple?: boolean; picked?: StartPick }
   | { kind: 'setup'; marker: string; player: PlayerId; empireId: EmpireId; /** 'special': a set-up choice its special offers (Iran, India, Pakistan: c151, c152, c154; rules version 10). */ stage: 'build' | 'capital' | 'special' | 'manoeuvre' }
   | { kind: 'maintain'; marker: string; player: PlayerId; empireId: EmpireId }
   /** `built`/`forts`: what this Production raised so far, told as one chronicle event when it ends (`built`). */
@@ -1302,6 +1319,8 @@ export interface GameData {
   chosenStart?: boolean
   /** Temples stay on the map until an empire destroys one (rules version 17, Lior 17 Dec 2026): a discarded empire's temples stay where they are, and a temple in an area that changes hands passes to its new holder (RULES.md AMBIG-29). Under 1-16 a discarded empire's temples leave the map with it (09.002, "non-city markers"). */
   templesStay?: boolean
+  /** Shooting Star is played once the empire to start is chosen, knowing its leader number (rules version 18, window 'startPicked', before the empire is set up), rather than at the start of a Start empire ('startStart'). The choice waits on the step (`picked`) while the window is open (RULES.md AMBIG-30). */
+  starAfterChoice?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

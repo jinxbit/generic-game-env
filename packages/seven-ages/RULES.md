@@ -451,9 +451,8 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - The start choice shows, for each card that could start, the start areas
     Friendly Natives could win over and how many units, when the player
     holds it.
-  - Shooting Star stays at the start of the Start empire (it is played
-    before the card is chosen). Games started under versions 12-15 keep the
-    old timing.
+  - Shooting Star stayed at the start of the Start empire until version 18
+    (AMBIG-30). Games started under versions 12-15 keep the old timing.
 - **AMBIG-26 (landed units in the Strategist's movement, every rules version).**
   Naval transport (06.010) says carried units "may not move further this
   action", and the Strategist's movement (06.074) comes in the same
@@ -499,6 +498,30 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     liberator's. Destroying it on liberation (06.065) is not offered yet.
   - A room started earlier can take it on with the `templesStay` game option
     (no room button; set by hand, like Lior's Restless Wilds).
+- **AMBIG-30 (Shooting Star once the empire is chosen, rules version 18).**
+  Lior 2026-12-19: Loyal Satrap "should be played in reaction to someone
+  actually starting an empire (after the choice)", and the same for similar
+  cards. Friendly Natives and Loyal Satrap already were (AMBIG-25); the one
+  left was Shooting Star (c37, "Play when a player starts an empire. Pick a
+  card. If its value > the empire's leader number, the empire doesn't
+  start"), whose test needs the empire's leader number. From version 18
+  (`GameData.starAfterChoice`):
+  - Shooting Star is no longer asked at the start of a Start empire. Once
+    the card is chosen (START_EMPIRE), and before the empire is set up, a
+    window 'startPicked' opens for every player holding it; the choice
+    (card, colours, start areas, start-with artefact) waits on the step.
+  - When it closes the empire starts as chosen, Shooting Star's pick first:
+    above the leader number, the card is discarded and the action ends.
+    Then the 'startChosen' window (Friendly Natives, Loyal Satrap) as in
+    version 16. If the card can no longer start as chosen when the window
+    closes, the player chooses again.
+  - Near Enough, Brilliant Birth and Prodigy were already played once the
+    empire exists (in its set-up); Time Ripple stays before the choice,
+    since it changes which cards can start.
+  - A room started earlier can take on both timings (versions 16 and 18)
+    from a given turn with the `startChoiceFromTurn` game option (no room
+    button; set by hand, like Lior's Restless Wilds). It counts from a turn
+    so the turns already played replay as they were.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

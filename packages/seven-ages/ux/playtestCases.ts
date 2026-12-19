@@ -1133,6 +1133,12 @@ export const CASES: Case[] = [
     steps: ['The Romans attack the Alps (the Romans’ player holds Rout, c48). Look at who is asked before round 1.', 'As the Celts’ player, play Treachery (c62) on the Alps choosing the Romans as winners.', 'As the Romans’ player, play Rout on the Celts and Pass.'],
     expected: ['Only the Celts’ player is asked “A round of conflict in the Alps starts. Play a card?” (for Treachery). The Romans’ player is not asked about Rout: nobody is retreating.', 'Before the Celts move, the Romans’ player is asked “The Celts, Gauls retreat from the Alps. Play a card?” with Rout offered.', 'The log says “Rout: the Celts, Gauls lose …” (a card pick plus leaders, at least 1); the rest retreat. Games started before rules version 15 still offer Rout before every round.'],
   },
+  {
+    id: 'R11', section: 'Reactions', title: 'Shooting Star once the empire is chosen', tag: 'R', rules: 'AMBIG-30',
+    setup: { scenario: 'opening-ce', markers: [{ seat: 0, face: 'start' }], stop: { step: 'flip', action: 'start', seat: 0 }, arrange: (g) => give(g, 1, [37]) },
+    steps: ['Flip the first seat’s Start empire (the second seat holds Shooting Star, c37). Look at who is asked before the choice.', 'Choose an empire to start and send it.', 'As the second seat, play Shooting Star on the first seat and Pass.'],
+    expected: ['Nobody is asked “Play a card?” before the empire is chosen; the first seat picks a card straight away.', 'Before the empire sets up, the second seat is asked “Tester raises the X in A. Play a card?” with Shooting Star offered.', 'The log names the empire and its leader number, then the pick: above it the card is discarded and no empire starts; otherwise it starts as chosen. Games started before rules version 18 offer Shooting Star at the start of the action.'],
+  },
   // S. Story stances, room options and the platform (11 Dec)
   {
     id: 'S1', section: 'Stances', title: 'Set stances with the keyboard when an action ends', tag: 'R',

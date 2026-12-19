@@ -97,6 +97,20 @@ describe('card reaction play-test cases', () => {
     expect(s.game.lastEvents.some((t) => /^Rout: the Celts, Gauls lose/.test(t))).toBe(true)
   })
 
+  it('R11 Shooting Star is asked once the empire is chosen, not before', () => {
+    const { s, me } = flipped('R11')
+    expect(s.game.window).toBeUndefined()
+    expect(s.game.step).toMatchObject({ kind: 'startEmpire', player: me })
+    const other = s.turnOrder.find((p) => s.game.players[p].hand.includes(1037))!
+    const chose = play(s, simplestMove(s))
+    expect(chose.game.window?.moment).toBe('startPicked')
+    expect(chose.pendingPlayerIds).toEqual([other])
+    expect(Object.keys(chose.game.empires)).toEqual(Object.keys(s.game.empires))
+    const after = play(ev(chose, other, 37, me), { type: 'PASS_WINDOW', playerId: other } as GameAction)
+    expect(after.game.window?.moment).not.toBe('startPicked')
+    expect(after.game.lastEvents.some((t) => /^Shooting Star: (an ill omen|picked)/.test(t))).toBe(true)
+  })
+
   it('R6 the Celts may play Lost! as the Romans start to manoeuvre', () => {
     const f = flipped('R6')
     expect(f.s.game.window?.moment).toBe('manoeuvreStart')

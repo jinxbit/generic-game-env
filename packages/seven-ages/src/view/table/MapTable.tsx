@@ -68,6 +68,7 @@ import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
 import { AreaSearch } from './AreaSearch.tsx'
+import { withVacantCleared } from '../vacantAreas.ts'
 
 const GAME_TYPE = 'seven-ages'
 
@@ -108,7 +109,9 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const buildPlan = useBuildPlan(state, myPlayerId)
   const planned = buildPlan?.preview ?? state
   // What the table shows while a plan is being made: the game as the plan leaves it.
-  const view = moving?.preview ?? civilising?.preview.game ?? buildPlan?.preview.game ?? g
+  // An area left with no units shows as nobody's at once, as the end of the action will leave it (../vacantAreas.ts; Lior, 19 Dec 2026).
+  const planView = moving?.preview ?? civilising?.preview.game ?? buildPlan?.preview.game ?? g
+  const view = useMemo(() => withVacantCleared(planView), [planView])
   const viewCtx = useMemo(() => (view === g ? q.ctx : contextFor({ ...state, game: view }, null)), [view, g, q.ctx, state])
   const building = useMemo(() => buildOptions(planned, myPlayerId), [planned, myPlayerId])
   // A new conflict (or round) brings the battle board back.

@@ -130,7 +130,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   onHover?: (area: AreaId | null) => void
   /** Fill the container's height (the map table). */
   fill?: boolean
-  /** Hide the − / + / Fit buttons (a phone: pinch zooms; Lior, 13 Dec 2026). */
+  /** Hide the − / + / Fit buttons (the map table: pinch or wheel zooms; Lior, 13 and 19 Dec 2026). */
   noZoomButtons?: boolean
   /** The viewer: their own stacks fan out on hover; the others' show only their top counter. */
   me?: PlayerId | null

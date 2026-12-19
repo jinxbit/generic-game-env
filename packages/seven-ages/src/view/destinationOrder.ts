@@ -1,14 +1,16 @@
 // The order the Manoeuvre planner offers destinations in (Lior, 13 Dec 2026):
 // a conflict first (another empire stands there), then areas the moving
-// empire doesn't hold, its own areas last; within each group the richest
-// first — the area's income to the moving empire, as Production would pay it
-// (land: ../engine/production.ts areaIncome; sea and ocean only where they
-// pay at all, rules version 10) — then the caller's tie-break, then the name.
+// empire doesn't hold, its own areas last; within each group as the areas lie
+// on the map, left-most first, then top-most (Lior, 19 Dec 2026, as the build
+// panel's area buttons: ./table/areaOrder.ts; it was the richest first).
+// `destinationIncome` (the area's income to the moving empire, as Production
+// would pay it) stays for whoever wants to show it.
 
 import type { Ctx } from '../engine/context.ts'
 import { ix } from '../engine/query.ts'
 import { areaIncome, waterIncome } from '../engine/production.ts'
 import type { AreaId, EmpireId, GameData } from '../types.ts'
+import { byMapPosition } from './table/areaOrder.ts'
 
 export type DestinationGroup = 'conflict' | 'elsewhere' | 'own'
 
@@ -34,12 +36,12 @@ export function destinationGroup(preview: GameData, empireId: EmpireId, area: Ar
 const RANK: Record<DestinationGroup, number> = { conflict: 0, elsewhere: 1, own: 2 }
 
 /**
- * Sorts destinations: conflict, elsewhere, own; richest first in each; then
- * `tie` (negative = a first), then by name.
+ * Sorts destinations: conflict, elsewhere, own; in map order in each (left,
+ * then top), then `tie` (negative = a first), then by name.
  */
 export function orderDestinations(areas: AreaId[], opts: { ctx: Ctx; preview: GameData; empireId: EmpireId; name: (a: AreaId) => string; tie?: (a: AreaId, b: AreaId) => number }): AreaId[] {
   const { ctx, preview, empireId, name, tie } = opts
   const group = new Map(areas.map((a) => [a, RANK[destinationGroup(preview, empireId, a)]]))
-  const income = new Map(areas.map((a) => [a, destinationIncome(ctx, empireId, a)]))
-  return [...areas].sort((a, b) => group.get(a)! - group.get(b)! || income.get(b)! - income.get(a)! || (tie ? tie(a, b) : 0) || name(a).localeCompare(name(b)))
+  const place = new Map(byMapPosition(ctx.g.map, areas.map((id) => ({ id }))).map((a, i) => [a.id, i]))
+  return [...areas].sort((a, b) => group.get(a)! - group.get(b)! || place.get(a)! - place.get(b)! || (tie ? tie(a, b) : 0) || name(a).localeCompare(name(b)))
 }

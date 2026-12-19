@@ -7,10 +7,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { newGame, play, simplestMove } from '../testing.ts'
-import { contextFor, type GameState } from '../rules.ts'
+import type { GameState } from '../rules.ts'
 import { GameView } from '../view/GameView.tsx'
 import { reachers } from '../view/movePlanner.ts'
-import { destinationGroup, destinationIncome } from '../view/destinationOrder.ts'
+import { destinationGroup } from '../view/destinationOrder.ts'
+import { gridFor } from '../view/grid/gridLayout.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -50,18 +51,19 @@ function view(s: GameState) {
 const label = (b: HTMLElement) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')
 
 describe('Manoeuvre planning order', () => {
-  it('"To an area" lists conflicts, then elsewhere, the empire’s own areas last, the richest first in each', () => {
+  it('"To an area" lists conflicts, then elsewhere, the empire’s own areas last, in map order in each (left, then top)', () => {
     const s = manoeuvre()
     const st = view(s)
     const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
     const byName = new Map(s.game.map.areas.map((a) => [a.name, a.id]))
-    const ctx = contextFor(s, null)
     fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
     const shown = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button').map((b) => byName.get(label(b))!)
     expect(shown.map(name).sort()).toEqual([...reachers(s, st.player, []).keys()].map(name).sort())
     const rank = { conflict: 0, elsewhere: 1, own: 2 }
-    const keys = shown.map((a) => [rank[destinationGroup(s.game, st.empireId, a)], -destinationIncome(ctx, st.empireId, a)])
-    const sorted = [...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    const grid = gridFor(s.game.map.id)
+    const at = (a: string) => grid?.anchor.get(a) ?? [s.game.map.areas.find((x) => x.id === a)!.x, s.game.map.areas.find((x) => x.id === a)!.y]
+    const keys = shown.map((a) => [rank[destinationGroup(s.game, st.empireId, a)], at(a)[0], at(a)[1]])
+    const sorted = [...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
     expect(keys).toEqual(sorted)
     expect(rank[destinationGroup(s.game, st.empireId, shown[shown.length - 1])]).toBe(2)
   })

@@ -394,6 +394,38 @@ describe('map table', () => {
     expect(screen.getByText(/Finish building \(1\)/)).toBeTruthy()
   })
 
+  it('picks and drops build areas on the map as well as with the area buttons', () => {
+    let s = newGame({ players: 2 })
+    let b = null as ReturnType<typeof buildOptions>
+    const offered = (o: NonNullable<typeof b>) => o.areas.filter((a) => a.choices.length > 0)
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      const st = s.game.step
+      if (st.kind === 'build') {
+        b = buildOptions(s, st.player)
+        if (b && offered(b).length >= 2) break
+      }
+      s = play(s, simplestMove(s, 1), i)
+    }
+    const st = s.game.step
+    if (st.kind !== 'build' || !b) throw new Error('no Production reached')
+    const [one, two] = offered(b)
+    const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const chip = (name: string) => screen.getAllByRole('button').find((x) => x.getAttribute('aria-pressed') !== null && x.textContent?.startsWith(name))!
+    const onMap = (id: string) => fireEvent.click(container.querySelector(`[data-area="${id}"]`)!)
+    onMap(one.id)
+    onMap(two.id)
+    expect(chip(one.name).getAttribute('aria-pressed')).toBe('true')
+    expect(chip(two.name).getAttribute('aria-pressed')).toBe('true')
+    // A second click on the map drops it, and the other stays picked.
+    onMap(one.id)
+    expect(chip(one.name).getAttribute('aria-pressed')).toBe('false')
+    expect(chip(two.name).getAttribute('aria-pressed')).toBe('true')
+    // Map and buttons pick into the same set.
+    fireEvent.click(chip(one.name))
+    expect(chip(one.name).getAttribute('aria-pressed')).toBe('true')
+    expect(chip(two.name).getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('opens a build plan again, filled, after it is undone', () => {
     let s = newGame({ players: 2 })
     let b = null as ReturnType<typeof buildOptions>

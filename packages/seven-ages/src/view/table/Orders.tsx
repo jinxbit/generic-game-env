@@ -45,6 +45,7 @@ import { ProductionHover, productionAfter } from './ProductionTip.tsx'
 import { StartHover, startChecks } from './StartTip.tsx'
 import { ActionPreviewHover } from './ActionPreview.tsx'
 import { areaHover } from './areaHover.ts'
+import { byMapPosition } from './areaOrder.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestGloryChip, HarvestNotice, harvestJustHappened, lastHarvestGlory } from './HarvestReport.tsx'
@@ -1330,8 +1331,9 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
 /**
  * The build's areas and what can be built in those picked: the Orders' build
  * panel, on a desktop and on a phone alike (Lior, 17 Dec 2026: one panel,
- * no separate Build tab). Areas are picked several at once — a click adds or
- * drops one; a click on the map picks only that one — and a unit clicked is
+ * no separate Build tab). The area buttons go top-most first, then left-most,
+ * as the areas lie on the map (./areaOrder.ts). Areas are picked several at once — a click here or
+ * on the map adds or drops one (Lior, 19 Dec 2026) — and a unit clicked is
  * planned in each picked area that takes it. A picked area that can't take
  * anything more while others still can is marked, and so is one that can't
  * take the unit pointed at; a unit with too few counters (or too little money)
@@ -1367,7 +1369,7 @@ function BuildPicker({ t }: { t: Table }) {
   return (
     <>
       <div className="flex flex-wrap gap-1">
-        {b.areas.map((a) => {
+        {byMapPosition(t.g.map, b.areas).map((a) => {
           // Nothing at all: struck through. Only things that can't be built now: open, to see why.
           const full = a.choices.length === 0 && a.unavailable.length === 0
           const blocked = a.choices.length === 0 && !full

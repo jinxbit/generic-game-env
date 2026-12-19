@@ -547,10 +547,24 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     const s = t.g.step
     if (t.myTurn && s.kind === 'setup' && s.stage === 'capital' && t.selected === a) return t.act({ type: 'SETUP_CAPITAL', area: a })
     if (t.myTurn && s.kind === 'conflicts' && !s.conflict && s.areas.includes(a)) return t.act({ type: 'RESOLVE_CONFLICT', area: a })
+    // Building: a click on an area the build offers adds it to the picks, or drops it — like the Orders' area buttons (./Orders.tsx BuildPicker;
+    // Lior, 19 Dec 2026: choose build areas on the map too). An area with nothing at all left can't be picked there either.
+    const offered = b?.areas.find((x) => x.id === a)
+    if (b && offered) {
+      const ids = t.buildPicks.length ? t.buildPicks : t.selected && b.areas.some((x) => x.id === t.selected) ? [t.selected] : []
+      const on = ids.includes(a)
+      if (on || offered.choices.length || offered.unavailable.length) {
+        const picks = on ? ids.filter((x) => x !== a) : [...ids, a]
+        const next = on ? (picks[picks.length - 1] ?? null) : a
+        t.setBuildPicks(picks)
+        t.setSelected(next)
+        onAreaPick?.(next)
+        return
+      }
+    }
+    // Anything else selects the area (a second click clears it); the build picks stay.
     const next = a === t.selected && t.buildPicks.length <= 1 ? null : a
     t.setSelected(next)
-    // Building: a click on the map picks only that area; the Orders' area buttons pick several (./Orders.tsx BuildPicker).
-    if (b) t.setBuildPicks(next && b.areas.some((x) => x.id === next) ? [next] : [])
     onAreaPick?.(next)
   }
   return (

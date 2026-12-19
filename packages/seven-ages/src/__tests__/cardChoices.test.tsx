@@ -12,6 +12,7 @@ import { cardById } from '../data/cards/index.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { CivilisePart, GameAction } from '../types.ts'
+import { groupAreasByContinent } from '../view/areaGroups.ts'
 import { eventTargets } from '../view/eventTargets.ts'
 import { GameView } from '../view/GameView.tsx'
 import { problem } from '../view/probe.ts'
@@ -116,6 +117,41 @@ describe('cards from the Orders panel', () => {
     expect(sentPlan).toMatchObject({ type: 'CIVILISE', end: false })
     expect(sentPlan.parts.at(-1)).toMatchObject({ type: 'PLAY_EVENT', cardId: GOLD_MINE })
     expect(gold.empires).toContain(sentPlan.parts.at(-1)!.target)
+  }, 30000)
+
+  it('Civilise: an event’s areas can be picked from the map, filtered, and are grouped by continent when many (Lior, 19 Dec 2026)', () => {
+    let s = until('civilise')
+    const st = s.game.step
+    if (st.kind !== 'civilise') throw new Error('not Civilise')
+    const me = st.player
+    // Many areas to choose from: a unit of the empire in twenty more empty land areas.
+    s = arrange(withHand(s, me, [PLAGUE]), (g) => {
+      const u = Object.values(g.units).find((x) => x.empireId === st.empireId)!
+      const taken = new Set(Object.values(g.units).map((x) => x.area))
+      const empty = g.map.areas.filter((a) => a.kind === 'land' && !taken.has(a.id)).slice(0, 20)
+      empty.forEach((a, i) => (g.units[`${u.id}-t${i}`] = { ...u, id: `${u.id}-t${i}`, area: a.id }))
+    })
+    const areas = eventTargets(s, me, PLAGUE).areas
+    const sent: GameAction[] = []
+    const { container } = render(view(s, me, sent))
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    fireEvent.click(within(events).getByRole('button', { name: /^Plague/ }))
+    const buttons = within(events).getAllByRole('button', { name: /^Play Plague on / })
+    expect(buttons).toHaveLength(areas.length)
+    const groups = groupAreasByContinent(s.game.map, areas, (a) => s.game.map.areas.find((m) => m.id === a)!.name)
+    expect(groups!.length).toBeGreaterThan(1)
+    // A filter box narrows the buttons.
+    const first = groups![0].areas[0]
+    const name = s.game.map.areas.find((m) => m.id === first)!.name
+    const box = within(events).getByRole('textbox', { name: 'Filter areas' })
+    fireEvent.change(box, { target: { value: name } })
+    expect(within(events).getAllByRole('button', { name: /^Play Plague on / }).length).toBeLessThan(areas.length)
+    // A click on one of its areas on the map plays it there.
+    const target = areas[areas.length - 1]
+    fireEvent.click(container.querySelector(`[data-area="${target}"]`)!)
+    const plan = sent.at(-1) as { parts?: { type: string; cardId?: number; target?: string }[] } & { type: string; target?: string }
+    const playIt = plan.parts ? plan.parts.at(-1) : plan
+    expect(playIt).toMatchObject({ type: 'PLAY_EVENT', cardId: PLAGUE, target })
   }, 30000)
 
   it('Civilise: an event played meanwhile keeps the plan so far', () => {

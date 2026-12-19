@@ -69,15 +69,18 @@ describe('civiliseOutlook cards', () => {
     const s = structuredClone(s0)
     s.game.players[st.player].hand = Array.from({ length: 40 }, (_, i) => CE_ID_BASE + 1 + i)
     const o = civiliseOutlook(s, st.player, st.empireId!, names)!
-    const lines = o.parts.find((p) => p.stage === 0)?.items ?? []
-    const self = lines.find((x) => x.startsWith('On itself, artefacts: ')) ?? ''
+    const row = o.parts.find((p) => p.stage === 0 && p.title === 'Artefacts')
+    // Names only (Lior, 19 Dec 2026), no "on whom"; those it can take on itself marked and first.
+    expect(row?.items.every((x) => !x.includes(' on '))).toBe(true)
+    const own = row?.own ?? []
+    expect(row?.items.slice(0, own.length)).toEqual(own)
     const ctx = contextFor(s, null)
     let onSelf = 0
     for (const c of s.game.players[st.player].hand) {
       const def = ARTEFACT_BY_ID[cardById(c!).artefact]
       if (!def || artefactOnMap(ctx, def) || (def.id === 'peaceTreaty' && s.options.artefactEffects)) continue
       const legal = !rejection(s, { type: 'CIVILISE', playerId: st.player, parts: [{ type: 'PLAY_ARTEFACT', cardId: c!, empireId: st.empireId! }], end: false })
-      expect(self.includes(def.name)).toBe(legal)
+      expect(own.includes(def.name)).toBe(legal)
       if (legal) onSelf++
     }
     expect(onSelf).toBeGreaterThan(0)
@@ -85,12 +88,12 @@ describe('civiliseOutlook cards', () => {
 })
 
 describe('civiliseOutlook parts', () => {
-  it('lists each Civilise part once, in order', () => {
+  it('lists each Civilise part once, in order (cards as an Events and an Artefacts row)', () => {
     const s = reach((x) => x.game.step.kind === 'markers' && x.game.turn >= 3)
     const me = s.pendingPlayerIds[0]
     for (const e of Object.values(s.game.empires).filter((x) => x.owner === me)) {
-      const stages = civiliseOutlook(s, me, e.id, names)!.parts.map((p) => p.stage)
-      expect(new Set(stages).size).toBe(stages.length)
+      const rows = civiliseOutlook(s, me, e.id, names)!.parts.map((p) => `${p.stage}|${p.title ?? ''}`)
+      expect(new Set(rows).size).toBe(rows.length)
       expect(civiliseOutlook(s, me, e.id, names)).toBe(civiliseOutlook(s, me, e.id, names))
     }
   })

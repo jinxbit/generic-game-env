@@ -1331,7 +1331,7 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
 /**
  * The build's areas and what can be built in those picked: the Orders' build
  * panel, on a desktop and on a phone alike (Lior, 17 Dec 2026: one panel,
- * no separate Build tab). The area buttons go top-most first, then left-most,
+ * no separate Build tab). The area buttons go left-most first, then top-most,
  * as the areas lie on the map (./areaOrder.ts). Areas are picked several at once — a click here or
  * on the map adds or drops one (Lior, 19 Dec 2026) — and a unit clicked is
  * planned in each picked area that takes it. A picked area that can't take

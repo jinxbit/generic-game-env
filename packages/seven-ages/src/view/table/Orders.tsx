@@ -1415,8 +1415,8 @@ function BuildPicker({ t }: { t: Table }) {
                 <WhyNot key={k} name={o.choice.name} cost={o.choice.cost} reasons={reasons}>
                   <span className="pointer-events-none flex w-16 flex-col items-center gap-0.5 rounded-lg border border-neutral-800 px-1 py-1.5 text-[11px] text-neutral-500 opacity-60" aria-label={`${o.choice.name} $${o.choice.cost}: ${reasons.join(' ')}`}>
                     <ChoiceIcon c={o.choice} colour={colour} />
-                    <span className="w-full truncate text-center">{o.choice.name}</span>
                     <ChoiceStats c={o.choice} set={set} />
+                    <span className="w-full truncate text-center">{o.choice.name}</span>
                     <span>${o.choice.cost}</span>
                     {o.choice.pool && <span className="text-[10px]">{o.choice.pool.left}/{o.choice.pool.total} left</span>}
                   </span>
@@ -1442,8 +1442,8 @@ function BuildPicker({ t }: { t: Table }) {
                 className={`relative flex w-16 flex-col items-center gap-0.5 rounded-lg border bg-neutral-900 px-1 py-1.5 text-[11px] text-neutral-200 hover:border-amber-400 active:border-amber-400 disabled:opacity-35 ${o.short ? 'border-dashed border-amber-500' : 'border-neutral-700'}`}
               >
                 <ChoiceIcon c={o.choice} colour={colour} />
-                <span className="w-full truncate text-center">{o.choice.name}</span>
                 <ChoiceStats c={o.choice} set={set} />
+                <span className="w-full truncate text-center">{o.choice.name}</span>
                 <span className="font-semibold text-amber-300">${Math.min(...costs)}{Math.max(...costs) > Math.min(...costs) ? `–${Math.max(...costs)}` : ''}</span>
                 {pool && <span className={`whitespace-nowrap text-[10px] ${o.short && pool.left < o.can.length ? 'font-semibold text-amber-300' : 'text-neutral-400'}`}>{pool.left}/{pool.total} left</span>}
                 {several && (
@@ -1464,8 +1464,9 @@ function BuildPicker({ t }: { t: Table }) {
 }
 
 /**
- * A unit's printed strength and movement, as on the counter the empire would
- * build it from: front+support, then movement points (Lior, 19 Dec 2026).
+ * A unit's printed strength and movement, under its icon, as on the counter the
+ * empire would build it from: "F,S | M" = front, support, movement points
+ * (Lior, 19 Dec 2026).
  * Stats depend on the counter set's shade (data/units.ts); a Nuke's front and
  * Star Wars' movement are unlimited ("U" on the counter). Forts and leaders have none.
  */
@@ -1480,14 +1481,15 @@ function ChoiceStats({ c, set }: { c: BuildChoice; set: string | undefined }) {
   const siege = UNIT_TYPE[c.id]?.siege
   return (
     <span
-      className="flex items-center gap-1 whitespace-nowrap text-[10px] tabular-nums text-neutral-300"
+      className="flex items-center gap-0.5 whitespace-nowrap text-[10px] tabular-nums text-neutral-300"
       title={`Front ${front}, support ${st.support}, movement ${move}${siege ? '; siege: the defender\'s city value does not count' : ''}`}
       aria-label={`front ${front}, support ${st.support}, movement ${move}`}
     >
       <span className="font-semibold text-neutral-100">
-        {front}+{st.support}
+        {front},{st.support}
       </span>
-      <span className="text-sky-300">mv {move}</span>
+      <span className="text-neutral-500">|</span>
+      <span className="text-sky-300">{move}</span>
     </span>
   )
 }

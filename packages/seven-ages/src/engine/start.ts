@@ -249,19 +249,6 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   const when = startAge(ctx, card)
   if ('problem' in when) fail(when.problem)
   if (!allowedCounterSets(ctx, player).includes(counterSet)) fail('That counter set is not available to you (03.002, 03.007).')
-  // Shooting Star (c37, rules version 12): pick a card; above the empire's leader number, it doesn't start and its card is discarded.
-  const star = g.turnCards?.turn === g.turn ? g.turnCards.markerEffects?.find((x) => x.marker === step.marker && x.effect === 'shootingStar') : undefined
-  if (star) {
-    g.turnCards!.markerEffects = g.turnCards!.markerEffects!.filter((x) => x !== star)
-    const pick = drawCheck(ctx)
-    if (pick > card.empire.leaders) {
-      takeFromHand(ctx, player, cardId)
-      g.discard.push(cardId)
-      chronicle(ctx, { kind: 'event', text: `Shooting Star: an ill omen (picked ${pick}) — the ${card.empire.name} never rise.`, players: [player] })
-      return finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
-    }
-    say(ctx, `Shooting Star: picked ${pick}, not above the ${card.empire.name}’ leader number; they start.`)
-  }
   const rule = card.empire.startRule
   if (rule && (!Array.isArray(starts) || !starts.length || starts.some((a) => typeof a !== 'string'))) fail(`Pick where the ${card.empire.name} start.`)
   if (rule && !isStartOption(ctx, card, starts!)) fail(`That isn't a start area the ${card.empire.name}' card allows.`)
@@ -283,6 +270,26 @@ export function startEmpire(ctx: Ctx, player: PlayerId, cardId: number, counterS
   }
   // Hellenes, Novgorod (c5, c159; rules version 8): may start with democracy, with its glory.
   if (startsWith !== undefined && (sp.mayStartWith?.artefact !== startsWith || (sp.mayStartWith.ages && !sp.mayStartWith.ages.includes(when.age)))) fail(`The ${c.name} can't start with that${sp.mayStartWith ? ` (only ${artefactLabel(sp.mayStartWith.artefact)}${sp.mayStartWith.ages ? ` in age ${sp.mayStartWith.ages.join(' or ')}` : ''})` : ''}.`)
+  // Rules version 18: the cards played on a player starting an empire (Shooting Star) wait until the empire is chosen; the choice waits on the step meanwhile.
+  if (g.starAfterChoice && !step.picked) {
+    step.picked = { cardId, counterSet, ...(starts ? { starts: [...starts] } : {}), ...(startsWith !== undefined ? { startsWith } : {}) }
+    const marker = g.markers.find((m) => m.id === step.marker) ?? null
+    say(ctx, `${playerName(ctx, player)} would raise the ${c.name} in ${chosen.map((a) => ix(ctx).area.get(a)!.name).join(', ')}.`)
+    if (openWindow(ctx, 'startPicked', marker, null, playerOrder(ctx))) return
+  }
+  // Shooting Star (c37, rules version 12): pick a card; above the empire's leader number, it doesn't start and its card is discarded.
+  const star = g.turnCards?.turn === g.turn ? g.turnCards.markerEffects?.find((x) => x.marker === step.marker && x.effect === 'shootingStar') : undefined
+  if (star) {
+    g.turnCards!.markerEffects = g.turnCards!.markerEffects!.filter((x) => x !== star)
+    const pick = drawCheck(ctx)
+    if (pick > card.empire.leaders) {
+      takeFromHand(ctx, player, cardId)
+      g.discard.push(cardId)
+      chronicle(ctx, { kind: 'event', text: `Shooting Star: an ill omen (picked ${pick}) — the ${card.empire.name} never rise.`, players: [player] })
+      return finishMarker(ctx, g.markers.find((m) => m.id === step.marker)!)
+    }
+    say(ctx, `Shooting Star: picked ${pick}, not above the ${card.empire.name}’ leader number; they start.`)
+  }
   // Free State, Successor State (c99, c162; rules version 8): the empire controlling the start area(s) is the
   // one it takes after — its special and restrictions, and (per the card) its set-up and trade numbers and glory.
   const parent = sp.inherit ? controller(ctx, chosen[0]) : null
@@ -350,6 +357,26 @@ function involvedInChosenStart(ctx: Ctx, e: Empire): PlayerId[] {
   const out = new Set(involvedInAction(ctx, e))
   for (const a of startsOf(e)) for (const u of unitsIn(ctx, a)) if (u.empireId !== e.id && u.empireId !== 'kingdom') out.add(ctx.g.empires[u.empireId]?.owner ?? e.owner)
   return playerOrder(ctx).filter((p) => out.has(p))
+}
+
+/**
+ * The window on the empire chosen to start has closed (rules version 18): it
+ * starts now as chosen, Shooting Star first. If the card can no longer start
+ * as chosen (it left the hand, or its start areas no longer fit), the player
+ * chooses again.
+ */
+export function resumeStartPicked(ctx: Ctx): void {
+  const step = ctx.g.step
+  if (step.kind !== 'startEmpire' || !step.picked) return
+  const { cardId, counterSet, starts, startsWith } = step.picked
+  const card = ctx.g.players[step.player]?.hand.includes(cardId) ? cardById(cardId) : null
+  const fits = card && 'age' in startAge(ctx, card) && (!card.empire.startRule || isStartOption(ctx, card, starts ?? []))
+  if (!fits) {
+    delete step.picked
+    say(ctx, `${playerName(ctx, step.player)} chooses again which empire to start.`)
+    return
+  }
+  startEmpire(ctx, step.player, cardId, counterSet, starts, startsWith)
 }
 
 /** The window once the empire to start is chosen has closed (rules version 16): its start areas convert now. */

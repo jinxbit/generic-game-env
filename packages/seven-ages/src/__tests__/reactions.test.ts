@@ -1183,3 +1183,87 @@ describe('Friendly Natives once the empire is chosen (rules version 16)', () => 
     expect(mine(x.id)).toBe(2)
   })
 })
+
+describe('Shooting Star once the empire is chosen (rules version 18)', () => {
+  const ETRUSCANS = 52
+  const SHOOTING_STAR = 37
+  function starting() {
+    const ctx = world()
+    ctx.g.players.p1.hand.push(card(ETRUSCANS))
+    ctx.g.players.p2.hand.push(card(SHOOTING_STAR))
+    ctx.g.markers.push({ id: 'ms', owner: 'p1', face: 'start', empireId: null, flipped: true, usedAs: 'start' })
+    ctx.g.step = { kind: 'startEmpire', marker: 'ms', player: 'p1' }
+    return { ctx, set: allowedCounterSets(ctx, 'p1')[0] }
+  }
+  const leaders = cardById(card(ETRUSCANS)).empire.leaders
+  /** The next pick Shooting Star makes: a card of this value, put in place of it (as Intervention does). */
+  function nextPick(ctx: Ctx, above: boolean) {
+    const c = CE_CARDS.find((x) => (above ? x.value > leaders : x.value <= leaders) && x.id !== card(ETRUSCANS) && x.id !== card(SHOOTING_STAR))!
+    ctx.g.players.p3.hand.push(c.id)
+    ctx.g.intervention = { player: 'p3', cardId: c.id }
+  }
+  const started = (ctx: Ctx) => Object.values(ctx.g.empires).find((e) => e.cardId === card(ETRUSCANS))
+
+  it('is not asked at the start of the action, but once the empire is chosen, before it sets up', () => {
+    const { ctx, set } = starting()
+    expect(ctx.g.starAfterChoice).toBe(true)
+    expect(windowCards(ctx, 'p2', 'startStart')).toEqual([])
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    expect(ctx.g.window?.moment).toBe('startPicked')
+    expect(ctx.g.window?.asked).toEqual(['p2'])
+    expect(started(ctx)).toBeUndefined()
+    expect(ctx.g.step).toMatchObject({ kind: 'startEmpire', picked: { cardId: card(ETRUSCANS), counterSet: set } })
+  })
+
+  it('stops the empire when the pick is above its leader number', () => {
+    const { ctx, set } = starting()
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    playEvent(ctx, 'p2', card(SHOOTING_STAR), 'p1')
+    expect(ctx.g.lastEvents.join(' ')).toMatch(/Etruscans/)
+    nextPick(ctx, true)
+    passWindow(ctx, 'p2', resumeWindow)
+    expect(started(ctx)).toBeUndefined()
+    expect(ctx.g.discard).toContain(card(ETRUSCANS))
+    expect(ctx.g.players.p1.hand).not.toContain(card(ETRUSCANS))
+  })
+
+  it('lets the empire start as chosen when the pick is not above it', () => {
+    const { ctx, set } = starting()
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    playEvent(ctx, 'p2', card(SHOOTING_STAR), 'p1')
+    nextPick(ctx, false)
+    passWindow(ctx, 'p2', resumeWindow)
+    const e = started(ctx)!
+    expect(e.counterSet).toBe(set)
+    expect(ctx.g.step).toMatchObject({ kind: 'setup', empireId: e.id })
+  })
+
+  it('starts the empire straight away when everyone passes', () => {
+    const { ctx, set } = starting()
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    passWindow(ctx, 'p2', resumeWindow)
+    expect(started(ctx)).toBeTruthy()
+  })
+
+  it('keeps the old timing in a version 17 game', () => {
+    const { ctx, set } = starting()
+    delete ctx.g.starAfterChoice
+    expect(windowCards(ctx, 'p2', 'startStart')).toEqual([card(SHOOTING_STAR)])
+    startEmpire(ctx, 'p1', card(ETRUSCANS), set)
+    expect(ctx.g.window).toBeUndefined()
+    expect(started(ctx)).toBeTruthy()
+  })
+
+  it('an older room takes both timings on from the turn its option names', () => {
+    const { ctx } = starting()
+    delete ctx.g.starAfterChoice
+    delete ctx.g.chosenStart
+    ctx.opts.startChoiceFromTurn = ctx.g.turn + 2
+    beginTurn(ctx)
+    expect(ctx.g.starAfterChoice).toBeUndefined()
+    delete ctx.g.window
+    beginTurn(ctx)
+    expect(ctx.g.starAfterChoice).toBe(true)
+    expect(ctx.g.chosenStart).toBe(true)
+  })
+})

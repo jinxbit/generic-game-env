@@ -3,7 +3,7 @@
 // own-moment ones that needed the same engine work. Readings: RULES.md
 // AMBIG-22. Card numbers are the printed ones.
 
-import type { AreaId, Conflict, Empire } from '../types.ts'
+import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
 import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
@@ -266,6 +266,12 @@ function chosenEmpire(ctx: Ctx): Empire | null {
   return st.kind === 'setup' ? (ctx.g.empires[st.empireId] ?? null) : null
 }
 
+/** The empire chosen to start, waiting while the cards played on it are (rules version 18: window 'startPicked'). */
+function pickedStart(ctx: Ctx): StartPick | null {
+  const st = ctx.g.step
+  return st.kind === 'startEmpire' && ctx.g.starAfterChoice ? (st.picked ?? null) : null
+}
+
 /** Friendly Natives once the empire is chosen: its start areas with units to win over, not already welcoming it. */
 function nativesChoices(ctx: Ctx): AreaId[] {
   const e = chosenEmpire(ctx)
@@ -280,7 +286,7 @@ function satrapChoices(ctx: Ctx): AreaId[] {
   return startsOf(e).filter((a) => unitsIn(ctx, a).some((u) => u.empireId !== e.id))
 }
 
-const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startChosen', 'actionEnd', 'discard', 'retreat']
+const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat']
 
 /** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. */
 function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
@@ -289,6 +295,8 @@ function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
     if (card.event.name === 'Infiltration') return false
     const effect = ceEventEffect(ctx.g, e.cardId)
     if (!effect || effect.pick || !effect.at.includes(moment)) return false
+    // A Start empire card moved to once the empire is chosen (rules versions 16, 18) isn't played early through Infiltration either.
+    if ((moment === 'startStart' || moment === 'startPicked' || moment === 'startChosen') && effect.can && !effect.can(ctx, e.owner, moment)) return false
     return card.event.timing.includes(MOMENT_TIMING[moment] as never) || card.event.timing.includes('any')
   })
 }
@@ -742,12 +750,15 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     },
   },
   // c37 Shooting Star: on a player starting an empire; a card pick above its leader number and it doesn't start.
+  // From rules version 18 (`GameData.starAfterChoice`) it is played once the empire is chosen, before it sets up.
   shootingStar: {
-    at: ['startStart'],
+    at: ['startStart', 'startPicked'],
+    can: (ctx, _player, moment) => (moment === 'startPicked' ? Boolean(pickedStart(ctx)) : !ctx.g.starAfterChoice),
     run(ctx, play) {
       const p = markerOwnerTarget(ctx, play, 'Shooting Star')
       markerEffect(ctx, play, 'shootingStar')
-      announce(ctx, `Shooting Star: an omen hangs over the empire ${playerName(ctx, p)} would start.`)
+      const picked = play.moment === 'startPicked' ? pickedStart(ctx) : null
+      announce(ctx, picked ? `Shooting Star: an omen hangs over the ${cardById(picked.cardId).empire.name} (leader number ${cardById(picked.cardId).empire.leaders}).` : `Shooting Star: an omen hangs over the empire ${playerName(ctx, p)} would start.`)
     },
   },
   // c13 Rare Conjunction: on an empire finishing its action; it may carry it out again.

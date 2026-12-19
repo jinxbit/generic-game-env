@@ -23,7 +23,7 @@ import { beginProduction } from './production.ts'
 import { involvedInAction, openWindow } from './windows.ts'
 import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
 import { closePrompt, openPrompt } from './setup.ts'
-import { beginStart, resumeChosenStart } from './start.ts'
+import { beginStart, resumeChosenStart, resumeStartPicked } from './start.ts'
 import { beginTrade } from './trade.ts'
 import { adjacentDiscardGlory, discardEmpire, endOfAction } from './upkeep.ts'
 import { marriageActionEnds } from './marriage.ts'
@@ -82,6 +82,11 @@ export function nonEmpireAllowance(ctx: Ctx, player: PlayerId): number {
 export function beginTurn(ctx: Ctx): void {
   const g = ctx.g
   g.turn += 1
+  // A room started before rules versions 16 and 18 can take on their Start empire timing from a turn on (option `startChoiceFromTurn`, Lior's game, 19 Dec 2026).
+  if (ctx.opts.startChoiceFromTurn && g.turn >= ctx.opts.startChoiceFromTurn) {
+    g.chosenStart = true
+    g.starAfterChoice = true
+  }
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []
@@ -429,6 +434,7 @@ export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void
   if (w.moment === 'harvest') return startHarvest(ctx, true)
   if (w.moment === 'turnStart') return markerPhase(ctx)
   if (w.moment === 'markersPlaced') return afterMarkers(ctx)
+  if (w.moment === 'startPicked') return resumeStartPicked(ctx)
   if (w.moment === 'startChosen') return resumeChosenStart(ctx, w.marker, w.empireId)
   if (w.moment === 'actionEnd') {
     const m = ctx.g.markers.find((x) => x.id === w.marker)

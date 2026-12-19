@@ -105,6 +105,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   maxEmpires: 0,
   firstPlayerStarts: false,
   templesStay: false,
+  startChoiceFromTurn: 0,
   map: DEFAULT_MAP,
   cardSets: ['core-sample'],
   expansions: [],
@@ -171,6 +172,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     maxEmpires: int(o.maxEmpires, 0, 21, 0),
     firstPlayerStarts: bool('firstPlayerStarts'),
     templesStay: bool('templesStay'),
+    startChoiceFromTurn: int(o.startChoiceFromTurn, 0, 99, 0),
     map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
     expansions: Array.isArray(o.expansions) ? o.expansions.filter((s): s is string => typeof s === 'string') : [],
@@ -1357,13 +1359,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Friendly Natives and Loyal Satrap once the empire to start is chosen, on
  * its start areas (`GameData.chosenStart`, RULES.md AMBIG-25). Version 17
  * leaves temples on the map until an empire destroys one, a discarded
- * empire's included (`GameData.templesStay`, RULES.md AMBIG-29). All run
+ * empire's included (`GameData.templesStay`, RULES.md AMBIG-29). Version 18
+ * offers Shooting Star once the empire to start is chosen, before it sets up
+ * (`GameData.starAfterChoice`, RULES.md AMBIG-30). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V16`), so a game replays exactly as it was played.
+ * `V6`-`V17`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 17,
+  rulesVersion: 18,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1399,6 +1403,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 16) game.chosenStart = true
     // A room started before version 17 can take it on as an option (Lior's game, 17 Dec 2026).
     if (lobby.rulesVersion >= 17 || options.templesStay) game.templesStay = true
+    if (lobby.rulesVersion >= 18) game.starAfterChoice = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1503,3 +1508,6 @@ export const gameDefinitionV15: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 16 — a discarded empire's temples left the map with it, and a conquered area's temple stayed its old owner's. Kept registered so games started under it still replay. */
 export const gameDefinitionV16: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 16 }
+
+/** Rules version 17 — Shooting Star was played at the start of a Start empire, before the empire to start was chosen. Kept registered so games started under it still replay. */
+export const gameDefinitionV17: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 17 }

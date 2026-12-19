@@ -2,7 +2,8 @@
 // shows a site and stack tokens — terrain and resources, the city (capital,
 // fort, disorder), what it pays its controller at Production (the engine's
 // own `areaPays`, read from the real state, not the plan), artefacts by name
-// with what each does, the regions and continents it counts in, a temple, whose homeland it is, and the stacks there.
+// with what each does, the regions and continents it counts in, a temple, whose homeland it is, and the stacks there,
+// each unit kind shown with its map icon in the stack's counter colour.
 // Your own stacks are listed in full; anyone else's only as the map shows
 // them (top counter, height, leaders), whatever the client happens to hold.
 //
@@ -24,7 +25,8 @@ import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea } from '../../engine/map.ts'
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
-import { stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
+import { ink, stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
+import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff, type UnitGroup } from './planDiff.ts'
@@ -37,6 +39,13 @@ const money = (v: number) => {
   const half = v % 1 ? '½' : ''
   return `$${whole || !half ? whole : ''}${half}`
 }
+
+/** A unit kind as the map draws it, in the stack's counter colour, sized to sit in a line of text. */
+const UnitMark = ({ type, fill }: { type: string; fill: string }) => (
+  <svg width={14} height={14} className="mr-0.5 inline-block shrink-0 align-[-3px]" aria-hidden>
+    <UnitIcon type={type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} />
+  </svg>
+)
 
 const Planned = ({ children }: { children: string }) => <span className="ml-0.5 rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
 
@@ -169,11 +178,12 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                       {now.map((c, i) => (
                         <span key={c.type}>
                           {i > 0 ? ', ' : ''}
+                          <UnitMark type={c.type} fill={s.colour} />
                           {unitName(c.type)}
                           {c.count > 1 ? ` ×${c.count}` : ''}
                         </span>
                       ))}
-                      {!gone && s.units[0] && <span className="text-neutral-500"> (top: {unitName(s.units[0].type)})</span>}
+                      {!gone && s.units[0] && <span className="text-neutral-500"> (top: <UnitMark type={s.units[0].type} fill={s.colour} />{unitName(s.units[0].type)})</span>}
                       {s.leaders.length > 0 && (
                         <span>
                           {' · leaders: '}
@@ -195,24 +205,27 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                         <span className="block">
                           {ch.added.map((x) => (
                             <span key={`a${x.type}`} className="mr-1.5 inline-block text-sky-200">
-                              + {group(x)}{' '}
+                              + <UnitMark type={x.type} fill={s.colour} />{group(x)}{' '}
                               <Planned>new (planned)</Planned>
                             </span>
                           ))}
                           {ch.arriving.map((x) => (
                             <span key={`i${x.type}${x.other}`} className="mr-1.5 inline-block text-sky-200">
+                              <UnitMark type={x.type} fill={s.colour} />
                               {group(x)}
                               <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
                             </span>
                           ))}
                           {ch.leaving.map((x) => (
                             <span key={`l${x.type}${x.other}`} className="mr-1.5 inline-block">
+                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} /></span>
                               <span className="text-neutral-500 line-through">{group(x)}</span>
                               <Planned>{`leaving → ${t.areaName(x.other!)} (planned)`}</Planned>
                             </span>
                           ))}
                           {ch.removed.map((x) => (
                             <span key={`r${x.type}`} className="mr-1.5 inline-block">
+                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} /></span>
                               <span className="text-neutral-500 line-through">{group(x)}</span>
                               <Planned>{`${upkeep ? 'unpaid ' : ''}→ pool (planned)`}</Planned>
                             </span>
@@ -230,7 +243,11 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                       )}
                     </>
                   ) : (
-                    <span className="text-neutral-300"> — {stackSummary(s) || 'nothing visible'}</span>
+                    <span className="text-neutral-300">
+                      {' — '}
+                      {s.units[0] && <UnitMark type={s.units[0].type} fill={s.colour} />}
+                      {stackSummary(s) || 'nothing visible'}
+                    </span>
                   )}
                 </span>
               </li>

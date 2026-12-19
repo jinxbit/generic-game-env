@@ -105,7 +105,7 @@ export interface Table {
   /** A named leader or a map artefact picked in Civilise, waiting for its area (./leaderPlacing.ts). */
   placing: Placing | null
   setPlacing: (p: Placing | null) => void
-  /** An event card's area question, open in the Orders (./EventPicker.tsx; Lior, 19 Dec 2026): the map outlines these areas and a click on one, or Enter in the ~ search, answers it. Resets when the game moves on. */
+  /** An event card's area question, open in the Orders (./EventPicker.tsx; Lior, 19 Dec 2026): the map outlines these areas and a click on one, or Enter in the ~ search, answers it. The picker sets and clears it as its question changes (not tied to the history length, so an action meanwhile keeps it). */
   eventPick: EventAreaPick | null
   setEventPick: (p: EventAreaPick | null) => void
   /** Hand cards picked for the current choice (Destiny discards, a trade card, an empire to start). */

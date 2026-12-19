@@ -82,7 +82,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
   const [pick, setPick] = useState<{ at: number; ids: number[] }>({ at, ids: [] })
   const [converting, setConverting] = useState<{ at: number; on: boolean }>({ at, on: false })
   const [placing, setPlacing] = useState<{ at: number; p: Placing | null }>({ at, p: null })
-  const [eventPick, setEventPick] = useState<{ at: number; p: EventAreaPick | null }>({ at, p: null })
+  // Not tied to the history length like the others: the event picker publishes and clears it itself, on every change of its question (./EventPicker.tsx).
+  const [eventPick, setEventPick] = useState<EventAreaPick | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
   const [areaFocus, setAreaFocus] = useState<{ areas: AreaId[]; n: number } | null>(null)
   const [markerFocus, setMarkerFocus] = useState<{ at: number; id: EmpireId | null }>({ at, id: null })
@@ -199,8 +200,8 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     ambitionPeek: ambitionPeek.at === at ? ambitionPeek.p : null,
     setAmbitionPeek: (p) => setAmbitionPeek({ at, p }),
     setPlacing: (p) => setPlacing({ at, p }),
-    eventPick: eventPick.at === at ? eventPick.p : null,
-    setEventPick: (p) => setEventPick({ at, p }),
+    eventPick,
+    setEventPick,
     combatOpen,
     setCombatOpen,
     battleResult,

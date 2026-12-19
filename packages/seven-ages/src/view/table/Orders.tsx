@@ -1465,7 +1465,7 @@ function BuildPicker({ t }: { t: Table }) {
 
 /**
  * A unit's printed strength and movement, under its icon, as on the counter the
- * empire would build it from: "F,S | M" = front, support, movement points
+ * empire would build it from: "F-S | M" = front, support, movement points
  * (Lior, 19 Dec 2026).
  * Stats depend on the counter set's shade (data/units.ts); a Nuke's front and
  * Star Wars' movement are unlimited ("U" on the counter). Forts and leaders have none.
@@ -1486,7 +1486,7 @@ function ChoiceStats({ c, set }: { c: BuildChoice; set: string | undefined }) {
       aria-label={`front ${front}, support ${st.support}, movement ${move}`}
     >
       <span className="font-semibold text-neutral-100">
-        {front},{st.support}
+        {front}-{st.support}
       </span>
       <span className="text-neutral-500">|</span>
       <span className="text-sky-300">{move}</span>

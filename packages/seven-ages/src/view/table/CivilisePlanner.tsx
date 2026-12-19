@@ -127,7 +127,7 @@ function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; ar
       {answerable ? ' (sends the plan so far)' : ''}
       {artefact && at && (
         <Tooltip x={at.x} y={at.y}>
-          <ArtefactDetails id={artefact} className="max-w-xs text-left text-xs leading-snug font-normal" />
+          <ArtefactDetails id={artefact} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" />
         </Tooltip>
       )}
     </button>

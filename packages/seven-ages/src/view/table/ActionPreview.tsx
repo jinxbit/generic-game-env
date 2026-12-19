@@ -31,12 +31,13 @@ function CiviliseCard({ t, e }: { t: Table; e: Empire }) {
       ) : (
         <ul className="flex flex-col gap-1">
           {outlook.parts.map((p) => (
-            <li key={p.stage} className="flex gap-2">
-              <span className="w-16 shrink-0 text-neutral-400">{OUTLOOK_TITLE[p.stage]}</span>
+            <li key={`${p.stage}|${p.title ?? ''}`} className="flex gap-2">
+              <span className="w-16 shrink-0 text-neutral-400">{p.title ?? OUTLOOK_TITLE[p.stage]}</span>
               <span className="flex min-w-0 flex-col">
                 {p.items.map((x) => (
                   <span key={x} className="text-neutral-100">
                     {x}
+                    {p.own?.includes(x) && <span className="ml-1.5 rounded bg-emerald-900/60 px-1 text-[10px] text-emerald-300">on {e.name}</span>}
                   </span>
                 ))}
               </span>

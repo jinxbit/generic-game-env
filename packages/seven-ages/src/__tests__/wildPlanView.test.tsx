@@ -43,7 +43,7 @@ describe('placing a Wild card', () => {
     expect(destiny.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(destiny)
     expect(screen.getByLabelText('Wild as Destiny').getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText(/Wild as Destiny: offered only then/)).toBeTruthy()
+    expect(screen.getByText('Wild as Destiny')).toBeTruthy()
     fireEvent.click(screen.getByText('Lock in markers'))
     const placed = sent.find((a) => a.type === 'PLACE_MARKERS')
     expect(placed && placed.type === 'PLACE_MARKERS' && placed.placements).toEqual([expect.objectContaining({ face: 'wild', plan: 'destiny' })])

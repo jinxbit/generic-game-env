@@ -55,7 +55,7 @@ describe('a window while the step stands at markers', () => {
     expect(s.game.window!.asked[0]).toBe(me)
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => void sent.push(a)} platform={platform} />)
-    expect(screen.queryByText('Waiting for the others to place their markers')).toBeNull()
+    expect(screen.queryByText('Markers locked in')).toBeNull()
     expect(screen.getByText(/Play a card\?/)).toBeTruthy()
     screen.getByRole('button', { name: /^Pass/ }).click()
     expect(sent).toContainEqual(expect.objectContaining({ type: 'PASS_WINDOW' }))

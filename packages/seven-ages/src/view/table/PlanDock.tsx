@@ -101,7 +101,7 @@ export function PlanDock({
         </button>
         {totals && <span className="ml-auto text-xs text-neutral-300">{totals}</span>}
       </div>
-      {open && (
+      {open && (restored || items.length > 0 || empty || error || children) && (
         <div className="min-h-0 flex-1 overflow-auto px-2 py-1.5 text-xs text-neutral-300">
           <Restored show={restored} onClear={onClear ?? (() => {})} />
           {items.length ? (

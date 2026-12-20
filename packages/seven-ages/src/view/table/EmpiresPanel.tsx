@@ -26,6 +26,9 @@
 // right-click on a card or chip centres the map on the empire's oldest area
 // (oldestArea); hovering a name or chip shows the empire tooltip
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
+// At the foot of every card (on a phone, under "More"): the rest of its card
+// as printed — number, value, ages, starting money, start areas, named
+// leaders and its event (./EmpireCardDetails.tsx).
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
@@ -52,6 +55,7 @@ import { listDiff } from './planDiff.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import { productionOutlook } from '../../engine/production.ts'
 import { productionTitle } from './ProductionTip.tsx'
+import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import type { Table } from './context.ts'
 
 /** The empire the step is about (building, moving, trading…), if any. */
@@ -319,6 +323,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
             )}
             <LeaderLine t={t} e={e} />
             <AreaList t={t} e={e} />
+            <EmpireCardDetails t={t} cardId={e.cardId} className="mt-1 border-t border-neutral-800 pt-1" />
           </div>
         )}
       </div>
@@ -391,6 +396,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
       <LeaderLine t={t} e={e} />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
+      <EmpireCardDetails t={t} cardId={e.cardId} className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
     </div>
   )
 }

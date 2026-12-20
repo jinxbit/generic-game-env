@@ -108,6 +108,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   lateBorders: false,
   kingdomPool: false,
   kingdomPoolFromTurn: 0,
+  discardForts: false,
   startChoiceFromTurn: 0,
   map: DEFAULT_MAP,
   cardSets: ['core-sample'],
@@ -178,6 +179,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     lateBorders: bool('lateBorders'),
     kingdomPool: bool('kingdomPool'),
     kingdomPoolFromTurn: int(o.kingdomPoolFromTurn, 0, 99, 0),
+    discardForts: bool('discardForts'),
     startChoiceFromTurn: int(o.startChoiceFromTurn, 0, 99, 0),
     map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
@@ -1375,13 +1377,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * new game's map the borders its first digitisation missed, the Black Sea to
  * the Eastern Mediterranean (`LATE_BORDERS`, RULES.md AMBIG-31). Version 20
  * limits neutral kingdoms to the box's black kingdom counters
- * (`GameData.kingdomPool`, RULES.md AMBIG-32). All run
+ * (`GameData.kingdomPool`, RULES.md AMBIG-32). Version 21 takes a
+ * discarded empire's forts off the map, kingdom or not
+ * (`GameData.discardForts`, RULES.md AMBIG-33). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V19`), so a game replays exactly as it was played.
+ * `V6`-`V20`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 20,
+  rulesVersion: 21,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1421,6 +1425,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 17 || options.templesStay) game.templesStay = true
     if (lobby.rulesVersion >= 18) game.starAfterChoice = true
     if (lobby.rulesVersion >= 20 || options.kingdomPool) game.kingdomPool = true
+    if (lobby.rulesVersion >= 21 || options.discardForts) game.discardForts = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1534,3 +1539,6 @@ export const gameDefinitionV18: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 19 — neutral kingdoms had no limit on their units. Kept registered so games started under it still replay. */
 export const gameDefinitionV19: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 19 }
+
+/** Rules version 20 — a neutral kingdom kept the forts of the empire it replaced. Kept registered so games started under it still replay. */
+export const gameDefinitionV20: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 20 }

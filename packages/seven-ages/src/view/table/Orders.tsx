@@ -48,7 +48,7 @@ import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
-import { HarvestGloryChip, HarvestNotice, harvestJustHappened, lastHarvestGlory } from './HarvestReport.tsx'
+import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventCards, playableEventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
@@ -230,25 +230,16 @@ function MarriageRow({ t, targets }: { t: Table; targets: EmpireId[] }) {
 }
 
 function OrdersBody({ t }: { t: Table }) {
-  const harvest = harvestJustHappened(t)
   // Your plan note for the empire acting now, written with its marker (./PlanNote.tsx), above the question.
+  // A Harvest's report is in its own panel (./HarvestReport.tsx HarvestPanel), not here (Lior, 20 Dec 2026).
   const planned = actingPlanEmpire(t)
-  if (planned && !harvest) {
-    return (
-      <div className="flex h-full min-h-0 flex-col gap-2">
-        <PlanReminder t={t} empireId={planned} />
-        <div className="min-h-0 flex-1">
-          <OrdersFlow t={t} />
-        </div>
-      </div>
-    )
-  }
-  if (!harvest) return <OrdersFlow t={t} />
+  if (!planned) return <OrdersFlow t={t} />
   return (
-    <div className="flex flex-col gap-3">
-      <HarvestNotice t={t} event={harvest} />
-      {planned && <PlanReminder t={t} empireId={planned} />}
-      <OrdersFlow t={t} />
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <PlanReminder t={t} empireId={planned} />
+      <div className="min-h-0 flex-1">
+        <OrdersFlow t={t} />
+      </div>
     </div>
   )
 }
@@ -634,7 +625,7 @@ function MarkersFlow({ t }: { t: Table }) {
   const startNow = startChecks(t)
   // The highlighted empire row (the top one until another is clicked; choosing a face moves it to the next empire without one): its card is pinned in the Empires dock and the map turns to it (./EmpiresPanel.tsx markerEmpire).
   const lit = markerEmpire(t)
-  // Each empire's glory and place at the last Harvest, beside its name (Lior, 17 Dec 2026).
+  // Each empire's glory and place at the last Harvest, under the highlighted row only (Lior, 17 and 20 Dec 2026).
   const harvested = lastHarvestGlory(t)
   const pick = (key: string) => {
     if (!t.g.empires[key]) return
@@ -723,7 +714,7 @@ function MarkersFlow({ t }: { t: Table }) {
         {mine.map((e) =>
           row(
             e.id,
-            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong><HarvestGloryChip id={e.id} last={harvested} /></>,
+            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
             faces[e.id] ?? null,
             (f) => {
               setFaces({ ...faces, [e.id]: f })
@@ -734,7 +725,10 @@ function MarkersFlow({ t }: { t: Table }) {
               if (next) t.setMarkerFocus(next.id)
             },
             undefined,
-            <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />,
+            <>
+              {e.id === lit && <HarvestGloryLine id={e.id} last={harvested} />}
+              <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />
+            </>,
           ),
         )}
         {loose.map((f, i) =>

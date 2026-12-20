@@ -74,7 +74,7 @@ export function TreasuryPanel({ t, compact = false }: { t: Table; compact?: bool
       {empires.length === 0 ? (
         <p className="text-neutral-500">No empires in play yet.</p>
       ) : (
-        <table className="w-full border-collapse tabular-nums">
+        <table className="w-full border-collapse tabular-nums" aria-label="Treasury">
           <thead>
             <tr className="text-[10px] tracking-wide text-neutral-500 uppercase">
               <th className="py-0.5 text-left font-normal">Empire</th>

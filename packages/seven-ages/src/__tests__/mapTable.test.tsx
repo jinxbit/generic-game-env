@@ -277,7 +277,7 @@ describe('map table', () => {
       expect(screen.getByRole('button', { name: '$ Treasury' }).getAttribute('aria-pressed')).toBe('false')
       fireEvent.keyDown(window, { key: 'm' })
       expect(screen.getByRole('button', { name: '$ Treasury' }).getAttribute('aria-pressed')).toBe('true')
-      const table = screen.getByRole('table')
+      const table = screen.getByRole('table', { name: 'Treasury' })
       const ctx = contextFor(s, null)
       for (const e of empires) {
         const row = within(table).getByRole('button', { name: e.name }).closest('tr')!

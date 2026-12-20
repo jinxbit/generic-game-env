@@ -1,7 +1,7 @@
 // The map table's top bar: the platform's menu, the turn and age, the
 // action track (done actions ticked, the current one lit with who is acting
 // or how many markers are left), every player's glory in their colour with the
-// first-player flag, who the game is waiting for, and the platform's
+// glory each gained last turn while markers are placed, the first-player flag, who the game is waiting for, and the platform's
 // undo / redo / history buttons — and the table's keyboard shortcuts
 // (../hotkeys.tsx), with a "? Shortcuts" hint: hold ? to list them. The
 // Harvest pill opens the Harvest report (HarvestReport.tsx) at any time. The
@@ -22,7 +22,7 @@ import { keyHintsOn, setKeyHintsOn, useKeyHintsSetting } from '../keyHints.tsx'
 import { currentAction, TRACK, type Table } from './context.ts'
 import { actingEmpire } from './EmpiresPanel.tsx'
 import { ProductionHover } from './ProductionTip.tsx'
-import { HarvestPopover } from './HarvestReport.tsx'
+import { HarvestPopover, lastTurnGain } from './HarvestReport.tsx'
 import { useState } from 'react'
 
 /** H: the empire acting now if it is yours, else your first; its homeland, or its card's start areas while it has none. */
@@ -72,6 +72,7 @@ export function TopBar({ t, platform, treasury }: { t: Table; platform?: Platfor
   const markersLeft = g.markers.filter((m) => !m.flipped).length
   const waiting = state.pendingPlayerIds
   const over = state.status === 'completed' || s.kind === 'gameOver'
+  const gained = s.kind === 'markers' ? lastTurnGain(t) : null
   const keys = tableHotkeys(t, treasury?.toggle)
   const mine = Object.values(g.empires).filter((e) => e.owner === t.me)
   const helpHeld = useHotkeys(keys)
@@ -130,6 +131,8 @@ export function TopBar({ t, platform, treasury }: { t: Table; platform?: Platfor
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ul className="flex items-center gap-1" aria-label="Glory">
             {state.turnOrder.map((p) => {
+              // While markers are placed, each player's glory gained last turn beside the total (Lior, 20 Dec 2026).
+              const gain = gained?.byPlayer.get(p)
               const seat = t.players.find((x) => x.id === p)
               const glory = g.players[p]?.glory ?? 0
               return (
@@ -138,6 +141,11 @@ export function TopBar({ t, platform, treasury }: { t: Table; platform?: Platfor
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: seat?.color ?? '#888' }} />
                     <span className="max-w-20 truncate">{t.name(p)}</span>
                     <strong className="text-amber-200">{glory < 0 ? '?' : glory}</strong>
+                    {gain !== undefined && glory >= 0 && (
+                      <span className={`tabular-nums ${gain > 0 ? 'text-emerald-300' : gain < 0 ? 'text-rose-300' : 'text-neutral-500'}`} title={`Glory gained in turn ${gained!.turn}`} aria-label={`gained ${gain} last turn`}>
+                        ({gain < 0 ? `−${-gain}` : `+${gain}`})
+                      </span>
+                    )}
                     {g.firstPlayer === p && <span aria-label="first player">⚑</span>}
                   </PlayerHover>
                 </li>

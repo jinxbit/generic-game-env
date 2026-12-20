@@ -139,8 +139,15 @@ export const COLOUR_MIX_OVERRIDES: Record<string, Partial<Record<string, number>
   'brown-light': { ltHorse: 2 },
 }
 
-/** Common units in the common pool (black counters, 04.031). */
-export const COMMON_POOL = { elephant: 13, nuke: 7, starwars: 7 }
+/**
+ * Common units in the common pool (black counters, 04.031). Countersheet 8 of
+ * the CE counter manifest has 14 common counters: every one an elephant, 7 of
+ * them nukes and 7 Star Wars on the back (elephants leave the game at age 7,
+ * long before either can be built). The count once read 13 elephants (Lior
+ * 2026-12-20: "the missing common unit" is a bug). Raising a limit replays
+ * every old log unchanged, so it needs no rules version.
+ */
+export const COMMON_POOL = { elephant: 14, nuke: 7, starwars: 7 }
 
 /**
  * Kingdom units available for Neutral Kingdoms (Option 10) per line: the

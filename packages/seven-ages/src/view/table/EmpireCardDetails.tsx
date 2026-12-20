@@ -11,6 +11,10 @@
 //
 // The card tooltip (./CardTip.tsx) shows the same printed lines for a card in
 // hand.
+//
+// On the dock card it is `collapsible`: folded by default under its first line
+// ("Card · name #id · value"), a click opens it (Lior, 20 Dec 2026, "show the
+// card detail collapsible by default"). The tooltip shows it open.
 
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import { ArtefactDetails } from '../ArtefactBadge.tsx'
@@ -21,7 +25,7 @@ import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { conditionalStarts, onlyIfText } from '../startConditionsText.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 
-export function EmpireCardDetails({ t, cardId, special = false, artefact = false, className = '' }: { t: Table; cardId: number | null | undefined; special?: boolean; artefact?: boolean; className?: string }) {
+export function EmpireCardDetails({ t, cardId, special = false, artefact = false, collapsible = false, className = '' }: { t: Table; cardId: number | null | undefined; special?: boolean; artefact?: boolean; collapsible?: boolean; className?: string }) {
   if (!cardId || !hasCard(cardId)) return null
   const c = cardById(cardId)
   const e = c.empire
@@ -32,11 +36,13 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
   const also = conditionalStarts(e, nameOf)
   const onlyIf = onlyIfText(e, nameOf)
   const starts = e.starts.map((a) => t.areaName(a)).join(', ')
-  return (
-    <div className={`flex flex-col gap-0.5 ${className}`} data-empire-card-details={c.id}>
-      <div className="font-semibold text-amber-200">
-        Card · {e.name} #{c.id} · value {c.value}
-      </div>
+  const head = (
+    <>
+      Card · {e.name} #{c.id} · value {c.value}
+    </>
+  )
+  const body = (
+    <>
       <div className="text-neutral-400">
         Age{e.ages.length === 1 ? '' : 's'} {agesText(e.ages)}
         {onlyIf ? `, ${onlyIf}` : ''}
@@ -73,6 +79,22 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
       {eventSummary(c) && <div className="font-medium text-neutral-100">{eventSummary(c)}</div>}
       <div className="whitespace-pre-line text-neutral-300">{c.event.text}</div>
       <div className="text-neutral-500">{c.event.hook ? 'The rules apply this event.' : 'Logged only in this version: apply it yourselves.'}</div>
+    </>
+  )
+  if (collapsible)
+    return (
+      <details className={`group ${className}`} data-empire-card-details={c.id}>
+        <summary className="cursor-pointer list-none font-semibold text-amber-200 select-none hover:text-amber-100">
+          <span className="mr-1 inline-block text-neutral-500 transition-transform group-open:rotate-90">▸</span>
+          {head}
+        </summary>
+        <div className="mt-0.5 flex flex-col gap-0.5">{body}</div>
+      </details>
+    )
+  return (
+    <div className={`flex flex-col gap-0.5 ${className}`} data-empire-card-details={c.id}>
+      <div className="font-semibold text-amber-200">{head}</div>
+      {body}
     </div>
   )
 }

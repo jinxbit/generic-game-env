@@ -703,6 +703,10 @@ describe('empires dock on a desktop', () => {
     const pinned = screen.getByRole('region', { name: `Current empire: ${e.name}` })
     const details = pinned.querySelector(`[data-empire-card-details="${c.id}"]`)!
     expect(details).toBeTruthy()
+    // Folded by default under its first line; the rest is there once opened.
+    expect(details.tagName).toBe('DETAILS')
+    expect((details as HTMLDetailsElement).open).toBe(false)
+    expect(details.querySelector('summary')!.textContent).toContain(`#${c.id} · value ${c.value}`)
     expect(details.textContent).toContain(`#${c.id} · value ${c.value}`)
     expect(details.textContent).toContain(`Event: ${c.event.name}`)
     expect(details.textContent).toContain(c.event.text.split('\n')[0])

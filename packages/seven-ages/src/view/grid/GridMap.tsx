@@ -877,7 +877,9 @@ interface Chip {
   icon?: string
   fill: string
   ink: string
-  /** Plain text after the chip ("2", "+3"). */
+  /** How many of this unit type, drawn as a badge on the icon itself (UnitIcon). */
+  count?: number
+  /** Plain text after the chip ("+3" more under another's top counter, cargo). */
   after?: string
   title: string
 }
@@ -889,14 +891,17 @@ interface Chip {
  */
 export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] {
   const fg = ink(sk.colour)
-  const chip = (type: string, after?: string): Chip => {
+  const chip = (type: string, after?: string, count?: number): Chip => {
     const t = UNIT_TYPE[type]
-    return { text: type === HIDDEN_UNIT || !t ? '?' : t.name.slice(0, 3), icon: UNIT_ICONS[type] ? type : undefined, fill: sk.colour, ink: fg, after, title: type === HIDDEN_UNIT || !t ? 'hidden unit' : t.name }
+    const icon = UNIT_ICONS[type] ? type : undefined
+    const name = type === HIDDEN_UNIT || !t ? 'hidden unit' : t.name
+    // An icon carries its count as a badge; a text chip (no icon) still says it after itself.
+    return { text: type === HIDDEN_UNIT || !t ? '?' : t.name.slice(0, 3), icon, fill: sk.colour, ink: fg, count: icon ? count : undefined, after: after ?? (!icon && count ? String(count) : undefined), title: count ? `${count} × ${name}` : name }
   }
   const out: Chip[] = []
   if (sk.units.length) {
     if (sk.mine) {
-      for (const g of stackContents(sk.units)) out.push(chip(g.type, g.count > 1 ? String(g.count) : undefined))
+      for (const g of stackContents(sk.units)) out.push(chip(g.type, undefined, g.count > 1 ? g.count : undefined))
       const aboard = Object.values(game.units).filter((u) => u.area === area && u.aboard && u.empireId === sk.empireId).length
       if (aboard) out.push({ text: 'Crg', fill: '#e5e7eb', ink: '#111827', after: String(aboard), title: `${aboard} unit(s) aboard` })
     } else out.push(chip(sk.units[0].type, sk.units.length > 1 ? `+${sk.units.length - 1}` : undefined))
@@ -909,7 +914,7 @@ export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] 
 /**
  * An area in Contents mode: its name, then one row per stack (a dot in the
  * empire's colour, then chips in the counter colour: the unit type's icon
- * with a count, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
+ * with its count as a badge on it, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
  * square gets smaller chips before anything is left out). What
  * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
  * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. A thin
@@ -937,7 +942,8 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
   const top = y0 + nameSize + 2.4 + (hasSite ? siteH + 0.6 : 0)
   const bottom = y0 + w - 1.8
   const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
-  const chipW = (c: Chip, h: number) => (c.icon ? h : c.text.length * font * 0.62 + 1.2)
+  // A count badge reaches about a third of the chip past its right edge (UnitIcon).
+  const chipW = (c: Chip, h: number) => (c.icon ? h * (c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
   /** The chips in rows of height `h`, wrapping inside the square; `cut` when some don't fit. */
   const layOut = (h: number) => {
     const placed: { x: number; y: number; c?: Chip; dot?: string }[] = []
@@ -979,7 +985,7 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
           <g key={i}>
             <title>{c.title}</title>
             {c.icon ? (
-              <UnitIcon type={c.icon} x={x} y={cy} size={chipH} fill={c.fill} ink={c.ink} />
+              <UnitIcon type={c.icon} x={x} y={cy} size={chipH} fill={c.fill} ink={c.ink} count={c.count} />
             ) : (
               <>
                 <rect x={x} y={cy} width={tw} height={chipH} rx={0.6} fill={c.fill} stroke="#0b0f17" strokeWidth={0.2} />

@@ -41,6 +41,9 @@ export interface Table {
    * The game as the viewer's plan being made leaves it (a manoeuvre, a
    * Civilise, a build), else `g`: what the map, the hover cards and the
    * empire cards show while planning. Only ever the viewer's own plan.
+   * An area left with no units shows cleared at once (owner, capital, fort,
+   * artefacts, leaders), as the end of the action will leave it
+   * (../vacantAreas.ts).
    */
   view: GameData
   /** A query context over `view`. */

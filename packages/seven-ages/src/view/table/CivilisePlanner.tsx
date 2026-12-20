@@ -497,6 +497,26 @@ function templeChange(t: Table, e: Empire, religion: Religion, part: CivilisePar
   return religiousValue(contextFor(after, null), after.game.empires[e.id], religion) - religiousValue(contextFor(plan.preview, null), plan.preview.game.empires[e.id], religion)
 }
 
+/** The areas a temple part would throw into disorder (a rival temple next door, a torn-down temple and its outraged neighbours, 08.047), from the plan's own outcome, so a leader or a pick that spares one isn't warned about. */
+function templeDisorder(t: Table, part: CivilisePart): AreaId[] {
+  const plan = t.civilising!
+  const after = plan.outcome(part)
+  if (!after) return []
+  return Object.keys(after.game.areas).filter((a) => after.game.areas[a]?.disordered && !plan.preview.game.areas[a]?.disordered)
+}
+
+/** " · disorders Gaul": the warning, inside a temple part's button, when it would cause disorder (Lior 20 Dec 2026). */
+function TempleDisorder({ t, part }: { t: Table; part: CivilisePart }) {
+  const areas = templeDisorder(t, part)
+  if (!areas.length) return null
+  const names = areas.map((a) => t.areaName(a)).join(', ')
+  return (
+    <span className="text-amber-300" title={`This throws ${names} into disorder`}>
+      {' '}· disorders {names}
+    </span>
+  )
+}
+
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`
 
 /** " · score +3": a temple part's effect on its religion's score, inside its button. */
@@ -514,6 +534,8 @@ function TempleGain({ t, e, religion, part }: { t: Table; e: Empire; religion: R
 // apart ("Separate the area from the type of temple"), and each area says what the
 // temple adds to that religion's score (its temple value, 11.016b; no glory, Lior), from the plan's own outcome (a rival temple next door
 // disorders, the temple halves its area's income).
+// A temple that would disorder an area (a rival next door) says so on its button, and so
+// does tearing one down (TempleDisorder; Lior 20 Dec 2026).
 function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religions: Religion[]; land: AreaId[] }) {
   const plan = t.civilising!
   const [picked, setPicked] = useState<Religion | null>(null)
@@ -547,6 +569,7 @@ function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religion
               <Add key={a} t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }}>
                 {t.areaName(a)}
                 <TempleGain t={t} e={e} religion={religion} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
+                <TempleDisorder t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
               </Add>
             ))}
           </PickStep>
@@ -925,6 +948,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
                       <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
                         {cap(g.areas[a].temple?.religion ?? '')} in {t.areaName(a)}
                         <TempleGain t={t} e={pe} religion={g.areas[a].temple?.religion ?? null} part={{ type: 'DESTROY_TEMPLE', area: a }} />
+                        <TempleDisorder t={t} part={{ type: 'DESTROY_TEMPLE', area: a }} />
                       </Add>
                     ))}
                   </div>

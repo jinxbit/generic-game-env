@@ -34,6 +34,7 @@ export const PART_STAGE: Record<CivilisePart['type'], number> = {
   DRAW_LEADER: 1,
   KEEP_LEADER: 1,
   ADOPT: 2,
+  FOUND_RELIGION: 2,
   PLACE_HOLY_WAR: 2,
   DISCARD_FAITH: 3,
   VOTE_DEFENDER: 3,

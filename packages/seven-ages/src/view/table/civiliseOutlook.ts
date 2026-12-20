@@ -134,6 +134,12 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
       .filter((id, i, all) => all.indexOf(id) === i)
       .map((id) => ARTEFACT_BY_ID[id].name),
   )
+  add(
+    2,
+    Object.values(ARTEFACT_BY_ID)
+      .filter((d) => d.kind === 'religion' && ok({ type: 'FOUND_RELIGION', artefact: d.id }))
+      .map((d) => `Start ${d.name} (Religious leader)`),
+  )
   if (e.defenderOfFaith) {
     const holy = Object.keys(g.areas).filter((a) => g.areas[a].heldBy && g.areas[a].heldBy !== e.id && g.areas[a].heldBy !== 'kingdom' && ok({ type: 'PLACE_HOLY_WAR', area: a }))
     if (holy.length) add(2, [`Holy war on ${holy.map(names.area).join(', ')}`])

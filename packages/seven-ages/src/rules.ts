@@ -33,7 +33,7 @@ import { passWindow } from './engine/windows.ts'
 import { cardById, cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
-import { adopt, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
+import { adopt, foundReligion, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
 import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { bribeDecision, resumeConflict, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
@@ -600,6 +600,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return kismet(ctx, p, a.keep)
     case 'ADOPT':
       return adopt(ctx, p, a.artefact, a.fromEmpireId, a.order)
+    case 'FOUND_RELIGION':
+      return foundReligion(ctx, p, a.artefact)
     case 'PLACE_HOLY_WAR':
       return placeHolyWar(ctx, p, a.area)
     case 'DISCARD_FAITH':

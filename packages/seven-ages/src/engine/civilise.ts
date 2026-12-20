@@ -580,6 +580,23 @@ export function adopt(ctx: Ctx, player: PlayerId, artefact: string, fromEmpireId
   if (order && ctx.opts.artefactEffects) reorderReligions(e, order)
 }
 
+/**
+ * Religious leader (living rules, Leaders: Religious): during its Civilise the
+ * empire may start a religion as if it played that religion's artefact card,
+ * provided it could have played it. Same checks, glory and markers as the
+ * card; it is the Civilise's one religion (08.011).
+ */
+export function foundReligion(ctx: Ctx, player: PlayerId, artefact: string): void {
+  const { step, e } = enter(ctx, player, 'adopt')
+  const def = ARTEFACT_BY_ID[artefact]
+  if (!def || def.kind !== 'religion') fail('A Religious leader can start a religion only.')
+  if (!leadersOf(ctx, e.id).some((l) => l.types.includes('religious'))) fail(`The ${e.name} need a Religious leader to start a religion.`)
+  const problem = artefactProblem(ctx, def, e)
+  if (problem) fail(problem)
+  once(step, 'religion', 'Only one religion may be played each Civilise (08.011).')
+  placeArtefact(ctx, def, e, undefined, 'artefact')
+}
+
 /** 08.033: reorder religions (the leftmost is dominant). */
 function reorderReligions(e: Empire, order: string[]): void {
   const religions = e.cardArtefacts.filter((id) => ARTEFACT_BY_ID[id]?.kind === 'religion')

@@ -15,7 +15,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
-import { COLOURS, parseCounterSet, STATS } from '../../data/units.ts'
+import { COLOURS } from '../../data/units.ts'
 import { contextFor } from '../../rules.ts'
 import { availablePreActions, christianityTargets, oracleTargets } from '../../engine/powers.ts'
 import { eliteCost, incomeOf, maintenanceCost } from '../../engine/production.ts'
@@ -33,6 +33,7 @@ import type { ActionKind, AreaId, Card, EmpireId, GameAction, MarkerFace, Player
 import { EmpireCard, empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
+import { UnitValues } from '../UnitValues.tsx'
 import { toggleBuildPick, type BuildArea, type BuildChoice } from '../buildOptions.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
@@ -1511,26 +1512,7 @@ function BuildPicker({ t }: { t: Table }) {
  */
 function ChoiceStats({ c, set }: { c: BuildChoice; set: string | undefined }) {
   if (c.kind !== 'unit') return null
-  const shade = !set || set === 'kingdom' ? 'striped' : parseCounterSet(set).shade
-  const st = STATS[c.id]?.[shade]
-  if (!st) return null
-  const cls = UNIT_TYPE[c.id]?.cls
-  const front = cls === 'nuke' ? 'U' : String(st.front)
-  const move = cls === 'starwars' ? 'U' : String(st.move)
-  const siege = UNIT_TYPE[c.id]?.siege
-  return (
-    <span
-      className="flex items-center gap-0.5 whitespace-nowrap text-[10px] tabular-nums text-neutral-300"
-      title={`Front ${front}, support ${st.support}, movement ${move}${siege ? '; siege: the defender\'s city value does not count' : ''}`}
-      aria-label={`front ${front}, support ${st.support}, movement ${move}`}
-    >
-      <span className="font-semibold text-neutral-100">
-        {front}-{st.support}
-      </span>
-      <span className="text-neutral-500">|</span>
-      <span className="text-sky-300">{move}</span>
-    </span>
-  )
+  return <UnitValues type={c.id} set={set} className="flex text-[10px] text-neutral-300" />
 }
 
 function ChoiceIcon({ c, colour }: { c: BuildChoice; colour: string }) {

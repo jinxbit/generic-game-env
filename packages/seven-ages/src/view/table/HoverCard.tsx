@@ -3,7 +3,8 @@
 // fort, disorder), what it pays its controller at Production (the engine's
 // own `areaPays`, read from the real state, not the plan), artefacts by name
 // with what each does, the regions and continents it counts in, a temple, whose homeland it is, and the stacks there,
-// each unit kind shown with its map icon in the stack's counter colour.
+// each unit kind shown with its map icon in the stack's counter colour and
+// its printed values (front-support | movement, ../UnitValues.tsx).
 // Your own stacks are listed in full; anyone else's only as the map shows
 // them (top counter, height, leaders), whatever the client happens to hold.
 //
@@ -27,6 +28,7 @@ import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { ink, stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
+import { UnitValues } from '../UnitValues.tsx'
 import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff } from './planDiff.ts'
@@ -49,6 +51,14 @@ const UnitMark = ({ type, fill, count }: { type: string; fill: string; count?: n
   <svg width={14} height={14} overflow="visible" className={`${count && count > 1 ? 'mr-1.5' : 'mr-0.5'} inline-block shrink-0 align-[-3px]`} aria-hidden>
     <UnitIcon type={type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} count={count} />
   </svg>
+)
+
+/** A unit kind's printed values beside its name: "(2-1 | 3)", front-support | movement. */
+const Values = ({ type, set }: { type: string; set: string | undefined }) => (
+  <span className="text-[10px] text-neutral-400">
+    {' ('}
+    <UnitValues type={type} set={set} />)
+  </span>
 )
 
 const Planned = ({ children }: { children: string }) => <span className="ml-0.5 rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
@@ -216,6 +226,8 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             const ch = s.mine ? areaChanges(was, g, area, s.empireId) : null
             const arriving = new Map(ch?.leadersArriving.map((x) => [x.leader.id, x.from]) ?? [])
             const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
+            // The counter set a kind is printed in: the counter here, else the empire's own set (a planned build, a unit gone).
+            const setOf = (type: string) => [...s.units, ...(stacksBefore.find((b) => b.empireId === s.empireId)?.units ?? [])].find((u) => u.type === type)?.set ?? (s.empireId === 'kingdom' ? 'kingdom' : (g.empires[s.empireId] ?? was.empires[s.empireId])?.counterSet)
             return (
               <li key={s.empireId} className="flex gap-1.5">
                 <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
@@ -230,6 +242,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                           {i > 0 ? ', ' : ''}
                           <UnitMark type={c.type} fill={s.colour} count={c.count} />
                           {unitName(c.type)}
+                          <Values type={c.type} set={setOf(c.type)} />
                         </span>
                       ))}
                       {!gone && s.units[0] && <span className="text-neutral-500"> (top: <UnitMark type={s.units[0].type} fill={s.colour} />{unitName(s.units[0].type)})</span>}
@@ -254,7 +267,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                         <span className="block">
                           {ch.added.map((x) => (
                             <span key={`a${x.type}`} className="mr-1.5 inline-block text-sky-200">
-                              + <UnitMark type={x.type} fill={s.colour} count={x.count} />{unitName(x.type)}{' '}
+                              + <UnitMark type={x.type} fill={s.colour} count={x.count} />{unitName(x.type)}<Values type={x.type} set={setOf(x.type)} />{' '}
                               <Planned>new (planned)</Planned>
                             </span>
                           ))}
@@ -262,6 +275,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                             <span key={`i${x.type}${x.other}`} className="mr-1.5 inline-block text-sky-200">
                               <UnitMark type={x.type} fill={s.colour} count={x.count} />
                               {unitName(x.type)}
+                              <Values type={x.type} set={setOf(x.type)} />
                               <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
                             </span>
                           ))}
@@ -296,6 +310,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                       {' — '}
                       {s.units[0] && <UnitMark type={s.units[0].type} fill={s.colour} />}
                       {stackSummary(s) || 'nothing visible'}
+                      {s.units[0] && <Values type={s.units[0].type} set={s.units[0].set} />}
                     </span>
                   )}
                 </span>

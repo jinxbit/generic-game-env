@@ -537,6 +537,27 @@ export interface GameOptions {
    */
   lateBorders: boolean
   /**
+   * Kingdom units come from the box's black kingdom counters
+   * (`GameData.kingdomPool`, data/units.ts KINGDOM_MIX). Every room from rules
+   * version 20 has it; this option gives it to a room started before, set by
+   * hand (no room button).
+   */
+  kingdomPool: boolean
+  /**
+   * From this turn on, a room started before rules version 20 has the kingdom
+   * limit (`GameData.kingdomPool`): at the start of that turn, kingdom units
+   * over their line's counters are removed at random (`trimKingdoms`). Counts
+   * from a turn so the turns already played replay as they were. 0 = off. Set
+   * by hand (Lior's game, 20 Dec 2026).
+   */
+  kingdomPoolFromTurn: number
+  /**
+   * A discarded empire's forts leave the map even where kingdom units stay
+   * (`GameData.discardForts`). Every room from rules version 21 has it; this
+   * option gives it to a room started before, set by hand (no room button).
+   */
+  discardForts: boolean
+  /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
    * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from
@@ -1365,6 +1386,18 @@ export interface GameData {
   templesStay?: boolean
   /** Shooting Star is played once the empire to start is chosen, knowing its leader number (rules version 18, window 'startPicked', before the empire is set up), rather than at the start of a Start empire ('startStart'). The choice waits on the step (`picked`) while the window is open (RULES.md AMBIG-30). */
   starAfterChoice?: boolean
+  /**
+   * Rules version 20 (or the `kingdomPool` game option): a kingdom unit is
+   * placed only while the black kingdom counters of its line last
+   * (data/units.ts KINGDOM_MIX, RULES.md AMBIG-32). Before, kingdoms had no limit.
+   */
+  kingdomPool?: boolean
+  /**
+   * Rules version 21 (or the `discardForts` game option): discarding an empire
+   * takes its forts off the map with its other non-city markers (09.002), also
+   * where its units become kingdom units. Before, a kingdom kept them (RULES.md AMBIG-33).
+   */
+  discardForts?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

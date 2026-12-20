@@ -495,7 +495,7 @@ describe('map table', () => {
     expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('washes land in its holder’s religion on the Religion map, with a key of who holds each and its temples', () => {
+  it('washes land in its holder’s religion on the Religion map, names each faith across its land, with a key of who holds each and its temples', () => {
     let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
     for (let i = 0; i < 3000 && s.status === 'active' && !Object.values(s.game.areas).some((a) => a.heldBy && a.heldBy !== 'kingdom'); i++) s = play(s, simplestMove(s, 1), i)
     const e = Object.values(s.game.empires).find((x) => Object.values(s.game.areas).some((a) => a.heldBy === x.id))
@@ -512,6 +512,9 @@ describe('map table', () => {
     expect(key).toHaveTextContent(`Islam · ${e.name}`)
     expect(key).toHaveTextContent('Judaism · no empire · 1 temple')
     expect(within(screen.getByRole('group', { name: 'Map layers' })).getByRole('button', { name: 'Sites' })).toHaveAttribute('aria-pressed', 'true')
+    // The faith is written across its land on the printed map, like an empire's name on the political map; temple-only land goes unnamed.
+    expect(screen.getAllByText('ISLAM').length).toBeGreaterThan(0)
+    expect(screen.queryByText('JUDAISM')).toBeNull()
   })
 
   it('plans a whole Manoeuvre from the Orders panel: area, destination, then the units that can get there', () => {

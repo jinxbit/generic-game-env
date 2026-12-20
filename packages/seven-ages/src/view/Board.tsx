@@ -124,6 +124,8 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   tint?: Record<AreaId, string>
   /** With `tint`: land it leaves out shows muted terrain (MUTED_TERRAIN_FILL) and the wash is near opaque, so the colours stand out like the political map's realms (religion map). */
   muted?: boolean
+  /** With `tint`: a name for tinted areas, written across each connected group of land sharing it, like the political map's realm names (the religion map's faiths; printed map only). */
+  tintNames?: Record<AreaId, string>
   /** Range map mode: areas emphasised by tone, not colour: 'dark' areas deepened, 'light' ones washed pale (Lior, 20 Dec 2026). */
   shade?: Record<AreaId, 'dark' | 'light'>
   /** Areas greyed out (out of range, nothing to do there). */
@@ -526,7 +528,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, tintNames, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -647,6 +649,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
           {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={muted ? 0.8 : 0.55} /> : null))}
         </g>
       )}
+      {tint && tintNames && shapes && game && <TintNames map={map} game={game} shapes={shapes} tint={tint} names={tintNames} />}
       {shade && shapes && (
         <g pointerEvents="none">
           {Object.entries(shade).map(([id, tone]) => (shapes[id] ? <path key={id} d={shapes[id]} {...SHADE[tone]} /> : null))}
@@ -681,7 +684,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
           const hasSite = Boolean(game && layers.sites && st && (st.city || st.fort || st.disordered || (layers.artefacts && (st.artefacts.length || st.temple))))
           const isSel = selected === a.id
           const lit = highlight?.includes(a.id) || dimmed?.includes(a.id)
-          const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy])
+          const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
           const busy = hasSite || stacks.length > 0
           // Each stack's slot: the token, and its leader counters on the right when it has units too.
           const slot = (sk: StackInfo) => TOKEN + 2.5 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
@@ -721,7 +724,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
         const leaders = game ? Object.values(game.leaders).filter((l) => l.area === a.id) : []
         const isSel = selected === a.id
         // Political map: inside a realm its name says enough.
-        const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy])
+        const nameless = Boolean(political && st?.heldBy && st.heldBy !== 'kingdom' && game?.empires[st.heldBy]) || Boolean(tintNames?.[a.id])
         const r = (a.kind === 'land' ? 16 : 20) * k
         if (shapes && !st?.city && !units.length && !leaders.length && !st?.heldBy && !isSel && !highlight?.includes(a.id) && !dimmed?.includes(a.id)) {
           return (
@@ -875,6 +878,18 @@ function RealmNames({ map, game, shapes }: { map: MapData; game: GameData; shape
     <g pointerEvents="none">
       {labels.map((l) => (
         <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} colour={l.empireId === 'kingdom' ? KINGDOM_FILL : unitColour(game.empires[l.empireId].counterSet)} />
+      ))}
+    </g>
+  )
+}
+
+/** Names across groups of tinted land (`tintNames`: the religion map's faiths), placed like the realms' names and lettered in the group's colour. */
+function TintNames({ map, game, shapes, tint, names }: { map: MapData; game: GameData; shapes: Record<string, string>; tint: Record<AreaId, string>; names: Record<AreaId, string> }) {
+  const labels = useMemo(() => realmLabels(map, game, (id) => Boolean(shapes[id]), shapes, { keyOf: (id) => names[id] ?? null, nameOf: (k) => k }), [map, game, shapes, names])
+  return (
+    <g pointerEvents="none">
+      {labels.map((l) => (
+        <RealmName key={`${l.empireId}:${l.areas[0]}`} label={l} colour={tint[l.areas[0]] ?? '#94a3b8'} />
       ))}
     </g>
   )

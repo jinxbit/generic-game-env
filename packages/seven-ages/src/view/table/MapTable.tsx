@@ -359,6 +359,20 @@ function modeTint(t: Table): Record<AreaId, string> | undefined {
   return out
 }
 
+/** The religion map's names: each faith written across the land its holders colour (not the faint temple-only land), like the political map's empire names (Lior, 20 Dec 2026). */
+function modeTintNames(t: Table): Record<AreaId, string> | undefined {
+  if (t.mode !== 'religion') return undefined
+  const out: Record<AreaId, string> = {}
+  for (const area of t.g.map.areas) {
+    if (area.kind !== 'land') continue
+    const a = t.g.areas[area.id]
+    const e = a?.heldBy && a.heldBy !== 'kingdom' ? t.g.empires[a.heldBy] : null
+    const r = e ? religionsOf(e)[0] : null
+    if (r) out[area.id] = religionName(r)
+  }
+  return out
+}
+
 /** The religions on the board, for the religion map's key: who holds each and how many temples it has. */
 function religionKey(g: GameData): { religion: Religion; empires: Empire[]; temples: number }[] {
   const out = new Map<Religion, { religion: Religion; empires: Empire[]; temples: number }>()
@@ -651,6 +665,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const shade = useMemo(() => modeShade(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tintNames = useMemo(() => modeTintNames(t), [t.mode, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const layers = useMemo(() => shownLayers(api.layout.layers, t.mode), [api.layout.layers, t.mode])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
   const [glide, setGlide] = useState<{ areas: AreaId[]; key: number }>({ areas: [], key: 0 })
@@ -719,6 +734,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         political={t.mode === 'political'}
         tint={tint}
         muted={t.mode === 'religion'}
+        tintNames={tintNames}
         shade={shade}
         highlight={highlight}
         mergeHighlight={mergeHighlight}

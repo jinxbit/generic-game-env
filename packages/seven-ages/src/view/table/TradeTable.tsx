@@ -6,12 +6,14 @@
 // how many levels to take (the ones the rules wouldn't accept are faded), a
 // gift in steps of −5 −1 +1 +5, and which Scientist card to keep. Until a
 // card is played, "Choose another partner" (TRADE_BACK) returns the trader to
-// "Trade with whom?" without an Undo.
+// "Trade with whom?" without an Undo. Under the result, each side's levels
+// are listed part by part (won, started it, a more advanced partner,
+// Autocracy…) so the total can be checked.
 
 import { useState } from 'react'
 import { undone } from '../undone.ts'
 import { cardById } from '../../data/cards/index.ts'
-import type { GameAction, UnitId } from '../../types.ts'
+import type { GameAction, TradeResult, UnitId } from '../../types.ts'
 import { specialsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
@@ -79,6 +81,7 @@ export function TradeTable({ t }: { t: Table }) {
       ? 'Neither side came out ahead.'
       : `${r.winner === 'deck' ? 'Distant lands' : t.empireName(r.winner)} won the trade.` +
         Object.entries(r.advanced)
+          .filter(([id]) => !r.why?.[id])
           .map(([id, n]) => ` ${t.empireName(id)} may advance ${n} level${n === 1 ? '' : 's'}.`)
           .join('') +
         Object.entries(r.income)
@@ -140,6 +143,7 @@ export function TradeTable({ t }: { t: Table }) {
           </div>
         )}
         {result && <p className="mb-2 text-neutral-200">{result}</p>}
+        {r && <LevelBreakdown t={t} r={r} />}
         {settling && (
           <div className="flex flex-col gap-2">
             {canAdvance !== null && (
@@ -212,6 +216,31 @@ export function TradeTable({ t }: { t: Table }) {
         )}
         {!waiting && !settling && <p className="text-xs text-neutral-400">Waiting for {t.state.pendingPlayerIds.map(t.name).join(', ')}…</p>}
       </div>
+    </div>
+  )
+}
+
+/** How each side's levels add up (Lior, 20 Dec 2026): one line per gain or loss, then the total. */
+function LevelBreakdown({ t, r }: { t: Table; r: TradeResult }) {
+  const rows = Object.entries(r.advanced).filter(([id]) => r.why?.[id]?.length)
+  if (!rows.length) return null
+  return (
+    <div className="mb-2 flex flex-col gap-1" aria-label="Levels gained">
+      {rows.map(([id, n]) => (
+        <div key={id} className="rounded border border-neutral-800 px-2 py-1 text-xs">
+          <div className="text-neutral-200">
+            {t.empireName(id)} may advance <strong>{n}</strong> level{n === 1 ? '' : 's'}:
+          </div>
+          <ul className="mt-0.5">
+            {r.why![id].map((p, i) => (
+              <li key={i} className="flex gap-2 text-neutral-400">
+                <span className={`w-6 text-right tabular-nums ${p.n < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>{p.n < 0 ? `−${-p.n}` : `+${p.n}`}</span>
+                <span>{p.why}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
   )
 }

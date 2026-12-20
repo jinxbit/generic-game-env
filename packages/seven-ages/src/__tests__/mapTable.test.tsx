@@ -17,6 +17,7 @@ import { buildOptions } from '../view/buildOptions.ts'
 import { parseCounterSet, STATS } from '../data/units.ts'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE } from '../engine/query.ts'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { problem } from '../view/probe.ts'
 import { reachers, routes } from '../view/movePlanner.ts'
 
@@ -494,6 +495,25 @@ describe('map table', () => {
     expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('washes land in its holder’s religion on the Religion map, with a key of who holds each and its temples', () => {
+    let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    for (let i = 0; i < 3000 && s.status === 'active' && !Object.values(s.game.areas).some((a) => a.heldBy && a.heldBy !== 'kingdom'); i++) s = play(s, simplestMove(s, 1), i)
+    const e = Object.values(s.game.empires).find((x) => Object.values(s.game.areas).some((a) => a.heldBy === x.id))
+    if (!e) throw new Error('no empire on the map')
+    const islam = Object.values(ARTEFACT_BY_ID).find((a) => a.kind === 'religion' && a.religion === 'islam')!
+    const free = s.game.map.areas.find((a) => a.kind === 'land' && !s.game.areas[a.id].heldBy)!
+    s = arrange(s, (g) => {
+      g.empires[e.id].cardArtefacts.push(islam.id)
+      g.areas[free.id].temple = { religion: 'judaism', empireId: e.id }
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Religion' }))
+    const key = screen.getByLabelText('Religions')
+    expect(key).toHaveTextContent(`Islam · ${e.name}`)
+    expect(key).toHaveTextContent('Judaism · no empire · 1 temple')
+    expect(within(screen.getByRole('group', { name: 'Map layers' })).getByRole('button', { name: 'Sites' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('plans a whole Manoeuvre from the Orders panel: area, destination, then the units that can get there', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 3000 && s.status === 'active'; i++) {
@@ -666,6 +686,31 @@ describe('empires dock on a desktop', () => {
     const pinned = screen.getByRole('region', { name: `Current empire: ${s.game.empires[acting].name}` })
     expect(within(pinned).getByText('Acting now')).toBeTruthy()
     expect(within(pinned).getByText('acting')).toBeTruthy()
+  })
+
+  it('ends the empire card and its tooltip with the rest of its printed card', () => {
+    let s = newGame({ players: 3 })
+    const actingOf = (x: GameState) => {
+      const st = x.game.step as { empireId?: unknown }
+      return typeof st.empireId === 'string' ? st.empireId : null
+    }
+    for (let i = 0; i < 400 && !actingOf(s); i++) s = play(s, simplestMove(s, 1), i)
+    const e = s.game.empires[actingOf(s)!]
+    const c = cardById(e.cardId!)
+    render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={e.owner} submitting={false} onAction={() => {}} platform={platform} />)
+    const pinned = screen.getByRole('region', { name: `Current empire: ${e.name}` })
+    const details = pinned.querySelector(`[data-empire-card-details="${c.id}"]`)!
+    expect(details).toBeTruthy()
+    expect(details.textContent).toContain(`#${c.id} · value ${c.value}`)
+    expect(details.textContent).toContain(`Event: ${c.event.name}`)
+    expect(details.textContent).toContain(c.event.text.split('\n')[0])
+    // Last thing on the card.
+    expect(details.parentElement!.lastElementChild).toBe(details)
+    // The tooltip: the same, at its foot.
+    // (Its name is a disabled button before the empire holds an area; its Trade figure opens the tooltip too.)
+    fireEvent.mouseMove(within(pinned).getByText('Trade', { selector: 'span' }), { clientX: 50, clientY: 50 })
+    const tip = screen.getByRole('tooltip', { name: `${e.name} empire` })
+    expect(tip.lastElementChild!.getAttribute('data-empire-card-details')).toBe(String(c.id))
   })
 })
 

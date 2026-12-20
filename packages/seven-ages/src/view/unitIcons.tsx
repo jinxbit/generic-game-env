@@ -59,15 +59,40 @@ export const SITE_ICONS: Record<string, Draw> = {
   fort: (k) => `<path d="M4 30V8h5v4h4V8h6v4h4V8h5v22z"/><path d="M12.5 30v-7q3.5-4.5 7 0v7z" fill="${k}"/><path d="M9 16h3v4H9zM20 16h3v4h-3z" fill="${k}"/>`,
 }
 
-/** A unit type's icon on a chip in the counter colour, `size` wide and high, its corner at (x, y). */
-export const UnitIcon = memo(function UnitIcon({ type, x, y, size, fill, ink }: { type: string; x: number; y: number; size: number; fill: string; ink: string }) {
+/**
+ * A unit type's icon on a chip in the counter colour, `size` wide and high, its corner at (x, y).
+ * With a `count` above 1, how many there are sits on the icon itself as a round
+ * badge on its bottom-right corner, rather than as text beside it (Lior, 20 Dec 2026).
+ * The badge reaches a little past the chip, so the svg doesn't clip it.
+ */
+export const UnitIcon = memo(function UnitIcon({ type, x, y, size, fill, ink, count }: { type: string; x: number; y: number; size: number; fill: string; ink: string; count?: number }) {
   return (
-    <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" data-unit-icon={type}>
+    <svg x={x} y={y} width={size} height={size} viewBox="-4 -4 40 40" overflow="visible" data-unit-icon={type}>
       <rect x={-3} y={-3} width={38} height={38} rx={5} fill={fill} stroke="#0b0f17" strokeWidth={2} />
       <g fill={ink} dangerouslySetInnerHTML={{ __html: (UNIT_ICONS[type] ?? SITE_ICONS[type])?.(fill, ink) ?? '' }} />
+      {count !== undefined && count > 1 && <CountBadge count={count} />}
     </svg>
   )
 })
+
+/** The count badge of UnitIcon, in its 40-unit viewBox: white on near-black, wider for two digits. */
+function CountBadge({ count }: { count: number }) {
+  const text = String(count)
+  const r = 13
+  const w = text.length > 1 ? 2 * r + 9 * (text.length - 1) : 2 * r
+  // Centred on the right edge, a little above the bottom, so it hangs past the
+  // chip sideways (where the layouts leave room) more than downwards.
+  const cx = 35
+  const cy = 30
+  return (
+    <g data-unit-count={count}>
+      <rect x={cx - w / 2} y={cy - r} width={w} height={2 * r} rx={r} fill="#0b0f17" stroke="#f9fafb" strokeWidth={2} />
+      <text x={cx} y={cy + 7.5} textAnchor="middle" fontSize={22} fontWeight={800} fill="#f9fafb">
+        {text}
+      </text>
+    </g>
+  )
+}
 
 /**
  * A unit type's icon alone, for a counter that draws its own background (`fill`

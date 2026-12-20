@@ -1,0 +1,78 @@
+// The rest of an empire's card, at the foot of its Empires dock card
+// (./EmpiresPanel.tsx) and of its empire tooltip (./EmpireTip.tsx): what the
+// printed card says that those don't already show live (Lior, 20 Dec 2026,
+// "Empire panel and pop up should display additional card details in the
+// end"). The card's number and value, the ages it is printed for (and the
+// conditional ones, ../startConditionsText.ts), its starting money, trade
+// number, leaders and set-up, its start areas, its named leaders, and its
+// event (when it may be played, its text, and whether this version runs it).
+// The tooltip, which shows neither elsewhere, also asks for the special and
+// the artefact in full; the dock card already shows both above.
+//
+// The card tooltip (./CardTip.tsx) shows the same printed lines for a card in
+// hand.
+
+import { cardById, hasCard } from '../../data/cards/index.ts'
+import { ArtefactDetails } from '../ArtefactBadge.tsx'
+import { agesText } from '../agesText.ts'
+import { eventSummary } from '../eventSummaries.ts'
+import { NamedLeader } from '../LeaderTags.tsx'
+import { SpecialText, specialsRules } from '../SpecialText.tsx'
+import { conditionalStarts, onlyIfText } from '../startConditionsText.ts'
+import { TIMING_LETTER, type Table } from './context.ts'
+
+export function EmpireCardDetails({ t, cardId, special = false, artefact = false, className = '' }: { t: Table; cardId: number | null | undefined; special?: boolean; artefact?: boolean; className?: string }) {
+  if (!cardId || !hasCard(cardId)) return null
+  const c = cardById(cardId)
+  const e = c.empire
+  const nameOf = (a: string) => {
+    const grid = t.g.map.areas.find((x) => x.id === a)?.grid
+    return grid ? `${t.areaName(a)} (${grid})` : t.areaName(a)
+  }
+  const also = conditionalStarts(e, nameOf)
+  const onlyIf = onlyIfText(e, nameOf)
+  const starts = e.starts.map((a) => t.areaName(a)).join(', ')
+  return (
+    <div className={`flex flex-col gap-0.5 ${className}`} data-empire-card-details={c.id}>
+      <div className="font-semibold text-amber-200">
+        Card · {e.name} #{c.id} · value {c.value}
+      </div>
+      <div className="text-neutral-400">
+        Age{e.ages.length === 1 ? '' : 's'} {agesText(e.ages)}
+        {onlyIf ? `, ${onlyIf}` : ''}
+        {also.map((x, i) => (
+          <span key={i} className="text-amber-200/80">
+            {' · '}also age{x.ages.length === 1 ? '' : 's'} {agesText(x.ages)} {x.when}
+          </span>
+        ))}
+      </div>
+      <div className="text-neutral-400">
+        Starts with ${e.money}
+        {e.moneyPerAge ? ` +${e.moneyPerAge}/age` : ''} · trade {e.trade} · {e.leaders} leader{e.leaders === 1 ? '' : 's'}
+        {e.setup ? ` · set-up ${e.setup > 0 ? '+' : ''}${e.setup}` : ''}
+      </div>
+      {starts && <div className="text-neutral-400">Start areas: {starts}</div>}
+      {e.namedLeaders?.length ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-neutral-400">
+          Named leaders:
+          {e.namedLeaders.map((l) => (
+            <NamedLeader key={l.name} name={l.name} types={l.types} age={l.age} />
+          ))}
+        </div>
+      ) : null}
+      {special && e.specialText && (
+        <div className="leading-snug">
+          <span className="text-amber-200">Special: </span>
+          <SpecialText card={c} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
+        </div>
+      )}
+      {artefact && <ArtefactDetails id={c.artefact} />}
+      <div className="text-sky-300">
+        Event: {c.event.name} <span className="text-neutral-500">({c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})</span>
+      </div>
+      {eventSummary(c) && <div className="font-medium text-neutral-100">{eventSummary(c)}</div>}
+      <div className="whitespace-pre-line text-neutral-300">{c.event.text}</div>
+      <div className="text-neutral-500">{c.event.hook ? 'The rules apply this event.' : 'Logged only in this version: apply it yourselves.'}</div>
+    </div>
+  )
+}

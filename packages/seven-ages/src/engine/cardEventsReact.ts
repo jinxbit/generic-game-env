@@ -286,7 +286,7 @@ function satrapChoices(ctx: Ctx): AreaId[] {
   return startsOf(e).filter((a) => unitsIn(ctx, a).some((u) => u.empireId !== e.id))
 }
 
-const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat']
+const ALL_MOMENTS: EventMoment[] = ['civilise', 'destiny', 'production', 'setup', 'startEmpire', 'productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun']
 
 /** The empires in play whose card's event could be played at this moment (Infiltration, Lateral moves aside): the event has an effect for it and its timing allows it. */
 function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
@@ -618,7 +618,15 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
 
   // ---- Trade (rules version 12): played at the start of the Trade, for the whole action (AMBIG-22).
   sweetDeal: tradeCard('sweetDeal', 'Sweet Deal', 'trade number and Range +1', true),
-  crackTrader: tradeCard('crackTrader', 'Crack Trader', 'the winner doubles its progress (+3 at most)', true),
+  // c98 Crack Trader: "play at the start of a trade". Rules version 22: once the partner is chosen, before cards are put up (RULES.md AMBIG-34); before, with the other trade cards.
+  crackTrader: {
+    at: ['tradeStart', 'tradeBegun'],
+    can: (ctx, _player, moment) => (moment === 'tradeBegun') === Boolean(ctx.g.crackTraderAtTrade),
+    run(ctx, play) {
+      if ((play.moment === 'tradeBegun') !== Boolean(ctx.g.crackTraderAtTrade)) fail(ctx.g.crackTraderAtTrade ? 'Play Crack Trader once the trade partner is chosen.' : 'Play Crack Trader at the start of the Trade.')
+      tradeCard('crackTrader', 'Crack Trader', 'the winner doubles its progress (+3 at most)', true).run(ctx, play)
+    },
+  },
   jointVenture: tradeCard('jointVenture', 'Joint Venture', 'each empire progressing less than 3 levels progresses 1 more', true),
   grifter: tradeCard('grifter', 'Grifter', 'it may change its card once the cards are shown'),
   multilateralism: tradeCard('multilateralism', 'Multilateralism', 'it draws a card it may trade instead (1 glory if it wins)'),

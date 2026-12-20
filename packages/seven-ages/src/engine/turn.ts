@@ -24,7 +24,7 @@ import { involvedInAction, openWindow } from './windows.ts'
 import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart, resumeChosenStart, resumeStartPicked } from './start.ts'
-import { beginTrade } from './trade.ts'
+import { beginTrade, resumeTrade } from './trade.ts'
 import { adjacentDiscardGlory, discardEmpire, endOfAction, trimKingdoms } from './upkeep.ts'
 import { marriageActionEnds } from './marriage.ts'
 
@@ -92,6 +92,8 @@ export function beginTurn(ctx: Ctx): void {
     g.kingdomPool = true
     trimKingdoms(ctx)
   }
+  // A room started before rules version 22 can take on Crack Trader's timing from a turn on (option `crackTraderFromTurn`, Lior's game, 20 Dec 2026).
+  if (ctx.opts.crackTraderFromTurn && g.turn >= ctx.opts.crackTraderFromTurn) g.crackTraderAtTrade = true
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []
@@ -438,6 +440,7 @@ export function resumeWindow(ctx: Ctx, w: NonNullable<Ctx['g']['window']>): void
   }
   if (w.moment === 'harvest') return startHarvest(ctx, true)
   if (w.moment === 'turnStart') return markerPhase(ctx)
+  if (w.moment === 'tradeBegun') return resumeTrade(ctx)
   if (w.moment === 'markersPlaced') return afterMarkers(ctx)
   if (w.moment === 'startPicked') return resumeStartPicked(ctx)
   if (w.moment === 'startChosen') return resumeChosenStart(ctx, w.marker, w.empireId)

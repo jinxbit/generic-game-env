@@ -36,6 +36,7 @@ import {
   type NumberPart,
 } from './query.ts'
 import { finishMarker } from './turn.ts'
+import { involvedInAction, openWindow } from './windows.ts'
 
 /** Empires of other players this empire may trade with (05.001-05.003), preferring ones that haven't traded this turn. */
 export function tradePartners(ctx: Ctx, e: Empire): EmpireId[] {
@@ -95,7 +96,15 @@ export function tradeWith(ctx: Ctx, player: PlayerId, partner: EmpireId | 'deck'
   }
   g.step = { kind: 'trade', marker: step.marker, player, trade }
   say(ctx, `${e.name} trade with ${partner === 'deck' ? 'the deck' : g.empires[partner].name}.`)
+  // Rules version 22 (hotseat): Crack Trader is played now that the partner is known, before any card is put up (RULES.md AMBIG-34).
+  const marker = g.markers.find((m) => m.id === step.marker) ?? null
+  if (g.crackTraderAtTrade && openWindow(ctx, 'tradeBegun', marker, e, involvedInAction(ctx, e))) return
   autoPlayEmptyHands(ctx)
+}
+
+/** The 'tradeBegun' window has closed: the trade goes on to its cards. */
+export function resumeTrade(ctx: Ctx): void {
+  if (ctx.g.step.kind === 'trade') autoPlayEmptyHands(ctx)
 }
 
 /**
@@ -342,6 +351,8 @@ function reveal(ctx: Ctx): void {
     advanced[winner] += more
     why[winner] = [...(why[winner] ?? []), { n: more, why: 'Crack Trader doubles it (3 more at most)' }]
   }
+  // Rules version 22: played on one trade, so a second trade (Venetians, Minoans) doesn't double too.
+  if (g.crackTraderAtTrade && e.eventEffects) e.eventEffects = e.eventEffects.filter((x) => x.effect !== 'crackTrader')
   // Joint Venture (c85): each empire progressing less than 3 levels progresses 1 more.
   if (actionEffect(ctx, e, 'jointVenture'))
     for (const x of [e, partner])

@@ -401,8 +401,8 @@ function ChangeEvent({ t }: { t: Table }) {
   )
 }
 
-const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', startPicked: 'start', startChosen: 'start', actionEnd: 'any', discard: 'discard', retreat: 'manoeuvre' } as const
-const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', startPicked: 'Start empire', startChosen: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire', retreat: 'A retreat' } as const
+const WINDOW_TIMING = { productionStart: 'production', manoeuvreStart: 'manoeuvre', tradeStart: 'trade', freeProgress: 'any', harvest: 'harvest', conflict: 'manoeuvre', turnStart: 'any', markersPlaced: 'any', destinyStart: 'destiny', startStart: 'start', startPicked: 'start', startChosen: 'start', actionEnd: 'any', discard: 'discard', retreat: 'manoeuvre', tradeBegun: 'trade' } as const
+const WINDOW_WORDS = { productionStart: 'Production', manoeuvreStart: 'Manoeuvre', tradeStart: 'Trade', freeProgress: 'Free progress', harvest: 'Harvest glory', conflict: 'Conflict', turnStart: 'A new turn', markersPlaced: 'Flipping action markers', destinyStart: 'Destiny', startStart: 'Start empire', startPicked: 'Start empire', startChosen: 'Start empire', actionEnd: 'The end of the action', discard: 'Discarding the empire', retreat: 'A retreat', tradeBegun: 'Trade' } as const
 
 /** Another empire's action starts and you may play a card now (./windows.ts; hotseat, rules version 12). */
 function WindowFlow({ t }: { t: Table }) {
@@ -424,11 +424,13 @@ function WindowFlow({ t }: { t: Table }) {
   const fight = w.moment === 'retreat' && t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
   // Your own Trade starting: the same cards are offered again beside the partners (TradeStartEvents), so passing here moves on to them.
   const ownTrade = w.moment === 'tradeStart' && Boolean(w.empireId && t.g.empires[w.empireId]?.owner === t.me)
+  // A trade whose partner is chosen (rules version 22): Crack Trader is played now, before any card is put up.
+  const traded = w.moment === 'tradeBegun' && t.g.step.kind === 'trade' ? t.g.step.trade : null
   const retreating = fight?.pendingRetreat ? (t.g.empires[fight[fight.pendingRetreat.side].empireId as string]?.name ?? 'neutral kingdom') : null
   return (
     <div>
       <Question sub="Only the cards you could play now are shown. Pass when you are done.">
-        {picked ? `${t.name(picked.player)} ${picked.player === t.me ? 'raise' : 'raises'} the ${cardById(picked.cardId).empire.name} in ${(picked.starts ?? cardById(picked.cardId).empire.starts).map(t.areaName).join(', ')}.` : w.moment === 'startChosen' && w.empireId && t.g.empires[w.empireId] ? `The ${who} rise in ${startsOf(t.g.empires[w.empireId]).map(t.areaName).join(', ')}.` : retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
+        {traded ? `${who} trade with ${traded.partner === 'deck' ? 'distant lands' : t.empireName(traded.partner)}, before any card is put up.` : picked ? `${t.name(picked.player)} ${picked.player === t.me ? 'raise' : 'raises'} the ${cardById(picked.cardId).empire.name} in ${(picked.starts ?? cardById(picked.cardId).empire.starts).map(t.areaName).join(', ')}.` : w.moment === 'startChosen' && w.empireId && t.g.empires[w.empireId] ? `The ${who} rise in ${startsOf(t.g.empires[w.empireId]).map(t.areaName).join(', ')}.` : retreating ? `The ${retreating} retreat from ${t.areaName((t.g.step as { conflict: { area: string } }).conflict.area)}.` : w.moment === 'conflict' && t.g.step.kind === 'conflicts' && t.g.step.conflict ? `A round of conflict in ${t.areaName(t.g.step.conflict.area)} starts.` : w.empireId ? `${who} ${t.g.empires[w.empireId]?.owner === t.me ? 'start' : 'starts'} ${w.moment === 'tradeStart' ? 'a' : 'its'} ${WINDOW_WORDS[w.moment]}.` : `${WINDOW_WORDS[w.moment]} is next.`} Play a card?
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />

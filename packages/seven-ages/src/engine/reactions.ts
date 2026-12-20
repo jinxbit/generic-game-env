@@ -33,7 +33,7 @@ import { cardById } from '../data/cards/index.ts'
 import type { PlayerId, ReactionPart, ReactionPlay, WindowMoment } from '../types.ts'
 
 /** The moments other players are asked at (./windows.ts). */
-export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat']
+export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun']
 import { recordBattleReactions } from './battleCards.ts'
 import { chronicle, clone, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
 
@@ -141,7 +141,7 @@ export function effectText(cardId: number): string {
   return at.map((m) => MOMENT_WORDS[m as WindowMoment]).join(', ')
 }
 
-const MOMENT_WORDS: Record<WindowMoment, string> = { productionStart: 'the start of a Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade', freeProgress: 'Free progress', harvest: 'the start of Harvest glory', conflict: 'a round of conflict', turnStart: 'the start of a turn', markersPlaced: 'the end of marker placement', destinyStart: 'the start of a Destiny', startStart: 'the start of a Start empire', startPicked: 'an empire chosen to start', startChosen: 'an empire chosen to start', actionEnd: 'the end of an action', discard: 'an empire being discarded', retreat: 'a side retreating from a conflict' }
+const MOMENT_WORDS: Record<WindowMoment, string> = { productionStart: 'the start of a Production', manoeuvreStart: 'the start of a Manoeuvre', tradeStart: 'the start of a Trade', freeProgress: 'Free progress', harvest: 'the start of Harvest glory', conflict: 'a round of conflict', turnStart: 'the start of a turn', markersPlaced: 'the end of marker placement', destinyStart: 'the start of a Destiny', startStart: 'the start of a Start empire', startPicked: 'an empire chosen to start', startChosen: 'an empire chosen to start', actionEnd: 'the end of an action', discard: 'an empire being discarded', retreat: 'a side retreating from a conflict', tradeBegun: 'a trade, once the partner is chosen' }
 
 /** In words, what a card's cancel part cancels. */
 export function cancelText(cardId: number): string {

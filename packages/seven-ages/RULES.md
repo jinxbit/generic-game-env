@@ -522,6 +522,16 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     from a given turn with the `startChoiceFromTurn` game option (no room
     button; set by hand, like Lior's Restless Wilds). It counts from a turn
     so the turns already played replay as they were.
+- **AMBIG-31 (the Black Sea and the Eastern Mediterranean, rules version 19).**
+  The map digitised no border between the Black Sea and the Eastern
+  Mediterranean. Lior 2026-12-20, from the printed map: the two seas are
+  connected. Unlike AMBIG-28 this is a new neighbour, not a way that was
+  closed, and a neighbour counts for more than moves (a hurricane's reach,
+  reinforcements, aircraft range), so an old log could replay differently.
+  From version 19 setup adds the border to a new game's copy of the map
+  (`LATE_BORDERS`, engine/map.ts); the built-in map data stays as it was. A
+  room started earlier can take it on with the `lateBorders` game option (no
+  room button; set by hand, like Lior's Restless Wilds).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

@@ -23,6 +23,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
+import { LATE_BORDERS } from '../../engine/map.ts'
 import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
@@ -86,7 +87,12 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       crossings.push({ a: b.a, b: b.b, d: `M${(p[0] + 0.5) * S} ${(p[1] + 0.5) * S}L${(qx + 0.5) * S} ${(q[1] + 0.5) * S}` })
       crossed.add(`${b.a}|${b.b}`).add(`${b.b}|${b.a}`)
     }
-    for (const [ba, bb] of g.connectors) {
+    // A late border this game's map has (engine/map.ts LATE_BORDERS) that the grid doesn't draw as touching gets a connector too.
+    const has = new Set(map.borders.map((b) => `${b.a}|${b.b}`))
+    const late = (LATE_BORDERS[map.id] ?? [])
+      .filter((b) => (has.has(`${b.a}|${b.b}`) || has.has(`${b.b}|${b.a}`)) && !sharedEdges(g, b.a, b.b).length)
+      .map((b): [string, string] => [b.a, b.b])
+    for (const [ba, bb] of [...g.connectors, ...late]) {
       if (crossed.has(`${ba}|${bb}`)) continue
       const b = { a: ba, b: bb, arrow: arrows.has(`${ba}|${bb}`) || arrows.has(`${bb}|${ba}`) }
       let best: { p: Cell; q: Cell; d: number } | null = null

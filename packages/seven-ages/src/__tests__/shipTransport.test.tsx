@@ -62,7 +62,9 @@ describe('ship transport in the planner', () => {
     const r = routes(s, me, [], pick, [])
     expect(r.size).toBeGreaterThan(0)
     // Together to a coast-to-coast neighbour, the spears walking (AMBIG-27): no split is needed there.
-    expect([...r.values()].every((legs) => legs.length === 1)).toBe(true)
+    // (Further off the stack may split: since the Black Sea meets the Eastern Mediterranean, AMBIG-31, one spear can sail to Armenia while the other walks.)
+    const coastToCoast = new Set(together.map((path) => path[0]))
+    expect([...r].filter(([to]) => coastToCoast.has(to)).every(([, legs]) => legs.length === 1)).toBe(true)
     // A ship and one land unit go together, overseas too.
     const pair = routes(s, me, [], [ship, spears[0]], [])
     const overseas = [...pair.keys()].filter((to) => !destinations(s, s.game, me, [spears[0]], []).has(to) && s.game.map.areas.find((a) => a.id === to)?.kind === 'land')

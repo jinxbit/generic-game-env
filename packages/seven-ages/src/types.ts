@@ -530,6 +530,13 @@ export interface GameOptions {
    */
   templesStay: boolean
   /**
+   * The map's late borders (engine/map.ts LATE_BORDERS, RULES.md AMBIG-31:
+   * the Black Sea to the Eastern Mediterranean on the CE map). Every room from
+   * rules version 19 has them; this option gives them to a room started
+   * before, set by hand (no room button).
+   */
+  lateBorders: boolean
+  /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
    * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from

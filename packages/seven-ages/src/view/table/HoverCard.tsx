@@ -30,6 +30,7 @@ import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
 import { areaChanges, listDiff, type UnitGroup } from './planDiff.ts'
+import { disorderHelp } from './disorderHelp.ts'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -48,6 +49,52 @@ const UnitMark = ({ type, fill }: { type: string; fill: string }) => (
 )
 
 const Planned = ({ children }: { children: string }) => <span className="ml-0.5 rounded bg-sky-900/70 px-1 text-[10px] text-sky-200">{children}</span>
+
+/**
+ * How the area's own empire can remove its disorder by actions, with the
+ * exact figures (./disorderHelp.ts): units in a Manoeuvre, money in Civilise.
+ * Read from the plan's view, so a manoeuvre being planned counts the units it
+ * brings in.
+ */
+function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
+  const h = disorderHelp(t.viewCtx, area)
+  if (!h) return null
+  const e = t.view.empires[h.empireId]
+  const mine = Boolean(t.me && e?.owner === t.me)
+  const who = mine ? 'You have' : `The ${t.empireName(h.empireId)} have`
+  const short = h.need - h.have
+  return (
+    <div className="mt-0.5 text-[11px] leading-snug" data-testid="restore-order">
+      <div className="text-neutral-400">To remove the disorder:</div>
+      <div className="pl-2">
+        <strong className="text-neutral-200">Manoeuvre:</strong>{' '}
+        {h.populist ? (
+          <>the Populist here removes it with no units needed and none lost (see Leaders).</>
+        ) : (
+          <>
+            have <strong className="text-neutral-50">{h.need} units</strong> here ({h.parts.join(', ')}; a fort counts as 1). {who} {h.have}
+            {short > 0 ? <span className="text-rose-300">, {short} short</span> : <span className="text-emerald-300">, enough</span>}.{' '}
+            {h.fort ? 'The fort keeps the order, so no unit is lost.' : 'One unit, the weakest, is lost to the policing.'}
+          </>
+        )}
+        {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: only in areas held when it began.</span> : ' Only in an area held when the Manoeuvre begins.'}
+      </div>
+      <div className="pl-2">
+        <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong> (its income, at least $5{h.populistIncomeIgnored ? '; the Populist’s doubling is not charged' : ''}). {who} ${h.money}
+        {h.money < h.cost ? <span className="text-rose-300">, ${h.cost - h.money} short</span> : <span className="text-emerald-300">, enough</span>}.
+      </div>
+      <div className="pl-2">
+        <strong className="text-neutral-200">Leaders:</strong>{' '}
+        {h.populist
+          ? 'a Populist here removes it in a Manoeuvre with no units needed and none lost.'
+          : h.populistsElsewhere.length
+            ? `move ${h.populistsElsewhere.map((l) => `${l.name} (Populist, in ${t.areaName(l.area)})`).join(' or ')} here in a Manoeuvre, then remove it there with no units needed and none lost.`
+            : 'a Populist here would remove it in a Manoeuvre with no units needed; the empire has none on the map.'}{' '}
+        Leaders don’t count as units.
+      </div>
+    </div>
+  )
+}
 
 /** `inline`: drawn in a panel (the phone's area sheet, ./MapTable.tsx) rather than as a tooltip. */
 export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId; inline?: boolean }) {
@@ -135,6 +182,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
           )}
         </div>
       )}
+      <RestoreOrder t={t} area={area} />
       {arts.kept.length + arts.added.length + arts.gone.length > 0 && (
         <ul className="mt-0.5">
           <li className="text-neutral-400">Artefacts:</li>

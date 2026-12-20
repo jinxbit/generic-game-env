@@ -14,6 +14,9 @@
 //    leaders. Units that get there only with one of those leaders (in the
 //    Strategist's movement, a Strategist: 06.074) say so, and picking them
 //    picks the leader too.
+//    "Add all units" picks every unit that can get there (with the leaders
+//    some need; units planned elsewhere only if nothing else can come), "Clear
+//    all" unpicks every unit and leader.
 // 3. Send: one move per start area (each area's units are a stack), checked
 //    together against the rules first (movesTo): a row that can't go, or a
 //    plan the rules refuse, is shown in red and nothing is sent. Arriving
@@ -109,6 +112,11 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
     unitIds: units.filter((id) => t.g.units[id]?.area === start),
     leaderIds: leaders.filter((id) => t.g.leaders[id]?.area === start),
   }))
+  // Add all (Lior, 20 Dec 2026): every unit that can reach the target, with any leader it needs to get there.
+  // Units already planned elsewhere only when nothing else can come, so it never quietly redirects a planned move.
+  const fresh = [...rows.values()].flat().filter((r) => !r.redirect)
+  const addRows = fresh.length ? fresh : [...rows.values()].flat()
+  const addAll = { units: addRows.flatMap((r) => r.unitIds), leaders: [...new Set(addRows.flatMap((r) => r.leaderIds ?? []))] }
   const chosen = picks.filter((x) => x.unitIds.length)
   const result = chosen.length ? movesTo(t.state, me, p.plan, target, picks) : null
   const blocked = Boolean(result && (result.error || Object.keys(result.problems).length))
@@ -122,6 +130,14 @@ export function MoveTo({ t, p, from }: { t: Table; p: NonNullable<Table['moving'
         {conflictAt(target) && <span className="text-rose-300">⚔ another empire is there</span>}
         <button type="button" className="ml-auto text-sky-300 hover:underline" onClick={() => pickTarget(null)}>
           ← Other area
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choose units">
+        <button type="button" className={chip(false)} disabled={addAll.units.every((id) => units.includes(id))} onClick={() => (setUnits([...new Set([...units, ...addAll.units])]), setLeaders([...new Set([...leaders, ...addAll.leaders])]))}>
+          Add all units
+        </button>
+        <button type="button" className={chip(false)} disabled={!units.length && !leaders.length} onClick={() => (setUnits([]), setLeaders([]))}>
+          Clear all
         </button>
       </div>
       {[...rows].map(([start, rs]) => {

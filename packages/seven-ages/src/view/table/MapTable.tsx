@@ -30,8 +30,8 @@ import { placementLimit } from '../../engine/production.ts'
 import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
-import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
-import { MapSvg } from '../Board.tsx'
+import type { AreaId, Empire, EmpireId, GameAction, GameData, GameOptions, Religion } from '../../types.ts'
+import { MapSvg, mixColour } from '../Board.tsx'
 import { GridMap } from '../grid/GridMap.tsx'
 import { hasGrid } from '../grid/gridLayout.ts'
 import { buildOptions, toggleBuildPick } from '../buildOptions.ts'
@@ -39,7 +39,8 @@ import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
-import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
+import { RELIGION_COLOUR, religionName, type Layers } from '../MapPieces.tsx'
+import { ReligionSign } from '../religionSigns.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
@@ -54,11 +55,11 @@ import { EmpireTipCard, type EmpirePeek } from './EmpireTip.tsx'
 import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandTray, handPickMode } from './HandTray.tsx'
-import { HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
+import { harvestEvents, HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
 import { EventsPanel, playsThisTurn } from './EventsPanel.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
-import { Orders } from './Orders.tsx'
+import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
@@ -337,18 +338,60 @@ function modeShade(t: Table): Record<AreaId, 'dark' | 'light'> | undefined {
   return out
 }
 
-/** Map-mode washes: each realm's religion. */
+/**
+ * The religion map: each empire's land washed in its religion's colour; land
+ * whose holder has none but that keeps a temple, faintly in the temple's
+ * (temples stay when an empire falls); every other land muted, like the
+ * political map's neutral land (Board's `muted`). Land only: a sea's outline
+ * takes in its islands, so a wash there would cover them.
+ */
 function modeTint(t: Table): Record<AreaId, string> | undefined {
-  if (t.mode === 'religion') {
-    const out: Record<AreaId, string> = {}
-    for (const [id, a] of Object.entries(t.g.areas)) {
-      const e = a.heldBy && a.heldBy !== 'kingdom' ? t.g.empires[a.heldBy] : null
-      const r = e ? religionsOf(e)[0] : null
-      if (r) out[id] = RELIGION_COLOUR[r]
-    }
-    return out
+  if (t.mode !== 'religion') return undefined
+  const out: Record<AreaId, string> = {}
+  for (const area of t.g.map.areas) {
+    if (area.kind !== 'land') continue
+    const a = t.g.areas[area.id]
+    const e = a?.heldBy && a.heldBy !== 'kingdom' ? t.g.empires[a.heldBy] : null
+    const r = e ? religionsOf(e)[0] : null
+    if (r) out[area.id] = RELIGION_COLOUR[r]
+    else if (a?.temple) out[area.id] = mixColour(RELIGION_COLOUR[a.temple.religion], '#475569', 0.55)
   }
-  return undefined
+  return out
+}
+
+/** The religions on the board, for the religion map's key: who holds each and how many temples it has. */
+function religionKey(g: GameData): { religion: Religion; empires: Empire[]; temples: number }[] {
+  const out = new Map<Religion, { religion: Religion; empires: Empire[]; temples: number }>()
+  const entry = (r: Religion) => out.get(r) ?? out.set(r, { religion: r, empires: [], temples: 0 }).get(r)!
+  for (const e of Object.values(g.empires)) for (const r of religionsOf(e)) entry(r).empires.push(e)
+  for (const a of Object.values(g.areas)) if (a.temple) entry(a.temple.religion).temples++
+  return (Object.keys(RELIGION_COLOUR) as Religion[]).filter((r) => out.has(r)).map((r) => out.get(r)!)
+}
+
+/** The religion map's key, under the mode bar: each religion's colour and sign, who holds it, its temples. */
+function ReligionKey({ t }: { t: Table }) {
+  const rows = religionKey(t.g)
+  return (
+    <div className="pointer-events-auto max-w-xs rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1.5 text-xs text-neutral-200" aria-label="Religions">
+      {rows.length === 0 && <div className="text-neutral-400">No religion on the board yet.</div>}
+      {rows.map(({ religion, empires, temples }) => (
+        <div key={religion} className="flex items-start gap-1.5 py-0.5">
+          <svg viewBox="0 0 10 10" className="mt-px h-4 w-4 shrink-0" aria-hidden>
+            <circle cx={5} cy={5} r={4.6} fill={RELIGION_COLOUR[religion]} stroke="#0b0f17" strokeWidth={0.5} />
+            <ReligionSign religion={religion} cx={5} cy={5} size={6.4} back={RELIGION_COLOUR[religion]} />
+          </svg>
+          <div>
+            <span className="font-semibold">{religionName(religion)}</span>
+            <span className="text-neutral-400">
+              {empires.length ? ` · ${empires.map((e) => e.name).join(', ')}` : ' · no empire'}
+              {temples ? ` · ${temples} temple${temples === 1 ? '' : 's'}` : ''}
+            </span>
+          </div>
+        </div>
+      ))}
+      {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Faint: a temple in land whose holder has no religion.</div>}
+    </div>
+  )
 }
 
 const MODES: { id: MapMode; label: string }[] = [
@@ -370,9 +413,14 @@ const LAYERS: { key: keyof Layers; label: string }[] = [
 /** Contents lists what each area holds, so it always shows these, whatever the layer toggles say (Lior, 19 Dec 2026). */
 const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'sites', 'artefacts']
 
-/** The layers the map draws: the player's toggles, with Contents' own always on. */
+/** The religion map always shows the temples (they draw with sites and artefacts). */
+const RELIGION_LAYERS: (keyof Layers)[] = ['sites', 'artefacts']
+
+/** The layers the map draws: the player's toggles, with Contents' and Religion's own always on. */
 function shownLayers(layers: Layers, mode: MapMode): Layers {
-  return mode === 'contents' ? { ...layers, units: true, sites: true, artefacts: true } : layers
+  if (mode === 'contents') return { ...layers, units: true, sites: true, artefacts: true }
+  if (mode === 'religion') return { ...layers, sites: true, artefacts: true }
+  return layers
 }
 
 const VIEWS: { id: MapView; label: string; title: string }[] = [
@@ -428,10 +476,10 @@ function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi
       <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
         {LAYERS.map((l) => {
           const off = l.key === 'homelands' && t.mode !== 'political'
-          const always = t.mode === 'contents' && CONTENTS_LAYERS.includes(l.key)
+          const always = (t.mode === 'contents' && CONTENTS_LAYERS.includes(l.key)) || (t.mode === 'religion' && RELIGION_LAYERS.includes(l.key))
           const on = always || (layers[l.key] && !off)
           return (
-            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political mode' : always ? 'Always shown in Contents' : undefined} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
+            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political mode' : always ? `Always shown in ${t.mode === 'religion' ? 'Religion' : 'Contents'}` : undefined} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
               {l.label}
             </button>
           )
@@ -670,6 +718,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         openStacks={api.layout.openStacks}
         political={t.mode === 'political'}
         tint={tint}
+        muted={t.mode === 'religion'}
         shade={shade}
         highlight={highlight}
         mergeHighlight={mergeHighlight}
@@ -687,6 +736,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
       />
       <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
         <MapModeBar t={t} api={api} compact={compact} />
+        {t.mode === 'religion' && <ReligionKey t={t} />}
         {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
       </div>
@@ -887,6 +937,11 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    (Lior, 17 Dec 2026: "on mobile, the combat panel doesn't exist" — it was
  *    inside the Log): marked while a battle is being fought, it opens the
  *    battle board and the result of any recent battle again.
+ *    While actions are chosen (placing or drafting markers; Lior, 20 Dec
+ *    2026) the row is trimmed: no Plan tab (the markers and their Lock in
+ *    button are all in the Orders), the Empires right left of the Orders
+ *    (Combat moves out past the Events), and no Harvest tab: the Harvest is
+ *    laid over the whole map instead (HarvestOnMap), ✕ folding it away.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    the plan's send button is mirrored above it, and so is a Battle button
@@ -912,9 +967,8 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   const tabRow = useRef<HTMLDivElement>(null)
   const [tall, setTall] = useState(false)
   // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored over the map.
-  const planRef = useRef<HTMLDivElement>(null)
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
-  const submit = useSubmitMirror(planRef)
+  const submit = useSubmitMirror(planTarget)
   // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
   const movingFrom = t.moving?.origin ?? null
   const buildArea = t.building && t.selected && t.building.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length)) ? t.selected : null
@@ -945,30 +999,39 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
   // A long press shows what a hover would (../longPress.tsx).
   const root = useRef<HTMLDivElement>(null)
   const pressTip = useLongPressHover(root)
+  // Choosing actions (placing or drafting markers; Lior, 20 Dec 2026): no Plan tab (the markers and their Lock in button are all in the Orders),
+  // the Empires right left of the Orders, and the Harvest laid over the map (HarvestOnMap) rather than in a tab.
+  const choosing = t.g.step.kind === 'markers' || t.g.step.kind === 'draft'
+  const harvestTab: SheetTab = { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> }
+  const combatTab: SheetTab = { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') }
+  const empiresTab: SheetTab = { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> }
   // The game leftwards of the Orders, nearest first; the turn rightwards.
-  const tabs: SheetTab[] = [
+  const all: (SheetTab | false)[] = [
     { id: 'chronicle', label: 'Chronicle', render: () => render('chronicle') },
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
-    { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> },
+    !choosing && harvestTab,
+    choosing && combatTab,
     { id: 'events', label: 'Events', badge: playsThisTurn(t.g), render: () => <EventsPanel t={t} /> },
-    { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
-    { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },
+    empiresTab,
+    !choosing && combatTab,
     {
       id: 'orders',
       label: 'Orders',
       render: () => (
         <PlanDockTarget.Provider value={planTarget}>
-          <Orders t={t} />
+          <PhoneOrders.Provider value>
+            <Orders t={t} />
+          </PhoneOrders.Provider>
         </PlanDockTarget.Provider>
       ),
     },
-    {
+    !choosing && {
       id: 'plan',
       label: 'Plan',
       render: () => (
-        <div ref={planRef} className="flex h-full min-h-0 flex-col">
+        <div className="flex h-full min-h-0 flex-col">
           <div ref={setPlanTarget} className="peer flex min-h-0 flex-1 flex-col gap-2 [&>section]:max-h-none [&>section]:flex-1" />
           <p className="hidden text-neutral-500 peer-empty:block">Nothing to plan at this step: the Orders tab has the question.</p>
         </div>
@@ -999,12 +1062,17 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       render: () => (t.me && t.state.status === 'active' ? <TurnNoteBox note={t.turnNote} submitting={t.submitting} myTurn={t.myTurn} expanded /> : <p className="text-neutral-500">No note to write now.</p>),
     },
   ]
+  const tabs = all.filter((x): x is SheetTab => x !== false)
   const at = tabs.findIndex((x) => x.id === current)
   const step = (d: 1 | -1) => {
     if (open !== 'tabs') return
     const next = tabs[at + d]
     if (next) setCurrent(next.id)
   }
+  // A tab gone with the step (the Plan, the Harvest while choosing actions): back to the Orders.
+  useEffect(() => {
+    if (at < 0) setCurrent('orders')
+  }, [at])
   // The tab on show stays in view in the tab row.
   useEffect(() => {
     tabRow.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
@@ -1037,6 +1105,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
       <TopBar t={t} platform={platform} />
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <MapStage t={t} api={api} platform={platform} render={render} focus={t.focus} compact onAreaPick={onAreaPick} />
+        {choosing && <HarvestOnMap t={t} />}
         <div className="absolute bottom-3 left-3 z-30 flex flex-col items-start gap-2">
           {conflict && !boardUp && (
             <button type="button" onClick={() => t.setCombatOpen(true)} className="max-w-[60vw] truncate rounded-lg border border-rose-500 bg-rose-800 px-3 py-2 text-sm font-semibold text-white shadow-xl">
@@ -1102,6 +1171,41 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
         </div>
       </section>
     </div>
+  )
+}
+
+/**
+ * A phone's Harvest while actions are chosen (Lior, 20 Dec 2026: "in mobile, the
+ * Harvest panel should be laid on the map"): the Harvest panel over the whole map
+ * space the panel below leaves, as wide as that panel, scrolling on its own. ✕
+ * folds it to a small Harvest button that opens it again; the next Harvest opens
+ * it by itself.
+ */
+function HarvestOnMap({ t }: { t: Table }) {
+  const last = harvestEvents(t.g).at(-1)?.seq ?? null
+  const [folded, setFolded] = useState<number | null>(null)
+  if (last === null) return null
+  if (folded === last) {
+    return (
+      <button type="button" onClick={() => setFolded(null)} aria-label="Show the Harvest" className="absolute top-2 right-2 z-20 flex items-center gap-1 rounded-lg border border-neutral-600 bg-neutral-900/90 px-2 py-1.5 text-xs text-neutral-200 shadow-xl">
+        <HarvestIcon />
+        Harvest
+      </button>
+    )
+  }
+  return (
+    <section aria-label="Harvest on the map" className="absolute inset-0 z-30 flex flex-col border-b border-neutral-700 bg-neutral-950 text-xs">
+      <div className="flex shrink-0 items-center gap-1 border-b border-neutral-800 px-2 py-1 text-neutral-300">
+        <HarvestIcon />
+        <span className="font-semibold">Harvest</span>
+        <button type="button" className="ml-auto px-1.5 text-sm text-neutral-400" onClick={() => setFolded(last)} aria-label="Fold the Harvest away">
+          ✕
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 [&_h3]:text-sm!">
+        <HarvestPanel t={t} />
+      </div>
+    </section>
   )
 }
 
@@ -1180,11 +1284,10 @@ function LogTabs({ render, chatUnread }: { render: RenderPanel; chatUnread: numb
  * its label, whether it is enabled, and a press that clicks the real one — so
  * the mirror can never send anything the Orders themselves would not.
  */
-function useSubmitMirror(ref: RefObject<HTMLDivElement | null>): { label: string; disabled: boolean; press: () => void } | null {
+function useSubmitMirror(root: HTMLElement | null): { label: string; disabled: boolean; press: () => void } | null {
   const [seen, setSeen] = useState<{ label: string; disabled: boolean } | null>(null)
   useEffect(() => {
-    const root = ref.current
-    if (!root) return
+    if (!root) return setSeen(null)
     const read = () => {
       const el = sendButton(root)
       const next = el ? { label: (el.textContent ?? '').replace(/\s+/g, ' ').trim() || 'Send', disabled: el.disabled || el.getAttribute('aria-disabled') === 'true' } : null
@@ -1194,13 +1297,12 @@ function useSubmitMirror(ref: RefObject<HTMLDivElement | null>): { label: string
     const observer = new MutationObserver(read)
     observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'hidden'] })
     return () => observer.disconnect()
-  }, [ref])
-  if (!seen) return null
+  }, [root])
+  if (!seen || !root) return null
   return {
     ...seen,
     press: () => {
-      const root = ref.current
-      const el = root && sendButton(root)
+      const el = sendButton(root)
       if (el && !el.disabled) el.click()
     },
   }

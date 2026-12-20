@@ -1328,7 +1328,7 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
  * panel, on a desktop and on a phone alike (Lior, 17 Dec 2026: one panel,
  * no separate Build tab). The area buttons go left-most first, then top-most,
  * as the areas lie on the map (./areaOrder.ts). Areas are picked several at once — a click here or
- * on the map adds or drops one (Lior, 19 Dec 2026) — and a unit clicked is
+ * on the map adds or drops one (Lior, 19 Dec 2026), or replaces picks that can build nothing more (../buildOptions.ts toggleBuildPick) — and a unit clicked is
  * planned in each picked area that takes it. A picked area that can't take
  * anything more while others still can is marked, and so is one that can't
  * take the unit pointed at; a unit with too few counters (or too little money)

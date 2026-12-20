@@ -587,7 +587,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     const s = t.g.step
     if (t.myTurn && s.kind === 'setup' && s.stage === 'capital' && t.selected === a) return t.act({ type: 'SETUP_CAPITAL', area: a })
     if (t.myTurn && s.kind === 'conflicts' && !s.conflict && s.areas.includes(a)) return t.act({ type: 'RESOLVE_CONFLICT', area: a })
-    // Building: a click on an area the build offers adds it to the picks, or drops it — like the Orders' area buttons (./Orders.tsx BuildPicker;
+    // Building: a click on an area the build offers adds it to the picks, drops it, or replaces picks that can build nothing more (../buildOptions.ts toggleBuildPick) — like the Orders' area buttons (./Orders.tsx BuildPicker;
     // Lior, 19 Dec 2026: choose build areas on the map too). An area with nothing at all left can't be picked there either.
     const offered = b?.areas.find((x) => x.id === a)
     if (b && offered) {

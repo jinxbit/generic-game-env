@@ -8,7 +8,7 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { contextFor, gameDefinition, type GameState } from '../rules.ts'
-import { landAreasOf } from '../engine/query.ts'
+import { ix, landAreasOf } from '../engine/query.ts'
 import { religiousValue } from '../engine/harvest.ts'
 import { createRandom } from '@game-platform/sdk'
 import { arrange, newGame, play } from '../testing.ts'
@@ -75,5 +75,44 @@ describe('Temples in the Civilise planner', () => {
     fireEvent.click(within(areaStep).getByRole('button', { name: new RegExp(`^${name(areas[0])}`) }))
     // The plan now holds that temple.
     expect(document.body.textContent).toContain(`Temple of Islam in ${name(areas[0])}`)
+  }, 120000)
+
+  // Lior, 20 Dec 2026: "When building a temple, warn if it's going to cause a
+  // disorder. Same for tearing temples."
+  it('warns on a temple button when building or tearing it down disorders an area', () => {
+    const { s: base, areas } = templeMoment()
+    const st = base.game.step
+    if (st.kind !== 'civilise') throw new Error('not civilising')
+    const neighbours = (a: string) => [...(ix(contextFor(base, null)).neighbours.get(a) ?? [])]
+    // Two neighbouring areas of the empire: a Christian temple in one, so Islam next door disorders it.
+    const pair = areas.flatMap((a) => areas.filter((b) => b !== a && neighbours(a).includes(b)).map((b) => [a, b] as const))[0]
+    if (!pair) throw new Error('no two neighbouring areas')
+    const [home, next] = pair
+    const s = arrange(base, (g) => {
+      g.areas[next].temple = { religion: 'christianity', empireId: st.empireId! }
+    })
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const disorders = (part: { type: 'BUILD_TEMPLE'; area: string; religion: 'islam' } | { type: 'DESTROY_TEMPLE'; area: string }) => {
+      const r = gameDefinition.applyAction(s, { type: 'CIVILISE', playerId: st.player, parts: [part], end: false }, createRandom('t', 0))
+      if (!r.ok) throw new Error(r.error)
+      return Object.keys(r.state.game.areas).filter((a) => r.state.game.areas[a].disordered && !s.game.areas[a].disordered)
+    }
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const temples = [...document.querySelectorAll('section')].find((x) => x.firstElementChild?.textContent?.includes('Temples'))!
+    fireEvent.click(within(temples.querySelector('[data-pick-step="1"]') as HTMLElement).getByRole('button', { name: 'Islam' }))
+    const areaStep = temples.querySelector('[data-pick-step="2"]') as HTMLElement
+    for (const b of within(areaStep).getAllByRole('button')) {
+      const a = areas.find((x) => (b.textContent ?? '').startsWith(name(x)))
+      if (!a) continue
+      const hit = disorders({ type: 'BUILD_TEMPLE', area: a, religion: 'islam' })
+      if (hit.length) expect(b.textContent).toContain(`disorders ${hit.map(name).join(', ')}`)
+      else expect(b.textContent).not.toContain('disorders')
+    }
+    expect(disorders({ type: 'BUILD_TEMPLE', area: home, religion: 'islam' })).toContain(next)
+    // Tearing the Christian temple down disorders its own area.
+    const tear = within(temples.querySelector('[aria-label="Tear down a temple"]') as HTMLElement).getByRole('button', { name: new RegExp(name(next)) })
+    const hit = disorders({ type: 'DESTROY_TEMPLE', area: next })
+    expect(hit).toContain(next)
+    expect(tear.textContent).toContain(`disorders ${hit.map(name).join(', ')}`)
   }, 120000)
 })

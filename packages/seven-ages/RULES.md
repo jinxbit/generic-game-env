@@ -547,7 +547,10 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   kingdom only if at least one counter can be placed there; otherwise it is
   treated as with Option 10 off. A destroyed or converted kingdom unit goes
   back to the box. A room started earlier can take it on with the
-  `kingdomPool` game option (no room button; set by hand).
+  `kingdomPool` game option, or from a given turn with `kingdomPoolFromTurn`:
+  at the start of that turn, kingdom units over their line's counters are
+  removed at random, and an area left with none is no longer a kingdom's
+  (Lior's game, 20 Dec 2026; no room button, set by hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

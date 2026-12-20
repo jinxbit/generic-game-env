@@ -4,7 +4,7 @@
 // (09.001-09.003), which a wiped-out empire shares.
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
-import { UNIT_TYPES } from '../data/units.ts'
+import { KINGDOM_MIX, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Empire, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
@@ -190,3 +190,33 @@ export function adjacentDiscardGlory(ctx: Ctx, gone: Empire): void {
 }
 
 export const KINGDOM_TYPES = UNIT_TYPES.filter((t) => !['elephant', 'nuke', 'starwars'].includes(t.cls))
+
+/**
+ * Remove kingdom units over their line's black counters (RULES.md AMBIG-32),
+ * picked at random; an area left with none is no longer a kingdom's. For a
+ * room that takes on the limit mid-game (`kingdomPoolFromTurn`).
+ */
+export function trimKingdoms(ctx: Ctx): void {
+  const byLine = new Map<string, Unit[]>()
+  for (const u of Object.values(ctx.g.units)) {
+    if (u.empireId !== 'kingdom') continue
+    const line = UNIT_TYPE[u.type].line
+    byLine.set(line, [...(byLine.get(line) ?? []), u])
+  }
+  const areas = new Set<AreaId>()
+  let removed = 0
+  for (const [line, units] of [...byLine].sort(([a], [b]) => a.localeCompare(b))) {
+    const over = units.length - (KINGDOM_MIX[line] ?? 0)
+    if (over <= 0) continue
+    for (const u of ctx.rng.shuffle([...units].sort((a, b) => a.id.localeCompare(b.id))).slice(0, over)) {
+      areas.add(u.area)
+      removeUnit(ctx, u.id)
+      removed += 1
+    }
+  }
+  for (const a of areas) {
+    const st = ctx.g.areas[a]
+    if (st.heldBy === 'kingdom' && unitsIn(ctx, a, 'kingdom').length === 0) st.heldBy = null
+  }
+  if (removed) chronicle(ctx, { kind: 'kingdomsTrimmed', text: `The neutral kingdoms shrink to the counters in the box: ${removed} kingdom unit${removed === 1 ? '' : 's'} removed.`, areas: [...areas] })
+}

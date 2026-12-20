@@ -544,6 +544,14 @@ export interface GameOptions {
    */
   kingdomPool: boolean
   /**
+   * From this turn on, a room started before rules version 20 has the kingdom
+   * limit (`GameData.kingdomPool`): at the start of that turn, kingdom units
+   * over their line's counters are removed at random (`trimKingdoms`). Counts
+   * from a turn so the turns already played replay as they were. 0 = off. Set
+   * by hand (Lior's game, 20 Dec 2026).
+   */
+  kingdomPoolFromTurn: number
+  /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
    * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from

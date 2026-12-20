@@ -70,3 +70,20 @@ describe('kingdom units are limited to the black counters (rules version 20)', (
     expect(world(old({ kingdomPool: true })).g.kingdomPool).toBe(true)
   })
 })
+
+describe('a running room takes on the limit from a turn (kingdomPoolFromTurn)', () => {
+  it('removes kingdom units over the counters at random, freeing emptied areas', async () => {
+    const { trimKingdoms } = await import('../engine/upkeep.ts')
+    registerGame(gameDefinitionV19)
+    const v19 = world(createNewGame({ gameId: 'g', gameType: gameDefinition.id, rulesVersion: 19, playMode: 'live', options: { ...options, kingdomPoolFromTurn: 2 }, players: seatPlayers(2), setupRandom: testRandom(1) }) as GameState)
+    raise(v19, 'archer', KINGDOM_MIX.archer + 3)
+    discardEmpire(v19, v19.g.empires.e1, 'test')
+    for (const u of kingdomUnits(v19, 'archer')) v19.g.areas[u.area].heldBy = 'kingdom'
+    const before = kingdomUnits(v19, 'archer').map((u) => u.area)
+    v19.g.kingdomPool = true
+    trimKingdoms(v19)
+    const after = kingdomUnits(v19, 'archer')
+    expect(after).toHaveLength(KINGDOM_MIX.archer)
+    for (const a of before) if (!after.some((u) => u.area === a)) expect(v19.g.areas[a].heldBy).toBeNull()
+  })
+})

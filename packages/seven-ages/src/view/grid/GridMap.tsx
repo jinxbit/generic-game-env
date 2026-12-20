@@ -23,7 +23,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
-import { frontierColour, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
@@ -537,7 +537,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
 }
 
 /** Props compared by content: the table rebuilds these lists and maps on every render (a hover, say). */
-const BY_CONTENT = new Set(['highlight', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'arrows', 'layers'])
+const BY_CONTENT = new Set(['highlight', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'shade', 'arrows', 'layers'])
 
 /**
  * The three copies are hundreds of shapes each, so they re-render only when
@@ -573,7 +573,7 @@ function fitName(name: string, width: number, max: number): number {
   return Math.min(max, (width * 1.75) / Math.max(4, name.length))
 }
 
-function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -707,6 +707,11 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
       {tint && (
         <g pointerEvents="none">
           {Object.entries(tint).map(([id, colour]) => (outline.has(id) ? <path key={id} d={outline.get(id)} fill={colour} opacity={0.45} /> : null))}
+        </g>
+      )}
+      {shade && (
+        <g pointerEvents="none">
+          {Object.entries(shade).map(([id, tone]) => (outline.has(id) ? <path key={id} d={outline.get(id)} {...SHADE[tone]} /> : null))}
         </g>
       )}
       {/* Selected (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}

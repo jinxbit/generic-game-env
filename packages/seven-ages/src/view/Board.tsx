@@ -94,6 +94,9 @@ export function unitColour(set: string): string {
   return COLOUR_HEX[colour]?.[shade] ?? '#999999'
 }
 
+/** Range mode's tones: in-range areas deepened, the rest washed pale, so the terrain still shows through. */
+export const SHADE = { dark: { fill: '#000000', opacity: 0.25 }, light: { fill: '#ffffff', opacity: 0.6 } } as const
+
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
@@ -116,6 +119,8 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   political?: boolean
   /** Areas washed in a colour (map modes: range, religion). */
   tint?: Record<AreaId, string>
+  /** Range map mode: areas emphasised by tone, not colour: 'dark' areas deepened, 'light' ones washed pale (Lior, 20 Dec 2026). */
+  shade?: Record<AreaId, 'dark' | 'light'>
   /** Areas greyed out (out of range, nothing to do there). */
   fade?: AreaId[]
   /**
@@ -516,7 +521,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -621,6 +626,11 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
       {tint && shapes && (
         <g pointerEvents="none">
           {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={0.55} /> : null))}
+        </g>
+      )}
+      {shade && shapes && (
+        <g pointerEvents="none">
+          {Object.entries(shade).map(([id, tone]) => (shapes[id] ? <path key={id} d={shapes[id]} {...SHADE[tone]} /> : null))}
         </g>
       )}
       {/* Under the markers, so cities, leaders and stacks stay readable. */}

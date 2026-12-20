@@ -15,9 +15,10 @@ import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices, playEvent } from '../engine/events.ts'
 import { incomeOf } from '../engine/production.ts'
 import { controller, leaderNumber } from '../engine/query.ts'
-import { contextFor, gameDefinitionV7 } from '../rules.ts'
+import { contextFor, gameDefinitionV7, type GameState } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, Step } from '../types.ts'
+import { vizierTakes } from '../view/eventTargets.ts'
 
 const card = (no: number) => CE_ID_BASE + no
 
@@ -84,6 +85,10 @@ describe('Vizier (c92, c143)', () => {
     const ctx = world()
     ctx.g.discard.push(card(10), card(143))
     civilising(ctx, 92)
+    // The Orders panel names the card it will take before it is played.
+    const view = { game: ctx.g } as GameState
+    expect(vizierTakes(view, card(92))).toBe(card(143))
+    expect(vizierTakes(view, card(74))).toBeUndefined()
     playEv(ctx, 92)
     expect(ctx.g.players.p1.hand).toEqual([card(143)])
     expect(ctx.g.discard.slice(-2)).toEqual([card(10), card(92)])

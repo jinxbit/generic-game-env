@@ -1,17 +1,16 @@
 // The Harvest report: who stands where after a Harvest, and why.
 //
-// Two sizes. The preview (HarvestPreview) is what the Harvest panel shows
-// (HarvestPanel: its own panel, layout id `harvest`, a tab under the Empires
-// by default and "Harvest" on a phone; Lior, 17 Dec 2026: "move the harvest
-// details into its own panel") and what the H on the action track (TopBar)
-// opens: the players' standings in a line each, then every empire ranked by
-// the glory it received at this Harvest, with what scored it. Right after a
-// Harvest (`harvestJustHappened`) the Orders keep one line that points there,
-// and the desktop brings the Harvest tab to the front once. Its Expand button
-// opens the full report (HarvestOverlay) over the map — the whole screen on a
-// phone — where earlier Harvests can be paged through. The full report is
-// tabbed (HARVEST_TABS), so later views (trends over the turns…) plug in as
-// more tabs:
+// The Harvest panel (HarvestPanel: its own panel, layout id `harvest`, a tab
+// under the Empires by default and "Harvest" on a phone; Lior, 17 Dec 2026:
+// "move the harvest details into its own panel") shows the full report, with
+// ◀ ▶ for earlier Harvests. Since 20 Dec 2026 the Orders keep no line or
+// "Report" button for it (Lior: "make it into its own panel"); right after a
+// Harvest (`harvestJustHappened`) the panel's tab gets a badge and the desktop
+// brings it to the front once. The H on the action track (TopBar) opens the
+// short form (HarvestPreview: the players' standings in a line each, then
+// every empire ranked by the glory it received), whose Expand button opens the
+// full report over the map (HarvestOverlay). The full report is tabbed
+// (HARVEST_TABS), so later views (trends over the turns…) plug in as more tabs:
 //   - Standings: players ranked before and after, the glory moved earlier
 //     this turn (marked ◆), bought glory and Harvest scoring;
 //   - Empires: each empire's own rows — value against the best rival's, place,
@@ -177,6 +176,15 @@ export function empiresByGlory(t: Table, d: HarvestData): EmpireHarvest[] {
  * line beside it elsewhere — the action selection's rows (./Orders.tsx
  * MarkersFlow; Lior, 17 Dec 2026). Empty before the first Harvest.
  */
+/** Each player's glory gained over the last turn (its earlier gains and its Harvest: after − start), for the top bar during marker placement (Lior, 20 Dec 2026); null before any Harvest or for an event that predates `before`. */
+export function lastTurnGain(t: Table): { turn: number; byPlayer: Map<PlayerId, number> } | null {
+  const ev = harvestEvents(t.g).at(-1)
+  if (!ev) return null
+  const rows = standings(t, (ev.data ?? {}) as HarvestData)
+  if (!rows) return null
+  return { turn: ev.turn, byPlayer: new Map(rows.map((r) => [r.player, r.after - r.start])) }
+}
+
 export function lastHarvestGlory(t: Table): { turn: number; of: number; byEmpire: Map<EmpireId, EmpireHarvest> } | null {
   const ev = harvestEvents(t.g).at(-1)
   if (!ev) return null
@@ -184,15 +192,15 @@ export function lastHarvestGlory(t: Table): { turn: number; of: number; byEmpire
   return { turn: ev.turn, of: rows.length, byEmpire: new Map(rows.map((r) => [r.empireId, r])) }
 }
 
-/** "+3 · 2nd of 9": an empire's glory and place at the latest Harvest, with the why in its title; nothing if it wasn't scored. */
-export function HarvestGloryChip({ id, last }: { id: EmpireId; last: ReturnType<typeof lastHarvestGlory> }) {
+/** "Last Harvest: +3 glory, 2nd of 9 · Cities 1st +2 · …": an empire's glory, place and why at the latest Harvest, shown under the highlighted row of the marker panel only (Lior, 20 Dec 2026); nothing if it wasn't scored. */
+export function HarvestGloryLine({ id, last }: { id: EmpireId; last: ReturnType<typeof lastHarvestGlory> }) {
   const r = last?.byEmpire.get(id)
   if (!last || !r) return null
   const why = r.scored.map((l) => `${l.what}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${signed(l.glory)}`).join(' · ') || 'nothing scored'
   return (
-    <span className="shrink-0 rounded bg-neutral-800/80 px-1 text-[11px] text-neutral-400 tabular-nums" title={`Last Harvest (turn ${last.turn}): ${signed(r.glory)} glory, ${ordinal(r.rank)} of ${last.of} empires — ${why}`} aria-label={`Last Harvest: ${signed(r.glory)} glory, ${ordinal(r.rank)} of ${last.of}`}>
-      <strong className={gloryClass({ glory: r.glory })}>{signed(r.glory)}</strong> · {ordinal(r.rank)}/{last.of}
-    </span>
+    <p className="text-[11px] text-neutral-400" aria-label={`Last Harvest: ${signed(r.glory)} glory, ${ordinal(r.rank)} of ${last.of}`}>
+      Last Harvest (turn {last.turn}): <strong className={gloryClass({ glory: r.glory })}>{signed(r.glory)}</strong> glory, {ordinal(r.rank)} of {last.of} · <span className="text-neutral-500">{why}</span>
+    </p>
   )
 }
 
@@ -570,7 +578,7 @@ export function HarvestPreview({ t, event, onExpand, nav }: { t: Table; event: C
   )
 }
 
-/** The Harvest panel: the latest Harvest's preview, ◀ ▶ for earlier ones (back to the latest when a new one comes), Expand for the full report. */
+/** The Harvest panel: the latest Harvest's full report, ◀ ▶ for earlier ones (back to the latest when a new one comes). It replaced the Orders' "Report" button (Lior, 20 Dec 2026). */
 export function HarvestPanel({ t }: { t: Table }) {
   const events = harvestEvents(t.g)
   const last = events.at(-1)?.seq ?? null
@@ -579,38 +587,22 @@ export function HarvestPanel({ t }: { t: Table }) {
   const at = pick && pick.last === last ? pick.at : events.length - 1
   const i = Math.min(Math.max(at, 0), events.length - 1)
   const btn = 'rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
-  const nav =
-    events.length > 1 ? (
-      <>
-        <button type="button" className={btn} disabled={i <= 0} onClick={() => setPick({ last, at: i - 1 })} aria-label="Earlier harvest">
-          ◀
-        </button>
-        <button type="button" className={btn} disabled={i >= events.length - 1} onClick={() => setPick({ last, at: i + 1 })} aria-label="Later harvest">
-          ▶
-        </button>
-      </>
-    ) : null
-  return <HarvestPreview t={t} event={events[i]} nav={nav} onExpand={() => t.setHarvestView(events[i].seq)} />
-}
-
-/** The one line the Orders keep right after a Harvest: the details are in the Harvest panel, and the button opens the full report. */
-export function HarvestNotice({ t, event }: { t: Table; event: ChronicleEvent }) {
-  const d = (event.data ?? {}) as HarvestData
-  const mine = t.me ? standings(t, d)?.find((s) => s.player === t.me) : undefined
   return (
-    <div className="flex items-center gap-2 rounded border border-amber-800/60 bg-amber-950/30 px-2 py-1 text-xs text-amber-100" aria-label="Harvest scored">
-      <span className="min-w-0 flex-1">
-        Harvest of turn {event.turn} scored
-        {mine && (
-          <>
-            : you are {ordinal(mine.rankAfter)} with <strong className="text-amber-200">{mine.after}</strong> glory
-          </>
-        )}
-        . <span className="text-neutral-400">Details in the Harvest panel.</span>
-      </span>
-      <button type="button" className="shrink-0 rounded border border-amber-700 bg-amber-900/40 px-2 py-0.5 hover:bg-amber-900/70" onClick={() => t.setHarvestView(event.seq)} aria-label="Open the Harvest report">
-        Report ⤢
-      </button>
+    <div className="flex flex-col gap-1.5" data-key-role="info">
+      {events.length > 1 && (
+        <div className="flex items-center gap-1">
+          <button type="button" className={btn} disabled={i <= 0} onClick={() => setPick({ last, at: i - 1 })} aria-label="Earlier harvest">
+            ◀
+          </button>
+          <button type="button" className={btn} disabled={i >= events.length - 1} onClick={() => setPick({ last, at: i + 1 })} aria-label="Later harvest">
+            ▶
+          </button>
+          <span className="ml-1 text-xs text-neutral-500">
+            {i + 1} of {events.length}
+          </span>
+        </div>
+      )}
+      <HarvestReport key={events[i].seq} t={t} event={events[i]} />
     </div>
   )
 }

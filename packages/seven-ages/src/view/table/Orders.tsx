@@ -1990,10 +1990,9 @@ function MovingUnits({ t, unitIds, leaderIds }: { t: Table; unitIds: string[]; l
         const label = UNIT_TYPE[k.type]?.name ?? k.type
         return (
           <span key={`${k.type}|${k.set}`} className="inline-flex items-center gap-0.5 whitespace-nowrap" title={`${k.count} × ${label}`}>
-            <svg width={14} height={14} className="shrink-0" aria-hidden>
-              <UnitIcon type={k.type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} />
+            <svg width={14} height={14} overflow="visible" className={`shrink-0 ${k.count > 1 ? 'mr-1' : ''}`} aria-hidden>
+              <UnitIcon type={k.type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} count={k.count} />
             </svg>
-            {k.count > 1 && <span className="font-semibold text-neutral-200">{k.count}×</span>}
             {label}
           </span>
         )

@@ -29,7 +29,7 @@ import { ink, stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
 import { LeaderChip, LeaderTags, leaderTypesText } from '../LeaderTags.tsx'
-import { areaChanges, listDiff, type UnitGroup } from './planDiff.ts'
+import { areaChanges, listDiff } from './planDiff.ts'
 import { disorderHelp } from './disorderHelp.ts'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -41,10 +41,13 @@ const money = (v: number) => {
   return `$${whole || !half ? whole : ''}${half}`
 }
 
-/** A unit kind as the map draws it, in the stack's counter colour, sized to sit in a line of text. */
-const UnitMark = ({ type, fill }: { type: string; fill: string }) => (
-  <svg width={14} height={14} className="mr-0.5 inline-block shrink-0 align-[-3px]" aria-hidden>
-    <UnitIcon type={type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} />
+/**
+ * A unit kind as the map draws it, in the stack's counter colour, sized to sit in a line of text;
+ * with `count` above 1 the number sits on the icon as a badge (UnitIcon), so it needs a little more room on its right.
+ */
+const UnitMark = ({ type, fill, count }: { type: string; fill: string; count?: number }) => (
+  <svg width={14} height={14} overflow="visible" className={`${count && count > 1 ? 'mr-1.5' : 'mr-0.5'} inline-block shrink-0 align-[-3px]`} aria-hidden>
+    <UnitIcon type={type} x={0} y={0} size={14} fill={fill} ink={ink(fill)} count={count} />
   </svg>
 )
 
@@ -213,7 +216,6 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
             const ch = s.mine ? areaChanges(was, g, area, s.empireId) : null
             const arriving = new Map(ch?.leadersArriving.map((x) => [x.leader.id, x.from]) ?? [])
             const unitName = (type: string) => UNIT_TYPE[type]?.name ?? type
-            const group = (x: UnitGroup) => `${unitName(x.type)}${x.count > 1 ? ` ×${x.count}` : ''}`
             return (
               <li key={s.empireId} className="flex gap-1.5">
                 <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.colour }} />
@@ -226,9 +228,8 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                       {now.map((c, i) => (
                         <span key={c.type}>
                           {i > 0 ? ', ' : ''}
-                          <UnitMark type={c.type} fill={s.colour} />
+                          <UnitMark type={c.type} fill={s.colour} count={c.count} />
                           {unitName(c.type)}
-                          {c.count > 1 ? ` ×${c.count}` : ''}
                         </span>
                       ))}
                       {!gone && s.units[0] && <span className="text-neutral-500"> (top: <UnitMark type={s.units[0].type} fill={s.colour} />{unitName(s.units[0].type)})</span>}
@@ -253,28 +254,28 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
                         <span className="block">
                           {ch.added.map((x) => (
                             <span key={`a${x.type}`} className="mr-1.5 inline-block text-sky-200">
-                              + <UnitMark type={x.type} fill={s.colour} />{group(x)}{' '}
+                              + <UnitMark type={x.type} fill={s.colour} count={x.count} />{unitName(x.type)}{' '}
                               <Planned>new (planned)</Planned>
                             </span>
                           ))}
                           {ch.arriving.map((x) => (
                             <span key={`i${x.type}${x.other}`} className="mr-1.5 inline-block text-sky-200">
-                              <UnitMark type={x.type} fill={s.colour} />
-                              {group(x)}
+                              <UnitMark type={x.type} fill={s.colour} count={x.count} />
+                              {unitName(x.type)}
                               <Planned>{`arriving from ${t.areaName(x.other!)} (planned)`}</Planned>
                             </span>
                           ))}
                           {ch.leaving.map((x) => (
                             <span key={`l${x.type}${x.other}`} className="mr-1.5 inline-block">
-                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} /></span>
-                              <span className="text-neutral-500 line-through">{group(x)}</span>
+                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} count={x.count} /></span>
+                              <span className="text-neutral-500 line-through">{unitName(x.type)}</span>
                               <Planned>{`leaving → ${t.areaName(x.other!)} (planned)`}</Planned>
                             </span>
                           ))}
                           {ch.removed.map((x) => (
                             <span key={`r${x.type}`} className="mr-1.5 inline-block">
-                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} /></span>
-                              <span className="text-neutral-500 line-through">{group(x)}</span>
+                              <span className="opacity-50"><UnitMark type={x.type} fill={s.colour} count={x.count} /></span>
+                              <span className="text-neutral-500 line-through">{unitName(x.type)}</span>
                               <Planned>{`${upkeep ? 'unpaid ' : ''}→ pool (planned)`}</Planned>
                             </span>
                           ))}

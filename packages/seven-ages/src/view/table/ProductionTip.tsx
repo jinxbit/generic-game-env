@@ -172,13 +172,13 @@ export function productionTitle(ctx: Ctx, e: Empire): string {
 
 /** Wraps something you hover (a P button, a track pill) with the Production card at the cursor. */
 export function ProductionHover({ t, empires, children, className }: { t: Table; empires: Empire[]; children: ReactNode; className?: string }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
   if (!empires.length) return <>{children}</>
   return (
-    <span className={className ?? 'contents'} onMouseMove={(e) => setAt({ x: e.clientX, y: e.clientY })} onMouseLeave={() => setAt(null)} onMouseDown={() => setAt(null)}>
+    <span className={className ?? 'contents'} onMouseMove={(e) => setAt({ x: e.clientX, y: e.clientY, anchor: e.currentTarget })} onMouseLeave={() => setAt(null)} onMouseDown={() => setAt(null)}>
       {children}
       {at && (
-        <Tooltip x={at.x} y={at.y}>
+        <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
           <ProductionCard t={t} empires={empires} />
         </Tooltip>
       )}

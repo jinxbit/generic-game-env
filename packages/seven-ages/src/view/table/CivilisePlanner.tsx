@@ -113,7 +113,7 @@ function partArea(p: CivilisePart, t: Table): AreaId | undefined {
  */
 function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; artefact?: string; children: ReactNode }) {
   const plan = t.civilising!
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
   if (plan.check(part)) return null
   // Hotseat (rules version 12): an artefact another player could cancel (Strange Omen) is sent with the plan so far.
   const answerable = part.type === 'PLAY_ARTEFACT' && Boolean(plan.preview.game.moreReactions) && Boolean(t.me) && reactionPossible(plan.preview.game, t.me!, part.cardId, true)
@@ -121,7 +121,7 @@ function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; ar
     <button
       type="button"
       {...areaHover(t, partArea(part, t))}
-      {...(artefact ? { onMouseMove: (ev: MouseEvent) => setAt({ x: ev.clientX, y: ev.clientY }), onMouseLeave: () => setAt(null), onMouseDown: () => setAt(null) } : {})}
+      {...(artefact ? { onMouseMove: (ev: MouseEvent) => setAt({ x: ev.clientX, y: ev.clientY, anchor: ev.currentTarget }), onMouseLeave: () => setAt(null), onMouseDown: () => setAt(null) } : {})}
       className={btn}
       title={answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined}
       onClick={() => (answerable ? t.onAction(plan.action(false, part)) : plan.add(part))}
@@ -129,7 +129,7 @@ function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; ar
       {children}
       {answerable ? ' (sends the plan so far)' : ''}
       {artefact && at && (
-        <Tooltip x={at.x} y={at.y}>
+        <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
           <ArtefactDetails id={artefact} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" />
         </Tooltip>
       )}

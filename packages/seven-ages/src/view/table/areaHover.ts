@@ -13,7 +13,7 @@ import type { Table } from './context.ts'
 export function areaHover(t: Table, area: AreaId | null | undefined) {
   if (!area) return {}
   return {
-    onMouseMove: (e: MouseEvent) => t.setPeek({ area, x: e.clientX, y: e.clientY }),
+    onMouseMove: (e: MouseEvent) => t.setPeek({ area, x: e.clientX, y: e.clientY, anchor: e.currentTarget }),
     onMouseLeave: () => t.setPeek(null),
     onMouseDown: (e: MouseEvent) => {
       if (e.button === 0) t.setPeek(null)

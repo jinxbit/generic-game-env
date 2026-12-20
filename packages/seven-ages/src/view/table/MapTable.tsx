@@ -98,7 +98,7 @@ function useTable({ state: raw, players, myPlayerId, submitting, onAction, platf
     const id = setTimeout(() => setFlash([]), 1600)
     return () => clearTimeout(id)
   }, [flash])
-  const [peek, setPeek] = useState<{ at: number; p: { area: AreaId; x: number; y: number } | null }>({ at, p: null })
+  const [peek, setPeek] = useState<{ at: number; p: { area: AreaId; x: number; y: number; anchor?: Element } | null }>({ at, p: null })
   const [empirePeek, setEmpirePeek] = useState<{ at: number; p: EmpirePeek | null }>({ at, p: null })
   const [cardPeek, setCardPeek] = useState<{ at: number; p: CardPeek | null }>({ at, p: null })
   const [ambitionPeek, setAmbitionPeek] = useState<{ at: number; p: AmbitionPeek | null }>({ at, p: null })
@@ -697,22 +697,22 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         </PointerTooltip>
       )}
       {!hover && t.peek && (
-        <Tooltip x={t.peek.x} y={t.peek.y}>
+        <Tooltip x={t.peek.x} y={t.peek.y} anchor={t.peek.anchor} onGone={() => t.setPeek(null)}>
           <HoverCard t={t} area={t.peek.area} />
         </Tooltip>
       )}
       {!hover && !t.peek && t.empirePeek && (
-        <Tooltip x={t.empirePeek.x} y={t.empirePeek.y}>
+        <Tooltip x={t.empirePeek.x} y={t.empirePeek.y} anchor={t.empirePeek.anchor} onGone={() => t.setEmpirePeek(null)}>
           <EmpireTipCard t={t} peek={t.empirePeek} />
         </Tooltip>
       )}
       {!hover && !t.peek && !t.empirePeek && t.cardPeek && (
-        <Tooltip x={t.cardPeek.x} y={t.cardPeek.y}>
+        <Tooltip x={t.cardPeek.x} y={t.cardPeek.y} anchor={t.cardPeek.anchor} onGone={() => t.setCardPeek(null)}>
           <CardTipCard t={t} id={t.cardPeek.card} />
         </Tooltip>
       )}
       {!hover && !t.peek && !t.empirePeek && !t.cardPeek && t.ambitionPeek && (
-        <Tooltip x={t.ambitionPeek.x} y={t.ambitionPeek.y}>
+        <Tooltip x={t.ambitionPeek.x} y={t.ambitionPeek.y} anchor={t.ambitionPeek.anchor} onGone={() => t.setAmbitionPeek(null)}>
           <AmbitionTipCard t={t} peek={t.ambitionPeek} />
         </Tooltip>
       )}

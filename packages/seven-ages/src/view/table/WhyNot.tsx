@@ -27,12 +27,12 @@ export function WhyNotCard({ name, cost, reasons }: { name: string; cost: number
 
 /** Wraps a disabled button (which gets no pointer events of its own) so hovering it says why. */
 export function WhyNot({ name, cost, reasons, children }: { name: string; cost: number | null; reasons: string[]; children: ReactNode }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
   return (
-    <span className="inline-block cursor-not-allowed" onMouseMove={(e) => setAt({ x: e.clientX, y: e.clientY })} onMouseLeave={() => setAt(null)}>
+    <span className="inline-block cursor-not-allowed" onMouseMove={(e) => setAt({ x: e.clientX, y: e.clientY, anchor: e.currentTarget })} onMouseLeave={() => setAt(null)}>
       {children}
       {at && (
-        <Tooltip x={at.x} y={at.y}>
+        <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
           <WhyNotCard name={name} cost={cost} reasons={reasons} />
         </Tooltip>
       )}

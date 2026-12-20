@@ -62,12 +62,12 @@ function StartCard({ checks }: { checks: StartCheck[] }) {
 
 /** Wraps the Start face with the list of empires that can start, at the cursor. */
 export function StartHover({ checks, children }: { checks: StartCheck[]; children: ReactNode }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
   return (
-    <span className="contents" onMouseMove={(e) => setAt({ x: e.clientX, y: e.clientY })} onMouseLeave={() => setAt(null)} onMouseDown={() => setAt(null)}>
+    <span className="contents" onMouseMove={(e) => setAt({ x: e.clientX, y: e.clientY, anchor: e.currentTarget })} onMouseLeave={() => setAt(null)} onMouseDown={() => setAt(null)}>
       {children}
       {at && (
-        <Tooltip x={at.x} y={at.y}>
+        <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
           <StartCard checks={checks} />
         </Tooltip>
       )}

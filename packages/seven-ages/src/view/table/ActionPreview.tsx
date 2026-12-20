@@ -103,11 +103,11 @@ function TradeCard({ t, e }: { t: Table; e: Empire }) {
 
 /** Wraps a marker face (Civilise or Trade) of an empire's row with what it would bring, at the cursor. */
 export function ActionPreviewHover({ t, e, face, children }: { t: Table; e: Empire; face: 'civilise' | 'trade'; children: ReactNode }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
   return (
-    <span className="contents" onMouseMove={(ev) => setAt({ x: ev.clientX, y: ev.clientY })} onMouseLeave={() => setAt(null)} onMouseDown={() => setAt(null)}>
+    <span className="contents" onMouseMove={(ev) => setAt({ x: ev.clientX, y: ev.clientY, anchor: ev.currentTarget })} onMouseLeave={() => setAt(null)} onMouseDown={() => setAt(null)}>
       {children}
-      {at && <Tooltip x={at.x} y={at.y}>{face === 'civilise' ? <CiviliseCard t={t} e={e} /> : <TradeCard t={t} e={e} />}</Tooltip>}
+      {at && <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>{face === 'civilise' ? <CiviliseCard t={t} e={e} /> : <TradeCard t={t} e={e} />}</Tooltip>}
     </span>
   )
 }

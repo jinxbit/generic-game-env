@@ -44,12 +44,14 @@ export interface EmpirePeek {
   vs?: EmpireId
   x: number
   y: number
+  /** The hovered element: the popup closes if it goes away (../tooltip.tsx). */
+  anchor?: Element
 }
 
 export function empireHover(t: Table, empire: EmpireId | null | undefined, vs?: EmpireId) {
   if (!empire || !t.g.empires[empire]) return {}
   return {
-    onMouseMove: (e: MouseEvent) => t.setEmpirePeek({ empire, vs, x: e.clientX, y: e.clientY }),
+    onMouseMove: (e: MouseEvent) => t.setEmpirePeek({ empire, vs, x: e.clientX, y: e.clientY, anchor: e.currentTarget }),
     onMouseLeave: () => t.setEmpirePeek(null),
     onMouseDown: (e: MouseEvent) => {
       if (e.button === 0) t.setEmpirePeek(null)

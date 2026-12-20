@@ -11,10 +11,14 @@
 //    goes where the finger doesn't cover it: above the bottom panel when the
 //    press was in it (Lior, 13 Dec 2026), else just above the finger (below
 //    it when there is no room) — setTouchPlacement.
+//  - a popup shown for a button or row (its `anchor`) closes when that
+//    element leaves the page or is hidden: a pressed button that
+//    goes away sends no mouseleave, so without this the popup stayed until
+//    the whole panel changed (Lior, 20 Dec 2026) — useAnchorGone.
 // A popup pinned by a click (an own stack fanned out) is not a tooltip and
 // stays.
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 // ---------------------------------------------------------------- Shift
@@ -88,14 +92,58 @@ function subscribeTouch(l: () => void): () => void {
   return () => touchListeners.delete(l)
 }
 
+// ---------------------------------------------------------------- anchor
+
+/** Whether `el` is still shown: in the page, not hidden, and (a `display: contents` wrapper) with something of its own still shown. */
+export function anchorShown(el: Element): boolean {
+  if (!el.isConnected || el.closest('[hidden]')) return false
+  const display = getComputedStyle(el).display
+  if (display === 'none') return false
+  if (display === 'contents') return el.children.length ? Array.from(el.children).some(anchorShown) : !!el.textContent?.trim()
+  return true
+}
+
+/**
+ * True once `anchor` has left the page or been hidden (then `onGone` runs, once). Watches the
+ * document while an anchor is given, since a removed element sends no mouseleave.
+ */
+export function useAnchorGone(anchor: Element | null | undefined, onGone?: () => void): boolean {
+  const [gone, setGone] = useState<Element | null>(null)
+  const cb = useRef(onGone)
+  cb.current = onGone
+  useEffect(() => {
+    if (!anchor) return
+    let done = false
+    const check = () => {
+      if (done || anchorShown(anchor)) return
+      done = true
+      obs?.disconnect()
+      setGone(anchor)
+      cb.current?.()
+    }
+    const obs = typeof MutationObserver === 'function' ? new MutationObserver(check) : null
+    obs?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
+    check()
+    return () => {
+      done = true
+      obs?.disconnect()
+    }
+  }, [anchor])
+  return !!anchor && gone === anchor
+}
+
 // ---------------------------------------------------------------- Tooltip
 
 const GAP = 14
 const EDGE = 4
 
-/** A popup at the cursor (viewport coordinates), kept inside the window; nothing while Shift is held. */
-export function Tooltip({ x, y, children }: { x: number; y: number; children: ReactNode }) {
+/**
+ * A popup at the cursor (viewport coordinates), kept inside the window; nothing while Shift is held.
+ * `anchor`: the hovered element; once it leaves the page the popup hides and `onGone` runs (to drop the hover state).
+ */
+export function Tooltip({ x, y, anchor, onGone, children }: { x: number; y: number; anchor?: Element | null; onGone?: () => void; children: ReactNode }) {
   const held = useShiftHeld()
+  const gone = useAnchorGone(anchor, onGone)
   const place = useSyncExternalStore(subscribeTouch, () => touch, () => null)
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
@@ -106,7 +154,7 @@ export function Tooltip({ x, y, children }: { x: number; y: number; children: Re
     const h = el.offsetHeight
     if (!size || size.w !== w || size.h !== h) setSize({ w, h })
   })
-  if (held || typeof document === 'undefined') return null
+  if (held || gone || typeof document === 'undefined') return null
   const vw = window.innerWidth
   const vh = window.innerHeight
   const w = size?.w ?? 0

@@ -532,6 +532,22 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   (`LATE_BORDERS`, engine/map.ts); the built-in map data stays as it was. A
   room started earlier can take it on with the `lateBorders` game option (no
   room button; set by hand, like Lior's Restless Wilds).
+- **AMBIG-32 (kingdom units are limited, rules version 20).** Option 10
+  places kingdom units when an empire is discarded (09.003) or leaves an area
+  over unpaid upkeep (04.018), and the engine placed them without limit.
+  Lior 2026-12-20: there should be a limit. As with the empires' own pools
+  (03.007), the counters in the box are the limit: the black kingdom
+  counters of countersheet 8 in the CE counter manifest, per line
+  (`KINGDOM_MIX`, data/units.ts: 16 spear/rifle, 12 sword/motorised, 8
+  archer/cannon, 8 ballista/artillery, 8 chariot/knight, 7 light horse/tank,
+  7 horse archer/horse artillery; galleys, ships of the line and aircraft
+  never become kingdom units). A unit whose line has run
+  out isn't replaced; there is no kingdom elephant, nuke or Star Wars
+  counter, so those aren't either. An area left by unpaid troops becomes a
+  kingdom only if at least one counter can be placed there; otherwise it is
+  treated as with Option 10 off. A destroyed or converted kingdom unit goes
+  back to the box. A room started earlier can take it on with the
+  `kingdomPool` game option (no room button; set by hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

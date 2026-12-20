@@ -142,5 +142,9 @@ export const COLOUR_MIX_OVERRIDES: Record<string, Partial<Record<string, number>
 /** Common units in the common pool (black counters, 04.031). */
 export const COMMON_POOL = { elephant: 13, nuke: 7, starwars: 7 }
 
-/** Kingdom units available for Neutral Kingdoms (Option 10) per line (black counters). */
-export const KINGDOM_MIX: Record<string, number> = { spear: 16, sword: 12, archer: 7, catapult: 7, chariot: 8, ltHorse: 7, hsArcher: 7, galley: 10, shipOfTheLine: 9, fighter: 7 }
+/**
+ * Kingdom units available for Neutral Kingdoms (Option 10) per line: the
+ * black countersheet 8, "Ancient & King.", of the CE counter manifest (Lior
+ * 2026-12-20). From rules version 20 they are the limit (RULES.md AMBIG-32).
+ */
+export const KINGDOM_MIX: Record<string, number> = { spear: 16, sword: 12, archer: 8, catapult: 8, chariot: 8, ltHorse: 7, hsArcher: 7, galley: 9, shipOfTheLine: 8, fighter: 7 }

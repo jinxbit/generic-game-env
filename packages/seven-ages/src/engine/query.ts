@@ -7,7 +7,7 @@
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { ageOf, BEYOND, LAST_LEVEL, MONEY_CAP } from '../data/progress.ts'
-import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
+import { COLOUR_MIX_OVERRIDES, COUNTER_MIX, KINGDOM_MIX, parseCounterSet, STATS, UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Card, Empire, EmpireId, EmpireSpecials, GameData, GloryEntry, ImmediateGlory, Leader, LeaderType, PlayerId, Religion, Unit, UnitId, UnitRef, UnitStats, UnitType } from '../types.ts'
 import { chronicle, fail, playerName, power, say, whenOf, type Ctx } from './context.ts'
 import { indexMap, isLand, isOcean, type MapIndex } from './map.ts'
@@ -549,6 +549,18 @@ export function poolSize(set: string, line: string): number {
 export function poolLeft(ctx: Ctx, e: Empire, line: string): number {
   const used = Object.values(ctx.g.units).filter((u) => u.set === e.counterSet && UNIT_TYPE[u.type]?.line === line).length
   return poolSize(e.counterSet, line) - used
+}
+
+/**
+ * Black kingdom counters of a line not on the map (Option 10, data/units.ts
+ * KINGDOM_MIX). Unlimited (Infinity) in a game from before rules version 20
+ * (`GameData.kingdomPool`, RULES.md AMBIG-32). Lines with no kingdom counter
+ * (elephants, nukes, Star Wars) have none.
+ */
+export function kingdomPoolLeft(ctx: Ctx, line: string): number {
+  if (!ctx.g.kingdomPool) return Infinity
+  const used = Object.values(ctx.g.units).filter((u) => u.empireId === 'kingdom' && UNIT_TYPE[u.type]?.line === line).length
+  return (KINGDOM_MIX[line] ?? 0) - used
 }
 
 /** Highest progress level whose units the empire may build (Great University +1 each, 04.038; Mechanica Miraculum c61 +4 for one action). */

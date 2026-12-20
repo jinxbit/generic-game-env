@@ -8,7 +8,7 @@ import { UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Empire, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { areasOf, controller, hasLeaderIn, immediateGlory, ix, presentIn, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { areasOf, controller, hasLeaderIn, immediateGlory, ix, kingdomPoolLeft, presentIn, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 import { cardById } from '../data/cards/index.ts'
 
 /** Run after every action and after every step that can move or remove units. */
@@ -119,7 +119,9 @@ function dropArtefactsOfLostAreas(ctx: Ctx): void {
  * Discard an empire (09.002): its capital becomes a city; units, leaders and
  * non-city markers leave the map — but from rules version 17 its temples
  * stay (`GameData.templesStay`, RULES.md AMBIG-29). With Neutral Kingdoms, units leaving land
- * areas are replaced by kingdom units of the same type (09.003).
+ * areas are replaced by kingdom units of the same type (09.003) — from rules
+ * version 20 only while black kingdom counters of that line last
+ * (`kingdomPoolLeft`, RULES.md AMBIG-32).
  */
 export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
   const m = ix(ctx)
@@ -127,7 +129,7 @@ export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
   for (const u of unitsOf(ctx, e.id)) {
     areas.add(u.area)
     delete ctx.g.units[u.id]
-    if (ctx.opts.neutralKingdoms && isLand(m, u.area) && UNIT_TYPE[u.type].cls !== 'aircraft' && UNIT_TYPE[u.type].cls !== 'ship') {
+    if (ctx.opts.neutralKingdoms && isLand(m, u.area) && UNIT_TYPE[u.type].cls !== 'aircraft' && UNIT_TYPE[u.type].cls !== 'ship' && kingdomPoolLeft(ctx, UNIT_TYPE[u.type].line) > 0) {
       const id = newId(ctx, 'k')
       ctx.g.units[id] = { id, empireId: 'kingdom', type: u.type, set: 'kingdom', area: u.area, mp: 0 }
     }

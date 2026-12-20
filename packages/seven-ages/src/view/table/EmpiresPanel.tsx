@@ -266,7 +266,7 @@ function ambitionsOf(ctx: Ctx, e: Empire) {
   return got
 }
 
-function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
+export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
   const [more, setMore] = useState(() => Boolean(t.me) && e.owner === t.me)
   // Religions and government, as the plan leaves them: kept, taken up, discarded.

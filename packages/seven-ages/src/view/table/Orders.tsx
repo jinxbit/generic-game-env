@@ -12,7 +12,7 @@
 // common choices inside a flow) fall back to the generic forms of
 // ../ActionPanel.tsx, behind "All options" — they too are buttons, not menus.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { COLOURS, parseCounterSet, STATS } from '../../data/units.ts'
@@ -30,7 +30,7 @@ import { assassinationTargets, pendingAssassinSide } from '../../engine/assassin
 import { tradePartners, tradeValue } from '../../engine/trade.ts'
 import { ACTION_LABEL, ACTIONS, candidates, gloryPrice, heresyEmpires, markerFaces, maxEmpires, nonEmpireAllowance, plusGoAvailable } from '../../engine/turn.ts'
 import type { ActionKind, AreaId, Card, EmpireId, GameAction, MarkerFace, PlayerId, BuildPlanPart, Unit } from '../../types.ts'
-import { empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
+import { EmpireCard, empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
 import { toggleBuildPick, type BuildArea, type BuildChoice } from '../buildOptions.ts'
@@ -570,8 +570,17 @@ const FACES: { face: MarkerFace; letter: string; label: string }[] = [
   { face: 'wild', letter: 'W', label: 'Wild' },
 ]
 
-/** Placing markers: a face for each of your empires and the ones in front of you, secret until flipped. */
+/** True in a phone's Orders tab (./MapTable.tsx MobileTable): flows that lay out differently there read it. */
+export const PhoneOrders = createContext(false)
+
+/**
+ * Placing markers: a face for each of your empires and the ones in front of you, secret until flipped.
+ * On a phone (Lior, 20 Dec 2026) the Orders show one empire at a time — its card from the Empires panel on
+ * top, then its marker row — with your other empires named at the bottom (a tap shows that one), and the
+ * panel scrolls as a whole: no list of the chosen markers above the Lock in button (the rows say it).
+ */
 function MarkersFlow({ t }: { t: Table }) {
+  const phone = useContext(PhoneOrders)
   const s = t.g.step
   const me = t.me!
   const mine = useMemo(() => Object.values(t.g.empires).filter((e) => e.owner === me), [t.g.empires, me])
@@ -684,7 +693,7 @@ function MarkersFlow({ t }: { t: Table }) {
     <PlanDock
       t={t}
       title="Your markers"
-      items={[
+      items={phone ? [] : [
         ...mine.filter((e) => faces[e.id]).map((e) => ({ label: <><strong>{e.name}</strong>: {faceLabel(faces[e.id]!)}{faces[e.id] === 'wild' && plans[e.id] ? ` as ${ACTION_LABEL[plans[e.id]]}` : ''}{notes[e.id]?.trim() ? <span className="text-amber-300" title={notes[e.id]}> ✎</span> : null}</>, onDrop: () => setFaces({ ...faces, [e.id]: null }), dropLabel: `Take the marker off ${e.name}` })),
         ...loose.flatMap((f, i) => (f ? [{ label: <>In front of you: {faceLabel(f)}{f === 'wild' && plans[`loose-${i}`] ? ` as ${ACTION_LABEL[plans[`loose-${i}`]]}` : ''}</>, onDrop: () => setLoose(loose.map((x, j) => (j === i ? null : x))), dropLabel: 'Clear this marker' }] : [])),
       ]}
@@ -702,6 +711,79 @@ function MarkersFlow({ t }: { t: Table }) {
       reason={reason}
     />
   )
+  const markerRow = (e: (typeof mine)[number]) =>
+    row(
+      e.id,
+      <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
+      faces[e.id] ?? null,
+      (f) => {
+        setFaces({ ...faces, [e.id]: f })
+        // A face chosen: the highlight moves on to the next empire still without one (wrapping), if any.
+        if (!f) return
+        const i = mine.findIndex((x) => x.id === e.id)
+        const next = [...mine.slice(i + 1), ...mine.slice(0, i)].find((x) => !faces[x.id])
+        if (next) t.setMarkerFocus(next.id)
+      },
+      undefined,
+      <>
+        {e.id === lit && !phone && <HarvestGloryLine id={e.id} last={harvested} />}
+        <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />
+      </>,
+    )
+  const looseRows = loose.map((f, i) =>
+    row(
+      `loose-${i}`,
+      <span>In front of you</span>,
+      f,
+      (v) => setLoose(loose.map((x, j) => (j === i ? v : x))),
+      <button type="button" className="ml-auto text-neutral-500 hover:text-rose-300" onClick={() => { setLoose(loose.filter((_, j) => j !== i)); setPlans(dropLoosePlan(plans, i, loose.length)) }} aria-label="Remove this marker">
+        ✕
+      </button>,
+    ),
+  )
+  const looseExtras = (
+    <>
+      {allowance === 0 && (
+        <p className="text-xs text-neutral-400" title="01.003">At your maximum of {maxEmpires(t.ctx)} empire{maxEmpires(t.ctx) === 1 ? '' : 's'}: no marker in front of you.</p>
+      )}
+      {loose.length < allowance && (
+        <button type="button" className={secondary} onClick={() => setLoose([...loose, null])}>
+          + Marker in front of you ({allowance - loose.length})
+        </button>
+      )}
+    </>
+  )
+  if (phone) {
+    const shown = mine.find((e) => e.id === lit) ?? mine[0]
+    const others = mine.filter((e) => e !== shown)
+    return (
+      <div className="flex flex-col gap-1.5">
+        {header('Place your markers')}
+        {peeked.length > 0 && bribe && (
+          <p className="rounded border border-amber-700/60 bg-amber-950/30 p-1.5 text-xs text-amber-200">
+            Bribed Minister: {t.name(bribe.peek)}’s markers are {peeked.map((m) => `${faceLabel(m.face)}${m.empireId ? ` on ${t.empireName(m.empireId)}` : ' (loose)'}`).join(', ')}. Place yours again.
+          </p>
+        )}
+        {shown && <EmpireCard t={t} e={t.view.empires[shown.id] ?? shown} was={shown} acting={false} compact />}
+        {shown && markerRow(shown)}
+        {looseRows}
+        {looseExtras}
+        {others.length > 0 && (
+          <nav aria-label="Your other empires" className="flex flex-wrap items-center gap-1 text-xs">
+            <span className="text-neutral-500">Other empires:</span>
+            {others.map((e) => (
+              <button key={e.id} type="button" onClick={() => t.setMarkerFocus(e.id)} className="flex items-center gap-1 rounded border border-neutral-700 px-1.5 py-0.5 text-neutral-200">
+                <span className="h-2 w-2 rounded-sm" style={{ background: unitColour(e.counterSet) }} />
+                {e.name}
+                <span className={faces[e.id] ? 'font-bold text-amber-300' : 'text-neutral-500'}>{faces[e.id] ? FACES.find((x) => x.face === faces[e.id])?.letter : '—'}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+        {dock}
+      </div>
+    )
+  }
   return (
     <PlanFlow dock={dock}>
       {header('Place your markers')}
@@ -711,45 +793,9 @@ function MarkersFlow({ t }: { t: Table }) {
         </p>
       )}
       <div className="flex flex-col gap-1.5">
-        {mine.map((e) =>
-          row(
-            e.id,
-            <><span className="h-2.5 w-2.5 rounded-sm" style={{ background: unitColour(e.counterSet) }} /><strong {...empireHover(t, e.id)}>{e.name}</strong></>,
-            faces[e.id] ?? null,
-            (f) => {
-              setFaces({ ...faces, [e.id]: f })
-              // A face chosen: the highlight moves on to the next empire still without one (wrapping), if any.
-              if (!f) return
-              const i = mine.findIndex((x) => x.id === e.id)
-              const next = [...mine.slice(i + 1), ...mine.slice(0, i)].find((x) => !faces[x.id])
-              if (next) t.setMarkerFocus(next.id)
-            },
-            undefined,
-            <>
-              {e.id === lit && <HarvestGloryLine id={e.id} last={harvested} />}
-              <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />
-            </>,
-          ),
-        )}
-        {loose.map((f, i) =>
-          row(
-            `loose-${i}`,
-            <span>In front of you</span>,
-            f,
-            (v) => setLoose(loose.map((x, j) => (j === i ? v : x))),
-            <button type="button" className="ml-auto text-neutral-500 hover:text-rose-300" onClick={() => { setLoose(loose.filter((_, j) => j !== i)); setPlans(dropLoosePlan(plans, i, loose.length)) }} aria-label="Remove this marker">
-              ✕
-            </button>,
-          ),
-        )}
-        {allowance === 0 && (
-          <p className="text-xs text-neutral-400" title="01.003">At your maximum of {maxEmpires(t.ctx)} empire{maxEmpires(t.ctx) === 1 ? '' : 's'}: no marker in front of you.</p>
-        )}
-        {loose.length < allowance && (
-          <button type="button" className={secondary} onClick={() => setLoose([...loose, null])}>
-            + Marker in front of you ({allowance - loose.length})
-          </button>
-        )}
+        {mine.map(markerRow)}
+        {looseRows}
+        {looseExtras}
       </div>
     </PlanFlow>
   )

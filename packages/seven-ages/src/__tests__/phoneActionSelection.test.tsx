@@ -1,0 +1,92 @@
+// The phone while actions are chosen (Lior, 20 Dec 2026): no Plan tab, the
+// Empires right left of the Orders, and the Harvest laid over the map instead
+// of in a tab (../view/table/MapTable.tsx MobileTable, HarvestOnMap).
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { PlatformSlots } from '@game-platform/sdk/ui'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { simplestMove } from '../bots.ts'
+import type { GameState } from '../rules.ts'
+import { play, scenarioGame } from '../testing.ts'
+import { GameView } from '../view/GameView.tsx'
+
+const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
+
+if (!('ResizeObserver' in globalThis)) {
+  ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+Element.prototype.scrollIntoView ??= () => {}
+
+/** Markers being placed after a Harvest, the first player still placing — holding at least `empires` empires. */
+const found = new Map<number, GameState>()
+function afterHarvest(empires = 1): GameState {
+  const known = found.get(empires)
+  if (known) return known
+  let s = scenarioGame('standard', { players: 2 })
+  for (let i = 0; i < 4000 && s.status === 'active'; i++) {
+    const g = s.game
+    const me = s.players[0].id
+    if (g.step.kind === 'markers' && g.step.waiting.includes(me) && g.chronicle.some((e) => e.kind === 'harvest') && Object.values(g.empires).filter((e) => e.owner === me).length >= empires) {
+      found.set(empires, s)
+      return s
+    }
+    s = play(s, simplestMove(s, 1), 1000 + i)
+  }
+  throw new Error(`no Harvest reached with ${empires} empires`)
+}
+
+const view = (s: GameState) => <GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />
+
+let wide = 0
+beforeAll(() => void (afterHarvest(), afterHarvest(2)), 120_000)
+beforeEach(() => {
+  localStorage.clear()
+  wide = window.innerWidth
+  window.innerWidth = 390
+})
+afterEach(() => {
+  cleanup()
+  window.innerWidth = wide
+})
+
+describe('phone action selection', () => {
+  it('has no Plan tab, and the Empires sit right left of the Orders', () => {
+    render(view(afterHarvest()))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const tabs = within(screen.getByRole('tab', { name: 'Orders' }).parentElement!).getAllByRole('tab').map((x) => x.textContent?.replace(/\d+$/, ''))
+    expect(tabs).not.toContain('Plan')
+    expect(tabs).not.toContain('Harvest')
+    expect(tabs[tabs.indexOf('Orders') - 1]).toBe('Empires')
+    // The markers' Lock in button is in the Orders themselves.
+    expect(screen.getByRole('button', { name: 'Lock in markers' })).toBeTruthy()
+  })
+
+  it('shows one empire at a time in the Orders, its card on top, the others named at the bottom', () => {
+    const s = afterHarvest(2)
+    const mine = Object.values(s.game.empires).filter((e) => e.owner === s.players[0].id)
+    render(view(s))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const orders = screen.getByRole('button', { name: 'Lock in markers' }).closest('[hidden]')?.parentElement ?? document.body
+    // One empire's marker row, with no Last Harvest line under it.
+    expect(within(orders).queryByLabelText(/^Last Harvest:/)).toBeNull()
+    expect(within(orders).getAllByRole('button', { name: /^(Production|Civilise|Trade) \(/ }).length).toBeGreaterThan(0)
+    const nav = screen.getByRole('navigation', { name: 'Your other empires' })
+    expect(within(nav).getAllByRole('button')).toHaveLength(mine.length - 1)
+    fireEvent.click(within(nav).getByRole('button', { name: new RegExp(mine[1].name) }))
+    expect(within(screen.getByRole('navigation', { name: 'Your other empires' })).queryByRole('button', { name: new RegExp(mine[1].name) })).toBeNull()
+  })
+
+  it('lays the Harvest over the map, folding away to a button', () => {
+    render(view(afterHarvest()))
+    const card = screen.getByRole('region', { name: 'Harvest on the map' })
+    expect(within(card).getByLabelText(/^Harvest of turn/)).toBeTruthy()
+    fireEvent.click(within(card).getByRole('button', { name: 'Fold the Harvest away' }))
+    expect(screen.queryByRole('region', { name: 'Harvest on the map' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the Harvest' }))
+    expect(screen.getByRole('region', { name: 'Harvest on the map' })).toBeTruthy()
+  })
+})

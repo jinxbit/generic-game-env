@@ -86,12 +86,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       crossings.push({ a: b.a, b: b.b, d: `M${(p[0] + 0.5) * S} ${(p[1] + 0.5) * S}L${(qx + 0.5) * S} ${(q[1] + 0.5) * S}` })
       crossed.add(`${b.a}|${b.b}`).add(`${b.b}|${b.a}`)
     }
-    // A late border this game's map has (engine/map.ts LATE_BORDERS) that the grid doesn't draw as touching gets a connector too.
-    const has = new Set(map.borders.map((b) => `${b.a}|${b.b}`))
-    const late = (LATE_BORDERS[map.id] ?? [])
-      .filter((b) => (has.has(`${b.a}|${b.b}`) || has.has(`${b.b}|${b.a}`)) && !sharedEdges(g, b.a, b.b).length)
-      .map((b): [string, string] => [b.a, b.b])
-    for (const [ba, bb] of [...g.connectors, ...late]) {
+    for (const [ba, bb] of g.connectors) {
       if (crossed.has(`${ba}|${bb}`)) continue
       const b = { a: ba, b: bb, arrow: arrows.has(`${ba}|${bb}`) || arrows.has(`${bb}|${ba}`) }
       let best: { p: Cell; q: Cell; d: number } | null = null

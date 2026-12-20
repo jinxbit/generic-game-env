@@ -111,4 +111,23 @@ describe('Manoeuvre planning order', () => {
     }
     expect(found).toBe(true)
   })
+
+  it('"Add all units" picks every unit that can reach the target, "Clear all" none (Lior, 20 Dec 2026)', () => {
+    const s = manoeuvre()
+    const st = view(s)
+    const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
+    const [target, rs] = [...reachers(s, st.player, [])][0]
+    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
+    const box = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
+    const chosen = () => within(box).getAllByRole('button', { name: / from .*: \d+ of \d+ chosen/ }).map((b) => b.getAttribute('aria-label')!.match(/: (\d+) of (\d+) chosen/)!.slice(1).map(Number))
+    expect(within(box).getByRole('button', { name: 'Clear all' }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(within(box).getByRole('button', { name: 'Add all units' }))
+    expect(chosen().every(([n, of]) => n === of)).toBe(true)
+    const total = rs.reduce((n, r) => n + r.unitIds.length, 0)
+    expect(within(box).getByRole('button', { name: /^Send / }).textContent).toBe(`Send ${total} to ${name(target)}`)
+    expect(within(box).getByRole('button', { name: 'Add all units' }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(within(box).getByRole('button', { name: 'Clear all' }))
+    expect(chosen().every(([n]) => n === 0)).toBe(true)
+  })
 })

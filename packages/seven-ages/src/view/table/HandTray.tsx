@@ -32,6 +32,7 @@ import { cardHover } from './CardTip.tsx'
 import { useWheelSideways } from './useWheelSideways.ts'
 import { allMuted, askedParts, toggleCardMute } from './muteReaction.ts'
 import { cancelText, effectText, muted } from '../../engine/reactions.ts'
+import { eventSummary } from '../eventSummaries.ts'
 
 /** What the step wants from the hand: nothing, one card or several. */
 export function handPickMode(t: Table): { many: boolean; label: string } | null {
@@ -115,6 +116,7 @@ export function HandTray({ t, focus, setFocus, wrap = false }: { t: Table; focus
           <div className="text-sky-300">
             Event: {focused.event.name} ({focused.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})
           </div>
+          {eventSummary(focused) && <div className="font-medium text-neutral-100">{eventSummary(focused)}</div>}
           <div className="whitespace-pre-line text-neutral-300">{focused.event.text}</div>
           {t.me && askedParts(t, focused.id).map((part) => {
             const off = muted(t.g, t.me!, focused.id, part)

@@ -7,6 +7,7 @@ import { CE_CARDS, CE_ID_BASE, parseAges, parseLeaders, parseMoney, parseStarts,
 import { PRINTED_CARDS } from '../data/cards/ce/printed.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
+import { CE_EVENT_SUMMARIES, eventSummary } from '../view/eventSummaries.ts'
 
 describe('7 Ages CE deck', () => {
   it('has all 165 cards, numbered 1-165, each with a known artefact', () => {
@@ -77,5 +78,13 @@ describe('7 Ages CE leaders', () => {
     const noCounter = ['Lincoln', 'Whitlam', 'Zelensky']
     const missing = CE_CARDS.flatMap((c) => (c.empire.namedLeaders ?? []).filter((l) => l.types.length === 0 && !noCounter.includes(l.name)).map((l) => `${c.empire.name}: ${l.name}`))
     expect(missing).toEqual([])
+  })
+
+  it('gives every event a terse summary, and no summary is left over', () => {
+    const missing = CE_CARDS.filter((c) => !eventSummary(c)).map((c) => `c${c.id - CE_ID_BASE} ${c.event.name}`)
+    expect(missing).toEqual([])
+    const names = new Set(PRINTED_CARDS.map((c) => c.event.name))
+    expect(Object.keys(CE_EVENT_SUMMARIES).filter((n) => !names.has(n))).toEqual([])
+    for (const s of Object.values(CE_EVENT_SUMMARIES)) expect(s.length, s).toBeLessThanOrEqual(50)
   })
 })

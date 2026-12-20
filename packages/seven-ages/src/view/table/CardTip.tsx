@@ -25,6 +25,7 @@ import { LimitsLine, cardLimits } from '../Limits.tsx'
 import { ArtefactDetails } from '../ArtefactBadge.tsx'
 import { NamedLeader } from '../LeaderTags.tsx'
 import { TIMING_LETTER, type Table } from './context.ts'
+import { eventSummary } from '../eventSummaries.ts'
 
 export interface CardPeek {
   card: number
@@ -115,6 +116,7 @@ export function CardTipCard({ t, id }: { t: Table; id: number }) {
         <div className="text-sky-300">
           Event: {c.event.name} <span className="text-neutral-500">({c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join(' ')})</span>
         </div>
+        {eventSummary(c) && <div className="font-medium text-neutral-100">{eventSummary(c)}</div>}
         <div className="whitespace-pre-line text-neutral-300">{c.event.text}</div>
         <div className="text-[11px] text-neutral-500">{c.event.hook ? 'The rules apply this event.' : 'Logged only in this version: apply it yourselves.'}</div>
       </div>

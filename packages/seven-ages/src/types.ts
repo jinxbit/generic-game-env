@@ -866,6 +866,14 @@ export interface TradeResult {
   winner: EmpireId | 'deck' | null
   advanced: Record<string, number>
   income: Record<string, number>
+  /** Why each empire in `advanced` gains its levels, part by part (absent in results revealed before 20 Dec 2026). */
+  why?: Record<string, LevelPart[]>
+}
+
+/** One part of a trade's level count: `n` levels (negative takes off), and why. */
+export interface LevelPart {
+  n: number
+  why: string
 }
 
 /** Where in the turn the game is. Every prompt the engine needs is one of these. */

@@ -9,7 +9,7 @@
 
 import { cardById } from '../data/cards/index.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
-import type { ActionMarker, Empire, EmpireId, PlayerId, TradeState, UnitId } from '../types.ts'
+import type { ActionMarker, Empire, EmpireId, LevelPart, PlayerId, TradeState, UnitId } from '../types.ts'
 import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import {
@@ -303,14 +303,21 @@ function reveal(ctx: Ctx): void {
   if (values[e.id] > values[partnerKey]) winner = e.id
   else if (values[partnerKey] > values[e.id]) winner = partnerKey
   const advanced: Record<string, number> = {}
+  // Why each side gains its levels, part by part (shown in the trade window, Lior 20 Dec 2026).
+  const why: Record<string, LevelPart[]> = {}
   const max = (x: Empire, initiator: boolean, other: Empire | null, margin: number) => {
-    let n = 1
+    const parts: LevelPart[] = [{ n: 1, why: 'won the trade' }]
     const chose = initiator || t.partnerChoseTrade
-    if (chose) n += 1
-    if (other && other.level > x.level) n += 1
-    if (hasEffect(ctx, x.id, 'printing') && margin >= 7) n += 1
-    if (initiator && hasEffect(ctx, x.id, 'autocracy')) n -= 1
-    if (ctx.opts.artefactEffects && g.worldWar !== null) n = Math.min(n, 1)
+    if (chose) parts.push({ n: 1, why: initiator ? 'started the trade' : 'had chosen to trade too' })
+    if (other && other.level > x.level) parts.push({ n: 1, why: `${other.name} are more advanced` })
+    if (hasEffect(ctx, x.id, 'printing') && margin >= 7) parts.push({ n: 1, why: 'Printing: won by 7 or more' })
+    if (initiator && hasEffect(ctx, x.id, 'autocracy')) parts.push({ n: -1, why: 'Autocracy: a trade it starts gains 1 less' })
+    let n = parts.reduce((a, p) => a + p.n, 0)
+    if (ctx.opts.artefactEffects && g.worldWar !== null && n > 1) {
+      parts.push({ n: 1 - n, why: 'World War: 1 level at most' })
+      n = 1
+    }
+    why[x.id] = parts
     return Math.max(0, n)
   }
   if (winner === e.id) advanced[e.id] = max(e, true, partner, values[e.id] - values[partnerKey])
@@ -318,14 +325,30 @@ function reveal(ctx: Ctx): void {
   else if (winner === null) {
     // Tie (05.010).
     if (partner && t.partnerChoseTrade) {
-      if (e.level < partner.level) advanced[e.id] = 1
-      else if (partner.level < e.level) advanced[partner.id] = 1
-    } else advanced[e.id] = 1
+      const tie = (x: Empire) => {
+        advanced[x.id] = 1
+        why[x.id] = [{ n: 1, why: 'a tie: the less advanced side gains' }]
+      }
+      if (e.level < partner.level) tie(e)
+      else if (partner.level < e.level) tie(partner)
+    } else {
+      advanced[e.id] = 1
+      why[e.id] = [{ n: 1, why: 'a tie: the trader gains' }]
+    }
   }
   // Crack Trader (c98, rules version 12): the winner doubles its progress (+3 at most).
-  if (winner && winner !== 'deck' && advanced[winner] && actionEffect(ctx, e, 'crackTrader')) advanced[winner] += Math.min(3, advanced[winner])
+  if (winner && winner !== 'deck' && advanced[winner] && actionEffect(ctx, e, 'crackTrader')) {
+    const more = Math.min(3, advanced[winner])
+    advanced[winner] += more
+    why[winner] = [...(why[winner] ?? []), { n: more, why: 'Crack Trader doubles it (3 more at most)' }]
+  }
   // Joint Venture (c85): each empire progressing less than 3 levels progresses 1 more.
-  if (actionEffect(ctx, e, 'jointVenture')) for (const x of [e, partner]) if (x && (advanced[x.id] ?? 0) < 3) advanced[x.id] = (advanced[x.id] ?? 0) + 1
+  if (actionEffect(ctx, e, 'jointVenture'))
+    for (const x of [e, partner])
+      if (x && (advanced[x.id] ?? 0) < 3) {
+        advanced[x.id] = (advanced[x.id] ?? 0) + 1
+        why[x.id] = [...(why[x.id] ?? []), { n: 1, why: 'Joint Venture' }]
+      }
   const income: Record<string, number> = {}
   const lowest = (cards: number[]) => (cards.length ? Math.min(...cards.map((c) => cardById(c).value)) : 0)
   for (const [x, own, other] of [[e, mine ?? [], theirs ?? []], ...(partner ? [[partner, theirs ?? [], mine ?? []]] : [])] as [Empire, number[], number[]][]) {
@@ -335,7 +358,7 @@ function reveal(ctx: Ctx): void {
     if (hasEffect(ctx, x.id, 'universalSuffrage')) inc = sum(other) + sum(own) + (hasEffect(ctx, x.id, 'capitalism') && winner !== x.id ? lowest(other) : 0)
     income[x.id] = inc
   }
-  t.result = { values, winner, advanced, income }
+  t.result = { values, winner, advanced, income, why }
   say(ctx, `Trade revealed: ${e.name} ${values[e.id]} vs ${partner ? partner.name : 'the deck'} ${values[partnerKey]}${winner ? ` — ${winner === 'deck' ? 'the deck' : g.empires[winner].name} win` : ' — a tie'}.`)
   // Scientists draw for the winner (05.009).
   if (winner && winner !== 'deck') {

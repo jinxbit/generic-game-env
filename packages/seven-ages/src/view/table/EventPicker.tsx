@@ -30,7 +30,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { ceEventEffect } from '../../engine/events.ts'
 import type { ActionBody, Table } from './context.ts'
 import { reactionPossible } from '../../engine/reactions.ts'
-import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, type EventPlay, type EventProbe } from '../eventTargets.ts'
+import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, eventRandom, eventTargets, playableEventCards, vizierTakes, type EventPlay, type EventProbe } from '../eventTargets.ts'
 import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
@@ -117,6 +117,8 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   }
   const tick = (id: string) => setTicked(tickedNow.includes(id) ? tickedNow.filter((x) => x !== id) : tickedNow.length < pickCount ? [...tickedNow, id] : tickedNow)
   const ev = chosen !== null ? cardById(chosen).event : null
+  // Vizier: the card it would take, so the player knows before playing it (Lior, 20 Dec 2026).
+  const takes = chosen !== null ? vizierTakes(state, chosen) : undefined
   const on = (label: string, ids: string[], name: (id: string) => string, hover: (id: string) => object) =>
     ids.length > 0 && (
       <div>
@@ -154,6 +156,21 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
             {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
             {plan && <span className="ml-1 text-neutral-500">{random ? (answerable ? '(another player could cancel it: playing it sends your plan so far with it)' : opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
           </p>
+          {takes !== undefined && (
+            <p className="text-xs text-neutral-300" aria-label="The card it takes">
+              {takes === null ? (
+                <span className="text-neutral-500">The discard pile is empty: there is nothing to take.</span>
+              ) : (
+                <>
+                  It takes{' '}
+                  <span {...cardHover(t, takes)} className="cursor-help rounded border border-amber-700/60 px-1 text-amber-100">
+                    the {cardById(takes).empire.name} card
+                  </span>{' '}
+                  <span className="text-neutral-400">({cardById(takes).event.name} · <ArtefactBadge id={cardById(takes).artefact} className="text-[10px]" />)</span>, the top of the discard pile.
+                </>
+              )}
+            </p>
+          )}
           {targets.free && (
             <button type="button" className={`${chip(false)} self-start`} disabled={t.submitting} onClick={() => play()}>
               {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}

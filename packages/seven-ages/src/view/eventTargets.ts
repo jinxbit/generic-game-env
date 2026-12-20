@@ -12,6 +12,7 @@ import { cardById } from '../data/cards/index.ts'
 import type { EventChoice } from '../engine/cardEvents.ts'
 import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices as engineChoices, eventIsRandom } from '../engine/events.ts'
+import { CE_EVENT_EFFECTS_V9 } from '../engine/cardEventsMore.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, EmpireId, GameAction, PlayerId } from '../types.ts'
 import { problem } from './probe.ts'
@@ -47,6 +48,19 @@ const alone = (state: GameState, me: PlayerId): EventProbe => (b) => problem(sta
 /** Whether the event does something in this game (a sample hook, or a CE effect under rules version 7). */
 export function eventImplemented(state: GameState, cardId: number): boolean {
   return Boolean(ceEventEffect(state.game, cardId) || cardById(cardId).event.hook)
+}
+
+/**
+ * The card a Vizier (c92, c143) would take if played now: the top of the
+ * discard pile, which the Vizier then lies on (engine/cardEventsMore.ts).
+ * Undefined for any other event (or a Vizier with no effect in this rules
+ * version), null when the pile is empty. The pile is not hidden information
+ * (rules.ts `redact` leaves it whole), and only the Vizier's holder sees the
+ * picker that shows this.
+ */
+export function vizierTakes(state: GameState, cardId: number): number | null | undefined {
+  if (ceEventEffect(state.game, cardId) !== CE_EVENT_EFFECTS_V9.vizier) return undefined
+  return state.game.discard.at(-1) ?? null
 }
 
 /** Whether the event's effect is random (or, in a hotseat room from rules version 11, another player could cancel it), so a plan sends it rather than previewing past it (engine/events.ts). */

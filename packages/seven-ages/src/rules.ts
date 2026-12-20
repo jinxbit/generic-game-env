@@ -50,7 +50,7 @@ import { finishSetupStage, setupCapital, setupLeader, setupSpecial, startEmpire 
 import { marry } from './engine/marriage.ts'
 import { assassinate, assassinPick, pendingAssassinSide } from './engine/assassination.ts'
 import { keepLateral } from './engine/cardEventsReact.ts'
-import { tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
+import { tradeBack, tradeCard, tradeSettle, tradeWith } from './engine/trade.ts'
 import { advanceFlip, MARKER_SET, buyGlory, cadenceBonus, draftMarker, finishGame, finishMarker, flip, heresyPropose, heresyVote, hock, passAction, placeCadence, placeMarkers, resumeWindow, setWildPlan, takePlusGo, winners } from './engine/turn.ts'
 import { chronicleExport } from './chronicle.ts'
 import { chronicleAI } from './chronicleAI.ts'
@@ -533,6 +533,8 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return buildElite(ctx, p)
     case 'TRADE_WITH':
       return tradeWith(ctx, p, a.partner)
+    case 'TRADE_BACK':
+      return tradeBack(ctx, p)
     case 'TRADE_CARD':
       return tradeCard(ctx, p, a.prompt, a.cardId)
     case 'TRADE_SETTLE':

@@ -22,7 +22,7 @@ import { landCost, mayVacate } from '../engine/manoeuvre.ts'
 import { beginProduction, capitalValue, incomeOf, unitCost } from '../engine/production.ts'
 import { ix, mayBuildType, rangeOf, specialsOf, tradeNumber, UNIT_TYPE } from '../engine/query.ts'
 import { finishSetupStage, setupCapital, startEmpire } from '../engine/start.ts'
-import { tradeCard, tradeSettle, tradeWith } from '../engine/trade.ts'
+import { tradeBack, tradeCard, tradeSettle, tradeWith } from '../engine/trade.ts'
 import { contextFor, gameDefinition, gameDefinitionV1, gameDefinitionV2 } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Conflict, ConflictSide, Empire, Step, Terrain, Unit } from '../types.ts'
@@ -591,5 +591,34 @@ describe('trade (05.008-05.013)', () => {
     const [ven, other] = pair(ctx, 43)
     trade(ctx, ven, other, byValue(3), byValue(3, [byValue(3)]))
     expect(ctx.g.step).toMatchObject({ kind: 'tradePartner', again: true })
+  })
+
+  it('goes back to choosing the partner until a card is played, unflipping a partner that chose Trade too', () => {
+    const ctx = world()
+    const [a, b] = pair(ctx, 85)
+    const mine = byValue(3)
+    ctx.g.players.p1.hand = [mine]
+    ctx.g.players.p2.hand = [byValue(4)]
+    ctx.g.markers = [
+      { id: 'mk', owner: 'p1', face: 'trade', empireId: a.id, flipped: true, usedAs: null },
+      { id: 'theirs', owner: 'p2', face: 'trade', empireId: b.id, flipped: false, usedAs: null },
+    ]
+    ctx.g.step = { kind: 'tradePartner', marker: 'mk', player: 'p1', empireId: a.id }
+    tradeWith(ctx, 'p1', b.id)
+    expect(ctx.g.markers[1]).toMatchObject({ flipped: true, usedAs: 'trade' })
+    const step = (): Step => ctx.g.step
+    const now = step()
+    const prompt = now.kind === 'trade' ? now.trade.prompt : 0
+    expect(() => tradeBack(ctx, 'p2')).toThrow()
+    tradeBack(ctx, 'p1')
+    expect(ctx.g.step).toEqual({ kind: 'tradePartner', marker: 'mk', player: 'p1', empireId: a.id })
+    expect(ctx.g.markers[1]).toMatchObject({ flipped: false, usedAs: null })
+    expect(ctx.g.openPrompts).not.toContain(prompt)
+    // Once a card is down, the partner stays.
+    tradeWith(ctx, 'p1', b.id)
+    const next = step()
+    const again = next.kind === 'trade' ? next.trade.prompt : 0
+    tradeCard(ctx, 'p2', again, ctx.g.players.p2.hand[0])
+    expect(() => tradeBack(ctx, 'p1')).toThrow(/already on the table/)
   })
 })

@@ -1,7 +1,8 @@
 // 3. Trade and progress (05.001-05.033).
 //
 //   TRADE_WITH (an empire of another player in Range, or the deck when none
-//   is) → both sides play a card in secret (TRADE_CARD; Computing may use the
+//   is; TRADE_BACK returns to that choice while no card is played) → both
+//   sides play a card in secret (TRADE_CARD; Computing may use the
 //   deck; Renaissance a second card) → reveal and work out the result →
 //   both sides settle (TRADE_SETTLE: levels to take, which Scientist card to
 //   keep, gifts) → the cards change hands.
@@ -63,6 +64,7 @@ export function tradeWith(ctx: Ctx, player: PlayerId, partner: EmpireId | 'deck'
     fail('Choose an empire of another player within Range (one that hasn’t traded this turn, if possible).')
   }
   let partnerChoseTrade = false
+  let flipped: string | undefined
   if (partner !== 'deck') {
     partnerChoseTrade = choseTrade(ctx, partner)
     // 05.005: a partner that chose Trade flips its marker now; this trade completes both actions.
@@ -70,6 +72,7 @@ export function tradeWith(ctx: Ctx, player: PlayerId, partner: EmpireId | 'deck'
     if (theirs) {
       theirs.flipped = true
       theirs.usedAs = 'trade'
+      flipped = theirs.id
       say(ctx, `${g.empires[partner].name} had chosen to trade too; this trade completes both actions.`)
     }
   }
@@ -88,10 +91,36 @@ export function tradeWith(ctx: Ctx, player: PlayerId, partner: EmpireId | 'deck'
     settling: [],
     computingDeck: {},
     ...(step.again ? { second: true } : {}),
+    ...(flipped ? { flippedMarker: flipped } : {}),
   }
   g.step = { kind: 'trade', marker: step.marker, player, trade }
   say(ctx, `${e.name} trade with ${partner === 'deck' ? 'the deck' : g.empires[partner].name}.`)
   autoPlayEmptyHands(ctx)
+}
+
+/**
+ * Back to "Trade with whom?" (Lior, 20 Dec 2026): the trader may change their
+ * mind about the partner without an Undo, but only while nothing is on the
+ * table yet: first round, no card played by either side (an empty hand's
+ * automatic deck card counts). Whatever choosing the partner did is put back:
+ * the partner's own Trade marker is unflipped and the card prompt closed.
+ */
+export function tradeBack(ctx: Ctx, player: PlayerId): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'trade' || step.player !== player) fail('You are not trading now.')
+  const t = step.trade
+  if (t.round !== 1 || Object.values(t.cards).some((c) => c.length) || !t.waiting.includes(player) || t.result) fail('A card is already on the table: the partner can no longer be changed.')
+  if (t.flippedMarker) {
+    const theirs = g.markers.find((m) => m.id === t.flippedMarker)
+    if (theirs) {
+      theirs.flipped = false
+      theirs.usedAs = null
+    }
+  }
+  closePrompt(ctx, t.prompt)
+  g.step = { kind: 'tradePartner', marker: step.marker, player, empireId: t.empireId, ...(t.second ? { again: true } : {}) }
+  say(ctx, `${g.empires[t.empireId]?.name ?? 'The empire'} look for another trade partner.`)
 }
 
 function sideEmpire(ctx: Ctx, t: TradeState, player: PlayerId): Empire {

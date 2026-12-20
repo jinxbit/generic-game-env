@@ -40,6 +40,8 @@ function describeQuick(state: GameState, a: GameAction): string {
       return `Move ${a.moves.length} stack(s)`
     case 'TRADE_WITH':
       return `Trade with ${a.partner === 'deck' ? 'the deck' : g.empires[a.partner]?.name}`
+    case 'TRADE_BACK':
+      return 'Choose another trade partner'
     case 'TRADE_CARD':
       return `Trade card: ${typeof a.cardId === 'number' ? cardLabel(a.cardId) : a.cardId}`
     case 'BID':

@@ -857,6 +857,8 @@ export interface TradeState {
   computingDeck: Record<string, boolean>
   /** The second trade of an empire whose special lets it trade twice. */
   second?: boolean
+  /** The partner's own Trade marker this trade flipped (05.005), so TRADE_BACK can unflip it. */
+  flippedMarker?: string
 }
 
 export interface TradeResult {
@@ -1514,6 +1516,7 @@ export type GameAction =
   | (Base & { type: 'BUILD_ELITE' })
   // 3 trade
   | (Base & { type: 'TRADE_WITH'; partner: EmpireId | 'deck' })
+  | (Base & { type: 'TRADE_BACK' })
   | (Base & { type: 'TRADE_CARD'; prompt: number; cardId: number | 'deck' | 'none' })
   | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Rare Commodity (c42): this side decides the cards are not swapped. */ noSwap?: boolean; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
   // 4 manoeuvre

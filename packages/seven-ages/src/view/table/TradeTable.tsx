@@ -4,7 +4,9 @@
 // play it (Play face-down sends TRADE_CARD; the rules make that final). Both
 // cards revealed, the result is said in words, and settling is buttons:
 // how many levels to take (the ones the rules wouldn't accept are faded), a
-// gift in steps of −5 −1 +1 +5, and which Scientist card to keep.
+// gift in steps of −5 −1 +1 +5, and which Scientist card to keep. Until a
+// card is played, "Choose another partner" (TRADE_BACK) returns the trader to
+// "Trade with whom?" without an Undo.
 
 import { useState } from 'react'
 import { undone } from '../undone.ts'
@@ -115,6 +117,11 @@ export function TradeTable({ t }: { t: Table }) {
             {staged && (
               <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" onClick={() => t.setHandPick([])}>
                 Take back
+              </button>
+            )}
+            {!check({ type: 'TRADE_BACK' }) && (
+              <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs" disabled={t.submitting} onClick={() => t.act({ type: 'TRADE_BACK' })}>
+                Choose another partner
               </button>
             )}
             {!check({ type: 'TRADE_CARD', prompt: tr.prompt, cardId: 'deck' }) && (

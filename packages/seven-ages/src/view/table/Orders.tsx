@@ -1808,6 +1808,11 @@ function TradeOrders({ t }: { t: Table }) {
           })()}
         </>
       )}
+      <div className="mt-2">
+        <Opt t={t} action={{ type: 'TRADE_BACK' }}>
+          Choose another partner
+        </Opt>
+      </div>
       <AllOptions t={t} />
     </div>
   )

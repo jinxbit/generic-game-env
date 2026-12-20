@@ -94,8 +94,8 @@ export interface Table {
   markerFocus: EmpireId | null
   setMarkerFocus: (id: EmpireId | null) => void
   /** An area hovered outside the map (any button or row naming one, ./areaHover.ts): lit on the map, its hover card at the cursor. */
-  peek: { area: AreaId; x: number; y: number } | null
-  setPeek: (peek: { area: AreaId; x: number; y: number } | null) => void
+  peek: { area: AreaId; x: number; y: number; anchor?: Element } | null
+  setPeek: (peek: { area: AreaId; x: number; y: number; anchor?: Element } | null) => void
   /** An empire hovered (any button or row naming one, ./EmpireTip.tsx): its tooltip at the cursor. */
   empirePeek: EmpirePeek | null
   setEmpirePeek: (peek: EmpirePeek | null) => void

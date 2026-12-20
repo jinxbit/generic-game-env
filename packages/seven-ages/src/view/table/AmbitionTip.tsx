@@ -25,12 +25,14 @@ export interface AmbitionPeek {
   extra?: string
   x: number
   y: number
+  /** The hovered element: the popup closes if it goes away (../tooltip.tsx). */
+  anchor?: Element
 }
 
 /** Spread on an extra chip (religious sites, temples, Hinduism): hovered, how it stands now shows. */
 export function extraHover(t: Table, empire: EmpireId, extra: string) {
   return {
-    onMouseMove: (e: MouseEvent) => t.setAmbitionPeek({ empire, cat: { kind: 'religion' }, extra, x: e.clientX, y: e.clientY }),
+    onMouseMove: (e: MouseEvent) => t.setAmbitionPeek({ empire, cat: { kind: 'religion' }, extra, x: e.clientX, y: e.clientY, anchor: e.currentTarget }),
     onMouseLeave: () => t.setAmbitionPeek(null),
     onMouseDown: (e: MouseEvent) => {
       if (e.button === 0) t.setAmbitionPeek(null)
@@ -41,7 +43,7 @@ export function extraHover(t: Table, empire: EmpireId, extra: string) {
 /** Spread on an ambition chip: hovered, its standings now show. */
 export function ambitionHover(t: Table, empire: EmpireId, cat: GloryCategory) {
   return {
-    onMouseMove: (e: MouseEvent) => t.setAmbitionPeek({ empire, cat, x: e.clientX, y: e.clientY }),
+    onMouseMove: (e: MouseEvent) => t.setAmbitionPeek({ empire, cat, x: e.clientX, y: e.clientY, anchor: e.currentTarget }),
     onMouseLeave: () => t.setAmbitionPeek(null),
     onMouseDown: (e: MouseEvent) => {
       if (e.button === 0) t.setAmbitionPeek(null)

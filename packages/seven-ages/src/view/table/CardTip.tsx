@@ -31,13 +31,15 @@ export interface CardPeek {
   card: number
   x: number
   y: number
+  /** The hovered element: the popup closes if it goes away (../tooltip.tsx). */
+  anchor?: Element
 }
 
 /** Spread on anything that shows a card: hovered, the card's tooltip shows. */
 export function cardHover(t: Table, card: number | null | undefined) {
   if (!card || !hasCard(card)) return {}
   return {
-    onMouseMove: (e: MouseEvent) => t.setCardPeek({ card, x: e.clientX, y: e.clientY }),
+    onMouseMove: (e: MouseEvent) => t.setCardPeek({ card, x: e.clientX, y: e.clientY, anchor: e.currentTarget }),
     onMouseLeave: () => t.setCardPeek(null),
     onMouseDown: (e: MouseEvent) => {
       if (e.button === 0) t.setCardPeek(null)

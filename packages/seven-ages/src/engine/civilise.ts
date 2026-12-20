@@ -300,13 +300,16 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
   else if (def.colour !== 'black') {
     empireGlory(ctx, e, 1, how === 'adopt' ? `adopting ${def.name}` : def.name)
     if (first) empireGlory(ctx, e, 1, `first with ${def.name}`)
-    const helper = def.colour === 'blue' ? 'scientist' : 'artist'
-    for (const l of Object.values(g.leaders)) {
-      if (!l.types.includes(helper)) continue
-      const owner = g.empires[l.empireId]
-      if (!owner) continue
-      const inRange = area ? inRangeFrom(ctx, owner, l.area, [area]) : inRangeFrom(ctx, owner, l.area, areasOf(ctx, e.id))
-      if (inRange) empireGlory(ctx, owner, 1, `${l.name} near ${def.name}`)
+    // 08.016, Artist/Scientist: only a marker placed on the map pays the
+    // leaders in Range; one on the empire card (a religion, a government,
+    // Just Rule...) pays them nothing.
+    if (onMap && area) {
+      const helper = def.colour === 'blue' ? 'scientist' : 'artist'
+      for (const l of Object.values(g.leaders)) {
+        if (!l.types.includes(helper)) continue
+        const owner = g.empires[l.empireId]
+        if (owner && inRangeFrom(ctx, owner, l.area, [area])) empireGlory(ctx, owner, 1, `${l.name} near ${def.name}`)
+      }
     }
     immediateGlory(ctx, e, 'artefact')
   }

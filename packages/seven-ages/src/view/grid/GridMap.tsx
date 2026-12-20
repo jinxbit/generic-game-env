@@ -23,7 +23,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
-import { frontierColour, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
@@ -86,7 +86,12 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       crossings.push({ a: b.a, b: b.b, d: `M${(p[0] + 0.5) * S} ${(p[1] + 0.5) * S}L${(qx + 0.5) * S} ${(q[1] + 0.5) * S}` })
       crossed.add(`${b.a}|${b.b}`).add(`${b.b}|${b.a}`)
     }
-    for (const [ba, bb] of g.connectors) {
+    // A late border this game's map has (engine/map.ts LATE_BORDERS) that the grid doesn't draw as touching gets a connector too.
+    const has = new Set(map.borders.map((b) => `${b.a}|${b.b}`))
+    const late = (LATE_BORDERS[map.id] ?? [])
+      .filter((b) => (has.has(`${b.a}|${b.b}`) || has.has(`${b.b}|${b.a}`)) && !sharedEdges(g, b.a, b.b).length)
+      .map((b): [string, string] => [b.a, b.b])
+    for (const [ba, bb] of [...g.connectors, ...late]) {
       if (crossed.has(`${ba}|${bb}`)) continue
       const b = { a: ba, b: bb, arrow: arrows.has(`${ba}|${bb}`) || arrows.has(`${bb}|${ba}`) }
       let best: { p: Cell; q: Cell; d: number } | null = null
@@ -642,18 +647,35 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
     <g>
-      {/* Seas and oceans in the map's colours (an empire's striped in its colour on the political map), a quiet dashed line where two meet. */}
+      {/* Seas and oceans in the map's colours (an empire's thinly striped in its colour on the political map, with a thick edge), a quiet dashed line where two meet. */}
       {political && game && (
         <defs>
           {[...new Set(seaIds.filter((id) => realm(id)).map((id) => `${byId.get(id)?.kind}|${realm(id)}`))].map((k) => {
             const [kind, h] = k.split('|')
-            return <HeldSeaStripes key={k} kind={kind} holder={h} colour={unitColour(game.empires[h].counterSet)} step={6} />
+            return <HeldSeaStripes key={k} kind={kind} holder={h} colour={unitColour(game.empires[h].counterSet)} step={3.1} />
           })}
         </defs>
       )}
       {seaIds.map((id) => (
         <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
       ))}
+      {/* An empire's sea: a thick line in its colour just inside its edge, over the stripes and under the land (Lior, 20 Dec 2026). */}
+      {political && game && (
+        <g pointerEvents="none">
+          {seaIds.map((id) => {
+            const r = realm(id)
+            if (!r) return null
+            return (
+              <g key={id} opacity={faded(id) ? 0.3 : 1}>
+                <clipPath id={`held-sea-clip-${id}`}>
+                  <path d={outline.get(id)} />
+                </clipPath>
+                <path d={segPath(outerEdges(g, id, [...g.cells.keys()].filter((b) => realm(b) === r)))} fill="none" stroke={unitColour(game.empires[r].counterSet)} strokeWidth={HELD_SEA_LINE} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#held-sea-clip-${id})`} />
+              </g>
+            )
+          })}
+        </g>
+      )}
       {/* Land crossings: a strip of land, outlined, showing between the two squares it joins. */}
       <g pointerEvents="none">
         {crossings.map((c) => (

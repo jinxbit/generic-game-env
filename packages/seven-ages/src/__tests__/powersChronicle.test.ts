@@ -97,4 +97,24 @@ describe('powers and specials in the chronicle', () => {
     }
     throw new Error('no Christian conversion came up')
   })
+
+  it('lets a unit convert with its full movement, whatever it spent in an earlier Manoeuvre', () => {
+    let s = newGame({ players: 3, seed: 2, options: { endAfterTurn: 5, artefactEffects: true } })
+    for (let i = 0; i < 3000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'flip') s = faithful(s)
+      const pw = powerMove(s)
+      if (pw?.power === 'christianityConvert') {
+        const ctx = contextFor(s, null)
+        const e = s.game.empires[s.game.markers.find((m) => s.game.step.kind === 'preAction' && m.id === s.game.step.marker)!.empireId!]
+        const before = christianityTargets(ctx, e).convert
+        // Every unit has used all its points, as after a long Manoeuvre earlier in the turn.
+        const spent = structuredClone(s)
+        for (const u of Object.values(spent.game.units)) u.mp = 99
+        expect(christianityTargets(contextFor(spent, null), e).convert).toEqual(before)
+        return
+      }
+      s = play(s, pw ?? simplestMove(s, 2), 2000 + i)
+    }
+    throw new Error('no Christian conversion came up')
+  })
 })

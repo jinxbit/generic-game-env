@@ -6,7 +6,8 @@
 // (../Limits.tsx), its ambitions (what it scores glory for, ../Ambitions.tsx;
 // hovering one shows how its category stands now, as a Harvest now would score it, ./AmbitionTip.tsx; a wonder's or Heimat's additions and its religion's extra glory are marked ✚), religion and government, and the action marker on it
 // (its face, or "used as …"); the empire acting right now is lit; an empire in a
-// Dark age carries a ☾ tag and a line saying what it does (../DarkAge.tsx). While you
+// Dark age carries a ☾ tag, its title saying what it does (no line on the card: the tag
+// is enough; the tooltip spells it out, ../DarkAge.tsx). While you
 // plan, your cards show the empire as the plan leaves it (treasury, level,
 // areas, leaders), the figures it changes marked. Other
 // players are folded to one line (glory, cards, empires) and open on a click.
@@ -28,7 +29,8 @@
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
 // At the foot of every card (on a phone, under "More"): the rest of its card
 // as printed — number, value, ages, starting money, start areas, named
-// leaders and its event (./EmpireCardDetails.tsx).
+// leaders and its event (./EmpireCardDetails.tsx), folded under its first
+// line until clicked.
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
@@ -323,7 +325,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
             )}
             <LeaderLine t={t} e={e} />
             <AreaList t={t} e={e} />
-            <EmpireCardDetails t={t} cardId={e.cardId} className="mt-1 border-t border-neutral-800 pt-1" />
+            <EmpireCardDetails t={t} cardId={e.cardId} collapsible className="mt-1 border-t border-neutral-800 pt-1" />
           </div>
         )}
       </div>
@@ -344,7 +346,6 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
         <DarkAgeBadge dark={dark} className="ml-auto" />
         {acting && <span className={`${dark.dark ? '' : 'ml-auto '}rounded bg-amber-600 px-1 text-[10px] font-semibold text-white`}>acting</span>}
       </div>
-      {dark.dark && <div className={`mt-0.5 text-[11px] leading-snug ${dark.lifted ? 'text-violet-300/70' : 'text-violet-200'}`}>{dark.text}</div>}
       <div className="mt-1 flex items-end justify-between gap-2">
         <div className="text-xs text-neutral-400">
           Age <strong className="text-neutral-200">{ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)} → ${ageOf(e.level)}` : ageOf(e.level)}</strong> · Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong>
@@ -396,7 +397,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
       <LeaderLine t={t} e={e} />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
-      <EmpireCardDetails t={t} cardId={e.cardId} className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
+      <EmpireCardDetails t={t} cardId={e.cardId} collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
     </div>
   )
 }

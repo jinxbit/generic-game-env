@@ -706,6 +706,10 @@ describe('empires dock on a desktop', () => {
     const pinned = screen.getByRole('region', { name: `Current empire: ${e.name}` })
     const details = pinned.querySelector(`[data-empire-card-details="${c.id}"]`)!
     expect(details).toBeTruthy()
+    // Folded by default under its first line; the rest is there once opened.
+    expect(details.tagName).toBe('DETAILS')
+    expect((details as HTMLDetailsElement).open).toBe(false)
+    expect(details.querySelector('summary')!.textContent).toContain(`#${c.id} · value ${c.value}`)
     expect(details.textContent).toContain(`#${c.id} · value ${c.value}`)
     expect(details.textContent).toContain(`Event: ${c.event.name}`)
     expect(details.textContent).toContain(c.event.text.split('\n')[0])
@@ -720,7 +724,7 @@ describe('empires dock on a desktop', () => {
 })
 
 describe('dark ages on the empire card', () => {
-  it('tags an empire on a Dark age space and says it gets no Free progress without a Scientist', () => {
+  it('tags an empire on a Dark age space, the tag\'s title saying it gets no Free progress without a Scientist', () => {
     const s = structuredClone(untilMarkers(newGame({ players: 3 })))
     const me = s.pendingPlayerIds[0]
     const mine = Object.values(s.game.empires).find((e) => e.owner === me)
@@ -728,8 +732,11 @@ describe('dark ages on the empire card', () => {
     s.game.empires[mine.id].level = 7
     for (const l of Object.values(s.game.leaders)) if (l.empireId === mine.id) l.types = l.types.filter((x) => x !== 'scientist')
     render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
-    expect(screen.getAllByText(/☾ Dark age/).length).toBeGreaterThan(0)
-    expect(screen.getByText(/Level 7 is a Dark age space: no Free progress without a Scientist/)).toBeTruthy()
+    const tags = screen.getAllByText(/☾ Dark age/)
+    expect(tags.length).toBeGreaterThan(0)
+    // The tag alone on the card: what it does is its title (and the tooltip's line), not a line of its own.
+    expect(tags[0].getAttribute('title')).toMatch(/Level 7 is a Dark age space: no Free progress without a Scientist/)
+    expect(screen.queryByText(/Level 7 is a Dark age space/)).toBeNull()
   })
 })
 

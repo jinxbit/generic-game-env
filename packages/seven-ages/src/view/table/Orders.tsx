@@ -33,7 +33,7 @@ import type { ActionKind, AreaId, Card, EmpireId, GameAction, MarkerFace, Player
 import { empireFocusAreas, markerEmpire } from './EmpiresPanel.tsx'
 import { ActionPanel } from '../ActionPanel.tsx'
 import { unitColour } from '../Board.tsx'
-import type { BuildArea, BuildChoice } from '../buildOptions.ts'
+import { toggleBuildPick, type BuildArea, type BuildChoice } from '../buildOptions.ts'
 import { problem } from '../probe.ts'
 import type { ActionBody, Table } from './context.ts'
 import { handPickMode } from './HandTray.tsx'
@@ -1328,7 +1328,7 @@ function buildInPicked(t: Table, pc: PickedChoice): void {
  * panel, on a desktop and on a phone alike (Lior, 17 Dec 2026: one panel,
  * no separate Build tab). The area buttons go left-most first, then top-most,
  * as the areas lie on the map (./areaOrder.ts). Areas are picked several at once — a click here or
- * on the map adds or drops one (Lior, 19 Dec 2026) — and a unit clicked is
+ * on the map adds or drops one (Lior, 19 Dec 2026), or replaces picks that can build nothing more (../buildOptions.ts toggleBuildPick) — and a unit clicked is
  * planned in each picked area that takes it. A picked area that can't take
  * anything more while others still can is marked, and so is one that can't
  * take the unit pointed at; a unit with too few counters (or too little money)
@@ -1355,8 +1355,7 @@ function BuildPicker({ t }: { t: Table }) {
   const options = pickedChoices(picks, b.money)
   const pointedAt = options.find((o) => choiceKey(o.choice) === pointed) ?? null
   const toggle = (id: AreaId) => {
-    const ids = picks.map((a) => a.id)
-    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+    const next = toggleBuildPick(b.areas, picks.map((a) => a.id), id)
     pickedHere.current = true
     t.setBuildPicks(next)
     t.setSelected(next[next.length - 1] ?? null)

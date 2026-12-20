@@ -75,15 +75,18 @@ export function NeutralHatch({ step }: { step: number }) {
   )
 }
 
-/** An empire's sea on the political map: the water striped in its colour (id `sea-<kind>-<holder>`), so it still reads as water and keeps its islands. */
-export function HeldSeaStripes({ kind, holder, colour, step = 5 }: { kind: string; holder: string; colour: string; step?: number }) {
+/** An empire's sea on the political map: the water finely hatched in its colour (id `sea-<kind>-<holder>`), so it still reads as water and keeps its islands; thin lines close together, not thick stripes (Lior, 20 Dec 2026: the thick ones were too loud). */
+export function HeldSeaStripes({ kind, holder, colour, step = 2.6 }: { kind: string; holder: string; colour: string; step?: number }) {
   return (
     <pattern id={`sea-${kind}-${holder}`} width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width={step} height={step} fill={kind === 'ocean' ? '#0c4a6e' : '#0369a1'} />
-      <line x1={0} y1={0} x2={0} y2={step} stroke={colour} strokeWidth={step * 0.4} />
+      <line x1={0} y1={0} x2={0} y2={step} stroke={colour} strokeOpacity={0.75} strokeWidth={step * 0.23} />
     </pattern>
   )
 }
+
+/** The thick line in an empire's colour just inside the edge of its sea, over the thin stripes, so the owner reads at a glance (Lior, 20 Dec 2026); half of it shows, the rest is clipped away. */
+export const HELD_SEA_LINE = 4
 
 /** A realm's frontier on the political map: its colour darkened, so it shows on the realm's own opaque wash. */
 export const frontierColour = (colour: string) => mixColour(colour, '#0b1220', 0.45)
@@ -534,7 +537,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
   }
   /**
    * A sea's colour; an empire's sea on the political map is striped in the
-   * empire's colour here, under the land, rather than in Realms on top: a
+   * empire's colour here, with a thick edge (HeldSeaLine), under the land, rather than in Realms on top: a
    * sea's outline is traced with its islands filled in, so an opaque wash
    * over it would hide them (Corsica & Sardinia, the Balearics).
    */
@@ -542,7 +545,17 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
     const h = game?.areas[a.id]?.heldBy
     return inRealm(a.id) && h ? `url(#sea-${a.kind}-${h})` : a.kind === 'ocean' ? '#0c4a6e' : '#0369a1'
   }
-  // Water striped in the holder's colour (mixing the two read as land: orange into blue made brown).
+  // Each empire's areas, so a sea's coloured edge leaves out where it meets more of the same realm.
+  const realmOf = useMemo(() => {
+    const by = new Map<string, Set<string>>()
+    if (political && game)
+      for (const a of map.areas) {
+        const h = game.areas[a.id]?.heldBy
+        if (h && h !== 'kingdom' && game.empires[h]) by.set(h, (by.get(h) ?? new Set()).add(a.id))
+      }
+    return by
+  }, [political, game, map])
+  // Water striped in the holder's colour (mixing the two read as land: orange into blue made brown), with a thick edge in it (HeldSeaLine).
   const seaHolders = political && game ? [...new Set(map.areas.filter((a) => a.kind !== 'land' && inRealm(a.id)).map((a) => `${a.kind}|${game.areas[a.id]!.heldBy}`))] : []
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   // An arrow head being dragged to another area: where it is now.
@@ -596,8 +609,8 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
         // so drawn after an island it would paint over it.
         [...map.areas].sort((a, b) => Number(a.kind === 'land') - Number(b.kind === 'land')).map((a) =>
           shapes[a.id] ? (
+            <g key={`shape-${a.id}`}>
             <path
-              key={`shape-${a.id}`}
               d={shapes[a.id]}
               fill={a.kind === 'land' ? (political && !inRealm(a.id) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : heldSea(a)}
               stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
@@ -609,6 +622,10 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
               onMouseEnter={() => hover(a.id)}
               style={{ cursor: onSelect ? 'pointer' : undefined }}
             />
+            {a.kind !== 'land' && inRealm(a.id) && game && (
+              <HeldSeaLine id={a.id} shapes={shapes} realm={realmOf.get(game.areas[a.id]!.heldBy!)!} colour={unitColour(game.empires[game.areas[a.id]!.heldBy!].counterSet)} faded={faded(a.id)} />
+            )}
+            </g>
           ) : null,
         )}
       {political && shapes && game && <Realms map={map} game={game} shapes={shapes} />}
@@ -834,7 +851,8 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
  * The wash is opaque (Lior, 17 Dec 2026: terrain showing through made one
  * realm look several shades) and the frontier a darker shade of it; land no
  * empire holds keeps its terrain, muted (MUTED_TERRAIN_FILL), an empire's
- * seas are water striped in its colour, drawn under the land, and kingdom
+ * seas are water thinly striped in its colour with a thick edge in it
+ * (HeldSeaStripes, HeldSeaLine), drawn under the land, and kingdom
  * areas are one opaque neutral grey (KINGDOM_FILL) with their own borders,
  * named Neutral.
  */
@@ -879,6 +897,20 @@ function Realms({ map, game, shapes }: { map: MapData; game: GameData; shapes: R
           {holder !== 'kingdom' && <Frontier areas={areas} shapes={shapes} colour={frontierColour(colour(holder))} />}
         </g>
       ))}
+    </g>
+  )
+}
+
+/** An empire's sea: a thick line in its colour just inside the sea's edge, under the land, left out where the sea meets more of the same realm (a stroke clipped to the sea, like Frontier). */
+function HeldSeaLine({ id, shapes, realm, colour, faded }: { id: string; shapes: Record<string, string>; realm: ReadonlySet<string>; colour: string; faded: boolean }) {
+  const d = frontierPath(shapes, id, realm)
+  if (!d) return null
+  return (
+    <g pointerEvents="none" opacity={faded ? 0.2 : 1}>
+      <clipPath id={`held-sea-clip-${id}`}>
+        <path d={shapes[id]} />
+      </clipPath>
+      <path d={d} fill="none" stroke={colour} strokeWidth={HELD_SEA_LINE} strokeLinecap="round" strokeLinejoin="round" clipPath={`url(#held-sea-clip-${id})`} />
     </g>
   )
 }

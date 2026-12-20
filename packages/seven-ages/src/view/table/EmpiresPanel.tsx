@@ -44,6 +44,7 @@ import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
 import { ambitionHover, extraHover } from './AmbitionTip.tsx'
 import { PlayerHover } from './PlayerTip.tsx'
+import type { Ctx } from '../../engine/context.ts'
 import type { Empire, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
@@ -252,6 +253,19 @@ function Income({ t, e, compact = false }: { t: Table; e: Empire; compact?: bool
   )
 }
 
+/**
+ * An empire's ambitions as a Harvest now would score them, kept per game state and empire: scoring them walks the whole
+ * map for every category, and the empire cards re-render on every click and tab change while the game stands still.
+ */
+const ambitionCache = new WeakMap<Ctx, WeakMap<Empire, { cats: ReturnType<typeof gloryCategoriesOf>; standings: ReturnType<typeof ambitionStandings>; sources: ReturnType<typeof gloryCategorySources>; extras: ReturnType<typeof ambitionExtras> }>>()
+function ambitionsOf(ctx: Ctx, e: Empire) {
+  let byEmpire = ambitionCache.get(ctx)
+  if (!byEmpire) ambitionCache.set(ctx, (byEmpire = new WeakMap()))
+  let got = byEmpire.get(e)
+  if (!got) byEmpire.set(e, (got = { cats: gloryCategoriesOf(ctx, e), standings: ambitionStandings(ctx, e), sources: gloryCategorySources(ctx, e), extras: ambitionExtras(ctx, e) }))
+  return got
+}
+
 function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
   const [more, setMore] = useState(() => Boolean(t.me) && e.owner === t.me)
@@ -284,7 +298,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
           <Income t={t} e={e} compact />
         </div>
         <div className="mt-0.5 text-[10px] leading-tight">
-          <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} sources={gloryCategorySources(t.viewCtx, e)} extras={ambitionExtras(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
+          <Ambitions {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-neutral-500">
           <span>{markerText(t, e)}</span>
@@ -346,7 +360,7 @@ function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empir
       </div>
       <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-1 text-[11px]" />
       <div className="mt-1 text-[11px]">
-        <Ambitions cats={gloryCategoriesOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(t.viewCtx, e)} sources={gloryCategorySources(t.viewCtx, e)} extras={ambitionExtras(t.viewCtx, e)} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
+        <Ambitions {...ambitionsOf(t.viewCtx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={t.view.map} ownReligion={religionsOf(e)[0]} hover={(c) => ambitionHover(t, e.id, c)} extraHover={(w) => extraHover(t, e.id, w)} />
       </div>
       {(card.kept.length + card.added.length + card.gone.length > 0) && (
         <div className="mt-1 text-xs text-neutral-300">

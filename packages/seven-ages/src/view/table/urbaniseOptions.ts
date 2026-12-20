@@ -45,14 +45,33 @@ export function optionText(o: UrbaniseOption, t: Table): string {
   return cityText(o.before, o.after)
 }
 
+/**
+ * Each plan's options, by its preview and parts: the map's rings, the planner's rows and a map click all ask on every render, and
+ * each answer probes every area against the rules (a copy of the whole game for each). A new game state is a new preview,
+ * so a cached answer is never stale.
+ */
+const optionsByPreview = new WeakMap<object, Map<string, Map<AreaId, UrbaniseOption[]>>>()
+
 /** Every legal Urbanise outcome per area, in the plan's current state; empty when Urbanise isn't possible. */
 export function urbaniseOptions(t: Table): Map<AreaId, UrbaniseOption[]> {
-  const out = new Map<AreaId, UrbaniseOption[]>()
   const plan = t.civilising
   const s = t.g.step
-  if (!plan || s.kind !== 'civilise' || !s.empireId) return out
+  if (!plan || s.kind !== 'civilise' || !s.empireId) return new Map()
+  // A refused plan previews the unchanged game, so the parts are part of the key.
+  const key = `${s.empireId}|${plan.error ?? ''}|${JSON.stringify(plan.parts)}`
+  let byPlan = optionsByPreview.get(plan.preview)
+  if (!byPlan) optionsByPreview.set(plan.preview, (byPlan = new Map()))
+  const known = byPlan.get(key)
+  if (known) return known
+  const out = computeOptions(t, plan, s.empireId)
+  byPlan.set(key, out)
+  return out
+}
+
+function computeOptions(t: Table, plan: NonNullable<Table['civilising']>, empireId: string): Map<AreaId, UrbaniseOption[]> {
+  const out = new Map<AreaId, UrbaniseOption[]>()
   const g = plan.preview.game
-  const e = g.empires[s.empireId]
+  const e = g.empires[empireId]
   if (!e) return out
   const ctx = contextFor(plan.preview, null)
   const age = ageOfEmpire(e)

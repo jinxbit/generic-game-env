@@ -350,6 +350,8 @@ describe('map table', () => {
     const card = screen.getByRole('tooltip')
     expect(card.textContent).toContain(area.name)
     expect(card.textContent).toContain('new (planned)')
+    // …with the same printed values beside it (Lior, 20 Dec 2026).
+    expect(card.textContent).toContain(`${unit.name} (${stats.front}-${stats.support}|${stats.move})`)
     expect(sent).toHaveLength(0)
   })
 

@@ -191,6 +191,22 @@ function PickStep({ n, question, label, answer, onChange, children }: { n: numbe
   )
 }
 
+/** Areas a step leaves out, each with the rules' reason (one line per distinct reason). */
+function Refused({ t, refused }: { t: Table; refused: { area: AreaId; why: string }[] }) {
+  if (!refused.length) return null
+  const byWhy = new Map<string, AreaId[]>()
+  for (const r of refused) byWhy.set(r.why, [...(byWhy.get(r.why) ?? []), r.area])
+  return (
+    <div className="flex w-full flex-col gap-0.5">
+      {[...byWhy].map(([why, areas]) => (
+        <span key={why} className="text-[11px] text-rose-300">
+          not {areas.map((a) => t.areaName(a)).join(', ')}: {why}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /**
  * Cards: an artefact from the hand — the card, the empire it goes on, then its
  * area(s) if it goes on the map, each a step of its own (PickStep). Only
@@ -245,6 +261,36 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
   useEffect(() => {
     if (pick.card && !hand.includes(pick.card)) setPick({ card: null, on: null, area: null, second: null })
   }, [pick.card, hand])
+  // Peace treaty (Lior, 20 Dec 2026: "the area selection buttons were not showing up"): an
+  // area of either empire is offered only when the rules would take the treaty there, and the
+  // others are named with the rules' reason (one artefact per area, 08.019…), so a pick can't
+  // lead to an empty step.
+  const treatyTry = (a: AreaId, y: EmpireId, b: AreaId) => (card && target ? plan.check({ type: 'PLAY_ARTEFACT', cardId: card.id, empireId: target.id, area: a, secondEmpireId: y, secondArea: b }) : 'no card')
+  const sortAreas = (areas: AreaId[], why: (a: AreaId) => string | null) => {
+    const ok: AreaId[] = []
+    const refused: { area: AreaId; why: string }[] = []
+    for (const a of areas) {
+      const w = why(a)
+      if (w) refused.push({ area: a, why: w })
+      else ok.push(a)
+    }
+    return { ok, refused }
+  }
+  const treatyAreas =
+    card && target && treaty
+      ? sortAreas(landAreasOf(ctx, target.id), (a) => {
+          let first: string | null = 'No other empire to sign with.'
+          for (const y of Object.values(g.empires)) {
+            const b = y.id === target.id ? undefined : landAreasOf(ctx, y.id)[0]
+            if (!b) continue
+            const w = treatyTry(a, y.id, b)
+            if (!w) return null
+            if (first === 'No other empire to sign with.') first = w
+          }
+          return first
+        })
+      : { ok: [], refused: [] }
+  const theirAreas = card && target && treaty && pick.area && pick.second ? sortAreas(landAreasOf(ctx, pick.second), (b) => treatyTry(pick.area!, pick.second!, b)) : { ok: [], refused: [] }
   if (!held.length) return <span className="text-xs text-neutral-500">No artefact in your hand.</span>
   if (!hand.length) return <span className="text-xs text-neutral-500">No artefact in your hand can be played now.</span>
   const part = (area?: AreaId, second?: EmpireId, secondArea?: AreaId): CivilisePart => ({ type: 'PLAY_ARTEFACT', cardId: card!.id, empireId: target!.id, ...(area ? { area } : {}), ...(second ? { secondEmpireId: second } : {}), ...(secondArea ? { secondArea } : {}) })
@@ -305,11 +351,12 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       {card && target && treaty && (
         <>
           <PickStep key={`area-${target.id}`} n={3} question={`Which ${target.name} area?`} answer={pick.area ? t.areaName(pick.area) : undefined} onChange={() => setPick({ ...pick, area: null, second: null })}>
-            {landAreasOf(ctx, target.id).map((a) => (
+            {treatyAreas.ok.map((a) => (
               <button key={a} type="button" {...areaHover(t, a)} className={btn} onClick={() => setPick({ ...pick, area: a })}>
                 {t.areaName(a)}
               </button>
             ))}
+            <Refused t={t} refused={treatyAreas.refused} />
           </PickStep>
           {pick.area && (
             <PickStep key={`with-${pick.area}`} n={4} question="With which empire?" answer={pick.second ? g.empires[pick.second]?.name : undefined} onChange={() => setPick({ ...pick, second: null })}>
@@ -324,11 +371,12 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           )}
           {pick.area && pick.second && (
             <PickStep key={`theirs-${pick.second}`} n={5} question={`In which ${g.empires[pick.second]?.name} area?`}>
-              {landAreasOf(ctx, pick.second).map((a) => (
+              {theirAreas.ok.map((a) => (
                 <Add key={a} t={t} part={part(pick.area!, pick.second!, a)}>
                   {t.areaName(a)}
                 </Add>
               ))}
+              <Refused t={t} refused={theirAreas.refused} />
             </PickStep>
           )}
         </>

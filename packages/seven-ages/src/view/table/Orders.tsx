@@ -1747,7 +1747,7 @@ function TradePartnerFlow({ t }: { t: Table }) {
   const mine = e ? tradeValue(t.ctx, e).total : 0
   return (
     <div>
-      <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: empires in range are lit.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
+      <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: areas in range are darker.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
       <div className="flex flex-wrap gap-1.5">
         {partners.map((p) => {
           // Each side's trade value before the cards (engine/trade.ts tradeValue): yours against theirs.

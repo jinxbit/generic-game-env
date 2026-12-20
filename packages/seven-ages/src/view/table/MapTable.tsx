@@ -325,15 +325,18 @@ function stepMarks(t: Table, focus: number | null) {
   return { highlight: [...highlight], choosable, mergeHighlight: [...buildable], dimmed, badges, focusAreas }
 }
 
-/** Map-mode washes: the viewer's range, or each realm's religion. */
+/** Range mode: areas in the empire's range darker, the rest lighter: tone, not a colour wash (Lior, 20 Dec 2026). */
+function modeShade(t: Table): Record<AreaId, 'dark' | 'light'> | undefined {
+  if (t.mode !== 'range' || !t.rangeFrom) return undefined
+  const e = t.g.empires[t.rangeFrom]
+  if (!e) return undefined
+  const out: Record<AreaId, 'dark' | 'light'> = {}
+  for (const a of t.g.map.areas) out[a.id] = inRangeOfAreas(t.ctx, e, [a.id]) ? 'dark' : 'light'
+  return out
+}
+
+/** Map-mode washes: each realm's religion. */
 function modeTint(t: Table): Record<AreaId, string> | undefined {
-  if (t.mode === 'range' && t.rangeFrom) {
-    const e = t.g.empires[t.rangeFrom]
-    if (!e) return undefined
-    const out: Record<AreaId, string> = {}
-    for (const a of t.g.map.areas) if (inRangeOfAreas(t.ctx, e, [a.id])) out[a.id] = '#22c55e'
-    return out
-  }
   if (t.mode === 'religion') {
     const out: Record<AreaId, string> = {}
     for (const [id, a] of Object.entries(t.g.areas)) {
@@ -559,6 +562,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
   const stage = useRef<HTMLDivElement>(null)
   const marks = stepMarks(t, focus)
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shade = useMemo(() => modeShade(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const layers = useMemo(() => shownLayers(api.layout.layers, t.mode), [api.layout.layers, t.mode])
   // Where the map glides: a hand card's start areas, an area asked for from an empire card, or the empire whose turn it is.
   const [glide, setGlide] = useState<{ areas: AreaId[]; key: number }>({ areas: [], key: 0 })
@@ -626,6 +630,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         openStacks={api.layout.openStacks}
         political={t.mode === 'political'}
         tint={tint}
+        shade={shade}
         highlight={marks.highlight}
         mergeHighlight={marks.mergeHighlight}
         rings={t.moving ? t.moving.starts.map((x) => x.area) : t.buildPicks.length > 1 ? t.buildPicks : undefined}

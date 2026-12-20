@@ -575,9 +575,9 @@ export const PhoneOrders = createContext(false)
 
 /**
  * Placing markers: a face for each of your empires and the ones in front of you, secret until flipped.
- * On a phone (Lior, 20 Dec 2026) the Orders show one empire at a time — its card from the Empires panel on
- * top, then its marker row — with your other empires named at the bottom (a tap shows that one), and the
- * panel scrolls as a whole: no list of the chosen markers above the Lock in button (the rows say it).
+ * On a phone (Lior, 20 Dec 2026) each empire comes as its card from the Empires panel with its marker row
+ * under it, one after another, and the panel scrolls as a whole down to the next empire (no clicks to reach
+ * it); no list of the chosen markers above the Lock in button (the rows say it).
  */
 function MarkersFlow({ t }: { t: Table }) {
   const phone = useContext(PhoneOrders)
@@ -754,8 +754,6 @@ function MarkersFlow({ t }: { t: Table }) {
     </>
   )
   if (phone) {
-    const shown = mine.find((e) => e.id === lit) ?? mine[0]
-    const others = mine.filter((e) => e !== shown)
     return (
       <div className="flex flex-col gap-1.5">
         {header('Place your markers')}
@@ -764,22 +762,14 @@ function MarkersFlow({ t }: { t: Table }) {
             Bribed Minister: {t.name(bribe.peek)}’s markers are {peeked.map((m) => `${faceLabel(m.face)}${m.empireId ? ` on ${t.empireName(m.empireId)}` : ' (loose)'}`).join(', ')}. Place yours again.
           </p>
         )}
-        {shown && <EmpireCard t={t} e={t.view.empires[shown.id] ?? shown} was={shown} acting={false} compact />}
-        {shown && markerRow(shown)}
+        {mine.map((e) => (
+          <section key={e.id} aria-label={`Marker for ${e.name}`} className="flex flex-col gap-1">
+            <EmpireCard t={t} e={t.view.empires[e.id] ?? e} was={e} acting={false} compact />
+            {markerRow(e)}
+          </section>
+        ))}
         {looseRows}
         {looseExtras}
-        {others.length > 0 && (
-          <nav aria-label="Your other empires" className="flex flex-wrap items-center gap-1 text-xs">
-            <span className="text-neutral-500">Other empires:</span>
-            {others.map((e) => (
-              <button key={e.id} type="button" onClick={() => t.setMarkerFocus(e.id)} className="flex items-center gap-1 rounded border border-neutral-700 px-1.5 py-0.5 text-neutral-200">
-                <span className="h-2 w-2 rounded-sm" style={{ background: unitColour(e.counterSet) }} />
-                {e.name}
-                <span className={faces[e.id] ? 'font-bold text-amber-300' : 'text-neutral-500'}>{faces[e.id] ? FACES.find((x) => x.face === faces[e.id])?.letter : '—'}</span>
-              </button>
-            ))}
-          </nav>
-        )}
         {dock}
       </div>
     )

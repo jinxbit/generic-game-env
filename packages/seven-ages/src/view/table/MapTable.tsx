@@ -891,7 +891,7 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    2026) the row is trimmed: no Plan tab (the markers and their Lock in
  *    button are all in the Orders), the Empires right left of the Orders
  *    (Combat moves out past the Events), and no Harvest tab: the Harvest is
- *    laid over the top of the map instead (HarvestOnMap), ✕ folding it away.
+ *    laid over the whole map instead (HarvestOnMap), ✕ folding it away.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
  *    the plan's send button is mirrored above it, and so is a Battle button
@@ -1126,9 +1126,10 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
 
 /**
  * A phone's Harvest while actions are chosen (Lior, 20 Dec 2026: "in mobile, the
- * Harvest panel should be laid on the map"): the Harvest panel over the top of
- * the map, beside the map's views button, scrolling on its own. ✕ folds it to a
- * small Harvest button that opens it again; the next Harvest opens it by itself.
+ * Harvest panel should be laid on the map"): the Harvest panel over the whole map
+ * space the panel below leaves, as wide as that panel, scrolling on its own. ✕
+ * folds it to a small Harvest button that opens it again; the next Harvest opens
+ * it by itself.
  */
 function HarvestOnMap({ t }: { t: Table }) {
   const last = harvestEvents(t.g).at(-1)?.seq ?? null
@@ -1143,7 +1144,7 @@ function HarvestOnMap({ t }: { t: Table }) {
     )
   }
   return (
-    <section aria-label="Harvest on the map" className="absolute top-2 right-2 left-14 z-20 flex max-h-[60%] flex-col rounded-lg border border-neutral-700 bg-neutral-950/95 text-xs shadow-xl">
+    <section aria-label="Harvest on the map" className="absolute inset-0 z-30 flex flex-col border-b border-neutral-700 bg-neutral-950 text-xs">
       <div className="flex shrink-0 items-center gap-1 border-b border-neutral-800 px-2 py-1 text-neutral-300">
         <HarvestIcon />
         <span className="font-semibold">Harvest</span>

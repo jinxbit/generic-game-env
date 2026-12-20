@@ -1,6 +1,6 @@
 // The phone while actions are chosen (Lior, 20 Dec 2026): no Plan tab, the
-// Empires right left of the Orders, and the Harvest laid over the map instead
-// of in a tab (../view/table/MapTable.tsx MobileTable, HarvestOnMap).
+// Empires right left of the Orders, every empire's card with its marker row in
+// the Orders, and the Harvest laid over the map instead of in a tab (../view/table/MapTable.tsx MobileTable, HarvestOnMap).
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -65,19 +65,16 @@ describe('phone action selection', () => {
     expect(screen.getByRole('button', { name: 'Lock in markers' })).toBeTruthy()
   })
 
-  it('shows one empire at a time in the Orders, its card on top, the others named at the bottom', () => {
+  it('lists every empire in the Orders, each its card with its marker row, scrolling down to the next', () => {
     const s = afterHarvest(2)
     const mine = Object.values(s.game.empires).filter((e) => e.owner === s.players[0].id)
     render(view(s))
     fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
-    const orders = screen.getByRole('button', { name: 'Lock in markers' }).closest('[hidden]')?.parentElement ?? document.body
-    // One empire's marker row, with no Last Harvest line under it.
-    expect(within(orders).queryByLabelText(/^Last Harvest:/)).toBeNull()
-    expect(within(orders).getAllByRole('button', { name: /^(Production|Civilise|Trade) \(/ }).length).toBeGreaterThan(0)
-    const nav = screen.getByRole('navigation', { name: 'Your other empires' })
-    expect(within(nav).getAllByRole('button')).toHaveLength(mine.length - 1)
-    fireEvent.click(within(nav).getByRole('button', { name: new RegExp(mine[1].name) }))
-    expect(within(screen.getByRole('navigation', { name: 'Your other empires' })).queryByRole('button', { name: new RegExp(mine[1].name) })).toBeNull()
+    for (const e of mine) {
+      const section = screen.getByRole('region', { name: `Marker for ${e.name}` })
+      expect(within(section).getAllByRole('button', { name: /^(Production|Civilise|Trade) \(/ }).length).toBeGreaterThan(0)
+      expect(within(section).queryByLabelText(/^Last Harvest:/)).toBeNull()
+    }
   })
 
   it('lays the Harvest over the map, folding away to a button', () => {

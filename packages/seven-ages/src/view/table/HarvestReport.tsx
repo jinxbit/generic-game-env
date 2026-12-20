@@ -1,7 +1,8 @@
 // The Harvest report: who stands where after a Harvest, and why.
 //
 // The Harvest panel (HarvestPanel: its own panel, layout id `harvest`, a tab
-// under the Empires by default and "Harvest" on a phone; Lior, 17 Dec 2026:
+// under the Empires by default and "Harvest" on a phone — laid over the map
+// there while actions are chosen, ./MapTable.tsx HarvestOnMap; Lior, 17 Dec 2026:
 // "move the harvest details into its own panel") shows the full report, with
 // ◀ ▶ for earlier Harvests. Since 20 Dec 2026 the Orders keep no line or
 // "Report" button for it (Lior: "make it into its own panel"); right after a

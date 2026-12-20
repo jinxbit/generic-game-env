@@ -787,6 +787,31 @@ export interface Conflict {
 }
 
 /** A card played during a battle, and what it did (engine/battleCards.ts): on the 'battle' chronicle event as `data.cards`. */
+/**
+ * One event card played through PLAY_EVENT (engine/events.ts), kept for the
+ * Events panel (view/table/EventsPanel.tsx): what its effect said it did, and
+ * whether it lasts. A record only: no rule reads it and it changes no outcome,
+ * so it needs no rules version. Only this turn's and the last turn's are kept.
+ */
+export interface PlayedEvent {
+  /** The chronicle event of the play ("X play Y on Z."). */
+  seq: number
+  turn: number
+  player: PlayerId
+  cardId: number
+  target?: string
+  /** The action marker it was played in, if any. */
+  marker?: string
+  /** The lines its effect wrote, once it ran (absent while it waits for answers). */
+  did?: string[]
+  /** Waiting for the other players' answers (engine/reactions.ts). */
+  waiting?: true
+  /** Cancelled by an answer: it did nothing. */
+  cancelled?: true
+  /** What it changed beyond the moment: the rest of the turn (glory, Free progress, Golden Age, alliances…) or its marker's action (Drought, Mercenaries…). */
+  lasts?: 'turn' | 'action'
+}
+
 export interface BattleCard {
   cardId: number
   player: PlayerId
@@ -1315,6 +1340,8 @@ export interface GameData {
   nineLives?: { player: PlayerId; cardId: number }
   /** Leaders removed this turn (rules version 13): Miracle Cure (c87) may keep one on the map. `elite` = the Romans lost an elite marker with it. */
   lostLeaders?: { leader: Leader; turn: number; elite?: boolean }[]
+  /** The event cards played this turn and last turn, and what each did (PlayedEvent; engine/events.ts). Absent until the first. */
+  playedEvents?: PlayedEvent[]
   /** Card reactions are asked for: an involved player holding a card that cancels an event is asked before it takes effect (rules version 11, hotseat rooms only; engine/reactions.ts). */
   reactions?: boolean
   /** The reactions beyond event cancels are asked for too (rules version 12, hotseat): Strange Omen on an artefact being played, and the Production, Manoeuvre, conflict, Trade and end-of-turn reactions (engine/reactions.ts). */

@@ -12,7 +12,7 @@ import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V13, CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
-import type { Empire, GameData, PlayerId, ReactionPlay } from '../types.ts'
+import type { Empire, GameData, PlayedEvent, PlayerId, ReactionPlay } from '../types.ts'
 import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
@@ -137,17 +137,64 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
     data: { cardId, event: card.event.name, target: target ?? null, ...(choice ? { choice } : {}), implemented: Boolean(hook || effect) },
   })
   recordBattleCard(ctx, play)
+  const rec = recordPlay(ctx, { seq: g.chronicle[g.chronicle.length - 1].seq, turn: g.turn, player, cardId, ...(target ? { target } : {}), ...(at.marker ? { marker: at.marker } : {}) })
+  const watch = watchEffect(ctx)
   if (effect) {
     const waiting: ReactionPlay = { player, cardId, target, ...(choice ? { choice } : {}), moment: at.moment, acting: at.acting?.id ?? null, marker: at.marker }
-    if (!openReaction(ctx, waiting, (c) => runEventPlay(c, waiting, true))) effect.run(ctx, play)
+    if (openReaction(ctx, waiting, (c) => runEventPlay(c, waiting, true))) {
+      rec.waiting = true
+      return
+    }
+    effect.run(ctx, play)
   }
   else if (hook) hook(ctx, { player, cardId, target, acting })
   else say(ctx, `(${card.event.name} has no effect in this version: “${card.event.text}”.)`)
+  watch(rec)
 }
 
 /** Run an event that waited for reactions, if it still stands (engine/reactions.ts). */
 export function runEventPlay(ctx: Ctx, rp: ReactionPlay, stands: boolean): void {
   const effect = ceEventEffect(ctx.g, rp.cardId)
-  if (!effect || !stands) return
+  const rec = ctx.g.playedEvents?.findLast((r) => r.waiting && r.cardId === rp.cardId && r.player === rp.player)
+  if (rec) delete rec.waiting
+  if (!effect || !stands) {
+    if (rec && !stands) rec.cancelled = true
+    return
+  }
+  // An answer (Blowback) may have turned it on another target.
+  if (rec) {
+    if (rp.target) rec.target = rp.target
+    else delete rec.target
+  }
+  const watch = watchEffect(ctx)
   effect.run(ctx, { ...rp, acting: rp.acting ? (ctx.g.empires[rp.acting] ?? null) : null })
+  if (rec) watch(rec)
+}
+
+/** Keep a record of an event played (PlayedEvent), dropping those from before last turn. */
+function recordPlay(ctx: Ctx, rec: PlayedEvent): PlayedEvent {
+  const g = ctx.g
+  g.playedEvents = [...(g.playedEvents ?? []).filter((r) => r.turn >= g.turn - 1), rec]
+  return rec
+}
+
+/** The state a card can leave behind it for the rest of the turn, or for one action. */
+function lasting(g: GameData): { turn: string; action: string } {
+  const tc = g.turnCards?.turn === g.turn ? g.turnCards : undefined
+  return {
+    turn: JSON.stringify([g.gloryMods?.turn === g.turn ? g.gloryMods : null, g.progressMods?.turn === g.turn ? g.progressMods : null, g.goldenAge?.turn === g.turn ? g.goldenAge : null, tc ? { ...tc, markerEffects: undefined } : null]),
+    action: JSON.stringify([tc?.markerEffects ?? null, Object.values(g.empires).map((e) => e.eventEffects ?? null)]),
+  }
+}
+
+/** Start watching an effect run: the returned function writes what it said, and whether it lasts, on the record. */
+function watchEffect(ctx: Ctx): (rec: PlayedEvent) => void {
+  const from = ctx.g.lastEvents.length
+  const before = lasting(ctx.g)
+  return (rec) => {
+    const after = lasting(ctx.g)
+    rec.did = ctx.g.lastEvents.slice(from)
+    if (after.turn !== before.turn) rec.lasts = 'turn'
+    else if (after.action !== before.action) rec.lasts = 'action'
+  }
 }

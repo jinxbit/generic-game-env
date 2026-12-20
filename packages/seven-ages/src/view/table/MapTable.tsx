@@ -54,6 +54,7 @@ import { CardTipCard, type CardPeek } from './CardTip.tsx'
 import { AmbitionTipCard, type AmbitionPeek } from './AmbitionTip.tsx'
 import { HandTray, handPickMode } from './HandTray.tsx'
 import { HarvestOverlay, HarvestPanel, harvestJustHappened } from './HarvestReport.tsx'
+import { EventsPanel, playsThisTurn } from './EventsPanel.tsx'
 import { HoverCard } from './HoverCard.tsx'
 import { headOf, PANEL_ICON, PANEL_TITLE, PRESET_SIZES, PRESETS, panelsIn, saveSizes, savedSizes, useTableLayout, type MapView, type PanelId, type Preset, type TableLayoutApi } from './layout.ts'
 import { Orders } from './Orders.tsx'
@@ -523,6 +524,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <TreasuryPanel t={t} />
       case 'harvest':
         return <HarvestPanel t={t} />
+      case 'events':
+        return <EventsPanel t={t} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -545,6 +548,16 @@ function HarvestIcon() {
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
       <path d="M8 15V6M8 11 5 6.5M8 11l3-4.5M5 15l3-4 3 4" />
       <path d="M8 6c-1-1-1-3 0-4.5C9 3 9 5 8 6ZM5 6.5C3.8 5.8 3.4 4 4 2.8c1.2.6 1.6 2.4 1 3.7ZM11 6.5c1.2-.7 1.6-2.5 1-3.7-1.2.6-1.6 2.4-1 3.7Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** A card with a spark on it, drawn in the text colour: the Events panel's icon on the folded dock's strip. */
+function EventsIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
+      <rect x="3.5" y="1.5" width="9" height="13" rx="1.5" />
+      <path d="M8 4.5l.9 2.6 2.6.9-2.6.9L8 11.5l-.9-2.6L4.5 8l2.6-.9Z" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -700,7 +713,7 @@ export function MapTable(props: Props) {
   const render = usePanelRenderer(t, platform)
   // Right after a Harvest the Orders keep one line; its details are the Harvest panel's (./HarvestReport.tsx): a • on its tab, and a docked one comes to the front once.
   const harvestNew = harvestJustHappened(t)?.seq ?? null
-  const badges = { chat: platform?.chatUnread ?? 0, harvest: harvestNew !== null ? 1 : 0 }
+  const badges = { chat: platform?.chatUnread ?? 0, harvest: harvestNew !== null ? 1 : 0, events: playsThisTurn(t.g) }
   const harvestShown = useRef<number | null>(null)
   const harvestDock = api.layout.dock.harvest
   const showTab = api.showTab
@@ -757,7 +770,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
@@ -840,7 +853,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    empires (the stance window, ./Stances.tsx; it comes up by itself after an
  *    empire's last move) and Thoughts (the turn note, ./TurnNote.tsx).
  *    Leftwards the game, nearest first: the Empires (your own unfolded), the
- *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Progress
+ *    Harvest (./HarvestReport.tsx; marked 1 right after one), the Events
+ *    (./EventsPanel.tsx; marked with the cards played this turn), the Progress
  *    track (./ProgressTrack.tsx), the Money (./Treasury.tsx), the Log
  *    (with Chat) and the Chronicle. The Combat tab is the nearest of them
  *    (Lior, 17 Dec 2026: "on mobile, the combat panel doesn't exist" — it was
@@ -911,6 +925,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> },
+    { id: 'events', label: 'Events', badge: playsThisTurn(t.g), render: () => <EventsPanel t={t} /> },
     { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },
     {

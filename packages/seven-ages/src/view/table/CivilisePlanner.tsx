@@ -67,6 +67,8 @@ function describePart(t: Table, p: CivilisePart): string {
       return p.keep ? `Keep the leader${p.area ? ` in ${area(p.area)}` : ''}` : 'Return the leader'
     case 'ADOPT':
       return `Adopt ${ARTEFACT_BY_ID[p.artefact]?.name ?? p.artefact}`
+    case 'FOUND_RELIGION':
+      return `Start ${ARTEFACT_BY_ID[p.artefact]?.name ?? p.artefact} (Religious leader)`
     case 'PLACE_HOLY_WAR':
       return `Holy war on ${area(p.area)}`
     case 'DISCARD_FAITH':
@@ -670,6 +672,8 @@ export function CivilisePlanner({ t }: { t: Table }) {
       adoptable.push(parts.find((part) => !plan.check(part)) ?? parts[0])
     }
   }
+  // A Religious leader starts a religion as if its card were played (Add hides those the rules refuse).
+  const foundable: CivilisePart[] = pe && leaders.some((l) => l.types.includes('religious')) ? Object.values(ARTEFACT_BY_ID).filter((d) => d.kind === 'religion').map((d): CivilisePart => ({ type: 'FOUND_RELIGION', artefact: d.id })) : []
   const disordered = pe ? areasOf(ctx, pe.id).filter((a) => g.areas[a].disordered) : []
   const land = pe ? landAreasOf(ctx, pe.id).filter((a) => !g.areas[a].disordered) : []
   const religions: Religion[] = pe ? religionsOf(pe) : []
@@ -744,6 +748,11 @@ export function CivilisePlanner({ t }: { t: Table }) {
               {adoptable.map((part) => part.type === 'ADOPT' && (
                 <Add key={part.artefact} t={t} part={part} artefact={part.artefact}>
                   Adopt {ARTEFACT_BY_ID[part.artefact]?.name}
+                </Add>
+              ))}
+              {foundable.map((part) => part.type === 'FOUND_RELIGION' && (
+                <Add key={`found-${part.artefact}`} t={t} part={part} artefact={part.artefact}>
+                  Start {ARTEFACT_BY_ID[part.artefact]?.name} (Religious leader)
                 </Add>
               ))}
               {holyWarTargets.map((a) => (

@@ -37,7 +37,9 @@ export function christianityTargets(ctx: Ctx, e: Empire): { convert: { area: Are
       if (!isLand(m, n)) continue
       const c = controller(ctx, n)
       if (c === null || c === 'kingdom') {
-        const movers = unitsIn(ctx, a, e.id).filter((u) => mayEnter(ctx, e, u, a, n) === null)
+        // The convert comes before an action, outside any Manoeuvre, and spends no points: a unit
+        // moves with its full allowance, not what it has left from the empire's last Manoeuvre.
+        const movers = unitsIn(ctx, a, e.id).filter((u) => mayEnter(ctx, e, { ...u, mp: 0 }, a, n) === null)
         // It can't vacate an area it couldn't normally vacate (keep 1 non-aircraft unit in a land area).
         const keep = isLand(m, a) ? 1 : 0
         const nonAir = unitsIn(ctx, a, e.id).filter((u) => UNIT_TYPE[u.type].cls !== 'aircraft').length

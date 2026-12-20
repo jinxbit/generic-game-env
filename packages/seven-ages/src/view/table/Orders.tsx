@@ -50,7 +50,7 @@ import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestGloryChip, HarvestNotice, harvestJustHappened, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
-import { eventCards } from '../eventTargets.ts'
+import { eventCards, playableEventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
@@ -430,6 +430,8 @@ function WindowFlow({ t }: { t: Table }) {
   const picked = w.moment === 'startPicked' && t.g.step.kind === 'startEmpire' && t.g.step.picked ? { player: t.g.step.player, ...t.g.step.picked } : null
   // A side retreating from a conflict (rules version 15): Rout is played now, on them.
   const fight = w.moment === 'retreat' && t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
+  // Your own Trade starting: the same cards are offered again beside the partners (TradeStartEvents), so passing here moves on to them.
+  const ownTrade = w.moment === 'tradeStart' && Boolean(w.empireId && t.g.empires[w.empireId]?.owner === t.me)
   const retreating = fight?.pendingRetreat ? (t.g.empires[fight[fight.pendingRetreat.side].empireId as string]?.name ?? 'neutral kingdom') : null
   return (
     <div>
@@ -438,9 +440,10 @@ function WindowFlow({ t }: { t: Table }) {
       </Question>
       <EventPicker t={t} timing={WINDOW_TIMING[w.moment]} mute={mute} />
       <ReserveButtons t={t} />
+      {ownTrade && <p className="mt-2 text-xs text-neutral-400">Your trade cards stay on offer while you choose whom to trade with.</p>}
       <div className="mt-2">
         <Act t={t} kind="primary" action={{ type: 'PASS_WINDOW' }}>
-          Pass
+          {ownTrade ? 'Choose a trade partner' : 'Pass'}
         </Act>
       </div>
     </div>
@@ -1779,6 +1782,25 @@ function TradePartnerFlow({ t }: { t: Table }) {
           </Act>
         )}
       </div>
+      <TradeStartEvents t={t} />
+    </div>
+  )
+}
+
+/**
+ * The trade cards in the trader's hand (Sweet Deal, Gazumped!, Blind Alley…),
+ * offered beside the partners (rules version 12, hotseat): choosing whom to
+ * trade with still counts as the start of the Trade (engine/events.ts
+ * eventMoment), so the cards are planned together with the partner. Shown
+ * only when the hand holds one the rules would take now.
+ */
+function TradeStartEvents({ t }: { t: Table }) {
+  const s = t.g.step
+  if (s.kind !== 'tradePartner' || s.again || !t.g.moreReactions || !t.me || !playableEventCards(t.state, t.me, 'trade').length) return null
+  return (
+    <div className="mt-2 border-t border-neutral-800 pt-2">
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Play a Trade card before choosing your partner</div>
+      <EventPicker t={t} timing="trade" />
     </div>
   )
 }

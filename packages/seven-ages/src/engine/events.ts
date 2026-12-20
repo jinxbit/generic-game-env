@@ -57,6 +57,8 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
   if (step.kind === 'build' || step.kind === 'maintain') return { moment: 'production', acting: g.empires[step.empireId] ?? null, marker: step.marker }
   if (step.kind === 'setup' && step.stage === 'build') return { moment: 'setup', acting: g.empires[step.empireId] ?? null, marker: step.marker }
   if (step.kind === 'startEmpire') return { moment: 'startEmpire', acting: null, marker: step.marker }
+  // Choosing whom to trade with still counts as the start of the Trade (rules version 12, hotseat): the trader may play its trade cards there too, with the partners in view (Lior, 2026-12-17).
+  if (step.kind === 'tradePartner' && g.moreReactions && !step.again) return { moment: 'tradeStart', acting: g.empires[step.empireId] ?? null, marker: step.marker }
   return null
 }
 

@@ -35,6 +35,7 @@ import {
   leaderWeight,
   leadersIn,
   mayBuildType,
+  kingdomPoolLeft,
   poolLeft,
   poolSize,
   type Problems,
@@ -353,13 +354,16 @@ export function disband(ctx: Ctx, player: PlayerId, unitIds: string[]): void {
   for (const [area, types] of removedTypes) {
     if (!isLand(m, area)) continue
     const left = unitsIn(ctx, area, e.id).length
-    if (left === 0 && ctx.opts.neutralKingdoms) {
+    // From rules version 20 a kingdom gets only the black kingdom counters still in the box (RULES.md AMBIG-32).
+    const placed = types.filter((t) => kingdomPoolLeft(ctx, UNIT_TYPE[t].line) > 0)
+    if (left === 0 && ctx.opts.neutralKingdoms && placed.length) {
       // Option 10 (04.018): the area becomes a neutral kingdom.
       const st = g.areas[area]
       st.fort = false
       st.artefacts = []
       st.disordered = false
-      for (const t of types) {
+      for (const t of placed) {
+        if (kingdomPoolLeft(ctx, UNIT_TYPE[t].line) <= 0) continue
         const id = newId(ctx, 'k')
         g.units[id] = { id, empireId: 'kingdom', type: t, set: 'kingdom', area, mp: 0 }
       }

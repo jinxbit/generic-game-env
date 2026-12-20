@@ -25,7 +25,7 @@ import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffec
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart, resumeChosenStart, resumeStartPicked } from './start.ts'
 import { beginTrade } from './trade.ts'
-import { adjacentDiscardGlory, discardEmpire, endOfAction } from './upkeep.ts'
+import { adjacentDiscardGlory, discardEmpire, endOfAction, trimKingdoms } from './upkeep.ts'
 import { marriageActionEnds } from './marriage.ts'
 
 export const ACTIONS: ActionKind[] = ['start', 'production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
@@ -86,6 +86,11 @@ export function beginTurn(ctx: Ctx): void {
   if (ctx.opts.startChoiceFromTurn && g.turn >= ctx.opts.startChoiceFromTurn) {
     g.chosenStart = true
     g.starAfterChoice = true
+  }
+  // A room started before rules version 20 can take on the kingdom limit from a turn on (option `kingdomPoolFromTurn`, Lior's game, 20 Dec 2026).
+  if (ctx.opts.kingdomPoolFromTurn && g.turn >= ctx.opts.kingdomPoolFromTurn && !g.kingdomPool) {
+    g.kingdomPool = true
+    trimKingdoms(ctx)
   }
   g.markers = []
   g.cadence = null

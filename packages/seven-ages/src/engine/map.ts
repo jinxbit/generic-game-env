@@ -29,6 +29,27 @@ const STRAITS: Record<string, [AreaId, AreaId][]> = {
   'ce-world': [['balticSea', 'northSea']],
 }
 
+/**
+ * Borders a built-in map lacked when games first started on it, by map id
+ * (RULES.md AMBIG-31). A game keeps the copy of the map it started with, so
+ * setup adds these to a new game's copy from rules version 19, or to an older
+ * room's with the `lateBorders` game option. Unlike STRAITS they are not laid
+ * over games under way: a new neighbour changes more than the moves allowed
+ * (a hurricane's reach, reinforcements, aircraft range), so an old log could
+ * replay differently.
+ */
+export const LATE_BORDERS: Record<string, MapBorder[]> = {
+  // The printed map joins the Black Sea to the Eastern Mediterranean (Lior 2026-12-20).
+  'ce-world': [{ a: 'blackSea', b: 'easternMediterranean' }],
+}
+
+/** The map with its late borders (LATE_BORDERS) added, as a new object; the map itself when it has none to add. */
+export function withLateBorders(map: MapData): MapData {
+  const have = new Set(map.borders.map((b) => key(b.a, b.b)))
+  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => !have.has(key(b.a, b.b)))
+  return extra.length ? { ...map, borders: [...map.borders, ...extra] } : map
+}
+
 function key(a: AreaId, b: AreaId): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`
 }

@@ -69,7 +69,7 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
       <div className="pl-2">
         <strong className="text-neutral-200">Manoeuvre:</strong>{' '}
         {h.populist ? (
-          <>the Populist here removes it with no units needed and none lost.</>
+          <>the Populist here removes it with no units needed and none lost (see Leaders).</>
         ) : (
           <>
             have <strong className="text-neutral-50">{h.need} units</strong> here ({h.parts.join(', ')}; a fort counts as 1). {who} {h.have}
@@ -80,8 +80,17 @@ function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
         {h.takenThisManoeuvre ? <span className="text-amber-300"> Not this Manoeuvre: only in areas held when it began.</span> : ' Only in an area held when the Manoeuvre begins.'}
       </div>
       <div className="pl-2">
-        <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong> (its income, at least $5). {who} ${h.money}
+        <strong className="text-neutral-200">Civilise:</strong> pay <strong className="text-neutral-50">${h.cost}</strong> (its income, at least $5{h.populistIncomeIgnored ? '; the Populist’s doubling is not charged' : ''}). {who} ${h.money}
         {h.money < h.cost ? <span className="text-rose-300">, ${h.cost - h.money} short</span> : <span className="text-emerald-300">, enough</span>}.
+      </div>
+      <div className="pl-2">
+        <strong className="text-neutral-200">Leaders:</strong>{' '}
+        {h.populist
+          ? 'a Populist here removes it in a Manoeuvre with no units needed and none lost.'
+          : h.populistsElsewhere.length
+            ? `move ${h.populistsElsewhere.map((l) => `${l.name} (Populist, in ${t.areaName(l.area)})`).join(' or ')} here in a Manoeuvre, then remove it there with no units needed and none lost.`
+            : 'a Populist here would remove it in a Manoeuvre with no units needed; the empire has none on the map.'}{' '}
+        Leaders don’t count as units.
       </div>
     </div>
   )

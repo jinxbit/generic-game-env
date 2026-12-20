@@ -46,4 +46,20 @@ describe('disorderHelp', () => {
     const other = disorderHelp(contextFor(s, null), land)!
     expect(Math.abs(other.have - without.have)).toBe(1)
   })
+
+  it('names a Populist: in the area it needs no units, elsewhere it can be moved in', () => {
+    const { s, e, land } = setup()
+    s.game.areas[land].disordered = true
+    expect(disorderHelp(contextFor(s, null), land)!.populistsElsewhere).toEqual([])
+    const other = areasOf(contextFor(s, null), e.id).find((a) => a !== land) ?? 'rome'
+    s.game.leaders.pTest = { id: 'pTest', counter: 'po-1', name: 'Populist', types: ['populist'], named: false, empireId: e.id, area: other }
+    const away = disorderHelp(contextFor(s, null), land)!
+    expect(away.populist).toBe(false)
+    expect(away.populistsElsewhere).toEqual([{ name: 'a Populist', area: other }])
+    s.game.leaders.pTest.area = land
+    const here = disorderHelp(contextFor(s, null), land)!
+    expect(here.populist).toBe(true)
+    expect(here.populistIncomeIgnored).toBe(true)
+    expect(here.populistsElsewhere).toEqual([])
+  })
 })

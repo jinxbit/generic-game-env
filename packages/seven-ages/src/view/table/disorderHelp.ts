@@ -13,10 +13,14 @@
 //   the sea. Without a fort, one unit (the weakest) is lost to the policing.
 // - Civilise (08.039): engine/civilise.ts disorderCost, the area's income
 //   ignoring leaders, at least 5.
+// Leader effects (Lior, 20 Dec 2026): a Populist in the area at the moment of
+// removing (06.030) needs no units and loses none, so one elsewhere can be
+// moved in during the Manoeuvre first; leaders never count as units; and the
+// Civilise price ignores leaders, so a Populist's doubled income isn't charged.
 
 import { disorderCost } from '../../engine/civilise.ts'
 import { unitsToCalm } from '../../engine/manoeuvre.ts'
-import { ageOfEmpire, hasLeaderIn, ix, unitsIn, UNIT_TYPE } from '../../engine/query.ts'
+import { ageOfEmpire, hasLeaderIn, ix, leadersOf, unitsIn, UNIT_TYPE } from '../../engine/query.ts'
 import type { Ctx } from '../../engine/context.ts'
 import { terrainRow } from '../../data/terrain.ts'
 import type { AreaId, EmpireId } from '../../types.ts'
@@ -31,6 +35,10 @@ export type DisorderHelp = {
   fort: boolean
   /** A Populist of the empire is in the area: no units needed, no policing. */
   populist: boolean
+  /** The empire's Populists elsewhere, which could be moved in during a Manoeuvre. */
+  populistsElsewhere: { name: string; area: AreaId }[]
+  /** A Populist is in the area, so its income (doubled) is above what Civilise charges. */
+  populistIncomeIgnored: boolean
   /** The empire is manoeuvring now and took the area during it: order can't be restored there this Manoeuvre (06.029). */
   takenThisManoeuvre: boolean
   /** Civilise: the price, and the empire's money now. */
@@ -65,6 +73,8 @@ export function disorderHelp(ctx: Ctx, area: AreaId): DisorderHelp | null {
     parts,
     fort: st.fort,
     populist: hasLeaderIn(ctx, e.id, 'populist', area),
+    populistsElsewhere: leadersOf(ctx, e.id).filter((l) => l.types.includes('populist') && l.area !== area).map((l) => ({ name: l.named ? l.name : 'a Populist', area: l.area })),
+    populistIncomeIgnored: hasLeaderIn(ctx, e.id, 'populist', area),
     takenThisManoeuvre: Boolean(moving && !moving.startControl.includes(area)),
     cost: disorderCost(ctx, e, [area]),
     money: e.money,

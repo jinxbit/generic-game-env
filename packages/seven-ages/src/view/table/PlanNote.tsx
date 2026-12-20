@@ -25,15 +25,15 @@ export function PlanNoteInput({ empireName, value, onChange, privateNote }: { em
     <div>
       <textarea
         aria-label={`Your note for ${empireName}`}
-        className={`w-full resize-none rounded border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none ${open ? 'h-16' : 'h-7'}`}
-        placeholder={`✎ Why this action for ${empireName}? (optional, shown again when it comes up)`}
+        className={`w-full resize-none rounded border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none ${open ? 'h-16' : 'h-6'}`}
+        placeholder="Note (optional)"
         value={value}
         maxLength={MAX}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />
-      {open && !privateNote && <p className="text-[11px] text-neutral-500">Private notes are off in this game: everyone can read it.</p>}
+      {open && !privateNote && <p className="text-[11px] text-neutral-500">Public: everyone can read it.</p>}
     </div>
   )
 }

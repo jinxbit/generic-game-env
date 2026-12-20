@@ -601,24 +601,23 @@ function MarkersFlow({ t }: { t: Table }) {
   // Bribed Minister (c131): the markers of the player you were shown.
   const bribe = t.g.turnCards?.turn === t.g.turn ? t.g.turnCards.bribed : undefined
   const peeked = bribe && bribe.player === me && waitingMe ? t.g.markers.filter((m) => m.owner === bribe.peek && !m.flipped) : []
+  // Who has locked in (green) and who is still placing (grey), by name only.
   const status = (
-    <ul className="mt-3 flex flex-wrap gap-1 text-xs">
+    <ul className="ml-auto flex flex-wrap justify-end gap-1 text-[11px]" aria-label={`${done.length} of ${t.state.turnOrder.length} locked in`}>
       {t.state.turnOrder.map((p) => (
-        <li key={p} className={`rounded px-2 py-0.5 ${s.waiting.includes(p) ? 'bg-neutral-800 text-neutral-400' : 'bg-emerald-900/70 text-emerald-200'}`}>
-          {t.name(p)} {s.waiting.includes(p) ? '· placing' : '· done ✓'}
+        <li key={p} title={s.waiting.includes(p) ? 'Placing' : 'Locked in'} className={`rounded px-1.5 ${s.waiting.includes(p) ? 'bg-neutral-800 text-neutral-400' : 'bg-emerald-900/70 text-emerald-200'}`}>
+          {t.name(p)}
         </li>
       ))}
     </ul>
   )
-  if (!waitingMe) {
-    return (
-      <div>
-        <Question sub="Your markers are locked in. They stay face-down until flipped.">Waiting for the others to place their markers</Question>
-        <p className="text-xs text-neutral-400">{done.length} of {t.state.turnOrder.length} done.</p>
-        {status}
-      </div>
-    )
-  }
+  const header = (title: string) => (
+    <div className="mb-1.5 flex flex-wrap items-center gap-1">
+      <h3 className="text-sm font-semibold text-neutral-50">{title}</h3>
+      {status}
+    </div>
+  )
+  if (!waitingMe) return header('Markers locked in')
   const used = [...mine.map((e) => faces[e.id] ?? null), ...loose].filter((f): f is MarkerFace => f !== null)
   const left = (face: MarkerFace) => pool.filter((f) => f === face).length - used.filter((f) => f === face).length
   const remaining = pool.length - used.length
@@ -682,7 +681,7 @@ function MarkersFlow({ t }: { t: Table }) {
           )
         })}
       </div>
-      {value === 'wild' && <p className="text-xs text-neutral-400">{plans[key] ? `Wild as ${ACTION_LABEL[plans[key]]}: offered only then. Press it again to be asked at every action.` : 'Wild: press another action to say what it really is, or leave it to be asked at every action.'}</p>}
+      {value === 'wild' && <p className="text-xs text-neutral-400">{plans[key] ? `Wild as ${ACTION_LABEL[plans[key]]}` : 'Wild: asked at every action'}</p>}
       {below}
     </div>
   )
@@ -695,7 +694,7 @@ function MarkersFlow({ t }: { t: Table }) {
         ...mine.filter((e) => faces[e.id]).map((e) => ({ label: <><strong>{e.name}</strong>: {faceLabel(faces[e.id]!)}{faces[e.id] === 'wild' && plans[e.id] ? ` as ${ACTION_LABEL[plans[e.id]]}` : ''}{notes[e.id]?.trim() ? <span className="text-amber-300" title={notes[e.id]}> ✎</span> : null}</>, onDrop: () => setFaces({ ...faces, [e.id]: null }), dropLabel: `Take the marker off ${e.name}` })),
         ...loose.flatMap((f, i) => (f ? [{ label: <>In front of you: {faceLabel(f)}{f === 'wild' && plans[`loose-${i}`] ? ` as ${ACTION_LABEL[plans[`loose-${i}`]]}` : ''}</>, onDrop: () => setLoose(loose.map((x, j) => (j === i ? null : x))), dropLabel: 'Clear this marker' }] : [])),
       ]}
-      empty="No marker placed yet."
+      empty={null}
       totals={
         <>
           <strong className="text-neutral-100">{remaining}</strong> left
@@ -711,8 +710,7 @@ function MarkersFlow({ t }: { t: Table }) {
   )
   return (
     <PlanFlow dock={dock}>
-      <Question sub="Secret: nobody sees your faces until you flip them. Map: Political mode.">Place your action markers</Question>
-      <p className="mb-2 text-xs text-neutral-400">S P T M D C X W = Start, Production, Trade, Manoeuvre, Destiny, Civilise, Discard, Wild</p>
+      {header('Place your markers')}
       {peeked.length > 0 && bribe && (
         <p className="mb-2 rounded border border-amber-700/60 bg-amber-950/30 p-1.5 text-xs text-amber-200">
           Bribed Minister: {t.name(bribe.peek)}’s markers are {peeked.map((m) => `${faceLabel(m.face)}${m.empireId ? ` on ${t.empireName(m.empireId)}` : ' (loose)'}`).join(', ')}. Place yours again.
@@ -748,15 +746,14 @@ function MarkersFlow({ t }: { t: Table }) {
           ),
         )}
         {allowance === 0 && (
-          <p className="text-xs text-neutral-400">You hold your maximum of {maxEmpires(t.ctx)} empire{maxEmpires(t.ctx) === 1 ? '' : 's'}, so your markers go on them only (01.003).</p>
+          <p className="text-xs text-neutral-400" title="01.003">At {maxEmpires(t.ctx)} empires: no marker in front of you.</p>
         )}
         {loose.length < allowance && (
           <button type="button" className={secondary} onClick={() => setLoose([...loose, null])}>
-            + Marker in front of you ({allowance - loose.length} more allowed)
+            + Marker in front of you ({allowance - loose.length})
           </button>
         )}
       </div>
-      {status}
     </PlanFlow>
   )
 }

@@ -1188,7 +1188,7 @@ export const CASES: Case[] = [
   {
     id: 'T2', section: 'Notes & ambitions', title: 'A plan note per empire when placing markers', tag: 'R',
     setup: { scenario: 'conflict-ce', stop: { step: 'markers' } },
-    steps: ['While placing markers, write “Why this action for Celts, Gauls?” for an empire; lock in.', 'Play on until that empire’s marker comes up, then act.', 'Undo the markers; lock in again without touching the note.'],
+    steps: ['While placing markers, write a note for an empire; lock in.', 'Play on until that empire’s marker comes up, then act.', 'Undo the markers; lock in again without touching the note.'],
     expected: ['The note is sent before the markers.', 'At the flip it shows under the marker beside Flip and act; while the empire acts, “✎ Your plan for …” sits above the Orders question.', 'An unchanged note isn’t sent again.'],
   },
   {

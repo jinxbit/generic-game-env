@@ -46,7 +46,7 @@ describe('map table', () => {
     const me = s.pendingPlayerIds[0]
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
-    expect(screen.getByText('Place your action markers')).toBeTruthy()
+    expect(screen.getByText('Place your markers')).toBeTruthy()
     expect(screen.getByRole('list', { name: 'Action track' })).toBeTruthy()
     const lock = screen.getByText('Lock in markers').closest('button')!
     const empires = Object.values(s.game.empires).filter((e) => e.owner === me)

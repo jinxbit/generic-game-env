@@ -121,7 +121,9 @@ function dropArtefactsOfLostAreas(ctx: Ctx): void {
  * stay (`GameData.templesStay`, RULES.md AMBIG-29). With Neutral Kingdoms, units leaving land
  * areas are replaced by kingdom units of the same type (09.003) — from rules
  * version 20 only while black kingdom counters of that line last
- * (`kingdomPoolLeft`, RULES.md AMBIG-32).
+ * (`kingdomPoolLeft`, RULES.md AMBIG-32). Before rules version 21 an area
+ * whose units became a kingdom's kept the empire's fort; from 21 the fort goes
+ * too (`GameData.discardForts`, RULES.md AMBIG-33).
  */
 export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
   const m = ix(ctx)
@@ -143,7 +145,7 @@ export function discardEmpire(ctx: Ctx, e: Empire, why: string): void {
     if (a.heldBy === e.id) {
       const kingdom = unitsIn(ctx, id, 'kingdom').length > 0
       a.heldBy = kingdom ? 'kingdom' : null
-      a.fort = kingdom ? a.fort : false
+      a.fort = kingdom && !ctx.g.discardForts ? a.fort : false
       a.disordered = false
     }
   }

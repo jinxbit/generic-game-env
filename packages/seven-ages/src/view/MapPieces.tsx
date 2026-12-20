@@ -46,7 +46,8 @@ export const DEFAULT_LAYERS: Layers = { units: true, sites: true, artefacts: tru
 export const RELIGION_COLOUR: Record<Religion, string> = {
   buddhism: '#f59e0b',
   christianity: '#e5e7eb',
-  confucianism: '#ef4444',
+  // Not red: that reads as disorder on the map (Lior, 20 Dec 2026).
+  confucianism: '#c084fc',
   hinduism: '#f97316',
   islam: '#22c55e',
   judaism: '#3b82f6',

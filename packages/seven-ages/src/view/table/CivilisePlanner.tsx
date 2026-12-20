@@ -13,6 +13,7 @@ import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
 import { artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
 import { contextFor } from '../../rules.ts'
+import { religiousValue } from '../../engine/harvest.ts'
 import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId, CivilisePart, Empire, EmpireId, Leader, LeaderType, Religion } from '../../types.ts'
 import { LEADER_CUP } from '../../data/leaders.ts'
@@ -488,6 +489,73 @@ function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
+/** What a temple part does to its religion's score (the temple value, 11.016b), or null when the rules refuse it. */
+function templeChange(t: Table, e: Empire, religion: Religion, part: CivilisePart): number | null {
+  const plan = t.civilising!
+  const after = plan.outcome(part)
+  if (!after) return null
+  return religiousValue(contextFor(after, null), after.game.empires[e.id], religion) - religiousValue(contextFor(plan.preview, null), plan.preview.game.empires[e.id], religion)
+}
+
+const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`
+
+/** " · score +3": a temple part's effect on its religion's score, inside its button. */
+function TempleGain({ t, e, religion, part }: { t: Table; e: Empire; religion: Religion | null; part: CivilisePart }) {
+  const c = religion ? templeChange(t, e, religion, part) : null
+  if (c === null) return null
+  return (
+    <span className={c > 0 ? 'text-emerald-300' : c < 0 ? 'text-red-300' : 'text-neutral-400'}>
+      {' '}· score {signed(c)}
+    </span>
+  )
+}
+
+// Temples (option 12, 08.047), Lior 20 Dec 2026: the religion and the area are picked
+// apart ("Separate the area from the type of temple"), and each area says what the
+// temple adds to that religion's score (its temple value, 11.016b; no glory, Lior), from the plan's own outcome (a rival temple next door
+// disorders, the temple halves its area's income).
+function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religions: Religion[]; land: AreaId[] }) {
+  const plan = t.civilising!
+  const [picked, setPicked] = useState<Religion | null>(null)
+  const open = religions.filter((r) => land.some((a) => !plan.check({ type: 'BUILD_TEMPLE', area: a, religion: r })))
+  if (!open.length) return null
+  const religion = picked && open.includes(picked) ? picked : open.length === 1 ? open[0] : null
+  const ctx = contextFor(plan.preview, null)
+  const standing = religion ? religiousValue(ctx, plan.preview.game.empires[e.id], religion) : null
+  const areas = religion
+    ? land
+        .map((a) => ({ a, c: templeChange(t, e, religion, { type: 'BUILD_TEMPLE', area: a, religion }) }))
+        .filter((x): x is { a: AreaId; c: number } => x.c !== null)
+        .sort((x, y) => y.c - x.c || t.areaName(x.a).localeCompare(t.areaName(y.a)))
+    : []
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <PickStep n={1} question="Temple of which religion?" answer={religion ? cap(religion) : undefined} onChange={open.length > 1 ? () => setPicked(null) : undefined}>
+        {open.map((r) => (
+          <button key={r} type="button" className={btn} onClick={() => setPicked(r)}>
+            {cap(r)}
+          </button>
+        ))}
+      </PickStep>
+      {religion && standing !== null && (
+        <>
+          <p className="pl-3 text-[11px] text-neutral-400">
+            {cap(religion)} score now {standing} (income of your undisordered temple areas of it).
+          </p>
+          <PickStep key={`area-${religion}`} n={2} question={`In which area? (temple of ${cap(religion)})`}>
+            {areas.map(({ a }) => (
+              <Add key={a} t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion }}>
+                {t.areaName(a)}
+                <TempleGain t={t} e={e} religion={religion} part={{ type: 'BUILD_TEMPLE', area: a, religion }} />
+              </Add>
+            ))}
+          </PickStep>
+        </>
+      )}
+    </div>
+  )
+}
+
 /**
  * Urbanise: only what the rules would take now, one click each — every area
  * with its outcome (a new city, a city a → b, the second of two fertile
@@ -849,18 +917,18 @@ export function CivilisePlanner({ t }: { t: Table }) {
             </Section>
             {t.state.options.deusVult && (
               <Section n={7} now={now}>
-                {religions.flatMap((r) =>
-                  land.map((a) => (
-                    <Add key={`${r}-${a}`} t={t} part={{ type: 'BUILD_TEMPLE', area: a, religion: r }}>
-                      Temple of {cap(r)} in {t.areaName(a)}
-                    </Add>
-                  )),
+                <TemplePicker t={t} e={pe} religions={religions} land={land} />
+                {temples.length > 0 && (
+                  <div className="mt-3 flex w-full flex-wrap items-center gap-1.5 border-t border-neutral-800 pt-2" role="group" aria-label="Tear down a temple">
+                    <div className="w-full text-xs font-semibold text-neutral-300">Tear down a temple</div>
+                    {temples.map((a) => (
+                      <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
+                        {cap(g.areas[a].temple?.religion ?? '')} in {t.areaName(a)}
+                        <TempleGain t={t} e={pe} religion={g.areas[a].temple?.religion ?? null} part={{ type: 'DESTROY_TEMPLE', area: a }} />
+                      </Add>
+                    ))}
+                  </div>
                 )}
-                {temples.map((a) => (
-                  <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
-                    Tear down the temple in {t.areaName(a)}
-                  </Add>
-                ))}
               </Section>
             )}
             <Section n={8} now={now}>

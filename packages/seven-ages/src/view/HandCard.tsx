@@ -20,6 +20,7 @@ import { notesBesidesSpecial, SpecialText } from './SpecialText.tsx'
 import { Ambitions, immediateAmbitions } from './Ambitions.tsx'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from './ArtefactBadge.tsx'
 import { NamedLeader } from './LeaderTags.tsx'
+import { eventSummary } from './eventSummaries.ts'
 
 /** One colour per age, early (earthy) to late (cool), so ages read at a glance. */
 const AGE_COLOURS: Record<number, string> = {
@@ -193,6 +194,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
               Event: {card.event.name}
               <span className="ml-1 font-normal text-neutral-500">({card.event.timing.map((t) => (t === 'any' ? 'any time' : t)).join(', ')})</span>
             </div>
+            {eventSummary(card) && <div className="font-medium text-neutral-100">{eventSummary(card)}</div>}
             <div className="whitespace-pre-line text-neutral-300">{card.event.text}</div>
           </section>
         </div>

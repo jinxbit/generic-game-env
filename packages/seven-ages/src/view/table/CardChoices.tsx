@@ -13,6 +13,7 @@ import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { TIMING_LETTER, type Table } from './context.ts'
 import { cardHover } from './CardTip.tsx'
+import { eventSummary } from '../eventSummaries.ts'
 
 export function CardChoices({ t, many, why, note, label = 'Your hand' }: { t: Table; many: boolean; why?: (id: number) => string | null; /** A line under a card that can be picked (Start empire: what Friendly Natives could win over). */ note?: (id: number) => string | null; label?: string }) {
   const hand = (t.me ? (t.g.players[t.me]?.hand ?? []) : []).filter((id): id is number => Boolean(id))
@@ -51,7 +52,8 @@ export function CardChoices({ t, many, why, note, label = 'Your hand' }: { t: Ta
                   <ArtefactEffect id={c.artefact} lines={1} />
                   <span className="block truncate text-[10px] text-sky-300">
                     {c.event.name} <span className="text-neutral-500">{c.event.timing.map((x) => TIMING_LETTER[x] ?? x).join('')}</span>
-                    <span className="text-neutral-400"> — {c.event.text}</span>
+                    {eventSummary(c) && <span className="font-medium text-neutral-200"> — {eventSummary(c)}.</span>}
+                    <span className="text-neutral-400"> {eventSummary(c) ? '' : '— '}{c.event.text}</span>
                   </span>
                 </span>
                 {on && <span className="text-amber-300">✓</span>}

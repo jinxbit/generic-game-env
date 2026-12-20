@@ -4,7 +4,7 @@
 // builders, parsers and checks the game ships; nothing here is lab-only
 // logic, and nothing here changes what a move does.
 
-export { gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, gameDefinitionV7, gameDefinitionV8, gameDefinitionV9, gameDefinitionV10, gameDefinitionV11, gameDefinitionV12, gameDefinitionV13, gameDefinitionV14, gameDefinitionV15, gameDefinitionV16, gameDefinitionV17, gameDefinitionV18, gameDefinitionV19, type GameState } from './rules.ts'
+export { gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, gameDefinitionV7, gameDefinitionV8, gameDefinitionV9, gameDefinitionV10, gameDefinitionV11, gameDefinitionV12, gameDefinitionV13, gameDefinitionV14, gameDefinitionV15, gameDefinitionV16, gameDefinitionV17, gameDefinitionV18, gameDefinitionV19, gameDefinitionV20, gameDefinitionV21, type GameState } from './rules.ts'
 export { annalsRequest, critiqueRequest, sourcesAction, sourcesRequest, SYSTEM as CHRONICLE_SYSTEM, type AIRequest } from './chronicleAI.ts'
 export { unfoldingBrief, UNFOLDING_GUIDE } from './chronicleAnnals.ts'
 export { phrasesReused, pipelineWords, sameOpenings, varietyBrief, VARIETY_GUIDE, wornPhrases, type WornPhrase } from './chronicleWording.ts'

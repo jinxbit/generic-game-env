@@ -27,6 +27,11 @@
 // falls outside the piece (a ring- or C-shaped realm), laid along the piece's
 // longest axis (±40° of level), sized by the piece's size, and nudged (then
 // shrunk) off labels already placed, biggest first.
+//
+// The same placing names other groupings too: the Religion map writes each
+// faith's name across each connected group of land it colours (`Grouping`;
+// Lior, 20 Dec 2026: "show the religion text on the map, like the empire
+// name"). There the label's `empireId` is the group's key, the faith.
 
 import { borderBetween, indexMap, isLand } from '../engine/map.ts'
 import type { AreaId, EmpireId, GameData, MapData } from '../types.ts'
@@ -55,12 +60,18 @@ export interface RealmLabel {
   length: number
 }
 
-/** Each empire's land areas, and the kingdoms' (under 'kingdom'), in connected groups (see the header). Largest group first. */
-export function realmGroups(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean): Map<EmpireId, AreaId[][]> {
+/** Another way to group land than by holder: each land area's key (null: unnamed), and the name written for a key. */
+export interface Grouping {
+  keyOf: (id: AreaId) => string | null
+  nameOf: (key: string) => string
+}
+
+/** Each empire's land areas, and the kingdoms' (under 'kingdom'), in connected groups (see the header) — or the land grouped by `by`. Largest group first. */
+export function realmGroups(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean, by?: Grouping): Map<EmpireId, AreaId[][]> {
   const m = indexMap(map)
   const holder = (id: AreaId) => {
-    const h = game.areas[id]?.heldBy
-    return h && (h === 'kingdom' || game.empires[h]) && isLand(m, id) && (!drawn || drawn(id)) ? h : null
+    const h = by ? by.keyOf(id) : game.areas[id]?.heldBy
+    return h && (by || h === 'kingdom' || game.empires[h]) && isLand(m, id) && (!drawn || drawn(id)) ? h : null
   }
   const out = new Map<EmpireId, AreaId[][]>()
   const seen = new Set<AreaId>()
@@ -87,12 +98,12 @@ export function realmGroups(map: MapData, game: GameData, drawn?: (id: AreaId) =
 }
 
 /** One label per piece of each realm, placed as the header says. `shapes`: the areas' outlines (SVG path data), when the map has them. */
-export function realmLabels(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean, shapes?: Record<AreaId, string>): RealmLabel[] {
+export function realmLabels(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean, shapes?: Record<AreaId, string>, by?: Grouping): RealmLabel[] {
   const byId = new Map(map.areas.map((a) => [a.id, a]))
-  if (shapes) return fittedLabels(map, game, drawn, shapes)
+  if (shapes) return fittedLabels(map, game, drawn, shapes, by)
   const labels: RealmLabel[] = []
-  for (const [empireId, groups] of realmGroups(map, game, drawn)) {
-    for (const ids of groups) labels.push(place(empireId, realmName(game, empireId), ids.map((id) => byId.get(id)!)))
+  for (const [empireId, groups] of realmGroups(map, game, drawn, by)) {
+    for (const ids of groups) labels.push(place(empireId, by ? by.nameOf(empireId) : realmName(game, empireId), ids.map((id) => byId.get(id)!)))
   }
   labels.sort((a, b) => b.fontSize - a.fontSize)
   const placed: RealmLabel[] = []
@@ -307,14 +318,14 @@ export function candidates(empireId: EmpireId, fullName: string, areas: Area[], 
   return []
 }
 
-function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => boolean) | undefined, shapes: Record<AreaId, string>): RealmLabel[] {
+function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => boolean) | undefined, shapes: Record<AreaId, string>, by?: Grouping): RealmLabel[] {
   const byId = new Map(map.areas.map((a) => [a.id, a]))
   const pieces: { size: number; options: Candidate[] }[] = []
-  for (const [empireId, groups] of realmGroups(map, game, drawn)) {
+  for (const [empireId, groups] of realmGroups(map, game, drawn, by)) {
     for (const ids of groups) {
       const polys = () => ids.flatMap((id) => polysOf(shapes, id))
       // A piece's candidates depend only on its areas and name: cached, so a redraw after an action that moves no border is cheap.
-      const name = realmName(game, empireId)
+      const name = by ? by.nameOf(empireId) : realmName(game, empireId)
       const key = `${name}|${[...ids].sort().join(',')}`
       let cache = FIT_CACHE.get(shapes)
       if (!cache) FIT_CACHE.set(shapes, (cache = new Map()))

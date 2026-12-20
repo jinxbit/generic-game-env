@@ -1140,6 +1140,12 @@ export const CASES: Case[] = [
     steps: ['Flip the first seat’s Start empire (the second seat holds Shooting Star, c37). Look at who is asked before the choice.', 'Choose an empire to start and send it.', 'As the second seat, play Shooting Star on the first seat and Pass.'],
     expected: ['Nobody is asked “Play a card?” before the empire is chosen; the first seat picks a card straight away.', 'Before the empire sets up, the second seat is asked “Tester raises the X in A. Play a card?” with Shooting Star offered.', 'The log names the empire and its leader number, then the pick: above it the card is discarded and no empire starts; otherwise it starts as chosen. Games started before rules version 18 offer Shooting Star at the start of the action.'],
   },
+  {
+    id: 'R12', section: 'Reactions', title: 'Crack Trader once the trade partner is chosen', tag: 'R', rules: 'AMBIG-34',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 2, [98, 85]) },
+    steps: ['Flip the Egyptians’ Trade (the Phoenicians’ player holds Crack Trader, c98, and Joint Venture, c85). Look at what the Phoenicians’ player is offered; Pass.', 'Choose the Phoenicians as partner.', 'As the Phoenicians’ player, play Crack Trader on the Egyptians and Pass; both sides play their trade cards.'],
+    expected: ['“Pharaonic Egyptians start a Trade. Play a card?” offers Joint Venture only, not Crack Trader.', 'Before any card is put up, the Phoenicians’ player is asked “Pharaonic Egyptians trade with Phoenicians, before any card is put up. Play a card?” with Crack Trader offered.', 'The winner’s progress is doubled (3 more at most); the result says “Crack Trader doubles it”. Games started before rules version 22 offer Crack Trader at the start of the Trade.'],
+  },
   // S. Story stances, room options and the platform (11 Dec)
   {
     id: 'S1', section: 'Stances', title: 'Set stances with the keyboard when an action ends', tag: 'R',

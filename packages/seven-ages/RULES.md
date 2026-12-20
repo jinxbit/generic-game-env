@@ -551,6 +551,31 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   at the start of that turn, kingdom units over their line's counters are
   removed at random, and an area left with none is no longer a kingdom's
   (Lior's game, 20 Dec 2026; no room button, set by hand).
+- **AMBIG-33 (a discarded empire's forts go, rules version 21).** Discard
+  empire (09.002) removes the empire's non-city markers, and a fort is one.
+  Versions 1-20 kept the fort in an area whose units became kingdom units
+  (Option 10, 09.003), so a free start fort could outlive its empire as a
+  kingdom's (the Qin's in Shensi, Lior's game). Lior 2026-12-20 agreed it
+  should go: from version 21 (`GameData.discardForts`) every fort in an area
+  the discarded empire held leaves the map, kingdom or not. Temples still stay
+  (AMBIG-29). A room started earlier can take it on with the `discardForts`
+  game option (no room button; set by hand).
+- **AMBIG-34 (Crack Trader once the partner is chosen, rules version 22).**
+  Crack Trader (c98) says "play at the start of a trade. The winner (if any)
+  doubles its progress this trade". From version 12 the engine offered it
+  with the other trade cards, at the start of the Trade action, before the
+  trader chose whom to trade with, so a neighbour was asked before knowing
+  whether they would be the partner, and nobody was asked again. Lior
+  2026-12-20: it should be offered at the right time. Read as: the trade
+  starts once the partner is chosen. From version 22 a window ('tradeBegun')
+  opens after TRADE_WITH and before any card is put up, for the trader's
+  owner and the owners of empires in its Range who hold it; it is no longer
+  playable at the start of the action. It counts for that one trade, so a
+  second trade (Venetians, Minoans) isn't doubled too. The other trade cards
+  keep their timing (Sweet Deal changes the Range, so it has to come before
+  the choice). A room started earlier can take it on from a given turn with
+  `crackTraderFromTurn` (Lior's game, 20 Dec 2026; no room button, set by
+  hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

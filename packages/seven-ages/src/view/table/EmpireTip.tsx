@@ -14,7 +14,9 @@
 // the cards. Its income, line by line as a Production now would pay it
 // (each area, halvings, tithes, upkeep, what is left: ./ProductionTip.tsx
 // ProductionLines). At the foot: its owner, as the player tooltip shows them
-// (./PlayerTip.tsx).
+// (./PlayerTip.tsx). Last, the rest of its card as printed: ages, money,
+// start areas, named leaders, special, artefact and event
+// (./EmpireCardDetails.tsx).
 //
 // Only what the viewer may see: the table's game is the redacted one, and
 // another player's token is shown face down until it is flipped, even where
@@ -23,7 +25,6 @@
 import { cardById, hasCard } from '../../data/cards/index.ts'
 import type { MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
-import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
 import { tradeValue } from '../../engine/trade.ts'
@@ -35,6 +36,7 @@ import type { ActionMarker, EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import type { Table } from './context.ts'
+import { EmpireCardDetails } from './EmpireCardDetails.tsx'
 import { PlayerTipBody } from './PlayerTip.tsx'
 import { ProductionLines } from './ProductionTip.tsx'
 
@@ -103,11 +105,6 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
       </div>
       <LimitsLine limits={empireLimits(ctx, e)} />
       {e.cardId && hasCard(e.cardId) && (
-        <div className="text-neutral-400">
-          Card: {cardById(e.cardId).empire.name} #{e.cardId} · value {cardById(e.cardId).value} · <ArtefactBadge card={e.cardId} /> · event {cardById(e.cardId).event.name}
-        </div>
-      )}
-      {e.cardId && hasCard(e.cardId) && (
         <div className="border-t border-neutral-800 pt-1">
           <div className="mb-0.5 font-semibold text-amber-200">Ambitions · glory at Harvest</div>
           <Ambitions cats={gloryCategoriesOf(ctx, e)} immediate={immediateAmbitions(cardById(e.cardId))} map={g.map} ownReligion={religionsOf(e)[0]} standings={ambitionStandings(ctx, e)} sources={gloryCategorySources(ctx, e)} extras={ambitionExtras(ctx, e)} rows />
@@ -157,6 +154,8 @@ export function EmpireTipCard({ t, peek }: { t: Table; peek: EmpirePeek }) {
           <div className="text-[11px] text-neutral-500">On a tie, if the partner also chose Trade, the lower-level side advances one (neither, at equal levels); otherwise the empire that started the trade does.</div>
         </div>
       )}
+      {/* The rest of its card, last: printed ages, money, start areas, named leaders, special, artefact and event (./EmpireCardDetails.tsx). */}
+      <EmpireCardDetails t={t} cardId={e.cardId} special artefact className="border-t border-neutral-800 pt-1" />
     </div>
   )
 }

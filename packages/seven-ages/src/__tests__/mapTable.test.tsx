@@ -687,6 +687,31 @@ describe('empires dock on a desktop', () => {
     expect(within(pinned).getByText('Acting now')).toBeTruthy()
     expect(within(pinned).getByText('acting')).toBeTruthy()
   })
+
+  it('ends the empire card and its tooltip with the rest of its printed card', () => {
+    let s = newGame({ players: 3 })
+    const actingOf = (x: GameState) => {
+      const st = x.game.step as { empireId?: unknown }
+      return typeof st.empireId === 'string' ? st.empireId : null
+    }
+    for (let i = 0; i < 400 && !actingOf(s); i++) s = play(s, simplestMove(s, 1), i)
+    const e = s.game.empires[actingOf(s)!]
+    const c = cardById(e.cardId!)
+    render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={e.owner} submitting={false} onAction={() => {}} platform={platform} />)
+    const pinned = screen.getByRole('region', { name: `Current empire: ${e.name}` })
+    const details = pinned.querySelector(`[data-empire-card-details="${c.id}"]`)!
+    expect(details).toBeTruthy()
+    expect(details.textContent).toContain(`#${c.id} · value ${c.value}`)
+    expect(details.textContent).toContain(`Event: ${c.event.name}`)
+    expect(details.textContent).toContain(c.event.text.split('\n')[0])
+    // Last thing on the card.
+    expect(details.parentElement!.lastElementChild).toBe(details)
+    // The tooltip: the same, at its foot.
+    // (Its name is a disabled button before the empire holds an area; its Trade figure opens the tooltip too.)
+    fireEvent.mouseMove(within(pinned).getByText('Trade', { selector: 'span' }), { clientX: 50, clientY: 50 })
+    const tip = screen.getByRole('tooltip', { name: `${e.name} empire` })
+    expect(tip.lastElementChild!.getAttribute('data-empire-card-details')).toBe(String(c.id))
+  })
 })
 
 describe('dark ages on the empire card', () => {

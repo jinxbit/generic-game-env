@@ -111,6 +111,25 @@ describe('card reaction play-test cases', () => {
     expect(after.game.lastEvents.some((t) => /^Shooting Star: (an ill omen|picked)/.test(t))).toBe(true)
   })
 
+  it('R12 Crack Trader is asked once the partner is chosen, not at the start of the Trade', () => {
+    const f = flipped('R12')
+    const phoen = empire(f.s, 'Phoenicians')
+    let s = passOthers(f.s, phoen.owner)
+    expect(s.game.window?.moment).toBe('tradeStart')
+    expect(s.pendingPlayerIds).toEqual([phoen.owner])
+    expect(() => ev(s, phoen.owner, 98, empire(s, 'Pharaonic Egyptians').id)).toThrow()
+    s = play(s, { type: 'PASS_WINDOW', playerId: phoen.owner } as GameAction)
+    s = passOthers(s, '')
+    const st = s.game.step
+    if (st.kind !== 'tradePartner') throw new Error('not choosing a partner')
+    s = play(s, { type: 'TRADE_WITH', playerId: st.player, partner: phoen.id } as GameAction)
+    expect(s.game.window?.moment).toBe('tradeBegun')
+    expect(s.pendingPlayerIds).toEqual([phoen.owner])
+    s = play(ev(s, phoen.owner, 98, empire(s, 'Pharaonic Egyptians').id), { type: 'PASS_WINDOW', playerId: phoen.owner } as GameAction)
+    expect(s.game.window).toBeUndefined()
+    expect(s.game.step.kind).toBe('trade')
+  })
+
   it('R6 the Celts may play Lost! as the Romans start to manoeuvre', () => {
     const f = flipped('R6')
     expect(f.s.game.window?.moment).toBe('manoeuvreStart')

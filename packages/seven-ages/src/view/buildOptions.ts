@@ -91,3 +91,15 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
   }
   return { empireName: e.name, money: e.money, inSetup, areas }
 }
+
+/**
+ * The build picks after a click on area `a`: a picked area is dropped, another
+ * is added — unless none of the picked areas can build anything more, when
+ * the new area replaces them (Lior, 20 Dec 2026: the spent picks clear on the
+ * next click). Used by the Orders' area buttons and the map alike.
+ */
+export function toggleBuildPick(areas: BuildArea[], picks: AreaId[], a: AreaId): AreaId[] {
+  if (picks.includes(a)) return picks.filter((x) => x !== a)
+  const spent = picks.every((id) => !areas.find((x) => x.id === id)?.choices.length)
+  return spent ? [a] : [...picks, a]
+}

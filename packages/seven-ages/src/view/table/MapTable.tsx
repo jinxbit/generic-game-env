@@ -34,7 +34,7 @@ import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../
 import { MapSvg } from '../Board.tsx'
 import { GridMap } from '../grid/GridMap.tsx'
 import { hasGrid } from '../grid/gridLayout.ts'
-import { buildOptions } from '../buildOptions.ts'
+import { buildOptions, toggleBuildPick } from '../buildOptions.ts'
 import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
@@ -594,7 +594,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
       const ids = t.buildPicks.length ? t.buildPicks : t.selected && b.areas.some((x) => x.id === t.selected) ? [t.selected] : []
       const on = ids.includes(a)
       if (on || offered.choices.length || offered.unavailable.length) {
-        const picks = on ? ids.filter((x) => x !== a) : [...ids, a]
+        const picks = toggleBuildPick(b.areas, ids, a)
         const next = on ? (picks[picks.length - 1] ?? null) : a
         t.setBuildPicks(picks)
         t.setSelected(next)

@@ -29,7 +29,7 @@
 // token: this function checks the caller itself, by JWT or by key.
 import { findGameDefinition, listGames, type Action, type ChronicleTool, type ChronicleToolResult, type GameState } from '@game-platform/sdk'
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
-import { applyActionEnforced, corsHeaders, getCallerUserId, jsonResponse, loadGameContext, loadRandomSeed, requiresOwnerOverride, sendViewPush, serviceRoleClient, viewPushMessages, writeGameStateCAS } from '../_shared/gameEnforcement.ts'
+import { applyActionEnforced, corsHeaders, getCallerUserId, historyStorageOf, jsonResponse, loadGameContext, loadRandomSeed, requiresOwnerOverride, sendViewPush, serviceRoleClient, viewPushMessages, writeGameStateCAS } from '../_shared/gameEnforcement.ts'
 
 /** No signed-in user behind a room-link call (profiles.user_id is a uuid, so not ''). */
 const NO_USER = '00000000-0000-0000-0000-000000000000'
@@ -77,7 +77,7 @@ async function runTool(supabase: SupabaseClient, gameId: string, userId: string 
     if (ctx.game.play_mode !== 'hotseat' && requiresOwnerOverride(state.actionHistory, playerId)) return { text: 'Not kept: a move is undone and waiting to be redone.', isError: true }
     const applied = applyActionEnforced(state, result.action as Action, await loadRandomSeed(supabase, gameId), ctx)
     if (!applied.ok) return { text: `Not kept: ${applied.error}`, isError: true }
-    const version = await writeGameStateCAS(supabase, gameId, applied.state, ctx.gameState.version)
+    const version = await writeGameStateCAS(supabase, gameId, applied.state, ctx.gameState.version, historyStorageOf(ctx))
     if (version !== null) {
       await sendViewPush(viewPushMessages(ctx, applied.state, version, state.actionHistory.length))
       return { text: result.text }

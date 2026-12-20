@@ -278,7 +278,7 @@ than that user may see.
   extracted from its first game; later ones follow it (`0002_game_secrets.sql`,
   `0003_game_assets.sql`, `0004_view_push.sql`, `0005_chronicle_images.sql`,
   `0006_hotseat_pass_gate_toggle.sql`, `0007_chronicle_batches.sql`,
-  `0008_game_replay_checkpoints.sql`).
+  `0008_game_replay_checkpoints.sql`, `0009_game_history_entries.sql`).
   Add new migrations after them, and never edit one
   once a project has applied it. `audit-and-fix-migrations.yml` verifies each
   migration's actual effect against a real schema dump — read its header
@@ -294,7 +294,12 @@ than that user may see.
   (0008 — server-only too; a few saved states per game, every 20 effective
   entries, so undo/redo replay from the nearest one instead of from genesis:
   `packages/sdk/src/replayCheckpoints.ts`. A full replay of a long game went
-  past the Edge Runtime's CPU limit, a bare 500).
+  past the Edge Runtime's CPU limit, a bare 500) and `game_history_entries`
+  (0009 — server-only too; each log entry of 4 KB or more as JSON, written
+  once, with a stub in its place in `game_state`, so a move doesn't re-read
+  and rewrite a long game's chronicle text: `src/lib/historyStubs.ts`. The
+  Edge Functions hydrate stubs before any entry reaches a browser and for
+  every replay; games that keep a view log are not stubbed).
   A room's chosen assets are **copied** into `games.assets` (a column, not a
   `settings` key, so listings never carry them), and a random choice is
   picked at Start and written back before genesis — genesis stays a function

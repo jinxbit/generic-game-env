@@ -29,6 +29,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { toClientGameState, type Action, type RedactedGameState, type GameState } from '@game-platform/sdk'
 import type { GameRow, PlayerRow } from '../../lib/dbTypes.ts'
 import { decompressGameStateFromStorage, type StoredGameState } from '../../lib/gameStateCompression.ts'
+import { hydrateStateHistory } from '../../lib/historyStubs.ts'
 import type { ProductionGameFixture } from '../fixtures/productionGames/loadFixtures.ts'
 import type { EnforcedCallResult } from '../supabaseStack/index.ts'
 import type { ReplayTarget } from '../supabaseStack/replayFixture.ts'
@@ -508,7 +509,14 @@ export async function provisionLiveRoom(config: LiveProjectConfig, fixture: Prod
       const { data, error } = await admin.from('game_state').select('state, version').eq('game_id', gameId).maybeSingle()
       if (error) throw new Error(`Could not read the smoke room's state: ${error.message}`)
       if (!data) return null
-      return { state: await decompressGameStateFromStorage(data.state as StoredGameState), version: data.version as number }
+      const state = await decompressGameStateFromStorage(data.state as StoredGameState)
+      // Large entries kept out of game_state (src/lib/historyStubs.ts): put them back, as the server does before any reply.
+      const read = async (ids: string[]) => {
+        const { data: rows, error: rowsError } = await admin.from('game_history_entries').select('id, entry').in('id', ids)
+        if (rowsError) throw new Error(`Could not read the smoke room's log entries: ${rowsError.message}`)
+        return (rows ?? []) as { id: string; entry: string }[]
+      }
+      return { state: await hydrateStateHistory(read, state), version: data.version as number }
     }
 
     return {

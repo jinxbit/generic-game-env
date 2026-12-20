@@ -17,7 +17,8 @@ import { applyActionWithSteps, CHECKPOINT_INTERVAL, checkpointFits, checkpointPo
 import { hashGameStateView } from '../../../src/lib/gameStateHash.ts'
 import { buildGenesisState } from '../../../src/lib/gameGenesis.ts'
 import type { GameRow as FullGameRow, PlayerRow as FullPlayerRow } from '../../../src/lib/dbTypes.ts'
-import { compressGameStateForStorage, decompressGameStateFromStorage, type StoredGameState } from '../../../src/lib/gameStateCompression.ts'
+import { compressGameStateForStorage, decompressGameStateFromStorage, storedStubbedTo, type StoredGameState } from '../../../src/lib/gameStateCompression.ts'
+import { hasHistoryStubsFrom, hydrateStateHistory, stubLargeEntries, type HistoryEntryReader, type StoredHistory } from '../../../src/lib/historyStubs.ts'
 import { generateRandomSeed } from '../../../src/lib/randomSource.ts'
 import { gunzipFromBase64, gzipToBase64 } from '../../../src/lib/gzip.ts'
 import { VIEW_PUSH_EVENT, viewPushTopic } from '../../../src/lib/viewPush.ts'
@@ -51,6 +52,8 @@ export interface PlayerRow {
 export interface GameStateRow {
   state: GameState
   version: number
+  /** The log as stored, stubs included, and how far it was measured for stubbing — what writeGameStateCAS needs to store the next state (src/lib/historyStubs.ts). */
+  stored: StoredHistory
 }
 
 /** The row's actual on-disk shape, before loadGameContext decompresses it — see gameStateCompression.ts. */
@@ -95,8 +98,57 @@ export interface GameContext {
   isOwnerOrAdmin: boolean
 }
 
+/** Reads large log entries kept out of game_state (0009_game_history_entries.sql) — the service role's read for hydrateHistory. */
+export function historyEntryReader(supabase: SupabaseClient): HistoryEntryReader {
+  return async (ids) => {
+    const rows: { id: string; entry: string }[] = []
+    // A few dozen ids per request keeps the URL short.
+    for (let start = 0; start < ids.length; start += 50) {
+      const { data, error } = await supabase.from('game_history_entries').select('id, entry').in('id', ids.slice(start, start + 50))
+      if (error) throw error
+      rows.push(...((data ?? []) as { id: string; entry: string }[]))
+    }
+    return rows
+  }
+}
+
+/**
+ * `state` with its log hydrated from the first entry respondWithState will
+ * send for `request`: from the caller's cursor for a delta, from the start
+ * for anything sent whole. Mirrors respondWithState's choice — a delta needs
+ * a cursor no further than the log and no undo or redo after it (those are
+ * answered whole, 'refold') — and respondWithState refuses a stub anyway
+ * (refuseStubs), so a mismatch fails loudly instead of sending one.
+ *
+ * Only for games whose entries reach the caller unmasked: a game that keeps a
+ * view log is never stubbed (writeGameStateCAS), so its log has none.
+ */
+export async function hydrateForResponse(supabase: SupabaseClient, state: GameState, request: StateResponseRequest): Promise<GameState> {
+  const history = state.actionHistory
+  const cursor = request.sinceActionIndex
+  let from = 0
+  if (typeof cursor === 'number' && Number.isInteger(cursor) && cursor >= 0 && cursor <= history.length) {
+    const refolds = history.slice(cursor).some((entry) => entry.action.type === 'UNDO_ACTION' || entry.action.type === 'REDO_ACTION')
+    if (!refolds) from = cursor
+  }
+  if (!hasHistoryStubsFrom(history, from)) return state
+  return hydrateStateHistory(historyEntryReader(supabase), state, from)
+}
+
+/** What loadGameContext should do about stubs in the log (src/lib/historyStubs.ts). */
+export interface LoadGameOptions {
+  /**
+   * Fill every stub in with its whole entry (the default): what a replay, the
+   * chronicle functions or any other reader of old entries needs. apply-action
+   * and get-game-state pass false and hydrate only what their answer sends
+   * (hydrateForResponse), which is what keeps a move from reading the large
+   * entries back at all.
+   */
+  hydrate?: boolean
+}
+
 /** Loads everything apply-action/undo-action/redo-action/get-game-state need about one game in one place, or null if the game/its state doesn't exist. */
-export async function loadGameContext(supabase: SupabaseClient, gameId: string, callerUserId: string): Promise<GameContext | null> {
+export async function loadGameContext(supabase: SupabaseClient, gameId: string, callerUserId: string, options: LoadGameOptions = {}): Promise<GameContext | null> {
   // All four reads at once: each is a round trip to the database, and every
   // move waits for this before anything else can happen.
   const [{ data: game, error: gameError }, { data: players, error: playersError }, { data: gameState, error: stateError }, { data: profile, error: profileError }] = await Promise.all([
@@ -113,10 +165,13 @@ export async function loadGameContext(supabase: SupabaseClient, gameId: string, 
 
   const isAdmin = profile?.is_admin ?? false
   const rawGameState = gameState as RawGameStateRow
+  const storedState = await decompressGameStateFromStorage(rawGameState.state)
+  const stored: StoredHistory = { history: storedState.actionHistory, stubbedTo: storedStubbedTo(rawGameState.state) }
+  const state = options.hydrate === false ? storedState : await hydrateStateHistory(historyEntryReader(supabase), storedState)
   return {
     game,
     players,
-    gameState: { state: await decompressGameStateFromStorage(rawGameState.state), version: rawGameState.version },
+    gameState: { state, version: rawGameState.version, stored },
     isAdmin,
     isOwnerOrAdmin: game.created_by === callerUserId || isAdmin,
   }
@@ -293,8 +348,20 @@ export async function readRandomSeed(supabase: SupabaseClient, gameId: string): 
  * predates them, otherwise had none until the next multiple, and every undo
  * meanwhile replayed from genesis and ran out of CPU (Lior, 13 Dec 2026).
  */
-export async function writeGameStateCAS(supabase: SupabaseClient, gameId: string, state: GameState, expectedVersion: number): Promise<number | null> {
-  const compressed = await compressGameStateForStorage(state)
+export async function writeGameStateCAS(supabase: SupabaseClient, gameId: string, state: GameState, expectedVersion: number, storage?: HistoryStorage): Promise<number | null> {
+  let toStore = state
+  if (storage?.stubbing) {
+    const { history, rows } = await stubLargeEntries(gameId, state.actionHistory, storage.stored)
+    // The rows go first: a stored stub must always have its row. A write
+    // that then loses the compare-and-swap leaves its rows unreferenced,
+    // which costs only their space.
+    if (rows.length > 0) {
+      const { error: rowsError } = await supabase.from('game_history_entries').insert(rows)
+      if (rowsError) throw rowsError
+    }
+    if (history !== state.actionHistory) toStore = { ...state, actionHistory: history }
+  }
+  const compressed = await compressGameStateForStorage(toStore, storage?.stubbing ? toStore.actionHistory.length : undefined)
   const { data, error } = await supabase
     .from('game_state')
     .update({ state: compressed, turn: state.turn, active_player_id: state.activePlayerId, version: expectedVersion + 1 })
@@ -312,6 +379,26 @@ export async function writeGameStateCAS(supabase: SupabaseClient, gameId: string
     if (here) keepReplayCheckpointsLater(supabase, gameId, [here], { onlyIfNoneWithin: CHECKPOINT_INTERVAL })
   }
   return data.version
+}
+
+/**
+ * How writeGameStateCAS stores a game's log: whether large entries become
+ * stubs (src/lib/historyStubs.ts), and the log as it was loaded. Built from
+ * the loaded game by historyStorageOf.
+ */
+export interface HistoryStorage {
+  stubbing: boolean
+  stored: StoredHistory
+}
+
+/**
+ * The HistoryStorage for writing `ctx`'s game. Games that keep a view log
+ * are not stubbed: their responses and pushes slice entries by cursor and by
+ * recorded secrecy flips across the whole log, and a stub would have to be
+ * hydrated on every such path. They store their log whole, as before.
+ */
+export function historyStorageOf(ctx: Pick<GameContext, 'game' | 'gameState'>): HistoryStorage {
+  return { stubbing: !keepsViewLog(ctx, ctx.gameState.state), stored: ctx.gameState.stored }
 }
 
 /** How often (in effective entries) a write off the checkpoint grid checks whether the game lacks a checkpoint nearby — see writeGameStateCAS. Each check reads the game's checkpoint row after the response. */
@@ -356,6 +443,8 @@ export async function loadReplayCheckpoints(supabase: SupabaseClient, gameId: st
  * unpacked. Null when none fits — replay from genesis.
  */
 export async function replayCheckpointFor(stored: StoredReplayCheckpoint[], history: LoggedAction[]): Promise<GameState | null> {
+  // A replay needs whole entries: undo and redo load the game hydrated.
+  refuseStubs(history, 0)
   const effective = resolveHistory(history).effective
   const candidates = stored.filter((c) => c.position > 0 && c.position <= effective.length).sort((a, b) => b.position - a.position)
   for (const candidate of candidates) {
@@ -412,7 +501,9 @@ export async function keepReplayCheckpoints(supabase: SupabaseClient, gameId: st
       if (existing.some((c) => c.position <= at && c.position > at - options.onlyIfNoneWithin!)) return
     }
     const added: StoredReplayCheckpoint[] = []
-    for (const state of checkpoints) added.push({ position: checkpointPosition(state), gz: await gzipToBase64(JSON.stringify(state)) })
+    // A checkpoint is matched against a hydrated log (checkpointFits), so it
+    // is stored hydrated too: a stub's action would never match its entry.
+    for (const state of checkpoints) added.push({ position: checkpointPosition(state), gz: await gzipToBase64(JSON.stringify(await hydrateStateHistory(historyEntryReader(supabase), state))) })
     const merged = mergeReplayCheckpoints(existing, added)
     const { error } = existingRow
       ? await supabase.from('game_replay_checkpoints').update({ checkpoints: merged }).eq('game_id', gameId)
@@ -737,9 +828,11 @@ export function respondWithState(
         // (extendReplay): seconds on a long game, on the main thread. The
         // view is ready here, so send it instead, as the client's new base.
         if (!overlayNeeded && actionHistoryAppend.some((entry) => entry.action.type === 'UNDO_ACTION' || entry.action.type === 'REDO_ACTION')) {
+          refuseStubs(actionHistory, 0)
           return tagged('full', 'refold', { ok: true, state: view, stateHash: hashGameStateView(clientView), stateIsBase: true, version }, {})
         }
         const overlay = overlayNeeded ? buildInFlightOverlay(clientView) : undefined
+        refuseStubs(actionHistoryAppend, 0)
         return tagged(
           'delta',
           'ok',
@@ -755,6 +848,7 @@ export function respondWithState(
           { append: actionHistoryAppend.length, overlay: Boolean(overlay) },
         )
       }
+      refuseStubs(actionHistoryAppend, 0)
       const delta: RedactedGameStateDelta = {
         state: stateWithoutHistory,
         actionHistoryFrom: sinceActionIndex,
@@ -766,16 +860,30 @@ export function respondWithState(
     // Asked from beyond the safe prefix: entries this caller already held
     // were re-masked. Distinct from a cold start, and worth counting
     // separately.
+    refuseStubs(view.actionHistory, 0)
     if (protocolVersion >= 2) return tagged('full', 'prefix-moved-back', fullStateBody(trueState, view, version), {})
     return tagged('full', 'prefix-moved-back', { ok: true, state: view, version }, {})
   }
 
+  refuseStubs(view.actionHistory, 0)
   // No cursor at all. Either a genuine cold start, or the client rebuilt a
   // delta and didn't like the result — `fallbackReason` is the only thing that
   // tells those apart, and the second is the one that matters.
   const reason = fallbackReason ?? (protocolVersion >= 2 ? 'cold-start' : 'protocol-1')
   if (protocolVersion >= 2) return tagged('full', reason, fullStateBody(trueState, view, version), {})
   return tagged('full', reason, { ok: true, state: view, version }, {})
+}
+
+/**
+ * Throws if a stub (src/lib/historyStubs.ts) sits at `from` or later in a log
+ * about to be sent — the caller should have hydrated it (hydrateForResponse).
+ * A stub is only a placeholder; sending one would hand the browser a log
+ * entry it can't replay. Checked even where respondWithState then answers
+ * whole, which is stricter than needed but keeps one rule: what may be sent
+ * holds no stub.
+ */
+function refuseStubs(history: readonly unknown[], from: number): void {
+  if (hasHistoryStubsFrom(history, from)) throw new Error('A log entry was about to be sent unhydrated')
 }
 
 /**

@@ -1,0 +1,72 @@
+// How a disordered area can be put back in order by its own empire's actions
+// (Lior, 20 Dec 2026: "the exact unit count or money that is required"), for
+// the area card (./HoverCard.tsx). Artefacts that calm disorder (Great
+// Pyramid, Summer Palace) and religions are left out on purpose; a Populist
+// leader in the area is named, since it is a leader on the map.
+//
+// Both figures come from the engine itself, so the card can't drift from
+// what the action will check:
+// - Manoeuvre (06.029-06.031): engine/manoeuvre.ts unitsToCalm and
+//   removeDisorder. Units there, plus 1 for a fort, must reach 2 + the
+//   terrain's defence + the city's value (not added with a siege unit there),
+//   +1 if units came across a river this Manoeuvre, +2 if they invaded from
+//   the sea. Without a fort, one unit (the weakest) is lost to the policing.
+// - Civilise (08.039): engine/civilise.ts disorderCost, the area's income
+//   ignoring leaders, at least 5.
+
+import { disorderCost } from '../../engine/civilise.ts'
+import { unitsToCalm } from '../../engine/manoeuvre.ts'
+import { ageOfEmpire, hasLeaderIn, ix, unitsIn, UNIT_TYPE } from '../../engine/query.ts'
+import type { Ctx } from '../../engine/context.ts'
+import { terrainRow } from '../../data/terrain.ts'
+import type { AreaId, EmpireId } from '../../types.ts'
+
+export type DisorderHelp = {
+  empireId: EmpireId
+  /** Manoeuvre: units needed and units there (a fort counts 1). */
+  need: number
+  have: number
+  /** What `need` is made of, e.g. ['base 2', 'hills +1', 'city +2']. */
+  parts: string[]
+  fort: boolean
+  /** A Populist of the empire is in the area: no units needed, no policing. */
+  populist: boolean
+  /** The empire is manoeuvring now and took the area during it: order can't be restored there this Manoeuvre (06.029). */
+  takenThisManoeuvre: boolean
+  /** Civilise: the price, and the empire's money now. */
+  cost: number
+  money: number
+}
+
+export function disorderHelp(ctx: Ctx, area: AreaId): DisorderHelp | null {
+  const g = ctx.g
+  const st = g.areas[area]
+  const owner = st?.heldBy
+  if (!st?.disordered || !owner || owner === 'kingdom') return null
+  const e = g.empires[owner]
+  if (!e) return null
+  const def = ix(ctx).area.get(area)
+  if (!def) return null
+  const step = g.step
+  const moving = step.kind === 'move' && step.empireId === e.id ? step : null
+  const invaded = moving?.invaded ?? []
+  const crossed = moving?.crossed ?? []
+  const defence = def.terrain ? terrainRow(def.terrain, ageOfEmpire(e), g.climateCollapsed).defence : 0
+  const siege = unitsIn(ctx, area, e.id).some((u) => UNIT_TYPE[u.type]?.siege)
+  const parts = ['base 2']
+  if (defence) parts.push(`${def.terrain} +${defence}`)
+  if (st.city > 0) parts.push(siege ? 'city not counted (siege unit there)' : `city +${st.city}`)
+  if (crossed.includes(area)) parts.push('river crossed +1')
+  if (invaded.includes(area)) parts.push('invaded +2')
+  return {
+    empireId: e.id,
+    need: unitsToCalm(ctx, e, area, invaded, crossed),
+    have: unitsIn(ctx, area, e.id).length + (st.fort ? 1 : 0),
+    parts,
+    fort: st.fort,
+    populist: hasLeaderIn(ctx, e.id, 'populist', area),
+    takenThisManoeuvre: Boolean(moving && !moving.startControl.includes(area)),
+    cost: disorderCost(ctx, e, [area]),
+    money: e.money,
+  }
+}

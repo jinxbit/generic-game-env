@@ -489,12 +489,6 @@ function ModernisePicker({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
-/**
- * Urbanise: only what the rules would take now, one click each — every area
- * with its outcome (a new city, a city a → b, the second of two fertile
- * areas, a Builder's city or fort) as its own button, tagged when a leader or
- * a special changes it (./urbaniseOptions.ts).
- */
 /** What a temple part does to its religion's score (the temple value, 11.016b), or null when the rules refuse it. */
 function templeChange(t: Table, e: Empire, religion: Religion, part: CivilisePart): number | null {
   const plan = t.civilising!
@@ -562,6 +556,12 @@ function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religion
   )
 }
 
+/**
+ * Urbanise: only what the rules would take now, one click each — every area
+ * with its outcome (a new city, a city a → b, the second of two fertile
+ * areas, a Builder's city or fort) as its own button, tagged when a leader or
+ * a special changes it (./urbaniseOptions.ts).
+ */
 function UrbanisePicker({ t }: { t: Table }) {
   const plan = t.civilising!
   const options = [...urbaniseOptions(t).values()].flat()

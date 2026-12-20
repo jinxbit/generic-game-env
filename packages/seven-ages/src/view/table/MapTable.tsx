@@ -30,8 +30,8 @@ import { placementLimit } from '../../engine/production.ts'
 import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
-import type { AreaId, EmpireId, GameAction, GameData, GameOptions } from '../../types.ts'
-import { MapSvg } from '../Board.tsx'
+import type { AreaId, Empire, EmpireId, GameAction, GameData, GameOptions, Religion } from '../../types.ts'
+import { MapSvg, mixColour } from '../Board.tsx'
 import { GridMap } from '../grid/GridMap.tsx'
 import { hasGrid } from '../grid/gridLayout.ts'
 import { buildOptions, toggleBuildPick } from '../buildOptions.ts'
@@ -39,7 +39,8 @@ import { useAutoChapter } from '../chronicle/autoChapter.ts'
 import { useTableClaude } from '../chronicle/useTableClaude.ts'
 import { ChroniclePanel } from '../ChroniclePanel.tsx'
 import { CombatRounds, RecentBattles } from '../CombatLog.tsx'
-import { RELIGION_COLOUR, type Layers } from '../MapPieces.tsx'
+import { RELIGION_COLOUR, religionName, type Layers } from '../MapPieces.tsx'
+import { ReligionSign } from '../religionSigns.tsx'
 import { useCivilisePlan } from './useCivilisePlan.ts'
 import { Tooltip } from '../tooltip.tsx'
 import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing.ts'
@@ -337,18 +338,60 @@ function modeShade(t: Table): Record<AreaId, 'dark' | 'light'> | undefined {
   return out
 }
 
-/** Map-mode washes: each realm's religion. */
+/**
+ * The religion map: each empire's land washed in its religion's colour; land
+ * whose holder has none but that keeps a temple, faintly in the temple's
+ * (temples stay when an empire falls); every other land muted, like the
+ * political map's neutral land (Board's `muted`). Land only: a sea's outline
+ * takes in its islands, so a wash there would cover them.
+ */
 function modeTint(t: Table): Record<AreaId, string> | undefined {
-  if (t.mode === 'religion') {
-    const out: Record<AreaId, string> = {}
-    for (const [id, a] of Object.entries(t.g.areas)) {
-      const e = a.heldBy && a.heldBy !== 'kingdom' ? t.g.empires[a.heldBy] : null
-      const r = e ? religionsOf(e)[0] : null
-      if (r) out[id] = RELIGION_COLOUR[r]
-    }
-    return out
+  if (t.mode !== 'religion') return undefined
+  const out: Record<AreaId, string> = {}
+  for (const area of t.g.map.areas) {
+    if (area.kind !== 'land') continue
+    const a = t.g.areas[area.id]
+    const e = a?.heldBy && a.heldBy !== 'kingdom' ? t.g.empires[a.heldBy] : null
+    const r = e ? religionsOf(e)[0] : null
+    if (r) out[area.id] = RELIGION_COLOUR[r]
+    else if (a?.temple) out[area.id] = mixColour(RELIGION_COLOUR[a.temple.religion], '#475569', 0.55)
   }
-  return undefined
+  return out
+}
+
+/** The religions on the board, for the religion map's key: who holds each and how many temples it has. */
+function religionKey(g: GameData): { religion: Religion; empires: Empire[]; temples: number }[] {
+  const out = new Map<Religion, { religion: Religion; empires: Empire[]; temples: number }>()
+  const entry = (r: Religion) => out.get(r) ?? out.set(r, { religion: r, empires: [], temples: 0 }).get(r)!
+  for (const e of Object.values(g.empires)) for (const r of religionsOf(e)) entry(r).empires.push(e)
+  for (const a of Object.values(g.areas)) if (a.temple) entry(a.temple.religion).temples++
+  return (Object.keys(RELIGION_COLOUR) as Religion[]).filter((r) => out.has(r)).map((r) => out.get(r)!)
+}
+
+/** The religion map's key, under the mode bar: each religion's colour and sign, who holds it, its temples. */
+function ReligionKey({ t }: { t: Table }) {
+  const rows = religionKey(t.g)
+  return (
+    <div className="pointer-events-auto max-w-xs rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1.5 text-xs text-neutral-200" aria-label="Religions">
+      {rows.length === 0 && <div className="text-neutral-400">No religion on the board yet.</div>}
+      {rows.map(({ religion, empires, temples }) => (
+        <div key={religion} className="flex items-start gap-1.5 py-0.5">
+          <svg viewBox="0 0 10 10" className="mt-px h-4 w-4 shrink-0" aria-hidden>
+            <circle cx={5} cy={5} r={4.6} fill={RELIGION_COLOUR[religion]} stroke="#0b0f17" strokeWidth={0.5} />
+            <ReligionSign religion={religion} cx={5} cy={5} size={6.4} back={RELIGION_COLOUR[religion]} />
+          </svg>
+          <div>
+            <span className="font-semibold">{religionName(religion)}</span>
+            <span className="text-neutral-400">
+              {empires.length ? ` · ${empires.map((e) => e.name).join(', ')}` : ' · no empire'}
+              {temples ? ` · ${temples} temple${temples === 1 ? '' : 's'}` : ''}
+            </span>
+          </div>
+        </div>
+      ))}
+      {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Faint: a temple in land whose holder has no religion.</div>}
+    </div>
+  )
 }
 
 const MODES: { id: MapMode; label: string }[] = [
@@ -370,9 +413,14 @@ const LAYERS: { key: keyof Layers; label: string }[] = [
 /** Contents lists what each area holds, so it always shows these, whatever the layer toggles say (Lior, 19 Dec 2026). */
 const CONTENTS_LAYERS: (keyof Layers)[] = ['units', 'sites', 'artefacts']
 
-/** The layers the map draws: the player's toggles, with Contents' own always on. */
+/** The religion map always shows the temples (they draw with sites and artefacts). */
+const RELIGION_LAYERS: (keyof Layers)[] = ['sites', 'artefacts']
+
+/** The layers the map draws: the player's toggles, with Contents' and Religion's own always on. */
 function shownLayers(layers: Layers, mode: MapMode): Layers {
-  return mode === 'contents' ? { ...layers, units: true, sites: true, artefacts: true } : layers
+  if (mode === 'contents') return { ...layers, units: true, sites: true, artefacts: true }
+  if (mode === 'religion') return { ...layers, sites: true, artefacts: true }
+  return layers
 }
 
 const VIEWS: { id: MapView; label: string; title: string }[] = [
@@ -428,10 +476,10 @@ function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi
       <div className="flex overflow-hidden rounded border border-neutral-700 bg-neutral-900/90" role="group" aria-label="Map layers">
         {LAYERS.map((l) => {
           const off = l.key === 'homelands' && t.mode !== 'political'
-          const always = t.mode === 'contents' && CONTENTS_LAYERS.includes(l.key)
+          const always = (t.mode === 'contents' && CONTENTS_LAYERS.includes(l.key)) || (t.mode === 'religion' && RELIGION_LAYERS.includes(l.key))
           const on = always || (layers[l.key] && !off)
           return (
-            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political mode' : always ? 'Always shown in Contents' : undefined} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
+            <button key={l.key} type="button" disabled={off || always} title={off ? 'Homelands show in Political mode' : always ? `Always shown in ${t.mode === 'religion' ? 'Religion' : 'Contents'}` : undefined} className={`${seg(on)} ${off ? 'disabled:opacity-40' : 'disabled:cursor-default'}`} aria-pressed={on} onClick={() => api.setLayers({ ...layers, [l.key]: !layers[l.key] })}>
               {l.label}
             </button>
           )
@@ -670,6 +718,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         openStacks={api.layout.openStacks}
         political={t.mode === 'political'}
         tint={tint}
+        muted={t.mode === 'religion'}
         shade={shade}
         highlight={highlight}
         mergeHighlight={mergeHighlight}
@@ -687,6 +736,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
       />
       <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
         <MapModeBar t={t} api={api} compact={compact} />
+        {t.mode === 'religion' && <ReligionKey t={t} />}
         {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
       </div>

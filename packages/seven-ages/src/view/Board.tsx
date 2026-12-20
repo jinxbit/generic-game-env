@@ -23,7 +23,7 @@
 //
 // On the map table (MapTable.tsx) the map fills its container (`fill`) and
 // takes overlays from the table's map modes: `tint`
-// washes areas in a colour (range, religion), `badges` label them ("2 left",
+// washes areas in a colour (religion), `shade` tones them (range), `badges` label them ("2 left",
 // a movement cost), `fade` greys them out. Hovering an area reports it
 // (`onHover`) for the hover card. Planned moves are arrows: red ones end in a
 // conflict; clicking one picks its units again, and its head can be dragged
@@ -120,8 +120,10 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   overlay?: { area: AreaId; render: (k: number) => ReactNode }
   /** Political map mode: each realm tinted in its colour, with a bold frontier and its name across it. */
   political?: boolean
-  /** Areas washed in a colour (map modes: range, religion). */
+  /** Areas washed in a colour (the religion map mode). */
   tint?: Record<AreaId, string>
+  /** With `tint`: land it leaves out shows muted terrain (MUTED_TERRAIN_FILL) and the wash is near opaque, so the colours stand out like the political map's realms (religion map). */
+  muted?: boolean
   /** Range map mode: areas emphasised by tone, not colour: 'dark' areas deepened, 'light' ones washed pale (Lior, 20 Dec 2026). */
   shade?: Record<AreaId, 'dark' | 'light'>
   /** Areas greyed out (out of range, nothing to do there). */
@@ -524,7 +526,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -612,7 +614,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
             <g key={`shape-${a.id}`}>
             <path
               d={shapes[a.id]}
-              fill={a.kind === 'land' ? (political && !inRealm(a.id) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : heldSea(a)}
+              fill={a.kind === 'land' ? ((political && !inRealm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile'] : heldSea(a)}
               stroke={selected === a.id ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : inRealm(a.id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'}
               strokeWidth={selected === a.id || highlight?.includes(a.id) || dimmed?.includes(a.id) ? 1.5 : 0.4}
               strokeDasharray={dimmed?.includes(a.id) && selected !== a.id ? '2 1.5' : undefined}
@@ -642,7 +644,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
       ) : null}
       {tint && shapes && (
         <g pointerEvents="none">
-          {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={0.55} /> : null))}
+          {Object.entries(tint).map(([id, colour]) => (shapes[id] ? <path key={id} d={shapes[id]} fill={colour} opacity={muted ? 0.8 : 0.55} /> : null))}
         </g>
       )}
       {shade && shapes && (

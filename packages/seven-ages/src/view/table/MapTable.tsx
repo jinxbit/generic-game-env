@@ -46,6 +46,7 @@ import { placeAt, placingAreas, placingNow, type Placing } from './leaderPlacing
 import { optionText, urbaniseOptions } from './urbaniseOptions.ts'
 import { useBuildPlan } from './useBuildPlan.ts'
 import { useMovePlan } from '../useMovePlan.ts'
+import { useLatest, useStable } from '../useStable.ts'
 import { CombatBoard } from './CombatBoard.tsx'
 import { makeQueries, type ActionBody, type EventAreaPick, type MapMode, type Table } from './context.ts'
 import { EmpireChips, EmpiresPanel, empireFocusAreas, focusEmpire } from './EmpiresPanel.tsx'
@@ -567,13 +568,39 @@ function MapOrGrid({ grid, ...props }: Parameters<typeof MapSvg>[0] & { grid: bo
   return grid ? <GridMap {...props} /> : <MapSvg {...props} />
 }
 
+/** A tooltip that follows the pointer over the stage: only it re-renders on a mouse move, not the map under it. */
+function PointerTooltip({ stage, start, children }: { stage: RefObject<HTMLDivElement | null>; start: { x: number; y: number }; children: ReactNode }) {
+  const [at, setAt] = useState(start)
+  useEffect(() => {
+    const el = stage.current
+    if (!el) return
+    const move = (e: MouseEvent) => setAt({ x: e.clientX, y: e.clientY })
+    el.addEventListener('mousemove', move)
+    return () => el.removeEventListener('mousemove', move)
+  }, [stage])
+  return (
+    <Tooltip x={at.x} y={at.y}>
+      {children}
+    </Tooltip>
+  )
+}
+
 /** The map and everything drawn over it. */
 /** `onAreaPick`: a tap that only selects an area (or clears it), not one a plan or a step takes — the phone shows the area in its sheet. */
 function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick }: { t: Table; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel; focus: number | null; compact?: boolean; onAreaPick?: (area: AreaId | null) => void }) {
   const [hover, setHover] = useState<AreaId | null>(null)
-  const [pointer, setPointer] = useState({ x: 0, y: 0 })
+  // The pointer lives in a ref and in the tooltip, not in this state: a mouse move must not redraw the map.
+  const pointer = useRef({ x: 0, y: 0 })
   const stage = useRef<HTMLDivElement>(null)
+  // Rebuilt on every render; kept by identity while the same, so the memoised drawing skips renders that change nothing on it.
   const marks = stepMarks(t, focus)
+  const highlight = useStable(marks.highlight)
+  const mergeHighlight = useStable(marks.mergeHighlight)
+  const dimmed = useStable(marks.dimmed)
+  const badges = useStable(marks.badges)
+  const rings = useStable(t.moving ? t.moving.starts.map((x) => x.area) : t.buildPicks.length > 1 ? t.buildPicks : undefined)
+  const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
+  const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const shade = useMemo(() => modeShade(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const layers = useMemo(() => shownLayers(api.layout.layers, t.mode), [api.layout.layers, t.mode])
@@ -591,7 +618,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
-  const onSelect = (a: AreaId) => {
+  const onSelect = useLatest((a: AreaId) => {
     if (t.moving) return t.moving.clickArea(a)
     // An event card's area question: a click on one of its areas answers it (Lior, 19 Dec 2026: choose on the map).
     if (t.eventPick?.areas.includes(a)) return t.eventPick.pick(a)
@@ -623,12 +650,12 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
     const next = a === t.selected && t.buildPicks.length <= 1 ? null : a
     t.setSelected(next)
     onAreaPick?.(next)
-  }
+  })
   return (
     <div
       ref={stage}
       className="relative h-full w-full overflow-hidden bg-sky-950"
-      onMouseMove={(e) => setPointer({ x: e.clientX, y: e.clientY })}
+      onMouseMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
       onMouseLeave={() => setHover(null)}
     >
       <MapOrGrid
@@ -644,16 +671,16 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         political={t.mode === 'political'}
         tint={tint}
         shade={shade}
-        highlight={marks.highlight}
-        mergeHighlight={marks.mergeHighlight}
-        rings={t.moving ? t.moving.starts.map((x) => x.area) : t.buildPicks.length > 1 ? t.buildPicks : undefined}
-        dimmed={marks.dimmed}
-        badges={marks.badges}
+        highlight={highlight}
+        mergeHighlight={mergeHighlight}
+        rings={rings}
+        dimmed={dimmed}
+        badges={badges}
         focus={glide.areas}
         focusKey={glide.key}
         arrows={t.moving?.arrows}
-        onArrowClick={t.moving ? (i) => t.moving!.pickMove(i) : undefined}
-        onArrowDrop={t.moving ? (i, a) => void t.moving!.retarget(i, a) : undefined}
+        onArrowClick={t.moving ? onArrowClick : undefined}
+        onArrowDrop={t.moving ? onArrowDrop : undefined}
         selected={t.moving ? t.moving.origin : t.selected}
         onSelect={onSelect}
         onHover={setHover}
@@ -665,9 +692,9 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
       </div>
       {/* A phone has no hover: a tap shows the area in the sheet instead (MobileTable). */}
       {hover && !compact && (
-        <Tooltip x={pointer.x} y={pointer.y}>
+        <PointerTooltip stage={stage} start={pointer.current}>
           <HoverCard t={t} area={hover} />
-        </Tooltip>
+        </PointerTooltip>
       )}
       {!hover && t.peek && (
         <Tooltip x={t.peek.x} y={t.peek.y}>

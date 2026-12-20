@@ -1150,7 +1150,7 @@ export const CASES: Case[] = [
     id: 'S2', section: 'Room', title: 'Maximum empires per player', tag: 'E', rules: '01.002-01.003',
     setup: { scenario: 'production-trade-ce', options: { maxEmpires: 1 }, stop: { step: 'markers' } },
     steps: ['Place markers for the first seat (cap 1, they hold one empire).', 'Real room: in the create-room form click each “Maximum empires per player” button (Rulebook, 1 … 6); create a room with 2.'],
-    expected: ['No marker can go in front of you; Orders says “You hold your maximum of 1 empire, so your markers go on them only (01.003).” A Start marker in front is refused.', 'Only the clicked button is highlighted (amber); the room summary shows “max 2 empires each”; Rulebook = empires in the game ÷ players.'],
+    expected: ['No marker can go in front of you; Orders says “At your maximum of 1 empire: no marker in front of you.” A Start marker in front is refused.', 'Only the clicked button is highlighted (amber); the room summary shows “max 2 empires each”; Rulebook = empires in the game ÷ players.'],
   },
   {
     id: 'S3', section: 'Room', title: 'The room form starts on 7 Ages in hotseat', tag: 'R', room: true,

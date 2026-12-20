@@ -46,6 +46,6 @@ it('drops the marker in front of you when the device passes to a player at the m
   const { rerender } = render(view(below))
   expect(screen.getAllByText('In front of you').length).toBeGreaterThan(0)
   rerender(view(capped))
-  expect(screen.getByText(/You hold your maximum of 1 empire/)).toBeTruthy()
+  expect(screen.getByText(/At your maximum of 1 empire:/)).toBeTruthy()
   expect(screen.queryByText('In front of you')).toBeNull()
 })

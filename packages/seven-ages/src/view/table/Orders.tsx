@@ -746,7 +746,7 @@ function MarkersFlow({ t }: { t: Table }) {
           ),
         )}
         {allowance === 0 && (
-          <p className="text-xs text-neutral-400" title="01.003">At {maxEmpires(t.ctx)} empires: no marker in front of you.</p>
+          <p className="text-xs text-neutral-400" title="01.003">At your maximum of {maxEmpires(t.ctx)} empire{maxEmpires(t.ctx) === 1 ? '' : 's'}: no marker in front of you.</p>
         )}
         {loose.length < allowance && (
           <button type="button" className={secondary} onClick={() => setLoose([...loose, null])}>

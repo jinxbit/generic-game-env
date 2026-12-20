@@ -685,8 +685,9 @@ export const CASES: Case[] = [
   // J. Deus Vult
   {
     id: 'J1', section: 'Deus Vult', title: 'Temples', tag: 'R', rules: '08.047',
-    setup: { scenario: 'deus-vult-ce', markers: [{ empire: 'Byzantines', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Byzantines' } },
-    steps: ['Flip and act; build a temple; try a second (Religious leader in Thracia); destroy one.'],
+    // Asia Minor's temple taken away, so there is somewhere to build one.
+    setup: { scenario: 'deus-vult-ce', markers: [{ empire: 'Byzantines', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Byzantines' }, arrange: (g) => { g.areas.asiaMinor.temple = null } },
+    steps: ['Flip and act; build a temple (pick the religion, then the area: each area shows what it adds to the score); try a second (Religious leader in Thracia); destroy one.'],
     expected: ['One per area; one per Civilise, two with a Religious leader elsewhere; only your land areas.'],
   },
   {

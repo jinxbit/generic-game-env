@@ -38,7 +38,7 @@ before adding one.
 ```bash
 npm install          # or npm ci
 npm run dev          # Vite dev server on :5173
-npm run test         # vitest run (app + packages) — ~60 files / ~600 tests, ~25s
+npm run test         # vitest run (app + packages) — ~300 files / ~3300 tests, ~2 min on 4 cores
 npm run test:watch   # vitest watch
 npm run test:smoke   # smoke-test a LIVE Supabase project (needs SMOKE_* env vars)
 npm run seed:preview # put one finished game into a LIVE project and LEAVE it there
@@ -319,8 +319,12 @@ than that user may see.
 
 ## Testing
 
-- Vitest, jsdom environment, globals enabled, `@testing-library/react` +
-  `jest-dom` (`src/test/setup.ts`, config lives in `vite.config.ts`).
+- Vitest, globals enabled, `@testing-library/react` + `jest-dom`. Config lives
+  in `vite.config.ts`, as three projects: `.test.tsx` files run in jsdom
+  (`src/test/setupDom.ts`), `.test.ts` files in plain Node — one that needs a
+  DOM starts with `// @vitest-environment jsdom`. The packages' `.test.ts` files
+  share one module graph per worker, so they must restore what they stub, and
+  one that uses `vi.mock` goes in `mocksModules` there.
 - SDK tests (`packages/sdk/src/__tests__/`) pin the framework's invariants,
   using the example game as their fixture; each game's rules tests live in
   its own package (`packages/unique-pick/src/__tests__/`). Both are pure and

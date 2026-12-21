@@ -37,6 +37,7 @@ import { keyBlocked } from './keyHints.tsx'
 import { DEFAULT_LAYERS, homelandsOf, LEADER_SIDE, RELIGION_COLOUR, SiteRow, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type Layers, type StackInfo } from './MapPieces.tsx'
 import { frontierPath } from './realmFrontier.ts'
 import { MAP_EDGES, MAP_LINKS, MAP_SHAPES } from './mapShapes.ts'
+import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
@@ -693,16 +694,22 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
           const xs: number[] = []
           stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
           const width = stacks.reduce((t, sk) => t + slot(sk), 0)
-          // Stacked down round the area's label point: the name, right under it the city, fort,
-          // temple and disorder markers in a row (as in Contents: SiteRow), then the units (Lior, 21 Dec 2026).
+          // Stacked down from the top part of the area (./areaBlock.ts): the name, right under it the city,
+          // fort, temple and disorder markers in a row (as in Contents: SiteRow), then the units (Lior, 21 Dec
+          // 2026). Seas keep their label point: a sea's outline takes in its islands.
           const named = !nameless && (isSel || detail !== 'far')
-          const nameH = named ? (busy ? 4.2 : 5) : 0
-          const blockH = (named && busy ? nameH + 0.8 : 0) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
-          const blockTop = a.y - blockH / 2
-          const nameY = busy ? blockTop + nameH * 0.8 : a.y
-          const siteY = blockTop + (named ? nameH + 0.8 : 0) + SITE_ROW_H / 2
-          const stackX = a.x - (width - 2.5) / 2
-          const stackY = blockTop + (named ? nameH + 0.8 : 0) + (hasSite ? SITE_ROW_H + 0.8 : 0)
+          // The name's room stays when zoomed out, so nothing jumps as the names come and go.
+          const nameH = nameless ? 0 : busy ? 4.2 : 5
+          const siteW = hasSite && st ? SITE_ROW_H * 1.25 * (Number(Boolean(st.city || st.disordered)) + Number(st.fort) + Number(Boolean(st.temple)) + Number(st.artefacts.length > 0)) + (st.city ? SITE_ROW_H : 0) : 0
+          const blockW = Math.max(nameless ? 0 : a.name.length * nameH * 0.55, siteW, width)
+          const blockH = (nameH && busy ? nameH + 0.8 : nameH) + (hasSite ? SITE_ROW_H + (stacks.length ? 0.8 : 0) : 0) + (stacks.length ? TOKEN : 0)
+          const spot = a.kind === 'land' && blockH ? blockSpot(shapes, a.id, a.x, a.y, blockW, blockH) : null
+          const bx = spot?.x ?? a.x
+          const blockTop = spot?.top ?? a.y - blockH / 2
+          const nameY = blockTop + nameH * 0.8
+          const siteY = blockTop + (nameH ? nameH + 0.8 : 0) + SITE_ROW_H / 2
+          const stackX = bx - (width - 2.5) / 2
+          const stackY = blockTop + (nameH ? nameH + 0.8 : 0) + (hasSite ? SITE_ROW_H + 0.8 : 0)
           stacks.forEach((sk: StackInfo, i) => {
             // Pinned (selected, or kept open) fans stay; a hovered one is a tooltip, shut while Shift is held.
             const open = (sk.mine && (openStacks || isSel)) || (!shiftHeld && hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
@@ -713,16 +720,16 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
           return (
             <g key={a.id} data-area={a.id} onClick={() => onSelect?.(a.id)} onMouseEnter={() => hover(a.id)} style={{ cursor: onSelect ? 'pointer' : undefined }} opacity={faded(a.id) ? 0.3 : undefined}>
               {named && (
-                <text x={a.x} y={nameY} textAnchor="middle" fontSize={busy ? 4.2 : 5} fill="#e2e8f0" pointerEvents="none" opacity={busy ? 0.85 : 1} {...(political ? { stroke: '#0b1220', strokeWidth: 0.6, strokeOpacity: 0.8, paintOrder: 'stroke' } : {})}>
+                <text x={bx} y={nameY} textAnchor="middle" fontSize={busy ? 4.2 : 5} fill="#e2e8f0" pointerEvents="none" opacity={busy ? 0.85 : 1} {...(political ? { stroke: '#0b1220', strokeWidth: 0.6, strokeOpacity: 0.8, paintOrder: 'stroke' } : {})}>
                   {a.name}
                 </text>
               )}
-              {hasSite && game && <SiteRow g={game} area={a.id} cx={a.x} cy={siteY} h={SITE_ROW_H} layers={layers} />}
+              {hasSite && game && <SiteRow g={game} area={a.id} cx={bx} cy={siteY} h={SITE_ROW_H} layers={layers} />}
               {stacks.map((sk, i) => (
                 <StackToken key={sk.empireId} s={sk} x={stackX + xs[i]} y={stackY + (i % 2) * 1.2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
               ))}
               {detail === 'close' && a.religiousSite && (
-                <text x={a.x} y={a.y + blockH / 2 + 3.5} textAnchor="middle" fontSize={3} fill="#fde68a" pointerEvents="none">
+                <text x={bx} y={blockTop + blockH + 3.5} textAnchor="middle" fontSize={3} fill="#fde68a" pointerEvents="none">
                   ✦ {a.religiousSite}
                 </text>
               )}

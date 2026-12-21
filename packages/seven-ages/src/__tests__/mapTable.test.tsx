@@ -265,6 +265,25 @@ describe('map table', () => {
     }
   })
 
+  it('names each blue artefact on its Progress track space and lists them under the track', () => {
+    let s = newGame({ players: 2 })
+    for (let i = 0; i < 2000 && s.status === 'active'; i++) {
+      if (s.game.step.kind === 'markers' && Object.keys(s.game.empires).length >= 2) break
+      s = play(s, simplestMove(s, 1), i)
+    }
+    s = { ...s, game: { ...s.game, blueMarkers: { renaissance: 23, printing: 23, railways: 50 } } }
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(screen.getAllByRole('tab', { name: 'Progress' })[0])
+    const track = screen.getAllByLabelText('Progress track')[0]
+    const renaissance = within(track).getByLabelText(`${ARTEFACT_BY_ID.renaissance.name} blue marker`)
+    expect(renaissance.textContent).toBe(ARTEFACT_BY_ID.renaissance.name)
+    expect(renaissance.getAttribute('title')).toContain('Blue marker at level 23')
+    expect(renaissance.parentElement!.textContent).toContain(ARTEFACT_BY_ID.printing.name)
+    expect(within(track).getByLabelText(`${ARTEFACT_BY_ID.railways.name} blue marker`).parentElement!.textContent).toMatch(/^50\+/)
+    const list = within(track).getByLabelText('Blue artefacts')
+    expect(list.textContent).toBe(`Blue artefacts:${ARTEFACT_BY_ID.renaissance.name}23${ARTEFACT_BY_ID.printing.name}23${ARTEFACT_BY_ID.railways.name}50`)
+  })
+
   it('floats the Treasury window over the map on M: every empire’s money, grouped by player or richest first', () => {
     let s = newGame({ players: 2 })
     for (let i = 0; i < 2000 && s.status === 'active'; i++) {

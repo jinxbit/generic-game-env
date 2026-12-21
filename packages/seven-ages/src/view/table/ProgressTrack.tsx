@@ -22,12 +22,19 @@
 // (../unitIcons.tsx) — Lior, 15 Dec 2026: "show units gained on the progress
 // map. make optional". A checkbox under the track turns them off, remembered
 // in this browser.
+//
+// A blue artefact's marker (08.023: every empire at its level or beyond has
+// the artefact's benefits) shows as the artefact's diamond and its name, with
+// what it does on hover, and the list under the track names them all with
+// their levels (Lior, 21 Dec 2026: "where there are blue artefacts, show
+// which artefact it is").
 
-import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { useState } from 'react'
+import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ageOf, BEYOND, isDark, LAST_LEVEL, LEVELS_PER_AGE, maxCityValue } from '../../data/progress.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
 import type { Empire, UnitType } from '../../types.ts'
+import { ArtefactIcon, artefactTitle } from '../ArtefactBadge.tsx'
 import { unitColour } from '../Board.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
 import type { Table } from './context.ts'
@@ -104,7 +111,10 @@ export function ProgressTrack({ t }: { t: Table }) {
     if (now(e) !== e.level) ghosts.set(cellOf(now(e)), [...(ghosts.get(cellOf(now(e))) ?? []), e])
   }
   const blue = new Map<number, string[]>()
-  for (const [id, level] of Object.entries(t.g.blueMarkers)) blue.set(cellOf(level), [...(blue.get(cellOf(level)) ?? []), ARTEFACT_BY_ID[id]?.name ?? id])
+  for (const [id, level] of Object.entries(t.g.blueMarkers)) blue.set(cellOf(level), [...(blue.get(cellOf(level)) ?? []), id])
+  const blueList = Object.entries(t.g.blueMarkers).sort((a, b) => a[1] - b[1])
+  const artefactName = (id: string) => ARTEFACT_BY_ID[id]?.name ?? id
+  const blueTitle = (id: string, level: number) => `${artefactTitle(id)}\nBlue marker at level ${level}: every empire at this level or beyond has its benefits`
   const worldWar = t.g.worldWar === null ? null : cellOf(t.g.worldWar)
 
   const chip = (e: Empire, ghost: boolean) => {
@@ -143,8 +153,17 @@ export function ProgressTrack({ t }: { t: Table }) {
         {showUnits && <Gained level={level} />}
         {[...here].sort((a, b) => Number(b.id === acting) - Number(a.id === acting)).map((e) => chip(e, false))}
         {was.map((e) => chip(e, true))}
-        {blues.map((name) => (
-          <span key={name} className="h-2.5 w-2.5 rounded-full bg-sky-500 ring-1 ring-black/60" title={`${name} (blue marker)`} aria-label={`${name} blue marker`} />
+        {blues.map((id) => (
+          <span
+            key={id}
+            className="flex max-w-full min-w-0 basis-full items-center gap-0.5 rounded-sm bg-sky-950/80 px-0.5 text-[8px] leading-tight text-sky-200 ring-1 ring-sky-500/60"
+            title={blueTitle(id, t.g.blueMarkers[id])}
+            aria-label={`${artefactName(id)} blue marker`}
+            data-blue-marker={id}
+          >
+            <ArtefactIcon id={id} />
+            <span className="truncate">{artefactName(id)}</span>
+          </span>
         ))}
         {worldWar === level && <span className="h-2.5 w-2.5 rounded-full bg-black ring-1 ring-neutral-400" title="World war marker" aria-label="World war marker" />}
       </div>
@@ -180,8 +199,20 @@ export function ProgressTrack({ t }: { t: Table }) {
         ))}
         {ranked.length === 0 && <li className="text-neutral-500">No empires on the track yet.</li>}
       </ol>
+      {blueList.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-neutral-400" aria-label="Blue artefacts">
+          <span className="text-neutral-500">Blue artefacts:</span>
+          {blueList.map(([id, level]) => (
+            <span key={id} className="flex items-center gap-1" title={blueTitle(id, level)}>
+              <ArtefactIcon id={id} />
+              <span className="text-neutral-200">{artefactName(id)}</span>
+              <span>{level}</span>
+            </span>
+          ))}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-neutral-500">
-        <p>Shaded spaces are Dark ages. The big ringed marker is the current empire.{showUnits ? ' Icons in a corner are the units gained there.' : ''}</p>
+        <p>Shaded spaces are Dark ages. The big ringed marker is the current empire.{blueList.length > 0 ? ' Blue diamonds are blue artefacts: every empire at that level or beyond has their benefits.' : ''}{showUnits ? ' Icons in a corner are the units gained there.' : ''}</p>
         <label className="flex cursor-pointer items-center gap-1 text-neutral-400">
           <input type="checkbox" checked={showUnits} onChange={(e) => setShowUnits(e.target.checked)} className="accent-amber-400" />
           Units gained

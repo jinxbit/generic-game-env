@@ -6,9 +6,15 @@ import { listEntities } from '../chronicleEntities.ts'
 import type { GameState } from '../rules.ts'
 import { newGame, play, withoutTimestamps } from '../testing.ts'
 
-/** The 4-player sample-map bot game whose first battle is log entry 157 (turn 6). */
+/**
+ * The 4-player sample-map bot game whose first battle is log entry 157 (turn 6).
+ * Played under rules version 22 so it stays the same game: from version 23 a
+ * lone last unit commits itself, which shortens the log and shifts every later
+ * random draw, and this game's terrain-decided round is gone.
+ */
+const FEED_RULES_VERSION = 22
 function botGame(actions: number): GameState {
-  let s = newGame({ players: 4, options: { endAfterTurn: 16 }, seed: 3 })
+  let s = newGame({ players: 4, rulesVersion: FEED_RULES_VERSION, options: { endAfterTurn: 16 }, seed: 3 })
   for (let i = 0; i < actions && s.status === 'active'; i++) s = play(s, simplestMove(s, 3), 3000 + i)
   return s
 }
@@ -18,7 +24,7 @@ describe('narrative feed', () => {
   const feed = narrativeFeed(s)
 
   it('rebuilds the game’s genesis from the state itself', () => {
-    const fresh = newGame({ players: 4, options: { endAfterTurn: 16 }, seed: 3 })
+    const fresh = newGame({ players: 4, rulesVersion: FEED_RULES_VERSION, options: { endAfterTurn: 16 }, seed: 3 })
     expect(withoutTimestamps(genesisOf(s))).toEqual(withoutTimestamps(fresh))
   })
 

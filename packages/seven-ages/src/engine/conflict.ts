@@ -544,7 +544,8 @@ function advanceRedraw(ctx: Ctx): void {
   c.defender.ready = false
   c.sub = 'commit'
   c.prompt = openPrompt(ctx)
-  // Kingdom units are committed by the player running them; nothing is automatic.
+  // Kingdom units are committed by the player running them; only a lone last unit is automatic (rules version 23).
+  autoCommitLone(ctx)
 }
 
 export function pendingRedrawSide(c: Conflict): 'active' | 'defender' | null {
@@ -620,11 +621,17 @@ function canEnter(ctx: Ctx, u: Unit, area: AreaId): boolean {
  * only offers them when they do: a Tactician in the area, or a lone nuke that
  * Star Wars could destroy (06.045). Null when the player has nothing to commit.
  */
-export function commitChoices(ctx: Ctx, player: PlayerId): { tactician: boolean; destroyNuke: boolean; prize: boolean; kamikaze: boolean; outflank: boolean; force: UnitId[] | null; mustCommit: UnitId[]; reinforce: { from: AreaId; unitIds: UnitId[] }[]; spyCard: number | null } | null {
+export function commitChoices(ctx: Ctx, player: PlayerId): CommitChoices | null {
   const c = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict : null
   if (!c || c.sub !== 'commit') return null
   const side = !c.active.ready && c.active.player === player ? c.active : !c.defender.ready && c.defender.player === player ? c.defender : null
   if (!side) return null
+  return sideCommitChoices(ctx, c, side)
+}
+
+export interface CommitChoices { tactician: boolean; destroyNuke: boolean; prize: boolean; kamikaze: boolean; outflank: boolean; force: UnitId[] | null; mustCommit: UnitId[]; reinforce: { from: AreaId; unitIds: UnitId[] }[]; spyCard: number | null }
+
+function sideCommitChoices(ctx: Ctx, c: Conflict, side: ConflictSide): CommitChoices {
   const free = uncommitted(ctx, c, side)
   const other = side === c.active ? c.defender : c.active
   return {
@@ -639,6 +646,48 @@ export function commitChoices(ctx: Ctx, player: PlayerId): { tactician: boolean;
     reinforce: reinforcements(ctx, c, side),
     spyCard: conflictCard(c, 'spy', side) ? other.card : null,
   }
+}
+
+/**
+ * The one unit a side has left to commit, when committing it is all the
+ * side could do (rules version 23, `GameData.loneCommit`, RULES.md AMBIG-35):
+ * no Tactician to use, no lone nuke Star Wars could destroy, no Pirate State
+ * prize, Kamikaze, Sun of Austerlitz or Reinforcements to choose, and not a
+ * marine at sea that can only be committed with its ship (06.049).
+ */
+function loneUnit(ctx: Ctx, c: Conflict, side: ConflictSide): UnitId | null {
+  const free = uncommitted(ctx, c, side)
+  if (free.length !== 1) return null
+  const ch = sideCommitChoices(ctx, c, side)
+  if (ch.tactician || ch.destroyNuke || ch.prize || ch.kamikaze || ch.force || ch.reinforce.length) return null
+  const cls = UNIT_TYPE[free[0].type].cls
+  if (isWater(ix(ctx), c.area) && (cls === 'infantry' || cls === 'missile')) return null
+  return free[0].id
+}
+
+/**
+ * Rules version 23 (Lior, 21 Dec 2026): a side whose only choice is its one
+ * remaining unit commits it at once instead of being asked. Commits one side
+ * at a time through `commit`, in the order `commit` would take them (the side
+ * that must commit first, then the active side when one player runs both),
+ * and returns whether it did — `commit` then resolves the round itself.
+ */
+function autoCommitLone(ctx: Ctx): boolean {
+  if (!ctx.g.loneCommit) return false
+  const c = current(ctx)
+  if (c.sub !== 'commit') return false
+  const first = commitsFirst(c)
+  const sides = first && !c[first].ready ? [c[first]] : [c.active, c.defender].filter((s) => !s.ready)
+  for (const side of sides) {
+    // One player running both sides commits the active one first (commit picks it).
+    if (side === c.defender && !c.active.ready && c.active.player === side.player) continue
+    const id = loneUnit(ctx, c, side)
+    if (!id) continue
+    say(ctx, `${sideName(ctx, side)} commits its only unit left, ${unitWords(ctx, [ctx.g.units[id].type], true)}, in ${ix(ctx).area.get(c.area)!.name} (committed automatically).`)
+    commit(ctx, side.player, c.prompt, [id], false, false)
+    return true
+  }
+  return false
 }
 
 export interface CommitCards {
@@ -690,7 +739,8 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
     side.setAside = []
     side.committed = []
     side.ready = true
-    return maybeResolve(ctx)
+    if (!autoCommitLone(ctx)) maybeResolve(ctx)
+    return
   }
   if (!unitIds.length) fail('Commit at least one unit (06.034).')
   if (unitIds.some((id) => !free.some((u) => u.id === id))) fail('Commit only your uncommitted units in this area.')
@@ -723,7 +773,7 @@ export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: Unit
   // Pirate State (c98): the prize it would take for winning at sea — the last choice stands.
   if (prize && side.empireId !== 'kingdom' && specialsOf(ctx, g.empires[side.empireId]).prize) c.prize = prize
   g.secrets[String(c.prompt)] = { ...(g.secrets[String(c.prompt)] ?? {}), [side === c.active ? 'active' : 'defender']: unitIds }
-  maybeResolve(ctx)
+  if (!autoCommitLone(ctx)) maybeResolve(ctx)
 }
 
 function maybeResolve(ctx: Ctx): void {

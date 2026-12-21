@@ -650,6 +650,19 @@ export const CASES: Case[] = [
     steps: ['Plan moves from Cisalpine into the Alps and into Gaul; submit.', 'Choose the order.'],
     expected: ['Red outlines; you choose which first; the Manoeuvre continues after.'],
   },
+  {
+    id: 'G9', section: 'Conflict', title: 'A lone last unit commits itself', tag: 'E', rules: '06.034 AMBIG-35',
+    setup: {
+      ...romansMove, options: { neutralKingdoms: true },
+      arrange: (g) => {
+        g.units['pt-k0'] = { id: 'pt-k0', empireId: 'kingdom', type: 'spear', set: 'kingdom', area: 'gaul', mp: 0 }
+        g.areas.gaul.heldBy = 'kingdom'
+      },
+      then: attack('cisalpine', 'gaul', 'Romans'),
+    },
+    steps: ['Fight the battle in Gaul: the kingdom has one spear. Answer the retreat offers and pick the cards.', 'As the Romans, commit some units.'],
+    expected: ['The kingdom’s side is never asked to commit: once the cards are picked the log says “The kingdom commits its only unit left, a Spear, in Gaul (committed automatically)”, and the round is fought as soon as the Romans commit.', 'A side with a Tactician in the area, or another commit choice (Kamikaze, Reinforcements, a Pirate prize), is still asked. Games started before rules version 23 still ask.'],
+  },
   // H. Civilise
   {
     id: 'H1', section: 'Civilise', title: 'A full Civilise plan', tag: 'R', rules: '08.001-08.049',

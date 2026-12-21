@@ -94,6 +94,8 @@ export function beginTurn(ctx: Ctx): void {
   }
   // A room started before rules version 22 can take on Crack Trader's timing from a turn on (option `crackTraderFromTurn`, Lior's game, 20 Dec 2026).
   if (ctx.opts.crackTraderFromTurn && g.turn >= ctx.opts.crackTraderFromTurn) g.crackTraderAtTrade = true
+  // A room started before rules version 23 can take on committing a lone last unit automatically from a turn on (option `loneCommitFromTurn`, Lior's game, 21 Dec 2026).
+  if (ctx.opts.loneCommitFromTurn && g.turn >= ctx.opts.loneCommitFromTurn) g.loneCommit = true
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []

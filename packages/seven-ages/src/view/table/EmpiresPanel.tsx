@@ -1,5 +1,6 @@
 // The Empires dock: every player with their empires. Your own empires are
-// cards — name in its counter colour, age and level, trade value, the treasury (the
+// cards — name in its counter colour, age and level, trade value (the card's own,
+// then the modified one when anything changes it), the treasury (the
 // biggest number) with its income under it (income, upkeep and what the next
 // Production nets, the line-by-line breakdown in the empire tooltip; on a
 // phone the net beside the treasury), whether it is Barbarian and what it can't build
@@ -203,6 +204,36 @@ function LeaderLine({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
+/**
+ * The trade value: the empire card's own number (by age where printed so, or
+ * the inherited one), and when anything changes it, the modified value after
+ * an arrow, green when higher and red when lower (Lior, 21 Dec 2026). Its
+ * title lists what changes it.
+ */
+function TradeFigure({ t, e, prefix = '' }: { t: Table; e: Empire; prefix?: string }) {
+  const { total, parts } = tradeValue(t.viewCtx, e)
+  const printed = parts[0]?.amount ?? total
+  const title = [`${parts[0]?.label ?? 'Empire card'}: ${printed}`, ...parts.slice(1).map((p) => `${p.label}: ${p.amount > 0 ? '+' : ''}${p.amount}`), ...(parts.length > 1 ? [`Trade value: ${total}`] : [])].join('\n')
+  if (total === printed) {
+    return (
+      <span className="font-semibold text-sky-300 tabular-nums" title={title} data-trade-printed={printed} data-trade-value={total}>
+        {prefix}
+        {total}
+      </span>
+    )
+  }
+  return (
+    <span className="tabular-nums" title={title} data-trade-printed={printed} data-trade-value={total}>
+      <span className="text-sky-300/60">
+        {prefix}
+        {printed}
+      </span>
+      <span className="text-neutral-500">→</span>
+      <strong className={total > printed ? 'text-emerald-300' : 'text-rose-300'}>{total}</strong>
+    </span>
+  )
+}
+
 /** The artefact markers the empire owns (08.016), by name, wherever they lie (Lior, 21 Dec 2026). */
 function ArtefactLine({ t, e }: { t: Table; e: Empire }) {
   const owned = Object.entries(t.view.areas).flatMap(([area, st]) => (st?.artefacts ?? []).filter((x) => x.empireId === e.id).map((x) => ({ id: x.id, area })))
@@ -351,7 +382,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           <DarkAgeBadge dark={dark} className="text-[9px]" />
           {acting && <span className="shrink-0 rounded bg-amber-600 px-1 text-[9px] font-semibold text-white">acting</span>}
           <span className="ml-auto shrink-0 text-[10px] text-neutral-400 tabular-nums">
-            A{ageText} · L{levelText} · <span className="text-sky-300">T{tradeValue(t.viewCtx, e).total}</span>
+            A{ageText} · L{levelText} · <TradeFigure t={t} e={e} prefix="T" />
             {e.elites ? ` · ${e.elites}E` : ''}
           </span>
           <span className="shrink-0 text-sm font-bold text-amber-300 tabular-nums">
@@ -406,9 +437,9 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           Age <strong className="text-neutral-200">{ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)} → ${ageOf(e.level)}` : ageOf(e.level)}</strong> · Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong>
           {e.elites ? ` · ${e.elites} elite` : ''}
           {' · '}
-          {/* The trade value a Trade starts from (engine/trade.ts tradeValue); its breakdown is in the empire tooltip. */}
+          {/* The trade value a Trade starts from (engine/trade.ts tradeValue), apart from the card's own; its breakdown is in the empire tooltip. */}
           <span {...empireHover(t, e.id)} className="cursor-help">
-            Trade <strong className="text-sky-300">{tradeValue(t.viewCtx, e).total}</strong>
+            Trade <TradeFigure t={t} e={e} />
           </span>
         </div>
         <div className="text-right leading-none">

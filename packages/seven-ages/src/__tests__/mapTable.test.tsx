@@ -734,14 +734,14 @@ describe('leaders, artefacts and areas on the empire card', () => {
     for (let i = 0; i < 600 && !holder(s); i++) s = play(s, simplestMove(s, 1), i)
     const e = holder(s)!
     const area = areasOfEmpire(ctxOf(s), e.id)[0]
-    // A named strategist-tactician and a Great Wall marker of its own in its first area.
+    // A named scientist-tactician and a Great Wall marker of its own in its first area.
     const game = structuredClone(s.game)
-    game.leaders = { ...game.leaders, testLeader: { id: 'testLeader', counter: 'x', name: 'Testus', types: ['strategist', 'tactician'], named: true, empireId: e.id, area } } as typeof game.leaders
+    game.leaders = { ...game.leaders, testLeader: { id: 'testLeader', counter: 'x', name: 'Testus', types: ['scientist', 'tactician'], named: true, empireId: e.id, area } } as typeof game.leaders
     game.areas[area] = { ...game.areas[area], artefacts: [...game.areas[area].artefacts, { id: 'greatWall', empireId: e.id }] }
     s = { ...s, game }
     render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={e.owner} submitting={false} onAction={() => {}} platform={platform} />)
     const onMap = screen.getAllByLabelText('Leaders on the map').find((x) => x.textContent?.includes('Testus'))!
-    expect(onMap.textContent).toContain('Strategist')
+    expect(onMap.textContent).toContain('Scientist')
     expect(onMap.textContent).toContain('Tactician')
     const arts = screen.getAllByLabelText('Artefacts').find((x) => x.textContent?.includes('Great Wall'))!
     expect(arts.textContent).toContain(`in ${s.game.map.areas.find((a) => a.id === area)!.name}`)
@@ -752,6 +752,12 @@ describe('leaders, artefacts and areas on the empire card', () => {
     expect(row.textContent).toContain('Testus')
     expect(row.textContent).toContain('Great Wall')
     expect(row.textContent).toMatch(/\$\d+/)
+    // The scientist lifts its trade value: the card's own figure, then the modified one (Lior, 21 Dec 2026).
+    const trade = card.querySelector('[data-trade-printed]')!
+    const printed = Number(trade.getAttribute('data-trade-printed'))
+    expect(Number(trade.getAttribute('data-trade-value'))).toBe(printed + 1)
+    expect(trade.textContent).toBe(`${printed}→${printed + 1}`)
+    expect(trade.getAttribute('title')).toContain('Scientist: +1')
   }, 60000)
 })
 

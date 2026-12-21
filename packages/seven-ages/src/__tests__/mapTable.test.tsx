@@ -385,8 +385,13 @@ describe('map table', () => {
     fireEvent.click(chip(areas[1].name))
     expect(chip(areas[0].name).getAttribute('aria-pressed')).toBe('true')
     expect(chip(areas[1].name).getAttribute('aria-pressed')).toBe('true')
+    const rich = s.game.empires[st.empireId].money
+    // The money left sits beside the units: the whole treasury before anything is planned…
+    expect(screen.getByText(/^Money left/).textContent).toBe(`Money left $${rich}`)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Build ${unit.name} in 2 of 2 areas for `) }))
     expect(screen.getByText(/Finish building \(2\)/)).toBeTruthy()
+    // …and what's left after the two builds, of how much.
+    expect(screen.getByText(/^Money left/).textContent).toMatch(new RegExp(`^Money left \\$${rich - 2 * unit.cost}of \\$${rich} · −\\$${2 * unit.cost} planned$`))
     cleanup()
     localStorage.clear() // the plan kept in this browser (planStore.ts)
     // Money for only one: the unit says so, and one click plans one.

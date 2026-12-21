@@ -713,6 +713,9 @@ describe('empires dock on a desktop', () => {
     expect(details.textContent).toContain(`#${c.id} · value ${c.value}`)
     expect(details.textContent).toContain(`Event: ${c.event.name}`)
     expect(details.textContent).toContain(c.event.text.split('\n')[0])
+    // The card's artefact sits in the details only, not above them (Lior, 21 Dec 2026).
+    expect(details.textContent).toContain(`Artefact: ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact}`)
+    expect(pinned.textContent).not.toContain('Its card’s artefact')
     // Last thing on the card.
     expect(details.parentElement!.lastElementChild).toBe(details)
     // The tooltip: the same, at its foot.

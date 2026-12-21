@@ -29,12 +29,12 @@
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
 // At the foot of every card (on a phone, under "More"): the rest of its card
 // as printed — number, value, ages, starting money, start areas, named
-// leaders and its event (./EmpireCardDetails.tsx), folded under its first
-// line until clicked.
+// leaders, its artefact and its event (./EmpireCardDetails.tsx), folded under
+// its first line until clicked. The card's artefact sits only there, not
+// above (Lior, 21 Dec 2026).
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
-import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { cardById } from '../../data/cards/index.ts'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
@@ -316,8 +316,6 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           <div className="text-[10px]">
             <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-0.5" />
             {card.kept.length + card.added.length + card.gone.length > 0 && <div className="mt-0.5 text-neutral-300">{[...card.kept, ...card.added].map(cardName).join(' · ')}{card.gone.length ? <span className="text-neutral-500 line-through"> · {card.gone.map(cardName).join(' · ')}</span> : null}</div>}
-            <div className="mt-0.5 text-neutral-400">Its card’s artefact: <ArtefactBadge card={e.cardId} /></div>
-            <ArtefactEffect card={e.cardId} lines={0} />
             {cardById(e.cardId).empire.specialText && (
               <div className="mt-0.5 leading-snug">
                 <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
@@ -325,7 +323,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
             )}
             <LeaderLine t={t} e={e} />
             <AreaList t={t} e={e} />
-            <EmpireCardDetails t={t} cardId={e.cardId} collapsible className="mt-1 border-t border-neutral-800 pt-1" />
+            <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1" />
           </div>
         )}
       </div>
@@ -387,8 +385,6 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           ))}
         </div>
       )}
-      <div className="mt-1 text-[11px] text-neutral-400">Its card’s artefact: <ArtefactBadge card={e.cardId} /></div>
-      <ArtefactEffect card={e.cardId} lines={0} />
       {cardById(e.cardId).empire.specialText && (
         <div className="mt-1 text-[11px] leading-snug">
           <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
@@ -397,7 +393,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
       <LeaderLine t={t} e={e} />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
-      <EmpireCardDetails t={t} cardId={e.cardId} collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
+      <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
     </div>
   )
 }

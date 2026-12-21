@@ -63,6 +63,7 @@ import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
+import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
@@ -589,6 +590,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <HarvestPanel t={t} />
       case 'events':
         return <EventsPanel t={t} />
+      case 'religions':
+        return <ReligionsPanel t={t} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -621,6 +624,15 @@ function EventsIcon() {
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
       <rect x="3.5" y="1.5" width="9" height="13" rx="1.5" />
       <path d="M8 4.5l.9 2.6 2.6.9-2.6.9L8 11.5l-.9-2.6L4.5 8l2.6-.9Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** A temple front, drawn in the text colour: the Religions panel's icon on the folded dock's strip. */
+function ReligionsIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2 6 8 2l6 4ZM4 6v6M8 6v6M12 6v6M2 13.5h12" />
     </svg>
   )
 }
@@ -863,7 +875,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
@@ -1026,6 +1038,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'chronicle', label: 'Chronicle', render: () => render('chronicle') },
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
+    { id: 'religions', label: 'Religions', render: () => <ReligionsPanel t={t} /> },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     !choosing && harvestTab,
     choosing && combatTab,

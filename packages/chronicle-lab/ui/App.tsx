@@ -1111,23 +1111,70 @@ function useFile(id: string, path: string | null): [string | null, () => void] {
 /**
  * A text of the run as an ebook to hear in ElevenReader (src/listen.ts).
  * ElevenReader takes no texts from another program, so the lab hands you the
- * file, and once you have it says where it goes.
+ * file: through the device's share menu where the browser can share an .epub
+ * (Lior, 22 Dec 2026: "Is there a way to open the iPhone share menu?"), which
+ * it only can on an https page, else as a download, saying where it goes.
  */
 function Listen({ id, path }: { id: string; path: string }) {
-  const [made, setMade] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [ready, setReady] = useState<File | null>(null)
+  const [error, setError] = useState<string | null>(null)
   if (!listenable(path)) return null
+  const href = `/api/runs/${enc(id)}/listen?path=${enc(path)}`
+  const share = async (file: File) => {
+    try {
+      await navigator.share({ files: [file] })
+      setReady(null)
+    } catch (e) {
+      // Closed without sharing: nothing to say. Refused because making the book outlasted the tap: a second tap shares it.
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      if (e instanceof DOMException && e.name === 'NotAllowedError' && !ready) setReady(file)
+      else setError(`Sharing failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  const make = async () => {
+    setError(null)
+    try {
+      const res = await fetch(href)
+      if (!res.ok) throw new Error((await res.json()).error ?? res.statusText)
+      const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'chronicle.epub'
+      await share(new File([await res.blob()], name, { type: EPUB }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const title = `This text as an .epub to open in ElevenReader, without ids, event numbers and checks. Command line: ${commandFor({ kind: 'listen', run: id, path })}`
   return (
     <>
-      <a className="small" href={`/api/runs/${enc(id)}/listen?path=${enc(path)}`} download onClick={() => setMade(true)} title={`Save this text as an .epub to open in ElevenReader, without ids, event numbers and checks. Command line: ${commandFor({ kind: 'listen', run: id, path })}`}>
-        Listen (.epub)
+      {canShareEpub() && (
+        <>
+          <button className="link small" onClick={() => void (ready ? share(ready) : make())} title={title}>
+            {ready ? 'Ready: tap to share' : 'Listen: share'}
+          </button>{' '}
+        </>
+      )}
+      <a className="small" href={href} download onClick={() => setSaved(true)} title={title}>
+        {canShareEpub() ? 'Save (.epub)' : 'Listen (.epub)'}
       </a>{' '}
-      {made && (
+      {error && <span className="error small">{error} </span>}
+      {saved && (
         <span className="muted small">
-          Open the file with the ElevenReader app, or upload it at <a href="https://elevenreader.io" target="_blank" rel="noreferrer">elevenreader.io</a>.{' '}
+          Open the file with the ElevenReader app (on a phone: the file&apos;s Share button), or upload it at <a href="https://elevenreader.io" target="_blank" rel="noreferrer">elevenreader.io</a>.{' '}
         </span>
       )}
     </>
   )
+}
+
+const EPUB = 'application/epub+zip'
+
+/** Whether this browser can hand an .epub to the device's share menu: Safari can, Chrome refuses the type, and none can over plain http. */
+function canShareEpub(): boolean {
+  try {
+    return Boolean(navigator.canShare?.({ files: [new File([''], 'a.epub', { type: EPUB })] }))
+  } catch {
+    return false
+  }
 }
 
 function Files({ id, paths }: { id: string; paths: string[] }) {

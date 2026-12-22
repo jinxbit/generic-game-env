@@ -326,6 +326,12 @@ liberties and references) and gives annals a chapter per period
 (`src/listen.ts`). Open the file with the ElevenReader app, or upload it on
 the site; it is then in your library on every device.
 
+On an iPhone, "Listen: share" opens the share menu with the book in it. A
+browser only allows that on an https page, so over plain http there is only
+the download: open it in Files and tap Share there. To serve the lab over
+https to your own devices, put Tailscale on this machine and the phone and run
+`tailscale serve --bg 5190`; it prints the https address to open.
+
 ElevenReader has no public way for another program to add to your library
 (checked 22 Dec 2026), so this last step is yours. The lab sends nothing
 anywhere and needs no key.

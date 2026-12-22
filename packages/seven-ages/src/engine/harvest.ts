@@ -8,7 +8,7 @@ import type { AreaId, Card, Empire, EmpireId, GloryCategory, GloryEntry, GloryKi
 import { chronicle, halve, playerOrder, type Ctx } from './context.ts'
 import { inRegion, isLand, isWater, siteReligions } from './map.ts'
 import { areaIncome } from './production.ts'
-import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
+import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, greatTempleOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
 export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
@@ -519,7 +519,7 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
       if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) continue
       if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
       if (!gloryIconsOf(ctx, gloryCardOf(ctx, e)).some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
-      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (siteReligions(m.area.get(a)!).includes(r) || (ctx.opts.artefactEffects && g.areas[a].greatTemple === r))).length
+      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (siteReligions(m.area.get(a)!).includes(r) || greatTempleOf(ctx, a) === r)).length
       if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites, value: sites })
     }
   }

@@ -28,6 +28,7 @@ import { afterConflicts } from './manoeuvre.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { afterStartConflicts } from './start.ts'
 import {
+  greatTempleOf,
   actionEffect,
   addGlory,
   addMoney,
@@ -1212,6 +1213,40 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
 
 // ---------------------------------------------------------------- end of conflict
 
+/** The two sides' picked cards still on the table go to the discard pile. */
+function discardConflictCards(ctx: Ctx, c: Conflict): void {
+  const g = ctx.g
+  for (const { card } of [c.active, c.defender]) {
+    if (card === null || !g.table.includes(card)) continue
+    g.table = g.table.filter((x) => x !== card)
+    g.discard.push(card)
+  }
+}
+
+/**
+ * A player has left the game, their empires gone, while another player's
+ * conflicts are being resolved (engine/leave.ts). A conflict against one of
+ * those empires is over without a battle; a side they ran for a kingdom, or
+ * for the active player's own empire, passes to the next in line.
+ */
+export function leaveConflicts(ctx: Ctx, player: PlayerId): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'conflicts') return
+  const c = step.conflict
+  if (!c) return nextConflict(ctx)
+  const who = c.defender.empireId
+  if (who === 'kingdom' || g.empires[who]) {
+    if (c.defender.player === player) c.defender.player = sidePlayer(ctx, who, c.area, g.empires[step.empireId])
+    return
+  }
+  discardConflictCards(ctx, c)
+  closePrompt(ctx, c.prompt)
+  delete g.window
+  step.conflict = null
+  nextConflict(ctx)
+}
+
 function endConflict(ctx: Ctx): void {
   const g = ctx.g
   const step = g.step
@@ -1220,6 +1255,8 @@ function endConflict(ctx: Ctx): void {
   const m = ix(ctx)
   const name = m.area.get(c.area)!.name
   closePrompt(ctx, c.prompt)
+  // A nuke ends the conflict before the round's cards are compared: they are discarded too (rules version 24).
+  if (g.tidyEnds) discardConflictCards(ctx, c)
   // Elite check (06.058).
   for (const side of [c.active, c.defender]) {
     if (side.empireId === 'kingdom') continue
@@ -1474,7 +1511,8 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
   }
   // Defender of the faith & holy war (06.071-06.072).
   if (ctx.opts.artefactEffects) {
-    const sites: string[] = [...siteReligions(m.area.get(area)!), ...(st.greatTemple ? [st.greatTemple] : [])]
+    const great = greatTempleOf(ctx, area)
+    const sites: string[] = [...siteReligions(m.area.get(area)!), ...(great ? [great] : [])]
     const wRel = religionsOf(winner)[0]
     for (const e of Object.values(g.empires)) {
       if (!e.defenderOfFaith) continue

@@ -17,7 +17,7 @@ import { ARTEFACT_BY_ID, RELIGION_ARTEFACT } from '../../data/artefacts.ts'
 import { markersInPlay } from '../../engine/civilise.ts'
 import { ambitionExtras, categoryValue, ordinal } from '../../engine/harvest.ts'
 import { siteReligions } from '../../engine/map.ts'
-import { religionsOf } from '../../engine/query.ts'
+import { greatTempleOf, religionsOf } from '../../engine/query.ts'
 import type { AreaId, Empire, Religion } from '../../types.ts'
 import { artefactAgesText, artefactTitle } from '../ArtefactBadge.tsx'
 import { unitColour } from '../Board.tsx'
@@ -171,7 +171,8 @@ export function ReligionsPanel({ t }: { t: Table }) {
     if (!st) continue
     if (st.temple) temples.get(st.temple.religion)!.push(a.id)
     // A Great Temple makes its area a holy site too, with option 16 (11.014).
-    const holy = new Set([...siteReligions(a), ...(t.ctx.opts.artefactEffects && st.greatTemple ? [st.greatTemple] : [])])
+    const great = greatTempleOf(t.ctx, a.id)
+    const holy = new Set([...siteReligions(a), ...(great ? [great] : [])])
     for (const r of holy) sites.get(r)!.push(a.id)
   }
   const rows = RELIGIONS.map((religion) => ({ religion, followers: followersOf(t, religion), temples: temples.get(religion)!, sites: sites.get(religion)!, inPlay: markersInPlay(t.ctx, RELIGION_ARTEFACT[religion]) }))

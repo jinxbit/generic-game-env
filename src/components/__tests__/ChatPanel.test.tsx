@@ -85,7 +85,7 @@ describe('ChatPanel', () => {
     chatApi.isChatEnabled.mockReset().mockResolvedValue(true)
     chatApi.listChatMessages.mockReset().mockResolvedValue([])
     chatApi.listOlderChatMessages.mockReset().mockResolvedValue([])
-    chatApi.postChatMessage.mockReset().mockResolvedValue(undefined)
+    chatApi.postChatMessage.mockReset().mockImplementation(async (_gameId: string | null, senderId: string, body: string) => makeMessage(1000, senderId, body))
     chatApi.getChatDisplayNames.mockReset().mockResolvedValue({})
     chatApi.subscribeToChatMessages.mockReset().mockReturnValue(() => {})
     chatApi.getChatReadStatus.mockReset().mockResolvedValue(null)
@@ -181,6 +181,21 @@ describe('ChatPanel', () => {
 
     await waitFor(() => expect(chatApi.postChatMessage).toHaveBeenCalledWith(null, 'alice', 'gg'))
     expect(input).toHaveValue('')
+    // Without waiting for Realtime, which never answers here.
+    expect(screen.getByText('gg')).toBeInTheDocument()
+  })
+
+  it('keeps what was typed while a message was on its way', async () => {
+    mockAuth.session = makeSession('alice')
+    let answer: (row: ChatMessageRow) => void = () => {}
+    chatApi.postChatMessage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    render(<ChatPanel gameId={null} />)
+    const input = await screen.findByPlaceholderText('Message')
+    fireEvent.change(input, { target: { value: 'gg' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    fireEvent.change(input, { target: { value: 'and one more' } })
+    await act(async () => answer(makeMessage(1, 'alice', 'gg')))
+    expect(input).toHaveValue('and one more')
   })
 
   it('appends a Realtime INSERT', async () => {
@@ -530,6 +545,24 @@ describe('ChatPanel', () => {
       expect(list.scrollTop).toBe(40)
     })
 
+    it('opens on the newest message, also when it was scrolled up before it was closed', async () => {
+      mockAuth.session = makeSession('alice')
+      chatApi.listChatMessages.mockResolvedValue([makeMessage(1, 'bob', 'one'), makeMessage(2, 'bob', 'two')])
+      const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(500)
+      const list = () => screen.getByText('one').closest('.overflow-y-auto') as HTMLElement
+      const { rerender } = render(<ChatPanel gameId="game-1" open={false} />)
+      await waitFor(() => expect(chatApi.getChatReadStatus).toHaveBeenCalled())
+      rerender(<ChatPanel gameId="game-1" open />)
+      await screen.findByText('one')
+      expect(list().scrollTop).toBe(500)
+      list().scrollTop = 0
+      fireEvent.scroll(list())
+      rerender(<ChatPanel gameId="game-1" open={false} />)
+      rerender(<ChatPanel gameId="game-1" open />)
+      expect(list().scrollTop).toBe(500)
+      height.mockRestore()
+    })
+
     it('stops requesting older pages once a short page signals there is nothing left', async () => {
       mockAuth.session = makeSession('alice')
       const initialMessages = Array.from({ length: 50 }, (_, i) => makeMessage(i + 51, 'bob', `msg ${i + 51}`))
@@ -581,6 +614,27 @@ describe('ChatPanel', () => {
       act(() => answer([makeMessage(1, 'bob', 'earlier')]))
       await screen.findByText('earlier')
       expect(screen.getByText('just now')).toBeInTheDocument()
+    })
+
+    it('reads the chat again on return when the first read failed', async () => {
+      mockAuth.session = makeSession('alice')
+      chatApi.listChatMessages.mockRejectedValueOnce(new Error('offline'))
+      render(<ChatPanel gameId={null} />)
+      await screen.findByText(/offline/)
+      chatApi.listChatMessages.mockResolvedValueOnce([makeMessage(1, 'bob', 'back')])
+      wake()
+      await screen.findByText('back')
+      expect(screen.queryByText(/offline/)).not.toBeInTheDocument()
+    })
+
+    it('counts unread messages even when the senders’ names can’t be read', async () => {
+      mockAuth.session = makeSession('alice')
+      chatApi.getChatDisplayNames.mockRejectedValue(new Error('no names'))
+      chatApi.getChatReadStatus.mockResolvedValue({ user_id: 'alice', game_id: 'game-1', last_read_id: 1 })
+      chatApi.listChatMessages.mockResolvedValueOnce([makeMessage(1, 'bob', 'old'), makeMessage(2, 'bob', 'new')])
+      const onUnread = vi.fn()
+      render(<ChatPanel gameId="game-1" open={false} onUnreadCountChange={onUnread} />)
+      await waitFor(() => expect(onUnread).toHaveBeenLastCalledWith(1))
     })
 
     it("drops the last room's messages at once when the room changes", async () => {

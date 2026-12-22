@@ -499,6 +499,11 @@ export function distance(ctx: Ctx, e: Empire, from: AreaId, targets: Set<AreaId>
 
 function distanceWith(ctx: Ctx, e: Empire, rules: RangeRules, from: AreaId, targets: Set<AreaId>, limit: number): number {
   if (targets.has(from)) return 0
+  return countOut(ctx, e, rules, from, limit, (n) => targets.has(n))
+}
+
+/** Counts areas outwards from `from` (05.002), up to `limit`, showing each one reached to `stop`; the distance at which it says so, else Infinity. */
+function countOut(ctx: Ctx, e: Empire, rules: RangeRules, from: AreaId, limit: number, stop: (area: AreaId) => boolean): number {
   const m = ix(ctx)
   const seen = new Set<AreaId>([from])
   let frontier = [from]
@@ -509,7 +514,7 @@ function distanceWith(ctx: Ctx, e: Empire, rules: RangeRules, from: AreaId, targ
         if (seen.has(n)) continue
         if (isOcean(m, n) && !rules.oceans) continue
         seen.add(n)
-        if (targets.has(n)) return d
+        if (stop(n)) return d
         const c = rules.controllerAt(n)
         const blocked = c !== null && c !== 'kingdom' && c !== e.id && !rules.radio
         if (!blocked) next.push(n)
@@ -531,6 +536,19 @@ export function inRangeOfAreas(ctx: Ctx, e: Empire, targets: AreaId[]): boolean 
     if (distanceWith(ctx, e, rules, a, set, limit) <= limit) return true
   }
   return false
+}
+
+/** Every area within Range of the empire: those `inRangeOfAreas` says yes to, counted once from each area it holds instead of once more for every area asked about. */
+export function areasInRange(ctx: Ctx, e: Empire): Set<AreaId> {
+  if (hasEffect(ctx, e.id, 'satellites')) return new Set(ctx.g.map.areas.map((a) => a.id))
+  const base = rangeOf(ctx, e)
+  const rules = rangeRules(ctx, e)
+  const out = new Set<AreaId>()
+  for (const a of areasOf(ctx, e.id)) {
+    out.add(a)
+    countOut(ctx, e, rules, a, hasLeaderIn(ctx, e.id, 'explorer', a) ? base * 2 : base, (n) => (out.add(n), false))
+  }
+  return out
 }
 
 export function inRangeOfEmpire(ctx: Ctx, e: Empire, other: EmpireId): boolean {

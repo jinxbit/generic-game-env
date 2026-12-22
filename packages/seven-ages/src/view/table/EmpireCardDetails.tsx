@@ -63,7 +63,7 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-neutral-400">
           Named leaders:
           {e.namedLeaders.map((l) => (
-            <NamedLeader key={l.name} name={l.name} types={l.types} age={l.age} />
+            <NamedLeader key={`${l.name}-${l.age}`} name={l.name} types={l.types} age={l.age} />
           ))}
         </div>
       ) : null}

@@ -27,7 +27,7 @@ import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
 import { placementLimit } from '../../engine/production.ts'
-import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
+import { areasInRange, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, Empire, EmpireId, GameAction, GameData, GameOptions, Religion } from '../../types.ts'
@@ -335,7 +335,8 @@ function modeShade(t: Table): Record<AreaId, 'dark' | 'light'> | undefined {
   const e = t.g.empires[t.rangeFrom]
   if (!e) return undefined
   const out: Record<AreaId, 'dark' | 'light'> = {}
-  for (const a of t.g.map.areas) out[a.id] = inRangeOfAreas(t.ctx, e, [a.id]) ? 'dark' : 'light'
+  const within = areasInRange(t.ctx, e)
+  for (const a of t.g.map.areas) out[a.id] = within.has(a.id) ? 'dark' : 'light'
   return out
 }
 

@@ -69,6 +69,9 @@ const BEARING: Record<string, number> = {
 /** An unnamed leader's calling, as a word of the world. */
 const roleOf = (leader: string | undefined) => (/religious/i.test(leader ?? '') ? 'religious teacher' : (leader ?? 'leader').split(/[-,]/)[0].toLowerCase())
 
+/** The cards' own way of naming peoples, made plain: `the The Shogunate`, `Zhou (Chou)`, `Toltecs, Aztecs`. */
+export const tidyNames = (text: string) => text.replace(/\bThe The\b/g, 'The').replace(/\bthe The\b/g, 'the').replace(/ \([A-Z][\w-]*\)/g, '').replace(/\bToltecs, Aztecs\b/g, 'Toltecs and Aztecs')
+
 /** An event for a reader who has never seen the board: eventText, with the last of the game taken out. */
 export function plainEvent(e: ChronicleEvent, state: GameState): string {
   const people = e.empires?.[0] ? the(state, e.empires[0]) : 'a people'
@@ -82,19 +85,19 @@ export function plainEvent(e: ChronicleEvent, state: GameState): string {
   if (e.kind === 'leaderRises' && (e.data as { named?: boolean } | undefined)?.named === false && d.leader) return `${/^[aeiou]/.test(roleOf(d.leader)) ? 'An' : 'A'} ${roleOf(d.leader)} of note rose among ${people}.`
   if (e.kind === 'newAge') return `${capital(people)} learned new crafts and new ways of ruling.`
   if (e.kind === 'eventMoney') return /\bgain \d+/.test(e.text) ? `${capital(people)} came into sudden wealth${d.why ? ` (${d.why.replace(/ \(.*\)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()})` : ''}.` : `${capital(people)} lost much of their saved wealth.`
-  if (e.kind === 'trade') return eventText(e, state).split(/(?<=\.)\s/)[0].replace(/; .*$/, '.') // The cards that changed hands are the players' own.
+  if (e.kind === 'trade') return tidyNames(eventText(e, state).split(/(?<=\.)\s/)[0].replace(/; .*$/, '.')) // The cards that changed hands are the players' own.
   // The record's own name for the change is the rules'; its reason is not always in it.
   if (e.kind === 'cityGrows' && where) return `${capital(people)} enlarged their city in ${where}.`
   if (e.kind === 'leaderLost' && (e.data as { named?: boolean } | undefined)?.named === false) return `${capital(people)} lost a ${roleOf(d.leader)}.`
   if (e.kind === 'leaderLost') return `${capital(d.leader ?? 'their leader')} of ${people} was gone.`
-  return eventText(e, state)
+  return tidyNames(eventText(e, state)
     // Troops lost to a cause: how many of what is the game's, the cause is history's.
     .replace(/ lose (?:(?:\d+|an?) [A-Z][\w-]*(?:, | and )?)+ in /g, ' lost troops in ')
     .replace(/ as a state outside the tracked empires/, ' under its own rulers').replace(/\ba state outside the tracked empires\b/g, 'local rulers')
     .replace(/^[A-Z][\w-]*, an? [A-Z][\w-]* of (the [^,]+), /, (_, who: string) => `A great builder among ${who} `)
     .replace(/ gain a free [A-Z][\w-]* in /, ' found new soldiers among the people of ')
     .replace(/, with \d+ units?\b/, '').replace(/; their [A-Z][\w-]* goes in from ([^.;]+)/, ', sending people in from $1').replace(/ \(doubled in Civilise\)/i, '').replace(/ \(\d+ → \d+\)/, '').replace(/\ba captured [A-Z][\w-]*/, 'captured soldiers')
-    .replace(/\bThe The\b/g, 'The').replace(/\bthe The\b/g, 'the').replace(/ \([A-Z][\w-]*\)/g, '')
+  )
 }
 
 /** One moment of the thread: its beats of one turn, told together. */

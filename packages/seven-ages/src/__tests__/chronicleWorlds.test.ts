@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { castHistories, historyBrief, storylineHistory } from '../chronicleProcess.ts'
+import { castHistories, historyBrief, storylineHistory, tidyNames } from '../chronicleProcess.ts'
 import { narrativeFeed, type NarrativeFeed } from '../chronicleFeed.ts'
 import { calendar } from '../chronicleReadings.ts'
 import { storylinesOf } from '../chronicleStorylines.ts'
@@ -49,6 +49,11 @@ describe('the histories of a game', () => {
     }
     expect(worldsMarkdown(state, feed)).toContain('Never touched another people')
   })
+})
+
+it('names peoples plainly whatever their cards say', () => {
+  expect(tidyNames('Zhou (Chou) trade with the The Shogunate.')).toBe('Zhou trade with the Shogunate.')
+  expect(tidyNames('Yucatan falls to the Toltecs, Aztecs; its treasury is plundered.')).toBe('Yucatan falls to the Toltecs and Aztecs; its treasury is plundered.')
 })
 
 describe('a thread as history in motion', () => {

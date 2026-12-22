@@ -51,7 +51,13 @@ const FOLLOWED = 4
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
-const nameOf = (state: GameState, id: string) => plainName(state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id)
+const cardName = (state: GameState, id: string) => plainName(state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id).replace(/, /g, ' and ').replace(/^The /, '')
+/** A people's name, to follow "the"; one that rose after another of its name had is "later". */
+export function nameOf(state: GameState, id: string): string {
+  const name = cardName(state, id)
+  const rises = state.game.chronicle.filter((e) => e.kind === 'empireRises' && e.empires?.[0] && cardName(state, e.empires[0]) === name)
+  return rises.length > 1 && rises[0].empires![0] !== id && name !== id ? `later ${name}` : name
+}
 const the = (state: GameState, id: string) => `the ${nameOf(state, id)}`
 const areaOf = (state: GameState, id: AreaId) => state.game.map.areas.find((a) => a.id === id)
 
@@ -86,6 +92,7 @@ export function plainEvent(e: ChronicleEvent, state: GameState): string {
     .replace(/ lose (?:(?:\d+|an?) [A-Z][\w-]*(?:, | and )?)+ in /g, ' lost troops in ')
     .replace(/ as a state outside the tracked empires/, ' under its own rulers').replace(/\ba state outside the tracked empires\b/g, 'local rulers')
     .replace(/^[A-Z][\w-]*, an? [A-Z][\w-]* of (the [^,]+), /, (_, who: string) => `A great builder among ${who} `)
+    .replace(/ gain a free [A-Z][\w-]* in /, ' found new soldiers among the people of ')
     .replace(/, with \d+ units?\b/, '').replace(/; their [A-Z][\w-]* goes in from ([^.;]+)/, ', sending people in from $1').replace(/ \(doubled in Civilise\)/i, '').replace(/ \(\d+ → \d+\)/, '').replace(/\ba captured [A-Z][\w-]*/, 'captured soldiers')
     .replace(/\bThe The\b/g, 'The').replace(/\bthe The\b/g, 'the').replace(/ \([A-Z][\w-]*\)/g, '')
 }

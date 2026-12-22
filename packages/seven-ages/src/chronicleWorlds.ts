@@ -30,10 +30,10 @@
 import { renderBattleSheet } from './chronicleBattleSheet.ts'
 import { feedNames, type NarrativeFeed, type TurnStart } from './chronicleFeed.ts'
 import { identityLine, rolledIdentities } from './chronicleIdentities.ts'
-import { plainEvent } from './chronicleProcess.ts'
+import { nameOf, plainEvent } from './chronicleProcess.ts'
 import { yearText, type TurnSpan } from './chronicleReadings.ts'
 import { age } from './chronicleRelations.ts'
-import { plainName, type Storyline } from './chronicleStorylines.ts'
+import type { Storyline } from './chronicleStorylines.ts'
 import { castStoryline, type CastStoryline } from './chronicleTellings.ts'
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { eraOf, ERAS } from './data/chronicleRelations.ts'
@@ -77,13 +77,6 @@ export interface World {
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
-const cardName = (state: GameState, id: string) => plainName(state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id).replace(/, /g, ' and ')
-/** A people's name; one that rose after another of its name had is "later". */
-function nameOf(state: GameState, id: string): string {
-  const name = cardName(state, id)
-  const rises = state.game.chronicle.filter((e) => e.kind === 'empireRises' && e.empires?.[0] && cardName(state, e.empires[0]) === name)
-  return rises.length > 1 && rises[0].empires![0] !== id && name !== id ? `later ${name}` : name
-}
 const the = (state: GameState, id: string) => `the ${nameOf(state, id)}`
 const areaName = (state: GameState, id: AreaId) => state.game.map.areas.find((a) => a.id === id)?.name ?? id
 const isPeople = (id: string | null | undefined): id is EmpireId => !!id && id !== 'kingdom'
@@ -198,7 +191,7 @@ export function crossings(state: GameState, feed: NarrativeFeed, worlds: World[]
   return linksOf(state, feed).filter((l) => !BINDS.includes(l.kind) && !worlds.some((w) => w.links.includes(l) || w.links.some((x) => x.seq === l.seq && x.what === l.what)))
 }
 
-/** The peoples no history holds: they never touched another. */
+/** The peoples no history holds: they never fought another or took its land. */
 export function alone(state: GameState, worlds: World[]): EmpireId[] {
   const all = [...new Set(state.game.chronicle.filter((e) => e.kind === 'empireRises').flatMap((e) => e.empires?.[0] ?? []))]
   return all.filter((id) => nameOf(state, id) !== id && !worlds.some((w) => w.empires.includes(id)))
@@ -339,7 +332,10 @@ export function worldsMarkdown(state: GameState, feed: NarrativeFeed): string {
   const ties = crossings(state, feed, worlds)
   if (ties.length) out.push('## Between the histories', '', ...ties.map((l) => `- turn ${l.turn}, #${l.seq}, ${l.kind}: ${l.what}`), '')
   const rest = alone(state, worlds)
-  if (rest.length) out.push(`Never touched another people: ${list(rest.map((e) => the(state, e)))}.`, '')
+  const tied = rest.filter((e) => ties.some((l) => l.from === e || l.to === e))
+  const never = rest.filter((e) => !tied.includes(e))
+  if (tied.length) out.push(`In no history, with lighter ties only: ${list(tied.map((e) => the(state, e)))}.`, '')
+  if (never.length) out.push(`Never touched another people: ${list(never.map((e) => the(state, e)))}.`, '')
   return out.join('\n')
 }
 

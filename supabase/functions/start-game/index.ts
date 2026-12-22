@@ -34,24 +34,13 @@ import { canStartGame } from '../../../src/lib/roomReadiness.ts'
 import { compressGameStateForStorage } from '../../../src/lib/gameStateCompression.ts'
 import type { GameRow, PlayerRow } from '../../../src/lib/dbTypes.ts'
 import { resolveRandomAssets, unresolvedRandomKinds, type AssetCandidate } from '../../../src/lib/roomAssets.ts'
-import { buildGenesisState, corsHeaders, getCallerUserId, jsonResponse, loadRandomSeed, serviceRoleClient } from '../_shared/gameEnforcement.ts'
+import { buildGenesisState, getCallerUserId, jsonResponse, loadRandomSeed, serveGameEndpoint, serviceRoleClient } from '../_shared/gameEnforcement.ts'
 
 interface StartGameRequest {
   gameId: string
 }
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-
-  // An unexpected server error (a DB error, a malformed settings row, ...)
-  // would otherwise surface as Deno's own unhandled-rejection response, with
-  // no `{ok:false, error}` body for gameApi.ts's `invokeStartGame` to parse.
-  try {
-    return await handleStartGame(req)
-  } catch (err) {
-    return jsonResponse(500, { ok: false, error: err instanceof Error ? err.message : 'Unexpected server error.' })
-  }
-})
+serveGameEndpoint('start-game', handleStartGame)
 
 async function handleStartGame(req: Request): Promise<Response> {
   const callerUserId = await getCallerUserId(req)

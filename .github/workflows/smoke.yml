@@ -199,8 +199,19 @@ jobs:
 
       - run: npm ci
 
+      # The nightly run covers production too, but a repository without a
+      # production project yet has nothing there to test: with neither key set,
+      # that leg stands down with a notice instead of failing (and commenting on
+      # its issue) every night. One key without the other is a mistake and still
+      # fails, as does any run that was asked for or that follows a deploy.
       - name: Check the smoke secrets are configured
+        id: secrets
         run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ matrix.environment }}" = "production" ] && [ -z "$SMOKE_SUPABASE_ANON_KEY$SMOKE_SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::Production has no smoke secrets, so there is no production project to test yet. Skipped."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           missing=()
           [ -n "$SMOKE_SUPABASE_URL" ] || missing+=("SMOKE_SUPABASE_URL or SUPABASE_PROJECT_ID")
           [ -n "$SMOKE_SUPABASE_ANON_KEY" ] || missing+=("SMOKE_SUPABASE_ANON_KEY")
@@ -216,6 +227,7 @@ jobs:
       # production would create and delete rooms and accounts in the live
       # database.
       - name: Refuse to smoke-test the wrong project
+        if: steps.secrets.outputs.skip != 'true'
         env:
           ENVIRONMENT: ${{ matrix.environment }}
           PRODUCTION_PROJECT_ID: ${{ vars.PRODUCTION_SUPABASE_PROJECT_ID }}
@@ -237,6 +249,7 @@ jobs:
           echo "Environment '$ENVIRONMENT' -> $SMOKE_SUPABASE_URL"
 
       - name: Replay production games against ${{ matrix.environment }}
+        if: steps.secrets.outputs.skip != 'true'
         run: |
           set -o pipefail
           npm run test:smoke 2>&1 | tee smoke.log

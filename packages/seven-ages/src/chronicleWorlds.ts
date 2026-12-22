@@ -7,15 +7,18 @@
 //
 // A world is a group of peoples that affected each other, directly or through
 // others. The engine finds them from public events alone: every time one
-// people touched another (`linksOf`: a war, a land taken or settled after
-// them, a faith handed on, a trade), the two belong to one world from then
-// on. Read forwards, small worlds grow by taking in one more people at a
+// people touched another by war or by taking a land from its hands
+// (`linksOf`), the two belong to one world from then on. Read forwards, small worlds grow by taking in one more people at a
 // time, and now and then two that each had a history of their own meet: there
 // both histories end and a shared one begins (`worldsOf`). So a game is a few
 // histories that run side by side and join, each told by itself.
 //
-// Trade links two peoples in the telling but never joins two worlds: a market
-// is contact, and a game's trades reach anyone.
+// Lighter ties are told and join no worlds: a faith taken up from afar, a land
+// settled long after its last people left it, a trade. Letting them join made
+// one world of 27 peoples from the 13th period of a long game on; without
+// them the same game reads as seven histories, with the faiths as threads
+// between them (`crossings`). A people with only such ties is told in the
+// world whose land it came into, else in the one its faith came from.
 //
 // Each world is told like a storyline (the lab's `histories` recipe), but its
 // telling is a history a player can follow: which people, where, when, what
@@ -37,7 +40,11 @@ import { eraOf, ERAS } from './data/chronicleRelations.ts'
 import type { GameState } from './rules.ts'
 import type { AreaId, EmpireId } from './types.ts'
 
-export type LinkKind = 'war' | 'land' | 'faith' | 'trade'
+/** `heir`: it came into a land another had left. */
+export type LinkKind = 'war' | 'land' | 'heir' | 'faith' | 'trade'
+
+/** The ties that make two peoples' histories one. */
+const BINDS: LinkKind[] = ['war', 'land']
 
 /** One people touching another. */
 export interface WorldLink {
@@ -70,7 +77,13 @@ export interface World {
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
-const nameOf = (state: GameState, id: string) => plainName(state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id)
+const cardName = (state: GameState, id: string) => plainName(state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id).replace(/, /g, ' and ')
+/** A people's name; one that rose after another of its name had is "later". */
+function nameOf(state: GameState, id: string): string {
+  const name = cardName(state, id)
+  const rises = state.game.chronicle.filter((e) => e.kind === 'empireRises' && e.empires?.[0] && cardName(state, e.empires[0]) === name)
+  return rises.length > 1 && rises[0].empires![0] !== id && name !== id ? `later ${name}` : name
+}
 const the = (state: GameState, id: string) => `the ${nameOf(state, id)}`
 const areaName = (state: GameState, id: AreaId) => state.game.map.areas.find((a) => a.id === id)?.name ?? id
 const isPeople = (id: string | null | undefined): id is EmpireId => !!id && id !== 'kingdom'
@@ -99,7 +112,7 @@ export function linksOf(state: GameState, feed: NarrativeFeed): WorldLink[] {
       const before = isPeople(c.from) ? c.from : lastHolder.get(c.area)
       const land = state.game.map.areas.find((x) => x.id === c.area)?.kind === 'land'
       if (land && isPeople(c.to) && before && before !== c.to && nameOf(state, before) !== nameOf(state, c.to))
-        add({ seq: r.events.at(-1) ?? state.game.chronicle.findLast((e) => e.turn <= r.turn)?.seq ?? 0, turn: r.turn, kind: 'land', from: c.to, to: before, what: isPeople(c.from) ? `${areaName(state, c.area)} passed from ${n(before)} to ${n(c.to)}` : `${n(c.to)} came into ${areaName(state, c.area)}, where ${n(before)} had been` })
+        add({ seq: r.events.at(-1) ?? state.game.chronicle.findLast((e) => e.turn <= r.turn)?.seq ?? 0, turn: r.turn, kind: isPeople(c.from) ? 'land' : 'heir', from: c.to, to: before, what: isPeople(c.from) ? `${areaName(state, c.area)} passed from ${n(before)} to ${n(c.to)}` : `${n(c.to)} came into ${areaName(state, c.area)}, where ${n(before)} had been` })
       if (isPeople(c.from)) lastHolder.set(c.area, c.from)
       if (isPeople(c.to)) lastHolder.set(c.area, c.to)
     }
@@ -134,13 +147,10 @@ export function worldsOf(state: GameState, feed: NarrativeFeed): World[] {
   for (const l of linksOf(state, feed)) {
     const [a, b] = [at.get(l.from), at.get(l.to)]
     let w: World | undefined
-    if (l.kind === 'trade') {
-      if (a && a === b) a.links.push(l)
-      continue
-    }
+    if (!BINDS.includes(l.kind)) continue
     if (a && b && a !== b) {
       const [big, small] = a.links.length >= b.links.length ? [a, b] : [b, a]
-      const own = (x: World) => x.links.filter((y) => y.kind !== 'trade').length + (x.of.length ? OWN_HISTORY : 0) >= OWN_HISTORY
+      const own = (x: World) => new Set(x.links.map((y) => y.turn)).size + (x.of.length ? OWN_HISTORY : 0) >= OWN_HISTORY
       if (own(small)) w = begin(l, [...new Set([...a.empires, ...b.empires])], [a, b])
       else {
         // Too short a history to stand alone: it is the larger one's.
@@ -159,7 +169,33 @@ export function worldsOf(state: GameState, feed: NarrativeFeed): World[] {
     w.links.push(l)
     w.to = l.turn
   }
+  // Peoples with lighter ties only: told where their land was, else where their faith came from.
+  const links = linksOf(state, feed)
+  for (const kind of ['heir', 'faith'] as const) {
+    for (const l of links) {
+      if (l.kind !== kind || at.has(l.from)) continue
+      const w = at.get(l.to)
+      if (!w) continue
+      w.empires.push(l.from)
+      at.set(l.from, w)
+    }
+  }
+  // Then the lighter ties within one world are its own; `crossings` gives those between two.
+  for (const l of links) {
+    if (BINDS.includes(l.kind)) continue
+    const w = worlds.find((x) => !(x.into && l.turn >= x.to) && x.empires.includes(l.from) && x.empires.includes(l.to))
+    if (w) w.links.push(l)
+  }
+  for (const w of worlds) {
+    w.links.sort((x, y) => x.seq - y.seq)
+    w.to = Math.max(w.to, ...w.links.map((l) => l.turn))
+  }
   return worlds
+}
+
+/** The lighter ties between two histories: a faith from another's people, a land another's people had left, a trade. */
+export function crossings(state: GameState, feed: NarrativeFeed, worlds: World[]): WorldLink[] {
+  return linksOf(state, feed).filter((l) => !BINDS.includes(l.kind) && !worlds.some((w) => w.links.includes(l) || w.links.some((x) => x.seq === l.seq && x.what === l.what)))
 }
 
 /** The peoples no history holds: they never touched another. */
@@ -169,7 +205,7 @@ export function alone(state: GameState, worlds: World[]): EmpireId[] {
 }
 
 /** Words for a history, by how much happened in it. */
-const wordsFor = (w: World) => Math.max(600, Math.min(1800, 400 + 100 * new Set(w.links.filter((l) => l.kind !== 'trade').map((l) => l.turn)).size))
+const wordsFor = (w: World) => Math.max(600, Math.min(2200, 400 + 100 * new Set(w.links.filter((l) => l.kind !== 'trade').map((l) => l.turn)).size))
 
 /** The worlds as threads a storylines run can tell, in the order they began. */
 export function worldThreads(state: GameState, feed: NarrativeFeed): CastStoryline[] {
@@ -236,12 +272,12 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
       .sort((a, b) => HEAVY[b.kind] + (linkAt.has(b.seq) ? 5 : 0) - HEAVY[a.kind] - (linkAt.has(a.seq) ? 5 : 0) || a.seq - b.seq)
       .slice(0, PER_TURN)
       .sort((a, b) => a.seq - b.seq)
-    const passed = w.links.filter((l) => l.turn === turn && l.kind === 'land')
+    const passed = w.links.filter((l) => l.turn === turn && ['land', 'heir', 'faith'].includes(l.kind))
     if (!shown.length && !passed.length) continue
     out.push(`### About ${year(turn)}`, '')
     const lines = new Set<string>()
     for (const e of shown) {
-      lines.add(`- ${plainEvent(e, state)}`)
+      if (!passed.some((l) => l.seq === e.seq && l.kind === 'faith')) lines.add(`- ${plainEvent(e, state)}`)
       const b = battles.get(e.seq) ?? (e.kind === 'capitalFalls' ? [...battles.values()].find((x) => x.area === e.areas?.[0] && state.game.chronicle.find((y) => y.seq === x.event)?.turn === turn) : undefined)
       if (b) {
         const sheet = renderBattleSheet(b, names, false, state.gameId)
@@ -251,6 +287,8 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
     for (const l of passed) lines.add(`- ${capital(l.what)}.`)
     out.push(...lines, '')
   }
+  const ties = crossings(state, feed, worlds).filter((l) => l.turn >= starting && l.turn <= end && l.kind !== 'trade' && [l.from, l.to].some((x) => w.empires.includes(x)))
+  if (ties.length) out.push('## What passed between this history and the others', '', ...ties.map((l) => `- About ${year(l.turn)}: ${l.what}.`), '')
   out.push('## What each held as the years went by', '')
   const turns = [...new Set(w.links.map((l) => l.turn).concat(starting, end))].sort((a, b) => a - b)
   for (const id of w.empires) {
@@ -298,6 +336,8 @@ export function worldsMarkdown(state: GameState, feed: NarrativeFeed): string {
   for (const [k, w] of worlds.entries()) {
     out.push(`## ${k + 1}. ${capital(list(w.empires.map((e) => the(state, e))))}`, '', `Turns ${w.from} to ${w.to}.${w.of.length ? ` Joined from ${w.of.map((x) => worlds.findIndex((y) => y.id === x) + 1).join(' and ')} (turn ${w.joinedBy!.turn}: ${w.joinedBy!.what}).` : ''}${w.into ? ` Goes on in ${worlds.findIndex((y) => y.id === w.into) + 1}.` : ''}`, '', ...w.links.map((l) => `- turn ${l.turn}, #${l.seq}, ${l.kind}: ${l.what}`), '')
   }
+  const ties = crossings(state, feed, worlds)
+  if (ties.length) out.push('## Between the histories', '', ...ties.map((l) => `- turn ${l.turn}, #${l.seq}, ${l.kind}: ${l.what}`), '')
   const rest = alone(state, worlds)
   if (rest.length) out.push(`Never touched another people: ${list(rest.map((e) => the(state, e)))}.`, '')
   return out.join('\n')

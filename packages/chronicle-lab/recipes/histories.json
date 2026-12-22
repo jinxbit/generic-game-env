@@ -1,12 +1,12 @@
 {
-  "description": "The histories of a whole game (Lior, 22 Dec 2026: \"I would be very interested to hear about the thread of history\"; \"Maybe it's several stories, because, at least in the beginning, not all empires interact, even by a chain reaction\"): the engine groups the peoples that affected each other, even through others, by war, by lands that passed between them and by faith, and finds where two such groups met. Each group's history is told by itself, from public events only, for a player who has forgotten how it began. histories.md shows how they run and join.",
+  "description": "The histories of a whole game (Lior, 22 Dec 2026: \"I would be very interested to hear about the thread of history\"; \"Maybe it's several stories, because, at least in the beginning, not all empires interact, even by a chain reaction\"): the engine groups the peoples that affected each other, even through others, by war and by lands taken from one another's hands, and finds where two such groups met. Each group's history is told by itself, from public events only, for a player who has forgotten how it began. histories.md shows how they run and join.",
   "stage": "storylines",
   "each": "thread",
   "carry": [],
   "steps": [
     { "name": "thread", "kind": "code", "use": "storylineThread", "options": { "worlds": true }, "note": "One group's record: its peoples, what happened among them in order, what each held." },
     { "name": "brief", "kind": "code", "use": "storylineBrief", "note": "The record and the length." },
-    { "name": "tell", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 16000, "fixWith": "keepStoryline", "note": "One history, 600 to 1,800 words, by how much happened in it." },
+    { "name": "tell", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 16000, "fixWith": "keepStoryline", "note": "One history, 600 to 2,200 words, by how much happened in it." },
     { "name": "keep", "kind": "code", "use": "keepStoryline", "note": "The story as a reader sees it, and its checks." }
   ]
 }

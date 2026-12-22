@@ -538,9 +538,10 @@ About 1,000 words each. As an option on the others:
 
 For a player deep in a long game who has forgotten how it began. The engine
 (`chronicleWorlds.ts`) groups the peoples that affected each other, even
-through others, by war, by lands that passed between them and by faith (trade
-is told, but joins no groups), and finds where two groups met: there both
-histories end and a shared one begins. One call per history, 600 to 1,800
+through others, by war and by lands taken from one another's hands, and finds
+where two groups met: there both histories end and a shared one begins.
+Lighter ties (a faith taken up from afar, a land settled after its people
+left, a trade) are told but join no groups. One call per history, 600 to 2,200
 words, from public events only: no beliefs, no orders taken back, no notes.
 `histories.md` shows every group's links, how the groups join, and who never
 touched anyone. As an option on the others: `storylineThread.worlds`.

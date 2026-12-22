@@ -6,7 +6,7 @@
 import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
-import { addActionEffect, ownActing, targetEmpire, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
+import { addActionEffect, ownActing, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
 import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
 import { nativesAreas } from './start.ts'
@@ -140,7 +140,7 @@ function turnCards(ctx: Ctx): NonNullable<Ctx['g']['turnCards']> {
 }
 
 function targetPlayer(ctx: Ctx, play: CeEventPlay): string {
-  if (!play.target || !ctx.g.players[play.target]) fail('Play this on a player.')
+  if (!play.target || !ctx.g.players[play.target]) fail(WRONG_TARGET.player)
   return play.target
 }
 
@@ -623,7 +623,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     at: ['tradeStart', 'tradeBegun'],
     can: (ctx, _player, moment) => (moment === 'tradeBegun') === Boolean(ctx.g.crackTraderAtTrade),
     run(ctx, play) {
-      if ((play.moment === 'tradeBegun') !== Boolean(ctx.g.crackTraderAtTrade)) fail(ctx.g.crackTraderAtTrade ? 'Play Crack Trader once the trade partner is chosen.' : 'Play Crack Trader at the start of the Trade.')
+      if ((play.moment === 'tradeBegun') !== Boolean(ctx.g.crackTraderAtTrade)) fail(ctx.g.crackTraderAtTrade ? 'Crack Trader can’t be played in a Trade before its partner is chosen.' : 'Crack Trader can’t be played in a Trade once its partner is chosen.')
       tradeCard('crackTrader', 'Crack Trader', 'the winner doubles its progress (+3 at most)', true).run(ctx, play)
     },
   },

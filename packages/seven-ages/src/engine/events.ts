@@ -105,13 +105,15 @@ export function eventChoices(ctx: Ctx, player: PlayerId, cardId: number, target:
 
 /** How an event refuses a moment that isn't its own, whatever its target (view/eventTargets.ts reads it). */
 export const WRONG_MOMENT = 'can’t be played in'
+/** How any event is refused when it isn't the player's moment at all (read there too). */
+export const NOT_YOUR_MOMENT = 'You may play an event only'
 
 export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined, choice?: string): void {
   const g = ctx.g
   const card = cardById(cardId)
   const timing = card.event.timing
   const at = eventMoment(ctx, player)
-  if (!at) fail(g.cardEvents ? 'You may play an event only at your own moment: your Civilise, Destiny, Start empire or Production.' : 'You may play an event only in your own Civilise (or a Destiny event in your Destiny).')
+  if (!at) fail(g.cardEvents ? `${NOT_YOUR_MOMENT} at your own moment: your Civilise, Destiny, Start empire or Production.` : `${NOT_YOUR_MOMENT} in your own Civilise (or a Destiny event in your Destiny).`)
   if (!timing.includes(MOMENT_TIMING[at.moment] as never) && !timing.includes('any')) fail(`${card.event.name} ${WRONG_MOMENT} ${MOMENT_LABEL[at.moment]}.`)
   const effect = ceEventEffect(g, cardId)
   if (effect && !effect.at.includes(at.moment)) fail(`${card.event.name} ${WRONG_MOMENT} ${MOMENT_LABEL[at.moment]} yet (only its own moment is in this version).`)

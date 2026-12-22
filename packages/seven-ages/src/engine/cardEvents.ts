@@ -556,7 +556,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
     at: ['destiny'],
     run(ctx, play) {
       const st = ctx.g.step
-      if (st.kind !== 'destiny' || !play.acting) fail('Play New Administrator at the start of your empire’s Destiny.')
+      if (st.kind !== 'destiny' || !play.acting) fail('New Administrator can’t be played in a Destiny that isn’t your empire’s.')
       const e = targetEmpire(ctx, play)
       ownActing(play, e)
       st.limit += 3

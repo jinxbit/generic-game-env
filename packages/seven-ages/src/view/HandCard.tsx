@@ -101,7 +101,7 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
       <Row label="Leaders">
         {e.leaders}
         {e.namedLeaders?.map((l) => (
-          <span key={l.name}>
+          <span key={`${l.name}-${l.age}`}>
             {' · '}
             <NamedLeader name={l.name} types={l.types} age={l.age} />
           </span>

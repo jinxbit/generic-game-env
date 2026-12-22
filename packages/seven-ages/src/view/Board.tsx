@@ -506,7 +506,7 @@ function ScrollableMap(props: MapProps) {
       >
         {/* Auto margins centre a map smaller than the viewport, and give way when it is bigger. */}
         <div ref={inner} className="m-auto shrink-0" style={{ width: `${zoom * 100}%` }}>
-          <MemoDrawing {...props} detail={detailAt(zoom)} />
+          <MemoDrawing {...props} focus={undefined} focusKey={undefined} detail={detailAt(zoom)} />
         </div>
       </div>
       <div hidden={props.noZoomButtons} className={`absolute ${props.fill ? 'top-2 right-2' : 'top-2 right-4'} flex items-center gap-1 rounded bg-neutral-900/80 p-1`}>
@@ -527,7 +527,7 @@ function ScrollableMap(props: MapProps) {
   )
 }
 
-/** The drawing re-renders only when its props change (not on every scroll or zoom tick). */
+/** The drawing re-renders only when its props change: not on every scroll or zoom tick, nor when the map glides somewhere (`focus`, which is ScrollableMap's). */
 const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })

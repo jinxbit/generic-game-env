@@ -41,7 +41,7 @@ import { entityId, type PastLeaders } from './chronicleEntities.ts'
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
 import { cardById, cardsInSets, hasCard } from './data/cards/index.ts'
-import { areasOf as empireAreas, inRangeOfEmpire, ix, statsOf } from './engine/query.ts'
+import { areasOf as empireAreas, empiresInRange, ix, statsOf } from './engine/query.ts'
 import { contextFor, type GameState } from './rules.ts'
 import type { ConflictRound, GameAction, GameData } from './types.ts'
 
@@ -788,7 +788,7 @@ export function reachOf(state: GameState): Reach {
     for (const [id, a] of Object.entries(ctx.g.areas)) if (a.heldBy && a.heldBy !== 'kingdom') owner.set(id, a.heldBy)
     const m = ix(ctx)
     for (const e of empires) {
-      const r = empires.filter((o) => o.id !== e.id && inRangeOfEmpire(ctx, e, o.id)).map((o) => o.id)
+      const r = empiresInRange(ctx, e, empires.filter((o) => o.id !== e.id)).map((o) => o.id)
       if (r.length) inRange[e.id] = r
       const b = new Set<string>()
       for (const a of empireAreas(ctx, e.id)) for (const n of m.neighbours.get(a) ?? []) {

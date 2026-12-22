@@ -260,15 +260,19 @@ function controllerOf(present: (EmpireId | 'kingdom')[], held: EmpireId | 'kingd
  * The areas an empire controls, in map order. Same answer as asking
  * `controller` of every area, but from one pass over the units (asking per
  * area walked every unit once per area: Harvest on the CE map spent seconds here).
+ * An empire controls only areas its units are in: those it holds, and those
+ * nobody else is in — so only its own areas are looked at.
  */
 export function areasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
-  const present = new Map<AreaId, (EmpireId | 'kingdom')[]>()
-  for (const u of Object.values(ctx.g.units)) {
-    const list = present.get(u.area)
-    if (!list) present.set(u.area, [u.empireId])
-    else if (!list.includes(u.empireId)) list.push(u.empireId)
-  }
-  return ctx.g.map.areas.map((a) => a.id).filter((a) => controllerOf(present.get(a) ?? [], ctx.g.areas[a]?.heldBy) === empireId)
+  const units = Object.values(ctx.g.units)
+  const own = new Set<AreaId>()
+  for (const u of units) if (u.empireId === empireId) own.add(u.area)
+  const out: AreaId[] = []
+  if (own.size === 0) return out
+  const shared = new Set<AreaId>()
+  for (const u of units) if (u.empireId !== empireId && own.has(u.area)) shared.add(u.area)
+  for (const { id } of ctx.g.map.areas) if (own.has(id) && (!shared.has(id) || ctx.g.areas[id]?.heldBy === empireId)) out.push(id)
+  return out
 }
 
 export function landAreasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
@@ -555,6 +559,13 @@ export function inRangeOfEmpire(ctx: Ctx, e: Empire, other: EmpireId): boolean {
   return inRangeOfAreas(ctx, e, areasOf(ctx, other))
 }
 
+/** Those of `among` within Range of the empire: the same answers as `inRangeOfEmpire` for each, but Range is counted out once for all of them. */
+export function empiresInRange(ctx: Ctx, e: Empire, among: Empire[]): Empire[] {
+  if (!among.length || hasEffect(ctx, e.id, 'satellites')) return among
+  const reach = areasInRange(ctx, e)
+  return among.filter((x) => areasOf(ctx, x.id).some((a) => reach.has(a)))
+}
+
 /** Range from a single area (an artefact or leader) using the owning empire's Range (Oracle, Pharos, Temple of Diana, Scientists/Artists). */
 export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]): boolean {
   if (hasEffect(ctx, e.id, 'satellites')) return true
@@ -621,7 +632,7 @@ export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
 /** Mercenaries (c3): the empires in Range whose builds this empire may copy this action (itself included). */
 function mercenaryModels(ctx: Ctx, e: Empire): Empire[] {
   if (!actionEffect(ctx, e, 'mercenaries')) return [e]
-  return [e, ...Object.values(ctx.g.empires).filter((x) => x.id !== e.id && inRangeOfEmpire(ctx, e, x.id))]
+  return [e, ...empiresInRange(ctx, e, Object.values(ctx.g.empires).filter((x) => x.id !== e.id))]
 }
 
 /**

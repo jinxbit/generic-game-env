@@ -24,6 +24,7 @@ import {
   removeUnit,
   UNIT_TYPE,
   drawCard,
+  empiresInRange,
   empireGlory,
   hasEffect,
   immediateGlory,
@@ -40,7 +41,7 @@ import { involvedInAction, openWindow } from './windows.ts'
 
 /** Empires of other players this empire may trade with (05.001-05.003), preferring ones that haven't traded this turn. */
 export function tradePartners(ctx: Ctx, e: Empire): EmpireId[] {
-  const inRange = Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner && inRangeOfEmpire(ctx, e, x.id))
+  const inRange = empiresInRange(ctx, e, Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner))
   const fresh = inRange.filter((x) => x.tradedTurn !== ctx.g.turn)
   return (fresh.length ? fresh : inRange).map((x) => x.id)
 }

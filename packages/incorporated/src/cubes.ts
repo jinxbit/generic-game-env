@@ -1,7 +1,7 @@
 // Moving cubes on and off the board, and moving sliders with their side
 // effects — the primitives the phase modules share.
 
-import { countryDef, countryName, looseOf, TAX_HAVENS } from './board.ts'
+import { countryName, looseOf, TAX_HAVENS } from './board.ts'
 import { activeSeats, fail, note, player, type Ctx } from './context.ts'
 import { moveSlider } from './sliders.ts'
 import type { CountryId, CubeRef, PlayerId, SliderId } from './types.ts'
@@ -63,11 +63,6 @@ export function removeCubeRefs(ctx: Ctx, playerId: PlayerId, refs: CubeRef[], op
   }
 }
 
-export function describeCube(ref: CubeRef): string {
-  if ('loose' in ref) return `a loose cube in ${countryName(ref.country)}`
-  return `the ${countryDef(ref.country).squares[ref.square]} square in ${countryName(ref.country)}`
-}
-
 /** Tax Havens and the country — where ⚑ FREE_CUBES sale costs come from. */
 export const saleCostCountries = (country: CountryId): CountryId[] => (country === TAX_HAVENS ? [TAX_HAVENS] : [country, TAX_HAVENS])
 
@@ -92,4 +87,3 @@ export function shiftSlider(ctx: Ctx, slider: SliderId, delta: number): void {
 export function bopToward(ctx: Ctx, camp: 'NATO' | 'SCO'): void {
   shiftSlider(ctx, 'bop', camp === 'NATO' ? 1 : -1)
 }
-

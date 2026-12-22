@@ -4,7 +4,7 @@
 // (09.001-09.003), which a wiped-out empire shares.
 
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
-import { KINGDOM_MIX, UNIT_TYPES } from '../data/units.ts'
+import { KINGDOM_MIX } from '../data/units.ts'
 import type { AreaId, Empire, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
@@ -190,8 +190,6 @@ export function adjacentDiscardGlory(ctx: Ctx, gone: Empire): void {
     if (theirs.some((a) => mine.has(a) || (m.neighbours.get(a) ?? []).some((b) => mine.has(b)))) immediateGlory(ctx, x, 'adjacentDiscard')
   }
 }
-
-export const KINGDOM_TYPES = UNIT_TYPES.filter((t) => !['elephant', 'nuke', 'starwars'].includes(t.cls))
 
 /**
  * Remove kingdom units over their line's black counters (RULES.md AMBIG-32),

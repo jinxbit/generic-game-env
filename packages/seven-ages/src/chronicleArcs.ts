@@ -162,11 +162,6 @@ export function ambitionsByPeople(entries: AnnalEntry[]): Map<string, string> {
   return out
 }
 
-/** Is this an arc entry (ambition, custom, result)? Its kind, or null. */
-export function arcKind(id: string): ArcKind | null {
-  return (/^annal:\d+:(ambition|custom|result):/.exec(id)?.[1] as ArcKind | undefined) ?? null
-}
-
 export const ARCS_GUIDE = `## Ambitions, customs and results
 
 The engine also hands you **arc entries** to write (the list "Ambitions, customs and results" in each stretch). They are entries like the others (year, place, dry text, entities, knownTo, followsFrom) but tell no event: give their \`arc\` id instead of \`events\`.

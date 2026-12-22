@@ -290,11 +290,6 @@ export function sourceVoice(s: AnnalSource): string | null {
   return s.kind === 'rival' ? (s.entities.find((x) => x.startsWith('empire:') && x !== s.subject) ?? null) : null
 }
 
-/** The sources attached to one annal entry (any empire's). */
-export function sourcesOf(state: GameState, annalId: string): AnnalSource[] {
-  return (state.game.annalSources ?? []).filter((s) => s.attachesTo.includes(annalId))
-}
-
 /** The latest turn the annals have written. */
 export function latestAnnalsTurn(state: GameState): number {
   return Math.max(0, ...(state.game.annals ?? []).map((a) => a.turn))

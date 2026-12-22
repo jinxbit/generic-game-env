@@ -124,6 +124,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
       setRegenerate(null)
       void reinforce()
     }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the pass's place, not each new object for it, is what shows the deletion
   }, [regenerate, pass?.layer, pass?.throughTurn, submitting])
 
   if (!subjects.length) return <p className="text-neutral-400">No annals have been written yet.</p>

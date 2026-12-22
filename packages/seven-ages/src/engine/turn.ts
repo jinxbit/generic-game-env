@@ -10,7 +10,6 @@
 // (01.005); Forum may turn it into a pass (02.011); Heresy into a Vote
 // (02.013); "before action" powers run first (02.005-02.010).
 
-import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
 import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId, WindowMoment } from '../types.ts'
 import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, power, say, type Ctx } from './context.ts'
@@ -837,10 +836,6 @@ export function winners(ctx: Ctx): PlayerId[] {
     top = top.filter((p) => score(p) === bestScore)
   }
   return top
-}
-
-export function isArtefactId(id: string): boolean {
-  return Boolean(ARTEFACT_BY_ID[id])
 }
 
 export { hasLeaderIn, cardOf, ix }

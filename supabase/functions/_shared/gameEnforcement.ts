@@ -43,10 +43,11 @@ export function jsonResponse(status: number, body: unknown, extraHeaders: Record
  * function's CORS headers, so the browser hides it and the player only reads
  * "Failed to send a request to the Edge Function". Logged as well, since a
  * caught error no longer shows up in the function's logs by itself.
+ * `preflightHeaders`: for an endpoint whose callers send headers of their own.
  */
-export function serveGameEndpoint(name: string, handle: (req: Request) => Promise<Response>): void {
+export function serveGameEndpoint(name: string, handle: (req: Request) => Promise<Response>, preflightHeaders: Record<string, string> = corsHeaders): void {
   Deno.serve(async (req) => {
-    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+    if (req.method === 'OPTIONS') return new Response('ok', { headers: preflightHeaders })
     try {
       return await handle(req)
     } catch (error) {

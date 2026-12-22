@@ -56,6 +56,8 @@ function KindPicker(props: {
 
   useEffect(() => {
     let cancelled = false
+    setAssets(null)
+    setLoadError(null)
     listGameAssets({ gameType: definition.id, kind })
       .then((rows) => {
         if (!cancelled) setAssets(rows)
@@ -93,7 +95,7 @@ function KindPicker(props: {
         {props.label}
         <select
           value={selectValue}
-          disabled={props.disabled || assets === null}
+          disabled={props.disabled || (assets === null && loadError === null)}
           onChange={(e) => choose(e.target.value)}
           className="rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100"
         >
@@ -101,7 +103,11 @@ function KindPicker(props: {
           <option value="__random">A random saved {label} (picked when the game starts)</option>
           {selectValue === '__copied' && <option value="__copied">{current?.name ?? `Copied ${label}`}</option>}
           {current?.mode === 'chosen' && current.assetId && !assets?.some((a) => a.id === current.assetId) && (
-            <option value={current.assetId}>{current.name ?? `Saved ${label}`} (no longer in the library)</option>
+            <option value={current.assetId}>
+              {current.name ?? `Saved ${label}`}
+              {/* Only a library that was read can be missing it: not while it loads, nor after it failed to. */}
+              {assets === null ? '' : ' (no longer in the library)'}
+            </option>
           )}
           {(assets ?? []).map((asset) => (
             <option key={asset.id} value={asset.id}>

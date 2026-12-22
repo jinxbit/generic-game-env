@@ -33,9 +33,10 @@
 // Delivery: bot DM first, personal webhook as fallback — see
 // _shared/discordSend.ts.
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { gameLabels } from '../_shared/games.ts'
-import { hasDestination, resolveDiscordUserId, sendDiscordToPlayer } from '../_shared/discordSend.ts'
+import { loadDiscordWebhooks, roomText, sendDiscordToUsers } from '../_shared/discordSend.ts'
+import { gameUrlFor, type InvocationLog, lookupFailed, ok, serveNotify } from '../_shared/notify.ts'
 
 interface GameRow {
   id: string
@@ -47,126 +48,56 @@ interface GameRow {
   status: string
 }
 
-interface PlayerRow {
+interface NewPlayerRow {
   id: string
-  user_id: string
+  game_id: string
   display_name: string
 }
 
-interface DatabaseWebhookPayload {
-  type: string
-  table: string
-  record: Record<string, unknown> | null
-  old_record: Record<string, unknown> | null
+/** Tells everyone seated in the game, but for `exceptPlayerId`. */
+async function notifyPlayers(supabase: SupabaseClient, game: GameRow, text: string, log: InvocationLog, exceptPlayerId?: string): Promise<Response> {
+  let query = supabase.from('players').select('user_id').eq('game_id', game.id)
+  if (exceptPlayerId) query = query.neq('id', exceptPlayerId)
+  const { data: players, error } = await query
+  if (error) return lookupFailed('players', error)
+  const userIds = (players as { user_id: string }[]).map((p) => p.user_id)
+  if (userIds.length === 0) return ok('no players to tell')
+
+  const loaded = await loadDiscordWebhooks(supabase, userIds)
+  if ('error' in loaded) return lookupFailed('profiles', loaded.error)
+  log.sends = await sendDiscordToUsers(supabase, userIds, loaded.webhooks, `**${gameLabels(game.game_type).title}** — ${text}`)
+  return ok('ok')
 }
 
-// SITE_URL is an optional secret (supabase secrets set SITE_URL=...), same
-// one notify-discord-turn reads — see that function's doc comment for why
-// only the origin is used.
-function gameUrlFor(roomCode: string): string | null {
-  const siteUrl = Deno.env.get('SITE_URL')
-  if (!siteUrl) return null
-  try {
-    return `${new URL(siteUrl).origin}/game/${roomCode}`
-  } catch {
-    return null
-  }
-}
-
-function roomText(name: string, roomCode: string, url: string | null): string {
-  return url ? `[${name}](${url})` : `**${name}** (room \`${roomCode}\`)`
-}
-
-async function notifyPlayers(
-  supabase: SupabaseClient,
-  players: PlayerRow[],
-  message: string,
-): Promise<void> {
-  if (players.length === 0) return
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('user_id, discord_webhook_url')
-    .in(
-      'user_id',
-      players.map((p) => p.user_id),
-    )
-  const webhookByUserId = new Map((profiles ?? []).map((p: { user_id: string; discord_webhook_url: string | null }) => [p.user_id, p.discord_webhook_url]))
-  await Promise.allSettled(
-    players.map(async (player) => {
-      const webhookUrl = webhookByUserId.get(player.user_id)
-      if (!hasDestination(webhookUrl)) return
-      const discordUserId = await resolveDiscordUserId(supabase, player.user_id)
-      await sendDiscordToPlayer({ discordUserId, webhookUrl, content: message })
-    }),
-  )
-}
-
-async function fetchGame(supabase: SupabaseClient, gameId: string): Promise<GameRow | null> {
-  const { data } = await supabase.from('games').select('id, room_code, name, play_mode, status, game_type').eq('id', gameId).maybeSingle()
-  return (data as GameRow | null) ?? null
-}
-
-async function fetchPlayers(supabase: SupabaseClient, gameId: string, excludingPlayerId?: string): Promise<PlayerRow[]> {
-  let query = supabase.from('players').select('id, user_id, display_name').eq('game_id', gameId)
-  if (excludingPlayerId) query = query.neq('id', excludingPlayerId)
-  const { data } = await query
-  return (data as PlayerRow[] | null) ?? []
-}
-
-async function handlePlayerJoined(
-  supabase: SupabaseClient,
-  newPlayer: { id: string; game_id: string; display_name: string },
-): Promise<Response> {
-  const game = await fetchGame(supabase, newPlayer.game_id)
+async function handlePlayerJoined(supabase: SupabaseClient, newPlayer: NewPlayerRow, log: InvocationLog): Promise<Response> {
+  log.gameId = newPlayer.game_id
+  const { data, error } = await supabase.from('games').select('id, room_code, name, play_mode, status, game_type').eq('id', newPlayer.game_id).maybeSingle()
+  if (error) return lookupFailed('game', error)
+  const game = data as GameRow | null
   // Live players see the join over Realtime; hotseat has nobody remote to
-  // ping — same async-only rule as notify-discord-turn.
-  if (!game || game.play_mode !== 'async') return new Response('not an async game', { status: 200 })
-
-  const others = await fetchPlayers(supabase, newPlayer.game_id, newPlayer.id)
-  const message = `**${gameLabels(game.game_type).title}** — **${newPlayer.display_name}** joined ${roomText(game.name, game.room_code, gameUrlFor(game.room_code))}.`
-  await notifyPlayers(supabase, others, message)
-  return new Response('ok', { status: 200 })
+  // ping — same async-only rule as the turn pings.
+  if (!game || game.play_mode !== 'async') return ok('not an async game')
+  return notifyPlayers(supabase, game, `**${newPlayer.display_name}** joined ${roomText(game.name, game.room_code, gameUrlFor(game.room_code))}.`, log, newPlayer.id)
 }
 
-async function handleGameStatusChange(
-  supabase: SupabaseClient,
-  oldGame: GameRow,
-  newGame: GameRow,
-): Promise<Response> {
+async function handleGameStatusChange(supabase: SupabaseClient, oldGame: GameRow, game: GameRow, log: InvocationLog): Promise<Response> {
+  log.gameId = game.id
   // A `games` UPDATE fires for any column change (name, settings, ...), not
   // just status — only react when status actually moved.
-  if (newGame.play_mode !== 'async' || oldGame.status === newGame.status) {
-    return new Response('no relevant status change', { status: 200 })
-  }
+  if (game.play_mode !== 'async' || oldGame.status === game.status) return ok('no relevant status change')
 
-  const room = roomText(newGame.name, newGame.room_code, gameUrlFor(newGame.room_code))
-  let message: string | null = null
-  if (oldGame.status === 'lobby' && newGame.status === 'active') {
-    message = `**${gameLabels(newGame.game_type).title}** — ${room} has started!`
-  } else if (newGame.status === 'canceled') {
-    message = `**${gameLabels(newGame.game_type).title}** — ${room} was canceled.`
-  }
-  if (!message) return new Response('no relevant status change', { status: 200 })
-
-  const players = await fetchPlayers(supabase, newGame.id)
-  await notifyPlayers(supabase, players, message)
-  return new Response('ok', { status: 200 })
+  const room = roomText(game.name, game.room_code, gameUrlFor(game.room_code))
+  if (oldGame.status === 'lobby' && game.status === 'active') return notifyPlayers(supabase, game, `${room} has started!`, log)
+  if (game.status === 'canceled') return notifyPlayers(supabase, game, `${room} was canceled.`, log)
+  return ok('no relevant status change')
 }
 
-Deno.serve(async (req) => {
-  const expectedSecret = Deno.env.get('DISCORD_LIFECYCLE_WEBHOOK_SECRET')
-  if (expectedSecret && req.headers.get('x-webhook-secret') !== expectedSecret) {
-    return new Response('Unauthorized', { status: 401 })
-  }
-
-  const payload = (await req.json()) as DatabaseWebhookPayload
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-
+serveNotify<unknown>('notify_discord_lifecycle', 'DISCORD_LIFECYCLE_WEBHOOK_SECRET', async (payload, supabase, log) => {
   if (payload.table === 'players' && payload.type === 'INSERT' && payload.record) {
-    return handlePlayerJoined(supabase, payload.record as { id: string; game_id: string; display_name: string })
+    return handlePlayerJoined(supabase, payload.record as NewPlayerRow, log)
   }
   if (payload.table === 'games' && payload.type === 'UPDATE' && payload.record && payload.old_record) {
-    return handleGameStatusChange(supabase, payload.old_record as unknown as GameRow, payload.record as unknown as GameRow)
+    return handleGameStatusChange(supabase, payload.old_record as GameRow, payload.record as GameRow, log)
   }
-  return new Response('ignored', { status: 200 })
+  return ok('ignored')
 })

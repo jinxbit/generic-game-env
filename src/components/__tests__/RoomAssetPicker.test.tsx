@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { getGameDefinition } from '@game-platform/sdk'
 import { loadGameUi } from '../../games/ui'
+import { listGameAssets } from '../../lib/gameApi'
 import type { GameAssetRow } from '../../lib/dbTypes'
 import type { RoomAssets } from '../../lib/roomAssets'
 import { RoomAssetPicker } from '../RoomAssetPicker'
@@ -53,6 +54,17 @@ describe('RoomAssetPicker', () => {
     fireEvent.change(select, { target: { value: '' } })
     expect(onChange).toHaveBeenLastCalledWith({})
     expect(screen.getByText(/For 2 players/)).toBeInTheDocument()
+  })
+
+  it('can still drop the room’s map when the library can’t be read, and doesn’t call it deleted', async () => {
+    vi.mocked(listGameAssets).mockRejectedValueOnce(new Error('offline'))
+    const onChange = renderPicker({ map: { mode: 'chosen', assetId: 'asset-1', name: 'Isles', data: map } })
+    expect(await screen.findByText(/offline/)).toBeInTheDocument()
+    expect(screen.queryByText(/no longer in the library/)).toBeNull()
+    const select = screen.getByLabelText(/Map/)
+    expect(select).toBeEnabled()
+    fireEvent.change(select, { target: { value: '' } })
+    expect(onChange).toHaveBeenLastCalledWith({})
   })
 
   it('renders nothing for a game with no asset kinds', () => {

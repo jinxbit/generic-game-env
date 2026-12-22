@@ -31,10 +31,11 @@
 // Delivery: bot DM first, personal webhook as fallback — see
 // _shared/discordSend.ts.
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { chatRecipientIds, type ChatProfile } from '../_shared/chatNotify.ts'
 import { gameLabels } from '../_shared/games.ts'
-import { hasDestination, resolveDiscordUserId, sendDiscordToPlayer } from '../_shared/discordSend.ts'
+import { gameUrlFor, type InvocationLog, lookupFailed, ok, serveNotify } from '../_shared/notify.ts'
+import { roomText, sendDiscordToUsers } from '../_shared/discordSend.ts'
 
 // A chat message can be up to 2000 chars (`chat_messages`' check
 // constraint) — far too long for a ping. Trimmed with an ellipsis, not
@@ -63,80 +64,44 @@ interface ChatMessageRow {
   body: string
 }
 
-interface DatabaseWebhookPayload {
-  type: string
-  table: string
-  record: ChatMessageRow | null
-  old_record: ChatMessageRow | null
-}
-
-// Same as notify-discord-turn's gameUrlFor — see that function's doc comment
-// for why only the origin of SITE_URL is used.
-function gameUrlFor(roomCode: string): string | null {
-  const siteUrl = Deno.env.get('SITE_URL')
-  if (!siteUrl) return null
-  try {
-    return `${new URL(siteUrl).origin}/game/${roomCode}`
-  } catch {
-    return null
-  }
-}
-
-function roomText(name: string, roomCode: string, url: string | null): string {
-  return url ? `[${name}](${url})` : `**${name}** (room \`${roomCode}\`)`
-}
-
 function previewBody(body: string): string {
   const trimmed = body.trim()
   return trimmed.length > BODY_PREVIEW_MAX ? `${trimmed.slice(0, BODY_PREVIEW_MAX)}…` : trimmed
 }
 
-async function handleChatMessage(supabase: SupabaseClient, message: ChatMessageRow): Promise<Response> {
-  if (!message.game_id) return new Response('site-wide chat, no notification', { status: 200 })
+async function handleChatMessage(supabase: SupabaseClient, message: ChatMessageRow, log: InvocationLog): Promise<Response> {
+  if (!message.game_id) return ok('site-wide chat, no notification')
 
-  const { data: game } = await supabase.from('games').select('id, room_code, name, play_mode, game_type').eq('id', message.game_id).maybeSingle()
+  log.gameId = message.game_id
+  const { data: game, error: gameError } = await supabase.from('games').select('id, room_code, name, play_mode, game_type').eq('id', message.game_id).maybeSingle()
+  if (gameError) return lookupFailed('game', gameError)
   // Live players see the message over Realtime; hotseat has nobody remote to
   // ping — same async-only rule as every other notify-* function.
-  if (!game || (game as GameRow).play_mode !== 'async') return new Response('not an async game', { status: 200 })
+  if (!game || (game as GameRow).play_mode !== 'async') return ok('not an async game')
 
-  const { data: players } = await supabase.from('players').select('id, user_id, display_name').eq('game_id', message.game_id)
+  const { data: players, error: playersError } = await supabase.from('players').select('id, user_id, display_name').eq('game_id', message.game_id)
+  if (playersError) return lookupFailed('players', playersError)
   const allPlayers = (players ?? []) as PlayerRow[]
   const sender = allPlayers.find((p) => p.user_id === message.sender_id)
   const seatedUserIds = allPlayers.map((p) => p.user_id)
 
   const { data, error: profilesError } = await supabase.from('profiles').select('user_id, discord_webhook_url, preferences').in('user_id', seatedUserIds)
   // Not "nobody opted out": a failed read must not ping those who did.
-  if (profilesError) return new Response(`profiles lookup failed: ${profilesError.message}`, { status: 500 })
+  if (profilesError) return lookupFailed('profiles', profilesError)
   const profiles = data as (ChatProfile & { discord_webhook_url: string | null })[]
   const recipientIds = chatRecipientIds(seatedUserIds, message.sender_id, profiles)
-  if (recipientIds.length === 0) return new Response('no recipients', { status: 200 })
+  if (recipientIds.length === 0) return ok('no recipients')
 
   const senderName = sender?.display_name ?? 'Someone'
   const game_ = game as GameRow
   const content = `**${gameLabels(game_.game_type).title}** — **${senderName}** in ${roomText(game_.name, game_.room_code, gameUrlFor(game_.room_code))}: ${previewBody(message.body)}`
 
-  await Promise.allSettled(
-    recipientIds.map(async (userId) => {
-      const webhookUrl = profiles.find((p) => p.user_id === userId)?.discord_webhook_url
-      if (!hasDestination(webhookUrl)) return
-      const discordUserId = await resolveDiscordUserId(supabase, userId)
-      await sendDiscordToPlayer({ discordUserId, webhookUrl, content })
-    }),
-  )
-  return new Response('ok', { status: 200 })
+  const webhooks = new Map(profiles.map((p) => [p.user_id, p.discord_webhook_url]))
+  log.sends = await sendDiscordToUsers(supabase, recipientIds, webhooks, content)
+  return ok('ok')
 }
 
-Deno.serve(async (req) => {
-  const expectedSecret = Deno.env.get('DISCORD_CHAT_WEBHOOK_SECRET')
-  if (expectedSecret && req.headers.get('x-webhook-secret') !== expectedSecret) {
-    return new Response('Unauthorized', { status: 401 })
-  }
-
-  const payload = (await req.json()) as DatabaseWebhookPayload
-  if (payload.type !== 'INSERT' || payload.table !== 'chat_messages' || !payload.record) {
-    return new Response('ignored', { status: 200 })
-  }
-
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-  return handleChatMessage(supabase, payload.record)
+serveNotify<ChatMessageRow>('notify_discord_chat', 'DISCORD_CHAT_WEBHOOK_SECRET', async (payload, supabase, log) => {
+  if (payload.type !== 'INSERT' || payload.table !== 'chat_messages' || !payload.record) return ok('ignored')
+  return handleChatMessage(supabase, payload.record, log)
 })

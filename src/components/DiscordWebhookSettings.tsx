@@ -22,12 +22,16 @@ export function DiscordWebhookSettings({ user }: { user: User }) {
 
   useEffect(() => {
     let cancelled = false
-    void getDiscordWebhookUrl(userId).then((url) => {
-      if (cancelled) return
-      setWebhookUrl(url ?? '')
-      setSaved(url)
-      setLoading(false)
-    })
+    getDiscordWebhookUrl(userId)
+      .then((url) => {
+        if (cancelled) return
+        setWebhookUrl(url ?? '')
+        setSaved(url)
+        setLoading(false)
+      })
+      .catch(() => {
+        // Stays hidden: showing "(off)" and an empty box would be wrong.
+      })
     return () => {
       cancelled = true
     }
@@ -53,6 +57,7 @@ export function DiscordWebhookSettings({ user }: { user: User }) {
 
   async function handleTest() {
     if (!saved) return
+    setError(null)
     setBusy(true)
     setTestSent(false)
     const discordUserId = discordUserIdFromIdentities(user.identities)
@@ -74,6 +79,8 @@ export function DiscordWebhookSettings({ user }: { user: User }) {
       )
       setTestSent(true)
       setTimeout(() => setTestSent(false), 2000)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send the test')
     } finally {
       setBusy(false)
     }

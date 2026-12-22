@@ -74,17 +74,21 @@ export function discordMessageBody(content: string, recipientDiscordId: string |
 }
 
 /**
- * Best-effort: a bad/deleted webhook or a network hiccup here should never
- * surface as an error to the player just trying to test their own webhook.
+ * Posts one message to a player's own webhook, for the Profile page's "Send
+ * test". Throws with the reason when Discord refuses it or can't be reached:
+ * telling a deleted webhook from a working one is what the test is for.
  */
 export async function sendDiscordNotification(webhookUrl: string, content: string, recipientDiscordId: string | null): Promise<void> {
+  let response: Response
   try {
-    await fetch(webhookUrl, {
+    response = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: discordMessageBody(content, recipientDiscordId),
     })
   } catch {
-    // See doc comment above — swallow, don't propagate.
+    throw new Error('Couldn’t reach Discord. Check your connection and try again.')
   }
+  if (response.status === 401 || response.status === 404) throw new Error('Discord doesn’t know this webhook any more. Create a new one and paste its URL here.')
+  if (!response.ok) throw new Error(`Discord refused the message (error ${response.status}).`)
 }

@@ -138,3 +138,19 @@ describe('CE grid map', () => {
     expect(wrong).toEqual([])
   })
 })
+
+describe('the old grid', () => {
+  const old = gridFor('ce-world', true)!
+
+  it('keeps the squares and draws every area in its earlier shape', () => {
+    expect(old.cells).toBe(g.cells)
+    expect([...old.shapes.keys()].sort()).toEqual([...g.shapes.keys()].sort())
+    expect(old.shapes.get('gaul')).not.toBe(g.shapes.get('gaul'))
+  })
+
+  it("puts each area's name and pieces on its own square, an island's a smaller one", () => {
+    const [x, y] = old.anchor.get('gaul')!
+    expect(old.rooms.get('gaul')).toEqual({ x, y, w: 1, h: 1 })
+    expect(old.rooms.get('crete')!.w).toBeCloseTo(2 / 3)
+  })
+})

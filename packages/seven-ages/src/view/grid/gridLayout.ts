@@ -3,6 +3,7 @@
 // apart two areas are on the grid, east-west wrap included.
 
 import { CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_ROOMS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
+import { CE_GRID_OLD_CONNECTORS, CE_GRID_OLD_SHAPES } from '../../data/maps/ceGridOld.ts'
 
 export type Cell = readonly [number, number]
 
@@ -30,6 +31,8 @@ export interface GridLayout {
   shapes: Map<string, string>
   /** Borders whose areas share no edge on the grid, drawn as a dashed connector. */
   connectors: [string, string][]
+  /** The earlier shapes (data/maps/ceGridOld.ts), drawn round the squares themselves: rooms, links and terrain marks go by the squares. */
+  old: boolean
 }
 
 const parse = (s: string): Cell[] => s.trim().split(/\s+/).map((p) => p.split(',').map(Number) as unknown as Cell)
@@ -39,12 +42,28 @@ export function hasGrid(mapId: string): boolean {
   return gridFor(mapId) !== null
 }
 
-/** A grid by map id; only the CE world map ('ce-world') has one. */
-export function gridFor(mapId: string): GridLayout | null {
+/** A grid by map id, in its present shapes or the earlier ones (`old`); only the CE world map ('ce-world') has one. */
+export function gridFor(mapId: string, old = false): GridLayout | null {
   if (mapId !== 'ce-world') return null
+  if (old) return (CE_OLD ??= oldGrid(gridFor(mapId)!))
   return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_ROOMS, CE_GRID_CONNECTORS))
 }
 let CE: GridLayout | null = null
+let CE_OLD: GridLayout | null = null
+
+/** How far an island's square is inset from its cell in the old shapes, in grid units. */
+const OLD_ISLAND_INSET = 1 / 6
+
+/** The same squares in the earlier shapes: every area's room is its own square (an island's a smaller one). */
+function oldGrid(g: GridLayout): GridLayout {
+  const rooms = new Map([...g.anchor].map(([id, [x, y]]) => {
+    const by = g.islands.has(id) ? OLD_ISLAND_INSET : 0
+    return [id, { x: x + by, y: y + by, w: 1 - 2 * by, h: 1 - 2 * by }]
+  }))
+  return { ...g, shapes: new Map(Object.entries(CE_GRID_OLD_SHAPES)), rooms, connectors: parsePairs(CE_GRID_OLD_CONNECTORS), old: true }
+}
+
+const parsePairs = (raw: string) => raw.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
 
 function build(w: number, h: number, raw: Record<string, string>, rawIslands: Record<string, string>, rawShapes: Record<string, string>, rawRooms: Record<string, string>, rawConnectors: string): GridLayout {
   const cells = new Map(Object.entries(raw).map(([id, s]) => [id, parse(s)]))
@@ -55,8 +74,7 @@ function build(w: number, h: number, raw: Record<string, string>, rawIslands: Re
   for (const [id, c] of islands) anchor.set(id, c)
   const shapes = new Map(Object.entries(rawShapes))
   const rooms = new Map([...shapes].map(([id, d]) => [id, id in rawRooms ? roomOf(rawRooms[id]) : boundsOf(d)]))
-  const connectors = rawConnectors.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
-  return { w, h, cells, islands, anchor, rooms, shapes, connectors }
+  return { w, h, cells, islands, anchor, rooms, shapes, connectors: parsePairs(rawConnectors), old: false }
 }
 
 /**
@@ -240,8 +258,26 @@ export function outerEdges(g: GridLayout, area: string, same: string[]): Seg[] {
   })
 }
 
-/** The shortest line from area `a`'s shape to `b`'s, the short way round the wrap: where a connector goes. */
+/** From the edge of area `a`'s nearest square to the edge of `b`'s, towards each other's middles. */
+function squareLine(g: GridLayout, a: string, b: string): Seg | null {
+  let best: { p: Cell; q: Cell; d: number } | null = null
+  for (const p of cellsOf(g, a))
+    for (const q of cellsOf(g, b)) {
+      const d = Math.max(Math.abs(dx(p[0], q[0], g.w)), Math.abs(p[1] - q[1]))
+      if (!best || d < best.d) best = { p, q, d }
+    }
+  if (!best) return null
+  const { p, q } = best
+  const ux = dx(p[0], q[0], g.w)
+  const uy = q[1] - p[1]
+  const m = 2 * (Math.max(Math.abs(ux), Math.abs(uy)) || 1)
+  const [px, py] = [p[0] + 0.5, p[1] + 0.5]
+  return [px + ux / m, py + uy / m, px + ux - ux / m, py + uy - uy / m]
+}
+
+/** The shortest line from area `a`'s shape to `b`'s, the short way round the wrap: where a connector goes (in the old shapes, from square to square). */
 export function nearestLine(g: GridLayout, a: string, b: string): Seg | null {
+  if (g.old) return squareLine(g, a, b)
   const [da, db] = [g.shapes.get(a), g.shapes.get(b)]
   if (!da || !db) return null
   const [ra, rb] = [g.rooms.get(a)!, g.rooms.get(b)!]

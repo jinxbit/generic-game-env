@@ -487,7 +487,8 @@ function shownLayers(layers: Layers, mode: MapMode): Layers {
 
 const VIEWS: { id: MapView; label: string; title: string }[] = [
   { id: 'map', label: 'Map', title: 'The printed map' },
-  { id: 'grid', label: 'Grid', title: 'Every area a square, kept where it lies: easier to tap and read' },
+  { id: 'grid', label: 'Grid', title: 'Every area with a clear rectangle for what it holds, kept where it lies: easier to tap and read' },
+  { id: 'oldGrid', label: 'Old grid', title: 'The grid in its earlier shapes: squares with cut corners' },
 ]
 
 /** Map or grid: the player's choice, else the grid on a phone and the map on a desktop (only maps with a grid). */
@@ -684,9 +685,9 @@ function ReligionsIcon() {
   )
 }
 
-/** The outlined map, or the same props drawn as the grid of squares. */
-function MapOrGrid({ grid, ...props }: Parameters<typeof MapSvg>[0] & { grid: boolean }) {
-  return grid ? <GridMap {...props} /> : <MapSvg {...props} />
+/** The outlined map, or the same props drawn as the grid (`oldGrid`: in its earlier shapes). */
+function MapOrGrid({ grid, oldGrid, ...props }: Parameters<typeof MapSvg>[0] & { grid: boolean; oldGrid: boolean }) {
+  return grid ? <GridMap {...props} old={oldGrid} /> : <MapSvg {...props} />
 }
 
 /** A tooltip that follows the pointer over the stage: only it re-renders on a mouse move, not the map under it. */
@@ -781,7 +782,8 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
       onMouseLeave={() => setHover(null)}
     >
       <MapOrGrid
-        grid={mapViewOf(t, api) === 'grid' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
+        oldGrid={mapViewOf(t, api) === 'oldGrid'}
+        grid={mapViewOf(t, api) !== 'map' || (t.mode === 'contents' && hasGrid(t.g.map.id))}
         contents={t.mode === 'contents'}
         fill
         noZoomButtons

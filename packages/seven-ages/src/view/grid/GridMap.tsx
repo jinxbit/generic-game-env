@@ -129,8 +129,9 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
   }, [g, map])
 }
 
-export function GridMap(props: MapProps) {
-  const g = gridFor(props.map.id)
+/** The grid of a map; `old` draws it in the shapes it had before 22 Dec 2026 (data/maps/ceGridOld.ts). */
+export function GridMap({ old = false, ...props }: MapProps & { old?: boolean }) {
+  const g = gridFor(props.map.id, old)
   if (!g) return null
   return <GridScroller {...props} grid={g} />
 }
@@ -735,7 +736,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
             <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : ((political && !realm(id)) || (muted && !tint?.[id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
-            {contents && <TerrainFlag corner={cornerOf(g, id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
+            {contents && <TerrainFlag corner={g.old ? null : cornerOf(g, id)} topLeft={g.old ? g.rooms.get(id) : undefined} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
           </g>
         )
       })}
@@ -904,7 +905,13 @@ const CROSSING_WIDTH = 4
 const CROSSING_FILL = '#d6c49a'
 
 /** The terrain in the bottom right corner, clear of the name at the top and of the lists, which start on the left (Lior, 22 Dec 2026: at the top left it ran under the names). */
-function TerrainFlag({ corner, fill }: { corner: Cell | null; fill: string }) {
+function TerrainFlag({ corner, topLeft, fill }: { corner: Cell | null; topLeft?: Room; fill: string }) {
+  // The old shapes cut their bottom corners: their mark keeps its place at the top left.
+  if (topLeft) {
+    const d = topLeft.w < 1 ? 4.5 : 6.5
+    const by = topLeft.w < 1 ? 0 : 0.6
+    return <path d={`M${topLeft.x * S + by} ${topLeft.y * S + by} h${d} l-${d} ${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
+  }
   if (!corner) return null
   const x = corner[0] * S - 0.6
   const y = corner[1] * S - 0.6

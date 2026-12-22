@@ -114,6 +114,15 @@ function fetchGameState(game: GameRow, previous?: EngineGameState | null, replay
  */
 export function GamePage() {
   const { roomCode } = useParams<{ roomCode: string }>()
+  // One mount per room. "Next game" and "Duplicate as hot seat" go straight
+  // from one room to another, and the router would keep this component and
+  // with it the last room's state: its board under the new room's name until
+  // the new one loaded, its state saved as the new room's cached one, and its
+  // moves still being sent applied to the new board.
+  return <GameRoom key={roomCode} roomCode={roomCode} />
+}
+
+function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   const { session, loading: authLoading } = useAuth()
   const isAdmin = useIsAdmin(session?.user ?? null)
   const trafficStats = useTrafficStats()
@@ -128,6 +137,8 @@ export function GamePage() {
   const [game, setGame] = useState<GameRow | null>(null)
   const [roomNotFound, setRoomNotFound] = useState(false)
   const [loadError, setLoadError] = useState<AppError | null>(null)
+  /** The first read of the game's state brought nothing back: shown with a "Try again" while there is still no state (retryLoad). */
+  const [stateLoadFailed, setStateLoadFailed] = useState(false)
   const [players, setPlayers] = useState<PlayerRow[]>([])
   const [gameState, setGameState] = useState<EngineGameState | null>(null)
   const [version, setVersion] = useState<number | null>(null)
@@ -308,11 +319,6 @@ export function GamePage() {
   useEffect(() => {
     if (!roomCode) return
     let cancelled = false
-    setGame(null)
-    setRoomNotFound(false)
-    setLoadError(null)
-    setHotseatActivePlayerId(null)
-    setReviewIndex(null)
     void (async () => {
       try {
         const foundGame = await getGameByRoomCode(roomCode)
@@ -362,15 +368,23 @@ export function GamePage() {
   // or `players` identity rebuilds genesis, the whole narration log and the
   // game's view, which on a phone is a visible "reload" on every return
   // from another app.
+  // Best-effort, like the subscriptions it backs up: a phone often wakes up
+  // before its connection does, and the next change or return fetches again.
   useRefetchOnVisible(() => {
     if (!roomCode || !game) return
-    void getGameByRoomCode(roomCode).then((fresh) => {
-      if (fresh) setGame((prev) => keepIfUnchanged(prev, fresh))
-    })
-    void fetchGameState(game, latestBaseRef.current, deltaContextRef.current).then((snapshot) => {
-      if (snapshot) applyGameStateSnapshot(snapshot)
-    })
-    void listPlayers(game.id).then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
+    getGameByRoomCode(roomCode)
+      .then((fresh) => {
+        if (fresh) setGame((prev) => keepIfUnchanged(prev, fresh))
+      })
+      .catch(() => {})
+    fetchGameState(game, latestBaseRef.current, deltaContextRef.current)
+      .then((snapshot) => {
+        if (snapshot) applyGameStateSnapshot(snapshot)
+      })
+      .catch(() => {})
+    listPlayers(game.id)
+      .then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
+      .catch(() => {})
   })
 
   useEffect(() => {
@@ -394,8 +408,10 @@ export function GamePage() {
       const userId = session?.user?.id
       const cached = userId ? await loadCachedGameState(gameId, userId) : null
       const replay = deltaContextRef.current ?? (cached ? buildDeltaReplayContextFromState(game, cached) : null)
-      const snapshot = await fetchGameState(game, cached, replay)
-      if (!cancelled && snapshot) applyGameStateSnapshot(snapshot)
+      const snapshot = await fetchGameState(game, cached, replay).catch(() => null)
+      if (cancelled) return
+      if (snapshot) applyGameStateSnapshot(snapshot)
+      else setStateLoadFailed(true)
     })()
 
     const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, edgeReads, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current, pushUserId)
@@ -416,6 +432,21 @@ export function GamePage() {
     // change, and re-running this would tear down every channel for nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.id])
+
+  /** "Try again" after the first load failed: reads the room, its players and its state once more. */
+  async function retryLoad() {
+    if (!game || !roomCode) return
+    setStateLoadFailed(false)
+    try {
+      const [freshGame, freshPlayers, snapshot] = await Promise.all([getGameByRoomCode(roomCode), listPlayers(game.id), fetchGameState(game)])
+      if (freshGame) setGame((prev) => keepIfUnchanged(prev, freshGame))
+      setPlayers((prev) => keepIfUnchanged(prev, freshPlayers))
+      if (snapshot) applyGameStateSnapshot(snapshot)
+      else setStateLoadFailed(true)
+    } catch {
+      setStateLoadFailed(true)
+    }
+  }
 
   const isCreator = game?.created_by === session?.user.id
   // A finished game still reads `game.status === 'active'` (see dbTypes.ts's
@@ -684,6 +715,8 @@ export function GamePage() {
         ? await runEnforced(() => applyActionEnforced(game.id, action, latestBaseRef.current, deltaContextRef.current ?? undefined))
         : await writeWithRetry((state) => applyAction(state, action, { random: cryptoRandomSource }))
       setActionError(result.ok ? null : simpleError(result.error))
+    } catch (err) {
+      setActionError(toAppError(err, 'Failed to send the move'))
     } finally {
       setSubmitting(false)
     }
@@ -1378,7 +1411,18 @@ export function GamePage() {
         </div>
       )}
 
-      {!gameState && <p className="text-neutral-400">Setting up the game…</p>}
+      {!gameState &&
+        // A room still in the lobby has no state to load yet: that isn't a failure.
+        (stateLoadFailed && game.status !== 'lobby' ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">
+            <span>The game couldn&apos;t be loaded.</span>
+            <button type="button" onClick={() => void retryLoad()} className="rounded-md border border-red-800 px-3 py-1 hover:border-red-500">
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p className="text-neutral-400">Setting up the game…</p>
+        ))}
 
       {displayState?.status === 'completed' && (
         <div className="rounded-md border border-yellow-800/60 bg-yellow-950/40 p-4 text-center">
@@ -1436,7 +1480,8 @@ export function GamePage() {
   }
 
   // A full-window game lays out the whole screen itself and docks the platform's pieces (GameUi.layout).
-  if (gameUi?.layout === 'fullWindow') {
+  // Not before there is a state: the game's view is what shows the notices then, and it has nothing to draw yet, so "loading" and a failed load would be a black screen.
+  if (gameUi?.layout === 'fullWindow' && gameState) {
     const slots: PlatformSlots = {
       title: game.name,
       menu: menuNode,

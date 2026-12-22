@@ -517,40 +517,48 @@ async function roomEntriesForGames(gameRows: GameRow[]): Promise<PublicRoomEntry
   }))
 }
 
+/** How many times seating a player is tried again when someone else takes the seat first. */
+const SEAT_ATTEMPTS = 5
+
+/**
+ * Seats a new player in the next free seat, or answers with the seat `alreadySeated`
+ * finds in the roster as just read. Two people joining at the same moment both read the same free seat,
+ * and the `unique (game_id, seat_index)` constraint lets only one have it: the
+ * other reads the roster again and takes the next one, instead of being shown
+ * a raw database error.
+ */
+async function seatPlayer(game: GameRow, seat: Pick<PlayerRow, 'user_id' | 'display_name' | 'avatar_url'>, alreadySeated?: (players: PlayerRow[]) => PlayerRow | undefined): Promise<PlayerRow> {
+  for (let attempt = 1; ; attempt++) {
+    const existingPlayers = await listPlayers(game.id)
+    const already = alreadySeated?.(existingPlayers)
+    if (already) return already
+
+    if (game.status !== 'lobby') {
+      throw new Error('This game has already started.')
+    }
+    if (existingPlayers.length >= game.max_players) {
+      throw new Error('This game is full.')
+    }
+
+    const seatIndex = nextSeatIndex(existingPlayers)
+    const { data, error } = await supabase
+      .from('players')
+      .insert({ game_id: game.id, ...seat, seat_index: seatIndex, color: PLAYER_COLORS[seatIndex % PLAYER_COLORS.length] })
+      .select()
+      .single()
+
+    if (!error) return data as PlayerRow
+    if (error.code !== '23505' || attempt === SEAT_ATTEMPTS) throw error
+  }
+}
+
 export async function joinGame(params: {
   game: GameRow
   userId: string
   displayName: string
   avatarUrl: string | null
 }): Promise<PlayerRow> {
-  const existingPlayers = await listPlayers(params.game.id)
-
-  const already = existingPlayers.find((p) => p.user_id === params.userId)
-  if (already) return already
-
-  if (params.game.status !== 'lobby') {
-    throw new Error('This game has already started.')
-  }
-  if (existingPlayers.length >= params.game.max_players) {
-    throw new Error('This game is full.')
-  }
-
-  const seatIndex = nextSeatIndex(existingPlayers)
-  const { data, error } = await supabase
-    .from('players')
-    .insert({
-      game_id: params.game.id,
-      user_id: params.userId,
-      display_name: params.displayName,
-      avatar_url: params.avatarUrl,
-      seat_index: seatIndex,
-      color: PLAYER_COLORS[seatIndex % PLAYER_COLORS.length],
-    })
-    .select()
-    .single()
-
-  if (error) throw error
-  return data as PlayerRow
+  return seatPlayer(params.game, { user_id: params.userId, display_name: params.displayName, avatar_url: params.avatarUrl }, (players) => players.find((p) => p.user_id === params.userId))
 }
 
 /**
@@ -564,31 +572,7 @@ export async function addLocalPlayer(params: { game: GameRow; hostUserId: string
   if (params.game.play_mode !== 'hotseat') {
     throw new Error('Local players can only be added to a hotseat game.')
   }
-  if (params.game.status !== 'lobby') {
-    throw new Error('This game has already started.')
-  }
-
-  const existingPlayers = await listPlayers(params.game.id)
-  if (existingPlayers.length >= params.game.max_players) {
-    throw new Error('This game is full.')
-  }
-
-  const seatIndex = nextSeatIndex(existingPlayers)
-  const { data, error } = await supabase
-    .from('players')
-    .insert({
-      game_id: params.game.id,
-      user_id: params.hostUserId,
-      display_name: params.displayName,
-      avatar_url: null,
-      seat_index: seatIndex,
-      color: PLAYER_COLORS[seatIndex % PLAYER_COLORS.length],
-    })
-    .select()
-    .single()
-
-  if (error) throw error
-  return data as PlayerRow
+  return seatPlayer(params.game, { user_id: params.hostUserId, display_name: params.displayName, avatar_url: null })
 }
 
 /**
@@ -761,14 +745,6 @@ export async function setGameVisibility(gameId: string, visibility: GameRow['vis
 }
 
 /**
- * Owner-only (RLS's "room owner can update their game" policy), and only
- * while the room is still in the lobby (the `games_bump_config_version`
- * trigger rejects it otherwise). Bumps `config_version` server-side, which
- * is what makes every non-Owner seated player Not Ready again — player count
- * is configuration too; see roomReadiness.ts. `assets` (GameRow.assets), when
- * given, changes in the same write.
- */
-/**
  * Owner-only: turns a hotseat room's "pass the device" prompt on or off
  * (`settings.skipHotseatPassGate`, read only by GamePage.tsx). Unlike every
  * other setting it may change after the game has started and does not bump
@@ -783,6 +759,14 @@ export async function setHotseatPassGate(game: GameRow, skipHotseatPassGate: boo
   return data as GameRow
 }
 
+/**
+ * Owner-only (RLS's "room owner can update their game" policy), and only
+ * while the room is still in the lobby (the `games_bump_config_version`
+ * trigger rejects it otherwise). Bumps `config_version` server-side, which
+ * is what makes every non-Owner seated player Not Ready again — player count
+ * is configuration too; see roomReadiness.ts. `assets` (GameRow.assets), when
+ * given, changes in the same write.
+ */
 export async function updateGameSettings(
   gameId: string,
   params: { settings: GameSettings; minPlayers: number; maxPlayers: number; assets?: RoomAssets },

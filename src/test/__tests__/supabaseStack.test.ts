@@ -14,7 +14,7 @@
 // multiple clients per "browser context", which is exactly what several
 // simulated players are).
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Action, GameState } from '@game-platform/sdk'
 import { buildGenesisState } from '../../lib/gameGenesis.ts'
 import type { GameSettings } from '../../lib/dbTypes.ts'
@@ -81,6 +81,21 @@ describe('production Supabase stack', () => {
   })
   afterEach(() => {
     stack.dispose()
+  })
+
+  it('answers an unexpected server error as JSON the browser may read, not as a bare failure', async () => {
+    await seed(stack)
+    // A stored state no function can read, the way a damaged row would be.
+    stack.db.replaceRow('game_state', { game_id: GAME_ID, state: { __gz: 'not gzip' } })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const name of ['get-game-state', 'apply-action', 'undo-action', 'redo-action'] as const) {
+      const response = await stack.rawInvoke(ALICE, name, { gameId: GAME_ID, action: { type: 'CONCEDE', playerId: 'seat-alice' } })
+      expect(response.status).toBe(500)
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*')
+      expect(response.body).toMatchObject({ ok: false, error: expect.any(String) })
+    }
+    expect(log).toHaveBeenCalledTimes(4)
+    log.mockRestore()
   })
 
   it('plays a whole game through the real Edge Functions, and the stored state stays the authority', async () => {

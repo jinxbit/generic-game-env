@@ -14,6 +14,14 @@ interface Props {
   onAction: (action: GameAction) => void
 }
 
+/**
+ * What a dropdown shows: the choice while it is still on offer, else the first
+ * that is. A move changes what is on offer under a mounted dropdown; the
+ * browser then shows the first option while the old choice stays the one that
+ * is sent, and with a single option left it can't even be picked.
+ */
+const onOffer = <T,>(chosen: T, options: readonly T[]): T => (options.includes(chosen) ? chosen : (options[0] ?? chosen))
+
 const noGoods = (): Goods => ({ grey: 0, orange: 0, purple: 0, white: 0 })
 
 /** Everything the player may do now. The rules validate every submission; the controls only guide. */
@@ -36,10 +44,10 @@ export function ActionPanel(props: Props) {
   let body: ReactNode = <p className="text-sm text-neutral-400">Waiting for {waiting}.</p>
   if (g.stage === 'start' && myPlayerId && g.players[myPlayerId]?.city === null && g.order.includes(myPlayerId)) body = <StartPick {...props} me={myPlayerId} />
   else if (acting && myPlayerId) {
-    if (g.stage === 'auction') body = <Bidding {...props} me={myPlayerId} />
+    if (g.stage === 'auction') body = <Bidding key={`${g.round}-${myPlayerId}`} {...props} me={myPlayerId} />
     else if (g.stage === 'guildmaster') body = <GuildmasterMove {...props} me={myPlayerId} />
     else if (g.offer) body = <OfferResponse {...props} me={myPlayerId} />
-    else if (g.raid) body = <RaidPrompt {...props} me={myPlayerId} />
+    else if (g.raid) body = <RaidPrompt key={myPlayerId} {...props} me={myPlayerId} />
     else if (g.turn) body = <TurnControls key={`${g.round}-${myPlayerId}`} {...props} me={myPlayerId} />
   }
   return (
@@ -362,11 +370,12 @@ type Act = (action: GameAction) => void
 function GuildTradeRow({ g, me, disabled, act }: { g: GameData; me: PlayerId; disabled: boolean; act: Act }) {
   const p = g.players[me]
   const [kind, setKind] = useState<GuildTrade['kind']>('sellMarker')
-  const [value, setValue] = useState(0)
+  const [chosenValue, setValue] = useState(0)
   const [color, setColor] = useState<Color>('grey')
   const [bonus, setBonus] = useState<BonusType>(BONUS_TYPES.find((b) => g.bonusesAvailable[b] > 0) ?? 'trading')
   const held = p.markers.map((n, v) => [v, n]).filter(([, n]) => n > 0).map(([v]) => v)
   const values = kind === 'raidMarker' ? p.markers.map((n, v) => [v, n]).filter(([, n]) => n >= 3).map(([v]) => v) : kind === 'buyMarker' ? CITIES.map((c) => c.id).filter((v) => p.goods[markerColor(v)] > 0) : held
+  const value = onOffer(chosenValue, values)
   const trade: GuildTrade = kind === 'bonus' ? { kind, color, bonus } : { kind, value }
   return (
     <Row label="Trade with the Guildmaster">
@@ -401,8 +410,10 @@ function GuildTradeRow({ g, me, disabled, act }: { g: GameData; me: PlayerId; di
 
 function BuyRoutesRow({ g, me, disabled, act }: { g: GameData; me: PlayerId; disabled: boolean; act: Act }) {
   const owned = COLORS.filter((c) => g.players[me].goods[c] > 0)
-  const [lot, setLot] = useState(0)
-  const [color, setColor] = useState<Color>(owned[0] ?? 'grey')
+  const [chosenLot, setLot] = useState(0)
+  const lot = chosenLot < g.market.length ? chosenLot : 0
+  const [chosenColor, setColor] = useState<Color>('grey')
+  const color = onOffer(chosenColor, owned)
   return (
     <Row label="Buy route markers" hint="one good for a lot">
       <select className={SELECT} value={lot} disabled={disabled} onChange={(e) => setLot(Number(e.target.value))}>
@@ -424,7 +435,8 @@ function CityTradeRow({ g, me, disabled, act }: { g: GameData; me: PlayerId; dis
   const p = g.players[me]
   const count = p.bonuses.includes('trading') ? 3 : 2
   const owned = COLORS.filter((c) => p.goods[c] > 0)
-  const [give, setGive] = useState<Color>(owned[0] ?? 'grey')
+  const [chosenGive, setGive] = useState<Color>('grey')
+  const give = onOffer(chosenGive, owned)
   const [take, setTake] = useState<Color[]>([])
   const here = g.cities[p.city!].goods
   const counts = (c: Color) => take.filter((t) => t === c).length
@@ -456,8 +468,10 @@ function ChangeRouteRow({ state, me, disabled, act }: { state: GameState; me: Pl
   const here = p.city!
   const slots = ([0, 1] as const).filter((i) => !g.cities[here].routes[i].faceDown)
   const values = p.markers.map((n, v) => [v, n]).filter(([v, n]) => n > 0 && v !== here).map(([v]) => v)
-  const [slot, setSlot] = useState<0 | 1>(slots[0] ?? 0)
-  const [value, setValue] = useState(values[0] ?? 0)
+  const [chosenSlot, setSlot] = useState<0 | 1>(0)
+  const slot = onOffer(chosenSlot, slots)
+  const [chosenValue, setValue] = useState(0)
+  const value = onOffer(chosenValue, values)
   return (
     <Row label="Change a route" hint="your marker goes in face down">
       <select className={SELECT} value={slot} disabled={disabled || slots.length === 0} onChange={(e) => setSlot(Number(e.target.value) as 0 | 1)}>
@@ -483,7 +497,8 @@ function ChangeRouteRow({ state, me, disabled, act }: { state: GameState; me: Pl
 
 function RaidRow({ g, me, players, boatsHere, disabled, act }: { g: GameData; me: PlayerId; players: SeatInfo[]; boatsHere: PlayerId[]; disabled: boolean; act: Act }) {
   const victims = boatsHere.filter((id) => goodsTotal(g.players[id].goods) > 0)
-  const [target, setTarget] = useState('city')
+  const [chosenTarget, setTarget] = useState('city')
+  const target = onOffer(chosenTarget, ['city', ...victims])
   return (
     <Row label="Raid" hint="places a Raid marker for good, then your boat is sent on and your turn ends">
       <select className={SELECT} value={target} disabled={disabled} onChange={(e) => setTarget(e.target.value)}>
@@ -535,7 +550,8 @@ function parseMarkers(text: string): number[] {
 }
 
 function TradeOfferRow({ g, me, players, boatsHere, disabled, act }: { g: GameData; me: PlayerId; players: SeatInfo[]; boatsHere: PlayerId[]; disabled: boolean; act: Act }) {
-  const [to, setTo] = useState(boatsHere[0])
+  const [chosenTo, setTo] = useState(boatsHere[0])
+  const to = onOffer(chosenTo, boatsHere)
   const [give, setGive] = useState(noGoods())
   const [get, setGet] = useState(noGoods())
   const [giveMarkers, setGiveMarkers] = useState('')

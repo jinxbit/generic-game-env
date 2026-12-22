@@ -22,9 +22,9 @@ describe('resolveDisplayName', () => {
     expect(resolveDisplayName(user, null)).toBe('discorduser')
   })
 
-  it('falls back to email when no Discord metadata name is present', () => {
+  it('falls back to the email address, up to the @, when no Discord metadata name is present', () => {
     const user = makeUser({}, 'user@example.com')
-    expect(resolveDisplayName(user, null)).toBe('user@example.com')
+    expect(resolveDisplayName(user, null)).toBe('user')
   })
 
   it("falls back to 'Player' when nothing else is available", () => {

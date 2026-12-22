@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { Analytics } from '@vercel/analytics/react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { HomePage } from './pages/HomePage'
 import { MyGamesPage } from './pages/MyGamesPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -45,6 +45,18 @@ function App() {
             <Route path="/lobby/:roomCode" element={<LobbyPage />} />
             <Route path="/game/:roomCode" element={<GamePage />} />
             <Route path="/assets/:gameType/:kind" element={<GameAssetsPage />} />
+            {/* A mistyped or cut-off link was a blank page. */}
+            <Route
+              path="*"
+              element={
+                <div className="flex flex-col gap-4 p-8 text-neutral-400">
+                  <p>There is no page at this address.</p>
+                  <Link to="/" className="underline hover:text-neutral-200">
+                    Home
+                  </Link>
+                </div>
+              }
+            />
           </Routes>
         </Suspense>
         {environmentBadge && <EnvironmentBadge {...environmentBadge} />}

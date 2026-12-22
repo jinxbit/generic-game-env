@@ -52,6 +52,33 @@ describe('Kogge view', () => {
     expect(screen.getByRole('button', { name: 'End turn' })).toBeEnabled()
   })
 
+  it('trades what the dropdowns show, also after a move changed what is on offer', () => {
+    const only = (color: 'grey' | 'purple', marker: number) =>
+      arrange(atTurn(startAll(newGame(), [0, 4, 7]), 'p1', 4), (g) => {
+        g.guildmaster = 4
+        g.players.p1.goods = goods({ [color]: 2 })
+        g.players.p1.markers = g.players.p1.markers.map((_, v) => (v === marker ? 1 : 0))
+      })
+    const onAction = vi.fn()
+    const table = (state: GameState) => <GameView state={state} players={seats(state)} myPlayerId="p1" submitting={false} onAction={onAction} />
+    const { rerender } = render(table(only('grey', 5)))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Trade' })[0])
+    expect(onAction).toHaveBeenLastCalledWith({ type: 'GUILD_TRADE', playerId: 'p1', trade: { kind: 'sellMarker', value: 5 } })
+    rerender(table(only('purple', 7)))
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }))
+    expect(onAction).toHaveBeenLastCalledWith({ type: 'BUY_ROUTES', playerId: 'p1', lot: 0, payment: 'purple' })
+  })
+
+  it('does not hand one player’s half-made bid to the next at a shared device', () => {
+    const state = startAll(newGame(), [0, 4, 7])
+    const table = (me: string) => <GameView state={{ ...state, pendingPlayerIds: [me] }} players={seats(state)} myPlayerId={me} submitting={false} onAction={vi.fn()} />
+    const { rerender } = render(table('p1'))
+    fireEvent.click(screen.getByTitle('Add a 5'))
+    expect(screen.getByTitle('Remove')).toBeInTheDocument()
+    rerender(table('p2'))
+    expect(screen.queryByTitle('Remove')).toBeNull()
+  })
+
   it('renders every stage of a game played to the end, and the final standings', () => {
     let state = newGame({ players: 4 })
     const r = createRandom('view')

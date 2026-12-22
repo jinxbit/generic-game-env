@@ -393,6 +393,17 @@ function PromptControls(props: ControlProps & { prompt: Prompt }) {
 }
 
 /**
+ * The controls start afresh with every move, except while several players
+ * answer one prompt at once: another's answer must not reset the sealed bid
+ * or repayment this one is typing (a $0 bid is a pass).
+ */
+function controlsKey(moves: number, me: string, prompt: Prompt): string {
+  if (prompt.kind === 'sealedAuction') return `sealed-${prompt.auctionId}-${me}`
+  if (prompt.kind === 'repayment') return `repay-${prompt.promptId}-${me}`
+  return `${moves}`
+}
+
+/**
  * What the game is waiting on, and — when it's waiting on this seat — the
  * controls to answer it (driven entirely by `state.game.prompt`). A loan can
  * be taken at any time during Investment and Competition (R-LOAN-01).
@@ -408,7 +419,7 @@ export function ActionPanel({ state, players, myPlayerId, submitting, onAction }
   return (
     <Section title={mine ? 'Your move' : 'Waiting'} className={mine ? 'border-indigo-700' : ''}>
       <p className="text-sm text-neutral-300">{describePrompt(game, players, prompt)}</p>
-      {mine && me !== null && <PromptControls key={state.actionHistory.length} state={state} players={players} me={me} submitting={submitting} send={onAction} prompt={prompt} />}
+      {mine && me !== null && <PromptControls key={controlsKey(state.actionHistory.length, me, prompt)} state={state} players={players} me={me} submitting={submitting} send={onAction} prompt={prompt} />}
       {canLoan && me !== null && (
         <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-3 text-sm">
           <button type="button" className={BTN} disabled={submitting || bondsOutstanding(game) >= TOTAL_BONDS} onClick={() => onAction({ type: 'TAKE_LOAN', playerId: me })}>

@@ -32,21 +32,27 @@ const STRAITS: Record<string, [AreaId, AreaId][]> = {
 /**
  * Borders a built-in map lacked when games first started on it, by map id
  * (RULES.md AMBIG-31). A game keeps the copy of the map it started with, so
- * setup adds these to a new game's copy from rules version 19, or to an older
- * room's with the `lateBorders` game option. Unlike STRAITS they are not laid
+ * setup adds each to a new game's copy from the rules version it came in with
+ * (`since`), or to an older room's: the version 19 one with the `lateBorders`
+ * game option, the version 26 one from a turn on with `westMedBorderFromTurn`
+ * (./turn.ts). Unlike STRAITS they are not laid
  * over games under way: a new neighbour changes more than the moves allowed
  * (a hurricane's reach, reinforcements, aircraft range), so an old log could
  * replay differently.
  */
-export const LATE_BORDERS: Record<string, MapBorder[]> = {
+export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number }[]> = {
   // The printed map joins the Black Sea to the Eastern Mediterranean (Lior 2026-12-20).
-  'ce-world': [{ a: 'blackSea', b: 'easternMediterranean' }],
+  // And the Pillars of Hercules to the Western Mediterranean, through the strait (Lior 2026-12-22, AMBIG-38).
+  'ce-world': [
+    { a: 'blackSea', b: 'easternMediterranean', since: 19 },
+    { a: 'pillarsOfHercules', b: 'westernMediterranean', since: 26 },
+  ],
 }
 
-/** The map with its late borders (LATE_BORDERS) added, as a new object; the map itself when it has none to add. */
-export function withLateBorders(map: MapData): MapData {
+/** The map with the late borders (LATE_BORDERS) that rules version `version` has added, as a new object; the map itself when it has none to add. */
+export function withLateBorders(map: MapData, version: number): MapData {
   const have = new Set(map.borders.map((b) => key(b.a, b.b)))
-  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => !have.has(key(b.a, b.b)))
+  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
   return extra.length ? { ...map, borders: [...map.borders, ...extra] } : map
 }
 

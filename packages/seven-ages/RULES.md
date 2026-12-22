@@ -629,6 +629,13 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 
   A room started earlier can take this on from a given turn with
   `exactCardsFromTurn` (no room button, set by hand).
+- **AMBIG-38 (the Pillars of Hercules and the Western Mediterranean, rules
+  version 26).** The map digitised no border between them either. Lior
+  2026-12-22: they are adjacent, through the strait between Andalucia and
+  Mauretania. A new neighbour like AMBIG-31's, so again only a new game's copy
+  of the map has it, from version 26 (`LATE_BORDERS`, engine/map.ts). A room
+  started earlier can take it on from a given turn with
+  `westMedBorderFromTurn` (no room button, set by hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

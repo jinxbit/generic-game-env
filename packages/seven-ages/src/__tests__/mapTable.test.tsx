@@ -503,15 +503,17 @@ describe('map table', () => {
     expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('washes land in its holder’s religion on the Religion map, names each faith across its land, with a key of who holds each and its temples', () => {
+  it('washes land in its holder’s religion on the Religion map, names each faith across its land, with a foldable key of who holds each (each empire its own shade) and its temples', () => {
     let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
     for (let i = 0; i < 3000 && s.status === 'active' && !Object.values(s.game.areas).some((a) => a.heldBy && a.heldBy !== 'kingdom'); i++) s = play(s, simplestMove(s, 1), i)
     const e = Object.values(s.game.empires).find((x) => Object.values(s.game.areas).some((a) => a.heldBy === x.id))
     if (!e) throw new Error('no empire on the map')
     const islam = Object.values(ARTEFACT_BY_ID).find((a) => a.kind === 'religion' && a.religion === 'islam')!
     const free = s.game.map.areas.find((a) => a.kind === 'land' && !s.game.areas[a.id].heldBy)!
+    const other = Object.values(s.game.empires).find((x) => x.id !== e.id)
     s = arrange(s, (g) => {
       g.empires[e.id].cardArtefacts.push(islam.id)
+      if (other) g.empires[other.id].cardArtefacts.push(islam.id)
       g.areas[free.id].temple = { religion: 'judaism', empireId: e.id }
     })
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
@@ -523,6 +525,17 @@ describe('map table', () => {
     // The faith is written across its land on the printed map, like an empire's name on the political map; temple-only land goes unnamed.
     expect(screen.getAllByText('ISLAM').length).toBeGreaterThan(0)
     expect(screen.queryByText('JUDAISM')).toBeNull()
+    // Two empires of one faith: each its own shade of it (Lior, 21 Dec 2026).
+    if (other) {
+      const chips = [...key.querySelectorAll('span[style]')].map((x) => (x as HTMLElement).style.background)
+      expect(chips).toHaveLength(2)
+      expect(chips[0]).not.toBe(chips[1])
+    }
+    // The key folds away, and opens again.
+    fireEvent.click(within(key).getByRole('button', { name: 'Religions' }))
+    expect(key).not.toHaveTextContent('Judaism')
+    fireEvent.click(within(key).getByRole('button', { name: 'Religions' }))
+    expect(key).toHaveTextContent('Judaism')
   })
 
   it('lists every religion in the Religions tab: its followers, temples and holy sites, then those not on the board', () => {

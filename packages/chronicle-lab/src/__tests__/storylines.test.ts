@@ -4,9 +4,11 @@
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import type { CastStoryline } from '@game-platform/seven-ages/lab'
+import { narrativeFeed, type CastStoryline } from '@game-platform/seven-ages/lab'
 import { saveFile } from '../api.ts'
+import { decodeExport, prepare, recalledFeed } from '../game.ts'
 import { judgePrompts, runJudge, STORYLINES_CRITERIA } from '../judge.ts'
 import { addFormats, createRun, rerunRun } from '../lab.ts'
 import { loadRecipe } from '../recipe.ts'
@@ -31,6 +33,16 @@ const threads = (runs: string, id: string) => JSON.parse(readFileSync(join(runs,
 const folders = (runs: string, id: string) => readdirSync(join(runs, id, '4-formats', 'storyline')).sort()
 
 describe('the storylines recipes', () => {
+  it("reads the log as played of an export whose chronicle holds events today's rules no longer tell", () => {
+    const text = readFileSync(GAME, 'utf8')
+    const { state } = prepare(text, [])
+    const old = decodeExport(text)
+    old.game.chronicle.push({ ...old.game.chronicle.at(-1)!, seq: 99999, text: 'An event of the old rules' })
+    const stale = JSON.stringify({ ...JSON.parse(text), gameStateZipped: gzipSync(JSON.stringify(old)).toString('base64') })
+    expect(narrativeFeed(old).problem).toMatch(/replayed game ends/)
+    expect(recalledFeed(stale, state)?.records.length).toBeGreaterThan(100)
+  }, 60000)
+
   it('tells every picked thread once, and reuses all of it on resume', async () => {
     const runs = newRuns()
     const { id } = createRun(runs, { file: GAME, recipe: 'storylines', writer: 'manual' })

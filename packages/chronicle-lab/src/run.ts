@@ -412,7 +412,7 @@ export async function executeRun(runs: string, id: string, writer: Writer, log: 
   if (recipe.stage === 'witnesses') return finishWitnesses(runs, id, config.label, recipe, sliceLabel(slices), await runWitnesses({ dir, recipe, writer, api: runApi(config), runLlm, state, feed, story: prepared.story, playerId, ...(config.maxSteps !== undefined ? { maxSteps: config.maxSteps } : {}), log, onPeriod: (w) => finishWitnesses(runs, id, config.label, recipe, sliceLabel(slices), { ...w, status: 'waiting' }) }))
   // The storylines (stage "storylines") take it too: one pass per thread, kept beside the formats.
   if (recipe.stage === 'storylines') {
-    const w = await runStorylines({ dir, recipe, writer, api: runApi(config), runPass, state, feed, recalled: () => recalledFeed(exportText), story: prepared.story, playerId, ...(config.maxSteps !== undefined ? { maxSteps: config.maxSteps } : {}), log })
+    const w = await runStorylines({ dir, recipe, writer, api: runApi(config), runPass, state, feed, recalled: () => recalledFeed(exportText, state), story: prepared.story, playerId, ...(config.maxSteps !== undefined ? { maxSteps: config.maxSteps } : {}), log })
     const summary: RunSummary = { ...summarize(runs, id, w.status, sliceLabel(slices), [], state, [], w.passes), recipe: recipe.name, formatPasses: w.passes }
     writeJson(join(dir, 'summary.json'), summary)
     writeText(join(dir, 'summary.md'), summaryMarkdown(config.label, summary))

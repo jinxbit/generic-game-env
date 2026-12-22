@@ -60,7 +60,7 @@ export const AT_STAKE: string[] = [
   'they gave the advice that led to it',
   'they were seen talking to the enemy',
   'their post depends on the present masters',
-  'they owe their life to someone the listener hates',
+  'they owe their life to someone their own people hate',
   'they ran, and have said they did not',
   'they signed the paper',
   'they still pray the old way',

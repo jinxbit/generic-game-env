@@ -205,10 +205,10 @@ export function replayedSeqs(exportText: string): Map<number, number> {
   return out
 }
 
-/** The feed of the export as it was played: the orders taken back are only there (prepare's replay has the effective moves alone). Null when it can't be read. */
-export function recalledFeed(exportText: string): NarrativeFeed | null {
+/** The feed of the export as it was played: the orders taken back are only there (prepare's replay has the effective moves alone). Null when it can't be read. `state` is prepare's: an old export's own chronicle may hold events today's rules no longer tell, and the feed would refuse the log over them. */
+export function recalledFeed(exportText: string, state: GameState): NarrativeFeed | null {
   registerSevenAges()
-  const feed = narrativeFeed(freshState(decodeExport(exportText)), { skipUndone: true })
+  const feed = narrativeFeed({ ...state, actionHistory: decodeExport(exportText).actionHistory }, { skipUndone: true })
   return feed.problem ? null : feed
 }
 

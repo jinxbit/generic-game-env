@@ -67,6 +67,16 @@ describe('the ~ window on the table', () => {
     }
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(screen.queryByRole('dialog', { name: 'Find an area' })).toBeNull()
+    // Under a resting mouse the list may scroll: only a mouse that moves picks a row.
+    act(() => void fireEvent.keyDown(window, { key: '~', code: 'Backquote', shiftKey: true }))
+    const rows = () => within(screen.getByRole('dialog', { name: 'Find an area' })).getAllByRole('option')
+    const lit = () => rows().findIndex((o) => o.getAttribute('aria-selected') === 'true')
+    fireEvent.mouseMove(rows()[2], { clientX: 5, clientY: 5 })
+    fireEvent.mouseMove(rows()[3], { clientX: 5, clientY: 5 })
+    expect(lit()).toBe(0)
+    fireEvent.mouseMove(rows()[3], { clientX: 5, clientY: 9 })
+    expect(lit()).toBe(3)
+    fireEvent.keyDown(within(screen.getByRole('dialog', { name: 'Find an area' })).getByRole('textbox'), { key: 'Escape' })
     // Again, and Esc closes it without picking.
     act(() => void fireEvent.keyDown(window, { key: '~', code: 'Backquote', shiftKey: true }))
     const again = await screen.findByRole('dialog', { name: 'Find an area' })

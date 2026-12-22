@@ -165,7 +165,7 @@ function Row({ t, e, acting, compact, owner = false }: { t: Table; e: Empire; ac
         )}
         ${planned.money}
       </td>
-      {!compact && <td className="py-0.5 pl-2 text-right text-emerald-300" title={o.income.halvings.length ? `Halved: ${o.income.halvings.join(', ')}` : `From ${o.income.areas.length} area${o.income.areas.length === 1 ? '' : 's'}`}>+${o.income.total}{o.income.halvings.length ? '½' : ''}</td>}
+      {!compact && <td className="py-0.5 pl-2 text-right text-emerald-300" title={o.income.halvings.length ? `Halved: ${o.income.halvings.join(', ')}` : `From ${o.income.areas.length} area${o.income.areas.length === 1 ? '' : 's'}`}>+${o.income.total}{o.income.halvings.length > 0 && <span className="ml-1 text-[10px] text-amber-300">halved</span>}</td>}
       {!compact && (
         <td className="py-0.5 pl-2 text-right text-rose-300" title={`${o.units} unit${o.units === 1 ? '' : 's'}${o.tithes.length ? `; tithe to ${o.tithes.map((x) => x.name).join(', ')}` : ''}`}>
           −${upkeep}

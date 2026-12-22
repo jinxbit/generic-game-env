@@ -172,11 +172,6 @@ export function empiresByGlory(t: Table, d: HarvestData): EmpireHarvest[] {
   return rows.sort((a, b) => a.rank - b.rank || seat(a.owner) - seat(b.owner) || t.empireName(a.empireId).localeCompare(t.empireName(b.empireId)))
 }
 
-/**
- * Each empire's glory and place at the latest Harvest (empiresByGlory), for a
- * line beside it elsewhere — the action selection's rows (./Orders.tsx
- * MarkersFlow; Lior, 17 Dec 2026). Empty before the first Harvest.
- */
 /** Each player's glory gained over the last turn (its earlier gains and its Harvest: after − start), for the top bar during marker placement (Lior, 20 Dec 2026); null before any Harvest or for an event that predates `before`. */
 export function lastTurnGain(t: Table): { turn: number; byPlayer: Map<PlayerId, number> } | null {
   const ev = harvestEvents(t.g).at(-1)
@@ -186,6 +181,11 @@ export function lastTurnGain(t: Table): { turn: number; byPlayer: Map<PlayerId, 
   return { turn: ev.turn, byPlayer: new Map(rows.map((r) => [r.player, r.after - r.start])) }
 }
 
+/**
+ * Each empire's glory and place at the latest Harvest (empiresByGlory), for a
+ * line beside it elsewhere — the action selection's rows (./Orders.tsx
+ * MarkersFlow; Lior, 17 Dec 2026). Null before the first Harvest.
+ */
 export function lastHarvestGlory(t: Table): { turn: number; of: number; byEmpire: Map<EmpireId, EmpireHarvest> } | null {
   const ev = harvestEvents(t.g).at(-1)
   if (!ev) return null

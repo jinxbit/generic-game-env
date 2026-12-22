@@ -107,4 +107,28 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     expect(byUnit.get(a.unitId!)).toContain(to)
     expect(rejection(s, a)).toBeNull()
   }, 60000)
+
+  it('“none” unpicks the units and the leaders together', () => {
+    const s = convertMoment()
+    const { me, byUnit } = legal(s)
+    const { result } = renderHook(() => useMovePlan(s, me, 'christianity'))
+    const unit = [...byUnit.keys()][0]
+    act(() => result.current!.open(s.game.units[unit].area))
+    act(() => result.current!.setUnits([unit]))
+    act(() => result.current!.setLeaders(['someone']))
+    expect([result.current!.units, result.current!.leaders]).toEqual([[unit], ['someone']])
+    act(() => result.current!.pickNone())
+    expect([result.current!.units, result.current!.leaders, result.current!.origin]).toEqual([[], [], s.game.units[unit].area])
+  }, 60000)
+
+  it('its “none” button in the Orders panel unpicks the units', () => {
+    const s = convertMoment()
+    const { me } = legal(s)
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={() => {}} platform={platform} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Christianity: convert' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0])
+    fireEvent.click(screen.getByText('all', { selector: 'button' }))
+    fireEvent.click(screen.getByText('none', { selector: 'button' }))
+    expect(screen.queryByText('none', { selector: 'button' })).toBeNull()
+  }, 60000)
 })

@@ -51,16 +51,20 @@ export async function savePushSubscription(userId: string, subscription: PushSub
   if (!subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys.auth) {
     throw new Error('Incomplete push subscription')
   }
-  const { error } = await supabase.from('push_subscriptions').upsert(
-    {
-      user_id: userId,
-      endpoint: subscription.endpoint,
-      p256dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth,
-    },
-    { onConflict: 'endpoint' },
-  )
+  const { error } = await supabase.from('push_subscriptions').insert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    p256dh: subscription.keys.p256dh,
+    auth: subscription.keys.auth,
+  })
   if (error) throw error
+}
+
+/** Whether this browser's subscription is the signed-in user's: RLS shows only their own rows, not another account's on the same device. */
+export async function ownsPushSubscription(endpoint: string): Promise<boolean> {
+  const { data, error } = await supabase.from('push_subscriptions').select('id').eq('endpoint', endpoint).maybeSingle()
+  if (error) throw error
+  return data !== null
 }
 
 export async function deletePushSubscription(endpoint: string): Promise<void> {

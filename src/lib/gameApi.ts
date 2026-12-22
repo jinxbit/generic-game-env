@@ -566,9 +566,13 @@ export async function addLocalPlayer(params: { game: GameRow; hostUserId: string
  * known up front and the source GameState/GameSettings can be rewritten
  * onto it (see duplicateGameState.ts) before anything is written.
  *
- * The copy keeps the source's settings and assets verbatim — including
- * `ruleEnforcementEnabled` — so undo/redo in the copy rebuild the same
- * genesis the source's history was recorded against.
+ * The copy keeps the source's assets and settings, so undo/redo in it rebuild
+ * the genesis the source's history was recorded against, except that rule
+ * enforcement and hidden information are off, as in an imported game: this
+ * plain client insert is refused for an enforced game (its `game_state` is
+ * the Edge Functions' to write), and on one shared device there is nobody to
+ * hide anything from. `sourceState` must be the whole game, not a redacted
+ * player's view of it (GamePage.tsx doesn't offer the copy there).
  */
 export async function duplicateGameAsHotseat(params: {
   sourceGame: GameRow
@@ -583,7 +587,7 @@ export async function duplicateGameAsHotseat(params: {
 
   const suffix = ' (copy)'
   const name = `${params.sourceGame.name.slice(0, 60 - suffix.length)}${suffix}`
-  const settings = params.sourceGame.settings
+  const settings: GameSettings = { ...params.sourceGame.settings, ruleEnforcementEnabled: false, hiddenInformationEnabled: false }
 
   const { data: game, error: gameError } = await supabase
     .from('games')
@@ -617,7 +621,7 @@ export async function duplicateGameAsHotseat(params: {
   )
   if (playersError) throw playersError
 
-  const state = remapGameStatePlayerIds(params.sourceState, { newGameId: game.id, playerIdMap, hostUserId: params.hostUserId })
+  const state = remapGameStatePlayerIds({ ...params.sourceState, hiddenInformationEnabled: false }, { newGameId: game.id, playerIdMap, hostUserId: params.hostUserId })
   await insertGameState(game.id, state)
 
   return game as GameRow
@@ -904,10 +908,21 @@ export async function deleteGame(gameId: string): Promise<void> {
   if (error) throw error
 }
 
-export function subscribeToPlayers(gameId: string, onChange: () => void): () => void {
+/**
+ * Calls `onChange` when a seat of this room is taken, changed or (with
+ * `isSeatShown`) given up. A DELETE needs its own, unfiltered binding:
+ * Realtime sends only the deleted row's primary key, so one filtered on
+ * `game_id` never arrives. That binding hears of every seat removed anywhere
+ * on the site, and `isSeatShown` picks out the ones on this screen.
+ */
+export function subscribeToPlayers(gameId: string, onChange: () => void, isSeatShown?: (playerId: string) => boolean): () => void {
   const channel = supabase
     .channel(`players:${gameId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `game_id=eq.${gameId}` }, onChange)
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'players' }, (payload) => {
+      const id = (payload.old as Partial<PlayerRow>).id
+      if (id && isSeatShown?.(id)) onChange()
+    })
     .subscribe(onRejoin(onChange))
 
   return () => {

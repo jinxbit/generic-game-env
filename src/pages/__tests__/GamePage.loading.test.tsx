@@ -4,12 +4,13 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createNewGame } from '@game-platform/sdk'
+import type { ReactNode } from 'react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GameRow, PlayerRow } from '../../lib/dbTypes'
 
 type Snapshot = { state: ReturnType<typeof createNewGame>; version: number } | null
-const api = vi.hoisted(() => ({ read: (async () => null) as (gameId: string) => Promise<unknown>, cached: [] as { gameId: string; stateGameId: string }[] }))
+const api = vi.hoisted(() => ({ read: (async () => null) as (gameId: string) => Promise<unknown>, offline: false, history: (async () => null) as () => Promise<unknown>, cached: [] as { gameId: string; stateGameId: string }[] }))
 
 vi.mock('../../hooks/useAuth', () => {
   const auth = { session: { user: { id: 'host' } }, loading: false }
@@ -27,9 +28,14 @@ vi.mock('../../lib/gameStateCache', () => ({
     api.cached.push({ gameId, stateGameId: state.gameId })
   },
 }))
-vi.mock('../../games/ui', () => ({ useGameUi: () => ({ layout: 'fullWindow', View: ({ state }: { state: { gameId: string } }) => <p>Board of {state.gameId}</p> }) }))
+vi.mock('../../games/ui', () => ({ useGameUi: () => ({ layout: 'fullWindow', View: ({ state, platform }: { state: { gameId: string }; platform: { menu: ReactNode; history: ReactNode; notices: ReactNode; reviewBanner: ReactNode } }) => <div><p>Board of {state.gameId}</p>{platform.menu}{platform.history}{platform.notices}{platform.reviewBanner}</div> }) }))
 vi.mock('../../lib/gameApi', () => ({
-  getGameByRoomCode: async (roomCode: string) => room(roomCode),
+  getGameByRoomCode: async (roomCode: string) => {
+    if (api.offline) throw new Error('offline')
+    return room(roomCode)
+  },
+  getViewLogHistory: () => api.history(),
+  cancelGame: async () => {},
   listPlayers: async (gameId: string) => seats(gameId),
   getGameState: (gameId: string) => api.read(gameId),
   getGameStateRedacted: (gameId: string) => api.read(gameId),
@@ -61,6 +67,7 @@ const { GamePage } = await import('../GamePage')
 afterEach(cleanup)
 beforeEach(() => {
   api.cached = []
+  api.offline = false
 })
 
 const show = () =>
@@ -95,5 +102,60 @@ describe('loading a room', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(screen.getByText('Board of game-ONE')).toBeInTheDocument())
     expect(screen.queryByText("The game couldn't be loaded.")).toBeNull()
+  })
+
+  it('can try again when the room itself could not be read', async () => {
+    api.read = async (gameId) => snapshot(gameId, 1)
+    api.offline = true
+    show()
+    const again = await screen.findByRole('button', { name: 'Try again' })
+    api.offline = false
+    fireEvent.click(again)
+    expect(await screen.findByText('Board of game-ONE')).toBeInTheDocument()
+  })
+
+  it('shows a canceled room as canceled without waiting for Realtime', async () => {
+    api.read = async (gameId) => snapshot(gameId, 1)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    show()
+    await screen.findByText('Board of game-ONE')
+    fireEvent.click(screen.getByTitle('Menu'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel room' }))
+    expect(await screen.findByText(/This room was canceled/)).toBeInTheDocument()
+  })
+})
+
+describe('history review of a game that hides information', () => {
+  const entries = [{ action: { type: 'HIDDEN_ACTION', playerId: 'game-ONE-p0' }, turn: 1, timestamp: '', lines: [] }]
+  const viewLogRead = async (gameId: string) => {
+    const read = snapshot(gameId, 1)!
+    return { ...read, state: { ...read.state, actionHistory: entries } }
+  }
+
+  it('says it is loading or failed, with the way out, where a full-window board would be black', async () => {
+    api.read = viewLogRead
+    let answer: (history: unknown) => void = () => {}
+    api.history = () => new Promise((resolve) => (answer = resolve))
+    show()
+    await screen.findByText('Board of game-ONE')
+    fireEvent.click(screen.getByRole('button', { name: 'Review history' }))
+    expect(await screen.findByText('Loading the history…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Back to live' })).toBeInTheDocument()
+
+    answer(null)
+    await screen.findByText("The history couldn't be loaded.")
+    const { actionHistory: _log, ...genesisView } = snapshot('game-ONE', 1)!.state
+    api.history = async () => ({ genesisView, entries })
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Board of game-ONE')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Back to live' })).toBeInTheDocument()
+  })
+
+  it('does not offer a hot seat copy of a view that lacks what it hides', async () => {
+    api.read = viewLogRead
+    show()
+    await screen.findByText('Board of game-ONE')
+    fireEvent.click(screen.getByTitle('Menu'))
+    expect(screen.getByRole('menuitem', { name: 'Duplicate as hot seat' })).toBeDisabled()
   })
 })

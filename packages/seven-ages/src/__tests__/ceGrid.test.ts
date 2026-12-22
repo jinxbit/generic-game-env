@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { CE_MAP } from '../data/maps/ce.ts'
-import { cellsOf, dx, gridDistance, gridFor } from '../view/grid/gridLayout.ts'
+import { nameLines } from '../view/grid/GridMap.tsx'
+import { gridDistance, gridFor } from '../view/grid/gridLayout.ts'
 
 const g = gridFor('ce-world')!
 type Seg = [number, number, number, number]
@@ -71,39 +72,85 @@ describe('CE grid map', () => {
     }
   })
 
+  /** Whether a point lies inside a shape (even-odd). */
+  const inside = (edges: Seg[], x: number, y: number) => edges.filter(([x1, y1, x2, y2]) => x1 === x2 && x1 > x && Math.min(y1, y2) < y && y < Math.max(y1, y2)).length % 2 === 1
+
+  it('draws every area right-angled, with a clear rectangle near its square for its contents', () => {
+    for (const a of CE_MAP.areas) {
+      const edges = segments(g.shapes.get(a.id)!)
+      for (const [x1, y1, x2, y2] of edges) expect(x1 === x2 || y1 === y2, a.id).toBe(true)
+      const r = g.rooms.get(a.id)!
+      // Every quarter square of the room is in the shape (a sea's may lie across the seam, in its other copy).
+      for (let x = r.x + 0.125; x < r.x + r.w; x += 0.25)
+        for (let y = r.y + 0.125; y < r.y + r.h; y += 0.25) expect(inside(edges, x, y) || inside(edges, x - g.w, y) || inside(edges, x + g.w, y), `${a.id} ${x},${y}`).toBe(true)
+      if (a.kind !== 'land') continue
+      // A mainland area keeps about a square's room for its units; only a wide one may be lower.
+      if (!g.islands.has(a.id)) expect(r.w >= 1 && r.w * r.h >= 0.9, a.id).toBe(true)
+      const [cx, cy] = g.anchor.get(a.id)!
+      expect(Math.abs(r.x + r.w / 2 - cx - 0.5) <= 1.25 && Math.abs(r.y + r.h / 2 - cy - 0.5) <= 1.25, a.id).toBe(true)
+      // The three copies of the world are drawn one over the next: land across the seam would be cut.
+      for (const [x1] of edges) expect(x1 >= 0 && x1 <= g.w, a.id).toBe(true)
+    }
+  })
+
+  it('has every two bordering land areas touch, except across a crossing arrow', () => {
+    const land = new Set(CE_MAP.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+    const apart = CE_MAP.borders.filter((b) => land.has(b.a) && land.has(b.b) && !b.arrow && sharedEdge(b.a, b.b, 0.25) === 0).map((b) => `${b.a}-${b.b}`)
+    expect(apart).toEqual([])
+  })
+
+  it('has room in every area for its name at a readable size', () => {
+    for (const a of CE_MAP.areas) {
+      const r = g.rooms.get(a.id)!
+      // Drawing units: 24 a square, less a margin (GridMap.tsx ContentsList).
+      expect(nameLines(a.name, r.w * 24 - 2.4, 3.7).size, a.id).toBeGreaterThanOrEqual(2.7)
+      expect(r.w >= 0.75 && r.h >= 0.75, a.id).toBe(true)
+    }
+  })
+
   it('keeps every border as a shared edge or a listed connector', () => {
     const connectors = new Set(g.connectors.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]))
     const missing: string[] = []
     let shared = 0
     for (const b of CE_MAP.borders) {
-      const island = g.islands.has(b.a) || g.islands.has(b.b)
-      // An island touches the squares round the one it sits on.
-      const ok = island ? gridDistance(g, b.a, b.b) <= 1 : sharedEdge(b.a, b.b) > 0
-      if (ok) shared++
+      if (sharedEdge(b.a, b.b, 0.2) > 0) shared++
       else if (!connectors.has(`${b.a}|${b.b}`)) missing.push(`${b.a}-${b.b}`)
     }
     expect(missing).toEqual([])
-    expect(shared).toBeGreaterThanOrEqual(900)
-    expect(g.connectors.length).toBeLessThanOrEqual(40)
+    // 943 borders, 29 of them crossing arrows and canals, which are meant to have water (or a gap) between.
+    expect(shared).toBeGreaterThanOrEqual(910)
   })
 
-  // Squares the layout solver left side by side although the areas aren't
-  // neighbours (they were already so before the 45° cuts); to hand-fix.
-  const KNOWN_FALSE = ['beringSea-gulfOfAlaska', 'japaneseCoast-centralPacific', 'japaneseCoast-seaOfJapan', 'japaneseCoast-yellowSea', 'clarion-southPacific', 'honshu-yellowSea', 'galapagos-pacificIslands', 'pacificIslands-theSolomons', 'theSolomons-coralSea', 'theFaeroes-wales', 'alps-centralMediterranean']
+  // Side by side on the grid although the areas aren't neighbours.
+  const KNOWN_FALSE = ['galapagos-pacificIslands', 'theFaeroes-wales']
 
   it('gives no other two non-neighbouring areas a shared edge', () => {
     const nb = new Set(CE_MAP.borders.flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
-    const land = [...g.cells.keys()]
+    const all = [...g.shapes.keys()]
     const wrong: string[] = []
-    for (let i = 0; i < land.length; i++)
-      for (let j = i + 1; j < land.length; j++) {
-        const a = land[i]
-        const b = land[j]
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i]
+        const b = all[j]
         if (nb.has(`${a}|${b}`)) continue
-        // Only areas whose squares are near each other can touch.
-        const near = cellsOf(g, a).some((p) => cellsOf(g, b).some((q) => Math.abs(dx(p[0], q[0], g.w)) <= 1 && Math.abs(p[1] - q[1]) <= 1))
-        if (near && sharedEdge(a, b, 0.05) && !KNOWN_FALSE.includes(`${a}-${b}`) && !KNOWN_FALSE.includes(`${b}-${a}`)) wrong.push(`${a}-${b}`)
+        if (sharedEdge(a, b, 0.05) && !KNOWN_FALSE.includes(`${a}-${b}`) && !KNOWN_FALSE.includes(`${b}-${a}`)) wrong.push(`${a}-${b}`)
       }
     expect(wrong).toEqual([])
+  })
+})
+
+describe('the old grid', () => {
+  const old = gridFor('ce-world', true)!
+
+  it('keeps the squares and draws every area in its earlier shape', () => {
+    expect(old.cells).toBe(g.cells)
+    expect([...old.shapes.keys()].sort()).toEqual([...g.shapes.keys()].sort())
+    expect(old.shapes.get('gaul')).not.toBe(g.shapes.get('gaul'))
+  })
+
+  it("puts each area's name and pieces on its own square, an island's a smaller one", () => {
+    const [x, y] = old.anchor.get('gaul')!
+    expect(old.rooms.get('gaul')).toEqual({ x, y, w: 1, h: 1 })
+    expect(old.rooms.get('crete')!.w).toBeCloseTo(2 / 3)
   })
 })

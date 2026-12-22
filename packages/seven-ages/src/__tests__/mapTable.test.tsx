@@ -16,6 +16,7 @@ import { startAge } from '../engine/start.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { parseCounterSet, STATS } from '../data/units.ts'
+import { gridFor, scalePath } from '../view/grid/gridLayout.ts'
 import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE, areasOf as areasOfEmpire } from '../engine/query.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
@@ -501,6 +502,21 @@ describe('map table', () => {
     if (st.kind !== 'move') throw new Error('no Manoeuvre reached')
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
     expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('draws the grid in its present shapes, or in its earlier ones as Old grid (Lior, 22 Dec 2026)', () => {
+    const s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'] } })
+    const { container } = render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+    const views = within(screen.getByRole('group', { name: 'Map or grid' }))
+    const gaul = (old: boolean) => container.querySelector(`path[d="${scalePath(gridFor('ce-world', old)!.shapes.get('gaul')!, 24)}"]`)
+    fireEvent.click(views.getByRole('button', { name: 'Old grid' }))
+    expect(gaul(true)).not.toBeNull()
+    expect(gaul(false)).toBeNull()
+    fireEvent.click(views.getByRole('button', { name: 'Grid' }))
+    expect(gaul(true)).toBeNull()
+    expect(gaul(false)).not.toBeNull()
+    // The choice is remembered per browser: leave none for the next test.
+    localStorage.clear()
   })
 
   it('washes land in its holder’s religion on the Religion map, names each faith across its land, with a foldable key of who holds each (each empire its own shade) and its temples', () => {

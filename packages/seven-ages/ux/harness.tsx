@@ -3,7 +3,7 @@
 // of the app — open it from the dev server (npm run dev):
 //
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
-//   (&view=grid or &view=map picks the grid map or the outlined map; left out, as the device would)
+//   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, combat, trade, tradePartner, upkeep, civilise, stacks,
 // leaders, limits, busy, busy-far. The bot prefers starting empires, building and moving, so

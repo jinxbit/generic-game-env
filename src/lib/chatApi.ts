@@ -82,10 +82,11 @@ export async function listOlderChatMessages(gameId: string | null, beforeId: num
   return (data ?? []).slice().reverse()
 }
 
-/** Posts one message. RLS enforces `sender_id = auth.uid()` and (for a game's chat) that the sender is seated — see the "post chat" policy. */
-export async function postChatMessage(gameId: string | null, senderId: string, body: string): Promise<void> {
-  const { error } = await supabase.from('chat_messages').insert({ game_id: gameId, sender_id: senderId, body })
+/** Posts one message and returns it as stored. RLS enforces `sender_id = auth.uid()` and (for a game's chat) that the sender is seated — see the "post chat" policy. */
+export async function postChatMessage(gameId: string | null, senderId: string, body: string): Promise<ChatMessageRow> {
+  const { data, error } = await supabase.from('chat_messages').insert({ game_id: gameId, sender_id: senderId, body }).select().single()
   if (error) throw error
+  return data as ChatMessageRow
 }
 
 /**

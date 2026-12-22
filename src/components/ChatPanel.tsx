@@ -184,8 +184,17 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
   // (this component isn't remounted when `gameId` changes either).
   const activeRef = useRef<{ gameId: string | null; active: boolean }>({ gameId: null, active: false })
 
+  /** Counts the tries to read the chat for the first time: a return to the tab starts another after a failed one. */
+  const [loadAttempt, setLoadAttempt] = useState(0)
   /** The room the loaded messages belong to. */
   const gameIdRef = useRef(gameId)
+
+  /** Looks up these messages' senders. Best effort: a name that can't be read shows as 'Player'. */
+  function loadNames(rows: ChatMessageRow[]) {
+    void getChatDisplayNames(rows.map((row) => row.sender_id))
+      .then((fetched) => setNames((prev) => ({ ...prev, ...fetched })))
+      .catch(() => {})
+  }
 
   function flushRead() {
     if (flushTimerRef.current !== undefined) {
@@ -239,14 +248,16 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
         // Merged, not replaced: a message can arrive over Realtime while this read is under way.
         setMessages((prev) => mergeChatMessages(rows, prev ?? []))
         setHasOlder(rows.length >= CHAT_PAGE_SIZE)
-        const fetchedNames = await getChatDisplayNames(rows.map((row) => row.sender_id))
-        if (!cancelled) setNames((prev) => ({ ...prev, ...fetchedNames }))
+        // Not waited for: the read cursor below must be set in the same go as
+        // the messages. After a wait, the panel may show another room, whose
+        // cursor this one would replace.
+        loadNames(rows)
 
         if (gameId === null) {
           // Site-wide chat tracks no read cursor at all (CHAT_PLAN.md §13) —
           // lastReadId/readBoundaryId stay null forever, which keeps the
           // badge and divider off further down.
-          if (!cancelled) setReadStatusLoaded(true)
+          setReadStatusLoaded(true)
           return
         }
 
@@ -265,7 +276,7 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
         // even if the panel was already open+visible for a *previous* game
         // (this component isn't remounted on a game switch).
         activeRef.current = { gameId, active: false }
-        if (!cancelled) setReadStatusLoaded(true)
+        setReadStatusLoaded(true)
       } catch (err) {
         if (!cancelled) setError(toAppError(err, 'Failed to load chat'))
       }
@@ -274,7 +285,7 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
     return () => {
       cancelled = true
     }
-  }, [enabled, userId, gameId])
+  }, [enabled, userId, gameId, loadAttempt])
 
   useEffect(() => {
     function update() {
@@ -347,9 +358,7 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
       gameId,
       (message) => {
         setMessages((prev) => mergeChatMessages(prev ?? [], [message]))
-        void getChatDisplayNames([message.sender_id])
-          .then((fetched) => setNames((prev) => ({ ...prev, ...fetched })))
-          .catch(() => {})
+        loadNames([message])
       },
       () => catchUpRef.current(),
     )
@@ -362,16 +371,21 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
    * tab tries again.
    */
   function catchUp() {
-    if (!enabled || !userId || messages === null) return
+    if (!enabled || !userId) return
+    if (messages === null || !readStatusLoaded) {
+      // The first read failed, or is still under way: read again.
+      setError(null)
+      setLoadAttempt((n) => n + 1)
+      return
+    }
     const forGame = gameId
     const loadedMessages = messages
     void listChatMessages(forGame)
-      .then(async (rows) => {
+      .then((rows) => {
         if (gameIdRef.current !== forGame) return
         setMessages((prev) => catchUpChatMessages(prev ?? [], rows, CHAT_PAGE_SIZE).messages)
         if (catchUpChatMessages(loadedMessages, rows, CHAT_PAGE_SIZE).gap) setHasOlder(true)
-        const fetched = await getChatDisplayNames(rows.map((row) => row.sender_id))
-        setNames((prev) => ({ ...prev, ...fetched }))
+        loadNames(rows)
       })
       .catch(() => {})
   }
@@ -385,8 +399,16 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
   // `loadOlderMessages` below) instead of jumping; anything else — the
   // initial load, a new message arriving — only snaps to the bottom if the
   // viewer was already there, so it never yanks someone back down mid-scroll.
+  // Reopening the panel (`collapsed`) draws a new list, which starts at its
+  // oldest message: that goes to the newest too, whatever was read before.
+  const shownListRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const el = listRef.current
+    if (el !== shownListRef.current) {
+      shownListRef.current = el
+      nearBottomRef.current = true
+      prevScrollHeightRef.current = null
+    }
     if (!el) return
     if (prevScrollHeightRef.current !== null) {
       el.scrollTop = el.scrollHeight - prevScrollHeightRef.current
@@ -394,7 +416,7 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
       return
     }
     if (nearBottomRef.current) el.scrollTop = el.scrollHeight
-  }, [messages])
+  }, [messages, collapsed])
 
   function handleListScroll(e: UIEvent<HTMLDivElement>) {
     const el = e.currentTarget
@@ -410,12 +432,14 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
     prevScrollHeightRef.current = listRef.current ? listRef.current.scrollHeight : null
     try {
       const older = await listOlderChatMessages(gameId, oldestId)
-      if (gameIdRef.current !== gameId) return
+      if (gameIdRef.current !== gameId) {
+        prevScrollHeightRef.current = null
+        return
+      }
       if (older.length < CHAT_PAGE_SIZE) setHasOlder(false)
       if (older.length > 0) {
         setMessages((prev) => mergeChatMessages(older, prev ?? []))
-        const fetchedNames = await getChatDisplayNames(older.map((row) => row.sender_id))
-        setNames((prev) => ({ ...prev, ...fetchedNames }))
+        loadNames(older)
       } else {
         prevScrollHeightRef.current = null
       }
@@ -490,8 +514,11 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
     setSending(true)
     setError(null)
     try {
-      await postChatMessage(gameId, uid, body)
-      setDraft('')
+      const posted = await postChatMessage(gameId, uid, body)
+      // Shown from the answer: Realtime, which delivers it again, can be down.
+      if (gameIdRef.current === gameId) setMessages((prev) => mergeChatMessages(prev ?? [], [posted]))
+      // Anything typed while it was on its way stays.
+      setDraft((current) => (current.trim() === body ? '' : current))
     } catch (err) {
       setError(toAppError(err, 'Failed to send message'))
     } finally {

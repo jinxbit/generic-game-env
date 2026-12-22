@@ -248,7 +248,7 @@ function RecipePick({ value, onChange, recipes, stage = 'annals', none }: { valu
     <>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {none !== undefined && <option value="">{none}</option>}
-        {recipes.filter((r) => r.stage === stage || r.stage === null || (stage === 'annals' && r.stage === 'witnesses')).map((r) => (
+        {recipes.filter((r) => r.stage === stage || r.stage === null || (stage === 'annals' && (r.stage === 'witnesses' || r.stage === 'storylines'))).map((r) => (
           <option key={r.name} value={r.name} disabled={!r.steps.length}>
             {r.name}
             {r.builtIn ? '' : ' (yours)'}
@@ -540,8 +540,9 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
   const [stepOptions, setStepOptions] = useState<Record<string, boolean>>(input?.stepOptions ?? {})
   // Empty: the lab default (copied into the run now); "none": no budget at all.
   const [budget, setBudget] = useState('')
-  // A witnesses recipe runs alone (lab.ts WITNESSES_ALONE): no relations, sources or formats asked or shown.
-  const alone = recipes.find((r) => r.name === recipe)?.stage === 'witnesses'
+  // A witnesses or storylines recipe runs alone (lab.ts ALONE): no relations, sources or formats asked or shown.
+  const aloneStage = recipes.find((r) => r.name === recipe)?.stage
+  const alone = aloneStage === 'witnesses' || aloneStage === 'storylines'
   const asked = { file, label: label || undefined, slices: slices.split(/\s+/).filter(Boolean), writer, from: writer === 'replay' ? from || undefined : undefined, ...(steps ? { steps: Number(steps) } : {}), ...(recipe !== 'game' ? { recipe } : {}), ...(relations && !alone ? { relations } : {}), ...(sources && !alone ? { sources } : {}), ...(formats.length && !alone ? { formats } : {}), ...(apiChosen(api) ? { api: cleanApi(api) } : {}), ...(Object.keys(stepOptions).length ? { stepOptions } : {}), ...(budget.trim() ? { budget: budget.trim() } : {}) }
   const submit = () => {
     setError(null)
@@ -578,7 +579,11 @@ function NewRunForm({ settings, runs, recipe: prefillRecipe, input }: { settings
         Recipe <RecipePick value={recipe} onChange={setRecipe} recipes={recipes} />
       </label>
       {alone ? (
-        <p className="muted small">The witnesses recipe runs on its own: no relations, sources or formats. Its histories read the engine&apos;s relations themselves, and its accounts are the sources.</p>
+        <p className="muted small">
+          {aloneStage === 'storylines'
+            ? 'A storylines recipe runs on its own: no annals, relations, sources or formats. The engine finds the threads that run through the game, and each gets one story.'
+            : 'The witnesses recipe runs on its own: no relations, sources or formats. Its histories read the engine\'s relations themselves, and its accounts are the sources.'}
+        </p>
       ) : (
         <>
           <label>
@@ -927,8 +932,8 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
           <label>
             Annals <RecipePick value={chosen.recipe} onChange={(r) => setOtherRecipes({ ...chosen, recipe: r })} recipes={recipes} />
           </label>
-          {recipes.find((r) => r.name === chosen.recipe)?.stage === 'witnesses' ? (
-            <p className="muted small">The witnesses recipe runs on its own: this run&apos;s relations, sources and formats are not carried over.</p>
+          {['witnesses', 'storylines'].includes(recipes.find((r) => r.name === chosen.recipe)?.stage ?? '') ? (
+            <p className="muted small">This recipe runs on its own: this run&apos;s relations, sources and formats are not carried over.</p>
           ) : (
             <>
               <label>
@@ -1075,7 +1080,7 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
       </div>
       {pick.stage === 0 && <Files id={id} paths={view.files.filter((f) => f.startsWith('0-game/') && f !== '0-game/game.json').concat('run.json')} />}
       {pick.stage === 1 && <Files id={id} paths={view.files.filter((f) => f.startsWith('1-story/'))} />}
-      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'histories.md', 'witnesses.md', 'names.md', 'annals.md', 'wording.md', 'ledger.md', 'relations.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
+      {pick.stage === 'run' && <Files id={id} paths={['summary.md', 'storylines.md', 'threads.md', 'threads.json', 'histories.md', 'witnesses.md', 'names.md', 'annals.md', 'wording.md', 'ledger.md', 'relations.md', 'sources.md', 'formats.md'].filter((f) => view.files.includes(f))} />}
       {pick.stage === 'run' && view.files.some((f) => f.startsWith('2-witnesses/')) && <Files id={id} paths={view.files.filter((f) => f.startsWith('2-witnesses/'))} />}
       {pick.stage === 'run' && <RunRecipe key={view.summary?.steps.at(-1)?.at ?? ''} id={id} onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
       {pick.stage === 'run' && config.relations && <RunRecipe key={`r${view.summary?.relationPasses?.at(-1)?.at ?? ''}`} id={id} path="recipe.relations.json" onSaved={(child) => (child ? (location.hash = `#/run/${enc(child)}`) : load())} />}
@@ -2094,7 +2099,7 @@ function RecipesScreen() {
               <td>
                 <a href={`#/recipe/${enc(r.name)}`}>{r.name}</a>
               </td>
-              <td className="small">{r.stage === 'formats' ? '4 · formats' : r.stage === 'sources' ? '3 · sources' : r.stage === 'relations' ? '2b · relations' : r.stage === 'annals' ? '2 · annals' : r.stage === 'witnesses' ? '2 · witnesses' : '–'}</td>
+              <td className="small">{r.stage === 'formats' ? '4 · formats' : r.stage === 'sources' ? '3 · sources' : r.stage === 'relations' ? '2b · relations' : r.stage === 'annals' ? '2 · annals' : r.stage === 'storylines' ? '2 · storylines' : r.stage === 'witnesses' ? '2 · witnesses' : '–'}</td>
               <td>{r.builtIn ? <span className="muted small">built in</span> : <span className="tag">yours</span>}</td>
               <td className="small">{r.steps.join(' → ') || '–'}</td>
               <td className="small">{r.description}</td>

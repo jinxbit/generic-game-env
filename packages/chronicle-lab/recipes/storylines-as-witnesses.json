@@ -1,0 +1,18 @@
+{
+  "description": "The other side of the storylines comparison: the same threads, each told as the witnesses recipe tells an event today, one account of the event the thread turns on (or of its nearest event with an account) from its culture sheet, author's setting, Frame where the author was near the decision, and name sheet, with the same models and prompts. An account that would go on from its author's earlier ones starts fresh here.",
+  "stage": "storylines",
+  "each": "thread",
+  "carry": [],
+  "steps": [
+    { "name": "thread", "kind": "code", "use": "storylineThread", "options": { "count": 6, "recalled": true }, "note": "The thread's record: its events, years, rulers, and what almost happened." },
+    { "name": "culture-brief", "kind": "code", "use": "threadCulture" },
+    { "name": "culture", "kind": "llm", "model": "claude-haiku-5-5", "effort": "low", "maxTokens": 2000, "note": "The people's culture sheet." },
+    { "name": "setting-brief", "kind": "code", "use": "threadSetting", "reads": ["culture"] },
+    { "name": "setting", "kind": "llm", "model": "claude-haiku-5-5", "effort": "low", "maxTokens": 2000, "note": "The account's author." },
+    { "name": "frame-brief", "kind": "code", "use": "threadFrame" },
+    { "name": "frame", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 16000, "fixWith": "withFrame", "note": "The reasons behind the action, only when the author was near the decision." },
+    { "name": "witness-brief", "kind": "code", "use": "threadWitness", "reads": ["culture", "setting", "frame"] },
+    { "name": "witness", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 4000, "note": "One account, 250 to 400 words." },
+    { "name": "keep", "kind": "code", "use": "keepStoryline" }
+  ]
+}

@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { model, REPO_ROOT } from './env.ts'
 import { hashOf, parseSlice } from './game.ts'
 import { formatPass, formatText, parseFormat, type FormatAsk, type FormatKind } from './formats.ts'
-import { GAME_RECIPE, loadRecipe } from './recipe.ts'
+import { GAME_RECIPE, loadRecipe, takesAnnalsPlace } from './recipe.ts'
 import { commit, findRun, newRunId, runConfig, withApi, writeJson, writeText, type RunConfig } from './store.ts'
 import type { ApiSettings } from './commands.ts'
 import { checkStepOptions } from './transforms.ts'
@@ -68,9 +68,10 @@ export function checkFormats(runs: string, asked: (string | FormatAsk)[]): Forma
  * A witnesses run takes the annals' place and runs nothing after them: no
  * relations (its histories read the engine's relation cues themselves), no
  * sources (its accounts are the sources) and no formats (they are made from
- * annals). Asking for one is refused, so it is never silently ignored.
+ * annals). A storylines run likewise: its stories come straight from the
+ * engine's threads. Asking for one is refused, so it is never silently ignored.
  */
-const WITNESSES_ALONE = 'A witnesses recipe runs on its own: it takes the annals\' place, and runs no relations, sources or formats (its histories read the engine\'s relations themselves; its accounts are the sources). Leave out --relations, --sources and --format.'
+const ALONE = 'A witnesses or storylines recipe runs on its own: it takes the annals\' place, and runs no relations, sources or formats. Leave out --relations, --sources and --format.'
 
 /**
  * Adds formats to a run (resume --format): they run after its annals, which
@@ -79,7 +80,7 @@ const WITNESSES_ALONE = 'A witnesses recipe runs on its own: it takes the annals
  */
 export function addFormats(runs: string, id: string, asked: (string | FormatAsk)[]): RunConfig {
   const c = runConfig(runs, id)
-  if (c.recipe && loadRecipe(runs, c.recipe).stage === 'witnesses') throw new Error(WITNESSES_ALONE)
+  if (c.recipe && takesAnnalsPlace(loadRecipe(runs, c.recipe).stage)) throw new Error(ALONE)
   const formats = checkFormats(runs, [...(c.formats ?? []), ...asked.filter((a) => !(c.formats ?? []).some((f) => formatText(f) === (typeof a === 'string' ? formatText(parseFormat(a)) : formatText(a))))])
   const config: RunConfig = { ...c, formats }
   writeJson(join(runs, id, 'run.json'), config)
@@ -95,14 +96,14 @@ export function createRun(runs: string, r: NewRun): RunConfig {
   slices.forEach(parseSlice)
   const recipe = r.recipe?.trim() || GAME_RECIPE
   const stage = loadRecipe(runs, recipe).stage
-  // A witnesses recipe takes the annals' place (witnesses.ts).
-  if (stage !== 'annals' && stage !== 'witnesses') throw new Error(`"${recipe}" is a ${stage} recipe: give it as ${stage === 'sources' ? 'the sources recipe (--sources)' : stage === 'relations' ? 'the relations recipe (--relations)' : 'a format (--format)'}.`)
+  // A witnesses or storylines recipe takes the annals' place (witnesses.ts, storylines.ts).
+  if (stage !== 'annals' && !takesAnnalsPlace(stage)) throw new Error(`"${recipe}" is a ${stage} recipe: give it as ${stage === 'sources' ? 'the sources recipe (--sources)' : stage === 'relations' ? 'the relations recipe (--relations)' : 'a format (--format)'}.`)
   const relations = r.relations?.trim() || undefined
   if (relations && loadRecipe(runs, relations).stage !== 'relations') throw new Error(`"${relations}" is not a relations recipe.`)
   const sources = r.sources?.trim() || undefined
   if (sources && loadRecipe(runs, sources).stage !== 'sources') throw new Error(`"${sources}" is not a sources recipe.`)
   const formats = checkFormats(runs, r.formats ?? [])
-  if (stage === 'witnesses' && (relations || sources || formats.length)) throw new Error(WITNESSES_ALONE)
+  if (takesAnnalsPlace(stage) && (relations || sources || formats.length)) throw new Error(ALONE)
   const stepOptions = checkStepOptions(r.stepOptions ?? {})
   const label = r.label?.trim() || [slices.length ? slices.join(' ') : 'whole game', recipe !== GAME_RECIPE ? recipe : '', relations ?? '', sources ?? '', formats.map((f) => f.recipe).join(' ')].filter(Boolean).join(', ')
   const id = newRunId(runs, label)
@@ -153,8 +154,8 @@ export function writerForRun(runs: string, config: RunConfig, name?: WriterName,
 export function rerunRun(runs: string, id: string, options: { recipe?: string; relations?: string; sources?: string; formats?: (string | FormatAsk)[]; label?: string; writer?: 'api' | 'batch' | 'manual'; api?: ApiSettings; stepOptions?: Record<string, boolean>; budget?: number | null } = {}): RunConfig {
   const c = runConfig(runs, id)
   const recipe = options.recipe ?? c.recipe
-  // A witnesses recipe runs alone: the input's relations, sources and formats are not carried over to it.
-  const alone = loadRecipe(runs, recipe || GAME_RECIPE).stage === 'witnesses'
+  // A witnesses or storylines recipe runs alone: the input's relations, sources and formats are not carried over to it.
+  const alone = takesAnnalsPlace(loadRecipe(runs, recipe || GAME_RECIPE).stage)
   const relations = options.relations ?? (alone ? undefined : c.relations)
   const sources = options.sources ?? (alone ? undefined : c.sources)
   const formats = options.formats ?? (alone ? undefined : c.formats)

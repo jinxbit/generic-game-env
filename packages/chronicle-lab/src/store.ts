@@ -11,9 +11,10 @@
 //     2-annals/turn-NN/   system.md, brief.md, reply.md, result.md, parsed.json, checks.json, metrics.json, step.json
 //     3-sources/turn-NN/<subject>/   a sources pass (stage 3), when the run has them
 //     4-formats/<kind>/<what>/       a format (stage 4): a story, a podcast episode, an article
+//     4-formats/storyline/<thread>/  a storyline's story (a storylines run: threads.json, threads.md, storylines.md)
 //     annals.md, ledger.md   the annals and ledger the run wrote, whole (sources.md, formats.md)
 import { runSpent } from './budget.ts'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { execSync } from 'node:child_process'
 import { REPO_ROOT } from './env.ts'
@@ -60,6 +61,11 @@ export interface RunConfig {
   parent?: { id: string }
   /** The repo commit the run's code came from (a dirty tree is marked). */
   commit: string
+}
+
+/** Folders directly inside a folder. */
+export function subfolders(dir: string): string[] {
+  return existsSync(dir) ? readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()).sort() : []
 }
 
 export function writeText(file: string, text: string): void {

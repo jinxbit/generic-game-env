@@ -205,6 +205,13 @@ export function replayedSeqs(exportText: string): Map<number, number> {
   return out
 }
 
+/** The feed of the export as it was played: the orders taken back are only there (prepare's replay has the effective moves alone). Null when it can't be read. */
+export function recalledFeed(exportText: string): NarrativeFeed | null {
+  registerSevenAges()
+  const feed = narrativeFeed(freshState(decodeExport(exportText)))
+  return feed.problem ? null : feed
+}
+
 export function prepare(exportText: string, slices: Slice[]): { state: GameState; feed: NarrativeFeed; story: StoryEvent[]; slice: number[] | null; replay: string | null } {
   registerSevenAges()
   const exported = decodeExport(exportText)

@@ -21,7 +21,7 @@ import { briefOrigins } from './origins.ts'
 import { judgePrompts, runJudge } from './judge.ts'
 import { addFormats, createRun, rerunRun, SAMPLE_GAME, setRunBudget, writerFor, writerForRun, type NewRun } from './lab.ts'
 import { parseBudget, readSettings, runSpent, setDefaultBudget } from './budget.ts'
-import { checkRecipe, GAME_RECIPE, listRecipes, loadRecipe, recipeView, saveRecipe, type Recipe } from './recipe.ts'
+import { checkRecipe, GAME_RECIPE, listRecipes, loadRecipe, recipeView, saveRecipe, type Recipe, takesAnnalsPlace } from './recipe.ts'
 import type { ApiSettings } from './commands.ts'
 import { declaredOptions, TRANSFORMS } from './transforms.ts'
 import { executeRun, subfolders, type ChainStep, type RunSummary, type StepRecord } from './run.ts'
@@ -168,7 +168,7 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
       recipe = JSON.parse(text) as Recipe
       checkRecipe(recipe)
       const stage = path === 'recipe.json' ? 'annals' : path === 'recipe.relations.json' ? 'relations' : 'sources'
-      if (recipe.stage !== stage) throw new Error(`${path} holds a ${stage} recipe.`)
+      if (recipe.stage !== stage && !(stage === 'annals' && takesAnnalsPlace(recipe.stage))) throw new Error(`${path} holds a ${stage} recipe.`)
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : String(e))
     }
@@ -176,12 +176,12 @@ export function saveFile(runs: string, id: string, path: string, text: string): 
     return
   }
   const name = path.split('/').pop() ?? ''
-  // A witnesses period's plan: yours to edit (witnesses.ts resolvePlan keeps it), if it still reads as JSON.
-  if (/^2-witnesses\/turn-\d+\/plan\.json$/.test(path)) {
+  // A witnesses period's plan, a storylines run's threads: yours to edit (resolvePlan, resolveThreads keep it), if it still reads as JSON.
+  if (/^2-witnesses\/turn-\d+\/plan\.json$/.test(path) || path === 'threads.json') {
     try {
       JSON.parse(text)
     } catch (e) {
-      throw new HttpError(400, `plan.json must stay JSON: ${e instanceof Error ? e.message : String(e)}`)
+      throw new HttpError(400, `${name} must stay JSON: ${e instanceof Error ? e.message : String(e)}`)
     }
     writeText(file, text)
     return

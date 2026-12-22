@@ -49,7 +49,8 @@ export interface FormatContext {
 
 /** The checks of a kept format: what it was made from, how long it is, and what the game's checks found. */
 export interface FormatChecks {
-  kind: FormatKind
+  /** A format's kind, or `storyline` (storylines.ts). */
+  kind: FormatKind | 'storyline'
   /** What it is about, as the brief took it (`annal:75`, `empire:e69`, the podcast's request). */
   about: string
   title: string

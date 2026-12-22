@@ -489,6 +489,41 @@ taken or a battle, gets a second account from the opposite side). Models
 are the recipe's per step; change one for a run as for any step
 (`--api witnesses/compile=@claude-sonnet-5-5`).
 
+## Storylines (recipes `storylines` and `storylines-as-witnesses`)
+
+One story per thread that runs through many turns, in place of the annals
+(Lior, 22 Dec 2026). Give it as the run's recipe
+(`npm run lab -- run <game> --recipe storylines --writer batch`); it runs
+alone, as the witnesses do. The engine finds the threads
+(`packages/seven-ages/src/chronicleStorylines.ts`: a conqueror conquered in
+turn, a land that passes from hand to hand, a faith taken up and dropped),
+picks six that differ in kind and events, and casts each with seeded rolls
+(`chronicleTellings.ts`; menus in `data/chronicleTellings.ts`): the event it
+turns on, a teller with something to lose, what the reader knows and the
+teller does not, a listener, a thing that passes through the events, a form.
+All of that is free; then one call per thread, all at once.
+
+| File | What |
+| --- | --- |
+| `threads.md` | Every thread picked, its events and cast, and what was found and not picked. |
+| `threads.json` | The same, yours to edit; resuming writes again only the stories you changed. |
+| `storylines.md` | The stories. |
+| `4-formats/storyline/<thread>/` | Each story's steps: `1-thread` (its history), `2-brief`, `3-tell`, `4-keep`. |
+
+`--steps 3` tells only the first three threads; `--steps 0` finds and casts
+them and asks nothing. The option `storylineThread.recalled` (on in both
+recipes, `=off` to leave it out) tells what almost happened: a march or plan a
+ruler gave and took back, read from the export's log as it was played. A
+thread built on those, or on a ruler's beliefs, is private to that ruler's
+player until the game ends; `threads.md` says so.
+
+To compare: `storylines-as-witnesses` tells the same threads the way the
+witnesses recipe tells an event today (one account of the thread's turn, same
+prompts and models). `judge` scores the two on a rubric of their own
+(faithful, people, context, voice, for the reader), with the thread's history
+and never the brief, so it can't tell which recipe wrote which. For Opus:
+`--api storylines/tell=@claude-opus-5-5`.
+
 ## Stage 3: the sources
 
 `--sources <recipe>` (or the Sources picker on the new-run form) adds

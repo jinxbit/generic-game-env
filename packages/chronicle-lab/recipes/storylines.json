@@ -1,0 +1,12 @@
+{
+  "description": "Storylines (Lior, 22 Dec 2026): in place of the annals, one story per thread that runs through many turns. The engine finds the threads (a conqueror conquered in turn, a place passing from hand to hand, a faith taken up and dropped), picks six, and casts each with seeded rolls: the event it turns on, a teller with something to lose, what the reader knows and the teller does not, a listener, a thing that passes through the events, a form; orders a ruler gave and took back are told as what almost happened. Then one call per thread writes it.",
+  "stage": "storylines",
+  "each": "thread",
+  "carry": [],
+  "steps": [
+    { "name": "thread", "kind": "code", "use": "storylineThread", "options": { "count": 6, "recalled": true }, "note": "The thread's record: its events, years, rulers, and what almost happened." },
+    { "name": "brief", "kind": "code", "use": "storylineBrief", "note": "The record, then the cast: about 400 tokens." },
+    { "name": "tell", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 8000, "fixWith": "keepStoryline", "note": "One story, 300 to 400 words." },
+    { "name": "keep", "kind": "code", "use": "keepStoryline", "note": "The story as a reader sees it, and its checks." }
+  ]
+}

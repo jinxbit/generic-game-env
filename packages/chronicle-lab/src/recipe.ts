@@ -29,6 +29,10 @@
 // names for each history due), so a step's model, effort and system prompt
 // come from the recipe while its brief comes from the engine.
 //
+// A `storylines` recipe (stage "storylines", each "thread") takes the annals'
+// place too: its runner (storylines.ts) finds and casts the game's threads and
+// runs the steps once per thread, all at once.
+//
 // Built-in recipes are in packages/chronicle-lab/recipes/; your own go in
 // <runs>/recipes/ and win over a built-in of the same name. A prompt or
 // system value ending in `.md` is read from a file beside the recipe. A run
@@ -66,15 +70,15 @@ export interface Recipe {
   name: string
   description: string
   /** The stage it runs: the base annals (stage 2), the relations laid over them (after each turn's annals), the sources (stage 3, the invented annals) or a format players read (stage 4). */
-  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'witnesses'
+  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'witnesses' | 'storylines'
   /**
    * What one pass covers: an annals turn, or one empire's action in a turn
    * (`action`: Translate's split, chronicleFrame.ts, a pass per action, its
    * folder `turn-05-e27`); for the sources, one subject whose meta-annal is due
    * after a turn's annals; for the relations, a turn; for a format, its kind (one pass per format the
-   * run asks for, after all the annals).
+   * run asks for, after all the annals); for storylines, one thread.
    */
-  each: 'turn' | 'action' | 'subject' | FormatKind
+  each: 'turn' | 'action' | 'subject' | 'thread' | FormatKind
   /**
    * A relations recipe's mode: `live` (the default) writes every pair each
    * period as it happens (chronicleRelations.ts); `hindsight` writes a pair's
@@ -91,6 +95,9 @@ export interface Recipe {
 
 /** The steps a witnesses recipe must have, by name (witnesses.ts calls each in its place). */
 export const WITNESS_STEP_NAMES = ['plan', 'culture', 'setting', 'frame', 'witness', 'compile-setting', 'compile', 'names', 'keep']
+
+/** The stages that take the annals' place and run alone: no annals, relations, sources or formats beside them. */
+export const takesAnnalsPlace = (stage: string | null | undefined) => stage === 'witnesses' || stage === 'storylines'
 
 /** The recipe the game runs today; a run without one (made before recipes) ran this. */
 export const GAME_RECIPE = 'game'
@@ -162,13 +169,13 @@ export function readsOf(recipe: Recipe, index: number): string[] {
 /** Throws with every mistake in a recipe, so a bad one never starts a run. */
 export function checkRecipe(recipe: Recipe): void {
   const problems: string[] = []
-  if (recipe.stage !== 'annals' && recipe.stage !== 'relations' && recipe.stage !== 'sources' && recipe.stage !== 'formats' && recipe.stage !== 'witnesses') problems.push(`stage "${recipe.stage}": "annals", "relations", "sources", "formats" or "witnesses"`)
-  const each: string[] = recipe.stage === 'relations' || recipe.stage === 'witnesses' ? ['turn'] : recipe.stage === 'sources' ? ['subject'] : recipe.stage === 'formats' ? [...FORMAT_KINDS] : ['turn', 'action']
+  if (recipe.stage !== 'annals' && recipe.stage !== 'relations' && recipe.stage !== 'sources' && recipe.stage !== 'formats' && !takesAnnalsPlace(recipe.stage)) problems.push(`stage "${recipe.stage}": "annals", "relations", "sources", "formats", "witnesses" or "storylines"`)
+  const each: string[] = recipe.stage === 'relations' || recipe.stage === 'witnesses' ? ['turn'] : recipe.stage === 'storylines' ? ['thread'] : recipe.stage === 'sources' ? ['subject'] : recipe.stage === 'formats' ? [...FORMAT_KINDS] : ['turn', 'action']
   if (!each.includes(recipe.each)) problems.push(`each "${recipe.each}": ${recipe.stage} passes are by ${each.map((e) => `"${e}"`).join(' or ')}`)
   if (recipe.mode !== undefined && (recipe.stage !== 'relations' || (recipe.mode !== 'live' && recipe.mode !== 'hindsight'))) problems.push(`mode "${recipe.mode}": only a relations recipe has one, "live" or "hindsight"`)
   if (recipe.annalsCause && recipe.mode !== 'hindsight') problems.push('annalsCause: only a hindsight relations recipe gives the annals a cause')
-  // A witnesses recipe reuses the annals' Frame (its frame step's fixWith is withFrame).
-  const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage || (recipe.stage === 'witnesses' && TRANSFORMS[t].stage === 'annals' && !TRANSFORMS[t].keeps))
+  // A witnesses or storylines recipe reuses the annals' Frame (its frame step's fixWith is withFrame).
+  const fits = (t: string | undefined) => !!t && !!TRANSFORMS[t] && (TRANSFORMS[t].stage === 'any' || TRANSFORMS[t].stage === recipe.stage || (takesAnnalsPlace(recipe.stage) && TRANSFORMS[t].stage === 'annals' && !TRANSFORMS[t].keeps))
   if (!recipe.steps?.length) problems.push('it has no steps')
   const names = new Set<string>()
   recipe.steps?.forEach((s, i) => {

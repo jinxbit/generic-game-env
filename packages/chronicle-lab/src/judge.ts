@@ -18,7 +18,9 @@
 // - One rubric for the annals, the same every time so scores stay
 //   comparable: five criteria scored 1 to 10, 50 in all. A sources pass is
 //   scored on the sources rubric, and a format (stage 4: a story, an
-//   episode, an article) on the formats rubric, with the brief its run sent.
+//   episode, an article) on the formats rubric, with the brief its run sent;
+//   a storyline on the storylines rubric, with its thread's history (the
+//   first step's output, the same for every recipe), never the brief.
 // - Lior's own marks (1 to 5 per turn of a run, marks.json) are the ground
 //   truth: the report says how often the judge agreed with them.
 //
@@ -71,11 +73,21 @@ export const FORMATS_CRITERIA = [
   { key: 'reader', label: 'For the reader', about: "For a reader who knows nothing of the game: no game words, nothing that needs the board; fresh, with no stock devices (omens, last words, a dawn of hope); worth reading to the end." },
 ] as const
 
-export type Criterion = (typeof CRITERIA)[number]['key'] | (typeof SOURCES_CRITERIA)[number]['key'] | (typeof FORMATS_CRITERIA)[number]['key']
+/** The storylines' rubric (one thread that runs through many turns, told once): five criteria, 1 to 10 each. */
+export const STORYLINES_CRITERIA = [
+  { key: 'faithful', label: 'Faithful', about: "Faithful to the thread's history: its events, their order, who did what to whom and who won are kept. People, scenes and private matters may be invented freely; a public event the history doesn't have may not." },
+  { key: 'people', label: 'People', about: 'Peoples act through persons: someone wants something, stands to lose something and does something about it, and is a particular person rather than a type.' },
+  { key: 'context', label: 'Context', about: 'The event has a past and a meaning: a reader comes away knowing how it came to this and why it matters, from the story itself and not from a lecture.' },
+  { key: 'voice', label: 'Voice', about: 'A voice of its own, fitting its teller, form and world, held throughout; not a generic historical voice.' },
+  { key: 'reader', label: 'For the reader', about: 'Worth reading to the end by someone who knows nothing of the game: fresh, with no stock devices and no game words, and an ending that stays with them.' },
+] as const
+
+const CRITERIA_BY_STAGE = { annals: CRITERIA, sources: SOURCES_CRITERIA, formats: FORMATS_CRITERIA, storylines: STORYLINES_CRITERIA } as const
+
+export type Criterion = (typeof CRITERIA)[number]['key'] | (typeof SOURCES_CRITERIA)[number]['key'] | (typeof FORMATS_CRITERIA)[number]['key'] | (typeof STORYLINES_CRITERIA)[number]['key']
 export type Scores = Partial<Record<Criterion, number>>
 
-export const criteriaOf = (stage: Stage) => (stage === 'sources' ? SOURCES_CRITERIA : stage === 'formats' ? FORMATS_CRITERIA : CRITERIA)
-
+export const criteriaOf = (stage: Stage) => CRITERIA_BY_STAGE[stage]
 
 
 /** The ±2 of 50 measured on 9 Dec 2026, used until a comparison has measured enough of its own. */
@@ -88,10 +100,12 @@ function judgeSystem(stage: Stage): string {
     ? "You judge two sets of sources written for the same meta-annal of a people's annals (oral traditions, inscriptions, later historians, rivals' versions that came to light about it), each by a different writer from the same brief. The annals are fixed; sources only explain them."
     : stage === 'formats'
       ? "You judge two pieces of the same kind (a short story, a podcast episode's script, or an encyclopedia article) written for the players of a game from its world's annals, each by a different writer from its brief. The annals are fixed history; a piece tells them in its own form."
-      : "You judge two accounts of the same stretch of a people's annals, written from the same brief by two different writers."
+      : stage === 'storylines'
+        ? "You judge two short pieces about the same thread of an invented ancient world's history, by two different writers. The thread's events are fixed; how it is told, by whom and which part is dwelt on is the writer's choice. Each writer had the thread's history below, and chose what to tell of it."
+        : "You judge two accounts of the same stretch of a people's annals, written from the same brief by two different writers."
   return `${intro} You do not know which writer is which, and the order they are shown in means nothing.
 
-Score each on five criteria, 1 to 10 each (10 = as good as such ${stage === 'sources' ? 'sources' : stage === 'formats' ? 'pieces' : 'annals'} get; 5 = adequate; 1 = fails it):
+Score each on five criteria, 1 to 10 each (10 = as good as such ${stage === 'sources' ? 'sources' : stage === 'formats' || stage === 'storylines' ? 'pieces' : 'annals'} get; 5 = adequate; 1 = fails it):
 
 ${crit.map((c) => `- ${c.key}: ${c.about}`).join('\n')}
 
@@ -116,7 +130,9 @@ canonBreaches: anything an account tells that the brief contradicts or does not 
 export const JUDGE_SYSTEM = judgeSystem('annals')
 export const SOURCES_JUDGE_SYSTEM = judgeSystem('sources')
 export const FORMATS_JUDGE_SYSTEM = judgeSystem('formats')
-const systemOf = (stage: Stage) => (stage === 'sources' ? SOURCES_JUDGE_SYSTEM : stage === 'formats' ? FORMATS_JUDGE_SYSTEM : JUDGE_SYSTEM)
+export const STORYLINES_JUDGE_SYSTEM = judgeSystem('storylines')
+const SYSTEMS: Record<Stage, string> = { annals: JUDGE_SYSTEM, sources: SOURCES_JUDGE_SYSTEM, formats: FORMATS_JUDGE_SYSTEM, storylines: STORYLINES_JUDGE_SYSTEM }
+const systemOf = (stage: Stage) => SYSTEMS[stage]
 
 /**
  * The brief for one turn in one order. `material` is the brief the writers
@@ -125,8 +141,8 @@ const systemOf = (stage: Stage) => (stage === 'sources' ? SOURCES_JUDGE_SYSTEM :
  * each account is held to its own brief.
  */
 export function judgeBrief(material: string, x: string, y: string, stage: Stage = 'annals', materialY?: string): string {
-  const [what, account] = stage === 'sources' ? ['The meta-annal', 'Sources'] : stage === 'formats' ? ['The brief', 'Piece'] : ['The brief', 'Account']
-  const told = stage === 'sources' ? 'wrote sources for' : 'were given'
+  const [what, account] = stage === 'sources' ? ['The meta-annal', 'Sources'] : stage === 'formats' ? ['The brief', 'Piece'] : stage === 'storylines' ? ["The thread's history", 'Piece'] : ['The brief', 'Account']
+  const told = stage === 'sources' ? 'wrote sources for' : stage === 'storylines' ? 'told a thread of' : 'were given'
   // The shared brief first and marked for caching, so the second order reads it from the cache.
   if (materialY === undefined || materialY.trim() === material.trim()) return `# ${what} both writers ${told}\n\n${material.trim()}\n\n${CACHE_MARK}# ${account} X\n\n${x.trim()}\n\n# ${account} Y\n\n${y.trim()}\n`
   // Both briefs first, in an order that hides which run is which and is the same in both orders (so the second reads them from the cache), then the accounts.
@@ -161,8 +177,11 @@ export function parseJudgeReply(reply: string, stage: Stage = 'annals'): JudgeRe
   return { X: account('X'), Y: account('Y'), prefers, margin: String(data.margin ?? ''), why: String(data.why ?? '') }
 }
 
+/** Every rubric's keys, once each (two rubrics may share one). */
+const ALL_KEYS = [...new Set(Object.values(CRITERIA_BY_STAGE).flatMap((cs) => cs.map((c) => c.key as Criterion)))]
+
 /** An account's total, of 50: the sum of whichever rubric's scores it has. */
-export const total = (s: Scores) => [...CRITERIA, ...SOURCES_CRITERIA].reduce((n, c) => n + (s[c.key] ?? 0), 0)
+export const total = (s: Scores) => ALL_KEYS.reduce((n, k) => n + (s[k] ?? 0), 0)
 
 /** One order of one turn: A shown as X (`a-first`) or B shown as X (`b-first`). */
 export type Order = 'a-first' | 'b-first'
@@ -253,6 +272,7 @@ export function passIn(runs: string, id: string, pass: string): string {
 /** A turn's kept annals as the judge reads them: the entries' dates, places and text, nothing about how they were made. */
 export function keptAccount(runs: string, id: string, named: string): string | null {
   const pass = passIn(runs, id, named)
+  if (stageOf(pass) === 'storylines') return readJson<{ text: string }>(join(runs, id, passLayout(join(runs, id), pass).keep, 'parsed.json'))?.text.concat('\n') ?? null
   if (stageOf(pass) === 'formats') {
     // A format as the judge reads it: the kept piece as a reader sees it, without the checks or how it was made.
     if (!existsSync(join(runs, id, passLayout(join(runs, id), pass).keep, 'parsed.json'))) return null
@@ -293,6 +313,8 @@ export function sentBrief(runs: string, id: string, named: string): string | nul
   const pass = passIn(runs, id, named)
   const l = passLayout(join(runs, id), pass)
   const at = (dir: string, f: string) => readText(join(runs, id, dir, f))
+  // A storyline: its thread's history, the same whichever recipe told it, never the cast or the author one recipe rolled.
+  if (stageOf(pass) === 'storylines') return at(l.brief, 'output.override.md') ?? at(l.brief, 'output.md')
   // A recipe that enriches the brief (a frame, reasons): the account was written from the enriched one.
   const told = enrichedWrite(join(runs, id), pass)
   const enriched = told ? (at(told, 'brief.override.md') ?? at(told, 'brief.md')) : null
@@ -386,7 +408,7 @@ export async function runJudge(runs: string, a: string, b: string, writer: Write
     const turn = Number(/turn-(\d+)/.exec(pass)?.[1] ?? 0)
     const subjectIn = (id: string) => {
       const r = readJson<{ subject?: string; format?: { about: string } | null }>(join(runs, id, pass, 'pass.json'))
-      return stage === 'formats' ? r?.format?.about : r?.subject
+      return stage === 'formats' || stage === 'storylines' ? r?.format?.about : r?.subject
     }
     const subject = stage === 'annals' ? undefined : subjectIn(a) ?? subjectIn(b)
     const item = { pass, turn, stage, ...(subject ? { subject } : {}) }
@@ -496,7 +518,7 @@ export function scoreReport(r: { a: JudgeReport['a']; b: JudgeReport['b']; model
     noise: { band, measured, samples: diffs.length, prior },
     totals: { a: count('A'), b: count('B'), noise: count('noise'), split: count('split'), same: count('same'), pending: r.turns.length - count('A') - count('B') - count('noise') - count('split') - count('same'), usd: usdSum, input: cost.reduce((n, m) => n + m.input, 0), output: cost.reduce((n, m) => n + m.output, 0), estimated: cost.some((m) => m.estimated) },
     agreement: { turns: marked.length, agreed },
-    criteria: (['annals', 'sources', 'formats'] as const).flatMap((stage) => {
+    criteria: (['annals', 'sources', 'formats', 'storylines'] as const).flatMap((stage) => {
       const these = judged.filter((t) => t.stage === stage)
       return these.length ? criteriaOf(stage).map((c) => ({ stage, key: c.key, label: c.label, a: mean(these.flatMap((t) => t.orders.map((o) => o.a![c.key] ?? 0))), b: mean(these.flatMap((t) => t.orders.map((o) => o.b![c.key] ?? 0))) })) : []
     }),
@@ -532,7 +554,7 @@ export function judgeMarkdown(r: JudgeReport): string {
   out.push('| Pass | A /50 | B /50 | B − A | Verdict | Your marks A / B |', '| --- | --- | --- | --- | --- | --- |')
   for (const t of r.turns) out.push(`| ${itemLabel(t)} | ${t.totalA ?? '–'} | ${t.totalB ?? '–'} | ${t.gap === undefined ? '–' : (t.gap > 0 ? '+' : '') + t.gap} | ${winnerText(t)}${t.briefsDiffer ? ' (briefs differ: each judged against its own)' : ''} | ${t.marks?.a ?? '–'} / ${t.marks?.b ?? '–'} |`)
   out.push('', '| Criterion | A | B |', '| --- | --- | --- |')
-  for (const c of r.criteria) out.push(`| ${c.stage === 'sources' ? 'Sources: ' : c.stage === 'formats' ? 'Formats: ' : ''}${c.label} | ${c.a} | ${c.b} |`)
+  for (const c of r.criteria) out.push(`| ${c.stage === 'sources' ? 'Sources: ' : c.stage === 'formats' ? 'Formats: ' : c.stage === 'storylines' ? 'Storylines: ' : ''}${c.label} | ${c.a} | ${c.b} |`)
   out.push('')
   for (const t of r.turns.filter((t) => t.orders.length)) {
     out.push(`## ${itemLabel(t)}`, '')

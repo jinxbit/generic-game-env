@@ -12,6 +12,7 @@ import { unfoldingBrief, varietyBrief } from '@game-platform/seven-ages/lab'
 import { grudgeProblems, grudgesFed, actionFor, frameBrief as frameBriefOf, frameFixRequest, FRAME_SYSTEM, parseFrameReply, scopeOf, scopeText, actionText, toldFixRequest, toldProblems, withFrame as withFrameOf, parseRelationsReply, parseThreadsReply, threadsBrief as threadsBriefOf, threadsFixRequest, recordRolls, relationsBrief as relationsBriefOf, relationsFixRequest, withRelations, annalsAction, annalsFixRequest, parseReasonsReply, reasonsBrief as reasonsBriefOf, reasonsFixRequest, REASONS_SYSTEM, withReasons as withReasonsOf, annalsLedger, CHRONICLE_SYSTEM, critiqueRequest, expandBrief, nextPass, parseCritiqueReply, passMeta, sourcesAction, sourcesRequest, subjectName, type AIRequest, type AnnalCritiquePoint, type AnnalSource, type GameAction, type GameState, type NarrativeFeed, type ParsedSources, type Roll } from '@game-platform/seven-ages/lab'
 import { checksOf, resultMarkdown, type StepChecks } from './annalsChecks.ts'
 import { ledgerNames } from './metrics.ts'
+import { STORYLINE_TRANSFORMS, type StorylineContext } from './storylines.ts'
 import { FORMAT_TRANSFORMS, type FormatChecks, type FormatContext } from './formats.ts'
 
 /** What a step hands on: its text (a brief, a reply, a result), the system prompt that goes with it, and data. */
@@ -44,6 +45,8 @@ export interface PassContext {
   events: number[]
   /** A formats pass (stage 4): its kind and what it is about. */
   format?: FormatContext
+  /** A storylines pass: its thread, cast. */
+  storyline?: StorylineContext
   /** The empires an empire slice narrows the run to (`empire:e69`). */
   sliceEmpires?: string[]
   /** The run's last period (the record's, or its slice's): where a looking-back relations pass ends a rivalry that never came to war. */
@@ -76,7 +79,7 @@ export interface TransformResult {
 export interface Transform {
   name: string
   /** The stage whose recipes may use it (`any`: every stage). */
-  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'witnesses' | 'any'
+  stage: 'annals' | 'relations' | 'sources' | 'formats' | 'witnesses' | 'storylines' | 'any'
   description: string
   /** Keeps a pass's result: a recipe ends with one. */
   keeps?: boolean
@@ -542,7 +545,7 @@ const keepWitnessesT: Transform = {
   run: () => byWitnessRunner('keepWitnesses'),
 }
 
-export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, threadsBrief: threadsBriefT, keepThreads: keepThreadsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS, witnessPlan: witnessPlanT, keepWitnesses: keepWitnessesT }
+export const TRANSFORMS: Record<string, Transform> = { annalsBrief, annalsChecks, keepAnnals, keepTold, reasonsBrief: reasonsBriefT, withReasons: withReasonsT, action: actionT, scope: scopeT, frameBrief: frameBriefT, withFrame: withFrameT, relationsBrief: relationsBriefT, keepRelations: keepRelationsT, threadsBrief: threadsBriefT, keepThreads: keepThreadsT, critiqueBrief, sourcesBrief: sourcesBriefT, expandBrief: expandBriefT, keepSources, pickBest, ...FORMAT_TRANSFORMS, witnessPlan: witnessPlanT, keepWitnesses: keepWitnessesT, ...STORYLINE_TRANSFORMS }
 
 /** A declared transform option, by its key `<transform>.<name>` (e.g. `frameBrief.noHindsight`). */
 export interface DeclaredOption { key: string; transform: string; name: string; label: string; question: string; stage: Transform['stage'] }

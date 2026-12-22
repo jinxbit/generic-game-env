@@ -32,3 +32,7 @@ export { accountChecks, aRole, checkWitnessPlan, compileBrief, compileMaterial, 
 export { ACCOUNTS_FEWER, ACCOUNTS_MORE, ACCOUNTS_PER_PERIOD } from './data/chronicleWitnesses.ts'
 export { calendar, yearText } from './chronicleReadings.ts'
 export { age as worldAge, warOutcome } from './chronicleRelations.ts'
+// Storylines told (the lab's `storylines` recipes): the patterns that run through many turns, cast and briefed.
+export { findStorylines, storylinesOf, type Storyline } from './chronicleStorylines.ts'
+export { castMarkdown, castStoryline, checkCast, pickStorylines, readStorylineReply, recalledOrders, storylineBrief, storylineRecord, storylineSlug, witnessOfHinge, type CastStoryline, type RecalledOrder } from './chronicleTellings.ts'
+export type { TurnSpan } from './chronicleReadings.ts'

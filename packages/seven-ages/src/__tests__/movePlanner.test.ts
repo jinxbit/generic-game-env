@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Planning a Manoeuvre on the map: destinations come from the engine's own
 // move(), and the queued moves go in as one MOVES action — one log entry.
 

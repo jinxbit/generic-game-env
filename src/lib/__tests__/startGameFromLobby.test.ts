@@ -273,4 +273,27 @@ describe('startGameFromLobby (ruleEnforcementEnabled)', () => {
     expect(updateResult.error).toBeTruthy()
     expect(stack.db.table('games').find((row) => row.id === game.id)?.status).toBe('lobby')
   })
+
+  it('seats two people who join at the same moment, instead of refusing one with a database error', async () => {
+    currentClient = stack.clientFor(ALICE)
+    const { game } = await createGame({ name: 'Rush', gameType: 'unique-pick', playMode: 'live', userId: ALICE, displayName: 'Alice', avatarUrl: null })
+    // Carol takes seat 1 after Bob read it as free and before his own insert lands.
+    const bob = stack.clientFor(BOB)
+    let raced = false
+    currentClient = {
+      from(table: string) {
+        const query = bob.from(table)
+        const insert = query.insert.bind(query)
+        query.insert = ((row: Record<string, unknown>) => {
+          if (!raced) stack.db.insert({ role: 'service_role', userId: null }, 'players', [{ ...row, user_id: CAROL, display_name: 'Carol' }])
+          raced = true
+          return insert(row as never)
+        }) as typeof query.insert
+        return query
+      },
+    } as unknown as SupabaseClient
+    const seated = await joinGame({ game, userId: BOB, displayName: 'Bob', avatarUrl: null })
+    expect(raced).toBe(true)
+    expect(seated).toMatchObject({ user_id: BOB, seat_index: 2 })
+  })
 })

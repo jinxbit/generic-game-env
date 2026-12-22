@@ -22,7 +22,6 @@ import { definitionFor, type Action } from '@game-platform/sdk'
 import { hydrateStateHistory } from '../../../src/lib/historyStubs.ts'
 import {
   applyActionEnforced,
-  corsHeaders,
   getCallerUserId,
   historyEntryReader,
   historyStorageOf,
@@ -34,6 +33,7 @@ import {
   readRandomSeed,
   respondToWrite,
   requiresOwnerOverride,
+  serveGameEndpoint,
   serviceRoleClient,
   writeGameStateCAS,
 } from '../_shared/gameEnforcement.ts'
@@ -56,9 +56,7 @@ interface ApplyActionRequest {
   viewLog?: boolean
 }
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-
+serveGameEndpoint('apply-action', async (req) => {
   const callerUserId = await getCallerUserId(req)
   if (!callerUserId) return jsonResponse(401, { ok: false, error: 'Not authenticated.' })
 

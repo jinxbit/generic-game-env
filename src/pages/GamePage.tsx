@@ -418,7 +418,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
 
     const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, edgeReads, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current, pushUserId)
     const unsubscribePlayers = subscribeToPlayers(gameId, () => {
-      void listPlayers(gameId).then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
+      listPlayers(gameId)
+        .then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
+        .catch(() => {})
     })
     // Merge onto the last known row: Realtime omits an unchanged TOASTed
     // column (a large `settings`) from an UPDATE's payload.

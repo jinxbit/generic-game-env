@@ -343,30 +343,41 @@ export function ChatPanel({ gameId, players, canPost = true, open, onUnreadCount
 
   useEffect(() => {
     if (!enabled || !userId) return
-    return subscribeToChatMessages(gameId, (message) => {
-      setMessages((prev) => mergeChatMessages(prev ?? [], [message]))
-      void getChatDisplayNames([message.sender_id])
-        .then((fetched) => setNames((prev) => ({ ...prev, ...fetched })))
-        .catch(() => {})
-    })
+    return subscribeToChatMessages(
+      gameId,
+      (message) => {
+        setMessages((prev) => mergeChatMessages(prev ?? [], [message]))
+        void getChatDisplayNames([message.sender_id])
+          .then((fetched) => setNames((prev) => ({ ...prev, ...fetched })))
+          .catch(() => {})
+      },
+      () => catchUpRef.current(),
+    )
   }, [enabled, userId, gameId])
 
-  // A tab that slept (a phone switched to another app) misses the messages
-  // sent meanwhile, since Realtime replays nothing: read the newest page again.
-  // A failure is left alone; the next return to the tab tries again.
-  useRefetchOnVisible(() => {
+  /**
+   * Reads the newest page again: a tab that slept (a phone switched to another
+   * app) or lost its connection misses the messages sent meanwhile, since
+   * Realtime replays nothing. A failure is left alone; the next return to the
+   * tab tries again.
+   */
+  function catchUp() {
     if (!enabled || !userId || messages === null) return
     const forGame = gameId
+    const loadedMessages = messages
     void listChatMessages(forGame)
       .then(async (rows) => {
         if (gameIdRef.current !== forGame) return
         setMessages((prev) => catchUpChatMessages(prev ?? [], rows, CHAT_PAGE_SIZE).messages)
-        if (catchUpChatMessages(messages, rows, CHAT_PAGE_SIZE).gap) setHasOlder(true)
+        if (catchUpChatMessages(loadedMessages, rows, CHAT_PAGE_SIZE).gap) setHasOlder(true)
         const fetched = await getChatDisplayNames(rows.map((row) => row.sender_id))
         setNames((prev) => ({ ...prev, ...fetched }))
       })
       .catch(() => {})
-  })
+  }
+  const catchUpRef = useRef(catchUp)
+  catchUpRef.current = catchUp
+  useRefetchOnVisible(catchUp)
 
   // Keeps the message list usable while scrolled up reading history
   // (CHAT_PLAN.md §16): an older page spliced onto the front holds the viewport on the

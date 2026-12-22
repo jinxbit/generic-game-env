@@ -17,7 +17,7 @@ import { ageOf, firstLevelOf } from '../data/progress.ts'
 import { buildOptions } from '../view/buildOptions.ts'
 import { parseCounterSet, STATS } from '../data/units.ts'
 import { GameView } from '../view/GameView.tsx'
-import { UNIT_TYPE } from '../engine/query.ts'
+import { UNIT_TYPE, areasOf as areasOfEmpire } from '../engine/query.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { problem } from '../view/probe.ts'
 import { reachers, routes } from '../view/movePlanner.ts'
@@ -769,6 +769,9 @@ describe('empires dock on a desktop', () => {
     expect(details.textContent).toContain(`#${c.id} · value ${c.value}`)
     expect(details.textContent).toContain(`Event: ${c.event.name}`)
     expect(details.textContent).toContain(c.event.text.split('\n')[0])
+    // The card's artefact sits in the details only, not above them (Lior, 21 Dec 2026).
+    expect(details.textContent).toContain(`Artefact: ${ARTEFACT_BY_ID[c.artefact]?.name ?? c.artefact}`)
+    expect(pinned.textContent).not.toContain('Its card’s artefact')
     // Last thing on the card.
     expect(details.parentElement!.lastElementChild).toBe(details)
     // The tooltip: the same, at its foot.
@@ -777,6 +780,41 @@ describe('empires dock on a desktop', () => {
     const tip = screen.getByRole('tooltip', { name: `${e.name} empire` })
     expect(tip.lastElementChild!.getAttribute('data-empire-card-details')).toBe(String(c.id))
   })
+})
+
+describe('leaders, artefacts and areas on the empire card', () => {
+  it('shows each leader with its types, the artefacts it owns, and per area its income, leaders and artefacts', () => {
+    let s = newGame({ players: 3 })
+    const ctxOf = (x: GameState) => contextFor(x, null)
+    const holder = (x: GameState) => Object.values(x.game.empires).find((e) => areasOfEmpire(ctxOf(x), e.id).length > 0)
+    for (let i = 0; i < 600 && !holder(s); i++) s = play(s, simplestMove(s, 1), i)
+    const e = holder(s)!
+    const area = areasOfEmpire(ctxOf(s), e.id)[0]
+    // A named scientist-tactician and a Great Wall marker of its own in its first area.
+    const game = structuredClone(s.game)
+    game.leaders = { ...game.leaders, testLeader: { id: 'testLeader', counter: 'x', name: 'Testus', types: ['scientist', 'tactician'], named: true, empireId: e.id, area } } as typeof game.leaders
+    game.areas[area] = { ...game.areas[area], artefacts: [...game.areas[area].artefacts, { id: 'greatWall', empireId: e.id }] }
+    s = { ...s, game }
+    render(<GameView state={s} players={s.players.map((p, i) => ({ id: p.id, display_name: p.displayName, color: ['#e11d48', '#2563eb', '#16a34a'][i] }))} myPlayerId={e.owner} submitting={false} onAction={() => {}} platform={platform} />)
+    const onMap = screen.getAllByLabelText('Leaders on the map').find((x) => x.textContent?.includes('Testus'))!
+    expect(onMap.textContent).toContain('Scientist')
+    expect(onMap.textContent).toContain('Tactician')
+    const arts = screen.getAllByLabelText('Artefacts').find((x) => x.textContent?.includes('Great Wall'))!
+    expect(arts.textContent).toContain(`in ${s.game.map.areas.find((a) => a.id === area)!.name}`)
+    // The Areas list: the area's row has its income, the leader's types and the artefact by name.
+    const card = arts.parentElement!
+    fireEvent.click(within(card).getByRole('button', { name: /Areas \(/ }))
+    const row = within(card).getAllByRole('button').find((b) => b.textContent?.startsWith(s.game.map.areas.find((a) => a.id === area)!.name))!
+    expect(row.textContent).toContain('Testus')
+    expect(row.textContent).toContain('Great Wall')
+    expect(row.textContent).toMatch(/\$\d+/)
+    // The scientist lifts its trade value: the card's own figure, then the modified one (Lior, 21 Dec 2026).
+    const trade = card.querySelector('[data-trade-printed]')!
+    const printed = Number(trade.getAttribute('data-trade-printed'))
+    expect(Number(trade.getAttribute('data-trade-value'))).toBe(printed + 1)
+    expect(trade.textContent).toBe(`${printed}→${printed + 1}`)
+    expect(trade.getAttribute('title')).toContain('Scientist: +1')
+  }, 60000)
 })
 
 describe('dark ages on the empire card', () => {

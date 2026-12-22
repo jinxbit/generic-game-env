@@ -1,5 +1,6 @@
 // The Empires dock: every player with their empires. Your own empires are
-// cards — name in its counter colour, age and level, trade value, the treasury (the
+// cards — name in its counter colour, age and level, trade value (the card's own,
+// then the modified one when anything changes it), the treasury (the
 // biggest number) with its income under it (income, upkeep and what the next
 // Production nets, the line-by-line breakdown in the empire tooltip; on a
 // phone the net beside the treasury), whether it is Barbarian and what it can't build
@@ -19,22 +20,25 @@
 // On a phone (`compact`) each card is one dense row of name, figures and
 // treasury, its ambitions and marker under it, and the rest behind "More"
 // (unfolded for your own empires).
-// Every card shows its leaders against its Leader number and the named
-// leaders it could still raise (with their abilities); its name glides the
-// map to the capital, and its "Areas" list to any area it holds (hovering a
-// row lights the area and shows its hover card). Collapsed, the dock is a
+// Every card shows its leaders against its Leader number, each leader on the
+// map with its types, and the named leaders it could still raise (with their
+// abilities); then the artefact markers it owns (Lior, 21 Dec 2026). Its name
+// glides the map to the capital, and its "Areas" list to any area it holds,
+// each row with what the area pays at Production, its leaders' types and its
+// artefacts by name (Lior, 21 Dec 2026; hovering a row lights the area and
+// shows its hover card). Collapsed, the dock is a
 // strip of colour chips (EmpireChips) — a click goes to that capital. A
 // right-click on a card or chip centres the map on the empire's oldest area
 // (oldestArea); hovering a name or chip shows the empire tooltip
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
 // At the foot of every card (on a phone, under "More"): the rest of its card
 // as printed — number, value, ages, starting money, start areas, named
-// leaders and its event (./EmpireCardDetails.tsx), folded under its first
-// line until clicked.
+// leaders, its artefact and its event (./EmpireCardDetails.tsx), folded under
+// its first line until clicked. The card's artefact sits only there, not
+// above (Lior, 21 Dec 2026).
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
-import { ArtefactBadge, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { cardById } from '../../data/cards/index.ts'
 import { ageOf } from '../../data/progress.ts'
 import { leaderOutlook } from '../../engine/civilise.ts'
@@ -55,9 +59,10 @@ import { unitColour } from '../Board.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { listDiff } from './planDiff.ts'
 import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
-import { productionOutlook } from '../../engine/production.ts'
+import { areaPays, productionOutlook } from '../../engine/production.ts'
 import { productionTitle } from './ProductionTip.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
+import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { Table } from './context.ts'
 
 /** The empire the step is about (building, moving, trading…), if any. */
@@ -163,6 +168,8 @@ export function homeArea(t: Table, e: Empire): string | null {
 function LeaderLine({ t, e }: { t: Table; e: Empire }) {
   const o = leaderOutlook(t.viewCtx, e)
   const full = o.have >= o.number
+  // The leaders on the map, each with its types (Lior, 21 Dec 2026).
+  const onMap = Object.values(t.view.leaders).filter((l) => l.empireId === e.id)
   if (!o.named.length && !o.have && !o.number) return null
   return (
     <div className="mt-1 text-[11px] text-neutral-300">
@@ -170,6 +177,18 @@ function LeaderLine({ t, e }: { t: Table; e: Empire }) {
         ♛ {o.have}/{o.number} leader{o.number === 1 ? '' : 's'}
         {!full && !o.named.length ? <span className="text-neutral-500"> · room for {o.number - o.have}</span> : null}
       </span>
+      {onMap.length > 0 && (
+        <span aria-label="Leaders on the map">
+          {': '}
+          {onMap.map((l) => (
+            <span key={l.id} className="mr-1.5 inline-flex items-center gap-1 whitespace-nowrap" title={`${l.named ? l.name : 'Leader'} in ${t.areaName(l.area)}: ${leaderTypesText(l.types)}`}>
+              <LeaderChip named={l.named} types={l.types} name={l.name} />
+              {l.named && <span>{l.name}</span>}
+              <LeaderTags types={l.types} full />
+            </span>
+          ))}
+        </span>
+      )}
       {o.named.length > 0 && (
         <span className={full ? 'opacity-50' : ''} title={full ? 'No room under the Leader number' : 'Named leaders this empire can still raise in Civilise'}>
           {' · '}
@@ -181,6 +200,53 @@ function LeaderLine({ t, e }: { t: Table; e: Empire }) {
           ))}
         </span>
       )}
+    </div>
+  )
+}
+
+/**
+ * The trade value: the empire card's own number (by age where printed so, or
+ * the inherited one), and when anything changes it, the modified value after
+ * an arrow, green when higher and red when lower (Lior, 21 Dec 2026). Its
+ * title lists what changes it.
+ */
+function TradeFigure({ t, e, prefix = '' }: { t: Table; e: Empire; prefix?: string }) {
+  const { total, parts } = tradeValue(t.viewCtx, e)
+  const printed = parts[0]?.amount ?? total
+  const title = [`${parts[0]?.label ?? 'Empire card'}: ${printed}`, ...parts.slice(1).map((p) => `${p.label}: ${p.amount > 0 ? '+' : ''}${p.amount}`), ...(parts.length > 1 ? [`Trade value: ${total}`] : [])].join('\n')
+  if (total === printed) {
+    return (
+      <span className="font-semibold text-sky-300 tabular-nums" title={title} data-trade-printed={printed} data-trade-value={total}>
+        {prefix}
+        {total}
+      </span>
+    )
+  }
+  return (
+    <span className="tabular-nums" title={title} data-trade-printed={printed} data-trade-value={total}>
+      <span className="text-sky-300/60">
+        {prefix}
+        {printed}
+      </span>
+      <span className="text-neutral-500">→</span>
+      <strong className={total > printed ? 'text-emerald-300' : 'text-rose-300'}>{total}</strong>
+    </span>
+  )
+}
+
+/** The artefact markers the empire owns (08.016), by name, wherever they lie (Lior, 21 Dec 2026). */
+function ArtefactLine({ t, e }: { t: Table; e: Empire }) {
+  const owned = Object.entries(t.view.areas).flatMap(([area, st]) => (st?.artefacts ?? []).filter((x) => x.empireId === e.id).map((x) => ({ id: x.id, area })))
+  if (!owned.length) return null
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-neutral-400" aria-label="Artefacts">
+      Artefacts:
+      {owned.map((x, i) => (
+        <span key={`${x.id}-${i}`} className="inline-flex items-center gap-1">
+          <ArtefactBadge id={x.id} />
+          <span className="text-neutral-500">in {t.areaName(x.area)}</span>
+        </span>
+      ))}
     </div>
   )
 }
@@ -200,25 +266,46 @@ function AreaList({ t, e }: { t: Table; e: Empire }) {
           {areas.map((a) => {
             const st = t.view.areas[a]
             const units = Object.values(t.view.units).filter((u) => u.area === a && u.empireId === e.id).length
-            const leaders = Object.values(t.view.leaders).filter((l) => l.area === a && l.empireId === e.id).length
+            const leaders = Object.values(t.view.leaders).filter((l) => l.area === a && l.empireId === e.id)
+            // What it pays at Production, from the real state like the area's hover card (./HoverCard.tsx).
+            const pays = areaPays(t.ctx, a)
+            const arts = st?.artefacts ?? []
             return (
               <li key={a}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-neutral-800"
+                  className="flex w-full flex-col rounded px-1 py-0.5 text-left hover:bg-neutral-800"
                   {...areaHover(t, a)}
                   onClick={() => t.goTo(a)}
                 >
-                  <span className="truncate text-neutral-200">{t.areaName(a)}</span>
-                  <span className="ml-auto flex shrink-0 gap-1 text-neutral-400">
-                    {st?.capitalOf === e.id && <span title="Capital">★</span>}
-                    {st && st.city > 0 && <span title={`City ${st.city}`}>C{st.city}</span>}
-                    {st?.fort && <span title="Fort">▣</span>}
-                    {st && st.artefacts.length > 0 && <span title="Artefacts">◆{st.artefacts.length}</span>}
-                    {st?.disordered && <span className="text-rose-300" title="Disordered">⚠</span>}
-                    {leaders > 0 && <span className="text-amber-300" title="Leaders">♛{leaders > 1 ? leaders : ''}</span>}
-                    {units > 0 && <span title={e.owner === t.me ? 'Your units' : 'Stack height'}>{units}▮</span>}
+                  <span className="flex w-full items-center gap-1.5">
+                    <span className="truncate text-neutral-200">{t.areaName(a)}</span>
+                    <span className="ml-auto flex shrink-0 gap-1 text-neutral-400">
+                      {st?.capitalOf === e.id && <span title="Capital">★</span>}
+                      {st && st.city > 0 && <span title={`City ${st.city}`}>C{st.city}</span>}
+                      {st?.fort && <span title="Fort">▣</span>}
+                      {st?.disordered && <span className="text-rose-300" title="Disordered">⚠</span>}
+                      {units > 0 && <span title={e.owner === t.me ? 'Your units' : 'Stack height'}>{units}▮</span>}
+                      {pays && pays.empireId === e.id && <span className={`tabular-nums ${pays.value > 0 ? 'text-amber-300' : 'text-neutral-500'}`} title="Income: what it pays at Production">${pays.value}</span>}
+                    </span>
                   </span>
+                  {(leaders.length > 0 || arts.length > 0) && (
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-2 text-neutral-400">
+                      {leaders.map((l) => (
+                        <span key={l.id} className="inline-flex items-center gap-1 whitespace-nowrap" title={`${l.named ? l.name : 'Leader'}: ${leaderTypesText(l.types)}`}>
+                          <LeaderChip named={l.named} types={l.types} name={l.name} />
+                          {l.named && <span className="text-neutral-300">{l.name}</span>}
+                          <LeaderTags types={l.types} full />
+                        </span>
+                      ))}
+                      {arts.map((x, i) => (
+                        <span key={`${x.id}-${i}`} className="inline-flex items-center gap-1">
+                          <ArtefactBadge id={x.id} />
+                          {x.empireId !== e.id && <span className="text-neutral-500">({t.empireName(x.empireId)})</span>}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </button>
               </li>
             )
@@ -295,7 +382,7 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           <DarkAgeBadge dark={dark} className="text-[9px]" />
           {acting && <span className="shrink-0 rounded bg-amber-600 px-1 text-[9px] font-semibold text-white">acting</span>}
           <span className="ml-auto shrink-0 text-[10px] text-neutral-400 tabular-nums">
-            A{ageText} · L{levelText} · <span className="text-sky-300">T{tradeValue(t.viewCtx, e).total}</span>
+            A{ageText} · L{levelText} · <TradeFigure t={t} e={e} prefix="T" />
             {e.elites ? ` · ${e.elites}E` : ''}
           </span>
           <span className="shrink-0 text-sm font-bold text-amber-300 tabular-nums">
@@ -316,16 +403,15 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           <div className="text-[10px]">
             <LimitsLine limits={empireLimits(t.viewCtx, e)} className="mt-0.5" />
             {card.kept.length + card.added.length + card.gone.length > 0 && <div className="mt-0.5 text-neutral-300">{[...card.kept, ...card.added].map(cardName).join(' · ')}{card.gone.length ? <span className="text-neutral-500 line-through"> · {card.gone.map(cardName).join(' · ')}</span> : null}</div>}
-            <div className="mt-0.5 text-neutral-400">Its card’s artefact: <ArtefactBadge card={e.cardId} /></div>
-            <ArtefactEffect card={e.cardId} lines={0} />
             {cardById(e.cardId).empire.specialText && (
               <div className="mt-0.5 leading-snug">
                 <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
               </div>
             )}
             <LeaderLine t={t} e={e} />
+            <ArtefactLine t={t} e={e} />
             <AreaList t={t} e={e} />
-            <EmpireCardDetails t={t} cardId={e.cardId} collapsible className="mt-1 border-t border-neutral-800 pt-1" />
+            <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1" />
           </div>
         )}
       </div>
@@ -351,9 +437,9 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           Age <strong className="text-neutral-200">{ageOf(was.level) !== ageOf(e.level) ? `${ageOf(was.level)} → ${ageOf(e.level)}` : ageOf(e.level)}</strong> · Level <strong className="text-neutral-200">{was.level !== e.level ? `${was.level} → ${e.level}` : e.level}</strong>
           {e.elites ? ` · ${e.elites} elite` : ''}
           {' · '}
-          {/* The trade value a Trade starts from (engine/trade.ts tradeValue); its breakdown is in the empire tooltip. */}
+          {/* The trade value a Trade starts from (engine/trade.ts tradeValue), apart from the card's own; its breakdown is in the empire tooltip. */}
           <span {...empireHover(t, e.id)} className="cursor-help">
-            Trade <strong className="text-sky-300">{tradeValue(t.viewCtx, e).total}</strong>
+            Trade <TradeFigure t={t} e={e} />
           </span>
         </div>
         <div className="text-right leading-none">
@@ -387,17 +473,16 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
           ))}
         </div>
       )}
-      <div className="mt-1 text-[11px] text-neutral-400">Its card’s artefact: <ArtefactBadge card={e.cardId} /></div>
-      <ArtefactEffect card={e.cardId} lines={0} />
       {cardById(e.cardId).empire.specialText && (
         <div className="mt-1 text-[11px] leading-snug">
           <SpecialText card={cardById(e.cardId)} on={Boolean(t.g.specials)} rules={specialsRules(t.g)} compact />
         </div>
       )}
       <LeaderLine t={t} e={e} />
+      <ArtefactLine t={t} e={e} />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
-      <EmpireCardDetails t={t} cardId={e.cardId} collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
+      <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
     </div>
   )
 }

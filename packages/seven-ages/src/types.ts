@@ -586,6 +586,13 @@ export interface GameOptions {
    */
   tidyEndsFromTurn: number
   /**
+   * From this turn on, a room started before rules version 25 counts battle
+   * cards in full in a quick conflict and offers through Infiltration only
+   * what can be played (`GameData.exactCards`). Counts from a turn so the
+   * turns already played replay as they were. 0 = off. Set by hand.
+   */
+  exactCardsFromTurn: number
+  /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
    * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from
@@ -1450,6 +1457,13 @@ export interface GameData {
    * and it goes on for the others (engine/leave.ts).
    */
   tidyEnds?: boolean
+  /**
+   * Rules version 25 (or the `exactCardsFromTurn` game option): Totaler Krieg,
+   * Kamikaze and Treason! count in a quick conflict (Option 13) as in a full
+   * one, and Infiltration plays only an event that could be played now
+   * (RULES.md AMBIG-37).
+   */
+  exactCards?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

@@ -130,6 +130,28 @@ describe('card reaction play-test cases', () => {
     expect(s.game.step.kind).toBe('trade')
   })
 
+  it('R13 Infiltration offers Crack Trader once the partner is chosen, not at the start of the Trade', () => {
+    const f = flipped('R13')
+    const phoen = empire(f.s, 'Phoenicians')
+    const sumer = empire(f.s, 'Sumerians')
+    let s = passOthers(f.s, phoen.owner)
+    expect(s.game.window).toBeUndefined()
+    const st = s.game.step
+    if (st.kind !== 'tradePartner') throw new Error('not choosing a partner')
+    s = play(s, { type: 'TRADE_WITH', playerId: st.player, partner: phoen.id } as GameAction)
+    expect(s.game.window?.moment).toBe('tradeBegun')
+    expect(s.pendingPlayerIds).toEqual([phoen.owner])
+    s = play(s, { type: 'PLAY_EVENT', playerId: phoen.owner, cardId: 1104, target: empire(s, 'Pharaonic Egyptians').id, choice: sumer.id } as GameAction)
+    expect(empire(s, 'Pharaonic Egyptians').eventEffects?.map((x) => x.effect)).toContain('crackTrader')
+  })
+
+  it('G10 the Romans’ player is asked about Kamikaze before the only round', () => {
+    const s = passOthers(built('G10'), 'p1')
+    expect(s.game.window?.moment).toBe('conflict')
+    expect(s.pendingPlayerIds).toEqual([empire(s, 'Romans').owner])
+    expect(ev(s, empire(s, 'Romans').owner, 150, empire(s, 'Romans').id).game.window).toBeDefined()
+  })
+
   it('R6 the Celts may play Lost! as the Romans start to manoeuvre', () => {
     const f = flipped('R6')
     expect(f.s.game.window?.moment).toBe('manoeuvreStart')

@@ -102,7 +102,7 @@ export function beginTurn(ctx: Ctx): void {
   // The same for a room started before rules version 25: battle cards counting in full in a quick conflict (option `exactCardsFromTurn`).
   if (ctx.opts.exactCardsFromTurn && g.turn >= ctx.opts.exactCardsFromTurn) g.exactCards = true
   // A room started before rules version 26 can take on the Pillars of Hercules–Western Mediterranean border from a turn on (option `westMedBorderFromTurn`, for Lior's game, 22 Dec 2026).
-  if (ctx.opts.westMedBorderFromTurn && g.turn >= ctx.opts.westMedBorderFromTurn) g.map = withLateBorders(g.map, 26)
+  if (ctx.opts.westMedBorderFromTurn && g.turn >= ctx.opts.westMedBorderFromTurn) g.map = withLateBorders(g.map, 26, 26)
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []

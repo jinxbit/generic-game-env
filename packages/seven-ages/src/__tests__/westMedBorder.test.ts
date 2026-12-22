@@ -12,10 +12,11 @@ import { CASES, buildCase } from '../../ux/playtestCases.ts'
 import { simplestMove } from '../bots.ts'
 import { MAPS } from '../data/maps/index.ts'
 import { indexMap } from '../engine/map.ts'
-import { gameDefinition, gameDefinitionV19, gameDefinitionV25, type GameState } from '../rules.ts'
+import { gameDefinition, gameDefinitionV18, gameDefinitionV19, gameDefinitionV25, type GameState } from '../rules.ts'
 import { arrange, newGame, play, testRandom, withoutTimestamps } from '../testing.ts'
 import type { GameAction, Unit } from '../types.ts'
 
+registerGame(gameDefinitionV18)
 registerGame(gameDefinitionV19)
 registerGame(gameDefinitionV25)
 
@@ -61,14 +62,15 @@ describe('the Pillars of Hercules meet the Western Mediterranean (rules version 
     expect(west(old(19, { lateBorders: true }))).toBe(false)
   })
 
-  it('an older room takes it on from a turn, and replays and undoes across it', () => {
+  it.each([[18, false], [25, true]])('a version %i room takes it on from a turn, that border alone, and replays and undoes across it', (version, hasBlack) => {
     const FROM = 2
-    const genesis = old(25, { westMedBorderFromTurn: FROM })
+    const genesis = old(version, { westMedBorderFromTurn: FROM })
     const states = [genesis]
     const last = () => states[states.length - 1]
     for (let i = 0; i < 1000 && last().game.turn < FROM; i++) states.push(play(last(), simplestMove(last(), 4), 4000 + i))
     expect(last().game.turn).toBe(FROM)
     expect(west(last())).toBe(true)
+    expect(black(last())).toBe(hasBlack)
     for (const s of states.slice(0, -1)) expect(west(s)).toBe(false)
     expect(withoutTimestamps(replayActions(genesis, last().actionHistory) as GameState)).toEqual(withoutTimestamps(last()))
     const undone = applyUndoAction(genesis, last(), null)

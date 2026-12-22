@@ -49,10 +49,10 @@ export const LATE_BORDERS: Record<string, { a: AreaId; b: AreaId; since: number 
   ],
 }
 
-/** The map with the late borders (LATE_BORDERS) that rules version `version` has added, as a new object; the map itself when it has none to add. */
-export function withLateBorders(map: MapData, version: number): MapData {
+/** The map with the late borders (LATE_BORDERS) that rules versions `from` to `version` added, as a new object; the map itself when it has none to add. */
+export function withLateBorders(map: MapData, version: number, from = 0): MapData {
   const have = new Set(map.borders.map((b) => key(b.a, b.b)))
-  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
+  const extra = (LATE_BORDERS[map.id] ?? []).filter((b) => b.since >= from && b.since <= version && !have.has(key(b.a, b.b))).map(({ a, b }) => ({ a, b }))
   return extra.length ? { ...map, borders: [...map.borders, ...extra] } : map
 }
 

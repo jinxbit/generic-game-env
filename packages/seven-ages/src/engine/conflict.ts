@@ -1122,43 +1122,17 @@ function resolveRound(ctx: Ctx): void {
     }
     side.committed = []
   }
-  if (totaler && margin === 2) {
-    const winner = round.loser === 'active' ? d : a
-    const weakest = [...winner.committed].sort((x, y) => statsOf(g.units[x]).front - statsOf(g.units[y]).front)[0]
-    if (weakest) {
-      battleCardDid(c, 'totalerKrieg', undefined, `Round ${c.round}: won by 2, so the ${sideName(ctx, winner)} lost ${unitWords(ctx, [g.units[weakest].type], true)} too.`)
-      loseUnit(ctx, winner, weakest)
-      winner.committed = winner.committed.filter((id) => id !== weakest)
-    }
-  }
-  // Kamikaze (c150, rules version 12): the kamikazes are lost whatever the result.
-  for (const side of [a, d]) {
-    if (!side.kamikaze) continue
-    const ids = side.committed.filter((id) => g.units[id])
-    if (ids.length) say(ctx, `The ${sideName(ctx, side)} kamikazes are lost (${unitWords(ctx, ids.map((id) => g.units[id].type), true)}).`)
-    for (const id of ids) loseUnit(ctx, side, id)
-    side.committed = []
-  }
+  if (totaler && margin === 2) totalerLoss(ctx, c, round.loser === 'active' ? d : a)
+  loseKamikazes(ctx, c)
   for (const side of [a, d]) {
     side.setAside = [...side.setAside, ...side.committed.filter((id) => g.units[id])]
     side.committed = []
     side.tactician = false
   }
-  // Treason! (c118, rules version 12): the round's winner adds a unit like one its opponent lost.
   if (round.loser !== 'both') {
     const win = round.loser === 'active' ? d : a
     const lose = round.loser === 'active' ? a : d
-    if (win.empireId !== 'kingdom' && conflictCard(c, 'treason', win)) {
-      const e = g.empires[win.empireId]
-      const type = (lostThisRound.get(lose) ?? []).find((t) => poolLeft(ctx, e, UNIT_TYPE[t].line) > 0)
-      if (type) {
-        const id = newId(ctx, 'u')
-        g.units[id] = { id, empireId: e.id, type, set: e.counterSet, area: c.area, mp: 0 }
-        win.setAside = [...win.setAside, id]
-        battleCardDid(c, 'treason', sideKey(c, win), `Round ${c.round}: they gained a ${UNIT_TYPE[type].name}.`)
-        say(ctx, `Treason!: a ${UNIT_TYPE[type].name} goes over to the ${e.name}.`)
-      }
-    }
+    treasonGain(ctx, c, win, lostThisRound.get(lose) ?? [])
   }
   c.lastLost = { active: (a.lostTypes ?? []).slice(lostBefore.active), defender: (d.lostTypes ?? []).slice(lostBefore.defender) }
   // 06.043: an elephant lost — the rest of its side retreats at once.
@@ -1177,7 +1151,47 @@ function resolveRound(ctx: Ctx): void {
   startRound(ctx)
 }
 
-/** Option 13 (06.048): one round, committed vs reserves. */
+/** Totaler Krieg (c60, rules version 12): the winner of a round won by 2 loses one of its committed units too, the weakest. */
+function totalerLoss(ctx: Ctx, c: Conflict, winner: ConflictSide): void {
+  const g = ctx.g
+  const weakest = winner.committed.filter((id) => g.units[id]).sort((x, y) => statsOf(g.units[x]).front - statsOf(g.units[y]).front)[0]
+  if (!weakest) return
+  battleCardDid(c, 'totalerKrieg', undefined, `Round ${c.round}: won by 2, so the ${sideName(ctx, winner)} lost ${unitWords(ctx, [g.units[weakest].type], true)} too.`)
+  loseUnit(ctx, winner, weakest)
+  winner.committed = winner.committed.filter((id) => id !== weakest)
+}
+
+/** Kamikaze (c150, rules version 12): the kamikazes are lost whatever the result. */
+function loseKamikazes(ctx: Ctx, c: Conflict): void {
+  const g = ctx.g
+  for (const side of [c.active, c.defender]) {
+    if (!side.kamikaze) continue
+    const ids = side.committed.filter((id) => g.units[id])
+    if (ids.length) say(ctx, `The ${sideName(ctx, side)} kamikazes are lost (${unitWords(ctx, ids.map((id) => g.units[id].type), true)}).`)
+    for (const id of ids) loseUnit(ctx, side, id)
+    side.committed = []
+  }
+}
+
+/** Treason! (c118, rules version 12): the round's winner adds a unit like one its opponent lost, the first type its pool still has. */
+function treasonGain(ctx: Ctx, c: Conflict, win: ConflictSide, lost: string[]): void {
+  if (win.empireId === 'kingdom' || !conflictCard(c, 'treason', win)) return
+  const e = ctx.g.empires[win.empireId]
+  const type = lost.find((t) => poolLeft(ctx, e, UNIT_TYPE[t].line) > 0)
+  if (!type) return
+  const id = newId(ctx, 'u')
+  ctx.g.units[id] = { id, empireId: e.id, type, set: e.counterSet, area: c.area, mp: 0 }
+  win.setAside = [...win.setAside, id]
+  battleCardDid(c, 'treason', sideKey(c, win), `Round ${c.round}: they gained a ${UNIT_TYPE[type].name}.`)
+  say(ctx, `Treason!: a ${UNIT_TYPE[type].name} goes over to the ${e.name}.`)
+}
+
+/**
+ * Option 13 (06.048): one round, committed vs reserves. From rules version 25
+ * (`GameData.exactCards`, RULES.md AMBIG-37) Totaler Krieg, Kamikaze and
+ * Treason! count here as in a full conflict; before, they changed at most the
+ * totals.
+ */
 function quickOutcome(ctx: Ctx, c: Conflict): void {
   const g = ctx.g
   const a = c.active
@@ -1187,15 +1201,25 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
     for (const id of ids) if (g.units[id]) loseUnit(ctx, side, id)
   }
   const reserves = (side: ConflictSide) => unitsIn(ctx, c.area, side.empireId).filter((u) => !side.committed.includes(u.id)).map((u) => u.id)
-  if (a.total === d.total) {
+  // Totaler Krieg's tie by 1 is already in the round's result.
+  if (a.total === d.total || (g.exactCards && c.log[c.log.length - 1].loser === 'both')) {
     if (!a.tactician) lose(a, a.committed)
     if (!d.tactician) lose(d, d.committed)
+    if (g.exactCards) loseKamikazes(ctx, c)
     if (unitsIn(ctx, c.area, d.empireId).length && unitsIn(ctx, c.area, a.empireId).length) return retreatAndEnd(ctx, c, a, d, {})
     return endConflict(ctx)
   }
   const [win, loseSide] = a.total! > d.total! ? [a, d] : [d, a]
+  const lostBefore = loseSide.lostTypes?.length ?? 0
+  const cardLosses = () => {
+    if (!g.exactCards) return
+    if (conflictCard(c, 'totalerKrieg') && win.total! - loseSide.total! === 2) totalerLoss(ctx, c, win)
+    loseKamikazes(ctx, c)
+    treasonGain(ctx, c, win, (loseSide.lostTypes ?? []).slice(lostBefore))
+  }
   if (win.total! >= 3 * loseSide.total!) {
     lose(loseSide, unitsIn(ctx, c.area, loseSide.empireId).map((u) => u.id))
+    cardLosses()
     return endConflict(ctx)
   }
   const winnerReserves = reserves(win).length
@@ -1204,6 +1228,9 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
   lose(win, weakest(win.committed).slice(0, winLoss))
   const left = unitsIn(ctx, c.area, loseSide.empireId).map((u) => u.id)
   lose(loseSide, weakest(left).slice(0, halve(winnerReserves)))
+  cardLosses()
+  // The winner's last units were lost to the cards: whoever is left holds the area.
+  if (g.exactCards && !unitsIn(ctx, c.area, win.empireId).length) return endConflict(ctx)
   if (unitsIn(ctx, c.area, loseSide.empireId).length && loseSide.empireId !== 'kingdom') return retreatAndEnd(ctx, c, loseSide, win, {})
   if (loseSide.empireId === 'kingdom') lose(loseSide, unitsIn(ctx, c.area, 'kingdom').map((u) => u.id))
   endConflict(ctx)

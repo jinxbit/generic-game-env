@@ -114,6 +114,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   loneCommitFromTurn: 0,
   tighterAsksFromTurn: 0,
   tidyEndsFromTurn: 0,
+  exactCardsFromTurn: 0,
   startChoiceFromTurn: 0,
   map: DEFAULT_MAP,
   cardSets: ['core-sample'],
@@ -189,6 +190,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     loneCommitFromTurn: int(o.loneCommitFromTurn, 0, 99, 0),
     tighterAsksFromTurn: int(o.tighterAsksFromTurn, 0, 99, 0),
     tidyEndsFromTurn: int(o.tidyEndsFromTurn, 0, 99, 0),
+    exactCardsFromTurn: int(o.exactCardsFromTurn, 0, 99, 0),
     startChoiceFromTurn: int(o.startChoiceFromTurn, 0, 99, 0),
     map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
@@ -1374,13 +1376,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * conflict when that is all it could do (`GameData.loneCommit`, RULES.md
  * AMBIG-35). Version 24 leaves nothing over when a battle, a Great Temple or
  * a player's part in the game ends (`GameData.tidyEnds`, RULES.md AMBIG-36).
- * All run
+ * Version 25 counts Totaler Krieg, Kamikaze and Treason! in a quick conflict
+ * and offers through Infiltration only what can be played
+ * (`GameData.exactCards`, RULES.md AMBIG-37). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V23`), so a game replays exactly as it was played.
+ * `V6`-`V24`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 24,
+  rulesVersion: 25,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1424,6 +1428,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 22) game.crackTraderAtTrade = true
     if (lobby.rulesVersion >= 23) game.loneCommit = true
     if (lobby.rulesVersion >= 24) game.tidyEnds = true
+    if (lobby.rulesVersion >= 25) game.exactCards = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1549,3 +1554,6 @@ export const gameDefinitionV22: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 23 — a nuked battle's cards were lost, a lost Great Temple still made a holy site, and a player who conceded could stop or end the game. Kept registered so games started under it still replay. */
 export const gameDefinitionV23: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 23 }
+
+/** Rules version 24 — a quick conflict ignored Totaler Krieg, Treason! and the loss of kamikazes, and Infiltration offered a Crack Trader that couldn't be played yet. Kept registered so games started under it still replay. */
+export const gameDefinitionV24: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 24 }

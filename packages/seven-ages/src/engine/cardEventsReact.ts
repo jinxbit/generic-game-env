@@ -296,7 +296,9 @@ function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
     const effect = ceEventEffect(ctx.g, e.cardId)
     if (!effect || effect.pick || !effect.at.includes(moment)) return false
     // A Start empire card moved to once the empire is chosen (rules versions 16, 18) isn't played early through Infiltration either.
-    if ((moment === 'startStart' || moment === 'startPicked' || moment === 'startChosen') && effect.can && !effect.can(ctx, e.owner, moment)) return false
+    // From rules version 25 no card is offered here that couldn't be played from the hand now, such as Crack Trader before the partner is chosen (RULES.md AMBIG-37).
+    const asks = ctx.g.exactCards || moment === 'startStart' || moment === 'startPicked' || moment === 'startChosen'
+    if (asks && effect.can && !effect.can(ctx, e.owner, moment)) return false
     return card.event.timing.includes(MOMENT_TIMING[moment] as never) || card.event.timing.includes('any')
   })
 }

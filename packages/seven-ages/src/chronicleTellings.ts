@@ -262,6 +262,17 @@ function beatLine(state: GameState, b: Storyline['beats'][number], spans: TurnSp
 
 const almostLines = (s: CastStoryline) => s.almost.map((o) => `- ${capital(o.what)}${o.times === 2 ? ', twice' : o.times > 2 ? `, ${o.times} times` : ''}${o.instead ? `; ${o.instead}` : ''}.`)
 
+/** The gist with its turns as years: a turn is the game's word, and tellers repeated it. */
+function gistInYears(s: Storyline, spans: TurnSpan[]): string {
+  const middle = (turn: number) => {
+    const x = spans.find((y) => y.turn === turn)
+    return x ? (x.from + x.to) / 2 : null
+  }
+  const [from, to] = [middle(s.beats[0].turn), middle(s.beats.at(-1)!.turn)]
+  const years = from === null || to === null ? 0 : Math.round((to - from) / 10) * 10
+  return s.gist.replace(/\b\d+ turns?\b/, years >= 10 ? `some ${years} years` : 'a while')
+}
+
 /** Rulers' names the record spreads over more years than one life has (a turn is generations long). */
 function longNamed(state: GameState, s: Storyline, spans: TurnSpan[]): string[] {
   const seen = new Map<string, number[]>()
@@ -281,7 +292,7 @@ export function storylineRecord(state: GameState, s: CastStoryline, spans: TurnS
   const hingeTurn = s.beats.find((b) => b.seq === s.hinge)!.turn
   // What else came about with the hinge, in the engine's words: the deed's circumstances.
   const near = state.game.chronicle.filter((e) => !seqs.has(e.seq) && e.turn === hingeTurn && ['battle', 'unitsDisbanded', 'leaderLost', 'disorder', 'areaLost', 'kingdomRises'].includes(e.kind) && (e.empires ?? []).some((x) => s.empires.includes(x)) && Math.abs(e.seq - s.hinge) <= 4)
-  const out = ['## The thread', '', `${s.gist}.`, '', '## Its events, in order (all fixed)', '', ...s.beats.map((b) => beatLine(state, b, spans)), '']
+  const out = ['## The thread', '', `${gistInYears(s, spans)}.`, '', '## Its events, in order (all fixed)', '', ...s.beats.map((b) => beatLine(state, b, spans)), '']
   for (const name of longNamed(state, s, spans)) out.push(`More than a lifetime lies between the first and the last mention of ${name}: heirs bore the name after the first.`, '')
   if (near.length) out.push('## Around the turn', '', ...near.slice(0, 4).map((e) => `- ${eventText(e, state)}`), '')
   if (s.almost.length) out.push('## What almost happened (few knew of it)', '', ...almostLines(s), '')
@@ -299,7 +310,7 @@ export function storylineBrief(state: GameState, s: CastStoryline, record: strin
   const out = [record.trimEnd(), '', '## Where it turns', '', `${capital(hinge.what)}.`, '']
   out.push('## The teller', '', `${fallen ? `One of those left of ${the(state, s.people)}` : `One of ${the(state, s.people)}`}: ${aRole(s.role)}, speaking soon after the last event, which they saw. The others are older, or were heard of from far off.`, '', `- What they stand to lose, and would hide: ${s.stake}.`)
   if (unknown) out.push(`- What the reader knows and the teller has never been told: ${unknown.what}.`)
-  if (ids.length) out.push('', 'Their people:', '', ...ids.map((l) => `- ${l}`))
+  if (ids.length) out.push('', 'Their people\'s character, as others tell it (how they are; the events above are all that has happened):', '', ...ids.map((l) => `- ${l}`))
   out.push('', '## The listener', '', `${capital(s.listener)}.`, '', '## What passes through the events', '', `${capital(s.passing)}.`, '', '## The form', '', `${capital(s.form)}, about ${s.words} words.`, '')
   return { prompt: out.join('\n'), system: STORYLINE_SYSTEM }
 }

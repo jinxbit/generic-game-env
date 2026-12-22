@@ -51,6 +51,13 @@ describe('picking and casting', () => {
     expect(() => checkCast(state, [{ ...cast, people: 'e999' }])).toThrow(/peoples are empires/)
     expect(storylineRecord(state, cast, [])).toContain(s.beats[0].what)
   })
+  it('gives the thread in years, never turns', () => {
+    const [s] = storylinesOf(state)
+    const cast = { ...castStoryline(state, s), gist: 'The Kush feared the Minoans 3 turns before they came' }
+    const spans = s.beats.map((b) => ({ turn: b.turn, from: -1000 + b.turn * 100, to: -900 + b.turn * 100 })) as Parameters<typeof storylineRecord>[2]
+    expect(storylineRecord(state, cast, spans)).toMatch(/feared the Minoans some \d+ years before/)
+    expect(storylineRecord(state, cast, [])).toContain('a while before')
+  })
   it('has the teller live through the last event, and repeats no form or stake while others are left', () => {
     const [s] = storylinesOf(state)
     const three = castStorylines(state, [s, { ...s, id: 'story:b' }, { ...s, id: 'story:c' }])

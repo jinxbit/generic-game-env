@@ -10,11 +10,13 @@
 // more realm, named "Neutral" (Lior, 17 Dec 2026).
 //
 // With the areas' outlines (the CE map's shapes), a label is fitted inside its
-// own piece: candidate positions (the piece's centre and its areas' centres)
-// and angles (the piece's long axis, level, and ±25°/±40°) are tried; along
-// each, the label is centred on the piece's interior chord, and its font is
-// the largest (up to a cap by the piece's size, down to a minimum) whose
-// whole text box stays inside the piece. A name too long even at the minimum
+// own piece: points all over the piece and angles (its long axis, level, and
+// slants up to ±60°) are tried, and the best is where the name has the most
+// room to grow round its centre, less for a slant and for lying far from the
+// middle of the piece's land. So a name sits in the broad part of its realm
+// and clear of its borders, not pushed against one (Lior, 21 Dec 2026: "the
+// empire names are still often in the wrong place"). It is drawn at most at a
+// cap by the piece's size, with a margin. A name too long even at the minimum
 // is shortened to its first word ("Celts, Gauls" → "Celts", at any slant;
 // never clipped mid-word); if even that won't fit, the piece goes unnamed (its
 // hover card still says whose it is).
@@ -159,25 +161,83 @@ function polysOf(shapes: Record<AreaId, string>, id: AreaId): Poly[] {
   return p
 }
 
-function insidePoly(p: Poly, x: number, y: number): boolean {
-  if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) return false
-  const v = p.pts
-  let inside = false
-  for (let i = 0, j = v.length - 2; i < v.length; j = i, i += 2) {
-    const xi = v[i]
-    const yi = v[i + 1]
-    const xj = v[j]
-    const yj = v[j + 1]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-
-/** Whether a point is inside the piece (any of its areas' outlines). */
+/** Whether a point is inside the piece. */
 type Inside = (x: number, y: number) => boolean
 
-function insideOf(polys: Poly[]): Inside {
-  return (x, y) => polys.some((p) => insidePoly(p, x, y))
+/** A piece as a bitmap: quick to ask "is this inside?", with its land's middle and long axis. */
+interface Raster {
+  inside: Inside
+  /** Points spread over the piece. */
+  points: [number, number][]
+  cx: number
+  cy: number
+  /** The long axis, in degrees, within ±40. */
+  axis: number
+  /** The piece's spread round its middle (standard deviation, both ways). */
+  spread: number
+}
+
+/** About how many points of a piece are tried as a label's centre. */
+const POINTS = 220
+
+export function rasterOf(polys: Poly[]): Raster | null {
+  if (!polys.length) return null
+  const x0 = Math.min(...polys.map((p) => p.x0))
+  const y0 = Math.min(...polys.map((p) => p.y0))
+  const spanX = Math.max(...polys.map((p) => p.x1)) - x0
+  const spanY = Math.max(...polys.map((p) => p.y1)) - y0
+  const cell = Math.max(spanX, spanY) < 100 ? 0.5 : 1
+  const w = Math.ceil(spanX / cell) + 1
+  const h = Math.ceil(spanY / cell) + 1
+  const raw = new Uint8Array(w * h)
+  for (const { pts: v } of polys) {
+    for (let r = 0; r < h; r++) {
+      const y = y0 + (r + 0.5) * cell
+      const cross: number[] = []
+      for (let i = 0, j = v.length - 2; i < v.length; j = i, i += 2) if (v[i + 1] > y !== v[j + 1] > y) cross.push(v[i] + ((v[j] - v[i]) * (y - v[i + 1])) / (v[j + 1] - v[i + 1]))
+      cross.sort((a, b) => a - b)
+      for (let k = 0; k + 1 < cross.length; k += 2) for (let c = Math.max(0, Math.ceil((cross[k] - x0) / cell - 0.5)); c < w && x0 + (c + 0.5) * cell < cross[k + 1]; c++) raw[r * w + c] = 1
+    }
+  }
+  // Two areas' traced outlines can leave a hairline between them: land on both sides closes it.
+  const bits = raw.slice()
+  for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) if ((raw[r * w + c - 1] && raw[r * w + c + 1]) || (raw[(r - 1) * w + c] && raw[(r + 1) * w + c])) bits[r * w + c] = 1
+  let n = 0
+  let sx = 0
+  let sy = 0
+  let sxx = 0
+  let syy = 0
+  let sxy = 0
+  for (let r = 0; r < h; r++)
+    for (let c = 0; c < w; c++) {
+      if (!bits[r * w + c]) continue
+      n++
+      sx += c
+      sy += r
+      sxx += c * c
+      syy += r * r
+      sxy += c * r
+    }
+  if (!n) return null
+  const mx = sx / n
+  const my = sy / n
+  const vx = sxx / n - mx * mx
+  const vy = syy / n - my * my
+  const step = Math.max(1, Math.round(Math.sqrt(n / POINTS)))
+  const points: [number, number][] = []
+  for (let r = step >> 1; r < h; r += step) for (let c = step >> 1; c < w; c += step) if (bits[r * w + c]) points.push([x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell])
+  return {
+    inside: (x, y) => {
+      const c = Math.floor((x - x0) / cell)
+      const r = Math.floor((y - y0) / cell)
+      return c >= 0 && r >= 0 && c < w && r < h && bits[r * w + c] === 1
+    },
+    points,
+    cx: x0 + (mx + 0.5) * cell,
+    cy: y0 + (my + 0.5) * cell,
+    axis: Math.max(-40, Math.min(40, (0.5 * Math.atan2(2 * (sxy / n - mx * my), vx - vy) * 180) / Math.PI)),
+    spread: Math.max(1, Math.sqrt(vx + vy) * cell),
+  }
 }
 
 /** The largest font in [MIN_FONT, cap] at which `chars` characters, centred at (x, y) along `angle`, stay inside; null if none. */
@@ -188,8 +248,10 @@ function fitFont(inside: Inside, x: number, y: number, angle: number, chars: num
   const fits = (f: number) => {
     const half = (chars * f * CHAR) / 2
     const hh = f * 0.42
-    for (let i = 0; i <= 8; i++) {
-      const t = -half + (i / 8) * 2 * half
+    // Close enough together that no inlet or lake slips between two samples.
+    const steps = Math.max(8, Math.ceil(half))
+    for (let i = 0; i <= steps; i++) {
+      const t = -half + (i / steps) * 2 * half
       for (const o of [-hh, 0, hh]) if (!inside(x + t * ux - o * uy, y + t * uy + o * ux)) return false
     }
     return true
@@ -198,29 +260,12 @@ function fitFont(inside: Inside, x: number, y: number, angle: number, chars: num
   if (fits(cap)) return cap
   let lo = MIN_FONT
   let hi = cap
-  for (let k = 0; k < 7; k++) {
+  for (let k = 0; k < 6; k++) {
     const mid = (lo + hi) / 2
     if (fits(mid)) lo = mid
     else hi = mid
   }
   return lo
-}
-
-/** The midpoint of the piece's interior chord through (x, y) along `angle` (null if (x, y) is outside). */
-function chordMid(inside: Inside, x: number, y: number, angle: number): [number, number] | null {
-  if (!inside(x, y)) return null
-  const rad = (angle * Math.PI) / 180
-  const ux = Math.cos(rad)
-  const uy = Math.sin(rad)
-  const reach = (dir: number) => {
-    let t = 0
-    while (t < 400 && inside(x + (t + 1) * dir * ux, y + (t + 1) * dir * uy)) t += 1
-    return t
-  }
-  const fwd = reach(1)
-  const back = reach(-1)
-  const m = (fwd - back) / 2
-  return [x + m * ux, y + m * uy]
 }
 
 /**
@@ -269,51 +314,39 @@ export function labelsOverlap(a: RealmLabel, b: RealmLabel): boolean {
 
 interface Candidate {
   label: RealmLabel
-  inside: Inside
   chars: number
 }
 
-/** Every placement a piece's label could take inside the piece, best (biggest) first. */
+/** The share of the room round a label it fills: the rest is margin to the borders. */
+const FILL = 0.88
+/** How many of a piece's best placements are kept, for when a bigger piece's label is in the way. */
+const KEEP = 40
+
+/** The placements a piece's label could take inside the piece, best first (see the header). */
 export function candidates(empireId: EmpireId, fullName: string, areas: Area[], polys: Poly[]): Candidate[] {
-  const inside = insideOf(polys)
+  const piece = rasterOf(polys)
+  if (!piece) return []
   const n = areas.length
-  const cx = areas.reduce((t, a) => t + a.x, 0) / n
-  const cy = areas.reduce((t, a) => t + a.y, 0) / n
-  let sxx = 0
-  let syy = 0
-  let sxy = 0
-  for (const a of areas) {
-    sxx += (a.x - cx) ** 2
-    syy += (a.y - cy) ** 2
-    sxy += (a.x - cx) * (a.y - cy)
-  }
-  const axis = n > 1 ? Math.max(-40, Math.min(40, (0.5 * Math.atan2(2 * sxy, sxx - syy) * 180) / Math.PI)) : 0
-  const base = [...new Set([Math.round(axis), 0, -25, 25, -40, 40, -60, 60])]
+  const base = [...new Set([Math.round(piece.axis), 0, -15, 15, -25, 25, -40, 40, -60, 60])]
   // A small piece the usual angles miss (a thin island) may take any slant.
-  const wide = [...base, -15, 15, -50, 50, -75, 75]
-  const near = [...areas].sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)).slice(0, 6)
-  // Also the middle of each of the piece's biggest outlines: an area's marked centre can sit on its edge (or off a thin island).
-  const big = [...polys].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0)).slice(0, 4)
-  const centres: [number, number][] = [[cx, cy], ...near.map((a): [number, number] => [a.x, a.y]), ...big.map((p): [number, number] => [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])]
+  const wide = [...base, -50, 50, -75, 75]
   const cap = n === 1 ? 7 : Math.max(7, Math.min(22, 4 + Math.sqrt(n) * 3.2))
   const ids = areas.map((a) => a.id)
   const names = [fullName, ...shortNames(fullName)]
-  for (const [name, angles] of [...names.map((x) => [x, base] as const), [names[names.length - 1], wide] as const] as const) {
-    const out: Candidate[] = []
+  for (const [name, angles] of [...names.map((x) => [x, base] as const), [names[names.length - 1], wide] as const]) {
+    const out: { score: number; c: Candidate }[] = []
     for (const angle of angles) {
-      for (const [x0, y0] of centres) {
-        const mid = chordMid(inside, x0, y0, angle)
-        if (!mid) continue
-        const f = fitFont(inside, mid[0], mid[1], angle, name.length, cap)
-        if (f === null) continue
-        out.push({ inside, chars: name.length, label: { empireId, name, areas: ids, x: mid[0], y: mid[1], angle, fontSize: f, length: name.length * f * CHAR } })
+      // Level reads best: a slant has to earn its place with more room.
+      const slant = 1 - Math.abs(angle) / 200
+      for (const [x, y] of piece.points) {
+        const room = fitFont(piece.inside, x, y, angle, name.length, cap * 1.6)
+        if (room === null) continue
+        const off = Math.hypot(x - piece.cx, y - piece.cy) / piece.spread
+        const fontSize = Math.max(MIN_FONT, Math.min(cap, room * FILL))
+        out.push({ score: room * slant * (1 - 0.15 * Math.min(2, off)), c: { chars: name.length, label: { empireId, name, areas: ids, x, y, angle, fontSize, length: name.length * fontSize * CHAR } } })
       }
     }
-    if (out.length) {
-      // Bigger first; at equal size, the long axis, then level.
-      const rank = (c: Candidate) => c.label.fontSize + (c.label.angle === Math.round(axis) ? 0.3 : 0) + (c.label.angle === 0 ? 0.2 : 0)
-      return out.sort((a, b) => rank(b) - rank(a))
-    }
+    if (out.length) return out.sort((a, b) => b.score - a.score).slice(0, KEEP).map((o) => o.c)
   }
   return []
 }

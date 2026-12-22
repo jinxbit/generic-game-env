@@ -16,7 +16,6 @@
 // in CI rather than only when it fails at 3am against production.
 
 import type { GameState } from '@game-platform/sdk'
-import type { CompressedGameState } from '../../lib/gameStateCompression.ts'
 import { divergentStateFields, type ProductionGameFixture } from '../fixtures/productionGames/loadFixtures.ts'
 import { normalizeForComparison, replayFixtureThroughStack } from '../supabaseStack/replayFixture.ts'
 import { DEFAULT_MAX_AVERAGE_ACTION_MS, provisionLiveRoom, type LiveProjectConfig, type LiveRoom } from './liveProject.ts'
@@ -246,9 +245,4 @@ export async function runProductionSmoke(
   }
 
   return reports
-}
-
-/** Reads `game_state.state` without decompressing it, to check the enforced path really stored it gzipped. */
-export function isCompressed(stored: unknown): stored is CompressedGameState {
-  return typeof stored === 'object' && stored !== null && '__gz' in stored
 }

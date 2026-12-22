@@ -34,13 +34,23 @@ export function markdownBlocks(text: string): Block[] {
     const t = line.trim()
     let m: RegExpExecArray | null
     if (!t) flush()
-    else if ((m = /^(#{1,6})\s+(.*)$/.exec(t))) (flush(), out.push({ kind: 'h', level: m[1].length, text: m[2] }))
-    else if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) (flush(), out.push({ kind: 'hr' }))
-    else if ((m = /^[-*•]\s+(.*)$/.exec(t))) {
-      if (list?.kind !== 'ul') (flush(), (list = { kind: 'ul', items: [] }))
+    else if ((m = /^(#{1,6})\s+(.*)$/.exec(t))) {
+      flush()
+      out.push({ kind: 'h', level: m[1].length, text: m[2] })
+    } else if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) {
+      flush()
+      out.push({ kind: 'hr' })
+    } else if ((m = /^[-*•]\s+(.*)$/.exec(t))) {
+      if (list?.kind !== 'ul') {
+        flush()
+        list = { kind: 'ul', items: [] }
+      }
       list!.items.push(m[1])
     } else if ((m = /^\d+[.)]\s+(.*)$/.exec(t))) {
-      if (list?.kind !== 'ol') (flush(), (list = { kind: 'ol', items: [] }))
+      if (list?.kind !== 'ol') {
+        flush()
+        list = { kind: 'ol', items: [] }
+      }
       list!.items.push(m[1])
     } else if ((m = /^>\s?(.*)$/.exec(t))) {
       if (!quote.length) flush()

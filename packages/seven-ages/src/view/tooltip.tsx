@@ -147,6 +147,8 @@ export function Tooltip({ x, y, anchor, onGone, children }: { x: number; y: numb
   const place = useSyncExternalStore(subscribeTouch, () => touch, () => null)
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  // Measured after every render, as its contents can change size; it settles because an unchanged size sets nothing.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return

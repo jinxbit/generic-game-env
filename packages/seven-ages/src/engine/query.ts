@@ -265,12 +265,6 @@ export function landAreasOf(ctx: Ctx, empireId: EmpireId): AreaId[] {
   return areasOf(ctx, empireId).filter((a) => isLand(m, a))
 }
 
-/** Neutral: vacant or only kingdom units (Terms: Neutral area). */
-export function isNeutral(ctx: Ctx, area: AreaId): boolean {
-  const c = controller(ctx, area)
-  return c === null || c === 'kingdom'
-}
-
 /** Barbarian now (13.009): in an age its card's 'no cities' icon covers — every age for an icon with no age, from rules version 3. */
 export function isBarbarian(ctx: Ctx, e: Empire): boolean {
   // A Free / Successor State has the city restrictions of the empire it inherits from (c99, c162).

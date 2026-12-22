@@ -113,11 +113,6 @@ export function calendar(gameId: string, records: FeedRecord[], lastTurn: number
   return out
 }
 
-/** The calendar as brief lines. */
-export function calendarLines(spans: TurnSpan[], fromTurn: number): string[] {
-  return spans.filter((s) => s.turn >= fromTurn).map((s) => `- Turn ${s.turn}: c. ${yearText(s.from)} to c. ${yearText(s.to)}, about ${s.years} year${s.years === 1 ? '' : 's'}${s.years >= 60 ? ' (an era: generations pass)' : s.years <= 5 ? ' (a few seasons: single events)' : ''}`)
-}
-
 // ---------------------------------------------------------------- presence outside contests
 
 /** An empire's forces' printed strength, by type, for its counter set. */

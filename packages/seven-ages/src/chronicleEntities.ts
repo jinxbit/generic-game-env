@@ -63,11 +63,6 @@ export function isCharSlug(slug: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
 }
 
-/** The `char:` ids a notebook registers (any mention of `char:<slug>` in its text), in order of first mention. */
-export function notebookCharIds(notebook: string | null | undefined): string[] {
-  return notebookIds(notebook, 'char')
-}
-
 /** The `char:` or `thread:` ids a notebook registers (any mention in its text), in order of first mention. */
 export function notebookIds(notebook: string | null | undefined, kind: 'char' | 'thread' | 'event'): string[] {
   const out: string[] = []

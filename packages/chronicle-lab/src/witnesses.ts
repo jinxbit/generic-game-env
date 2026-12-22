@@ -84,9 +84,6 @@ export function resolvePlan(state: GameState, pdir: string, engine: WitnessPlan,
   return { plan, edited }
 }
 
-/** A step's reply as kept (the fixed one when it had a fix round). */
-const replyOf = (sdir: string) => readText(join(sdir, 'reply.fixed.md')) ?? readText(join(sdir, 'reply.md')) ?? ''
-
 export interface WitnessRunInput {
   dir: string
   recipe: Recipe
@@ -311,7 +308,5 @@ function historiesMarkdown(dir: string, triggers: CompileTrigger[]): string {
   return out.join('\n')
 }
 
-/** The texts a test or the run page reads back: an account's reply. */
-export const accountReply = (dir: string, turn: number, id: string) => replyOf(join(dir, '2-witnesses', `turn-${pad(turn)}`, id, '2-witness'))
 export const readPlan = (dir: string, turn: number) => JSON.parse(readFileSync(join(dir, '2-witnesses', `turn-${pad(turn)}`, 'plan.json'), 'utf8')) as WitnessPlan
 export type { WitnessEntry }

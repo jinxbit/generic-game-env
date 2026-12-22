@@ -103,6 +103,8 @@ export function useCivilisePlan(state: GameState, me: PlayerId | null): Civilise
   const [raw, setRaw] = useState<{ at: number; parts: CivilisePart[] }>({ at, parts: seed })
   const parts = raw.at === at ? raw.parts : raw.at === at - 1 && afterEvent ? raw.parts : seed
   const result = useMemo(() => (active && me ? run(state, me, parts) : null), [active, me, state, parts])
+  // A fresh cache for each result: its answers hold for one plan only.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   const cache = useMemo(() => new Map<string, { state: GameState | null; error: string | null }>(), [result])
   if (!active || !me || !result) return null
   const preview = result.state ?? state

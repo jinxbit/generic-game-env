@@ -82,12 +82,6 @@ export function neighborCoords(board: Board, coord: Coordinate): Coordinate[] {
   return directions.map((d) => ({ q: coord.q + d.q, r: coord.r + d.r }))
 }
 
-export function neighborTiles(board: Board, coord: Coordinate): Tile[] {
-  return neighborCoords(board, coord)
-    .map((c) => getTile(board, c))
-    .filter((t): t is Tile => t !== undefined)
-}
-
 /**
  * Every hex within `maxDistance` steps of `coord` (not including `coord`
  * itself) — for a Tale ability with a farther-than-adjacent range (e.g.

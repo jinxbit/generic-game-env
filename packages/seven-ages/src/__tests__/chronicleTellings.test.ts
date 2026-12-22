@@ -1,8 +1,8 @@
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import type { FeedRecord, NarrativeFeed } from '../chronicleFeed.ts'
+import { narrativeFeed, type FeedRecord, type NarrativeFeed } from '../chronicleFeed.ts'
 import { storylinesOf, type Storyline } from '../chronicleStorylines.ts'
-import { castStoryline, checkCast, pickStorylines, readStorylineReply, recalledOrders, storylineRecord } from '../chronicleTellings.ts'
+import { castStoryline, castStorylines, checkCast, pickStorylines, readStorylineReply, recalledOrders, storylineRecord } from '../chronicleTellings.ts'
 import type { GameState } from '../rules.ts'
 import game from './fixtures/annals-game.json' with { type: 'json' }
 
@@ -26,6 +26,17 @@ describe('orders taken back', () => {
   })
 })
 
+it('reads past an undone move that today\'s rules refuse, and stops at it without the option', () => {
+  const at = state.actionHistory.findIndex((e) => e.turn >= 2)
+  const refused = { ...state.actionHistory[at], action: { type: 'MOVES', playerId: 'nobody', moves: [] } } as unknown as GameState['actionHistory'][number]
+  const undo = { ...refused, action: { type: 'UNDO_ACTION', playerId: 'nobody' } } as unknown as typeof refused
+  const played = { ...state, actionHistory: [...state.actionHistory.slice(0, at), refused, { ...refused }, undo, undo, ...state.actionHistory.slice(at)] }
+  expect(narrativeFeed(played).problem).toMatch(/Replay stopped/)
+  const read = narrativeFeed(played, { skipUndone: true })
+  expect(read.problem ?? null).toBeNull()
+  expect(read.records).toHaveLength(narrativeFeed(state).records.length)
+})
+
 describe('picking and casting', () => {
   it('spreads the pick over kinds and events, and keeps to a slice', () => {
     const all = [line('one', 'ring', 10, [1, 2, 3]), line('same', 'ring', 9, [1, 2, 3]), line('other', 'faith', 6, [7, 8])]
@@ -39,6 +50,13 @@ describe('picking and casting', () => {
     expect(checkCast(state, JSON.parse(JSON.stringify([cast])))).toEqual([cast])
     expect(() => checkCast(state, [{ ...cast, people: 'e999' }])).toThrow(/peoples are empires/)
     expect(storylineRecord(state, cast, [])).toContain(s.beats[0].what)
+  })
+  it('has the teller live through the last event, and repeats no form or stake while others are left', () => {
+    const [s] = storylinesOf(state)
+    const three = castStorylines(state, [s, { ...s, id: 'story:b' }, { ...s, id: 'story:c' }])
+    for (const k of ['form', 'stake', 'passing'] as const) expect(new Set(three.map((x) => x[k])).size).toBe(3)
+    const last = state.game.chronicle.find((e) => e.seq === s.beats.at(-1)!.seq)!
+    for (const x of three) expect(last.empires).toContain(x.people)
   })
   it('keeps a recalled order private to its ruler, and only in the turns and peoples of the thread', () => {
     const [s] = storylinesOf(state)

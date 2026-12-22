@@ -829,6 +829,12 @@ function entryKey(entry: LoggedAction): string {
   return `${entry.timestamp}|${entry.turn}|${JSON.stringify(entry.action)}`
 }
 
+export interface FeedOptions {
+  genesis?: GameState
+  /** Go on past a move today's rules refuse when an undo took it back anyway (a rule has changed since): the lab reads orders taken back this way. Off, the feed stops there. */
+  skipUndone?: boolean
+}
+
 /**
  * Builds a game's narrative feed and keeps it, so the next call only replays
  * the log entries added since: a view holds one per game (Copy then costs
@@ -843,20 +849,20 @@ export interface FeedBuilder {
   advance(state: GameState): NarrativeFeed
 }
 
-export function feedBuilder(options: { genesis?: GameState } = {}): FeedBuilder {
+export function feedBuilder(options: FeedOptions = {}): FeedBuilder {
   let walk: ReturnType<typeof startWalk> | null = null
   return {
     advance(state: GameState): NarrativeFeed {
       const history = state.actionHistory
       if (!walk || walk.gameId !== state.gameId || walk.done > history.length || (walk.done > 0 && walk.lastKey !== entryKey(history[walk.done - 1]))) {
-        walk = startWalk(state, options.genesis)
+        walk = startWalk(state, options)
       }
       return walk.extend(state)
     },
   }
 }
 
-function startWalk(state: GameState, given: GameState | undefined) {
+function startWalk(state: GameState, { genesis: given, skipUndone }: FeedOptions) {
   const records: FeedRecord[] = []
   const leaders: PastLeaders = {}
   const empireNames: Record<string, string> = {}
@@ -878,7 +884,10 @@ function startWalk(state: GameState, given: GameState | undefined) {
   let pointer = 0
   type At = { state: GameState; snap: Snap }
   const cache = new Map<number, At>(genesis ? [[0, { state: genesis, snap: snap(genesis.game) }]] : [])
+  /** Undone moves today's rules refuse (skipUndone): they change nothing and get no record. */
+  const skipped = new Set<LoggedAction>()
   const apply = (s: GameState, entry: LoggedAction): GameState => {
+    if (skipped.has(entry)) return s
     const r = applyLoggedAction(s, entry)
     if (!r.ok) throw new Error(r.error)
     return r.state as GameState
@@ -906,6 +915,7 @@ function startWalk(state: GameState, given: GameState | undefined) {
     lastKey: '',
     extend(now: GameState): NarrativeFeed {
       const history = now.actionHistory
+      const kept = skipUndone ? new Set(resolveHistory(history).effective) : null
       for (let i = self.done; i < history.length && !problem; i++) {
         const entry = history[i]
         self.done = i + 1
@@ -927,6 +937,15 @@ function startWalk(state: GameState, given: GameState | undefined) {
           const s = apply(before.state, entry)
           after = { state: s, snap: snap(s.game) }
         } catch (error) {
+          if (kept && !kept.has(entry)) {
+            // Taken back anyway: the walk goes on as if it had changed nothing, its place in the undo order kept.
+            skipped.add(entry)
+            substantive.length = pointer
+            substantive.push(entry)
+            pointer += 1
+            for (const k of [...cache.keys()]) if (k >= pointer) cache.delete(k)
+            continue
+          }
           problem = `Replay stopped at log entry ${i} (${type}): ${error instanceof Error ? error.message : String(error)}`
           break
         }
@@ -1023,7 +1042,7 @@ function renumberRecord<R extends FeedRecord>(r: R, seqs: Map<number, number>): 
   return { ...r, events, ...(battles ? { battles } : {}) }
 }
 
-export function narrativeFeed(state: GameState, options: { genesis?: GameState } = {}): NarrativeFeed {
+export function narrativeFeed(state: GameState, options: FeedOptions = {}): NarrativeFeed {
   return feedBuilder(options).advance(state)
 }
 

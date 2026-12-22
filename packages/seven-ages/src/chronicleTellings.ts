@@ -30,13 +30,13 @@ import type { FeedRecord, NarrativeFeed } from './chronicleFeed.ts'
 import { eventText } from './chronicleHappenings.ts'
 import { identityLine, rolledIdentities } from './chronicleIdentities.ts'
 import { hash, weightedPick, yearText, type TurnSpan } from './chronicleReadings.ts'
-import type { Storyline, StorylineKind } from './chronicleStorylines.ts'
+import { plainName, type Storyline, type StorylineKind } from './chronicleStorylines.ts'
 import { aRole, rulerOf, witnessPlan, type WitnessEntry } from './chronicleWitnesses.ts'
 import { AT_STAKE, PASSING, TELLINGS, THEME } from './data/chronicleTellings.ts'
 import type { GameState } from './rules.ts'
 import type { AreaId, EmpireId, GameAction } from './types.ts'
 
-const nameOf = (state: GameState, id: string) => state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id
+const nameOf = (state: GameState, id: string) => plainName(state.game.empires[id]?.name ?? state.game.fallen.find((e) => e.id === id)?.name ?? id)
 const the = (state: GameState, id: string) => `the ${nameOf(state, id)}`
 const areaName = (state: GameState, id: string) => state.game.map?.areas.find((a) => a.id === id)?.name ?? id
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -172,25 +172,40 @@ function hingeOf(state: GameState, s: Storyline): number {
   return (beforeLast.includes(s.kind) ? beats.at(-2) ?? beats.at(-1)! : beats.at(-1)!).seq
 }
 
+/** The peoples with a part in an event. */
+const partOf = (state: GameState, seq: number) => state.game.chronicle.find((e) => e.seq === seq)?.empires ?? []
+
 /** Whether a people still stood once the storyline was complete. */
 const stood = (state: GameState, id: EmpireId, at: number) => !state.game.chronicle.some((e) => e.kind === 'empireFalls' && e.empires?.[0] === id && e.seq <= at)
 
-/** The teller and the frame of the telling, rolled (seeded by the game and the storyline). */
-export function castStoryline(state: GameState, s: Storyline, recalled: RecalledOrder[] = []): CastStoryline {
+/** Every storyline cast, in order: no form, stake or passing thing used twice while others are left. */
+export function castStorylines(state: GameState, storylines: Storyline[], recalled: RecalledOrder[] = []): CastStoryline[] {
+  const out: CastStoryline[] = []
+  for (const s of storylines) out.push(castStoryline(state, s, recalled, out))
+  return out
+}
+
+/** The teller and the frame of the telling, rolled (seeded by the game and the storyline), off what `others` already have. */
+export function castStoryline(state: GameState, s: Storyline, recalled: RecalledOrder[] = [], others: CastStoryline[] = []): CastStoryline {
   const seed = `${state.gameId}:telling:${s.id}`
   const one = <T>(items: T[], salt: string, weight: (x: T) => number = () => 1): T => weightedPick(items.map((item) => ({ item, weight: weight(item) })), `${seed}:${salt}`) ?? items[0]
   const theme = THEME[s.kind]
-  const telling = one(TELLINGS.filter((t) => t.themes.includes(theme)), 'form')
-  // Those who still stood tell it more often; a fallen people's teller is a survivor.
+  const fresh = <T>(items: T[], used: (x: T) => boolean): T[] => {
+    const left = items.filter((x) => !used(x))
+    return left.length ? left : items
+  }
+  const telling = one(fresh(TELLINGS.filter((t) => t.themes.includes(theme)), (t) => others.some((o) => o.form === t.form)), 'form')
+  // The teller lived through the last event, so is of a people that had a part in it; those who still stood after it tell it more often.
   const last = s.beats.at(-1)!.seq
-  const people = one(s.empires, 'people', (id) => (stood(state, id, last) ? 2 : 1))
-  const involves = (seq: number) => state.game.chronicle.find((e) => e.seq === seq)?.empires?.includes(people)
+  const inLast = s.empires.filter((id) => partOf(state, last).includes(id))
+  const people = one(inLast.length ? inLast : s.empires, 'people', (id) => (stood(state, id, last) ? 2 : 1))
+  const involves = (seq: number) => partOf(state, seq).includes(people)
   // The first event the teller's own people had no part in, and never the last: that one they lived through.
   const unknown = s.beats.slice(0, -1).find((b) => !involves(b.seq))?.seq ?? null
   const turns = new Set(s.beats.map((b) => b.turn))
   const almost = recalled.filter((o) => turns.has(o.turn) && s.empires.includes(o.empire)).slice(0, 3)
   const private_ = [...(ON_STANCES.includes(s.kind) ? [s.empires[0]] : []), ...almost.map((o) => o.empire)]
-  return { ...s, hinge: hingeOf(state, s), people, role: telling.role, form: telling.form, listener: telling.listener, words: telling.words, passing: one(PASSING[theme], 'passing'), stake: one(AT_STAKE, 'stake'), unknown, almost, secretTo: [...new Set(private_)] }
+  return { ...s, hinge: hingeOf(state, s), people, role: telling.role, form: telling.form, listener: telling.listener, words: telling.words, passing: one(fresh(PASSING[theme], (x) => others.some((o) => o.passing === x)), 'passing'), stake: one(fresh(AT_STAKE, (x) => others.some((o) => o.stake === x)), 'stake'), unknown, almost, secretTo: [...new Set(private_)] }
 }
 
 /** Reads an edited threads.json: each still names real events and peoples. Throws with what is wrong. */
@@ -247,6 +262,19 @@ function beatLine(state: GameState, b: Storyline['beats'][number], spans: TurnSp
 
 const almostLines = (s: CastStoryline) => s.almost.map((o) => `- ${capital(o.what)}${o.times === 2 ? ', twice' : o.times > 2 ? `, ${o.times} times` : ''}${o.instead ? `; ${o.instead}` : ''}.`)
 
+/** Rulers' names the record spreads over more years than one life has (a turn is generations long). */
+function longNamed(state: GameState, s: Storyline, spans: TurnSpan[]): string[] {
+  const seen = new Map<string, number[]>()
+  for (const b of s.beats) {
+    const span = spans.find((x) => x.turn === b.turn)
+    if (!span) continue
+    const names = partOf(state, b.seq).slice(0, 2).flatMap((id) => rulerOf(state, id, b.turn) ?? [])
+    if (s.kind === 'leaderLife') names.push(s.id.split(':').slice(2).join(':'))
+    for (const n of new Set(names)) seen.set(n, [...(seen.get(n) ?? []), (span.from + span.to) / 2])
+  }
+  return [...seen].filter(([, ys]) => Math.max(...ys) - Math.min(...ys) > 60).map(([n]) => n)
+}
+
 /** The thread's history: the same for every way of telling it, so the judge holds them all to it. */
 export function storylineRecord(state: GameState, s: CastStoryline, spans: TurnSpan[]): string {
   const seqs = new Set(s.beats.map((b) => b.seq))
@@ -254,6 +282,7 @@ export function storylineRecord(state: GameState, s: CastStoryline, spans: TurnS
   // What else came about with the hinge, in the engine's words: the deed's circumstances.
   const near = state.game.chronicle.filter((e) => !seqs.has(e.seq) && e.turn === hingeTurn && ['battle', 'unitsDisbanded', 'leaderLost', 'disorder', 'areaLost', 'kingdomRises'].includes(e.kind) && (e.empires ?? []).some((x) => s.empires.includes(x)) && Math.abs(e.seq - s.hinge) <= 4)
   const out = ['## The thread', '', `${s.gist}.`, '', '## Its events, in order (all fixed)', '', ...s.beats.map((b) => beatLine(state, b, spans)), '']
+  for (const name of longNamed(state, s, spans)) out.push(`More than a lifetime lies between the first and the last mention of ${name}: heirs bore the name after the first.`, '')
   if (near.length) out.push('## Around the turn', '', ...near.slice(0, 4).map((e) => `- ${eventText(e, state)}`), '')
   if (s.almost.length) out.push('## What almost happened (few knew of it)', '', ...almostLines(s), '')
   return out.join('\n')

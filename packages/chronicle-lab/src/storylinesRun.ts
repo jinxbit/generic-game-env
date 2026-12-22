@@ -2,7 +2,7 @@
 // them all at once (storylines.ts says what each step does, and why).
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { calendar, castMarkdown, castStoryline, checkCast, pickStorylines, recalledOrders, storylineSlug, storylinesOf, witnessOfHinge, type CastStoryline, type GameState, type NarrativeFeed, type RecalledOrder, type Storyline } from '@game-platform/seven-ages/lab'
+import { calendar, castMarkdown, castStorylines, checkCast, pickStorylines, recalledOrders, storylineSlug, storylinesOf, witnessOfHinge, type CastStoryline, type GameState, type NarrativeFeed, type RecalledOrder, type Storyline } from '@game-platform/seven-ages/lab'
 import type { StoryEvent } from './game.ts'
 import type { Recipe } from './recipe.ts'
 import type { RunApi, RunSummary, StepRecord } from './run.ts'
@@ -60,7 +60,7 @@ export async function runStorylines(o: StorylineRunInput): Promise<{ status: Run
     else log('The export\'s own log could not be read for orders taken back: told without them.')
   }
   const all = storylinesOf(state)
-  const picked = pickStorylines(all, typeof options.count === 'number' ? options.count : STORYLINES_TOLD, whole ? undefined : new Set(told)).map((s) => castStoryline(state, s, recalled))
+  const picked = castStorylines(state, pickStorylines(all, typeof options.count === 'number' ? options.count : STORYLINES_TOLD, whole ? undefined : new Set(told)), recalled)
   const { cast, edited } = resolveThreads(state, dir, picked, all)
   const telling = cast.slice(0, o.maxSteps ?? Infinity)
   log(`Storylines: ${all.length} found, ${cast.length} picked${edited ? ' (your edited threads.json)' : ''}, ${telling.length} told at once${options.recalled ? `; ${recalled.length} orders taken back` : ''}.`)

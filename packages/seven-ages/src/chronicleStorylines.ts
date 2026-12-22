@@ -109,12 +109,16 @@ function clashesOf(events: ChronicleEvent[]): Clash[] {
   return out
 }
 
+/** A people's name after "the": the card's own article and its bracketed second name dropped (`The Shogunate`, `Zhou (Chou)`). */
+export const plainName = (name: string) => name.replace(/^The /, '').replace(/ \([^)]*\)$/, '')
+
 /** Every storyline in the events up to `through` (all of them unless given), best first. */
 export function findStorylines(source: StorySource, through = Infinity): Storyline[] {
   const events = source.chronicle.filter((e) => e.seq <= through)
   const stances = (source.stances ?? []).filter((s) => s.at <= through)
-  const the = (id: EmpireId) => `the ${source.nameOf(id)}`
-  const The = (id: EmpireId) => `The ${source.nameOf(id)}`
+  const nameOf = (id: EmpireId) => plainName(source.nameOf(id))
+  const the = (id: EmpireId) => `the ${nameOf(id)}`
+  const The = (id: EmpireId) => `The ${nameOf(id)}`
   const land = source.areaName
   const lastTurn = events.at(-1)?.turn ?? 0
   const found: Omit<Storyline, 'score'>[] = []
@@ -156,8 +160,10 @@ export function findStorylines(source: StorySource, through = Infinity): Storyli
   }
   for (const [area, line] of holders) {
     const peoples = [...new Set(line.map((h) => h.by).filter((x): x is EmpireId => !!x))]
-    if (peoples.length < 3) continue
-    add('place', area, `${land(area)} passed through the hands of ${peoples.length} peoples`, line.map((h) => h.beat), peoples, [area], line.find((_, i) => new Set(line.slice(0, i + 1).map((h) => h.by).filter(Boolean)).size === 3)!.beat.seq)
+    // Counted by name: a people that fell and came back is one people to a reader.
+    const names = new Set(peoples.map(nameOf)).size
+    if (names < 3) continue
+    add('place', area, `${land(area)} passed through the hands of ${names} peoples`, line.map((h) => h.beat), peoples, [area], line.find((_, i) => new Set(line.slice(0, i + 1).flatMap((h) => (h.by ? [nameOf(h.by)] : []))).size === 3)!.beat.seq)
   }
 
   // --- Conquerors conquered: each link's loser won the link before it, later in time. A ring closes when the last winner is the first loser.
@@ -187,7 +193,7 @@ export function findStorylines(source: StorySource, through = Infinity): Storyli
     kept.add(key)
     const peoples = [chain[0].loser, ...chain.map((c) => c.winner)]
     add(ring ? 'ring' : 'conquerorConquered', key,
-      ring ? `Each conqueror was conquered in turn, until ${the(chain[0].loser)}, the first to be beaten, struck down the last` : `Each conqueror was conquered in turn: ${peoples.map(source.nameOf).join(', then ')}`,
+      ring ? `Each conqueror was conquered in turn, until ${the(chain[0].loser)}, the first to be beaten, struck down the last` : `Each conqueror was conquered in turn: ${peoples.map(nameOf).join(', then ')}`,
       chain.map(clashBeat), peoples, chain.map((c) => c.area))
   }
 
@@ -212,7 +218,7 @@ export function findStorylines(source: StorySource, through = Infinity): Storyli
   for (const [faith, line] of followers) {
     const peoples = [...new Set(line.map((f) => f.id))]
     const gone = left.filter((l) => l.from === faith)
-    if (peoples.length >= 2) add('faith', faith, `${faith} passed from people to people: ${peoples.map(source.nameOf).join(', ')}`, [...line.map((f) => f.beat), ...gone.map((l) => l.beat)], peoples, [], line.find((f) => f.id !== line[0].id)!.beat.seq)
+    if (peoples.length >= 2) add('faith', faith, `${faith} passed from people to people: ${peoples.map(nameOf).join(', ')}`, [...line.map((f) => f.beat), ...gone.map((l) => l.beat)], peoples, [], line.find((f) => f.id !== line[0].id)!.beat.seq)
   }
   for (const l of left) {
     const first = followers.get(l.from)!

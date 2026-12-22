@@ -34,7 +34,7 @@ import { cardById, cardsInSets, CARD_SETS } from './data/cards/index.ts'
 import { DEFAULT_MAP, MAPS, NEW_ROOM_MAP } from './data/maps/index.ts'
 import { COLOURS } from './data/units.ts'
 import { adopt, foundReligion, artefactAfterReaction, builder, reform, buildTemple, civiliseEvent, destroyTemple, discardFaith, drawLeader, endCivilise, freeDisorder, keepLeader, modernise, payDisorder, placeHolyWar, playArtefact, promoteNamed, removeLeader, setHomeland, urbanise, voteDefender } from './engine/civilise.ts'
-import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
+import { cloneGame, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { bribeDecision, resumeConflict, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard, kismet } from './engine/destiny.ts'
@@ -316,39 +316,6 @@ export function withEnvelope(state: GameState, game: GameData): GameState {
   const pending = pendingOf(game).filter((p) => state.turnOrder.includes(p))
   return { ...state, game, turn: game.turn, phase: phaseOf(game), activePlayerId: pending.length === 1 ? pending[0] : null, pendingPlayerIds: pending }
 }
-
-/**
- * A copy of the game to mutate — except its map, which is shared. The map
- * never changes during a game (indexMap, engine/map.ts, already caches its
- * index by the map's identity on that assumption), and it is most of the
- * state: cloning it on every action made replay slow on the CE map, and gave
- * every action a fresh map to index again. Keys keep their order.
- *
- * The chronicle's logs (APPEND_ONLY) are copied as new arrays holding the
- * same entries: they only ever grow, are filtered or are replaced, and no
- * entry is changed once written (appendOnly.test.ts freezes them to hold
- * that), so a copy of the array is all a handler's push needs. They are the
- * part of the game that grows all game long — the events, and with Claude's
- * annals, sources, chapters, stories and podcasts often more than the rest of
- * the game together — and deep-copying them on every action was most of an
- * undo's replay and of a move's server time.
- */
-function cloneGame(game: GameData): GameData {
-  const { map, ...rest } = game
-  const logs: Record<string, unknown> = {}
-  for (const k of APPEND_ONLY) {
-    const log = rest[k]
-    if (Array.isArray(log)) {
-      logs[k] = log.slice()
-      delete rest[k]
-    }
-  }
-  const copy = clone(rest) as Record<string, unknown>
-  return Object.fromEntries(Object.keys(game).map((k) => [k, k === 'map' ? map : k in logs ? logs[k] : copy[k]])) as unknown as GameData
-}
-
-/** The game's append-only logs, which cloneGame copies shallowly: see there. */
-export const APPEND_ONLY = ['chronicle', 'chronicleEntries', 'chronicleRetellings', 'chronicleArticles', 'chroniclePodcasts', 'chronicleStories', 'annals', 'annalCritiques', 'annalSources', 'relations'] as const satisfies readonly (keyof GameData)[]
 
 /** A context over the state's game (a COPY — mutate freely, except the shared map: see cloneGame). For the view and tests too. */
 export function contextFor(state: GameState, random: Random | null): Ctx {

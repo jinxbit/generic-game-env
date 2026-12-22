@@ -35,7 +35,7 @@ import type { PlayerId, ReactionPart, ReactionPlay, WindowMoment } from '../type
 /** The moments other players are asked at (./windows.ts). */
 export const WINDOW_MOMENTS: WindowMoment[] = ['productionStart', 'manoeuvreStart', 'tradeStart', 'freeProgress', 'harvest', 'conflict', 'turnStart', 'markersPlaced', 'destinyStart', 'startStart', 'startPicked', 'startChosen', 'actionEnd', 'discard', 'retreat', 'tradeBegun']
 import { recordBattleReactions } from './battleCards.ts'
-import { chronicle, clone, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
+import { chronicle, cloneGame, fail, playerName, playerOrder, RuleError, say, type Ctx } from './context.ts'
 
 /** An event name as the cancel clauses write it: lower case, letters only, without the "(C)" timing notes. */
 export function eventKey(name: string): string {
@@ -231,7 +231,7 @@ export function openReaction(ctx: Ctx, play: ReactionPlay, trial: (ctx: Ctx) => 
   if (!asked.length) return false
   // Try the play first on a copy, so one the rules refuse fails now.
   try {
-    trial({ ...ctx, g: clone(g), rng: tryRng as unknown as Ctx['rng'] })
+    trial({ ...ctx, g: cloneGame(g), rng: tryRng as unknown as Ctx['rng'] })
   } catch (err) {
     if (err instanceof RuleError) throw err
   }
@@ -295,7 +295,7 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
 /** Try a changed play on a copy of the game, so one the rules refuse fails now. */
 function tryPlay(ctx: Ctx, run: ReactionRun, play: ReactionPlay): void {
   try {
-    run({ ...ctx, g: clone(ctx.g), rng: tryRng as unknown as Ctx['rng'] }, play, true)
+    run({ ...ctx, g: cloneGame(ctx.g), rng: tryRng as unknown as Ctx['rng'] }, play, true)
   } catch (err) {
     if (err instanceof RuleError) throw err
   }

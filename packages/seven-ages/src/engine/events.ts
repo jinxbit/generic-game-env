@@ -103,15 +103,18 @@ export function eventChoices(ctx: Ctx, player: PlayerId, cardId: number, target:
   return effect.choices(ctx, { player, cardId, target, moment: at.moment, acting: at.acting, marker: at.marker })
 }
 
+/** How an event refuses a moment that isn't its own, whatever its target (view/eventTargets.ts reads it). */
+export const WRONG_MOMENT = 'can’t be played in'
+
 export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: string | undefined, choice?: string): void {
   const g = ctx.g
   const card = cardById(cardId)
   const timing = card.event.timing
   const at = eventMoment(ctx, player)
   if (!at) fail(g.cardEvents ? 'You may play an event only at your own moment: your Civilise, Destiny, Start empire or Production.' : 'You may play an event only in your own Civilise (or a Destiny event in your Destiny).')
-  if (!timing.includes(MOMENT_TIMING[at.moment] as never) && !timing.includes('any')) fail(`${card.event.name} can’t be played in ${MOMENT_LABEL[at.moment]}.`)
+  if (!timing.includes(MOMENT_TIMING[at.moment] as never) && !timing.includes('any')) fail(`${card.event.name} ${WRONG_MOMENT} ${MOMENT_LABEL[at.moment]}.`)
   const effect = ceEventEffect(g, cardId)
-  if (effect && !effect.at.includes(at.moment)) fail(`${card.event.name} can’t be played in ${MOMENT_LABEL[at.moment]} yet (only its own moment is in this version).`)
+  if (effect && !effect.at.includes(at.moment)) fail(`${card.event.name} ${WRONG_MOMENT} ${MOMENT_LABEL[at.moment]} yet (only its own moment is in this version).`)
   if (!g.players[player].hand.includes(cardId)) fail('That card is not in your hand.')
   const acting = at.moment === 'civilise' ? at.acting : null
   // Option 8 (08.009): events in Civilise only on empires within Range of the acting empire.

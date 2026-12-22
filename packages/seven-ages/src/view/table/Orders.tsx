@@ -668,7 +668,7 @@ function MarkersFlow({ t }: { t: Table }) {
             <button key={f.face} type="button" title={asWild ? `The Wild card is really ${f.label}: offered only then, not at every action` : prod !== null || f.face === 'start' || preview ? undefined : `${f.label} (${left(f.face)} left)`} aria-label={asWild ? `Wild as ${f.label}` : `${f.label} (${left(f.face)} left)`} aria-pressed={asWild ? planned : undefined} className={`h-8 ${prod === null ? 'w-8' : 'min-w-8 px-1.5'} rounded border text-sm font-bold ${tone} disabled:opacity-25`} disabled={!asWild && value !== f.face && left(f.face) <= 0} data-key-prefer={key === lettered ? f.letter : undefined} onClick={() => (asWild ? setPlans(withPlan(plans, key, planned ? null : (f.face as ActionKind))) : (set(value === f.face ? null : f.face), plans[key] && setPlans(withPlan(plans, key, null))))}>
               {f.letter}
               {prod !== null && <span className={`ml-1 text-xs ${prod.after < 0 || prod.net < 0 ? 'text-rose-300' : prod.net > 0 ? 'text-emerald-300' : 'text-neutral-300'}`}>{prod.after < 0 ? `short $${-prod.after}` : `$${prod.after}`}</span>}
-              {prod !== null && phone && <span className={`ml-1.5 text-xs font-normal ${value === f.face ? 'text-white' : 'text-neutral-300'}`}>income ${prod.income}</span>}
+              {prod !== null && phone && <span className={`ml-1 text-xs font-normal ${value === f.face ? 'text-white' : 'text-neutral-300'}`}>(+{prod.income})</span>}
             </button>
           )
           // Production: hovering shows what it would bring this empire (income, upkeep, what's left).

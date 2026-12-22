@@ -90,7 +90,7 @@ describe('phone action selection', () => {
     for (const e of Object.values(s.game.empires).filter((x) => x.owner === s.players[0].id)) {
       const o = productionOutlook(contextFor(s, null), e)
       const p = within(screen.getByRole('region', { name: `Marker for ${e.name}` })).getByRole('button', { name: /^Production \(/ })
-      expect(p.textContent).toBe(`P${o.remaining < 0 ? `short $${-o.remaining}` : `$${o.remaining}`}income $${o.income.total}`)
+      expect(p.textContent).toBe(`P${o.remaining < 0 ? `short $${-o.remaining}` : `$${o.remaining}`}(+${o.income.total})`)
     }
   })
 

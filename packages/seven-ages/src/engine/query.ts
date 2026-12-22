@@ -591,12 +591,6 @@ export function buildLevel(ctx: Ctx, e: Empire): number {
   return e.level + universities(ctx, e.id) + (actionEffect(ctx, e, 'mechanica') ? 4 : 0)
 }
 
-/**
- * Whether a card event played for this action is in force for the empire
- * (`Empire.eventEffects`, rules version 7): Mercenaries, Mechanica
- * Miraculum, Mass Mobilisation, Patrie en Danger. It lasts while the step is
- * the action of the marker it was played in.
- */
 /** The argument of a card effect named `<prefix>:<arg>` in force this action (Breakthrough's empire, Cyberthief's thief...), or null. */
 export function actionEffectArg(ctx: Ctx, e: Empire, prefix: string): string | null {
   const step = ctx.g.step as { marker?: string | null }
@@ -612,6 +606,12 @@ export function allied(ctx: Ctx, a: string, b: string): boolean {
   return tc.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
 }
 
+/**
+ * Whether a card event played for this action is in force for the empire
+ * (`Empire.eventEffects`, rules version 7): Mercenaries, Mechanica
+ * Miraculum, Mass Mobilisation, Patrie en Danger. It lasts while the step is
+ * the action of the marker it was played in.
+ */
 export function actionEffect(ctx: Ctx, e: Empire, effect: string): boolean {
   if (!e.eventEffects?.length) return false
   const step = ctx.g.step as { marker?: string | null }

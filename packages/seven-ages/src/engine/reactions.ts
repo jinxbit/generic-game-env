@@ -209,11 +209,6 @@ export function reactionPossible(g: LooseGame, player: PlayerId, cardId: number,
 
 const tryRng = { next: () => 0, int: (min: number) => min, pick: <T>(items: readonly T[]) => items[0], shuffle: <T>(items: readonly T[]) => [...items] }
 
-/**
- * After a CE event is played (and discarded), open the reaction window if an
- * involved player could cancel it. Returns whether it opened; if it did, the
- * effect waits for the window to close (`react`).
- */
 /** Runs the play at the bottom of the window once it closes: `stands` = it wasn't cancelled. */
 export type ReactionRun = (ctx: Ctx, base: ReactionPlay, stands: boolean) => void
 

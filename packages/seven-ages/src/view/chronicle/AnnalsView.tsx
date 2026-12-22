@@ -16,6 +16,7 @@ import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import type { AskClaude } from './autoChapter.ts'
+import { actionStored, useKeepUnsent } from '../keepUnsent.ts'
 import { writeAnnals, type PeriodProgress, type WriteScope } from './framedPeriod.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 
@@ -33,6 +34,7 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
   const turnsLeft = unwrittenTurns(state)
   const [copied, setCopied] = useState<'no' | 'next' | 'all'>('no')
   const [paste, setPaste] = useState('')
+  const keep = useKeepUnsent(state)
   const [fixCopied, setFixCopied] = useState(false)
   /** Where the pasted reply stops: the next round, or further for a reply to the brief for every unwritten turn. */
   const pasteThrough = useMemo(() => (paste.trim() ? annalsReplyThrough(state, paste) : null), [paste, state])
@@ -145,7 +147,8 @@ export function AnnalsView({ state, me, submitting, onAction, onOpen, askClaude 
               disabled={submitting || !parsed || parsed.errors.length > 0}
               onClick={() => {
                 if (!parsed || me === null || pasteThrough === null) return
-                onAction({ type: 'CHRONICLE_ANNALS', playerId: me, entries: parsed.entries, coversThroughEvent: pasteThrough, ...(parsed.ledger ? { ledger: parsed.ledger } : {}) })
+                const sent = onAction({ type: 'CHRONICLE_ANNALS', playerId: me, entries: parsed.entries, coversThroughEvent: pasteThrough, ...(parsed.ledger ? { ledger: parsed.ledger } : {}) })
+                keep(sent, actionStored(state, 'CHRONICLE_ANNALS'), () => setPaste((now) => now || paste))
                 setPaste('')
               }}
             >
@@ -176,6 +179,7 @@ export function ArcsBackfill({ state, me, submitting, onAction, askClaude }: { s
   const [asked, setAsked] = useState<{ count: number; error?: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [paste, setPaste] = useState('')
+  const keep = useKeepUnsent(state)
   if (!missing.length) return null
   const waiting = asked && !asked.error && missing.length >= asked.count
   const built = paste.trim() ? arcsAction(paste, state, me) : null
@@ -212,7 +216,7 @@ export function ArcsBackfill({ state, me, submitting, onAction, askClaude }: { s
           disabled={submitting || !built?.ok}
           onClick={() => {
             if (built?.ok) {
-              onAction(built.action)
+              keep(onAction(built.action), actionStored(state, built.action.type), () => setPaste((now) => now || paste))
               setPaste('')
             }
           }}

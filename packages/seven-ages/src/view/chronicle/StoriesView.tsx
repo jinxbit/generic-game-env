@@ -13,6 +13,7 @@ import { shortStoryRequest } from '../../chronicleAI.ts'
 import type { GameState } from '../../rules.ts'
 import type { ChronicleStory, GameAction, PlayerId, StoryNarrator } from '../../types.ts'
 import type { AskClaude } from './autoChapter.ts'
+import { actionStored, useKeepUnsent } from '../keepUnsent.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -32,6 +33,7 @@ export function StoriesView({ state, me, submitting, onAction, askClaude }: { st
   const [narrator, setNarrator] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Set<string> | null>(null)
   const [reply, setReply] = useState('')
+  const keep = useKeepUnsent(state)
   const [copied, setCopied] = useState('')
   const stories = state.game.chronicleStories ?? []
   const canAct = me !== null && state.status === 'active' && !submitting
@@ -149,7 +151,7 @@ export function StoriesView({ state, me, submitting, onAction, askClaude }: { st
           {pasted && (pasted.ok ? (
             <div className="flex flex-col gap-1">
               {pasted.problems.map((p) => <p key={p} className="text-xs text-amber-400">{p}</p>)}
-              <button className={`${small} self-start`} disabled={!canAct} onClick={() => (onAction(pasted.action), setReply(''))}>
+              <button className={`${small} self-start`} disabled={!canAct} onClick={() => (keep(onAction(pasted.action), actionStored(state, pasted.action.type), () => setReply((now) => now || reply)), setReply(''))}>
                 Keep this story
               </button>
             </div>

@@ -68,6 +68,7 @@ import { TreasuryPanel } from './Treasury.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
+import { MapIcon, ScrollIcon } from '../icons.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -510,7 +511,8 @@ function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi
   const mode = MODES.find((m) => m.id === t.mode)?.label ?? 'Map'
   const fold = compact ? (
     <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title="Map view, mode and layers">
-      🗺 {mode} {unfolded ? '▴' : '▾'}
+      <MapIcon className="mr-1 inline-block h-3.5 w-3.5 align-[-2px]" />
+      {mode} {unfolded ? '▴' : '▾'}
     </button>
   ) : (
     <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title={unfolded ? 'Hide the map view, mode and layers' : 'Show the map view, mode and layers'}>
@@ -926,7 +928,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}

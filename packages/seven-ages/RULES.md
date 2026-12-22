@@ -587,6 +587,25 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   Pirate State prize, Kamikaze, Sun of Austerlitz or Reinforcements, or a
   marine at sea (06.049). A room started earlier can take it on from a given
   turn with `loneCommitFromTurn` (no room button, set by hand).
+- **AMBIG-36 (nothing left over, rules version 24).** Three fixes agreed by
+  Lior 2026-12-22 (`GameData.tidyEnds`), each about what an ending leaves
+  behind:
+  - *Nuke (06.045).* It destroys everything before the round's cards are
+    compared. Both cards picked for the round (06.033) now go to the discard
+    pile; before, they stayed out of the deck for the rest of the game.
+  - *Great Temple (11.014).* An area is its religion's holy site while the
+    marker is there. Before, it stayed one after the marker was lost (its
+    area left empty, its empire discarded, its age over).
+  - *A player who concedes with two or more others still playing.* The rules
+    don't cover it. Their empires are discarded (09.002) and the game goes on:
+    their own action is broken off and the next player takes the go; a trade
+    not yet decided is called off and the trader chooses again (a decided one
+    is completed, without gifts); a conflict against them is over without a
+    battle and the other side holds the area; they drop out of a bid, a vote
+    or a draft; the First player's marker passes to the next seat. Their hand
+    stays out of the game. Before, the game could stop for good (left before
+    bidding) or end for everyone (left while asked something outside an
+    action).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

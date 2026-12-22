@@ -23,6 +23,11 @@ function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
  * subscribes this browser via the service worker's PushManager. Returns
  * null if the user declines permission — callers should treat that the
  * same as "subscription failed" rather than an error.
+ *
+ * Always a new subscription: one the browser already holds is another
+ * account's on this device (or one the server has dropped), and its row can't
+ * be taken over — push_subscriptions has no update policy. Ending it makes the
+ * push service refuse the old endpoint, and the sender then deletes that row.
  */
 export async function subscribeToPush(vapidPublicKey: string): Promise<PushSubscription | null> {
   const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission
@@ -30,7 +35,7 @@ export async function subscribeToPush(vapidPublicKey: string): Promise<PushSubsc
 
   const registration = await navigator.serviceWorker.ready
   const existing = await registration.pushManager.getSubscription()
-  if (existing) return existing
+  if (existing) await existing.unsubscribe()
 
   return registration.pushManager.subscribe({
     userVisibleOnly: true,

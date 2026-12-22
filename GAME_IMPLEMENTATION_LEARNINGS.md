@@ -199,7 +199,7 @@ would have touched every module. What worked instead:
 | `packages/<game>/package.json` | `exports` for `./rules`, `./view`, `./testing`; SDK and React as peer deps. |
 | root `package.json` | `"@game-platform/<game>": "*"` in `dependencies`, then `npm install` (updates the lockfile and the workspace symlink). |
 | `src/games/registry.ts` | import the `gameDefinition` and add it to `REGISTERED_GAMES`. |
-| `src/games/ui.ts` | import the `ui` and add it to the list. |
+| `src/games/ui.ts` | add a line that imports the `view` entry on demand, under the game's id. |
 | `supabase/functions/deno.json` | map `@game-platform/<game>/rules` to `../../packages/<game>/src/rules.ts`. `edgeFunctionImports.test.ts` fails without it. |
 | `CLAUDE.md` | mention the game where the packages are listed. |
 

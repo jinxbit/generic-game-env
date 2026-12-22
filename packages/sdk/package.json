@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./copyText": "./src/copyText.ts",
     "./testing": "./src/testing.ts",
     "./ui": "./src/ui.ts"
   },

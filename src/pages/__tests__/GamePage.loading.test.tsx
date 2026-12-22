@@ -27,7 +27,7 @@ vi.mock('../../lib/gameStateCache', () => ({
     api.cached.push({ gameId, stateGameId: state.gameId })
   },
 }))
-vi.mock('../../games/ui', () => ({ gameUiFor: () => ({ layout: 'fullWindow', View: ({ state }: { state: { gameId: string } }) => <p>Board of {state.gameId}</p> }) }))
+vi.mock('../../games/ui', () => ({ useGameUi: () => ({ layout: 'fullWindow', View: ({ state }: { state: { gameId: string } }) => <p>Board of {state.gameId}</p> }) }))
 vi.mock('../../lib/gameApi', () => ({
   getGameByRoomCode: async (roomCode: string) => room(roomCode),
   listPlayers: async (gameId: string) => seats(gameId),

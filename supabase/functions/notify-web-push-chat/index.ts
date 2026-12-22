@@ -18,6 +18,7 @@
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
+import { chatRecipientIds, type ChatProfile } from '../_shared/chatNotify.ts'
 import { gameLabels } from '../_shared/games.ts'
 
 const BODY_PREVIEW_MAX = 200
@@ -81,25 +82,15 @@ async function handleChatMessage(supabase: SupabaseClient, message: ChatMessageR
   const { data: players } = await supabase.from('players').select('id, user_id, display_name').eq('game_id', message.game_id)
   const allPlayers = (players ?? []) as PlayerRow[]
   const sender = allPlayers.find((p) => p.user_id === message.sender_id)
-  const recipients = allPlayers.filter((p) => p.user_id !== message.sender_id)
-  if (recipients.length === 0) return new Response('no recipients', { status: 200 })
+  const seatedUserIds = allPlayers.map((p) => p.user_id)
 
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('user_id, preferences')
-    .in(
-      'user_id',
-      recipients.map((p) => p.user_id),
-    )
-  const optedInUserIds = new Set(
-    ((profiles ?? []) as { user_id: string; preferences: Record<string, unknown> | null }[])
-      .filter((p) => p.preferences?.chatNotificationsEnabled !== false)
-      .map((p) => p.user_id),
-  )
-  const optedInUserIdList = recipients.map((p) => p.user_id).filter((id) => optedInUserIds.has(id))
-  if (optedInUserIdList.length === 0) return new Response('no opted-in recipients', { status: 200 })
+  const { data: profiles, error: profilesError } = await supabase.from('profiles').select('user_id, preferences').in('user_id', seatedUserIds)
+  // Not "nobody opted out": a failed read must not ping those who did.
+  if (profilesError) return new Response(`profiles lookup failed: ${profilesError.message}`, { status: 500 })
+  const recipientIds = chatRecipientIds(seatedUserIds, message.sender_id, profiles as ChatProfile[])
+  if (recipientIds.length === 0) return new Response('no recipients', { status: 200 })
 
-  const { data: subscriptions } = await supabase.from('push_subscriptions').select('user_id, endpoint, p256dh, auth').in('user_id', optedInUserIdList)
+  const { data: subscriptions } = await supabase.from('push_subscriptions').select('user_id, endpoint, p256dh, auth').in('user_id', recipientIds)
 
   const senderName = sender?.display_name ?? 'Someone'
   const game_ = game as GameRow

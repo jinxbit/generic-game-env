@@ -4,6 +4,7 @@
 // Never touches the rules framework: chat is not a game rule (CHAT_PLAN.md §1).
 
 import { supabase } from './supabase'
+import { onRejoin } from './realtimeRejoin'
 import type { ChatMessageRow, ChatReadStatusRow } from './dbTypes'
 
 /**
@@ -92,15 +93,17 @@ export async function postChatMessage(gameId: string | null, senderId: string, b
  * chat row is a few hundred bytes, so unlike game_state_meta's slim-
  * broadcast-then-fetch shape (subscribeToGameState, gameApi.ts) there is no
  * bandwidth reason to split "something changed" from "go fetch it."
+ * `onMissed` runs when the channel comes back after a drop: messages sent
+ * meanwhile were not delivered, so the caller reads the newest page again.
  */
-export function subscribeToChatMessages(gameId: string | null, onInsert: (message: ChatMessageRow) => void): () => void {
+export function subscribeToChatMessages(gameId: string | null, onInsert: (message: ChatMessageRow) => void, onMissed: () => void = () => {}): () => void {
   const filter = gameId === null ? 'game_id=is.null' : `game_id=eq.${gameId}`
   const channel = supabase
     .channel(`chat_messages:${gameId ?? 'site-wide'}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter }, (payload) => {
       onInsert(payload.new as ChatMessageRow)
     })
-    .subscribe()
+    .subscribe(onRejoin(onMissed))
 
   return () => {
     supabase.removeChannel(channel)

@@ -84,19 +84,24 @@ const PLAYERS: PlayerRow[] = [
  * instead of wiring up a socket, so the test can fire it directly with
  * whatever `payload.new` a real `game_state_meta` change would have carried.
  */
-function stubChannel(client: SupabaseClient): { fire: (newRow: { version: number }) => void; restore: () => void } {
+function stubChannel(client: SupabaseClient): { fire: (newRow: { version: number }) => void; status: (status: string) => void; restore: () => void } {
   let handler: ((payload: { new: { version: number } }) => void) | null = null
+  let statusHandler: ((status: string) => void) | undefined
   const fakeChannel = {
     on: (_event: string, _filter: unknown, cb: (payload: { new: { version: number } }) => void) => {
       handler = cb
       return fakeChannel
     },
-    subscribe: () => fakeChannel,
+    subscribe: (cb?: (status: string) => void) => {
+      statusHandler = cb
+      return fakeChannel
+    },
   } as unknown as RealtimeChannel
   const channelSpy = vi.spyOn(client, 'channel').mockReturnValue(fakeChannel)
   const removeChannelSpy = vi.spyOn(client, 'removeChannel').mockResolvedValue('ok')
   return {
     fire: (newRow) => handler?.({ new: newRow }),
+    status: (status) => statusHandler?.(status),
     restore: () => {
       channelSpy.mockRestore()
       removeChannelSpy.mockRestore()
@@ -199,6 +204,62 @@ describe('subscribeToGameState (issue #646)', () => {
     expect(stack.requests.length).toBe(requestsBefore + 1)
 
     unsubscribe()
+    channel.restore()
+  })
+
+  it('fetches a move missed while the channel was down, and reads only the version when none was', async () => {
+    currentClient = stack.clientFor(BOB)
+    const channel = stubChannel(currentClient)
+    let applied = 0 // genesis
+    const onChange = vi.fn((snapshot: { version: number }) => {
+      applied = snapshot.version
+    })
+    const unsubscribe = subscribeToGameState(GAME_ID, onChange, false, () => applied)
+
+    channel.status('SUBSCRIBED')
+    const version = await playOneMove()
+    await flush()
+    expect(onChange).not.toHaveBeenCalled()
+
+    channel.status('CHANNEL_ERROR')
+    channel.status('SUBSCRIBED')
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    expect(applied).toBe(version)
+
+    const requestsBefore = stack.requests.length
+    channel.status('SUBSCRIBED')
+    await flush()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(stack.requests.length).toBe(requestsBefore + 1)
+
+    unsubscribe()
+    channel.restore()
+  })
+
+  it('tries a failed fetch again, and stops once unsubscribed', async () => {
+    const version = await playOneMove()
+    currentClient = stack.clientFor(BOB)
+    const channel = stubChannel(currentClient)
+    const onChange = vi.fn()
+    const unsubscribe = subscribeToGameState(GAME_ID, onChange, false, () => null)
+    const from = vi.spyOn(currentClient, 'from')
+
+    from.mockImplementationOnce(() => {
+      throw new Error('offline')
+    })
+    channel.fire({ version })
+    await flush()
+    expect(onChange).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1), { timeout: 3000 })
+
+    from.mockImplementationOnce(() => {
+      throw new Error('offline')
+    })
+    channel.fire({ version })
+    await flush()
+    unsubscribe()
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(onChange).toHaveBeenCalledTimes(1)
     channel.restore()
   })
 })

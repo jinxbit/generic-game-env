@@ -177,7 +177,8 @@ export async function saveCachedGameState(gameId: string, userId: string, versio
       tx.onabort = () => reject(tx.error)
       const store = tx.objectStore(STORE_NAME)
       store.put(entry)
-      void evictOldEntries(store)
+      // A failure here aborts or fails the transaction itself, reported above.
+      evictOldEntries(store).catch(() => {})
     })
     db.close()
   } catch {

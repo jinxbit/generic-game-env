@@ -12,9 +12,9 @@ import { UpdateBanner } from './components/UpdateBanner'
 import { useAppUpdateAvailable } from './hooks/useAppUpdateAvailable'
 import { lazyPage } from './lib/lazyPage'
 
-// The pages that draw a game bring every game's React half with them
-// (src/games/ui.ts), the biggest part of the app: loaded when first opened, as
-// the admin's pages are. The rest is what a visit usually starts with.
+// The pages that create, set up or draw a game are loaded when first opened, as
+// the admin's pages are (and each game's own React half only when that game is:
+// src/games/ui.ts). The rest is what a visit usually starts with.
 const AdminImportPage = lazyPage(() => import('./pages/AdminImportPage').then((m) => m.AdminImportPage))
 const AdminRoomsPage = lazyPage(() => import('./pages/AdminRoomsPage').then((m) => m.AdminRoomsPage))
 const CreateGamePage = lazyPage(() => import('./pages/CreateGamePage').then((m) => m.CreateGamePage))

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { copyText } from '@game-platform/sdk/copyText'
 
 interface ErrorBannerProps {
   message: string
@@ -13,7 +14,7 @@ export function ErrorBanner({ message, details, onDismiss }: ErrorBannerProps) {
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(details ?? message)
+      await copyText(details ?? message)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {

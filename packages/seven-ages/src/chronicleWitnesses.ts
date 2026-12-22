@@ -57,7 +57,7 @@ import { ambitionWords } from './chronicleArcs.ts'
 import { empireActions, type EmpireAction, type EventGroup, type ParsedFrame } from './chronicleFrame.ts'
 import { eventText } from './chronicleHappenings.ts'
 import { identityLine, rolledIdentities } from './chronicleIdentities.ts'
-import { hash, isBetrayal, pairKey, weightedPick } from './chronicleReadings.ts'
+import { hash, isBetrayal, weightedPick } from './chronicleReadings.ts'
 import { age, landsNear, phases, relationCues, stands, warOutcome } from './chronicleRelations.ts'
 import { eraOf, ERAS } from './data/chronicleRelations.ts'
 import {
@@ -811,10 +811,3 @@ export function accountChecks(text: string, gameWordsOf: (t: string) => string[]
 
 /** The Frame key of an entry: one Frame per action (`e20-35`), shared by its entries. */
 export const frameKey = (e: WitnessEntry) => (e.actor && e.frameEvents?.length ? `${e.actor}-${e.frameEvents[0]}` : null)
-
-/** Two entries are one pair's story when they are about the same two peoples (for tests and the run page). */
-export const entryPair = (state: GameState, e: WitnessEntry) => {
-  const ev = state.game.chronicle.find((x) => x.seq === e.events[0])
-  const [a, b] = ev?.empires ?? []
-  return a && b ? pairKey(a, b) : null
-}

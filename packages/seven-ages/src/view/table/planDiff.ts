@@ -69,8 +69,6 @@ export function areaChanges(was: GameData, now: GameData, area: AreaId, empireId
   return out
 }
 
-export const hasChanges = (c: AreaChanges) => c.leaving.length + c.arriving.length + c.removed.length + c.added.length + c.leadersLeaving.length + c.leadersArriving.length > 0
-
 /** A list before and after a plan (an empire's religions and governments, artefacts in an area): what stays, what goes, what comes. */
 export function listDiff<T>(before: T[], after: T[]): { kept: T[]; gone: T[]; added: T[] } {
   return { kept: after.filter((x) => before.includes(x)), gone: before.filter((x) => !after.includes(x)), added: after.filter((x) => !before.includes(x)) }

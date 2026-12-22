@@ -132,6 +132,31 @@ export function tradeBack(ctx: Ctx, player: PlayerId): void {
   say(ctx, `${g.empires[t.empireId]?.name ?? 'The empire'} look for another trade partner.`)
 }
 
+/** The trade is off: each player still in the game takes back the cards they put up; the rest are discarded. */
+export function takeTradeCardsBack(ctx: Ctx, t: TradeState): void {
+  const g = ctx.g
+  for (const [who, put] of Object.entries(t.cards)) {
+    // A completed trade still names its cards, but they have changed hands.
+    const cards = put.filter((c) => g.table.includes(c))
+    g.table = g.table.filter((c) => !cards.includes(c))
+    if (ctx.seats.includes(who)) g.players[who].hand.push(...cards)
+    else g.discard.push(...cards)
+  }
+  t.cards = {}
+}
+
+/** The partner of a trade not yet decided has left the game (engine/leave.ts): the trader looks for another. */
+export function leaveTrade(ctx: Ctx): void {
+  const g = ctx.g
+  const step = g.step
+  if (step.kind !== 'trade' || step.trade.result || step.trade.partner === 'deck' || g.empires[step.trade.partner]) return
+  const t = step.trade
+  takeTradeCardsBack(ctx, t)
+  closePrompt(ctx, t.prompt)
+  if (g.window?.moment === 'tradeBegun') delete g.window
+  g.step = { kind: 'tradePartner', marker: step.marker, player: step.player, empireId: t.empireId, ...(t.second ? { again: true } : {}) }
+}
+
 function sideEmpire(ctx: Ctx, t: TradeState, player: PlayerId): Empire {
   const g = ctx.g
   const e = g.empires[t.empireId]

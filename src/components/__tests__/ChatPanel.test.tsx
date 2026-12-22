@@ -5,7 +5,7 @@
 // nothing in the rules framework (packages/sdk) for this feature to touch.
 
 import type { Session } from '@supabase/supabase-js'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hashDisplayNameToColor } from '../../lib/chatColors'
 import type { ChatMessageRow, PlayerRow } from '../../lib/dbTypes'
@@ -548,6 +548,49 @@ describe('ChatPanel', () => {
 
       fireEvent.scroll(list)
       await waitFor(() => expect(chatApi.listOlderChatMessages).toHaveBeenCalledTimes(1))
+    })
+  })
+
+  describe('catching up', () => {
+    const wake = () => fireEvent(document, new Event('visibilitychange'))
+
+    it('reads the messages missed while the tab slept when it comes back, each once', async () => {
+      mockAuth.session = makeSession('alice')
+      chatApi.listChatMessages.mockResolvedValueOnce([makeMessage(1, 'bob', 'before')])
+      render(<ChatPanel gameId={null} />)
+      await screen.findByText('before')
+
+      chatApi.listChatMessages.mockResolvedValueOnce([makeMessage(1, 'bob', 'before'), makeMessage(2, 'bob', 'missed')])
+      wake()
+      await screen.findByText('missed')
+      expect(screen.getAllByText('before')).toHaveLength(1)
+    })
+
+    it('keeps a message that arrives over Realtime while the first read is under way', async () => {
+      mockAuth.session = makeSession('alice')
+      let answer: (rows: ChatMessageRow[]) => void = () => {}
+      chatApi.listChatMessages.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      let insert: (message: ChatMessageRow) => void = () => {}
+      chatApi.subscribeToChatMessages.mockImplementation((_id: string | null, onInsert: typeof insert) => {
+        insert = onInsert
+        return () => {}
+      })
+      render(<ChatPanel gameId={null} />)
+      await waitFor(() => expect(chatApi.subscribeToChatMessages).toHaveBeenCalled())
+      act(() => insert(makeMessage(2, 'bob', 'just now')))
+      act(() => answer([makeMessage(1, 'bob', 'earlier')]))
+      await screen.findByText('earlier')
+      expect(screen.getByText('just now')).toBeInTheDocument()
+    })
+
+    it("drops the last room's messages at once when the room changes", async () => {
+      mockAuth.session = makeSession('alice')
+      chatApi.listChatMessages.mockResolvedValueOnce([makeMessage(1, 'bob', 'room one')])
+      const { rerender } = render(<ChatPanel gameId="game-1" />)
+      await screen.findByText('room one')
+      chatApi.listChatMessages.mockReturnValueOnce(new Promise(() => {}))
+      rerender(<ChatPanel gameId="game-2" />)
+      expect(screen.queryByText('room one')).not.toBeInTheDocument()
     })
   })
 })

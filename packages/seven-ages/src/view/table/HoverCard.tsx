@@ -24,7 +24,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { ArtefactIcon, artefactEffect } from '../ArtefactBadge.tsx'
 import { areaPays } from '../../engine/production.ts'
 import { indexMap, regionsOfArea } from '../../engine/map.ts'
-import { UNIT_TYPE } from '../../engine/query.ts'
+import { greatTempleOf, UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { ink, stackContents, stacksIn, stackSummary } from '../MapPieces.tsx'
 import { UnitIcon } from '../unitIcons.tsx'
@@ -115,6 +115,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
   const was = t.g
   const a = g.map.areas.find((x) => x.id === area)
   const st = g.areas[area]
+  const greatTemple = greatTempleOf(t.ctx, area)
   const before = was.areas[area]
   if (!a) return null
   const holder = st?.heldBy ? t.empireName(st.heldBy) : null
@@ -216,7 +217,7 @@ export function HoverCard({ t, area, inline = false }: { t: Table; area: AreaId;
         </ul>
       )}
       {st?.temple && <div>Temple of {cap(st.temple.religion)} ({t.empireName(st.temple.empireId)})</div>}
-      {st?.greatTemple && <div>Great Temple: {cap(st.greatTemple)}</div>}
+      {greatTemple && <div>Great Temple: {cap(greatTemple)}</div>}
       {homeOf.length > 0 && <div>Homeland of {homeOf.map((e) => e.name).join(', ')}</div>}
       {(stacks.length > 0 || stacksBefore.length > 0) && (
         <ul className="mt-1 flex flex-col gap-0.5 border-t border-neutral-800 pt-1">

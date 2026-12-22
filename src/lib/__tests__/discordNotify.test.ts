@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { discordUserIdFromIdentities, isDiscordWebhookUrl, turnNotificationMessage } from '../discordNotify'
+import { discordMessageBody, discordUserIdFromIdentities, isDiscordWebhookUrl, turnNotificationMessage } from '../discordNotify'
 
 describe('isDiscordWebhookUrl', () => {
   it('accepts a real Discord webhook URL', () => {
@@ -69,5 +69,12 @@ describe('turnNotificationMessage', () => {
 
   it("uses whichever game's title and turn label it is given", () => {
     expect(turnNotificationMessage({ ...base, title: 'Other Game', turnLabel: 'Turn' })).toBe(`**Other Game** — **Alice**, it's your turn in **The Game Room** (Turn 3 · Picking).\nRoom \`AB12\``)
+  })
+})
+
+describe('discordMessageBody', () => {
+  it('lets a message ping its recipient and nobody else, whatever a room or player is called', () => {
+    expect(JSON.parse(discordMessageBody('@everyone, <@111>', '111'))).toEqual({ content: '@everyone, <@111>', allowed_mentions: { parse: [], users: ['111'] } })
+    expect(JSON.parse(discordMessageBody('@everyone', null)).allowed_mentions).toEqual({ parse: [], users: [] })
   })
 })

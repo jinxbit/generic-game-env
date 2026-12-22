@@ -55,6 +55,7 @@ export function DiscordWebhookSettings({ user }: { user: User }) {
     if (!saved) return
     setBusy(true)
     setTestSent(false)
+    const discordUserId = discordUserIdFromIdentities(user.identities)
     try {
       await sendDiscordNotification(
         saved,
@@ -62,13 +63,14 @@ export function DiscordWebhookSettings({ user }: { user: User }) {
           title: SITE.title,
           turnLabel: 'Turn',
           displayName: 'Test Player',
-          discordUserId: discordUserIdFromIdentities(user.identities),
+          discordUserId,
           roomName: 'Test Room',
           roomCode: 'TEST',
           phase: null,
           round: 1,
           gameUrl: null,
         }),
+        discordUserId,
       )
       setTestSent(true)
       setTimeout(() => setTestSent(false), 2000)

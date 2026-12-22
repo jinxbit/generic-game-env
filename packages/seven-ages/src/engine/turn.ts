@@ -10,9 +10,8 @@
 // (01.005); Forum may turn it into a pass (02.011); Heresy into a Vote
 // (02.013); "before action" powers run first (02.005-02.010).
 
-import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
-import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId, WindowMoment } from '../types.ts'
+import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId, Step, WindowMoment } from '../types.ts'
 import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, power, say, type Ctx } from './context.ts'
 import { beginCivilise } from './civilise.ts'
 import { beginDestiny } from './destiny.ts'
@@ -24,7 +23,7 @@ import { involvedInAction, openWindow } from './windows.ts'
 import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart, resumeChosenStart, resumeStartPicked } from './start.ts'
-import { beginTrade, resumeTrade } from './trade.ts'
+import { beginTrade, resumeTrade, takeTradeCardsBack } from './trade.ts'
 import { adjacentDiscardGlory, discardEmpire, endOfAction, trimKingdoms } from './upkeep.ts'
 import { marriageActionEnds } from './marriage.ts'
 
@@ -94,6 +93,8 @@ export function beginTurn(ctx: Ctx): void {
   }
   // A room started before rules version 22 can take on Crack Trader's timing from a turn on (option `crackTraderFromTurn`, Lior's game, 20 Dec 2026).
   if (ctx.opts.crackTraderFromTurn && g.turn >= ctx.opts.crackTraderFromTurn) g.crackTraderAtTrade = true
+  // A room started before rules version 23 can take on committing a lone last unit automatically from a turn on (option `loneCommitFromTurn`, Lior's game, 21 Dec 2026).
+  if (ctx.opts.loneCommitFromTurn && g.turn >= ctx.opts.loneCommitFromTurn) g.loneCommit = true
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []
@@ -537,12 +538,17 @@ export function heresyVote(ctx: Ctx, player: PlayerId, prompt: number, yes: bool
   step.votes[player] = yes
   step.waiting = step.waiting.filter((p) => p !== player)
   if (step.waiting.length) return
+  countHeresyVotes(ctx, step)
+}
+
+function countHeresyVotes(ctx: Ctx, step: Extract<Step, { kind: 'heresyVote' }>): void {
+  const g = ctx.g
   const marker = g.markers.find((m) => m.id === step.marker)!
   const e = g.empires[marker.empireId!]
   // Each empire that would lose levels gets one vote per level (0 levels: only the active empire votes).
   let yesVotes = 0
   let allVotes = 0
-  const proposal = step.proposal
+  const proposal = step.proposal!
   const total = Object.values(proposal).reduce((a, b) => a + b, 0)
   if (total === 0) {
     allVotes = 1
@@ -837,8 +843,96 @@ export function winners(ctx: Ctx): PlayerId[] {
   return top
 }
 
-export function isArtefactId(id: string): boolean {
-  return Boolean(ARTEFACT_BY_ID[id])
+// ---------------------------------------------------------------- a player leaves
+
+/** Whose place in the round a leaving player's goes to: the next seat, and the last one before them this round (null = they were first). */
+export interface LeaverSeat {
+  next: PlayerId
+  previous: PlayerId | null
+  wasFirst: boolean
+}
+
+/**
+ * The action of a player who has left the game is broken off: the cards it
+ * put on the table are discarded (another trader takes theirs back), and the
+ * go passes to the next player.
+ */
+export function abandonAction(ctx: Ctx, next: PlayerId): void {
+  const g = ctx.g
+  const step = g.step
+  delete g.window
+  delete g.reaction
+  delete g.plague
+  delete g.nineLives
+  if (step.kind === 'trade') {
+    takeTradeCardsBack(ctx, step.trade)
+    closePrompt(ctx, step.trade.prompt)
+  } else if (step.kind === 'conflicts' && step.conflict) closePrompt(ctx, step.conflict.prompt)
+  else if (step.kind === 'heresyVote') closePrompt(ctx, step.prompt)
+  g.discard.push(...g.table)
+  g.table = []
+  endOfAction(ctx)
+  if (g.ended) return finishGame(ctx)
+  g.lastActed = null
+  const memory = g.flipMemory ?? { action: 'start' as ActionKind, passed: [] }
+  g.step = { kind: 'flip', action: memory.action, player: next, passed: [...memory.passed] }
+  advanceFlip(ctx)
+}
+
+/**
+ * A player has left the game at a step of the turn outside anyone's action,
+ * or in a vote of someone else's (engine/leave.ts): it goes on without them.
+ */
+export function leaveTurn(ctx: Ctx, player: PlayerId, seat: LeaverSeat): void {
+  const g = ctx.g
+  const step = g.step
+  switch (step.kind) {
+    case 'draft': {
+      if (step.player !== player) return
+      const rounds = seat.next === g.firstPlayer && !seat.wasFirst ? step.rounds - 1 : step.rounds
+      if (rounds <= 0) startMarkerPlacement(ctx)
+      else g.step = { ...step, player: seat.next, rounds }
+      return
+    }
+    case 'markers':
+      step.waiting = step.waiting.filter((p) => p !== player)
+      // An open window (the start of a turn, all markers down) leaves the step waiting on nobody, and carries on itself.
+      if (!step.waiting.length && !g.window) afterMarkers(ctx)
+      return
+    case 'cadence':
+      if (step.player === player) step.player = g.firstPlayer
+      return
+    case 'flip':
+      if (step.player !== player || g.window) return
+      step.player = seat.next
+      advanceFlip(ctx)
+      return
+    case 'heresyVote':
+      delete step.votes[player]
+      step.waiting = step.waiting.filter((p) => p !== player)
+      if (step.proposal && !step.waiting.length) countHeresyVotes(ctx, step)
+      return
+    case 'cadenceChoice': {
+      if (step.player !== player || g.window) return
+      const owed = cadenceBonusOwed(ctx)
+      if (owed.length) g.step = { kind: 'cadenceChoice', player: owed[0] }
+      else progressThenHarvest(ctx, g.cadenceBonus ?? {})
+      return
+    }
+    case 'buyGlory': {
+      if (step.player !== player) return
+      const next = nextBuyer(ctx, seat.previous)
+      if (next) g.step = { kind: 'buyGlory', player: next }
+      else scoreAndContinue(ctx)
+      return
+    }
+    case 'hocking': {
+      if (step.player !== player) return
+      const next = nextHocker(ctx, seat.previous)
+      if (next) g.step = { kind: 'hocking', player: next }
+      else turnEnd(ctx)
+    }
+  }
 }
 
 export { hasLeaderIn, cardOf, ix }

@@ -1390,6 +1390,19 @@ function BuildPicker({ t }: { t: Table }) {
   const colour = set ? unitColour(set) : '#6b7280'
   const anyLeft = picks.some((a) => a.choices.length > 0)
   const options = pickedChoices(picks, b.money)
+  // The money left after what's planned, beside the units to build (Lior, 21 Dec 2026), and what the plan has spent of the treasury.
+  const before = 'empireId' in s && typeof s.empireId === 'string' ? t.g.empires[s.empireId]?.money : undefined
+  const spentSoFar = before !== undefined ? before - b.money : 0
+  const moneyLeft = (
+    <div className="flex w-full items-baseline gap-1.5 text-xs text-neutral-400" aria-live="polite">
+      Money left <strong className={`text-base leading-none ${b.money > 0 ? 'text-amber-300' : 'text-rose-300'}`}>${b.money}</strong>
+      {spentSoFar > 0 && (
+        <span>
+          of ${before} · <span className="text-rose-300">−${spentSoFar}</span> planned
+        </span>
+      )}
+    </div>
+  )
   const pointedAt = options.find((o) => choiceKey(o.choice) === pointed) ?? null
   const toggle = (id: AreaId) => {
     const next = toggleBuildPick(b.areas, picks.map((a) => a.id), id)
@@ -1399,6 +1412,7 @@ function BuildPicker({ t }: { t: Table }) {
   }
   return (
     <>
+      {picks.length === 0 && <div className="mb-1">{moneyLeft}</div>}
       <div className="flex flex-wrap gap-1">
         {byMapPosition(t.g.map, b.areas).map((a) => {
           // Nothing at all: struck through. Only things that can't be built now: open, to see why.
@@ -1442,6 +1456,7 @@ function BuildPicker({ t }: { t: Table }) {
       </div>
       {picks.length > 0 && (
         <div ref={units} className="mt-2 flex flex-wrap gap-2">
+          {moneyLeft}
           {options.map((o) => {
             const k = choiceKey(o.choice)
             if (!o.can.length) {

@@ -565,6 +565,13 @@ export interface GameOptions {
    */
   crackTraderFromTurn: number
   /**
+   * From this turn on, a room started before rules version 23 commits a
+   * side's only unit left for it when that is all it could do
+   * (`GameData.loneCommit`). Counts from a turn so the turns already played
+   * replay as they were. 0 = off. Set by hand (Lior's game, 21 Dec 2026).
+   */
+  loneCommitFromTurn: number
+  /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
    * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from
@@ -639,6 +646,7 @@ export interface AreaState {
   /** Option 12 temple. */
   temple: { religion: Religion; empireId: EmpireId } | null
   /** Option 16 Great Temple: area becomes a religious site. */
+  /** Set when a Great Temple is placed, and never cleared: read it through `greatTempleOf` (engine/query.ts). */
   greatTemple: Religion | null
 }
 
@@ -1412,6 +1420,22 @@ export interface GameData {
    * (RULES.md AMBIG-34).
    */
   crackTraderAtTrade?: boolean
+  /**
+   * Rules version 23 (or the `loneCommitFromTurn` game option): in a conflict,
+   * a side with one unit left to commit and no other choice to make commits it
+   * automatically instead of being asked (engine/conflict.ts `autoCommitLone`,
+   * RULES.md AMBIG-35).
+   */
+  loneCommit?: boolean
+  /**
+   * Rules version 24: nothing is left over when a battle, a Great Temple or a
+   * player's part in the game ends (RULES.md AMBIG-36). The battle cards of a
+   * conflict a nuke ends go to the discard pile; an area is a Great Temple's
+   * holy site only while the marker is there (engine/query.ts `greatTempleOf`);
+   * a player who concedes is taken out of whatever the game was waiting for
+   * and it goes on for the others (engine/leave.ts).
+   */
+  tidyEnds?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

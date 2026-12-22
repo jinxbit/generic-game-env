@@ -936,14 +936,6 @@ function chronicleRearmed(ctx: Ctx, e: Empire, unitIds: string[], to: string, ho
   chronicle(ctx, { kind: 'rearmed', text: `The ${e.name} ${how === 'modernise' ? 'modernise' : 'reform'} ${n} unit${n === 1 ? '' : 's'} as ${to.toLowerCase()}${n === 1 ? '' : 's'}${areas.length ? ` in ${areas.map((a) => areaName(ctx, a)).join(', ')}` : ''}.`, empires: [e.id], areas, data: { how, to, count: n, unitIds } })
 }
 
-/** For the UI: artefacts the player could play from hand on an empire. */
-export function playableArtefacts(ctx: Ctx, player: PlayerId, e: Empire): number[] {
-  return ctx.g.players[player].hand.filter((c) => {
-    const def = ARTEFACT_BY_ID[cardById(c).artefact]
-    return def && !artefactProblem(ctx, def, e, { area: landAreasOf(ctx, e.id)[0] })
-  })
-}
-
 export function describeStage(n: number): string {
   return STAGES[n] ?? 'done'
 }

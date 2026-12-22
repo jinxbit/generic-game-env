@@ -64,15 +64,25 @@ export function turnNotificationMessage(params: {
 }
 
 /**
+ * The request body for one Discord message, which may ping nobody but its
+ * recipient. Room names, display names and chat lines are other people's text,
+ * and a webhook posts into the recipient's own server: without
+ * `allowed_mentions`, a room called "@everyone" would ping that whole server.
+ */
+export function discordMessageBody(content: string, recipientDiscordId: string | null): string {
+  return JSON.stringify({ content, allowed_mentions: { parse: [], users: recipientDiscordId ? [recipientDiscordId] : [] } })
+}
+
+/**
  * Best-effort: a bad/deleted webhook or a network hiccup here should never
  * surface as an error to the player just trying to test their own webhook.
  */
-export async function sendDiscordNotification(webhookUrl: string, content: string): Promise<void> {
+export async function sendDiscordNotification(webhookUrl: string, content: string, recipientDiscordId: string | null): Promise<void> {
   try {
     await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content }),
+      body: discordMessageBody(content, recipientDiscordId),
     })
   } catch {
     // See doc comment above — swallow, don't propagate.

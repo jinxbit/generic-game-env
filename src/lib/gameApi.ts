@@ -17,7 +17,6 @@ import type {
   PlayerListRow,
   PlayerRow,
   ProfilePreferences,
-  PushSubscriptionRow,
   GameAssetRow,
 } from './dbTypes'
 import type { MyGameEntry } from './myGamesView'
@@ -27,6 +26,7 @@ import { applyRedactedGameStateDelta, getGameDefinition, type ChronicleAIRequest
 import type { DeltaReplayContext } from './deltaReplayContext'
 import { applyReplayDelta, deriveBaseFromView, type ReplayDeltaFailure, type ReplayDeltaResponse } from './replayDelta'
 import { applyViewLogResponse, isViewLogState, type ViewLogFailure, type ViewLogHistory, type ViewLogResponse } from './viewLogClient'
+import { onRejoin } from './realtimeRejoin'
 import { VIEW_PUSH_EVENT, viewPushTopic } from './viewPush'
 
 /**
@@ -47,31 +47,24 @@ export async function saveDiscordWebhookUrl(userId: string, webhookUrl: string |
   if (error) throw error
 }
 
-/**
- * Web Push subscriptions saved for this user (`push_subscriptions`) —
- * used by src/lib/pushNotify.ts to know whether the *current* browser
- * already has one, so PushNotificationSettings.tsx can show on/off state.
- */
-export async function getPushSubscriptions(userId: string): Promise<PushSubscriptionRow[]> {
-  const { data, error } = await supabase.from('push_subscriptions').select('*').eq('user_id', userId)
-  if (error) throw error
-  return data ?? []
-}
-
 export async function savePushSubscription(userId: string, subscription: PushSubscriptionJSON): Promise<void> {
   if (!subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys.auth) {
     throw new Error('Incomplete push subscription')
   }
-  const { error } = await supabase.from('push_subscriptions').upsert(
-    {
-      user_id: userId,
-      endpoint: subscription.endpoint,
-      p256dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth,
-    },
-    { onConflict: 'endpoint' },
-  )
+  const { error } = await supabase.from('push_subscriptions').insert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    p256dh: subscription.keys.p256dh,
+    auth: subscription.keys.auth,
+  })
   if (error) throw error
+}
+
+/** Whether this browser's subscription is the signed-in user's: RLS shows only their own rows, not another account's on the same device. */
+export async function ownsPushSubscription(endpoint: string): Promise<boolean> {
+  const { data, error } = await supabase.from('push_subscriptions').select('id').eq('endpoint', endpoint).maybeSingle()
+  if (error) throw error
+  return data !== null
 }
 
 export async function deletePushSubscription(endpoint: string): Promise<void> {
@@ -517,40 +510,48 @@ async function roomEntriesForGames(gameRows: GameRow[]): Promise<PublicRoomEntry
   }))
 }
 
+/** How many times seating a player is tried again when someone else takes the seat first. */
+const SEAT_ATTEMPTS = 5
+
+/**
+ * Seats a new player in the next free seat, or answers with the seat `alreadySeated`
+ * finds in the roster as just read. Two people joining at the same moment both read the same free seat,
+ * and the `unique (game_id, seat_index)` constraint lets only one have it: the
+ * other reads the roster again and takes the next one, instead of being shown
+ * a raw database error.
+ */
+async function seatPlayer(game: GameRow, seat: Pick<PlayerRow, 'user_id' | 'display_name' | 'avatar_url'>, alreadySeated?: (players: PlayerRow[]) => PlayerRow | undefined): Promise<PlayerRow> {
+  for (let attempt = 1; ; attempt++) {
+    const existingPlayers = await listPlayers(game.id)
+    const already = alreadySeated?.(existingPlayers)
+    if (already) return already
+
+    if (game.status !== 'lobby') {
+      throw new Error('This game has already started.')
+    }
+    if (existingPlayers.length >= game.max_players) {
+      throw new Error('This game is full.')
+    }
+
+    const seatIndex = nextSeatIndex(existingPlayers)
+    const { data, error } = await supabase
+      .from('players')
+      .insert({ game_id: game.id, ...seat, seat_index: seatIndex, color: PLAYER_COLORS[seatIndex % PLAYER_COLORS.length] })
+      .select()
+      .single()
+
+    if (!error) return data as PlayerRow
+    if (error.code !== '23505' || attempt === SEAT_ATTEMPTS) throw error
+  }
+}
+
 export async function joinGame(params: {
   game: GameRow
   userId: string
   displayName: string
   avatarUrl: string | null
 }): Promise<PlayerRow> {
-  const existingPlayers = await listPlayers(params.game.id)
-
-  const already = existingPlayers.find((p) => p.user_id === params.userId)
-  if (already) return already
-
-  if (params.game.status !== 'lobby') {
-    throw new Error('This game has already started.')
-  }
-  if (existingPlayers.length >= params.game.max_players) {
-    throw new Error('This game is full.')
-  }
-
-  const seatIndex = nextSeatIndex(existingPlayers)
-  const { data, error } = await supabase
-    .from('players')
-    .insert({
-      game_id: params.game.id,
-      user_id: params.userId,
-      display_name: params.displayName,
-      avatar_url: params.avatarUrl,
-      seat_index: seatIndex,
-      color: PLAYER_COLORS[seatIndex % PLAYER_COLORS.length],
-    })
-    .select()
-    .single()
-
-  if (error) throw error
-  return data as PlayerRow
+  return seatPlayer(params.game, { user_id: params.userId, display_name: params.displayName, avatar_url: params.avatarUrl }, (players) => players.find((p) => p.user_id === params.userId))
 }
 
 /**
@@ -564,31 +565,7 @@ export async function addLocalPlayer(params: { game: GameRow; hostUserId: string
   if (params.game.play_mode !== 'hotseat') {
     throw new Error('Local players can only be added to a hotseat game.')
   }
-  if (params.game.status !== 'lobby') {
-    throw new Error('This game has already started.')
-  }
-
-  const existingPlayers = await listPlayers(params.game.id)
-  if (existingPlayers.length >= params.game.max_players) {
-    throw new Error('This game is full.')
-  }
-
-  const seatIndex = nextSeatIndex(existingPlayers)
-  const { data, error } = await supabase
-    .from('players')
-    .insert({
-      game_id: params.game.id,
-      user_id: params.hostUserId,
-      display_name: params.displayName,
-      avatar_url: null,
-      seat_index: seatIndex,
-      color: PLAYER_COLORS[seatIndex % PLAYER_COLORS.length],
-    })
-    .select()
-    .single()
-
-  if (error) throw error
-  return data as PlayerRow
+  return seatPlayer(params.game, { user_id: params.hostUserId, display_name: params.displayName, avatar_url: null })
 }
 
 /**
@@ -761,14 +738,6 @@ export async function setGameVisibility(gameId: string, visibility: GameRow['vis
 }
 
 /**
- * Owner-only (RLS's "room owner can update their game" policy), and only
- * while the room is still in the lobby (the `games_bump_config_version`
- * trigger rejects it otherwise). Bumps `config_version` server-side, which
- * is what makes every non-Owner seated player Not Ready again — player count
- * is configuration too; see roomReadiness.ts. `assets` (GameRow.assets), when
- * given, changes in the same write.
- */
-/**
  * Owner-only: turns a hotseat room's "pass the device" prompt on or off
  * (`settings.skipHotseatPassGate`, read only by GamePage.tsx). Unlike every
  * other setting it may change after the game has started and does not bump
@@ -783,6 +752,14 @@ export async function setHotseatPassGate(game: GameRow, skipHotseatPassGate: boo
   return data as GameRow
 }
 
+/**
+ * Owner-only (RLS's "room owner can update their game" policy), and only
+ * while the room is still in the lobby (the `games_bump_config_version`
+ * trigger rejects it otherwise). Bumps `config_version` server-side, which
+ * is what makes every non-Owner seated player Not Ready again — player count
+ * is configuration too; see roomReadiness.ts. `assets` (GameRow.assets), when
+ * given, changes in the same write.
+ */
 export async function updateGameSettings(
   gameId: string,
   params: { settings: GameSettings; minPlayers: number; maxPlayers: number; assets?: RoomAssets },
@@ -946,7 +923,7 @@ export function subscribeToPlayers(gameId: string, onChange: () => void): () => 
   const channel = supabase
     .channel(`players:${gameId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `game_id=eq.${gameId}` }, onChange)
-    .subscribe()
+    .subscribe(onRejoin(onChange))
 
   return () => {
     supabase.removeChannel(channel)
@@ -1356,6 +1333,9 @@ async function invokeStartGame(gameId: string): Promise<{ ok: true } | { ok: fal
 /** How often a request sent as a batch is asked after, while someone waits on it or any of the game's batches is out. */
 export const CHRONICLE_BATCH_POLL_MS = 30_000
 
+/** Checks in a row that may fail before a wait on a batch gives up: one lost connection says nothing about the batch, which the server still keeps. */
+export const CHRONICLE_BATCH_MAX_FAILURES = 5
+
 /** A chronicle-ai answer body as a ChronicleAIResponse. */
 function chronicleResponse(data: unknown): ChronicleAIResponse {
   const body = (data ?? {}) as { ok?: unknown; error?: unknown; text?: unknown; stored?: unknown; note?: unknown; pending?: unknown; batch?: unknown }
@@ -1381,10 +1361,15 @@ export async function askChronicleAI(gameId: string, request: ChronicleAIRequest
   if (typeof batchRequest !== 'string') return chronicleResponse(data)
   options.onBatchSent?.()
   if (request.background) return chronicleResponse(data)
+  let failures = 0
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, options.pollMs ?? CHRONICLE_BATCH_POLL_MS))
     const r = await collectChronicleBatches(gameId, batchRequest)
-    if (!r.ok) return r
+    if (!r.ok) {
+      if (++failures >= CHRONICLE_BATCH_MAX_FAILURES) return r
+      continue
+    }
+    failures = 0
     if (r.request?.status === 'missing') return { ok: false, error: 'The batch was lost on the server.' }
     if (r.request?.outcome) return chronicleResponse(r.request.outcome.body)
   }
@@ -1534,17 +1519,37 @@ export function subscribeToGameState(
     const appliedVersion = getAppliedVersion?.() ?? null
     return !(appliedVersion !== null && typeof version === 'number' && version <= appliedVersion)
   }
-  const fetchIfBehind = (version: unknown) => {
+  let closed = false
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const later = (run: () => void, ms: number) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      run()
+    }, ms)
+    timers.add(timer)
+  }
+  const fetchIfBehind = (version: unknown, attempt = 0) => {
     if (!isBehind(version)) return
-    void fetchState().then((snapshot) => {
-      if (snapshot) onChange(snapshot)
-    })
+    fetchState().then(
+      (snapshot) => {
+        if (snapshot) onChange(snapshot)
+      },
+      () => {
+        // Nothing else would fetch this move until the next one arrives.
+        if (closed || attempt >= STATE_FETCH_RETRY_MS.length) return
+        later(() => fetchIfBehind(version, attempt + 1), STATE_FETCH_RETRY_MS[attempt])
+      },
+    )
+  }
+  /** After the channel was down: asks only for the version, and fetches the state if a move was missed. */
+  const fetchIfMissed = async () => {
+    const { data } = await supabase.from('game_state_meta').select('version').eq('game_id', gameId).maybeSingle()
+    if (data && !closed) fetchIfBehind(data.version)
   }
 
   // The view push (see subscribeToViewPush below): while it's connected, a
   // ping waits briefly for this client's own patch before paying for a fetch.
   const push = redacted && pushUserId ? subscribeToViewPush(gameId, pushUserId, onChange, getAppliedVersion, getAppliedState, fetchIfBehind) : null
-  const timers = new Set<ReturnType<typeof setTimeout>>()
 
   const channel = supabase
     .channel(`game_state:${gameId}`)
@@ -1558,21 +1563,21 @@ export function subscribeToGameState(
           fetchIfBehind(newVersion)
           return
         }
-        const timer = setTimeout(() => {
-          timers.delete(timer)
-          fetchIfBehind(newVersion)
-        }, VIEW_PUSH_GRACE_MS)
-        timers.add(timer)
+        later(() => fetchIfBehind(newVersion), VIEW_PUSH_GRACE_MS)
       },
     )
-    .subscribe()
+    .subscribe(onRejoin(() => void fetchIfMissed()))
 
   return () => {
+    closed = true
     for (const timer of timers) clearTimeout(timer)
     push?.unsubscribe()
     supabase.removeChannel(channel)
   }
 }
+
+/** The waits before trying a failed fetch of a new state again; after the last, the next move or return to the tab fetches. */
+const STATE_FETCH_RETRY_MS = [1000, 3000, 10_000, 30_000]
 
 /**
  * How long a `game_state_meta` ping waits for this client's view push before

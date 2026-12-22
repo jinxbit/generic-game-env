@@ -12,7 +12,7 @@ import { TestAccountSignIn } from '../components/TestAccountSignIn'
 import { useAuth } from '../hooks/useAuth'
 import { useDisplayName } from '../hooks/useDisplayName'
 import { useIsAdmin } from '../hooks/useIsAdmin'
-import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
+import { useRoomList } from '../hooks/useRoomList'
 import { SITE } from '../site'
 import { isGuestAuthAllowed } from '../lib/auth'
 import { getGameByRoomCode, listAllRooms } from '../lib/gameApi'
@@ -52,8 +52,7 @@ export function HomePage() {
   // not-started/lobby state is filtered back out below, before rendering,
   // since only the room's owner/players or the room's own link should ever
   // surface that.
-  const [roomEntries, setRoomEntries] = useState<PublicRoomEntry[] | null>(null)
-  const [loadError, setLoadError] = useState<AppError | null>(null)
+  const { entries: roomEntries, error: loadError, dismissError: dismissLoadError } = useRoomList(session?.user.id ?? null, listAllRooms, 'Failed to load games')
 
   const [myGamesPage, setMyGamesPage] = useState(0)
   const [notStartedPage, setNotStartedPage] = useState(0)
@@ -86,29 +85,6 @@ export function HomePage() {
     const redirect = consumePendingRedirect()
     if (redirect) navigate(redirect, { replace: true })
   }, [session, navigate])
-
-  useEffect(() => {
-    if (!session) return
-    let cancelled = false
-    setLoadError(null)
-    listAllRooms()
-      .then((rooms) => {
-        if (!cancelled) setRoomEntries(rooms)
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLoadError(toAppError(err, 'Failed to load games'))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [session])
-
-  useRefetchOnVisible(() => {
-    if (!session) return
-    listAllRooms()
-      .then(setRoomEntries)
-      .catch((err: unknown) => setLoadError(toAppError(err, 'Failed to load games')))
-  })
 
   if (loading) {
     return <div className="p-8 text-neutral-400">Loading…</div>
@@ -240,7 +216,7 @@ export function HomePage() {
       </header>
 
       {error && <ErrorBanner message={error.message} details={error.details} onDismiss={() => setError(null)} />}
-      {loadError && <ErrorBanner message={loadError.message} details={loadError.details} onDismiss={() => setLoadError(null)} />}
+      {loadError && <ErrorBanner message={loadError.message} details={loadError.details} onDismiss={dismissLoadError} />}
 
       {roomEntries === null && !loadError && <div className="text-neutral-400">Loading your games…</div>}
 

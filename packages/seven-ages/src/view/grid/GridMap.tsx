@@ -25,7 +25,7 @@ import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
 import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
@@ -606,7 +606,11 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     style: { cursor: onSelect ? 'pointer' : undefined },
   })
 
-  /** Name, site and stacks of an area, round its anchor square. */
+  /**
+   * Name, site and stacks of an area, stacked down its anchor square: the name
+   * on top, right under it the city, fort, temple and disorder markers in a row
+   * (the Contents list's SiteRow), then the units (Lior, 21 Dec 2026).
+   */
   const pieces = (a: MapArea, island: boolean) => {
     const c = g.anchor.get(a.id)
     if (!c) return null
@@ -614,18 +618,21 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     const cx = (c[0] + 0.5) * S
     const top = c[1] * S + (island ? 4 : 0)
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
-    const hasSite = Boolean(game && layers.sites && st && (st.city || st.fort || st.disordered || (layers.artefacts && (st.artefacts.length || st.temple))))
+    const hasSite = Boolean(game && st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
     const slot = (sk: StackInfo) => TOKEN + 2 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
     const xs: number[] = []
     stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
-    const width = stacks.reduce((t, sk) => t + slot(sk), 0) + (hasSite ? 8 : 0)
+    const width = stacks.reduce((t, sk) => t + slot(sk), 0) - (stacks.length ? 2 : 0)
     const left = cx - width / 2
-    const midY = top + S * 0.6
+    // The markers' row just under the name, the units' row just under it (or where the markers would be).
+    const siteH = island ? 3.2 : 3.6
+    const siteY = top + (island ? 7.4 : 8.2)
+    const unitsTop = hasSite ? siteY + siteH / 2 + 0.4 : top + 6.6
     stacks.forEach((sk, i) => {
       const open = (sk.mine && (openStacks || selected === a.id)) || (hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
       if (!open || detail === 'far') return
-      const x = left + (hasSite ? 8 : 0) + xs[i] + TOKEN / 2
-      fans.push(sk.mine ? <StackFan key={`fan-${a.id}-${sk.empireId}`} s={sk} x={x} y={midY - TOKEN / 2} /> : <StackPeek key={`peek-${a.id}-${sk.empireId}`} s={sk} x={x} y={midY - TOKEN / 2} />)
+      const x = left + xs[i] + TOKEN / 2
+      fans.push(sk.mine ? <StackFan key={`fan-${a.id}-${sk.empireId}`} s={sk} x={x} y={unitsTop} /> : <StackPeek key={`peek-${a.id}-${sk.empireId}`} s={sk} x={x} y={unitsTop} />)
     })
     const name = a.name
     const nameW = island ? S - 8 : S - 2
@@ -636,9 +643,13 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
             {name}
           </text>
         )}
-        {hasSite && game && <Site g={game} area={a} cx={left + 4} cy={midY} detail={detail} layers={layers} />}
+        {hasSite && game && (
+          <g pointerEvents="none">
+            <SiteRow g={game} area={a.id} cx={cx} cy={siteY} h={siteH} layers={layers} />
+          </g>
+        )}
         {stacks.map((sk, i) => (
-          <StackToken key={sk.empireId} s={sk} x={left + (hasSite ? 8 : 0) + xs[i]} y={midY - TOKEN / 2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
+          <StackToken key={sk.empireId} s={sk} x={left + xs[i]} y={unitsTop} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
         ))}
       </g>
     )

@@ -1,9 +1,9 @@
-/// <reference types="vitest/config" />
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { defineConfig, type Plugin } from 'vite'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 import { SITE } from './src/site.ts'
 
@@ -43,6 +43,9 @@ function writeVersionFile(): Plugin {
     },
   }
 }
+
+/** Package tests that `vi.mock` a module, so they can't share a module graph with others (see `test.projects`). */
+const mocksModules = ['packages/chronicle-lab/src/__tests__/batchWriter.test.ts']
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -107,9 +110,23 @@ export default defineConfig({
     __GIT_COMMIT_SHA__: JSON.stringify(gitCommitSha),
   },
   test: {
-    environment: 'jsdom',
     globals: true,
-    setupFiles: ['./src/test/setup.ts'],
+    // Three projects, so each file only pays for what it needs. A DOM costs about
+    // half a second per file and most files are pure rules tests, so `.test.ts`
+    // runs in plain Node and `.test.tsx` in jsdom. A `.test.ts` that does need a
+    // DOM (a hook, a rendered string) says so in its first line:
+    // `// @vitest-environment jsdom`.
+    //
+    // `packages` also shares one module graph per worker (isolate: false) instead
+    // of loading every game again for each file. So a test in a package must not
+    // leave anything behind: restore its spies and undo any global it stubs. A file
+    // that mocks a module is listed in `mocksModules` and runs with the platform's
+    // own tests, which stay isolated.
+    projects: [
+      { extends: true, test: { name: 'packages', environment: 'node', isolate: false, include: ['packages/**/*.test.ts'], exclude: [...configDefaults.exclude, ...mocksModules], setupFiles: ['./src/test/setup.ts'] } },
+      { extends: true, test: { name: 'platform', environment: 'node', include: ['src/**/*.test.ts', ...mocksModules], setupFiles: ['./src/test/setup.ts'] } },
+      { extends: true, test: { name: 'dom', environment: 'jsdom', include: ['**/*.test.tsx'], setupFiles: ['./src/test/setup.ts', './src/test/setupDom.ts'] } },
+    ],
     alias: {
       'jsr:@supabase/supabase-js@2': '@supabase/supabase-js',
     },

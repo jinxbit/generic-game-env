@@ -2,7 +2,7 @@ import type { User } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { ErrorBanner } from './ErrorBanner'
 import { type AppError, toAppError } from '../lib/errors'
-import { deletePushSubscription, savePushSubscription } from '../lib/gameApi'
+import { deletePushSubscription, ownsPushSubscription, savePushSubscription } from '../lib/gameApi'
 import { getExistingPushSubscription, isPushSupported, subscribeToPush, unsubscribeFromPush } from '../lib/pushNotify'
 
 /**
@@ -26,16 +26,19 @@ export function PushNotificationSettings({ user }: { user: User }) {
 
   useEffect(() => {
     let cancelled = false
-    void getExistingPushSubscription().then((existing) => {
-      if (!cancelled) {
-        setSubscription(existing)
-        setLoading(false)
-      }
-    })
+    void (async () => {
+      const existing = await getExistingPushSubscription()
+      // On a shared device the browser may hold another account's. When that
+      // can't be told, believe the browser.
+      const mine = existing !== null && (await ownsPushSubscription(existing.endpoint).catch(() => true))
+      if (cancelled) return
+      setSubscription(mine ? existing : null)
+      setLoading(false)
+    })()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [user.id])
 
   if (!vapidPublicKey || !isPushSupported()) return null
   if (loading) return null

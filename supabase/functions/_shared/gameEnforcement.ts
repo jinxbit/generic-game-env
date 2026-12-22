@@ -36,6 +36,29 @@ export function jsonResponse(status: number, body: unknown, extraHeaders: Record
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extraHeaders } })
 }
 
+/**
+ * Serves one game endpoint: answers the CORS preflight, and turns anything
+ * `handle` throws (a database error, a move's rules failing outright) into a
+ * JSON 500. Left to the runtime, such an error is answered without this
+ * function's CORS headers, so the browser hides it and the player only reads
+ * "Failed to send a request to the Edge Function". Logged as well, since a
+ * caught error no longer shows up in the function's logs by itself.
+ * `preflightHeaders`: for an endpoint whose callers send headers of their own.
+ */
+export function serveGameEndpoint(name: string, handle: (req: Request) => Promise<Response>, preflightHeaders: Record<string, string> = corsHeaders): void {
+  Deno.serve(async (req) => {
+    if (req.method === 'OPTIONS') return new Response('ok', { headers: preflightHeaders })
+    try {
+      return await handle(req)
+    } catch (error) {
+      console.error(`[${name}]`, error)
+      // supabase-js hands back query errors as plain objects, not Error instances.
+      const message = (error as { message?: unknown } | null)?.message
+      return jsonResponse(500, { ok: false, error: typeof message === 'string' && message ? message : 'Unexpected server error.' })
+    }
+  })
+}
+
 /** Every table row this module needs — deliberately narrower than dbTypes.ts's full GameRow/PlayerRow, just the columns actually selected below. */
 export interface GameRow {
   id: string

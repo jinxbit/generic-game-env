@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The room's maximum empires per player (GameOptions.maxEmpires, 01.002):
 // 0 keeps the rulebook's number (empires ÷ players, rounded up); a set cap
 // means a player holding that many empires gets no marker in front of them,

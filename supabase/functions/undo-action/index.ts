@@ -20,7 +20,6 @@
 import { applyUndoAction, historyWithUndo, isUndoLockedByReveal, type GameState as EngineGameState } from '@game-platform/sdk'
 import {
   buildGenesisState,
-  corsHeaders,
   getCallerUserId,
   jsonResponse,
   loadFullGameAndPlayers,
@@ -31,6 +30,7 @@ import {
   replayCheckpointFor,
   respondToWrite,
   withViewLog,
+  serveGameEndpoint,
   serviceRoleClient,
   writeGameStateCAS,
 } from '../_shared/gameEnforcement.ts'
@@ -51,9 +51,7 @@ interface UndoActionRequest {
   viewLog?: boolean
 }
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-
+serveGameEndpoint('undo-action', async (req) => {
   const callerUserId = await getCallerUserId(req)
   if (!callerUserId) return jsonResponse(401, { ok: false, error: 'Not authenticated.' })
 

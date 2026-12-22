@@ -34,7 +34,6 @@ import {
   ix,
   leaderWeight,
   leadersIn,
-  mayBuildType,
   kingdomPoolLeft,
   poolLeft,
   poolSize,
@@ -455,11 +454,6 @@ export function commonProblems(ctx: Ctx, e: Empire, type: UnitType, commonBuilt:
   return out
 }
 
-export function commonUnitProblem(ctx: Ctx, e: Empire, type: UnitType, commonBuilt: number): string | null {
-  const p = commonProblems(ctx, e, type, commonBuilt)
-  return p.never ?? p.blocked[0] ?? null
-}
-
 /**
  * Whether the empire building now could build one more `type` in `area`, and
  * what it would cost — the per-unit checks `build` makes (04.024-04.041). The
@@ -704,8 +698,6 @@ export function productionBuilds(ctx: Ctx, e: Empire): BuildForecast[] {
   if (fortAreas) out.push({ id: 'fort', name: 'Fort', cost: FORT_COST, maxCost: FORT_COST, areas: fortAreas, blocked: isBarbarian(ctx, e) ? ['Barbarians can’t build forts (13.009).'] : [] })
   return out
 }
-
-export const BUILDABLE = (ctx: Ctx, e: Empire): UnitType[] => Object.values(UNIT_TYPE).filter((t) => mayBuildType(ctx, e, t) === null)
 
 export function artefactName(id: string): string {
   return ARTEFACT_BY_ID[id]?.name ?? id

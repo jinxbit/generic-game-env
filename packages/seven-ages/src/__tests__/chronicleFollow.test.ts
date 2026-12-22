@@ -78,7 +78,7 @@ describe('follow pages: index helpers', () => {
     // The rules state is untouched apart from the stored text.
     const { chronicleRetellings: _r, lastEvents: _l, ...rulesAfter } = kept.game
     const { lastEvents: _l2, ...rulesBefore } = s.game
-    void _r, void _l, void _l2
+    void [_r, _l, _l2]
     expect(rulesAfter).toEqual(rulesBefore)
 
     const later = playTo(kept, 30, 500)

@@ -12,7 +12,7 @@
 
 import { cardById } from '../data/cards/index.ts'
 import { COLOURS } from '../data/units.ts'
-import type { PlayerId } from '../types.ts'
+import type { PlayerId, Step } from '../types.ts'
 import { chronicle, fail, nextPlayer, playerName, playerOrder, say, type Ctx } from './context.ts'
 import { deck, drawInto, takeFromHand } from './query.ts'
 import { beginTurn } from './turn.ts'
@@ -68,7 +68,13 @@ export function subdeckPick(ctx: Ctx, player: PlayerId, middle: number, discard:
   g.secrets[key] = { ...(g.secrets[key] ?? {}), [player]: { middle, discard, happy } }
   step.waiting = step.waiting.filter((p) => p !== player)
   if (step.waiting.length) return
-  const picks = g.secrets[key] as Record<PlayerId, { middle: number; discard: number; happy: boolean }>
+  endSubdeckRound(ctx, step)
+}
+
+/** Everyone has picked: carry the picks out and pass the sub-decks on, or stop when most are happy. */
+function endSubdeckRound(ctx: Ctx, step: Extract<Step, { kind: 'subdeck' }>): void {
+  const g = ctx.g
+  const picks = g.secrets[String(step.prompt)] as Record<PlayerId, { middle: number; discard: number; happy: boolean }>
   let happyCount = 0
   const next: Record<PlayerId, number[]> = {}
   for (const p of ctx.seats) {
@@ -188,12 +194,18 @@ function revealBids(ctx: Ctx): void {
     if (g.step.kind === 'bid' && g.step.waiting.length === 0) revealBids(ctx)
     return
   }
-  g.firstPlayer = top[0]
+  winBid(ctx, top[0])
+}
+
+/** The winner of the bid is First player; colours follow. */
+function winBid(ctx: Ctx, winner: PlayerId): void {
+  const g = ctx.g
+  g.firstPlayer = winner
   // Colour order (00.011): highest first bid first; equal bids → nearest to the winner's left first.
-  const order = playerOrder(ctx, top[0])
+  const order = playerOrder(ctx, winner)
   const firstBid = (p: PlayerId) => g.players[p].bids[0] ?? -1
-  g.colourOrder = [top[0], ...order.slice(1).sort((a, b) => firstBid(b) - firstBid(a) || order.indexOf(a) - order.indexOf(b))]
-  chronicle(ctx, { kind: 'firstPlayer', when: 'setup', text: `${playerName(ctx, top[0])} wins the right to move first.`, players: [top[0]] })
+  g.colourOrder = [winner, ...order.slice(1).sort((a, b) => firstBid(b) - firstBid(a) || order.indexOf(a) - order.indexOf(b))]
+  chronicle(ctx, { kind: 'firstPlayer', when: 'setup', text: `${playerName(ctx, winner)} wins the right to move first.`, players: [winner] })
   g.step = { kind: 'colour', player: g.colourOrder[0], order: g.colourOrder }
 }
 
@@ -250,4 +262,62 @@ export function discardToLimit(ctx: Ctx, player: PlayerId, discard: number[]): v
   const next = order.slice(order.indexOf(player) + 1).find((p) => ctx.g.players[p].hand.length > 6)
   if (next) ctx.g.step = { kind: 'enhancedDiscard', player: next }
   else beginTurn(ctx)
+}
+
+/**
+ * A player has left the game during the set-up (engine/leave.ts): what the
+ * game was waiting for goes on without them. `before` is the seating with
+ * them still in it.
+ */
+export function leaveSetup(ctx: Ctx, player: PlayerId, before: PlayerId[]): void {
+  const g = ctx.g
+  const step = g.step
+  g.colourOrder = g.colourOrder.filter((p) => p !== player)
+  switch (step.kind) {
+    case 'subdeck': {
+      // Their sub-deck goes back into the deck.
+      const theirs = g.subdecks?.[player] ?? []
+      g.table = g.table.filter((c) => !theirs.includes(c))
+      delete g.subdecks?.[player]
+      delete g.secrets[String(step.prompt)]?.[player]
+      step.waiting = step.waiting.filter((p) => p !== player)
+      if (!step.waiting.length) endSubdeckRound(ctx, step)
+      return
+    }
+    case 'redemption': {
+      if (step.player !== player) return
+      const next = ctx.seats.find((p) => before.indexOf(p) > before.indexOf(player))
+      if (next) g.step = { kind: 'redemption', player: next }
+      else startBidding(ctx)
+      return
+    }
+    case 'bid': {
+      const bids = g.secrets[String(step.prompt)]
+      if (typeof bids?.[player] === 'number') g.discard.push(bids[player])
+      delete bids?.[player]
+      step.waiting = step.waiting.filter((p) => p !== player)
+      step.contenders = step.contenders.filter((p) => p !== player)
+      if (step.contenders.length > 1) {
+        if (!step.waiting.length) revealBids(ctx)
+        return
+      }
+      // A tie with nobody left to break it.
+      const [winner] = step.contenders
+      if (typeof bids?.[winner] === 'number') g.discard.push(bids[winner])
+      closePrompt(ctx, step.prompt)
+      winBid(ctx, winner)
+      return
+    }
+    case 'colour': {
+      const at = step.order.indexOf(player)
+      const order = step.order.filter((p) => p !== player)
+      if (step.player !== player) step.order = order
+      else if (at < order.length) g.step = { kind: 'colour', player: order[at], order }
+      else afterColours(ctx)
+      return
+    }
+    case 'enhancedDiscard':
+      // Those before them hold 6 already, so this finds the next one.
+      if (step.player === player) afterColours(ctx)
+  }
 }

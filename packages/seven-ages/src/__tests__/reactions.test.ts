@@ -65,7 +65,7 @@ function raise(ctx: Ctx, no: number, owner: string, areas: string[], units: stri
   for (const area of areas) {
     ctx.g.areas[area].heldBy = id
     for (const type of units) {
-      const uid = `u${++seq}`
+      const uid = `test-u${++seq}` // never an id the engine hands out
       ctx.g.units[uid] = { id: uid, empireId: id, type, set: e.counterSet, area, mp: 0 }
     }
   }

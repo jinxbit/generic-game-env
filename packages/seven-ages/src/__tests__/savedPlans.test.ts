@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // A plan not yet sent is kept in this browser (../view/planStore.ts): a
 // reload opens it again, and once the game moves on it is dropped as stale.
 

@@ -25,7 +25,7 @@ vi.mock('../supabase', () => ({
   },
 }))
 
-const { listMyGames, FINISHED_GAMES_LIMIT } = await import('../gameApi.ts')
+const { listAllRooms, listMyGames, FINISHED_GAMES_LIMIT } = await import('../gameApi.ts')
 const { createProductionStack } = await import('../../test/supabaseStack/index.ts')
 type ProductionStack = Awaited<ReturnType<typeof createProductionStack>>
 
@@ -156,6 +156,32 @@ describe('listMyGames (issue #687)', () => {
     expect(lobby.stateSummary).toBeNull()
     const canceled = entries.find((e) => e.game.id === 'canceled-1')!
     expect(canceled.game.status).toBe('canceled')
+  })
+
+  it('asks for a long list of games in batches, and still finds every one and the newest finished', async () => {
+    const asked: number[] = []
+    const client = currentClient
+    const inFilter = vi.spyOn(Object.getPrototypeOf(client.from('games').select('id')), 'in')
+    for (let i = 0; i < 230; i++) {
+      const gameId = `game-${String(i).padStart(3, '0')}`
+      const finished = i % 2 === 0
+      seedGame(stack, gameId, 'active', new Date(i * 1000).toISOString())
+      seedPlayer(stack, `${gameId}-seat`, gameId, USER, 0)
+      seedMeta(stack, gameId, finished ? 'completed' : 'active', new Date(i * 1000).toISOString())
+    }
+
+    const entries = await listMyGames(USER)
+    const rooms = await listAllRooms()
+    for (const [column, ids] of inFilter.mock.calls as unknown as [string, unknown[]][]) if (column !== 'status') asked.push(ids.length)
+    inFilter.mockRestore()
+
+    expect(Math.max(...asked)).toBeLessThanOrEqual(100)
+    expect(entries.filter((e) => e.stateSummary?.status === 'active')).toHaveLength(115)
+    const finishedIds = entries.filter((e) => e.stateSummary?.status === 'completed').map((e) => e.game.id)
+    expect(finishedIds.sort()).toEqual(Array.from({ length: FINISHED_GAMES_LIMIT }, (_, k) => `game-${String(228 - 2 * k).padStart(3, '0')}`).sort())
+    expect(entries.every((e) => e.players.length === 1)).toBe(true)
+    expect(rooms).toHaveLength(230)
+    expect(rooms.every((r) => r.players.length === 1 && r.stateSummary)).toBe(true)
   })
 
   it('still honors excludeGameId', async () => {

@@ -29,6 +29,7 @@
 // token: this function checks the caller itself, by JWT or by key.
 import { findGameDefinition, listGames, type Action, type ChronicleTool, type ChronicleToolResult, type GameState } from '@game-platform/sdk'
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { selectByIds } from '../../../src/lib/idBatches.ts'
 import { applyActionEnforced, corsHeaders, getCallerUserId, historyStorageOf, jsonResponse, loadGameContext, loadRandomSeed, requiresOwnerOverride, sendViewPush, serveGameEndpoint, serviceRoleClient, viewPushMessages, writeGameStateCAS } from '../_shared/gameEnforcement.ts'
 
 /** No signed-in user behind a room-link call (profiles.user_id is a uuid, so not ''). */
@@ -107,13 +108,12 @@ async function roomsOf(supabase: SupabaseClient, userId: string): Promise<RoomRo
   const ids = [...new Set((seats ?? []).map((s: { game_id: string }) => s.game_id))]
   const columns = 'id, name, room_code, game_type, status, created_by, created_at'
   const [seated, owned] = await Promise.all([
-    ids.length ? supabase.from('games').select(columns).in('id', ids).in('game_type', types) : Promise.resolve({ data: [], error: null }),
+    selectByIds<RoomRow & { created_at: string }>(ids, (batch) => supabase.from('games').select(columns).in('id', batch).in('game_type', types)),
     supabase.from('games').select(columns).eq('created_by', userId).in('game_type', types),
   ])
-  if (seated.error) throw seated.error
   if (owned.error) throw owned.error
   const byId = new Map<string, RoomRow & { created_at: string }>()
-  for (const g of [...(seated.data ?? []), ...(owned.data ?? [])] as (RoomRow & { created_at: string })[]) byId.set(g.id, g)
+  for (const g of [...seated, ...((owned.data ?? []) as (RoomRow & { created_at: string })[])]) byId.set(g.id, g)
   return [...byId.values()].filter((g) => g.status !== 'lobby' && g.status !== 'canceled').sort((a, b) => b.created_at.localeCompare(a.created_at))
 }
 
@@ -239,11 +239,12 @@ async function handleRequest(req: Request): Promise<Response> {
           const rooms = await roomsOf(supabase, userId!)
           if (params.name === LIST_GAMES.name) {
             if (!rooms.length) return toolText(id, 'You have no started games with a chronicle yet.')
-            const { data: meta } = await supabase.from('game_state_meta').select('game_id, turn, updated_at').in('game_id', rooms.map((r) => r.id))
-            const metaOf = new Map((meta ?? []).map((m: { game_id: string; turn: number; updated_at: string }) => [m.game_id, m]))
+            const meta = await selectByIds<{ game_id: string; status: string; turn: number; updated_at: string }>(rooms.map((r) => r.id), (batch) => supabase.from('game_state_meta').select('game_id, status, turn, updated_at').in('game_id', batch))
+            const metaOf = new Map(meta.map((m) => [m.game_id, m]))
             return toolText(id, rooms.map((r) => {
               const m = metaOf.get(r.id)
-              return `- **${r.name}** (room code ${r.room_code}, ${r.game_type}, ${r.status === 'completed' ? 'finished' : 'in play'}${m ? `, turn ${m.turn}, last move ${m.updated_at.slice(0, 10)}` : ''}${r.created_by === userId ? ', you host it' : ''})`
+              // The room's own status stays 'active' when its game ends (GameRow, src/lib/dbTypes.ts).
+              return `- **${r.name}** (room code ${r.room_code}, ${r.game_type}, ${m?.status === 'completed' ? 'finished' : 'in play'}${m ? `, turn ${m.turn}, last move ${m.updated_at.slice(0, 10)}` : ''}${r.created_by === userId ? ', you host it' : ''})`
             }).join('\n'))
           }
           const picked = pickRoom(rooms, String(args.game ?? rooms[0]?.id ?? ''))

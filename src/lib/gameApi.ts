@@ -3,6 +3,7 @@ import { WARM_AFTER_WRITE_MS, warmFunction } from './functionWarmup'
 import { decompressGameStateFromStorage, type StoredGameState } from './gameStateCompression'
 import type { GameStateSummary } from './gameCardView'
 import { buildGenesisState } from './gameGenesis'
+import { selectByIds } from './idBatches'
 import { canStartGame } from './roomReadiness'
 import { nextSeatIndex } from './seatIndex'
 import { remapGameStatePlayerIds } from './duplicateGameState'
@@ -308,10 +309,7 @@ function summariesFromMetaRows(rows: GameStateSummaryRow[]): {
 async function fetchGameStateSummaries(
   gameIds: string[],
 ): Promise<{ summaryByGame: Map<string, GameStateSummary>; updatedAtByGame: Map<string, string> }> {
-  const { data: metas, error } = await supabase.from('game_state_meta').select(GAME_STATE_SUMMARY_COLUMNS).in('game_id', gameIds)
-  if (error) throw error
-
-  return summariesFromMetaRows(metas as GameStateSummaryRow[])
+  return summariesFromMetaRows(await selectByIds<GameStateSummaryRow>(gameIds, (ids) => supabase.from('game_state_meta').select(GAME_STATE_SUMMARY_COLUMNS).in('game_id', ids)))
 }
 
 /**
@@ -376,47 +374,38 @@ export async function listMyGames(userId: string, excludeGameId?: string): Promi
   )
   if (gameIds.length === 0) return []
 
-  const [
-    { data: neverStartedGames, error: neverStartedError },
-    { data: activeMetas, error: activeMetasError },
-    { data: finishedMetas, error: finishedMetasError },
-  ] = await Promise.all([
+  const [neverStartedGames, activeMetas, finishedMetas] = await Promise.all([
     // games.status never reaches 'completed' (see GameRow's doc comment) —
     // 'lobby'/'canceled' here means exactly "no game_state_meta row exists yet".
-    supabase.from('games').select(GAME_LIST_COLUMNS).in('id', gameIds).in('status', ['lobby', 'canceled']),
-    supabase.from('game_state_meta').select(GAME_STATE_SUMMARY_COLUMNS).in('game_id', gameIds).neq('status', 'completed'),
-    supabase
-      .from('game_state_meta')
-      .select(GAME_STATE_SUMMARY_COLUMNS)
-      .in('game_id', gameIds)
-      .eq('status', 'completed')
-      .order('updated_at', { ascending: false })
-      .limit(FINISHED_GAMES_LIMIT),
+    selectByIds<GameRow>(gameIds, (ids) => supabase.from('games').select(GAME_LIST_COLUMNS).in('id', ids).in('status', ['lobby', 'canceled'])),
+    selectByIds<GameStateSummaryRow>(gameIds, (ids) => supabase.from('game_state_meta').select(GAME_STATE_SUMMARY_COLUMNS).in('game_id', ids).neq('status', 'completed')),
+    selectByIds<GameStateSummaryRow>(gameIds, (ids) =>
+      supabase
+        .from('game_state_meta')
+        .select(GAME_STATE_SUMMARY_COLUMNS)
+        .in('game_id', ids)
+        .eq('status', 'completed')
+        .order('updated_at', { ascending: false })
+        .limit(FINISHED_GAMES_LIMIT),
+    ),
   ])
-  if (neverStartedError) throw neverStartedError
-  if (activeMetasError) throw activeMetasError
-  if (finishedMetasError) throw finishedMetasError
 
-  const metaRows = [...(activeMetas as GameStateSummaryRow[]), ...(finishedMetas as GameStateSummaryRow[])]
+  // Each batch of ids answers with its own newest; the newest of those are the newest of all.
+  const newestFinished = finishedMetas.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, FINISHED_GAMES_LIMIT)
+  const metaRows = [...activeMetas, ...newestFinished]
   const { summaryByGame, updatedAtByGame } = summariesFromMetaRows(metaRows)
   const startedGameIds = metaRows.map((row) => row.game_id)
-  const consideredGameIds = [...startedGameIds, ...(neverStartedGames as GameRow[]).map((g) => g.id)]
+  const consideredGameIds = [...startedGameIds, ...neverStartedGames.map((g) => g.id)]
 
-  const [{ data: startedGames, error: startedGamesError }, { data: allPlayers, error: allPlayersError }] = await Promise.all([
-    startedGameIds.length === 0
-      ? Promise.resolve({ data: [] as GameRow[], error: null })
-      : supabase.from('games').select(GAME_LIST_COLUMNS).in('id', startedGameIds),
-    consideredGameIds.length === 0
-      ? Promise.resolve({ data: [] as PlayerListRow[], error: null })
-      : supabase.from('players').select(PLAYER_LIST_COLUMNS).in('game_id', consideredGameIds),
+  const [startedGames, allPlayers] = await Promise.all([
+    selectByIds<GameRow>(startedGameIds, (ids) => supabase.from('games').select(GAME_LIST_COLUMNS).in('id', ids)),
+    selectByIds<PlayerListRow>(consideredGameIds, (ids) => supabase.from('players').select(PLAYER_LIST_COLUMNS).in('game_id', ids)),
   ])
-  if (startedGamesError) throw startedGamesError
-  if (allPlayersError) throw allPlayersError
 
-  const games = [...(neverStartedGames as GameRow[]), ...(startedGames as GameRow[])]
+  const games = [...neverStartedGames, ...startedGames]
 
   const playersByGame = new Map<string, PlayerListRow[]>()
-  for (const p of allPlayers as PlayerListRow[]) {
+  for (const p of allPlayers) {
     const list = playersByGame.get(p.game_id) ?? []
     list.push(p)
     playersByGame.set(p.game_id, list)
@@ -486,17 +475,13 @@ async function roomEntriesForGames(gameRows: GameRow[]): Promise<PublicRoomEntry
   if (gameRows.length === 0) return []
   const gameIds = gameRows.map((g) => g.id)
 
-  const [
-    { data: allPlayers, error: allPlayersError },
-    { summaryByGame, updatedAtByGame },
-  ] = await Promise.all([
-    supabase.from('players').select(PLAYER_LIST_COLUMNS).in('game_id', gameIds),
+  const [allPlayers, { summaryByGame, updatedAtByGame }] = await Promise.all([
+    selectByIds<PlayerListRow>(gameIds, (ids) => supabase.from('players').select(PLAYER_LIST_COLUMNS).in('game_id', ids)),
     fetchGameStateSummaries(gameIds),
   ])
-  if (allPlayersError) throw allPlayersError
 
   const playersByGame = new Map<string, PlayerListRow[]>()
-  for (const p of allPlayers as PlayerListRow[]) {
+  for (const p of allPlayers) {
     const list = playersByGame.get(p.game_id) ?? []
     list.push(p)
     playersByGame.set(p.game_id, list)

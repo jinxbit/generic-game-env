@@ -17,7 +17,7 @@
 // outcome so callers can log it. Never log the bot token or a webhook URL.
 
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
-import { discordUserIdFromIdentities, isDiscordWebhookUrl } from '../../../src/lib/discordNotify.ts'
+import { discordMessageBody, discordUserIdFromIdentities, isDiscordWebhookUrl } from '../../../src/lib/discordNotify.ts'
 
 const DISCORD_API = 'https://discord.com/api/v10'
 
@@ -62,7 +62,7 @@ async function sendBotDm(botToken: string, discordUserId: string, content: strin
     const res = await fetch(`${DISCORD_API}/channels/${channel.id}/messages`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ content }),
+      body: discordMessageBody(content, discordUserId),
     })
     return res.ok ? { result: res.status, via: 'bot' } : await failure(res, 'bot')
   } catch (err) {
@@ -70,12 +70,12 @@ async function sendBotDm(botToken: string, discordUserId: string, content: strin
   }
 }
 
-async function sendWebhook(webhookUrl: string, content: string): Promise<DiscordSendOutcome> {
+async function sendWebhook(webhookUrl: string, discordUserId: string | null, content: string): Promise<DiscordSendOutcome> {
   try {
     const res = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content }),
+      body: discordMessageBody(content, discordUserId),
     })
     return res.ok ? { result: res.status, via: 'webhook' } : await failure(res, 'webhook')
   } catch (err) {
@@ -97,7 +97,7 @@ export async function sendDiscordToPlayer(params: {
 
   if (params.webhookUrl) {
     if (!isDiscordWebhookUrl(params.webhookUrl)) return botOutcome ?? { result: 'invalid-webhook' }
-    const webhookOutcome = await sendWebhook(params.webhookUrl.trim(), params.content)
+    const webhookOutcome = await sendWebhook(params.webhookUrl.trim(), params.discordUserId, params.content)
     // If both routes failed, report the bot's outcome — it was the primary.
     return botOutcome && !delivered(webhookOutcome) ? botOutcome : webhookOutcome
   }

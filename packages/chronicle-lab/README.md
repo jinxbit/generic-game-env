@@ -547,7 +547,7 @@ words, from public events only: no beliefs, no orders taken back, no notes.
 touched anyone. As an option on the others: `storylineThread.worlds`.
 
 `histories-scenes` adds `storylineThread.scenes`: the engine picks the two to
-four moments each history turns on, by what came of them (`scenesOf`), and
+five moments each history turns on, by what came of them (`scenesOf`), and
 rolls two people who were there, what each wants, a thing between them and the
 hour (menus in `data/chronicleScenes.ts`, none twice in a game while others
 are left; edit them in `threads.json`). The rest of the record comes as bare

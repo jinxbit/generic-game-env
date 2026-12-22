@@ -203,16 +203,17 @@ export function alone(state: GameState, worlds: World[]): EmpireId[] {
 const wordsFor = (w: World) => Math.max(600, Math.min(2200, 400 + 100 * new Set(w.links.filter((l) => l.kind !== 'trade').map((l) => l.turn)).size))
 
 /** Words of a history for each moment it stops at. */
-const WORDS_PER_SCENE = 450
+const WORDS_PER_SCENE = 350
 
 /**
  * The moments a history turns on, and who is there. An event weighs by what
  * came of it: a capital or a people lost, others drawn in within a few
  * periods, a faith that others took up. One per period, spread over peoples
- * and years. People, wants, things and hours are rolled (seeded), none twice
- * in a game while others are left; `used` carries what earlier histories took.
+ * and years. People, wants, things and hours are rolled (seeded), the least
+ * used first, so none comes twice in a game while others are left, and never
+ * twice in one moment; `used` counts what earlier histories took.
  */
-export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words: number, used: Set<string> = new Set()): Scene[] {
+export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words: number, used: Map<string, number> = new Map()): Scene[] {
   const all = linksOf(state, feed)
   const fallsBy = (id: EmpireId, turn: number) => state.game.chronicle.some((e) => e.kind === 'empireFalls' && e.empires?.[0] === id && e.turn >= turn && e.turn <= turn + 1)
   const found: { seq: number; turn: number; kind: SceneKind; peoples: EmpireId[]; worth: number }[] = []
@@ -226,11 +227,13 @@ export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words:
     const id = e.empires?.[0]
     const artefact = (e.data as { artefact?: string } | undefined)?.artefact
     if (e.kind !== 'artefact' || !id || !w.empires.includes(id) || e.turn < w.from || !artefact || !ARTEFACT_BY_ID[artefact]?.religion) continue
-    const followers = all.filter((l) => l.kind === 'faith' && l.to === id && l.seq > e.seq && l.what.includes(ARTEFACT_BY_ID[artefact].name)).length
-    if (followers) found.push({ seq: e.seq, turn: e.turn, kind: 'faith', peoples: [id], worth: 2 + Math.min(4, followers) })
+    const followers = all.filter((l) => l.kind === 'faith' && l.to === id && l.seq > e.seq && l.what.includes(ARTEFACT_BY_ID[artefact].name)).map((l) => l.from)
+    // Those in this history through the faith alone would be strangers in it without the moment it began.
+    const through = followers.filter((x) => w.empires.includes(x) && !w.links.some((l) => BINDS.includes(l.kind) && (l.from === x || l.to === x)))
+    if (followers.length) found.push({ seq: e.seq, turn: e.turn, kind: 'faith', peoples: [id], worth: 3 + Math.min(4, followers.length) + through.length })
   }
   const picked: typeof found = []
-  const count = Math.max(2, Math.min(4, Math.round(words / WORDS_PER_SCENE)))
+  const count = Math.max(2, Math.min(5, Math.round(words / WORDS_PER_SCENE)))
   while (picked.length < count) {
     const left = found.filter((f) => !picked.some((p) => p.turn === f.turn))
     if (!left.length) break
@@ -238,9 +241,9 @@ export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words:
     picked.push(left.reduce((a, b) => (worth(b) > worth(a) ? b : a)))
   }
   const roll = (items: string[], salt: string): string => {
-    const fresh = items.filter((x) => !used.has(x))
-    const one = weightedPick((fresh.length ? fresh : items).map((item) => ({ item, weight: 1 })), `${state.gameId}:scene:${salt}`) ?? items[0]
-    used.add(one)
+    const least = Math.min(...items.map((x) => used.get(x) ?? 0))
+    const one = weightedPick(items.filter((x) => (used.get(x) ?? 0) === least).map((item) => ({ item, weight: 1 })), `${state.gameId}:scene:${salt}`) ?? items[0]
+    used.set(one, (used.get(one) ?? 0) + 1)
     return one
   }
   return picked.sort((a, b) => a.seq - b.seq).map((f) => {
@@ -251,7 +254,7 @@ export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words:
 
 /** The worlds as threads a storylines run can tell, in the order they began; with `scenes`, each with the moments it stops at. */
 export function worldThreads(state: GameState, feed: NarrativeFeed, scenes = false): CastStoryline[] {
-  const used = new Set<string>()
+  const used = new Map<string, number>()
   return worldsOf(state, feed).map((w) => {
     const real = w.links.filter((l) => l.kind !== 'trade')
     const s: Storyline = {
@@ -399,7 +402,7 @@ function sceneLines(state: GameState, scenes: Scene[], year: (turn: number) => s
       // What tipped it, rolled: "outside the commanders' control" came back as those words.
       const domain = weightedPick(OUTSIDE_DOMAINS.map((d) => ({ item: d.id, weight: d.weight })), `${state.gameId}:scene:${s.seq}:domain`)
       const form = weightedPick(OUTSIDE_FORMS.map((f) => ({ item: f.id, weight: f.weight })), `${state.gameId}:scene:${s.seq}:form`)
-      out.push(`   - What tipped it: ${form}, in ${domain}.`)
+      out.push(`   - What tipped it: ${form}; it concerned ${domain}.`)
     }
     out.push(...s.who.map((w) => `   - There: ${w.work}, of ${the(state, w.people)}, who wants ${w.wants}.`), `   - Between them: ${s.thing}.`, `   - The hour: ${s.hour}.`)
   }

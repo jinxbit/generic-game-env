@@ -5,7 +5,8 @@ import { narrativeFeed, type NarrativeFeed } from '../chronicleFeed.ts'
 import { calendar } from '../chronicleReadings.ts'
 import { storylinesOf } from '../chronicleStorylines.ts'
 import { castStorylines, checkCast } from '../chronicleTellings.ts'
-import { worldRecord, worldsMarkdown, worldsOf, worldThreads } from '../chronicleWorlds.ts'
+import { scenesOf, worldRecord, worldsMarkdown, worldsOf, worldThreads } from '../chronicleWorlds.ts'
+import { SCENE_WANTS, SCENE_WORKS } from '../data/chronicleScenes.ts'
 import type { GameState } from '../rules.ts'
 import game from './fixtures/annals-game.json' with { type: 'json' }
 
@@ -57,6 +58,13 @@ describe('the histories of a game', () => {
     const works = cast.flatMap((c) => c.scenes!.flatMap((x) => x.who.map((w) => w.work)))
     expect(works.length).toBeGreaterThan(0)
     expect(new Set(works).size).toBe(works.length)
+    // Past the end of the lists too: the least used first, so the two in one scene always differ.
+    const used = new Map([...SCENE_WORKS.war, ...SCENE_WANTS].map((x, k) => [x, k % 7 ? 3 : 2]))
+    const [w] = worldsOf(state, feed)
+    for (const x of scenesOf(state, feed, w, 2200, used)) {
+      expect(x.who[0].work).not.toBe(x.who[1].work)
+      expect(x.who[0].wants).not.toBe(x.who[1].wants)
+    }
     for (const c of cast) {
       const text = worldRecord(state, c, spans, feed)
       expect(text).toContain('## Where to stop and look')

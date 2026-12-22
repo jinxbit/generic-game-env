@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ChatPanel } from '../components/ChatPanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
+import { copyText } from '@game-platform/sdk/copyText'
 import { applyAction, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { gameUiFor } from '../games/ui'
@@ -821,9 +822,14 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
 
   async function handleCopyStateJson() {
     if (!gameState) return
-    await navigator.clipboard.writeText(JSON.stringify(gameState, null, 2))
-    setCopiedStateJson(true)
-    setTimeout(() => setCopiedStateJson(false), 1500)
+    setStateExportError(null)
+    try {
+      await copyText(JSON.stringify(gameState, null, 2))
+      setCopiedStateJson(true)
+      setTimeout(() => setCopiedStateJson(false), 1500)
+    } catch (err) {
+      setStateExportError(toAppError(err, 'Failed to copy the state JSON'))
+    }
   }
 
   /** Copies a compact, self-describing game export (gameStateExport.ts) — handy for bug reports and test fixtures. */
@@ -831,7 +837,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     if (!gameState) return
     setStateExportError(null)
     try {
-      await navigator.clipboard.writeText(await encodeGameStateExport(gameState))
+      await copyText(await encodeGameStateExport(gameState))
       setCopiedStateExport(true)
       setTimeout(() => setCopiedStateExport(false), 1500)
     } catch (err) {

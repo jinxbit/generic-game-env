@@ -3,10 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useDisplayName } from '../hooks/useDisplayName'
 import { useIsAdmin } from '../hooks/useIsAdmin'
+import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
 import { ChatPanel } from '../components/ChatPanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { RoomAssetPicker } from '../components/RoomAssetPicker'
 import { findGameDefinition } from '@game-platform/sdk'
+import { copyText } from '@game-platform/sdk/copyText'
 import { gameUiFor } from '../games/ui'
 import { gameTitleFor } from '../lib/gameCardView'
 import { formatUnreadBadge, isChatEnabled } from '../lib/chatApi'
@@ -27,7 +29,7 @@ import {
   updateGameSettings,
 } from '../lib/gameApi'
 import { allPlayersReady, canStartGame, isPlayerReady } from '../lib/roomReadiness'
-import { toAppError, type AppError } from '../lib/errors'
+import { simpleError, toAppError, type AppError } from '../lib/errors'
 import { nextLocalPlayerName } from '../lib/localPlayerNames'
 import { describeRoomAssets, roomAssetModes, type RoomAssets } from '../lib/roomAssets'
 import type { GameRow, GameSettings, PlayerRow } from '../lib/dbTypes'
@@ -77,7 +79,8 @@ export function LobbyPage() {
   const [draftMinPlayersInput, setDraftMinPlayersInput] = useState('2')
   const [draftMaxPlayersInput, setDraftMaxPlayersInput] = useState('4')
 
-  const load = useCallback(async () => {
+  /** `quiet`: a failure shows nothing — for a refresh nobody asked for, over a page that already works. */
+  const load = useCallback(async (quiet = false) => {
     if (!roomCode) return
     try {
       const foundGame = await getGameByRoomCode(roomCode)
@@ -100,13 +103,19 @@ export function LobbyPage() {
         setPlayers(await listPlayers(foundGame.id))
       }
     } catch (err) {
-      setError(toAppError(err, 'Failed to load room'))
+      if (!quiet) setError(toAppError(err, 'Failed to load room'))
     }
   }, [roomCode, navigate])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  // A phone that slept in the lobby has missed whatever Realtime sent
+  // meanwhile (it replays nothing): the seats, and the start of the game.
+  useRefetchOnVisible(() => {
+    if (session) void load(game !== null)
+  })
 
   const gameId = game?.id ?? null
 
@@ -300,9 +309,13 @@ export function LobbyPage() {
   async function handleCopyRoomLink() {
     if (!game) return
     const link = `${window.location.origin}/lobby/${game.room_code}`
-    await navigator.clipboard.writeText(link)
-    setLinkCopied(true)
-    setTimeout(() => setLinkCopied(false), 1500)
+    try {
+      await copyText(link)
+      setLinkCopied(true)
+      setTimeout(() => setLinkCopied(false), 1500)
+    } catch {
+      setError(simpleError(`Couldn’t copy the link. It is ${link}`))
+    }
   }
 
   async function handleDelete() {

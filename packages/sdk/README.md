@@ -11,6 +11,7 @@ the rules never exist in two copies.
 | --- | --- |
 | `@game-platform/sdk` | `GameState` and friends, `GameDefinition`, the game registry, and the engine: `applyAction`, `createNewGame`, `replayActions`, undo/redo (`applyUndoAction`/`applyRedoAction`, `resolveHistory`), redaction, the in-flight overlay, the game log. |
 | `@game-platform/sdk/ui` | Type-only React contract for a game's view: `GameUi`, `GameViewProps`, `GameOptionsEditorProps`, `SeatInfo`. Kept apart so nothing React-related reaches the Edge Functions. |
+| `@game-platform/sdk/copyText` | `copyText`: put text on the clipboard, also over plain http where the Clipboard API is missing. Browser only. |
 | `@game-platform/sdk/testing` | Test helpers for game packages: `seatPlayers`, `act`, `withoutTimestamps`. |
 
 ## How it fits together

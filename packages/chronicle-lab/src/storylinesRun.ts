@@ -61,7 +61,7 @@ export async function runStorylines(o: StorylineRunInput): Promise<{ status: Run
   }
   const all = storylinesOf(state)
   const rolled = castStorylines(state, pickStorylines(all, typeof options.count === 'number' ? options.count : STORYLINES_TOLD, whole ? undefined : new Set(told)), recalled)
-  const picked = options.worlds ? worldThreads(state, feed) : options.history ? castHistories(state, rolled) : rolled
+  const picked = options.worlds ? worldThreads(state, feed, options.scenes === true) : options.history ? castHistories(state, rolled) : rolled
   const { cast, edited } = resolveThreads(state, dir, picked, all)
   if (options.worlds) writeText(join(dir, 'histories.md'), worldsMarkdown(state, feed))
   const telling = cast.slice(0, o.maxSteps ?? Infinity)

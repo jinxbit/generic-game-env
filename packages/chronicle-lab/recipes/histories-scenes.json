@@ -1,0 +1,12 @@
+{
+  "description": "The histories of a whole game, as `histories`, with their turning points up close: the engine picks the two to four moments each history turns on, by what came of them, and gives the writer two people who were there, what each wants, a thing between them and the hour. The rest of the record comes as bare notes. Made after the first seven histories (22 Dec 2026), whose chains held together but whose scenes were one line long and whose sentences repeated the brief's.",
+  "stage": "storylines",
+  "each": "thread",
+  "carry": [],
+  "steps": [
+    { "name": "thread", "kind": "code", "use": "storylineThread", "options": {"worlds": true, "scenes": true}, "note": "One group's record as bare notes, and the moments to stop at with who was there." },
+    { "name": "brief", "kind": "code", "use": "storylineBrief", "note": "The record and the length." },
+    { "name": "tell", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 16000, "fixWith": "keepStoryline", "note": "One history, 600 to 2,200 words, by how much happened in it." },
+    { "name": "keep", "kind": "code", "use": "keepStoryline", "note": "The story as a reader sees it, and its checks." }
+  ]
+}

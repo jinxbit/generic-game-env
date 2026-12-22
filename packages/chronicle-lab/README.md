@@ -546,6 +546,13 @@ words, from public events only: no beliefs, no orders taken back, no notes.
 `histories.md` shows every group's links, how the groups join, and who never
 touched anyone. As an option on the others: `storylineThread.worlds`.
 
+`histories-scenes` adds `storylineThread.scenes`: the engine picks the two to
+four moments each history turns on, by what came of them (`scenesOf`), and
+rolls two people who were there, what each wants, a thing between them and the
+hour (menus in `data/chronicleScenes.ts`, none twice in a game while others
+are left; edit them in `threads.json`). The rest of the record comes as bare
+notes, because whole sentences came back word for word in every history.
+
 The judge's storylines rubric asks for the process of history and for detail
 since `judge-4` (faithful, people, process, detail, for the reader); scores
 from `judge-3` don't compare.

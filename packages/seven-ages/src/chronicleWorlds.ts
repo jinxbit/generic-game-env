@@ -27,16 +27,18 @@
 // Public events only: no beliefs, no orders taken back, no notes, no hands.
 // Pure: no I/O, no AI.
 
-import { renderBattleSheet } from './chronicleBattleSheet.ts'
-import { feedNames, type NarrativeFeed, type TurnStart } from './chronicleFeed.ts'
+import { lossWord, renderBattleSheet } from './chronicleBattleSheet.ts'
+import { feedNames, type BattleRecord, type NarrativeFeed, type TurnStart } from './chronicleFeed.ts'
 import { identityLine, rolledIdentities } from './chronicleIdentities.ts'
 import { nameOf, plainEvent } from './chronicleProcess.ts'
-import { yearText, type TurnSpan } from './chronicleReadings.ts'
+import { weightedPick, yearText, type TurnSpan } from './chronicleReadings.ts'
 import { age } from './chronicleRelations.ts'
 import type { Storyline } from './chronicleStorylines.ts'
-import { castStoryline, type CastStoryline } from './chronicleTellings.ts'
+import { castStoryline, type CastStoryline, type Scene } from './chronicleTellings.ts'
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { eraOf, ERAS } from './data/chronicleRelations.ts'
+import { SCENE_HOURS, SCENE_THINGS, SCENE_WANTS, SCENE_WORKS, type SceneKind } from './data/chronicleScenes.ts'
+import { OUTSIDE_DOMAINS, OUTSIDE_FORMS } from './data/chronicleTerms.ts'
 import type { GameState } from './rules.ts'
 import type { AreaId, EmpireId } from './types.ts'
 
@@ -200,8 +202,56 @@ export function alone(state: GameState, worlds: World[]): EmpireId[] {
 /** Words for a history, by how much happened in it. */
 const wordsFor = (w: World) => Math.max(600, Math.min(2200, 400 + 100 * new Set(w.links.filter((l) => l.kind !== 'trade').map((l) => l.turn)).size))
 
-/** The worlds as threads a storylines run can tell, in the order they began. */
-export function worldThreads(state: GameState, feed: NarrativeFeed): CastStoryline[] {
+/** Words of a history for each moment it stops at. */
+const WORDS_PER_SCENE = 450
+
+/**
+ * The moments a history turns on, and who is there. An event weighs by what
+ * came of it: a capital or a people lost, others drawn in within a few
+ * periods, a faith that others took up. One per period, spread over peoples
+ * and years. People, wants, things and hours are rolled (seeded), none twice
+ * in a game while others are left; `used` carries what earlier histories took.
+ */
+export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words: number, used: Set<string> = new Set()): Scene[] {
+  const all = linksOf(state, feed)
+  const fallsBy = (id: EmpireId, turn: number) => state.game.chronicle.some((e) => e.kind === 'empireFalls' && e.empires?.[0] === id && e.turn >= turn && e.turn <= turn + 1)
+  const found: { seq: number; turn: number; kind: SceneKind; peoples: EmpireId[]; worth: number }[] = []
+  for (const l of w.links) {
+    if (l.kind !== 'war' || found.some((f) => f.turn === l.turn && f.peoples.includes(l.from) && f.peoples.includes(l.to) && f.seq > l.seq)) continue
+    const capitalFell = state.game.chronicle.some((e) => e.seq === l.seq && e.kind === 'capitalFalls')
+    const drawnIn = new Set(w.links.filter((x) => x.kind !== 'trade' && x.turn > l.turn && x.turn <= l.turn + 3 && [x.from, x.to].some((y) => y === l.from || y === l.to)).flatMap((x) => [x.from, x.to]).filter((y) => y !== l.from && y !== l.to))
+    found.push({ seq: l.seq, turn: l.turn, kind: 'war', peoples: [l.from, l.to], worth: 2 + (capitalFell ? 2 : 0) + (fallsBy(l.from, l.turn) || fallsBy(l.to, l.turn) ? 2 : 0) + Math.min(3, drawnIn.size) })
+  }
+  for (const e of state.game.chronicle) {
+    const id = e.empires?.[0]
+    const artefact = (e.data as { artefact?: string } | undefined)?.artefact
+    if (e.kind !== 'artefact' || !id || !w.empires.includes(id) || e.turn < w.from || !artefact || !ARTEFACT_BY_ID[artefact]?.religion) continue
+    const followers = all.filter((l) => l.kind === 'faith' && l.to === id && l.seq > e.seq && l.what.includes(ARTEFACT_BY_ID[artefact].name)).length
+    if (followers) found.push({ seq: e.seq, turn: e.turn, kind: 'faith', peoples: [id], worth: 2 + Math.min(4, followers) })
+  }
+  const picked: typeof found = []
+  const count = Math.max(2, Math.min(4, Math.round(words / WORDS_PER_SCENE)))
+  while (picked.length < count) {
+    const left = found.filter((f) => !picked.some((p) => p.turn === f.turn))
+    if (!left.length) break
+    const worth = (f: (typeof found)[number]) => f.worth - picked.filter((p) => Math.abs(p.turn - f.turn) <= 1).length * 2 - picked.filter((p) => p.peoples.some((x) => f.peoples.includes(x))).length - (f.kind === 'faith' && picked.some((p) => p.kind === 'faith') ? 2 : 0)
+    picked.push(left.reduce((a, b) => (worth(b) > worth(a) ? b : a)))
+  }
+  const roll = (items: string[], salt: string): string => {
+    const fresh = items.filter((x) => !used.has(x))
+    const one = weightedPick((fresh.length ? fresh : items).map((item) => ({ item, weight: 1 })), `${state.gameId}:scene:${salt}`) ?? items[0]
+    used.add(one)
+    return one
+  }
+  return picked.sort((a, b) => a.seq - b.seq).map((f) => {
+    const sides = f.peoples.length > 1 ? f.peoples : [f.peoples[0], f.peoples[0]]
+    return { seq: f.seq, who: sides.map((people, k) => ({ people, work: roll(SCENE_WORKS[f.kind], `${f.seq}:work:${k}`), wants: roll(SCENE_WANTS, `${f.seq}:wants:${k}`) })), thing: roll(SCENE_THINGS, `${f.seq}:thing`), hour: roll(SCENE_HOURS, `${f.seq}:hour`) }
+  })
+}
+
+/** The worlds as threads a storylines run can tell, in the order they began; with `scenes`, each with the moments it stops at. */
+export function worldThreads(state: GameState, feed: NarrativeFeed, scenes = false): CastStoryline[] {
+  const used = new Set<string>()
   return worldsOf(state, feed).map((w) => {
     const real = w.links.filter((l) => l.kind !== 'trade')
     const s: Storyline = {
@@ -209,14 +259,31 @@ export function worldThreads(state: GameState, feed: NarrativeFeed): CastStoryli
       gist: `${w.of.length ? 'The histories that met' : 'The history'} of ${list(w.empires.map((e) => the(state, e)))}`,
       beats: [...new Map(real.map((l) => [l.seq, { seq: l.seq, turn: l.turn, what: l.what }])).values()], knownAt: real.at(-1)!.seq, score: w.links.length,
     }
+    const at = scenes ? scenesOf(state, feed, w, wordsFor(w), used) : null
+    // A moment gone into needs room the chain of events would otherwise lose.
+    const told = at ? { words: wordsFor(w) + 150 * at.length, scenes: at } : { words: wordsFor(w) }
     // Public events only, so nobody's secret; the rolled cast is unused.
-    return { ...castStoryline(state, s), unknown: null, almost: [], secretTo: [], words: wordsFor(w) }
+    return { ...castStoryline(state, s), unknown: null, almost: [], secretTo: [], ...told }
   })
 }
 
+/** What says nothing of how one people changed another: left out where the notes are bare. */
+const ROUTINE = ['newAge', 'temple', 'cityGrows']
 const HEAVY: Record<string, number> = { empireRises: 9, empireFalls: 9, capitalFalls: 9, kingdomRises: 8, unitsDisbanded: 8, battle: 7, disorder: 7, power: 6, artefact: 6, adopt: 6, lostAtSea: 5, leaderRises: 5, leaderLost: 5, eventMoney: 4, newAge: 4, cityFounded: 3, trade: 2, temple: 2, cityGrows: 2 }
 /** Happenings given for one period of a history. */
 const PER_TURN = 7
+
+/** A contest as bare notes: whole sentences came back word for word in every history ("settled in a single clash"). */
+function battleNotes(b: BattleRecord, name: (id: string) => string): string {
+  const share = ([here, all]: [number, number]) => (!all ? '' : here >= all ? 'all its strength' : here / all >= 0.75 ? 'nearly all' : here / all >= 0.4 ? 'much of it' : here / all >= 0.15 ? 'a detachment' : 'very few')
+  const [a, d] = [name(b.active.empire), name(b.defender.empire)]
+  const cx = b.context
+  const forces = cx ? [share(cx.share.active) && `${a} ${share(cx.share.active)}`, share(cx.share.defender) && `${d} ${share(cx.share.defender)}`].filter(Boolean).join(', ') : ''
+  const course = b.rounds.map((r) => (r.loser === 'active' ? `${a} back` : r.loser === 'defender' ? `${d} back` : r.loser === 'both' ? 'both broken' : 'even')).join(' > ')
+  const margin = b.rounds.at(-1)?.margin ?? 0
+  const loss = (k: 'active' | 'defender') => lossWord(b[k], b.winner === k).split(/[:,]/)[0]
+  return [forces && `forces: ${forces}`, course && `course: ${course}`, `margin: ${margin === 0 ? 'none' : margin <= 2 ? 'narrow' : margin <= 6 ? 'clear' : 'rout'}`, `losses: ${a} ${loss('active')}, ${d} ${loss('defender')}`].filter(Boolean).join(' | ')
+}
 
 /** A world's record: each period's happenings among its peoples in order, how they touched each other, and what each held. */
 export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[], feed: NarrativeFeed): string {
@@ -259,15 +326,15 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
   for (const l of w.links) linkAt.set(l.seq, [...(linkAt.get(l.seq) ?? []), l])
   for (let turn = starting; turn <= end; turn++) {
     // What an event is to this history: one of its peoples acting or acted on, once both ends of it are here.
-    const events = state.game.chronicle.filter((e) => e.turn === turn && e.seq >= joinAt && e.seq < stop && HEAVY[e.kind] && (e.empires ?? []).slice(0, 2).some((x) => w.empires.includes(x)))
+    const events = state.game.chronicle.filter((e) => e.turn === turn && e.seq >= joinAt && e.seq < stop && HEAVY[e.kind] && !(s.scenes && (ROUTINE.includes(e.kind) || ((e.data as { named?: boolean } | undefined)?.named === false && /^leader/.test(e.kind)))) && (e.empires ?? []).slice(0, 2).some((x) => w.empires.includes(x)))
     const shown = events
       .filter((e) => !(e.kind === 'battle' && events.some((x) => x.kind === 'capitalFalls' && x.areas?.[0] === e.areas?.[0])))
       .sort((a, b) => HEAVY[b.kind] + (linkAt.has(b.seq) ? 5 : 0) - HEAVY[a.kind] - (linkAt.has(a.seq) ? 5 : 0) || a.seq - b.seq)
       .slice(0, PER_TURN)
       .sort((a, b) => a.seq - b.seq)
-    // A battle told as the capital's fall comes after the disorder it left: the cause goes first.
-    for (const fall of shown.filter((e) => e.kind === 'capitalFalls')) {
-      const k = shown.findIndex((e) => e.kind === 'disorder' && e.seq < fall.seq && e.areas?.[0] === fall.areas?.[0] && /the battle of/.test(e.text))
+    // The log can give the disorder a battle left before the battle itself: the cause goes first.
+    for (const fall of shown.filter((e) => e.kind === 'capitalFalls' || e.kind === 'battle')) {
+      const k = shown.findIndex((e) => e.kind === 'disorder' && e.seq < fall.seq && e.areas?.[0] === fall.areas?.[0] && /the battle of|the fighting/.test(e.text))
       if (k >= 0) shown.splice(shown.indexOf(fall), 0, ...shown.splice(k, 1))
     }
     const passed = w.links.filter((l) => l.turn === turn && ['land', 'heir', 'faith'].includes(l.kind))
@@ -277,7 +344,8 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
     for (const e of shown) {
       if (!passed.some((l) => l.seq === e.seq && l.kind === 'faith')) lines.add(`- ${plainEvent(e, state)}`)
       const b = battles.get(e.seq) ?? (e.kind === 'capitalFalls' ? [...battles.values()].find((x) => x.area === e.areas?.[0] && state.game.chronicle.find((y) => y.seq === x.event)?.turn === turn) : undefined)
-      if (b) {
+      if (b && s.scenes) lines.add(`  - ${battleNotes(b, names.empire)}`)
+      else if (b) {
         const sheet = renderBattleSheet(b, names, false, state.gameId)
         for (const l of sheet.filter((x) => /What was at stake|How it went|What decided it|Losses/.test(x))) lines.add(`  ${l.trim().replace(/ How long it took is yours to judge from the place and the forces\./, '')}`)
       }
@@ -285,6 +353,7 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
     for (const l of passed) lines.add(`- ${capital(l.what)}.`)
     out.push(...lines, '')
   }
+  if (s.scenes?.length) out.push(...sceneLines(state, s.scenes, year, battles))
   const ties = crossings(state, feed, worlds).filter((l) => l.turn >= starting && l.turn <= end && l.kind !== 'trade' && [l.from, l.to].some((x) => w.empires.includes(x)))
   if (ties.length) out.push('## What passed between this history and the others', '', ...ties.map((l) => `- About ${year(l.turn)}: ${l.what}.`), '')
   out.push('## What each held as the years went by', '')
@@ -317,6 +386,26 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
   return out.join('\n')
 }
 
+/** The moments to stop at, as the brief gives them: the event, the place, what tipped it, who is there. */
+function sceneLines(state: GameState, scenes: Scene[], year: (turn: number) => string, battles: Map<number, BattleRecord>): string[] {
+  const out = ['## Where to stop and look', '']
+  for (const [k, s] of scenes.entries()) {
+    const e = state.game.chronicle.find((x) => x.seq === s.seq)!
+    const area = state.game.map.areas.find((a) => a.id === e.areas?.[0])
+    const b = battles.get(e.seq) ?? [...battles.values()].find((x) => x.area === e.areas?.[0] && state.game.chronicle.find((y) => y.seq === x.event)?.turn === e.turn)
+    out.push(`${k + 1}. **${capital(plainEvent(e, state).replace(/\.$/, ''))}**, about ${year(e.turn)}.`)
+    if (area?.kind === 'land') out.push(`   - The place: ${[`${area.terrain ?? 'open'} land`, ...(area.resources ?? []).filter((r) => r !== 'oil')].join(', ')}.`)
+    if (b) {
+      // What tipped it, rolled: "outside the commanders' control" came back as those words.
+      const domain = weightedPick(OUTSIDE_DOMAINS.map((d) => ({ item: d.id, weight: d.weight })), `${state.gameId}:scene:${s.seq}:domain`)
+      const form = weightedPick(OUTSIDE_FORMS.map((f) => ({ item: f.id, weight: f.weight })), `${state.gameId}:scene:${s.seq}:form`)
+      out.push(`   - What tipped it: ${form}, in ${domain}.`)
+    }
+    out.push(...s.who.map((w) => `   - There: ${w.work}, of ${the(state, w.people)}, who wants ${w.wants}.`), `   - Between them: ${s.thing}.`, `   - The hour: ${s.hour}.`)
+  }
+  return [...out, '']
+}
+
 export const WORLD_SYSTEM = `You write the history of a group of peoples in an invented ancient world, for a reader who lived with these peoples a long time, has forgotten how it began, and wants to understand how they shaped one another. The brief gives the record: who the peoples were, what happened in order, what each held. That is the public history, and it is fixed.
 
 Find the thread first: the few chains in which one people's act changed what another could do next, and that answer changed a third. Tell the history along those chains. What stands outside them gets a sentence, or silence.
@@ -331,8 +420,25 @@ Write as a historian with a voice, a warm and exact one. End on how things now s
 
 Begin with a short title on its own line, then the history, in a few parts with short headings (### ), and nothing after it.`
 
+/** With scenes: the notes are shorthand, and the close looks are given. */
+export const WORLD_SCENES_SYSTEM = `You write the history of a group of peoples in an invented ancient world, for a reader who lived with these peoples a long time, has forgotten how it began, and wants to understand how they shaped one another. The brief gives notes on the record: who the peoples were, what happened in order, what each held. That is the public history, and it is fixed. The notes are shorthand; the sentences are all yours, and each battle, rise and fall gets words that would fit no other.
+
+Find the thread first: the few chains in which one people's act changed what another could do next, and that answer changed a third. Tell the history along those chains. What stands outside them gets a sentence, or silence.
+
+Say plainly, each time, who did it, to whom, where and about when, so that the reader always knows where they are. Let the reasons show in the order of events and in what people did: what they lacked, what stood open, what the last blow had left them.
+
+The brief names the moments to stop at and who was there. Go into each as into a room, for about a quarter of an hour of that day. Give the people names. Tell them as simply as you tell the kings: they were there, they did this, they said that. Let each act on what they want, and let the thing between them change hands or meaning. What happens in that room is the great event as it reached those few people, and it leaves a trace that the history picks up again later.
+
+Between these moments let the decades run, and show what changed so slowly that nobody saw it.
+
+Follow what outlives its makers: a land and those who came after in it, a faith among people its founders never met, a grudge, a border.
+
+Write as a historian with a voice, a warm and exact one, whose judgement shows in what is chosen and set side by side. End on one thing from the beginning that was still there.
+
+Begin with a short title on its own line, then the history, in a few parts with short headings (### ), and nothing after it.`
+
 export function worldBrief(s: CastStoryline, record: string): { prompt: string; system: string } {
-  return { prompt: [record.trimEnd(), '', '## Length', '', `About ${s.words} words.`, ''].join('\n'), system: WORLD_SYSTEM }
+  return { prompt: [record.trimEnd(), '', '## Length', '', `About ${s.words} words.`, ''].join('\n'), system: s.scenes ? WORLD_SCENES_SYSTEM : WORLD_SYSTEM }
 }
 
 /** How the histories run and join, to read (threads.md). */

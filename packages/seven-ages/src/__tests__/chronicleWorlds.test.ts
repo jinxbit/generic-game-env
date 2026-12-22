@@ -50,6 +50,21 @@ describe('the histories of a game', () => {
     }
     expect(worldsMarkdown(state, feed)).toContain('Never touched another people')
   })
+  it('stops each history at its turning points, with people there, and gives the rest as bare notes', () => {
+    const cast = worldThreads(state, feed, true)
+    expect(worldThreads(state, feed, true)).toEqual(cast)
+    expect(checkCast(state, JSON.parse(JSON.stringify(cast)))).toEqual(cast)
+    const works = cast.flatMap((c) => c.scenes!.flatMap((x) => x.who.map((w) => w.work)))
+    expect(works.length).toBeGreaterThan(0)
+    expect(new Set(works).size).toBe(works.length)
+    for (const c of cast) {
+      const text = worldRecord(state, c, spans, feed)
+      expect(text).toContain('## Where to stop and look')
+      expect(text).not.toMatch(/settled in one clash|learned new crafts|commanders’ control/)
+      expect(text).not.toMatch(players)
+    }
+    expect(() => checkCast(state, [{ ...cast[0], scenes: [{ seq: -1 }] }])).toThrow(/scene/)
+  })
 })
 
 it('names peoples plainly whatever their cards say', () => {

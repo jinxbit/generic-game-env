@@ -161,6 +161,17 @@ export interface CastStoryline extends Storyline {
   secretTo: EmpireId[]
   /** Told as history in motion (chronicleProcess.ts castHistories): its shape, who or what carries it, the slow change under it. */
   history?: { shape: string; of: string; slow: string }
+  /** A world's turning points and who is there (chronicleWorlds.ts scenesOf); its brief then gives bare facts and these. */
+  scenes?: Scene[]
+}
+
+/** One moment a history stops at. */
+export interface Scene {
+  /** The event it is about. */
+  seq: number
+  who: { people: EmpireId; work: string; wants: string }[]
+  thing: string
+  hour: string
 }
 
 /** The storylines that rest on what a ruler believed: private while the game goes on. */
@@ -230,6 +241,7 @@ export function checkCast(state: GameState, cast: unknown): CastStoryline[] {
     if (!s.beats.some((b) => b.seq === s.hinge)) problems.push(`${at}: the hinge is one of its beats`)
     if (s.unknown !== null && !s.beats.some((b) => b.seq === s.unknown)) problems.push(`${at}: unknown is one of its beats, or null`)
     if (s.history !== undefined && (['shape', 'of', 'slow'] as const).some((f) => typeof s.history?.[f] !== 'string' || !s.history[f].trim())) problems.push(`${at}: history has a shape, of and slow, each text`)
+    if (s.scenes !== undefined && (!Array.isArray(s.scenes) || s.scenes.some((x) => !state.game.chronicle.some((e) => e.seq === x?.seq) || !Array.isArray(x.who) || x.who.some((w) => nameOf(state, w?.people) === w?.people || !w.work?.trim() || !w.wants?.trim()) || !x.thing?.trim() || !x.hour?.trim()))) problems.push(`${at}: each scene has a real event (seq), who (people, work, wants), a thing and an hour`)
     if (!Array.isArray(s.almost) || !Array.isArray(s.secretTo)) problems.push(`${at}: almost and secretTo are lists`)
   }
   if (problems.length) throw new Error(`threads.json can't be used: ${problems.join('; ')}.`)

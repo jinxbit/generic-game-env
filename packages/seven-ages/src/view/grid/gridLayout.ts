@@ -1,10 +1,18 @@
 // The grid map's geometry (data/maps/ceGrid.ts read once): each area's
-// squares, its anchor square (where its name, pieces and arrows go), and how
-// far apart two areas are on the grid, east-west wrap included.
+// square and drawn shape, the room in it for its name and pieces, and how far
+// apart two areas are on the grid, east-west wrap included.
 
-import { CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
+import { CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_ROOMS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
 
 export type Cell = readonly [number, number]
+
+/** A rectangle in grid units (1 = a square). */
+export interface Room {
+  x: number
+  y: number
+  w: number
+  h: number
+}
 
 export interface GridLayout {
   /** Columns and rows; column w - 1 sits next to column 0. */
@@ -14,8 +22,10 @@ export interface GridLayout {
   cells: Map<string, Cell[]>
   /** Islands, each laid on one square of a sea. */
   islands: Map<string, Cell>
-  /** Where an area's name, pieces and arrow ends go. */
+  /** The square an area lies at (a sea: its middle one), for its place in the map's order. */
   anchor: Map<string, Cell>
+  /** The room inside an area's shape for its name and pieces (arrows end in its middle): a land area's whole rectangle, a clear rectangle in a sea. */
+  rooms: Map<string, Room>
   /** Each area's drawn shape: an SVG path in grid units (1 = a square). */
   shapes: Map<string, string>
   /** Borders whose areas share no edge on the grid, drawn as a dashed connector. */
@@ -32,11 +42,11 @@ export function hasGrid(mapId: string): boolean {
 /** A grid by map id; only the CE world map ('ce-world') has one. */
 export function gridFor(mapId: string): GridLayout | null {
   if (mapId !== 'ce-world') return null
-  return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_CONNECTORS))
+  return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_ROOMS, CE_GRID_CONNECTORS))
 }
 let CE: GridLayout | null = null
 
-function build(w: number, h: number, raw: Record<string, string>, rawIslands: Record<string, string>, rawShapes: Record<string, string>, rawConnectors: string): GridLayout {
+function build(w: number, h: number, raw: Record<string, string>, rawIslands: Record<string, string>, rawShapes: Record<string, string>, rawRooms: Record<string, string>, rawConnectors: string): GridLayout {
   const cells = new Map(Object.entries(raw).map(([id, s]) => [id, parse(s)]))
   const islands = new Map(Object.entries(rawIslands).map(([id, s]) => [id, parse(s)[0]]))
   const anchor = new Map<string, Cell>()
@@ -44,8 +54,23 @@ function build(w: number, h: number, raw: Record<string, string>, rawIslands: Re
   for (const [id, cs] of cells) anchor.set(id, cs.length === 1 ? cs[0] : middleCell(cs, w, covered))
   for (const [id, c] of islands) anchor.set(id, c)
   const shapes = new Map(Object.entries(rawShapes))
+  const rooms = new Map([...shapes].map(([id, d]) => [id, id in rawRooms ? roomOf(rawRooms[id]) : boundsOf(d)]))
   const connectors = rawConnectors.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
-  return { w, h, cells, islands, anchor, shapes, connectors }
+  return { w, h, cells, islands, anchor, rooms, shapes, connectors }
+}
+
+function roomOf(raw: string): Room {
+  const [x, y, w, h] = raw.split(',').map(Number)
+  return { x, y, w, h }
+}
+
+/** The box round a shape path; a rectangle's is the rectangle itself. */
+function boundsOf(d: string): Room {
+  const segs = segments(d)
+  const xs = segs.map((p) => p[0])
+  const ys = segs.map((p) => p[1])
+  const [x, y] = [Math.min(...xs), Math.min(...ys)]
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
 /**
@@ -193,4 +218,41 @@ export function outerEdges(g: GridLayout, area: string, same: string[]): Seg[] {
     }
     return out
   })
+}
+
+/** The shortest line from area `a`'s shape to `b`'s, the short way round the wrap: where a connector goes. */
+export function nearestLine(g: GridLayout, a: string, b: string): Seg | null {
+  const [da, db] = [g.shapes.get(a), g.shapes.get(b)]
+  if (!da || !db) return null
+  const [ra, rb] = [g.rooms.get(a)!, g.rooms.get(b)!]
+  const middle = (r: Room) => [r.x + r.w / 2, r.y + r.h / 2]
+  let best: Seg | null = null
+  let bestD = Infinity
+  const sb = segments(db)
+  for (const p of segments(da))
+    for (const q of sb)
+      for (const shift of [0, g.w, -g.w]) {
+        // Every edge runs along a row or a column, so the nearest points of two edges are found axis by axis
+        // (low rather than halfway up, so the line passes under the name of an area it crosses).
+        const [x1, x2] = nearestOnAxis(p[0], p[2], q[0] + shift, q[2] + shift)
+        const [y1, y2] = nearestOnAxis(p[1], p[3], q[1], q[3], 0.7)
+        // Of equally short ones, the one nearest both areas' middles.
+        const off = [middle(ra), middle(rb)].reduce((t, [mx, my]) => t + Math.abs(dx(mx, (x1 + x2) / 2, g.w)) + Math.abs(my - (y1 + y2) / 2), 0)
+        const d = Math.hypot(x2 - x1, y2 - y1) + off * 1e-3
+        if (d < bestD) {
+          bestD = d
+          best = [x1, y1, x2, y2]
+        }
+      }
+  return best
+}
+
+/** The nearest pair of coordinates of two ranges (`share` of the way along the stretch they share, when they overlap). */
+function nearestOnAxis(a1: number, a2: number, b1: number, b2: number, share = 0.5): [number, number] {
+  const [a, A] = a1 < a2 ? [a1, a2] : [a2, a1]
+  const [b, B] = b1 < b2 ? [b1, b2] : [b2, b1]
+  if (A < b) return [A, b]
+  if (B < a) return [a, B]
+  const m = Math.max(a, b) * (1 - share) + Math.min(A, B) * share
+  return [m, m]
 }

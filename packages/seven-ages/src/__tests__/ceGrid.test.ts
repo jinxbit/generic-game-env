@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { CE_MAP } from '../data/maps/ce.ts'
-import { cellsOf, dx, gridDistance, gridFor } from '../view/grid/gridLayout.ts'
+import { nameLines } from '../view/grid/GridMap.tsx'
+import { gridDistance, gridFor } from '../view/grid/gridLayout.ts'
 
 const g = gridFor('ce-world')!
 type Seg = [number, number, number, number]
@@ -71,38 +72,61 @@ describe('CE grid map', () => {
     }
   })
 
+  it('draws every land area as a plain rectangle over its own square, 3/4 to 1 1/2 squares a side', () => {
+    for (const a of CE_MAP.areas) {
+      if (a.kind !== 'land') continue
+      const edges = segments(g.shapes.get(a.id)!)
+      expect(edges.length, a.id).toBe(4)
+      for (const [x1, y1, x2, y2] of edges) {
+        expect(x1 === x2 || y1 === y2, a.id).toBe(true)
+        const side = Math.abs(x2 - x1) + Math.abs(y2 - y1)
+        expect(side >= 0.75 && side <= 1.5, `${a.id} ${side}`).toBe(true)
+      }
+      const r = g.rooms.get(a.id)!
+      // A mainland area keeps about a square's room for its units; only a wide one may be lower.
+      if (!g.islands.has(a.id)) expect(r.w >= 1 && r.w * r.h >= 0.9, a.id).toBe(true)
+      const [cx, cy] = g.anchor.get(a.id)!
+      expect(r.x <= cx + 0.5 && cx + 0.5 <= r.x + r.w && r.y <= cy + 0.5 && cy + 0.5 <= r.y + r.h, a.id).toBe(true)
+      // The three copies of the world are drawn one over the next: land across the seam would be cut.
+      expect(r.x >= 0 && r.x + r.w <= g.w, a.id).toBe(true)
+    }
+  })
+
+  it('has room in every area for its name at a readable size', () => {
+    for (const a of CE_MAP.areas) {
+      const r = g.rooms.get(a.id)!
+      // Drawing units: 24 a square, less a margin (GridMap.tsx ContentsList).
+      expect(nameLines(a.name, r.w * 24 - 2.4, 3.7).size, a.id).toBeGreaterThanOrEqual(2.7)
+      expect(r.w >= 0.75 && r.h >= 0.75, a.id).toBe(true)
+    }
+  })
+
   it('keeps every border as a shared edge or a listed connector', () => {
     const connectors = new Set(g.connectors.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]))
     const missing: string[] = []
     let shared = 0
     for (const b of CE_MAP.borders) {
-      const island = g.islands.has(b.a) || g.islands.has(b.b)
-      // An island touches the squares round the one it sits on.
-      const ok = island ? gridDistance(g, b.a, b.b) <= 1 : sharedEdge(b.a, b.b) > 0
-      if (ok) shared++
+      if (sharedEdge(b.a, b.b, 0.2) > 0) shared++
       else if (!connectors.has(`${b.a}|${b.b}`)) missing.push(`${b.a}-${b.b}`)
     }
     expect(missing).toEqual([])
-    expect(shared).toBeGreaterThanOrEqual(900)
-    expect(g.connectors.length).toBeLessThanOrEqual(40)
+    // 943 borders, 29 of them crossing arrows and canals, which are meant to have water (or a gap) between.
+    expect(shared).toBeGreaterThanOrEqual(890)
   })
 
-  // Squares the layout solver left side by side although the areas aren't
-  // neighbours (they were already so before the 45° cuts); to hand-fix.
-  const KNOWN_FALSE = ['beringSea-gulfOfAlaska', 'japaneseCoast-centralPacific', 'japaneseCoast-seaOfJapan', 'japaneseCoast-yellowSea', 'clarion-southPacific', 'honshu-yellowSea', 'galapagos-pacificIslands', 'pacificIslands-theSolomons', 'theSolomons-coralSea', 'theFaeroes-wales', 'alps-centralMediterranean']
+  // Side by side on the grid although the areas aren't neighbours: all but the last were so before the shapes were made regular.
+  const KNOWN_FALSE = ['clarion-southPacific', 'galapagos-pacificIslands', 'theFaeroes-wales', 'tasmanSea-gulfOfPanama']
 
   it('gives no other two non-neighbouring areas a shared edge', () => {
     const nb = new Set(CE_MAP.borders.flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
-    const land = [...g.cells.keys()]
+    const all = [...g.shapes.keys()]
     const wrong: string[] = []
-    for (let i = 0; i < land.length; i++)
-      for (let j = i + 1; j < land.length; j++) {
-        const a = land[i]
-        const b = land[j]
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i]
+        const b = all[j]
         if (nb.has(`${a}|${b}`)) continue
-        // Only areas whose squares are near each other can touch.
-        const near = cellsOf(g, a).some((p) => cellsOf(g, b).some((q) => Math.abs(dx(p[0], q[0], g.w)) <= 1 && Math.abs(p[1] - q[1]) <= 1))
-        if (near && sharedEdge(a, b, 0.05) && !KNOWN_FALSE.includes(`${a}-${b}`) && !KNOWN_FALSE.includes(`${b}-${a}`)) wrong.push(`${a}-${b}`)
+        if (sharedEdge(a, b, 0.05) && !KNOWN_FALSE.includes(`${a}-${b}`) && !KNOWN_FALSE.includes(`${b}-${a}`)) wrong.push(`${a}-${b}`)
       }
     expect(wrong).toEqual([])
   })

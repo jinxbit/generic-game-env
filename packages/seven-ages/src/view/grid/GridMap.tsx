@@ -1,9 +1,11 @@
-// The grid map: the CE world map redrawn as squares (data/maps/ceGrid.ts,
-// ./gridLayout.ts). Every land area is one square, a sea a right-angled shape
-// of squares, an island a smaller square laid on its sea, all kept where they
-// lie relative to their neighbours. Squares are big enough to tap on a phone
-// and to show the terrain (the square's colour) and what stands there (the
-// same site and stack tokens as the map, ../MapPieces.tsx).
+// The grid map: the CE world map redrawn on a grid (data/maps/ceGrid.ts,
+// ./gridLayout.ts). Every land area is a plain rectangle about one square big,
+// a sea a right-angled shape, all kept where they lie relative to their
+// neighbours, and two areas that share a stretch of edge are neighbours (Lior,
+// 22 Dec 2026: regular shapes, readable areas; the wedges and cut corners drawn
+// before are gone). Areas are big enough to tap on a phone and to show the
+// terrain (their colour) and what stands there (the same site and stack tokens
+// as the map, ../MapPieces.tsx).
 //
 // It takes the map's props (../Board.tsx MapProps), so the table swaps one for
 // the other: highlights, badges, tints, planned-move arrows, the radial unit
@@ -13,14 +15,14 @@
 // The world wraps east to west, as the printed map does: three copies of the
 // grid sit side by side and the scroll position jumps by one copy whenever it
 // leaves the middle one, so the map scrolls round without end. Neighbours that
-// sit one square apart (or across a crossing arrow) are joined by a dashed
+// share no edge (or lie across a crossing arrow) are joined by a dashed
 // connector: a connector means you can cross. A crossing arrow between two
 // land areas near each other (an island and its mainland) is drawn instead as
 // a strip of land between them, so land movement across it reads at a glance.
 //
 // It zooms like the map: see GridScroller.
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
@@ -28,7 +30,7 @@ import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHat
 import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
-import { cellsOf, dx, gridDistance, gridFor, outerEdges, scalePath, sharedEdges, type Cell, type GridLayout } from './gridLayout.ts'
+import { dx, gridDistance, gridFor, outerEdges, scalePath, nearestLine, sharedEdges, type Cell, type GridLayout, type Room } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
@@ -59,32 +61,45 @@ function savedZoom(): number | null {
 /** Grid segments as path data, in drawing units. */
 const segPath = (segs: [number, number, number, number][]) => segs.map(([x1, y1, x2, y2]) => `M${+(x1 * S).toFixed(2)} ${+(y1 * S).toFixed(2)}L${+(x2 * S).toFixed(2)} ${+(y2 * S).toFixed(2)}`).join('')
 
+/** The middle of an area's room, in grid units: where arrows end. */
+const middleOf = (g: GridLayout, id: AreaId): [number, number] => {
+  const r = g.rooms.get(id)!
+  return [r.x + r.w / 2, r.y + r.h / 2]
+}
+
+/** A line between two areas drawn a little into both, so it is seen to join them; where they only touch at a point, it runs from middle towards middle. */
+function lengthened([x1, y1, x2, y2]: [number, number, number, number], from: [number, number], to: [number, number], w: number, by: number): [number, number, number, number] {
+  let [ux, uy] = [x2 - x1, y2 - y1]
+  if (Math.hypot(ux, uy) < 0.05) [ux, uy] = [dx(from[0], to[0], w), to[1] - from[1]]
+  const len = Math.hypot(ux, uy) || 1
+  ;[ux, uy] = [(ux / len) * by, (uy / len) * by]
+  return [x1 - ux, y1 - uy, x2 + ux, y2 + uy]
+}
+
 /** Everything about the layout that doesn't change with the game: outlines, connectors, rivers. */
 function useStatic(g: GridLayout, map: MapProps['map']) {
   return useMemo(() => {
     const byId = new Map(map.areas.map((a) => [a.id, a]))
-    // Each area's drawn shape (squares with 45° cuts and wedges, ceGrid.ts), in drawing units.
+    // Each area's drawn shape (ceGrid.ts), in drawing units.
     const outline = new Map<string, string>()
     for (const [id, d] of g.shapes) outline.set(id, scalePath(d, S))
-    // Neighbours that don't touch: a connector between their nearest squares (the far end unwrapped).
+    // Neighbours that don't touch: a connector along the shortest line between them (the far end unwrapped).
     const connectors: { a: string; b: string; x1: number; y1: number; x2: number; y2: number; arrow: boolean }[] = []
     const arrows = new Set(map.borders.filter((b) => b.arrow).map((b) => `${b.a}|${b.b}`))
     // Land crossings (a crossing arrow between two land areas, one of them an
-    // island or the two not sharing an edge) are a strip of land from square to
-    // square, drawn under both, so it shows in the gap: an island laid inset on
-    // its sea otherwise looked cut off from the land it joins (Lior: the
-    // Japanese islands, 16 Dec 2026). Further apart than one square between, it
+    // island or the two not sharing an edge) are a strip of land from one to the
+    // other, drawn under both, so it shows in the gap: an island in its sea
+    // otherwise looked cut off from the land it joins (Lior: the Japanese
+    // islands, 16 Dec 2026). Further apart than one square between, it
     // stays a dashed connector.
     const crossings: { a: string; b: string; d: string }[] = []
     const crossed = new Set<string>()
     for (const b of map.borders) {
       if (!b.arrow || byId.get(b.a)?.kind !== 'land' || byId.get(b.b)?.kind !== 'land') continue
       if (!g.islands.has(b.a) && !g.islands.has(b.b) && sharedEdges(g, b.a, b.b).length) continue
-      const p = g.anchor.get(b.a)
-      const q = g.anchor.get(b.b)
-      if (!p || !q || gridDistance(g, b.a, b.b) > 2) continue
-      const qx = p[0] + dx(p[0], q[0], g.w)
-      crossings.push({ a: b.a, b: b.b, d: `M${(p[0] + 0.5) * S} ${(p[1] + 0.5) * S}L${(qx + 0.5) * S} ${(q[1] + 0.5) * S}` })
+      const l = nearestLine(g, b.a, b.b)
+      if (!l || gridDistance(g, b.a, b.b) > 2) continue
+      crossings.push({ a: b.a, b: b.b, d: segPath([lengthened(l, middleOf(g, b.a), middleOf(g, b.b), g.w, 0.2)]) })
       crossed.add(`${b.a}|${b.b}`).add(`${b.b}|${b.a}`)
     }
     // A late border this game's map has (engine/map.ts LATE_BORDERS) that the grid doesn't draw as touching gets a connector too.
@@ -95,27 +110,10 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
     for (const [ba, bb] of [...g.connectors, ...late]) {
       if (crossed.has(`${ba}|${bb}`)) continue
       const b = { a: ba, b: bb, arrow: arrows.has(`${ba}|${bb}`) || arrows.has(`${bb}|${ba}`) }
-      let best: { p: Cell; q: Cell; d: number } | null = null
-      for (const p of cellsOf(g, b.a))
-        for (const q of cellsOf(g, b.b)) {
-          const d = Math.max(Math.abs(dx(p[0], q[0], g.w)), Math.abs(p[1] - q[1]))
-          if (!best || d < best.d) best = { p, q, d }
-        }
-      if (!best) continue
-      const qx = best.p[0] + dx(best.p[0], best.q[0], g.w)
-      const ux = qx - best.p[0]
-      const uy = best.q[1] - best.p[1]
-      const m = Math.max(Math.abs(ux), Math.abs(uy)) || 1
-      // From the edge of one square to the edge of the other.
-      connectors.push({
-        a: b.a,
-        b: b.b,
-        x1: (best.p[0] + 0.5 + (0.5 * ux) / m) * S,
-        y1: (best.p[1] + 0.5 + (0.5 * uy) / m) * S,
-        x2: (qx + 0.5 - (0.5 * ux) / m) * S,
-        y2: (best.q[1] + 0.5 - (0.5 * uy) / m) * S,
-        arrow: Boolean(b.arrow),
-      })
+      const l = nearestLine(g, ba, bb)
+      if (!l) continue
+      const [x1, y1, x2, y2] = lengthened(l, middleOf(g, ba), middleOf(g, bb), g.w, 0.12)
+      connectors.push({ ...b, x1: x1 * S, y1: y1 * S, x2: x2 * S, y2: y2 * S })
     }
     // Rivers run along the two areas' shared edge, as on the map; a river between areas that don't touch colours its connector.
     const rivers: string[] = []
@@ -405,14 +403,14 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Bring a square to the middle of the view (in the middle copy). */
-  const centreOn = (c: Cell, smooth: boolean) => {
+  /** Bring a point (in grid units) to the middle of the view (in the middle copy). */
+  const centreOn = (c: readonly [number, number], smooth: boolean) => {
     const el = box.current
     const inn = inner.current
     if (!el || !inn) return
     const t = tileW()
     const s = t / g.w
-    el.scrollTo?.({ left: inn.offsetLeft + t + (c[0] + 0.5) * s - el.clientWidth / 2, top: inn.offsetTop + (c[1] + 0.5) * s - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' })
+    el.scrollTo?.({ left: inn.offsetLeft + t + c[0] * s - el.clientWidth / 2, top: inn.offsetTop + c[1] * s - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' })
   }
   // First view: where the viewer can act, else their own pieces, else the middle of the world.
   const actHere = props.selected ?? props.rings?.[0] ?? props.highlight?.[0] ?? null
@@ -421,18 +419,19 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     if (live.current !== zoom) setZoom(live.current)
     setPx(tileW() / g.w)
     const mine = props.game && props.me ? Object.values(props.game.units).find((u) => u.empireId !== 'kingdom' && props.game!.empires[u.empireId]?.owner === props.me && u.area) : undefined
-    centreOn((actHere && g.anchor.get(actHere)) || (mine?.area && g.anchor.get(mine.area)) || [Math.floor(g.w / 2), Math.floor(g.h / 2)], false)
+    const start = [actHere, mine?.area].find((a) => a && g.rooms.has(a))
+    centreOn(start ? middleOf(g, start) : [g.w / 2, g.h / 2], false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // A new place to act that is out of view: glide there.
   useEffect(() => {
     const el = box.current
     const inn = inner.current
-    const c = actHere ? g.anchor.get(actHere) : undefined
+    const c = actHere && g.rooms.has(actHere) ? middleOf(g, actHere) : undefined
     if (!el || !inn || !c) return
     const t = tileW()
     const s = t / g.w
-    const x = inn.offsetLeft + (c[0] + 0.5) * s
-    const y = inn.offsetTop + (c[1] + 0.5) * s
+    const x = inn.offsetLeft + c[0] * s
+    const y = inn.offsetTop + c[1] * s
     const inView = (left: number) => x + left >= el.scrollLeft && x + left <= el.scrollLeft + el.clientWidth
     if (!(inView(0) || inView(t) || inView(2 * t)) || y < el.scrollTop || y > el.scrollTop + el.clientHeight) centreOn(c, true)
   }, [actHere]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -462,7 +461,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
         later()
       }
     }
-    centreOn([((x0 + x1) / 2) % g.w, (y0 + y1) / 2], true)
+    centreOn([((x0 + x1 + 1) / 2) % g.w, (y0 + y1 + 1) / 2], true)
   }, [props.focusKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stable callbacks for the memoised copies, calling the latest ones.
@@ -471,7 +470,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
   const [onSelect] = useState(() => (id: AreaId) => latest.current.onSelect?.(id))
   const [onHover] = useState(() => (id: AreaId | null) => latest.current.onHover?.(id))
   const [onArrowClick] = useState(() => (i: number) => latest.current.onArrowClick?.(i))
-  const overlayAt = props.overlay ? g.anchor.get(props.overlay.area) : undefined
+  const overlayAt = props.overlay && g.rooms.has(props.overlay.area) ? middleOf(g, props.overlay.area) : undefined
 
   // Detail follows the size of a square on screen (names need room, stacks open up close).
   const detail: Detail = !px || px < 30 ? 'far' : px >= 64 ? 'close' : 'normal'
@@ -517,7 +516,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
             <MemoTiles {...props} overlay={undefined} onSelect={props.onSelect && onSelect} onHover={props.onHover && onHover} onArrowClick={props.onArrowClick && onArrowClick} onArrowDrop={undefined} grid={g} detail={detail} />
             {overlayAt &&
               [0, 1, 2].map((n) => (
-                <g key={n} transform={`translate(${(n * g.w + overlayAt[0] + 0.5) * S} ${(overlayAt[1] + 0.5) * S})`}>
+                <g key={n} transform={`translate(${(n * g.w + overlayAt[0]) * S} ${overlayAt[1] * S})`}>
                   {props.overlay!.render(0.75)}
                 </g>
               ))}
@@ -574,10 +573,42 @@ const MemoTiles = memo(function MemoTiles(props: MapProps & { grid: GridLayout; 
   )
 }, sameTiles as (a: object, b: object) => boolean)
 
-/** A name that fits its square: shorter text gets the full size. */
-function fitName(name: string, width: number, max: number): number {
-  return Math.min(max, (width * 1.75) / Math.max(4, name.length))
+/** A bold letter's width as a share of the font size: a safe average, so an estimated line never runs over. */
+const LETTER = 0.58
+
+/**
+ * An area's name to fit `width`: on one line at the largest size when it
+ * fits, else on two lines broken at the space that evens them out, smaller
+ * only when a line still runs over (Lior, 22 Dec 2026: the long names, the
+ * seas' most of all, were shrunk onto one line and couldn't be read).
+ */
+export function nameLines(name: string, width: number, max: number): { lines: string[]; size: number } {
+  const sizeFor = (lines: string[]) => Math.min(max, width / (LETTER * Math.max(...lines.map((l) => l.length))))
+  const words = name.split(' ')
+  let best = { lines: [name], size: sizeFor([name]) }
+  for (let i = 1; i < words.length && best.size < max; i++) {
+    const lines = [words.slice(0, i).join(' '), words.slice(i).join(' ')]
+    const size = sizeFor(lines)
+    if (size > best.size) best = { lines, size }
+  }
+  return best
 }
+
+/** The lines of a name, centred on `x`, the first one's top at `y`. */
+function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: number; x: number; y: number } & SVGProps<SVGTextElement>) {
+  return (
+    <text textAnchor="middle" fontSize={size} {...rest}>
+      {lines.map((l, i) => (
+        <tspan key={i} x={x} y={y + size * (0.8 + i * NAME_LINE)}>
+          {l}
+        </tspan>
+      ))}
+    </text>
+  )
+}
+
+/** From one line of a name to the next, as a share of the font size. */
+const NAME_LINE = 1.02
 
 function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
@@ -594,8 +625,9 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     return h && h !== 'kingdom' && game?.empires[h] ? h : null
   }
   const centre = (id: AreaId) => {
-    const c = g.anchor.get(id)
-    return c ? { x: (c[0] + 0.5) * S, y: (c[1] + 0.5) * S } : null
+    if (!g.rooms.has(id)) return null
+    const [x, y] = middleOf(g, id)
+    return { x: x * S, y: y * S }
   }
   const fans: ReactNode[] = []
   const ring = (id: AreaId) => (selected === id ? '#fbbf24' : highlight?.includes(id) ? '#f472b6' : dimmed?.includes(id) ? '#9ca3af' : null)
@@ -606,13 +638,13 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     style: { cursor: onSelect ? 'pointer' : undefined },
   })
 
-  /** Name, site and stacks of an area, round its anchor square. */
-  const pieces = (a: MapArea, island: boolean) => {
-    const c = g.anchor.get(a.id)
-    if (!c) return null
+  /** Name, site and stacks of an area, in its room. */
+  const pieces = (a: MapArea) => {
+    const room = g.rooms.get(a.id)
+    if (!room) return null
     const st = game?.areas[a.id]
-    const cx = (c[0] + 0.5) * S
-    const top = c[1] * S + (island ? 4 : 0)
+    const cx = (room.x + room.w / 2) * S
+    const top = room.y * S
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
     const hasSite = Boolean(game && layers.sites && st && (st.city || st.fort || st.disordered || (layers.artefacts && (st.artefacts.length || st.temple))))
     const slot = (sk: StackInfo) => TOKEN + 2 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
@@ -620,21 +652,19 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
     const width = stacks.reduce((t, sk) => t + slot(sk), 0) + (hasSite ? 8 : 0)
     const left = cx - width / 2
-    const midY = top + S * 0.6
+    const name = nameLines(a.name, room.w * S - 2, a.kind === 'land' ? 4 : 4.4)
+    // The pieces sit a little below the middle, clear of a name on two lines.
+    const midY = top + Math.max(room.h * S * 0.6, 1.4 + name.size * (1 + (name.lines.length - 1) * NAME_LINE) + TOKEN / 2)
     stacks.forEach((sk, i) => {
       const open = (sk.mine && (openStacks || selected === a.id)) || (hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
       if (!open || detail === 'far') return
       const x = left + (hasSite ? 8 : 0) + xs[i] + TOKEN / 2
       fans.push(sk.mine ? <StackFan key={`fan-${a.id}-${sk.empireId}`} s={sk} x={x} y={midY - TOKEN / 2} /> : <StackPeek key={`peek-${a.id}-${sk.empireId}`} s={sk} x={x} y={midY - TOKEN / 2} />)
     })
-    const name = a.name
-    const nameW = island ? S - 8 : S - 2
     return (
       <g key={`p-${a.id}`} pointerEvents={a.kind === 'land' ? undefined : 'none'} {...(a.kind === 'land' ? handlers(a.id) : {})}>
         {detail !== 'far' && (
-          <text x={cx} y={top + (island ? 4.6 : 5)} textAnchor="middle" fontSize={fitName(name, nameW, a.kind === 'land' ? 4 : 3.8)} fill={a.kind === 'land' ? '#f8fafc' : '#bae6fd'} fontStyle={a.kind === 'land' ? undefined : 'italic'} pointerEvents="none" stroke="#0b1220" strokeWidth={0.5} paintOrder="stroke">
-            {name}
-          </text>
+          <NameText {...name} x={cx} y={top + 1.4} fill={a.kind === 'land' ? '#f8fafc' : '#bae6fd'} fontStyle={a.kind === 'land' ? undefined : 'italic'} pointerEvents="none" stroke="#0b1220" strokeWidth={0.5} paintOrder="stroke" />
         )}
         {hasSite && game && <Site g={game} area={a} cx={left + 4} cy={midY} detail={detail} layers={layers} />}
         {stacks.map((sk, i) => (
@@ -658,7 +688,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
         </defs>
       )}
       {seaIds.map((id) => (
-        <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.35} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
+        <path key={id} {...handlers(id)} d={outline.get(id)} fill={political && realm(id) ? `url(#sea-${byId.get(id)?.kind}-${realm(id)})` : byId.get(id)?.kind === 'ocean' ? OCEAN : SEA} stroke="#e0f2fe" strokeOpacity={0.55} strokeWidth={0.6} strokeDasharray="2 2" opacity={faded(id) ? 0.3 : 1} />
       ))}
       {/* An empire's sea: a thick line in its colour just inside its edge, over the stripes and under the land (Lior, 20 Dec 2026). */}
       {political && game && (
@@ -694,7 +724,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
             <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : ((political && !realm(id)) || (muted && !tint?.[id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
-            {contents && <TerrainFlag cell={g.anchor.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} island={island} />}
+            {contents && <TerrainFlag room={g.rooms.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
           </g>
         )
       })}
@@ -774,8 +804,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
         if (!a) return null
-        const island = g.islands.has(id)
-        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList game={game} area={a} cell={g.anchor.get(id)} island={island} me={me} layers={layers} /> : pieces(a, island)}</g>
+        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList game={game} area={a} room={g.rooms.get(id)} me={me} layers={layers} /> : pieces(a)}</g>
       })}
       {!contents && fans}
       {badges && (
@@ -784,12 +813,13 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
             const p = centre(id)
             if (!p) return null
             const fill = b.tone === 'off' ? '#374151' : b.tone === 'danger' ? '#b91c1c' : b.tone === 'info' ? '#0c4a6e' : '#9d174d'
+            const { w: rw, h: rh } = g.rooms.get(id)!
             // "n left" (and "+n planned", and 0 for none now or full) is just the number, in a dot on the square's top right corner, so the pieces and the fort line stay in sight (Lior, 15 Dec 2026).
             const left = /^(\d+|∞) left$/.exec(b.text) ?? /^(\+\d+) planned(?: · .*)?$/.exec(b.text) ?? (b.text === 'none now' || b.text === 'full' ? [b.text, '0'] : null)
             if (left) {
               const r = 2.3
               return (
-                <g key={id} transform={`translate(${p.x + S / 2 - 1.2} ${p.y - S / 2 + 1.2})`}>
+                <g key={id} transform={`translate(${p.x + (rw * S) / 2 - 1.2} ${p.y - (rh * S) / 2 + 1.2})`}>
                   <title>{b.text}</title>
                   <circle r={r} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.4} />
                   <text y={1.05} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
@@ -802,7 +832,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
             const w = Math.max(7, b.text.length * 2.1 + 3)
             const h = 4.2
             return (
-              <g key={id} transform={`translate(${p.x} ${p.y + S / 2 - h / 2 - 0.4})`}>
+              <g key={id} transform={`translate(${p.x} ${p.y + (rh * S) / 2 - h / 2 - 0.4})`}>
                 <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke="#fdf2f8" strokeOpacity={b.tone === 'off' ? 0.3 : 0.8} strokeWidth={0.5} />
                 <text y={h * 0.3} textAnchor="middle" fontSize={3} fontWeight={800} fill={b.tone === 'off' ? '#9ca3af' : '#fff'}>
                   {b.text}
@@ -823,14 +853,14 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
             </marker>
           </defs>
           {arrows.map((ar, i) => {
-            // Along the anchors, each step the short way round the wrap.
-            const cs = [ar.from, ...ar.path].map((id) => g.anchor.get(id)).filter((c) => c !== undefined)
+            // From middle to middle, each step the short way round the wrap.
+            const cs = [ar.from, ...ar.path].filter((id) => g.rooms.has(id)).map((id) => middleOf(g, id))
             if (cs.length < 2) return null
             const pts: { x: number; y: number }[] = []
             let x = cs[0][0]
             cs.forEach((c, j) => {
               if (j) x += dx(cs[j - 1][0], c[0], g.w)
-              pts.push({ x: (x + 0.5) * S, y: (c[1] + 0.5) * S })
+              pts.push({ x: x * S, y: c[1] * S })
             })
             const d = pts.map((p, j) => `${j ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
             const colour = ar.danger ? '#f87171' : '#38bdf8'
@@ -862,13 +892,14 @@ const RIVER_HALF = 0.6
 const CROSSING_WIDTH = 4
 const CROSSING_FILL = '#d6c49a'
 
-function TerrainFlag({ cell, fill, island }: { cell: Cell | undefined; fill: string; island: boolean }) {
-  if (!cell) return null
-  const x = cell[0] * S + (island ? 4 : 0.6)
-  const y = cell[1] * S + (island ? 4 : 0.6)
+/** The terrain in the bottom right corner, clear of the name at the top and of the lists, which start on the left (Lior, 22 Dec 2026: at the top left it ran under the names). */
+function TerrainFlag({ room, fill }: { room: Room | undefined; fill: string }) {
+  if (!room) return null
+  const x = (room.x + room.w) * S - 0.6
+  const y = (room.y + room.h) * S - 0.6
   // Big enough to read at a glance, edged so a dark terrain still stands out on the dark square (Lior, 15 Dec 2026).
-  const d = island ? 4.5 : 6.5
-  return <path d={`M${x} ${y} h${d} l-${d} ${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
+  const d = 6.5
+  return <path d={`M${x} ${y} h-${d} l${d} -${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
 }
 
 interface Chip {
@@ -911,6 +942,9 @@ export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] 
   return out
 }
 
+/** Where a Contents list's chips start, in from the left edge: clear of the empire and build outlines and the stack's dot. */
+const LIST_X = 4.2
+
 /**
  * An area in Contents mode: its name, then one row per stack (a dot in the
  * empire's colour, then chips in the counter colour: the unit type's icon
@@ -920,27 +954,28 @@ export function stackChips(game: GameData, area: AreaId, sk: StackInfo): Chip[] 
  * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. A thin
  * bar along the top in the holder's colour says whose it is.
  */
-function ContentsList({ game, area, cell, island, me, layers }: { game: GameData; area: MapArea; cell: Cell | undefined; island: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
-  if (!cell) return null
-  const inset = island ? 4 : 0
-  const x0 = cell[0] * S + inset
-  const y0 = cell[1] * S + inset
-  const w = S - 2 * inset
+function ContentsList({ game, area, room, me, layers }: { game: GameData; area: MapArea; room: Room | undefined; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
+  if (!room) return null
+  const x0 = room.x * S
+  const y0 = room.y * S
+  const w = room.w * S
   const st = game.areas[area.id]
   const holder = st?.heldBy && st.heldBy !== 'kingdom' ? game.empires[st.heldBy] : null
   const holderColour = holder ? unitColour(holder.counterSet) : st?.heldBy === 'kingdom' ? '#9ca3af' : null
   const stacks = layers.units ? stacksIn(game, area.id, me) : []
   const hasSite = Boolean(st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.temple || st.artefacts.length))))
-  const k = island ? 0.8 : 1
-  const font = 2.5 * k
-  const nameSize = Math.min(3.2 * k, (w * 1.75) / Math.max(4, area.name.length))
+  const font = 3
+  // The name as big as it reads well: a sea has the room for a little more.
+  const name = nameLines(area.name, w - 2.4, area.kind === 'land' ? 3.7 : 4.4)
+  const nameY = y0 + 2
+  const nameEnd = nameY + name.size * (1 + (name.lines.length - 1) * NAME_LINE)
   // The site row sits right under the name, clear of the square's edges, where
   // the empire and build outlines run and hid it (Lior, 15 Dec 2026); it draws
   // the map's own city, fort, temple and artefact icons (SiteRow, 17 Dec).
-  const siteH = 3.2 * k
-  const siteY = y0 + nameSize + 2.2 + siteH / 2
-  const top = y0 + nameSize + 2.4 + (hasSite ? siteH + 0.6 : 0)
-  const bottom = y0 + w - 1.8
+  const siteH = 3.8
+  const siteY = nameEnd + 0.2 + siteH / 2
+  const top = nameEnd + 0.4 + (hasSite ? siteH + 0.4 : 0)
+  const bottom = y0 + room.h * S - 1.6
   const rows = stacks.map((sk) => ({ dot: sk.colour, chips: stackChips(game, area.id, sk) }))
   // A count badge reaches about a third of the chip past its right edge (UnitIcon).
   const chipW = (c: Chip, h: number) => (c.icon ? h * (c.count ? 1.3 : 1) : c.text.length * font * 0.62 + 1.2)
@@ -950,13 +985,13 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
     let y = top
     for (const row of rows) {
       if (y + h > bottom) return { h, placed, cut: true }
-      let x = x0 + 3
-      placed.push({ x: x0 + 1.6, y, dot: row.dot })
+      let x = x0 + LIST_X
+      placed.push({ x: x0 + 2.7, y, dot: row.dot })
       for (const c of row.chips) {
         const cw = chipW(c, h) + (c.after ? c.after.length * font * 0.6 + 0.5 : 0)
-        if (x + cw > x0 + w - 0.4 && x > x0 + 3) {
+        if (x + cw > x0 + w - 1.4 && x > x0 + LIST_X) {
           y += h + 0.4
-          x = x0 + 3
+          x = x0 + LIST_X
           if (y + h > bottom) return { h, placed, cut: true }
         }
         placed.push({ x, y, c })
@@ -967,17 +1002,15 @@ function ContentsList({ game, area, cell, island, me, layers }: { game: GameData
     return { h, placed, cut: false }
   }
   // As large as fits; only what is too much for the smallest chips ends in "…".
-  let fit = layOut(6.4 * k)
-  for (const h of [5.6, 4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h * k)
+  let fit = layOut(7.4)
+  for (const h of [6.4, 5.6, 4.8, 4.1, 3.4]) if (fit.cut) fit = layOut(h)
   const { h: chipH, placed, cut } = fit
   return (
     <g pointerEvents="none" data-contents={area.id}>
       {holderColour && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
-      <text x={x0 + w / 2} y={y0 + 1.6 + nameSize} textAnchor="middle" fontSize={nameSize} fontWeight={700} fill={area.kind === 'land' ? '#e5e7eb' : '#bae6fd'} fontStyle={area.kind === 'land' ? undefined : 'italic'}>
-        {area.name}
-      </text>
+      <NameText {...name} x={x0 + w / 2} y={nameY} fontWeight={700} fill={area.kind === 'land' ? '#f3f4f6' : '#e0f2fe'} fontStyle={area.kind === 'land' ? undefined : 'italic'} stroke="#0b1220" strokeWidth={area.kind === 'land' ? 0 : 0.4} paintOrder="stroke" />
       {placed.map(({ x, y: cy, c, dot }, i) => {
-        if (dot) return <circle key={i} cx={x} cy={cy + chipH / 2} r={0.8 * k} fill={dot} stroke="#0b0f17" strokeWidth={0.2} />
+        if (dot) return <circle key={i} cx={x} cy={cy + chipH / 2} r={0.8} fill={dot} stroke="#0b0f17" strokeWidth={0.2} />
         if (!c) return null
         const tw = chipW(c, chipH)
         const base = cy + chipH / 2 + font * 0.35

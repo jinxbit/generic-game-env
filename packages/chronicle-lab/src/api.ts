@@ -33,6 +33,8 @@ import { stepReasoning, type StepReasoning } from './reasoning.ts'
 import { apiWriter, batchWriter, checkBatches } from './writers.ts'
 import { batchLink, batchList, NTFY_TOPIC } from './batchLog.ts'
 import { WORDING_FILE, wordingReport } from './wording.ts'
+import { listenable } from './items.ts'
+import { listenBook } from './listen.ts'
 
 /** A run going (or the judge: `run` is `<a>--<b>`). */
 /** A run or judge working in the page's server; `stopping`: asked to stop before its next step that calls Claude. */
@@ -78,6 +80,18 @@ class HttpError extends Error {
   constructor(status: number, message: string) {
     super(message)
     this.status = status
+  }
+}
+
+/** An answer that is a file to save, not JSON. */
+export class Download {
+  name: string
+  type: string
+  file: Buffer
+  constructor(name: string, type: string, file: Buffer) {
+    this.name = name
+    this.type = type
+    this.file = file
   }
 }
 
@@ -387,6 +401,16 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
         return { ok: true }
       }
     }
+    // One of the run's texts as an ebook for ElevenReader (listen.ts); nothing is written or sent anywhere.
+    if (sub === 'listen' && method === 'GET') {
+      const path = url.searchParams.get('path') ?? ''
+      const file = inside(runs, run, path)
+      if (!listenable(path)) throw new HttpError(400, 'Only the texts a run wrote can be listened to: its whole files, and a step\'s result.md.')
+      const text = readText(file)
+      const book = text === null ? null : listenBook(runConfig(runs, run), path, text)
+      if (!book) throw new HttpError(404, 'Nothing to listen to in that file yet.')
+      return new Download(book.name, 'application/epub+zip', book.file)
+    }
     if (sub === 'origins' && method === 'GET') {
       const step = url.searchParams.get('step') ?? ''
       inside(runs, run, step)
@@ -505,6 +529,12 @@ export function createApi(options: { runs?: string; jobs?: Map<string, Job> } = 
     }
     try {
       const result = await route(req.method ?? 'GET', url, body)
+      if (result instanceof Download) {
+        res.setHeader('content-type', result.type)
+        res.setHeader('content-disposition', `attachment; filename="${result.name}"`)
+        res.end(result.file)
+        return
+      }
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify(result))
     } catch (e) {

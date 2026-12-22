@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The chronicle lab's command line: `npm run lab -- <command>` from the repo
 // root. See packages/chronicle-lab/README.md.
-import { join } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { compareRuns } from './compare.ts'
 import { loadEnv, runsDir } from './env.ts'
 import { judgeDir, judgeMarkdown, judgePlan, runJudge } from './judge.ts'
@@ -10,12 +11,14 @@ import { money, parseBudget, readSettings, runSpent, setDefaultBudget } from './
 import { listRecipes } from './recipe.ts'
 import { decide } from './overview.ts'
 import { executeRun, summaryMarkdown } from './run.ts'
-import { findRun, forkRun, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
+import { findRun, forkRun, readText, rebuildIndex, runConfig, setMarks, turnKey } from './store.ts'
 import { parseApiSetting, type ApiSettings } from './commands.ts'
 import { parseStepOption } from './transforms.ts'
 import type { Writer, WriterName } from './writers.ts'
 import { importLocalGame, listLocalGames, pushRunToGame } from './localGames.ts'
 import { wordingReport } from './wording.ts'
+import { listenable } from './items.ts'
+import { listenBook } from './listen.ts'
 
 const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game export, on your own machine.
 
@@ -91,6 +94,9 @@ const HELP = `The chronicle lab: runs the 7 Ages chronicle pipeline from a game 
       The run's wording, checked by code from its annals (no AI, nothing written): phrases of four words or
       more that three entries or more share, entries that open alike, and the pipeline's own words
       ("tracked people"). Also on the run's page, as wording.md.
+  npm run lab -- listen <run> [<file>]
+      Write one of the run's texts (annals.md when left out; histories.md, formats.md, a step's result.md) as an
+      .epub into <run>/listen/, to open in ElevenReader: ids, event numbers and checks left out, a chapter per period.
   npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
       (--hide moves the run to the runs page's collapsed Hidden section; it is kept)
   npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
@@ -200,6 +206,20 @@ async function main(): Promise<void> {
     if (!rest[0]) throw new Error('Which run? npm run lab -- check <run>')
     const id = findRun(runs, rest[0])
     console.log(wordingReport(runs, id) ?? `${id} has no annals yet.`)
+    return
+  }
+  if (command === 'listen') {
+    if (!rest[0]) throw new Error('Which run? npm run lab -- listen <run> [<file>]')
+    const id = findRun(runs, rest[0])
+    const path = rest[1] ?? 'annals.md'
+    if (!listenable(path)) throw new Error(`${path} is not a text to listen to: give annals.md, storylines.md, histories.md, witnesses.md, relations.md, sources.md, formats.md or a step's result.md.`)
+    const text = readText(join(runs, id, path))
+    const book = text === null ? null : listenBook(runConfig(runs, id), path, text)
+    if (!book) throw new Error(`${id} has nothing to listen to in ${path} yet.`)
+    const file = join(runs, id, 'listen', book.name)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, book.file)
+    console.log(`Written ${file}\nOpen it in ElevenReader (the app, or https://elevenreader.io: upload a file).`)
     return
   }
   if (command === 'list') {

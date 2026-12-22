@@ -18,7 +18,7 @@ import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
 import { apiSettingText, commandFor, EFFORTS, MODELS, stepChosen, type ApiSettings, type StepApi } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
-import { itemKey, itemLabel } from '../src/items.ts'
+import { itemKey, itemLabel, listenable, WHOLE_TEXTS } from '../src/items.ts'
 import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
@@ -846,6 +846,16 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
           )}
         </span>
       </div>
+      {/* Lior, 22 Dec 2026, on his phone: "Where is the download button?" The run's texts to hear, without scrolling to each one's tab. */}
+      {view.files.some((f) => WHOLE_TEXTS.has(f)) && (
+        <div className="bar">
+          {view.files.filter((f) => WHOLE_TEXTS.has(f)).map((f) => (
+            <span key={f}>
+              <Listen id={id} path={f} what={f.replace('.md', '')} />
+            </span>
+          ))}
+        </div>
+      )}
       <div className="bar">
         <span className={`status ${summary?.status ?? 'not run'}`}>{summary?.status ?? 'not run'}</span>
         <span>{config.slices.join(' ') || 'whole game'}</span>
@@ -1108,6 +1118,76 @@ function useFile(id: string, path: string | null): [string | null, () => void] {
   return [text, load]
 }
 
+/**
+ * A text of the run as an ebook to hear in ElevenReader (src/listen.ts).
+ * ElevenReader takes no texts from another program, so the lab hands you the
+ * file: through the device's share menu where the browser can share an .epub
+ * (Lior, 22 Dec 2026: "Is there a way to open the iPhone share menu?"), which
+ * it only can on an https page, else as a download, saying where it goes.
+ * `what`: the text's name, for the buttons at the top of a run.
+ */
+function Listen({ id, path, what }: { id: string; path: string; what?: string }) {
+  const [saved, setSaved] = useState(false)
+  const [ready, setReady] = useState<File | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  if (!listenable(path)) return null
+  const href = `/api/runs/${enc(id)}/listen?path=${enc(path)}`
+  const share = async (file: File) => {
+    try {
+      await navigator.share({ files: [file] })
+      setReady(null)
+    } catch (e) {
+      // Closed without sharing: nothing to say. Refused because making the book outlasted the tap: a second tap shares it.
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      if (e instanceof DOMException && e.name === 'NotAllowedError' && !ready) setReady(file)
+      else setError(`Sharing failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  const make = async () => {
+    setError(null)
+    try {
+      const res = await fetch(href)
+      if (!res.ok) throw new Error((await res.json()).error ?? res.statusText)
+      const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'chronicle.epub'
+      await share(new File([await res.blob()], name, { type: EPUB }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const title = `This text as an .epub to open in ElevenReader, without ids, event numbers and checks. Command line: ${commandFor({ kind: 'listen', run: id, path })}`
+  return (
+    <>
+      {canShareEpub() && (
+        <>
+          <button className={what ? '' : 'link small'} onClick={() => void (ready ? share(ready) : make())} title={title}>
+            {ready ? 'Ready: tap to share' : what ? `Listen to the ${what}: share` : 'Listen: share'}
+          </button>{' '}
+        </>
+      )}
+      <a className={what ? 'button' : 'small'} href={href} download onClick={() => setSaved(true)} title={title}>
+        {canShareEpub() ? 'Save (.epub)' : what ? `Listen to the ${what} (.epub)` : 'Listen (.epub)'}
+      </a>{' '}
+      {error && <span className="error small">{error} </span>}
+      {saved && (
+        <span className="muted small">
+          Open the file with the ElevenReader app (on a phone: the file&apos;s Share button), or upload it at <a href="https://elevenreader.io" target="_blank" rel="noreferrer">elevenreader.io</a>.{' '}
+        </span>
+      )}
+    </>
+  )
+}
+
+const EPUB = 'application/epub+zip'
+
+/** Whether this browser can hand an .epub to the device's share menu: Safari can, Chrome refuses the type, and none can over plain http. */
+function canShareEpub(): boolean {
+  try {
+    return Boolean(navigator.canShare?.({ files: [new File([''], 'a.epub', { type: EPUB })] }))
+  } catch {
+    return false
+  }
+}
+
 function Files({ id, paths }: { id: string; paths: string[] }) {
   const [tab, setTab] = useState(paths[0] ?? null)
   const [text] = useFile(id, tab)
@@ -1115,7 +1195,7 @@ function Files({ id, paths }: { id: string; paths: string[] }) {
   return (
     <div className="panel">
       <Tabs tabs={paths} active={tab} onPick={setTab} />
-      <FileText path={tab} text={text ?? ''} />
+      <FileText path={tab} text={text ?? ''} extra={tab && text ? <Listen id={id} path={tab} /> : undefined} />
     </div>
   )
 }
@@ -1240,7 +1320,7 @@ function StepFiles({ id, pass, step, show, onSaved, onOpenStep }: { id: string; 
         </>
       )}
       {(tab === 'thinking.md' || tab === 'thinking.fixed.md') && <p className="muted small">Claude&apos;s reasoning summary for this reply, kept for reading only: no later step ever reads it.</p>}
-      {tab !== 'brief.md' && tab !== 'reply.md' && !(tab === 'output.md' && editable) && <FileText path={tab} text={text ?? ''} />}
+      {tab !== 'brief.md' && tab !== 'reply.md' && !(tab === 'output.md' && editable) && <FileText path={tab} text={text ?? ''} extra={text ? <Listen id={id} path={path(tab)} /> : undefined} />}
     </>
   )
 }

@@ -1,7 +1,8 @@
 // The workbench page (`npm run lab:ui`): a local page over the runs folder.
 // The page's API (src/api.ts) runs inside this dev server as middleware,
 // loaded through Vite so the lab's TypeScript and the 7 Ages package need no
-// build. It listens on 127.0.0.1 only: the API reads and writes files.
+// build. It listens on 127.0.0.1 only: the API reads and writes files. It also
+// answers to a Tailscale name (`tailscale serve`), the way to reach it over https.
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
@@ -31,5 +32,5 @@ export default defineConfig({
   ssr: { noExternal: [/^@game-platform\//] },
   root: resolve(import.meta.dirname, 'ui'),
   plugins: [react(), labApi()],
-  server: { host: '127.0.0.1', port: 5190, open: true, fs: { allow: [resolve(import.meta.dirname, '../..')] } },
+  server: { host: '127.0.0.1', port: 5190, open: true, allowedHosts: ['.ts.net'], fs: { allow: [resolve(import.meta.dirname, '../..')] } },
 })

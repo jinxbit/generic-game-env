@@ -40,7 +40,8 @@ const listItem = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/
 
 const NARROW = 'lab.markdownNarrow'
 
-export function Markdown({ text }: { text: string }) {
+/** `extra`: more to do with the text, beside Copy text. */
+export function Markdown({ text, extra }: { text: string; extra?: ReactNode }) {
   const [narrow, setNarrow] = useState(() => localStorage.getItem(NARROW) === '1')
   const toggle = () => {
     localStorage.setItem(NARROW, narrow ? '0' : '1')
@@ -49,6 +50,7 @@ export function Markdown({ text }: { text: string }) {
   return (
     <div className={`md-frame ${narrow ? 'narrow' : ''}`}>
       <span className="md-width">
+        {extra}
         <CopyText text={text} />{' '}
         <button className="link small" onClick={toggle} title={narrow ? 'Use the full width' : 'A narrower column, easier to read'}>
           {narrow ? 'Full width' : 'Narrow'}
@@ -151,8 +153,8 @@ function MarkdownBody({ text }: { text: string }) {
 }
 
 /** A file's text: formatted when it is Markdown (by its name), as it is otherwise. */
-export function FileText({ path, text }: { path: string | null; text: string }) {
-  if (path?.endsWith('.md')) return <Markdown text={text} />
+export function FileText({ path, text, extra }: { path: string | null; text: string; extra?: ReactNode }) {
+  if (path?.endsWith('.md')) return <Markdown text={text} extra={extra} />
   return (
     <div className="md-frame">
       <span className="md-width">

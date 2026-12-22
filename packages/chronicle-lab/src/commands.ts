@@ -53,6 +53,7 @@ export type LabAction =
   | { kind: 'resume' | 'fork' | 'rerun'; run: string; writer?: string; from?: string; recipe?: string; relations?: string; sources?: string; label?: string; formats?: string[]; api?: ApiSettings; stepOptions?: Record<string, boolean>; budget?: number | string | null }
   | { kind: 'compare'; a: string; b: string }
   | { kind: 'judge'; a: string; b: string; writer?: string; turns?: string[] }
+  | { kind: 'listen'; run: string; path: string }
   | { kind: 'mark'; run: string; turn?: string; mark?: number; note?: string }
 
 /** The command line that does what the page just did (shown beside each action). */
@@ -64,6 +65,7 @@ export function commandFor(action: LabAction): string {
   const budget = (v: number | string | null | undefined) => opt('budget', v === null ? 'none' : typeof v === 'string' ? v.trim() : v)
   if (action.kind === 'compare') return [...base, 'compare', q(action.a), q(action.b)].join(' ')
   if (action.kind === 'judge') return [...base, 'judge', q(action.a), q(action.b), ...opt('writer', action.writer), ...(action.turns ?? []).flatMap((t) => opt('turn', t))].join(' ')
+  if (action.kind === 'listen') return [...base, 'listen', q(action.run), q(action.path)].join(' ')
   if (action.kind === 'mark') return [...base, 'mark', q(action.run), ...opt('turn', action.turn), ...opt('mark', action.mark), ...opt('note', action.note)].join(' ')
   if (action.kind === 'run') return [...base, 'run', q(action.file), ...opt('label', action.label), ...(action.slices ?? []).flatMap((s) => opt('slice', s)), ...opt('recipe', action.recipe), ...opt('sources', action.sources), ...(action.formats ?? []).flatMap((f) => opt('format', f)), ...opt('writer', action.writer), ...opt('from', action.from), ...opt('steps', action.steps), ...budget(action.budget), ...apiOpts(action.api, opt), ...stepOpts(action.stepOptions, opt)].join(' ')
   // An empty relations or sources recipe on a rerun drops that stage: `none` on the command line.

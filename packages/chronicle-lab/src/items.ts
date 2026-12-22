@@ -5,6 +5,12 @@
 
 export type Stage = 'annals' | 'sources' | 'formats'
 
+/** A run's whole texts, written when it ends. */
+export const WHOLE_TEXTS = new Set(['storylines.md', 'annals.md', 'histories.md', 'witnesses.md', 'relations.md', 'sources.md', 'formats.md'])
+
+/** The files of a run worth hearing: the whole ones, and what an annals, relations, sources or formats step kept. */
+export const listenable = (path: string): boolean => WHOLE_TEXTS.has(path) || (/^(2-annals|2-relations|3-sources|4-formats)\//.test(path) && path.endsWith('/result.md'))
+
 /** Which stage a pass folder belongs to. */
 export const stageOf = (pass: string): Stage => (pass.startsWith('3-sources/') ? 'sources' : pass.startsWith('4-formats/') ? 'formats' : 'annals')
 

@@ -52,6 +52,7 @@ npm run lab -- judge <run A> <run B> [--writer api|batch|manual] [--turn <n>]...
 npm run lab -- list
 npm run lab -- budget [<usd>|off]
 npm run lab -- check <run>
+npm run lab -- listen <run> [<file>]
 npm run lab -- mark <run> [--star] [--unstar] [--hide] [--unhide] [--note <text>]
 npm run lab -- mark <run> --turn <n> --mark <1-5> [--note <text>]
 npm run lab -- decide <option>=<value> adopted|rejected|clear [--note <text>]
@@ -284,6 +285,8 @@ folder, and everything it does the commands above also do.
   as raw text only while edited (Cancel drops an edit unsaved); "Copy text" copies a file's raw text; "Narrow" sets a reading-width column
   (remembered in the browser). "Write this run's annals into a game on this
   machine" is `push`, above.
+  "Listen (.epub)", beside "Copy text" on the texts a run wrote, saves one to
+  hear in ElevenReader ("Listening to a run", below).
   "Where each line comes from" shows the brief line by line, each marked as
   the engine's, carried from an earlier reply (ledger lines and annal
   entries, linked to the step that wrote them), or written by hand.
@@ -311,6 +314,21 @@ folder, and everything it does the commands above also do.
 The page's server loads the lab's and the stages' code afresh when it
 changes, so an edit to `chronicleAnnals.ts` is used by the next Run without
 restarting the page.
+
+## Listening to a run
+
+"Listen (.epub)" on the run page (`lab -- listen <run> [<file>]`, which writes
+it into `<run>/listen/`) makes an ebook of one of the run's texts, to open in
+[ElevenReader](https://elevenreader.io): the whole annals, storylines, histories,
+witnesses, relations, sources or formats, or one step's `result.md`. It
+leaves out what is not the story (ids, event numbers, checks, a story's
+liberties and references) and gives annals a chapter per period
+(`src/listen.ts`). Open the file with the ElevenReader app, or upload it on
+the site; it is then in your library on every device.
+
+ElevenReader has no public way for another program to add to your library
+(checked 22 Dec 2026), so this last step is yours. The lab sends nothing
+anywhere and needs no key.
 
 ## A run on disk
 

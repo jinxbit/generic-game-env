@@ -61,6 +61,7 @@ game words) and its star and note.
   2-relations/      the relations laid over the annals, one folder per turn (with --relations)
   3-sources/        stage 3: sources, one folder per subject due after a turn (with --sources)
   4-formats/        stage 4: formats players read, one folder per format (with --format)
+  listen/           ebooks for ElevenReader, when made with `lab -- listen` (the page saves them to your downloads instead)
   relations.md, sources.md, formats.md   every kept relation entry by pair, every kept source, and every kept format as a reader sees it
 ```
 

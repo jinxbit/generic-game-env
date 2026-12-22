@@ -24,7 +24,7 @@ export interface GridLayout {
   islands: Map<string, Cell>
   /** The square an area lies at (a sea: its middle one), for its place in the map's order. */
   anchor: Map<string, Cell>
-  /** The room inside an area's shape for its name and pieces (arrows end in its middle): a land area's whole rectangle, a clear rectangle in a sea. */
+  /** The room inside an area's shape for its name and pieces (arrows end in its middle): a clear rectangle in it (a rectangular area's whole shape). */
   rooms: Map<string, Room>
   /** Each area's drawn shape: an SVG path in grid units (1 = a square). */
   shapes: Map<string, string>
@@ -57,6 +57,26 @@ function build(w: number, h: number, raw: Record<string, string>, rawIslands: Re
   const rooms = new Map([...shapes].map(([id, d]) => [id, id in rawRooms ? roomOf(rawRooms[id]) : boundsOf(d)]))
   const connectors = rawConnectors.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
   return { w, h, cells, islands, anchor, rooms, shapes, connectors }
+}
+
+/**
+ * The bottom right corner of an area's shape nearest its room's, for its
+ * terrain mark: rings run clockwise, so there an edge going down is followed
+ * by one going left.
+ */
+export function cornerOf(g: GridLayout, id: string): Cell | null {
+  const d = g.shapes.get(id)
+  const r = g.rooms.get(id)
+  if (!d || !r) return null
+  const segs = segments(d)
+  const far = ([x, y]: Cell) => Math.hypot(x - r.x - r.w, y - r.y - r.h)
+  let best: Cell | null = null
+  segs.forEach(([x1, y1, x2, y2], i) => {
+    const next = segs[(i + 1) % segs.length]
+    if (x1 !== x2 || y2 <= y1 || next[2] >= x2) return
+    if (!best || far([x2, y2]) < far(best)) best = [x2, y2]
+  })
+  return best
 }
 
 function roomOf(raw: string): Room {

@@ -72,24 +72,31 @@ describe('CE grid map', () => {
     }
   })
 
-  it('draws every land area as a plain rectangle over its own square, 3/4 to 1 1/2 squares a side', () => {
+  /** Whether a point lies inside a shape (even-odd). */
+  const inside = (edges: Seg[], x: number, y: number) => edges.filter(([x1, y1, x2, y2]) => x1 === x2 && x1 > x && Math.min(y1, y2) < y && y < Math.max(y1, y2)).length % 2 === 1
+
+  it('draws every area right-angled, with a clear rectangle near its square for its contents', () => {
     for (const a of CE_MAP.areas) {
-      if (a.kind !== 'land') continue
       const edges = segments(g.shapes.get(a.id)!)
-      expect(edges.length, a.id).toBe(4)
-      for (const [x1, y1, x2, y2] of edges) {
-        expect(x1 === x2 || y1 === y2, a.id).toBe(true)
-        const side = Math.abs(x2 - x1) + Math.abs(y2 - y1)
-        expect(side >= 0.75 && side <= 1.5, `${a.id} ${side}`).toBe(true)
-      }
+      for (const [x1, y1, x2, y2] of edges) expect(x1 === x2 || y1 === y2, a.id).toBe(true)
       const r = g.rooms.get(a.id)!
+      // Every quarter square of the room is in the shape (a sea's may lie across the seam, in its other copy).
+      for (let x = r.x + 0.125; x < r.x + r.w; x += 0.25)
+        for (let y = r.y + 0.125; y < r.y + r.h; y += 0.25) expect(inside(edges, x, y) || inside(edges, x - g.w, y) || inside(edges, x + g.w, y), `${a.id} ${x},${y}`).toBe(true)
+      if (a.kind !== 'land') continue
       // A mainland area keeps about a square's room for its units; only a wide one may be lower.
       if (!g.islands.has(a.id)) expect(r.w >= 1 && r.w * r.h >= 0.9, a.id).toBe(true)
       const [cx, cy] = g.anchor.get(a.id)!
-      expect(r.x <= cx + 0.5 && cx + 0.5 <= r.x + r.w && r.y <= cy + 0.5 && cy + 0.5 <= r.y + r.h, a.id).toBe(true)
+      expect(Math.abs(r.x + r.w / 2 - cx - 0.5) <= 1.25 && Math.abs(r.y + r.h / 2 - cy - 0.5) <= 1.25, a.id).toBe(true)
       // The three copies of the world are drawn one over the next: land across the seam would be cut.
-      expect(r.x >= 0 && r.x + r.w <= g.w, a.id).toBe(true)
+      for (const [x1] of edges) expect(x1 >= 0 && x1 <= g.w, a.id).toBe(true)
     }
+  })
+
+  it('has every two bordering land areas touch, except across a crossing arrow', () => {
+    const land = new Set(CE_MAP.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+    const apart = CE_MAP.borders.filter((b) => land.has(b.a) && land.has(b.b) && !b.arrow && sharedEdge(b.a, b.b, 0.25) === 0).map((b) => `${b.a}-${b.b}`)
+    expect(apart).toEqual([])
   })
 
   it('has room in every area for its name at a readable size', () => {
@@ -111,11 +118,11 @@ describe('CE grid map', () => {
     }
     expect(missing).toEqual([])
     // 943 borders, 29 of them crossing arrows and canals, which are meant to have water (or a gap) between.
-    expect(shared).toBeGreaterThanOrEqual(890)
+    expect(shared).toBeGreaterThanOrEqual(910)
   })
 
-  // Side by side on the grid although the areas aren't neighbours: all but the last were so before the shapes were made regular.
-  const KNOWN_FALSE = ['clarion-southPacific', 'galapagos-pacificIslands', 'theFaeroes-wales', 'tasmanSea-gulfOfPanama']
+  // Side by side on the grid although the areas aren't neighbours.
+  const KNOWN_FALSE = ['galapagos-pacificIslands', 'theFaeroes-wales']
 
   it('gives no other two non-neighbouring areas a shared edge', () => {
     const nb = new Set(CE_MAP.borders.flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))

@@ -1,9 +1,9 @@
 // The grid map: the CE world map redrawn on a grid (data/maps/ceGrid.ts,
-// ./gridLayout.ts). Every land area is a plain rectangle about one square big,
-// a sea a right-angled shape, all kept where they lie relative to their
-// neighbours, and two areas that share a stretch of edge are neighbours (Lior,
-// 22 Dec 2026: regular shapes, readable areas; the wedges and cut corners drawn
-// before are gone). Areas are big enough to tap on a phone and to show the
+// ./gridLayout.ts). Every area is a right-angled shape after its real outline,
+// kept where it lies relative to its neighbours, with a clear rectangle inside
+// for its name and pieces (its room); two areas that share a stretch of edge are
+// neighbours, and land areas that border always do (Lior, 22 Dec 2026).
+// Areas are big enough to tap on a phone and to show the
 // terrain (their colour) and what stands there (the same site and stack tokens
 // as the map, ../MapPieces.tsx).
 //
@@ -30,7 +30,7 @@ import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHat
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
-import { dx, gridDistance, gridFor, outerEdges, scalePath, nearestLine, sharedEdges, type Cell, type GridLayout, type Room } from './gridLayout.ts'
+import { cornerOf, dx, gridDistance, gridFor, outerEdges, scalePath, nearestLine, sharedEdges, type Cell, type GridLayout, type Room } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
@@ -735,7 +735,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
             <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : ((political && !realm(id)) || (muted && !tint?.[id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
-            {contents && <TerrainFlag room={g.rooms.get(id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
+            {contents && <TerrainFlag corner={cornerOf(g, id)} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
           </g>
         )
       })}
@@ -904,10 +904,10 @@ const CROSSING_WIDTH = 4
 const CROSSING_FILL = '#d6c49a'
 
 /** The terrain in the bottom right corner, clear of the name at the top and of the lists, which start on the left (Lior, 22 Dec 2026: at the top left it ran under the names). */
-function TerrainFlag({ room, fill }: { room: Room | undefined; fill: string }) {
-  if (!room) return null
-  const x = (room.x + room.w) * S - 0.6
-  const y = (room.y + room.h) * S - 0.6
+function TerrainFlag({ corner, fill }: { corner: Cell | null; fill: string }) {
+  if (!corner) return null
+  const x = corner[0] * S - 0.6
+  const y = corner[1] * S - 0.6
   // Big enough to read at a glance, edged so a dark terrain still stands out on the dark square (Lior, 15 Dec 2026).
   const d = 6.5
   return <path d={`M${x} ${y} h-${d} l${d} -${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />

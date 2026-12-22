@@ -1,9 +1,10 @@
 // The Range map mode counts every area in one go (areasInRange, ../engine/query.ts);
-// it must agree with the check the rules make for one target at a time.
+// it must agree with the check the rules make for one target at a time. So must
+// the empires within Range (empiresInRange) and the areas an empire controls (areasOf).
 
 import { expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { areasInRange, inRangeOfAreas } from '../engine/query.ts'
+import { areasInRange, areasOf, controller, empiresInRange, inRangeOfAreas, inRangeOfEmpire } from '../engine/query.ts'
 import { contextFor } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 
@@ -19,6 +20,9 @@ it('finds the areas each range check would, for every empire as a game goes on',
     for (const e of Object.values(ctx.g.empires)) {
       const within = areasInRange(ctx, e)
       expect([...within].sort(), `${e.name}, turn ${turn}`).toEqual(ctx.g.map.areas.map((a) => a.id).filter((a) => inRangeOfAreas(ctx, e, [a])).sort())
+      const others = Object.values(ctx.g.empires).filter((o) => o.id !== e.id)
+      expect(empiresInRange(ctx, e, others)).toEqual(others.filter((o) => inRangeOfEmpire(ctx, e, o.id)))
+      expect(areasOf(ctx, e.id)).toEqual(ctx.g.map.areas.map((a) => a.id).filter((a) => controller(ctx, a) === e.id))
       checked++
     }
   }

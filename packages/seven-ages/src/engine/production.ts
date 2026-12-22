@@ -28,6 +28,7 @@ import {
   hasEffect,
   hasLeaderIn,
   inRangeFrom,
+  empiresInRange,
   inRangeOfEmpire,
   inStartingAge,
   isBarbarian,
@@ -188,7 +189,7 @@ function chronicleIncome(ctx: Ctx, e: Empire, income: IncomeBreakdown, before: n
   const their = `the ${e.name}${e.name.endsWith('s') ? "'" : "'s"}`
   const from = !paying.length ? `No land pays the ${e.name}` : rich.length ? `Most of ${their} wealth comes from ${list(best)}` : paying.length > 1 ? `${their[0].toUpperCase()}${their.slice(1)} wealth comes evenly from their lands, most from ${best[0]}` : `${their[0].toUpperCase()}${their.slice(1)} wealth comes from ${best[0]}`
   // Against every living empire within its range, at this Production.
-  const rivals = Object.values(g.empires).filter((o) => o.id !== e.id && areasOf(ctx, o.id).length && inRangeOfEmpire(ctx, e, o.id)).map((o) => ({ id: o.id, name: o.name, total: incomeOf(ctx, o, null).total }))
+  const rivals = empiresInRange(ctx, e, Object.values(g.empires).filter((o) => o.id !== e.id && areasOf(ctx, o.id).length)).map((o) => ({ id: o.id, name: o.name, total: incomeOf(ctx, o, null).total }))
   const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.round(Math.max(a, b) * 0.1))
   const richer = rivals.filter((r) => r.total > income.total && !near(r.total, income.total))
   const even = rivals.filter((r) => near(r.total, income.total))

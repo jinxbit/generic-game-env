@@ -11,8 +11,9 @@ describe('paginate', () => {
     expect(paginate([1, 2, 3, 4, 5], 2, 2)).toEqual([5])
   })
 
-  it('returns an empty array past the end', () => {
-    expect(paginate([1, 2, 3], 5, 2)).toEqual([])
+  it('stays on the last page when the list got shorter than the page asked for', () => {
+    expect(paginate([1, 2, 3], 5, 2)).toEqual([3])
+    expect(paginate([], 2, 2)).toEqual([])
   })
 })
 

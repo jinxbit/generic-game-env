@@ -97,7 +97,7 @@ export function ActionPanel({ state, players, myPlayerId, submitting, onAction }
         )}
       </div>
       {/* Keyed so the chosen size resets whenever the betting moves on. */}
-      {canRaise(g, me) && <BetControls key={`${g.hand}-${g.step}-${g.currentBet}`} state={state} me={me} submitting={submitting} onAction={onAction} />}
+      {canRaise(g, me) && <BetControls key={`${g.hand}-${g.step}-${g.currentBet}-${me}`} state={state} me={me} submitting={submitting} onAction={onAction} />}
     </section>
   )
 }

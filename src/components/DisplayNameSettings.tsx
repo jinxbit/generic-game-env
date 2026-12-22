@@ -3,9 +3,9 @@ import { saveProfileDisplayName } from '../lib/gameApi'
 
 /**
  * Lets a player pick a custom display name, overriding the one otherwise
- * derived from their Discord account (see resolveDisplayName). Editable any
+ * derived from the account they sign in with (see resolveDisplayName). Editable any
  * time — a new value only affects games created/joined/observed afterward,
- * same as how a Discord name change wouldn't retroactively rename a player
+ * same as how a name change there wouldn't retroactively rename a player
  * already seated in an in-progress game.
  */
 export function DisplayNameSettings({
@@ -55,8 +55,8 @@ export function DisplayNameSettings({
       <summary className="cursor-pointer font-medium text-neutral-200">Display name</summary>
       <div className="mt-3 flex flex-col gap-2">
         <p className="text-neutral-400">
-          Shown to other players instead of your Discord name (<span className="text-neutral-300">{fallback}</span>).
-          Leave blank to use your Discord name.
+          Shown to other players instead of the name from your sign-in (<span className="text-neutral-300">{fallback}</span>).
+          Leave blank to use that one.
         </p>
         {error && <p className="text-red-400">{error}</p>}
         <input

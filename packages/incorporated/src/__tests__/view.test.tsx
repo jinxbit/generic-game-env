@@ -1,10 +1,10 @@
 import type { SeatInfo } from '@game-platform/sdk/ui'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { GameOptionsEditor } from '../GameOptionsEditor'
 import { GameView } from '../GameView'
 import { DEFAULT_GAME_OPTIONS } from '../rules'
-import { newGame, play, simplestMove } from '../testing'
+import { autoplay, newGame, play, simplestMove } from '../testing'
 
 describe('Incorporated view', () => {
   it('renders a new game with the prompt panel for the player to act', () => {
@@ -32,6 +32,21 @@ describe('Incorporated view', () => {
     render(<GameView state={state} players={players} myPlayerId={null} submitting={false} onAction={vi.fn()} />)
     expect(screen.getByText('Final standings')).toBeInTheDocument()
     expect(screen.getAllByText('🏆').length).toBeGreaterThan(0)
+  })
+
+  it('keeps the sealed bid being typed when another player submits theirs', () => {
+    let state = autoplay(newGame({ options: { closedAuctionSco: true } }), (s) => s.game.phase === 'investment')
+    const players: SeatInfo[] = state.players.map((p, i) => ({ id: p.id, display_name: `Player ${i + 1}`, color: '#888888' }))
+    state = play(state, { type: 'START_AUCTION', playerId: state.pendingPlayerIds[0], country: 'CHINA' })
+    const [me, other] = state.pendingPlayerIds
+    const table = () => <GameView state={state} players={players} myPlayerId={me} submitting={false} onAction={vi.fn()} />
+    const { rerender } = render(table())
+    fireEvent.change(screen.getByLabelText('Sealed bid $'), { target: { value: '7' } })
+    const prompt = state.game.prompt
+    if (prompt?.kind !== 'sealedAuction') throw new Error('expected a sealed auction')
+    state = play(state, { type: 'SEALED_BID', playerId: other, auctionId: prompt.auctionId, amount: 0 })
+    rerender(table())
+    expect(screen.getByLabelText('Sealed bid $')).toHaveValue(7)
   })
 
   it('renders the options editor', () => {

@@ -9,7 +9,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { RoomAssetPicker } from '../components/RoomAssetPicker'
 import { findGameDefinition } from '@game-platform/sdk'
 import { copyText } from '@game-platform/sdk/copyText'
-import { gameUiFor } from '../games/ui'
+import { useGameUi } from '../games/ui'
 import { gameTitleFor } from '../lib/gameCardView'
 import { formatUnreadBadge, isChatEnabled } from '../lib/chatApi'
 import { setPendingRedirect } from '../lib/pendingRedirect'
@@ -42,6 +42,7 @@ export function LobbyPage() {
   const navigate = useNavigate()
 
   const [game, setGame] = useState<GameRow | null>(null)
+  const gameUi = useGameUi(game?.game_type ?? null)
   const [roomNotFound, setRoomNotFound] = useState(false)
   const [players, setPlayers] = useState<PlayerRow[]>([])
   const [error, setError] = useState<AppError | null>(null)
@@ -178,7 +179,6 @@ export function LobbyPage() {
   // src/games/registry.ts): the room can still be viewed and deleted, just
   // not configured or started.
   const gameDefinition = findGameDefinition(game.game_type, game.settings.rulesVersion)
-  const gameUi = gameUiFor(game.game_type)
   /** Seats the game allows, capped by how many distinct player colours there are. */
   const maxSeats = Math.min(gameDefinition?.maxPlayers ?? MAX_PLAYERS, MAX_PLAYERS)
   const minSeats = gameDefinition?.minPlayers ?? 1

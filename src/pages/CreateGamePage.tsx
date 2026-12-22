@@ -4,7 +4,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { PlayModeSelector } from '../components/PlayModeSelector'
 import { RoomAssetPicker } from '../components/RoomAssetPicker'
 import { listGames, type PlayMode } from '@game-platform/sdk'
-import { gameUiFor } from '../games/ui'
+import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useDisplayName } from '../hooks/useDisplayName'
 import { createGame, MAX_PLAYERS } from '../lib/gameApi'
@@ -35,7 +35,7 @@ export function CreateGamePage() {
   const games = listGames()
   const [gameType, setGameType] = useState((games.find((g) => g.id === SITE.defaultGame) ?? games[0]).id)
   const gameDefinition = games.find((g) => g.id === gameType) ?? games[0]
-  const gameUi = gameUiFor(gameDefinition.id)
+  const gameUi = useGameUi(gameDefinition.id)
   /** Seats the game allows, capped by how many distinct player colours there are. */
   const maxSeats = Math.min(gameDefinition.maxPlayers, MAX_PLAYERS)
   const [gameOptions, setGameOptions] = useState<unknown>(gameDefinition.newRoomOptions ?? gameDefinition.defaultOptions)

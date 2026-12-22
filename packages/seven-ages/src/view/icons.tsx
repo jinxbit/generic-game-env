@@ -1,0 +1,50 @@
+// Small icons drawn in the text colour, where an emoji would look different
+// on every device (Lior, 17 Dec 2026: no emoji in the game).
+
+import type { ReactNode } from 'react'
+
+function Icon({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {children}
+    </svg>
+  )
+}
+
+/** A rolled sheet with writing on it: the chronicle. */
+export function ScrollIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M3 5.5H1.5v-2a1.5 1.5 0 0 1 3 0v9A1.5 1.5 0 0 0 6 14h7a1.5 1.5 0 0 0 1.5-1.5V11h-7v1.5A1.5 1.5 0 0 1 6 14M3 2h8a1.5 1.5 0 0 1 1.5 1.5V11M7.5 5.5h2.5M7.5 8h2.5M3 5.5h1.5" />
+    </Icon>
+  )
+}
+
+/** A folded map. */
+export function MapIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M1.5 4 6 2l4 2 4.5-2v10L10 14l-4-2-4.5 2ZM6 2v10M10 4v10" />
+    </Icon>
+  )
+}
+
+/** A framed picture. */
+export function PictureIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1" />
+      <path d="m1.5 11.5 4-4 3 3 2-2 4 4" />
+      <circle cx="10.5" cy="5.5" r="1" />
+    </Icon>
+  )
+}
+
+/** A bolt: something that happens at once. */
+export function BoltIcon({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M9.5 1 3 9h4l-.5 6L13 7H9Z" fill="currentColor" stroke="none" />
+    </Icon>
+  )
+}

@@ -4,6 +4,8 @@
 // view waits for its `marker` (the seq of the newest stored article or
 // retelling) to change, rather than for the request: a request that waited
 // would be cut off by the Supabase gateway at 150 s, locally and hosted.
+// A marker that goes back (the newest story was deleted, to be written again)
+// is not an arrival: the wait goes on from there.
 // The wait is kept per key outside the component, so closing and reopening a
 // page keeps showing "writing"; it gives up after WAIT_MS, or after
 // BATCH_WAIT_MS when the server sent the request as a batch (`batch` on the
@@ -21,7 +23,10 @@ export function useBackgroundWrite(key: string, marker: number | null): { busy: 
   const [error, setError] = useState<string | null>(null)
   const [, setTick] = useState(0)
   const w = waiting.get(key)
-  if (w && w.marker !== marker) waiting.delete(key)
+  if (w && w.marker !== marker) {
+    if (w.marker !== null && (marker === null || marker < w.marker)) w.marker = marker
+    else waiting.delete(key)
+  }
   const live = waiting.get(key)
   const timedOut = !!live && Date.now() - live.at > live.limit
   useEffect(() => {

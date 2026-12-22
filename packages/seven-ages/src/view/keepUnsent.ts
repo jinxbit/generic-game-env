@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { GameState } from '../rules.ts'
-import type { PlayerId } from '../types.ts'
+import type { GameAction, PlayerId } from '../types.ts'
 
 interface Answered {
   stored: (s: GameState) => boolean
@@ -28,6 +28,12 @@ export function useKeepUnsent(state: GameState): (sent: unknown, stored: Answere
   return useCallback((sent, stored, giveBack) => {
     if (sent instanceof Promise) void sent.then(() => setAnswered((all) => [...all, { stored, giveBack }]))
   }, [])
+}
+
+/** Whether an action of this type was logged since the game was `before` (a pasted reply kept: a story, an episode, sources). */
+export function actionStored(before: GameState, type: GameAction['type']): (s: GameState) => boolean {
+  const from = before.actionHistory.length
+  return (s) => s.actionHistory.slice(from).some((e) => e.action.type === type)
 }
 
 /** Whether a note sent when the game was `before` is in the journal now (the same words may have been noted earlier). */

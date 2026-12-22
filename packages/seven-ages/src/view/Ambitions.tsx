@@ -33,6 +33,7 @@
 // (ambitionExtras) are the glory it would take beyond its categories — its
 // religion's sites and temples, Hinduism's ±1 — as chips after them.
 
+import { BoltIcon } from './icons.tsx'
 import type { HTMLAttributes } from 'react'
 import type { AmbitionExtra, AmbitionStanding } from '../engine/harvest.ts'
 import type { Card, GloryCategory, ImmediateGlory, MapData, Religion } from '../types.ts'
@@ -242,7 +243,8 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
       ))}
       {immediate.map((x, i) => (
         <span key={`i${i}`} className="rounded bg-neutral-800 px-1 text-neutral-200" title="Immediate glory: scored as it happens, not at Harvest">
-          ⚡ {x}
+          <BoltIcon className="mr-0.5 inline-block h-2.5 w-2.5 align-[-1px] text-amber-300" />
+          {x}
         </span>
       ))}
     </span>

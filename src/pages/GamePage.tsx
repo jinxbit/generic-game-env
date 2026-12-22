@@ -3,9 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ChatPanel } from '../components/ChatPanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
+import { copyText } from '@game-platform/sdk/copyText'
 import { applyAction, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { gameUiFor } from '../games/ui'
+import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useChronicleBatches } from '../hooks/useChronicleBatches'
 import { useIsAdmin } from '../hooks/useIsAdmin'
@@ -135,6 +136,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   }, [authLoading, session, roomCode, navigate])
 
   const [game, setGame] = useState<GameRow | null>(null)
+  const gameUi = useGameUi(game?.game_type ?? null)
   const [roomNotFound, setRoomNotFound] = useState(false)
   const [loadError, setLoadError] = useState<AppError | null>(null)
   /** The first read of the game's state brought nothing back: shown with a "Try again" while there is still no state (retryLoad). */
@@ -416,7 +418,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
 
     const unsubscribeGameState = subscribeToGameState(gameId, applyGameStateSnapshot, edgeReads, () => latestVersionRef.current, () => latestBaseRef.current, () => deltaContextRef.current, pushUserId)
     const unsubscribePlayers = subscribeToPlayers(gameId, () => {
-      void listPlayers(gameId).then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
+      listPlayers(gameId)
+        .then((fresh) => setPlayers((prev) => keepIfUnchanged(prev, fresh)))
+        .catch(() => {})
     })
     // Merge onto the last known row: Realtime omits an unchanged TOASTed
     // column (a large `settings`) from an UPDATE's payload.
@@ -821,9 +825,14 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
 
   async function handleCopyStateJson() {
     if (!gameState) return
-    await navigator.clipboard.writeText(JSON.stringify(gameState, null, 2))
-    setCopiedStateJson(true)
-    setTimeout(() => setCopiedStateJson(false), 1500)
+    setStateExportError(null)
+    try {
+      await copyText(JSON.stringify(gameState, null, 2))
+      setCopiedStateJson(true)
+      setTimeout(() => setCopiedStateJson(false), 1500)
+    } catch (err) {
+      setStateExportError(toAppError(err, 'Failed to copy the state JSON'))
+    }
   }
 
   /** Copies a compact, self-describing game export (gameStateExport.ts) — handy for bug reports and test fixtures. */
@@ -831,7 +840,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     if (!gameState) return
     setStateExportError(null)
     try {
-      await navigator.clipboard.writeText(await encodeGameStateExport(gameState))
+      await copyText(await encodeGameStateExport(gameState))
       setCopiedStateExport(true)
       setTimeout(() => setCopiedStateExport(false), 1500)
     } catch (err) {
@@ -942,12 +951,13 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   }
   if (roomNotFound) return <div className="p-8 text-neutral-400">Room {roomCode} not found.</div>
   if (!game) return <div className="p-8 text-neutral-400">Looking for room {roomCode}…</div>
+  // Its board is still downloading (src/games/ui.ts).
+  if (gameUi === undefined) return <div className="p-8 text-neutral-400">Loading…</div>
 
   const menuItemClass = 'px-3 py-2 text-left hover:bg-neutral-800 disabled:opacity-50'
   // The room's game, at the rules version it was created with. Null when this
   // deployment doesn't host it — the room still loads, its view doesn't.
   const gameDefinition = findGameDefinition(game.game_type, game.settings.rulesVersion)
-  const gameUi = gameUiFor(game.game_type)
   const turnLabel = gameDefinition?.turnLabel ?? 'Turn'
   const reviewPosition = reviewIndex === null ? 0 : Math.max(0, reviewStops.findIndex((stop) => stop >= reviewIndex))
   const sinceLastTurn = sinceLastTurnStop(reviewStops, gameState?.actionHistory ?? [], me?.id ?? null)

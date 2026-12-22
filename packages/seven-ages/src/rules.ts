@@ -38,6 +38,7 @@ import { clone, fail, RuleError, type Ctx } from './engine/context.ts'
 import { HIDDEN_UNIT, settleStackTops, stackOf } from './engine/query.ts'
 import { bribeDecision, resumeConflict, resumeRetreat, commit, commitPending, pendingRedrawSide, pendingRetreatSide, redraw, resolveConflict, retreatDecision } from './engine/conflict.ts'
 import { destiny, destinyDiscard, kismet } from './engine/destiny.ts'
+import { leaveGame } from './engine/leave.ts'
 import { playEvent, runEventPlay } from './engine/events.ts'
 import { choosePlagueArea, sweepTributes } from './engine/cardEventsMore.ts'
 import { chronicleMoves, endMovement, move, removeDisorder } from './engine/manoeuvre.ts'
@@ -591,7 +592,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'PLAGUE_AREA':
       return choosePlagueArea(ctx, p, a.area)
     case 'PASS_WINDOW':
-      return passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : resumeWindow(c, w)))
+      return passOn(ctx, p)
     case 'ASK_REACTION':
       return askReaction(ctx, p, a.cardId, a.part, Boolean(a.ask))
     case 'REMOVE_LEADER':
@@ -654,6 +655,11 @@ function dispatch(ctx: Ctx, a: GameAction): void {
       return hock(ctx, p, a.sales)
   }
   fail(`Unknown action ${(a as { type: string }).type}.`)
+}
+
+/** PASS_WINDOW: once everyone asked has passed, what the window interrupted carries on. */
+function passOn(ctx: Ctx, p: PlayerId): void {
+  passWindow(ctx, p, (c, w) => (w.moment === 'conflict' ? resumeConflict(c) : w.moment === 'retreat' ? resumeRetreat(c) : resumeWindow(c, w)))
 }
 
 /** REACT (rules version 11): cancel the play on top of the reaction window, or pass; once it closes, the play at the bottom runs or is dropped (an event, or from version 12 an artefact). */
@@ -1169,11 +1175,19 @@ function writeNotebook(ctx: Ctx, player: PlayerId, text: string): void {
 
 // ---------------------------------------------------------------- concede
 
+/** A player concedes with two or more others still in: from rules version 24 engine/leave.ts, before it the rest of this function. */
 function eliminate(state: GameState, playerId: PlayerId, random: Random): GameState {
   const ctx = contextFor(state, random)
   ctx.seats = state.turnOrder.filter((p) => p !== playerId)
   const g = ctx.g
   g.lastEvents = []
+  if (g.tidyEnds) {
+    const before = state.players.map((p) => p.id).filter((p) => p === playerId || ctx.seats.includes(p))
+    leaveGame(ctx, playerId, before, { passReaction: (c, p) => answerReaction(c, p, undefined), passWindow: passOn })
+    sweepTributes(ctx)
+    settleStackTops(g)
+    return withEnvelope({ ...state, turnOrder: ctx.seats }, g)
+  }
   for (const e of Object.values(g.empires)) if (e.owner === playerId) discardEmpire(ctx, e, `${ctx.names[playerId] ?? playerId} left the game`)
   g.markers = g.markers.filter((m) => m.owner !== playerId || m.flipped)
   const s = g.step
@@ -1387,13 +1401,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Trader once the trade partner is chosen (`GameData.crackTraderAtTrade`,
  * RULES.md AMBIG-34). Version 23 commits a side's only unit left in a
  * conflict when that is all it could do (`GameData.loneCommit`, RULES.md
- * AMBIG-35). All run
+ * AMBIG-35). Version 24 leaves nothing over when a battle, a Great Temple or
+ * a player's part in the game ends (`GameData.tidyEnds`, RULES.md AMBIG-36).
+ * All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V22`), so a game replays exactly as it was played.
+ * `V6`-`V23`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 23,
+  rulesVersion: 24,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1436,6 +1452,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 21 || options.discardForts) game.discardForts = true
     if (lobby.rulesVersion >= 22) game.crackTraderAtTrade = true
     if (lobby.rulesVersion >= 23) game.loneCommit = true
+    if (lobby.rulesVersion >= 24) game.tidyEnds = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1558,3 +1575,6 @@ export const gameDefinitionV21: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 22 — a side with one unit left in a conflict was still asked to commit it. Kept registered so games started under it still replay. */
 export const gameDefinitionV22: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 22 }
+
+/** Rules version 23 — a nuked battle's cards were lost, a lost Great Temple still made a holy site, and a player who conceded could stop or end the game. Kept registered so games started under it still replay. */
+export const gameDefinitionV23: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 23 }

@@ -32,6 +32,7 @@
 // _shared/discordSend.ts.
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { chatRecipientIds, type ChatProfile } from '../_shared/chatNotify.ts'
 import { gameLabels } from '../_shared/games.ts'
 import { hasDestination, resolveDiscordUserId, sendDiscordToPlayer } from '../_shared/discordSend.ts'
 
@@ -101,31 +102,24 @@ async function handleChatMessage(supabase: SupabaseClient, message: ChatMessageR
   const { data: players } = await supabase.from('players').select('id, user_id, display_name').eq('game_id', message.game_id)
   const allPlayers = (players ?? []) as PlayerRow[]
   const sender = allPlayers.find((p) => p.user_id === message.sender_id)
-  const recipients = allPlayers.filter((p) => p.user_id !== message.sender_id)
-  if (recipients.length === 0) return new Response('no recipients', { status: 200 })
+  const seatedUserIds = allPlayers.map((p) => p.user_id)
 
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('user_id, discord_webhook_url, preferences')
-    .in(
-      'user_id',
-      recipients.map((p) => p.user_id),
-    )
-  const profileByUserId = new Map(
-    ((profiles ?? []) as { user_id: string; discord_webhook_url: string | null; preferences: Record<string, unknown> | null }[]).map((p) => [p.user_id, p]),
-  )
+  const { data, error: profilesError } = await supabase.from('profiles').select('user_id, discord_webhook_url, preferences').in('user_id', seatedUserIds)
+  // Not "nobody opted out": a failed read must not ping those who did.
+  if (profilesError) return new Response(`profiles lookup failed: ${profilesError.message}`, { status: 500 })
+  const profiles = data as (ChatProfile & { discord_webhook_url: string | null })[]
+  const recipientIds = chatRecipientIds(seatedUserIds, message.sender_id, profiles)
+  if (recipientIds.length === 0) return new Response('no recipients', { status: 200 })
 
   const senderName = sender?.display_name ?? 'Someone'
   const game_ = game as GameRow
   const content = `**${gameLabels(game_.game_type).title}** — **${senderName}** in ${roomText(game_.name, game_.room_code, gameUrlFor(game_.room_code))}: ${previewBody(message.body)}`
 
   await Promise.allSettled(
-    recipients.map(async (player) => {
-      const profile = profileByUserId.get(player.user_id)
-      if (!profile || profile.preferences?.chatNotificationsEnabled === false) return
-      const webhookUrl = profile.discord_webhook_url
+    recipientIds.map(async (userId) => {
+      const webhookUrl = profiles.find((p) => p.user_id === userId)?.discord_webhook_url
       if (!hasDestination(webhookUrl)) return
-      const discordUserId = await resolveDiscordUserId(supabase, player.user_id)
+      const discordUserId = await resolveDiscordUserId(supabase, userId)
       await sendDiscordToPlayer({ discordUserId, webhookUrl, content })
     }),
   )

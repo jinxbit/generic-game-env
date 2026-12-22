@@ -1,13 +1,11 @@
-import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameOverviewCard } from '../components/GameOverviewCard'
 import { useAuth } from '../hooks/useAuth'
 import { useIsAdmin } from '../hooks/useIsAdmin'
-import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
+import { useRoomList } from '../hooks/useRoomList'
 import { listAllRooms } from '../lib/gameApi'
 import { buildGameCardSummary, describeGamePhase, formatUpdatedAt, latestUpdatedAt } from '../lib/gameCardView'
-import { toAppError, type AppError } from '../lib/errors'
 import {
   groupPublicRooms,
   isJoinable,
@@ -29,32 +27,7 @@ export function AdminRoomsPage() {
   const isAdmin = useIsAdmin(session?.user ?? null)
   const navigate = useNavigate()
 
-  const [entries, setEntries] = useState<PublicRoomEntry[] | null>(null)
-  const [error, setError] = useState<AppError | null>(null)
-
-  useEffect(() => {
-    if (!isAdmin) return
-    let cancelled = false
-    setEntries(null)
-    setError(null)
-    listAllRooms()
-      .then((result) => {
-        if (!cancelled) setEntries(result)
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(toAppError(err, 'Failed to load rooms'))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [isAdmin])
-
-  useRefetchOnVisible(() => {
-    if (!isAdmin) return
-    listAllRooms()
-      .then(setEntries)
-      .catch((err: unknown) => setError(toAppError(err, 'Failed to load rooms')))
-  })
+  const { entries, error, dismissError } = useRoomList(isAdmin ? (session?.user.id ?? null) : null, listAllRooms, 'Failed to load rooms')
 
   if (authLoading) return <div className="p-8 text-neutral-400">Loading…</div>
 
@@ -80,7 +53,7 @@ export function AdminRoomsPage() {
         </Link>
       </header>
 
-      {error && <ErrorBanner message={error.message} details={error.details} onDismiss={() => setError(null)} />}
+      {error && <ErrorBanner message={error.message} details={error.details} onDismiss={dismissError} />}
 
       {entries === null && !error && <div className="text-neutral-400">Loading…</div>}
 

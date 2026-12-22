@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { getGameDefinition } from '@game-platform/sdk'
-import { gameUiFor } from '../../games/ui'
+import { loadGameUi } from '../../games/ui'
 import type { GameAssetRow } from '../../lib/dbTypes'
 import type { RoomAssets } from '../../lib/roomAssets'
 import { RoomAssetPicker } from '../RoomAssetPicker'
@@ -24,10 +24,12 @@ const asset: GameAssetRow = {
 
 vi.mock('../../lib/gameApi', () => ({ listGameAssets: vi.fn(async () => [asset]) }))
 
+const ui = await loadGameUi('rise-and-fall')
+
 function renderPicker(value: RoomAssets, onChange = vi.fn()) {
   render(
     <MemoryRouter>
-      <RoomAssetPicker definition={getGameDefinition('rise-and-fall')} ui={gameUiFor('rise-and-fall')} value={value} onChange={onChange} minPlayers={2} maxPlayers={4} />
+      <RoomAssetPicker definition={getGameDefinition('rise-and-fall')} ui={ui} value={value} onChange={onChange} minPlayers={2} maxPlayers={4} />
     </MemoryRouter>,
   )
   return onChange

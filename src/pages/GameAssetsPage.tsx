@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { findGameDefinition } from '@game-platform/sdk'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { gameUiFor } from '../games/ui'
+import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import type { GameAssetRow } from '../lib/dbTypes'
@@ -25,7 +25,8 @@ export function GameAssetsPage() {
   const isAdmin = useIsAdmin(session?.user ?? null)
   const definition = findGameDefinition(gameType)
   const assetKind = definition?.assetKinds?.[kind] ?? null
-  const kindUi = gameUiFor(gameType)?.assetKinds?.[kind] ?? null
+  const gameUi = useGameUi(gameType)
+  const kindUi = gameUi?.assetKinds?.[kind] ?? null
   const [assets, setAssets] = useState<GameAssetRow[] | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [busy, setBusy] = useState(false)
@@ -59,6 +60,7 @@ export function GameAssetsPage() {
   if (!definition || !assetKind) {
     return <div className="p-8 text-neutral-400">This site has no such game or asset kind.</div>
   }
+  if (gameUi === undefined) return <div className="p-8 text-neutral-400">Loading…</div>
 
   const userId = session.user.id
   const label = assetKind.label.toLowerCase()

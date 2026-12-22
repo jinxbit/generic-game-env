@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameOverviewCard } from '../components/GameOverviewCard'
 import { useAuth } from '../hooks/useAuth'
-import { useRefetchOnVisible } from '../hooks/useRefetchOnVisible'
+import { useRoomList } from '../hooks/useRoomList'
 import { FINISHED_GAMES_LIMIT, listMyGames } from '../lib/gameApi'
 import { buildGameCardSummary, formatFinishedAt } from '../lib/gameCardView'
-import { toAppError, type AppError } from '../lib/errors'
 import {
   describeGamePhase,
   formatUpdatedAt,
@@ -23,32 +21,7 @@ export function MyGamesPage() {
   const { session, loading: authLoading } = useAuth()
   const navigate = useNavigate()
 
-  const [entries, setEntries] = useState<MyGameEntry[] | null>(null)
-  const [error, setError] = useState<AppError | null>(null)
-
-  useEffect(() => {
-    if (!session) return
-    let cancelled = false
-    setEntries(null)
-    setError(null)
-    listMyGames(session.user.id)
-      .then((result) => {
-        if (!cancelled) setEntries(result)
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(toAppError(err, 'Failed to load games'))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [session])
-
-  useRefetchOnVisible(() => {
-    if (!session) return
-    listMyGames(session.user.id)
-      .then(setEntries)
-      .catch((err: unknown) => setError(toAppError(err, 'Failed to load games')))
-  })
+  const { entries, error, dismissError } = useRoomList(session?.user.id ?? null, (userId) => listMyGames(userId), 'Failed to load games')
 
   if (authLoading) return <div className="p-8 text-neutral-400">Loading…</div>
   if (!session) {
@@ -73,7 +46,7 @@ export function MyGamesPage() {
         </Link>
       </header>
 
-      {error && <ErrorBanner message={error.message} details={error.details} onDismiss={() => setError(null)} />}
+      {error && <ErrorBanner message={error.message} details={error.details} onDismiss={dismissError} />}
 
       {entries === null && !error && <div className="text-neutral-400">Loading…</div>}
 

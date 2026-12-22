@@ -410,7 +410,7 @@ function sceneLines(state: GameState, scenes: Scene[], year: (turn: number) => s
       const form = weightedPick(OUTSIDE_FORMS.map((f) => ({ item: f.id, weight: f.weight })), `${state.gameId}:scene:${s.seq}:form`)
       out.push(`   - What tipped it: ${form}; it concerned ${domain}.`)
     }
-    out.push(...s.who.map((w) => `   - There: ${w.work}, of ${the(state, w.people)}, who wants ${w.wants}.`), `   - Between them: ${s.thing}.`, `   - The hour: ${s.hour}.`)
+    out.push(...s.who.map((w) => `   - There: ${w.work}, ${e.kind === 'artefact' ? 'of' : 'on the side of'} ${the(state, w.people)}, who wants ${w.wants}.`), `   - Between them: ${s.thing}.`, `   - The hour: ${s.hour}.`)
   }
   return [...out, '']
 }

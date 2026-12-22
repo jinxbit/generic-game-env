@@ -234,6 +234,17 @@ export function presentIn(ctx: Ctx, area: AreaId): (EmpireId | 'kingdom')[] {
   return out
 }
 
+/**
+ * The religion a Great Temple in the area makes it a holy site of (option 16,
+ * 11.014), or null. Only while its marker is there, from rules version 24
+ * (`GameData.tidyEnds`): before, a lost Great Temple still counted.
+ */
+export function greatTempleOf(ctx: Ctx, area: AreaId): Religion | null {
+  const st = ctx.g.areas[area]
+  if (!ctx.opts.artefactEffects || !st?.greatTemple) return null
+  return ctx.g.tidyEnds && !st.artefacts.some((mk) => mk.id === 'greatTemple') ? null : st.greatTemple
+}
+
 /** Who controls an area (13.008): the empire holding it while its units are there. */
 export function controller(ctx: Ctx, area: AreaId): EmpireId | 'kingdom' | null {
   return controllerOf(presentIn(ctx, area), ctx.g.areas[area]?.heldBy)

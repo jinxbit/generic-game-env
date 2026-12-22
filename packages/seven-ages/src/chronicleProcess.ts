@@ -73,13 +73,13 @@ export function plainEvent(e: ChronicleEvent, state: GameState): string {
     const by = e.empires[0] === 'kingdom' ? 'independent rulers' : people
     return `${capital(by)} fought ${other}${where ? ` in ${where}` : ''}, and ${d.winner === 'active' ? 'won' : d.winner === 'defender' ? 'were beaten' : 'both armies were destroyed'}.`
   }
-  if (e.kind === 'leaderRises' && !(e.data as { named?: boolean } | undefined)?.named && d.leader) return `A ${roleOf(d.leader)} of note rose among ${people}.`
+  if (e.kind === 'leaderRises' && (e.data as { named?: boolean } | undefined)?.named === false && d.leader) return `${/^[aeiou]/.test(roleOf(d.leader)) ? 'An' : 'A'} ${roleOf(d.leader)} of note rose among ${people}.`
   if (e.kind === 'newAge') return `${capital(people)} learned new crafts and new ways of ruling.`
   if (e.kind === 'eventMoney') return /\bgain \d+/.test(e.text) ? `${capital(people)} came into sudden wealth${d.why ? ` (${d.why.replace(/ \(.*\)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()})` : ''}.` : `${capital(people)} lost much of their saved wealth.`
   if (e.kind === 'trade') return eventText(e, state).split(/(?<=\.)\s/)[0].replace(/; .*$/, '.') // The cards that changed hands are the players' own.
   // The record's own name for the change is the rules'; its reason is not always in it.
   if (e.kind === 'cityGrows' && where) return `${capital(people)} enlarged their city in ${where}.`
-  if (e.kind === 'leaderLost' && !(e.data as { named?: boolean } | undefined)?.named) return `${capital(people)} lost a ${roleOf(d.leader)}.`
+  if (e.kind === 'leaderLost' && (e.data as { named?: boolean } | undefined)?.named === false) return `${capital(people)} lost a ${roleOf(d.leader)}.`
   if (e.kind === 'leaderLost') return `${capital(d.leader ?? 'their leader')} of ${people} was gone.`
   return eventText(e, state)
     // Troops lost to a cause: how many of what is the game's, the cause is history's.

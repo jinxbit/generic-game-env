@@ -45,6 +45,7 @@ export type StorylineKind =
   | 'passedOver' // a people that kept refusing leaders
   | 'sameAge' // new faiths and named sages in the same two turns, among different peoples
   | 'briefLife' // rose and fell at once
+  | 'world' // a group of peoples that shaped each other (chronicleWorlds.ts; never found here)
 
 export interface StoryBeat {
   seq: number
@@ -81,7 +82,7 @@ const MANY_REFUSED = 3
 /** How sharp each pattern's reversal is, 0-3. */
 const REVERSAL: Record<StorylineKind, number> = {
   ring: 3, faithWar: 3, friendStruck: 3, conquerorConquered: 2, struckBack: 2, emptyCapital: 2, faithLeft: 2, fearBorneOut: 2, leaderLife: 2,
-  place: 1, remnant: 1, pileOn: 1, sameAge: 1, faith: 1, briefLife: 1, fearUnmet: 0, peaceful: 0, passedOver: 0,
+  place: 1, remnant: 1, pileOn: 1, sameAge: 1, faith: 1, briefLife: 1, fearUnmet: 0, peaceful: 0, passedOver: 0, world: 0,
 }
 
 interface Clash { seq: number; turn: number; winner: EmpireId; loser: EmpireId; attacker: EmpireId; area?: AreaId; capital: boolean }

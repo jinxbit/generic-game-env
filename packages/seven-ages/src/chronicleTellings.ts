@@ -159,6 +159,8 @@ export interface CastStoryline extends Storyline {
   almost: RecalledOrder[]
   /** The peoples whose players alone may read it until the game ends; empty: anyone may. */
   secretTo: EmpireId[]
+  /** Told as history in motion (chronicleProcess.ts castHistories): its shape, who or what carries it, the slow change under it. */
+  history?: { shape: string; of: string; slow: string }
 }
 
 /** The storylines that rest on what a ruler believed: private while the game goes on. */
@@ -227,6 +229,7 @@ export function checkCast(state: GameState, cast: unknown): CastStoryline[] {
     if (!Array.isArray(s.empires) || !s.empires.length || [...s.empires, s.people].some((e) => nameOf(state, e) === e)) problems.push(`${at}: its peoples are empires of the game`)
     if (!s.beats.some((b) => b.seq === s.hinge)) problems.push(`${at}: the hinge is one of its beats`)
     if (s.unknown !== null && !s.beats.some((b) => b.seq === s.unknown)) problems.push(`${at}: unknown is one of its beats, or null`)
+    if (s.history !== undefined && (['shape', 'of', 'slow'] as const).some((f) => typeof s.history?.[f] !== 'string' || !s.history[f].trim())) problems.push(`${at}: history has a shape, of and slow, each text`)
     if (!Array.isArray(s.almost) || !Array.isArray(s.secretTo)) problems.push(`${at}: almost and secretTo are lists`)
   }
   if (problems.length) throw new Error(`threads.json can't be used: ${problems.join('; ')}.`)
@@ -260,10 +263,12 @@ function beatLine(state: GameState, b: Storyline['beats'][number], spans: TurnSp
   return `- **${capital(yearOf(spans, b.turn))}:** ${b.what}.${leaders.length ? ` ${leaders.map(capital).join('; ')}.` : ''}`
 }
 
-const almostLines = (s: CastStoryline) => s.almost.map((o) => `- ${capital(o.what)}${o.times === 2 ? ', twice' : o.times > 2 ? `, ${o.times} times` : ''}${o.instead ? `; ${o.instead}` : ''}.`)
+/** An order taken back, as a line of a brief. */
+export const orderLine = (o: RecalledOrder) => `- ${capital(o.what)}${o.times === 2 ? ', twice' : o.times > 2 ? `, ${o.times} times` : ''}${o.instead ? `; ${o.instead}` : ''}.`
+const almostLines = (s: CastStoryline) => s.almost.map(orderLine)
 
 /** The gist with its turns as years: a turn is the game's word, and tellers repeated it. */
-function gistInYears(s: Storyline, spans: TurnSpan[]): string {
+export function gistInYears(s: Storyline, spans: TurnSpan[]): string {
   const middle = (turn: number) => {
     const x = spans.find((y) => y.turn === turn)
     return x ? (x.from + x.to) / 2 : null
@@ -274,7 +279,7 @@ function gistInYears(s: Storyline, spans: TurnSpan[]): string {
 }
 
 /** Rulers' names the record spreads over more years than one life has (a turn is generations long). */
-function longNamed(state: GameState, s: Storyline, spans: TurnSpan[]): string[] {
+export function longNamed(state: GameState, s: Storyline, spans: TurnSpan[]): string[] {
   const seen = new Map<string, number[]>()
   for (const b of s.beats) {
     const span = spans.find((x) => x.turn === b.turn)
@@ -339,7 +344,8 @@ export function castMarkdown(state: GameState, cast: CastStoryline[], all: Story
   for (const s of cast) {
     out.push(`## ${s.gist}`, '', `\`${s.id}\`, score ${s.score}, first known at event #${s.knownAt}${s.secretTo.length ? `. **Private until the game ends:** only the player of ${s.secretTo.map((e) => the(state, e)).join(' and ')} may read it` : ''}`, '', ...s.beats.map((b) => `- turn ${b.turn}, #${b.seq}${b.seq === s.hinge ? ' **(the turn)**' : ''}${b.seq === s.unknown ? ' _(the teller does not know)_' : ''}: ${b.what}`))
     if (s.almost.length) out.push('', 'Almost:', ...almostLines(s))
-    out.push('', `Told by one of ${the(state, s.people)}, ${aRole(s.role)}: ${s.form}, to ${s.listener}. Through it all: ${s.passing}. At stake: ${s.stake}.`, '')
+    if (s.history) out.push('', `Told as history (${s.history.shape}): ${s.history.of}, about ${s.words} words. Under it: ${s.history.slow}.`, '')
+    else out.push('', `Told by one of ${the(state, s.people)}, ${aRole(s.role)}: ${s.form}, to ${s.listener}. Through it all: ${s.passing}. At stake: ${s.stake}.`, '')
   }
   const rest = all.filter((s) => !cast.some((c) => c.id === s.id))
   if (rest.length) out.push('## Found, not picked', '', ...rest.map((s) => `- ${s.score}: ${s.gist} (\`${s.id}\`, turns ${s.beats[0].turn} to ${s.beats.at(-1)!.turn})`), '')

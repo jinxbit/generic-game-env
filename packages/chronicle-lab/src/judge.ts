@@ -44,7 +44,7 @@ import type { Writer } from './writers.ts'
 
 export { itemKey, itemLabel, stageOf, type Stage } from './items.ts'
 
-export const JUDGE_VERSION = 'judge-3'
+export const JUDGE_VERSION = 'judge-4'
 
 /** The annals rubric (the design's Metrics, 3): five criteria, 1 to 10 each. */
 export const CRITERIA = [
@@ -73,13 +73,17 @@ export const FORMATS_CRITERIA = [
   { key: 'reader', label: 'For the reader', about: "For a reader who knows nothing of the game: no game words, nothing that needs the board; fresh, with no stock devices (omens, last words, a dawn of hope); worth reading to the end." },
 ] as const
 
-/** The storylines' rubric (one thread that runs through many turns, told once): five criteria, 1 to 10 each. */
+/**
+ * The storylines' rubric (one thread that runs through many turns, told once): five criteria, 1 to 10 each.
+ * Process and detail since judge-4 (22 Dec 2026): judge-3 asked for context and voice, and preferred
+ * stories Lior found short of both detail and history.
+ */
 export const STORYLINES_CRITERIA = [
   { key: 'faithful', label: 'Faithful', about: "Faithful to the thread's history: its events, their order, who did what to whom and who won are kept. People, scenes and private matters may be invented freely; a public event the history doesn't have may not." },
   { key: 'people', label: 'People', about: 'Peoples act through persons: someone wants something, stands to lose something and does something about it, and is a particular person rather than a type.' },
-  { key: 'context', label: 'Context', about: 'The event has a past and a meaning: a reader comes away knowing how it came to this and why it matters, from the story itself and not from a lecture.' },
-  { key: 'voice', label: 'Voice', about: 'A voice of its own, fitting its teller, form and world, held throughout; not a generic historical voice.' },
-  { key: 'reader', label: 'For the reader', about: 'Worth reading to the end by someone who knows nothing of the game: fresh, with no stock devices and no game words, and an ending that stays with them.' },
+  { key: 'process', label: 'Process of history', about: 'History is felt in motion: each event grows out of the ones before through what people did about them, slow change and sudden breaks both show, and consequences outlive those who caused them. Events set side by side, or tied together only by an object handed along, score low.' },
+  { key: 'detail', label: 'Detail', about: 'Dense with concrete particulars that belong to this place, people and century and carry meaning; not decoration, and not details that would fit any ancient story.' },
+  { key: 'reader', label: 'For the reader', about: 'Worth reading to the end by someone who knows nothing of the game: a voice of its own held throughout, fresh, with no stock devices and no game words, and an ending that stays with them.' },
 ] as const
 
 const CRITERIA_BY_STAGE = { annals: CRITERIA, sources: SOURCES_CRITERIA, formats: FORMATS_CRITERIA, storylines: STORYLINES_CRITERIA } as const

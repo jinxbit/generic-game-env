@@ -20,7 +20,7 @@
 // Threads built from orders taken back or from a ruler's beliefs are private
 // to that ruler's player until the game ends (CastStoryline.secretTo). The
 // lab reads finished or your own exports, so it only marks them.
-import { accountChecks, cultureBrief, frameBrief, FRAME_SYSTEM, gameWords, nameSheet, parseFrameReply, readStorylineReply, settingBrief, storylineBrief, storylineRecord, witnessBrief, worldAge, yearText, type CastStoryline, type TurnSpan, type WitnessEntry } from '@game-platform/seven-ages/lab'
+import { accountChecks, cultureBrief, frameBrief, FRAME_SYSTEM, gameWords, historyBrief, nameSheet, parseFrameReply, readStorylineReply, settingBrief, storylineBrief, storylineHistory, storylineRecord, witnessBrief, worldAge, worldBrief, worldRecord, yearText, type CastStoryline, type TurnSpan, type WitnessEntry } from '@game-platform/seven-ages/lab'
 import type { FormatChecks } from './formats.ts'
 import type { Output, PassContext, Transform, TransformResult } from './transforms.ts'
 
@@ -53,10 +53,10 @@ const thread: Transform = {
   name: 'storylineThread',
   stage: 'storylines',
   description: "One thread's record (engine, no AI; chronicleTellings.ts storylineRecord): its events in order with their years and rulers, what else came about at its turn, and the orders that were taken back. The same for every recipe, so the judge holds every telling to it. Recipe option count: how many threads the run tells (6).",
-  options: [{ name: 'recalled', label: 'Orders taken back', question: 'A thread also tells what almost happened: the marches and plans a ruler gave and then took back.' }],
+  options: [{ name: 'recalled', label: 'Orders taken back', question: 'A thread also tells what almost happened: the marches and plans a ruler gave and then took back.' }, { name: 'history', label: 'History in motion', question: 'Give the thread step by step: what had been building before each event, the event in detail, and what it set going; then tell it as history (hands, an inquiry or a house through the generations), about 1,000 words.' }, { name: 'worlds', label: 'Whole histories', question: 'Tell the game\'s histories in place of single threads: one for each group of peoples that affected each other, even through others, each ending where it meets another.' }],
   run: (ctx) => {
     const { cast, spans } = storyOf(ctx)
-    const text = storylineRecord(ctx.state, cast, spans)
+    const text = cast.kind === 'world' ? worldRecord(ctx.state, cast, spans, ctx.feed) : cast.history ? storylineHistory(ctx.state, cast, spans, ctx.feed) : storylineRecord(ctx.state, cast, spans)
     return { output: { text }, files: { 'output.md': text, 'thread.json': json(cast) } }
   },
 }
@@ -64,9 +64,11 @@ const thread: Transform = {
 const tellingBrief: Transform = {
   name: 'storylineBrief',
   stage: 'storylines',
-  description: "The brief for a thread's story: the record it is given, then the cast the engine rolled (where it turns, the teller and what they stand to lose, what the reader knows and they do not, the listener, the thing that passes through the events, the form and length).",
+  description: "The brief for a thread's story: the record it is given, then the cast the engine rolled (where it turns, the teller and what they stand to lose, what the reader knows and they do not, the listener, the thing that passes through the events, the form and length). A thread cast as history (storylineThread.history) gets its own brief: the steps, the peoples, the slow change and the shape (chronicleProcess.ts).",
   run: (ctx, inputs) => {
-    return brief(storylineBrief(ctx.state, storyOf(ctx).cast, inputs[0]?.text ?? ''))
+    const { cast } = storyOf(ctx)
+    if (cast.kind === 'world') return brief(worldBrief(cast, inputs[0]?.text ?? ''))
+    return brief((cast.history ? historyBrief : storylineBrief)(ctx.state, cast, inputs[0]?.text ?? ''))
   },
 }
 

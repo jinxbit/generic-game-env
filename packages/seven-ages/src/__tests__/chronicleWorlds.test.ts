@@ -1,0 +1,67 @@
+import { gunzipSync } from 'node:zlib'
+import { describe, expect, it } from 'vitest'
+import { castHistories, historyBrief, storylineHistory } from '../chronicleProcess.ts'
+import { narrativeFeed, type NarrativeFeed } from '../chronicleFeed.ts'
+import { calendar } from '../chronicleReadings.ts'
+import { storylinesOf } from '../chronicleStorylines.ts'
+import { castStorylines, checkCast } from '../chronicleTellings.ts'
+import { worldRecord, worldsMarkdown, worldsOf, worldThreads } from '../chronicleWorlds.ts'
+import type { GameState } from '../rules.ts'
+import game from './fixtures/annals-game.json' with { type: 'json' }
+
+const state = JSON.parse(gunzipSync(Buffer.from(game.gameStateZipped, 'base64')).toString('utf8')) as GameState
+const feed = narrativeFeed(state)
+const spans = calendar(state.gameId, feed.records, state.game.turn)
+const players = new RegExp(`\\b(${state.players.map((p) => p.displayName).join('|')})\\b`)
+
+/** The game with nothing but these battles: [turn, attacker, defender]. */
+const wars = (list: [number, number, number][]) => {
+  const ids = Object.keys(state.game.empires)
+  const chronicle = list.map(([turn, a, b], k) => ({ seq: k + 1, turn, kind: 'battle', text: '', empires: [ids[a], ids[b]], areas: [state.game.map.areas[0].id], data: { winner: 'active' } }))
+  return { s: { ...state, game: { ...state.game, chronicle } } as unknown as GameState, ids }
+}
+const noFeed = { records: [] } as unknown as NarrativeFeed
+
+describe('the histories of a game', () => {
+  it('keeps groups that never touched apart, chains included, and joins them where they meet', () => {
+    const { s, ids } = wars([[1, 0, 1], [1, 2, 3], [2, 1, 4], [2, 3, 2], [3, 4, 3], [4, 0, 2]])
+    const worlds = worldsOf(s, noFeed)
+    expect(worlds.map((w) => w.empires.map((e) => ids.indexOf(e)).sort())).toEqual([[0, 1, 4], [2, 3], [0, 1, 2, 3, 4]])
+    expect(worlds[2]).toMatchObject({ of: [worlds[0].id, worlds[1].id], joinedBy: { seq: 5 }, into: null })
+    expect(worlds[0].into).toBe(worlds[2].id)
+  })
+  it('folds a group with a single meeting behind it into the larger', () => {
+    const { s } = wars([[1, 0, 1], [2, 1, 0], [2, 2, 3], [3, 1, 2]])
+    const worlds = worldsOf(s, noFeed)
+    expect(worlds).toHaveLength(1)
+    expect(worlds[0].links.map((l) => l.seq)).toEqual([1, 2, 3, 4])
+  })
+  it('briefs each from public events: no player, no secret, and what each people held', () => {
+    const cast = worldThreads(state, feed)
+    expect(cast).toHaveLength(worldsOf(state, feed).length)
+    expect(checkCast(state, JSON.parse(JSON.stringify(cast)))).toEqual(cast)
+    for (const c of cast) {
+      expect(c.secretTo).toEqual([])
+      expect(c.almost).toEqual([])
+      const text = worldRecord(state, c, spans, feed)
+      expect(text).toContain('## What each held')
+      expect(text).not.toMatch(players)
+    }
+    expect(worldsMarkdown(state, feed)).toContain('Never touched another people')
+  })
+})
+
+describe('a thread as history in motion', () => {
+  it('gives each step what had been building, the event and what it set going, with no player in it', () => {
+    const [c] = castHistories(state, castStorylines(state, storylinesOf(state).slice(0, 1)))
+    const text = storylineHistory(state, c, spans, feed)
+    for (const h of ['**What had been building**', '**What happened**', '**What it set going**', '## The long view']) expect(text).toContain(h)
+    expect(text).not.toMatch(players)
+    expect(historyBrief(state, c, text).prompt).toContain(`About ${c.words} words`)
+  })
+  it('gives every thread another shape and slow change while others are left', () => {
+    const [s] = storylinesOf(state)
+    const cast = castHistories(state, castStorylines(state, ['a', 'b', 'c'].map((id) => ({ ...s, id }))))
+    for (const k of ['shape', 'slow'] as const) expect(new Set(cast.map((c) => c.history![k])).size).toBe(3)
+  })
+})

@@ -1,0 +1,12 @@
+{
+  "description": "Storylines as history in motion (Lior, 22 Dec 2026: the first ones had few details, and \"nothing of the process of history felt in them\"): the same threads as `storylines`, each given step by step from the record (what had been building, the event in detail, what it set going), and told in a shape that can cross centuries: successive hands of one record, an inquiry, or a house through its generations, over one slow change. About 1,000 words each.",
+  "stage": "storylines",
+  "each": "thread",
+  "carry": [],
+  "steps": [
+    { "name": "thread", "kind": "code", "use": "storylineThread", "options": { "count": 6, "recalled": true, "history": true }, "note": "The thread step by step: what had been building, what happened, what it set going." },
+    { "name": "brief", "kind": "code", "use": "storylineBrief", "note": "The steps, then the peoples, the slow change and the shape." },
+    { "name": "tell", "kind": "llm", "model": "claude-sonnet-5-5", "effort": "medium", "maxTokens": 16000, "fixWith": "keepStoryline", "note": "One story, 700 to 1,200 words." },
+    { "name": "keep", "kind": "code", "use": "keepStoryline", "note": "The story as a reader sees it, and its checks." }
+  ]
+}

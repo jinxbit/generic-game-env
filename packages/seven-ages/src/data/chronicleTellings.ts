@@ -14,6 +14,7 @@ export const THEME: Record<StorylineKind, Theme> = {
   ring: 'war', conquerorConquered: 'war', struckBack: 'war', emptyCapital: 'war', pileOn: 'war', fearBorneOut: 'war', friendStruck: 'war', fearUnmet: 'peace',
   place: 'land', remnant: 'land', briefLife: 'land',
   faith: 'faith', faithLeft: 'faith', faithWar: 'faith', sameAge: 'faith',
+  world: 'land',
   leaderLife: 'person', passedOver: 'peace', peaceful: 'peace',
 }
 

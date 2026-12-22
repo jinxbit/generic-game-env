@@ -520,9 +520,34 @@ player until the game ends; `threads.md` says so.
 To compare: `storylines-as-witnesses` tells the same threads the way the
 witnesses recipe tells an event today (one account of the thread's turn, same
 prompts and models). `judge` scores the two on a rubric of their own
-(faithful, people, context, voice, for the reader), with the thread's history
+(faithful, people, process of history, detail, for the reader), with the thread's history
 and never the brief, so it can't tell which recipe wrote which. For Opus:
 `--api storylines/tell=@claude-opus-5-5`.
+
+### Threads as history in motion (`storylines-history`)
+
+The same threads, given step by step from the record (what had been building
+before each event, the event in detail, what it set going:
+`chronicleProcess.ts`) and told in a shape that can cross centuries:
+successive hands of one record, an inquiry, or a house through its
+generations, over one slow change (menus in `data/chronicleProcess.ts`).
+About 1,000 words each. As an option on the others:
+`storylineThread.history`.
+
+### The histories of a whole game (`histories`)
+
+For a player deep in a long game who has forgotten how it began. The engine
+(`chronicleWorlds.ts`) groups the peoples that affected each other, even
+through others, by war, by lands that passed between them and by faith (trade
+is told, but joins no groups), and finds where two groups met: there both
+histories end and a shared one begins. One call per history, 600 to 1,800
+words, from public events only: no beliefs, no orders taken back, no notes.
+`histories.md` shows every group's links, how the groups join, and who never
+touched anyone. As an option on the others: `storylineThread.worlds`.
+
+The judge's storylines rubric asks for the process of history and for detail
+since `judge-4` (faithful, people, process, detail, for the reader); scores
+from `judge-3` don't compare.
 
 ## Stage 3: the sources
 

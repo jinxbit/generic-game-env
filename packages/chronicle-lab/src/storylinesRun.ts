@@ -2,7 +2,7 @@
 // them all at once (storylines.ts says what each step does, and why).
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { calendar, castMarkdown, castStorylines, checkCast, pickStorylines, recalledOrders, storylineSlug, storylinesOf, witnessOfHinge, type CastStoryline, type GameState, type NarrativeFeed, type RecalledOrder, type Storyline } from '@game-platform/seven-ages/lab'
+import { calendar, castHistories, castMarkdown, castStorylines, checkCast, pickStorylines, recalledOrders, storylineSlug, storylinesOf, witnessOfHinge, worldsMarkdown, worldThreads, type CastStoryline, type GameState, type NarrativeFeed, type RecalledOrder, type Storyline } from '@game-platform/seven-ages/lab'
 import type { StoryEvent } from './game.ts'
 import type { Recipe } from './recipe.ts'
 import type { RunApi, RunSummary, StepRecord } from './run.ts'
@@ -54,14 +54,16 @@ export async function runStorylines(o: StorylineRunInput): Promise<{ status: Run
   const lastTurn = Math.max(1, ...o.story.map((s) => s.turn))
   const whole = told.length === o.story.length
   let recalled: RecalledOrder[] = []
-  if (options.recalled) {
+  if (options.recalled && !options.worlds) {
     const played = o.recalled()
     if (played) recalled = recalledOrders(state, played)
     else log('The export\'s own log could not be read for orders taken back: told without them.')
   }
   const all = storylinesOf(state)
-  const picked = castStorylines(state, pickStorylines(all, typeof options.count === 'number' ? options.count : STORYLINES_TOLD, whole ? undefined : new Set(told)), recalled)
+  const rolled = castStorylines(state, pickStorylines(all, typeof options.count === 'number' ? options.count : STORYLINES_TOLD, whole ? undefined : new Set(told)), recalled)
+  const picked = options.worlds ? worldThreads(state, feed) : options.history ? castHistories(state, rolled) : rolled
   const { cast, edited } = resolveThreads(state, dir, picked, all)
+  if (options.worlds) writeText(join(dir, 'histories.md'), worldsMarkdown(state, feed))
   const telling = cast.slice(0, o.maxSteps ?? Infinity)
   log(`Storylines: ${all.length} found, ${cast.length} picked${edited ? ' (your edited threads.json)' : ''}, ${telling.length} told at once${options.recalled ? `; ${recalled.length} orders taken back` : ''}.`)
 

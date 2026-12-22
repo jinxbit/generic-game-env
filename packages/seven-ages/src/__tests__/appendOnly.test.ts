@@ -1,4 +1,4 @@
-// cloneGame (rules.ts) copies the chronicle's logs (APPEND_ONLY) as new arrays
+// cloneGame (engine/context.ts) copies the chronicle's logs (APPEND_ONLY) as new arrays
 // holding the same entries, so an action that changed an entry in place would
 // change the state before it too: the previous move, and the view log's
 // "before" view. These games freeze every entry of those logs before each
@@ -6,7 +6,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import { APPEND_ONLY, type GameState } from '../rules.ts'
+import { APPEND_ONLY } from '../engine/context.ts'
+import type { GameState } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { GameOptions } from '../types.ts'
 

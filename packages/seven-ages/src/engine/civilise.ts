@@ -73,6 +73,9 @@ export function beginCivilise(ctx: Ctx, marker: ActionMarker, e: Empire | null):
   if (e && hasEffect(ctx, e.id, 'moonLanding')) empireGlory(ctx, e, 1, 'Moon landing (08.050)')
 }
 
+/** How a Civilise past its cards refuses an event or artefact, whatever its target (view/eventTargets.ts reads it). */
+export const TOO_LATE_FOR_CARDS = 'Too late to cards'
+
 /** The Civilise step for this player, moved on to `stage` (never back). */
 function enter(ctx: Ctx, player: PlayerId, stage: Stage, needsEmpire = true): { step: CiviliseStep; e: Empire } {
   const step = ctx.g.step

@@ -236,6 +236,14 @@ function ConflictPanel({ state, me }: { state: GameState; me: PlayerId }) {
   )
 }
 
+/** Fields answered by one choice, which the rules can't take empty (a list of units or a path may be). */
+const ONE_CHOICE: Field['kind'][] = ['card', 'select', 'empire', 'myEmpire', 'unitType', 'religion', 'face', 'leader', 'area', 'text', 'number']
+
+/** The labels of the fields still to fill in before the form can be sent. */
+function missingFields(fields: Field[], values: Values, selected: AreaId | null): string[] {
+  return fields.filter((f) => !f.optional && ONE_CHOICE.includes(f.kind) && (values[f.key] === undefined || values[f.key] === '') && !(f.kind === 'area' && selected)).map((f) => f.label)
+}
+
 function SpecForm({ spec, state, me, submitting, onAction, selected, onSelect }: { spec: ActionSpec; state: GameState; me: PlayerId; submitting: boolean; onAction: (a: GameAction) => void; selected: AreaId | null; onSelect: (a: AreaId | null) => void }) {
   const [values, setValues] = useState<Values>(() => Object.fromEntries(spec.fields.filter((f) => f.default !== undefined).map((f) => [f.key, f.default])))
   const set = (k: string, v: unknown) => setValues((old) => ({ ...old, [k]: v }))
@@ -257,6 +265,7 @@ function SpecForm({ spec, state, me, submitting, onAction, selected, onSelect }:
     }
     onAction({ ...body, type: spec.type, playerId: me } as GameAction)
   }
+  const missing = missingFields(spec.fields, values, selected)
   return (
     <fieldset className="rounded border border-neutral-800 p-2">
       <legend className="px-1 text-sm font-semibold text-neutral-200">{spec.label}</legend>
@@ -265,7 +274,7 @@ function SpecForm({ spec, state, me, submitting, onAction, selected, onSelect }:
         {spec.fields.map((f) => (
           <FieldInput key={f.key} field={f} value={values[f.key]} onChange={(v) => set(f.key, v)} state={state} me={me} selected={selected} onSelect={onSelect} />
         ))}
-        <button className={button} disabled={submitting} onClick={submit}>
+        <button className={button} disabled={submitting || missing.length > 0} title={missing.length ? `Still to choose: ${missing.join(', ')}` : undefined} onClick={submit}>
           {spec.fields.length ? 'Submit' : spec.label}
         </button>
       </div>

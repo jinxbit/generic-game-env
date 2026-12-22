@@ -6,13 +6,19 @@
 // (Gold mine: an empire; Plague: an area of an empire) gets exactly the
 // targets its hook — and Take that!'s Range (08.009) — allow.
 //
+// Each try copies the game, and the world map has 341 areas, so a target is
+// not tried when an earlier answer already rules it out (`trier`): trying
+// every one took over a second each time the Civilise panel opened.
+//
 // Used by the Destiny panel and the Civilise planner (./table/EventPicker.tsx).
 
 import { cardById } from '../data/cards/index.ts'
-import type { EventChoice } from '../engine/cardEvents.ts'
+import { WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
+import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
-import { ceEventEffect, eventChoices as engineChoices, eventIsRandom } from '../engine/events.ts'
+import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, WRONG_MOMENT } from '../engine/events.ts'
 import { CE_EVENT_EFFECTS_V9 } from '../engine/cardEventsMore.ts'
+import { controller } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, EmpireId, GameAction, PlayerId } from '../types.ts'
 import { problem } from './probe.ts'
@@ -95,18 +101,50 @@ export function eventChoiceLabel(state: GameState, me: PlayerId, cardId: number,
   return choice.split('|').map((id) => offered.find((o) => o.id === id)?.label ?? id).join(', ')
 }
 
+/** Refused whatever its target: the wrong moment for the card, or a Civilise past its cards. */
+const refusedAnywhere = (why: string) => why.startsWith(TOO_LATE_FOR_CARDS) || why.includes(WRONG_MOMENT)
+
+/**
+ * Whether the rules take the event on each target, asked in turn. An answer
+ * that holds for a whole kind of target (WRONG_TARGET: "on an empire", said
+ * of an area or a player) is not asked for again, nor is "on an area an
+ * empire controls" for another area nobody controls.
+ */
+function trier(state: GameState, me: PlayerId, cardId: number, probe: EventProbe): Record<'empire' | 'area' | 'player', (target: string) => boolean> {
+  // One working copy for every target's choices and controllers (only read).
+  let ctx: Ctx | undefined
+  const read = () => (ctx ??= contextFor(state, null))
+  const choices = Boolean(ceEventEffect(state.game, cardId)?.choices)
+  const never = { empire: false, area: false, player: false }
+  let heldOnly = false
+  const unheld = (area: string) => {
+    const c = controller(read(), area)
+    return c === null || c === 'kingdom'
+  }
+  const ask = (kind: 'empire' | 'area' | 'player') => (target: string) => {
+    if (never[kind] || (heldOnly && kind === 'area' && unheld(target))) return false
+    const why = probe(body(cardId, target))
+    if (!why) return true
+    if (choices && eventChoices(state, me, cardId, target, read(), probe).length > 0) return true
+    if (kind !== 'empire' && why === WRONG_TARGET.empire) never[kind] = true
+    if (kind !== 'player' && why === WRONG_TARGET.player) never[kind] = true
+    if (kind !== 'area' && why === WRONG_TARGET.area) never[kind] = true
+    if (kind === 'area' && why === WRONG_TARGET.heldArea) heldOnly = true
+    return false
+  }
+  return { empire: ask('empire'), area: ask('area'), player: ask('player') }
+}
+
 export function eventTargets(state: GameState, me: PlayerId, cardId: number, probe: EventProbe = alone(state, me)): EventTargets {
   const g = state.game
   const bare = probe(body(cardId))
   if (!bare) return { free: true, empires: [], areas: [], players: [], why: null }
-  // One working copy for every target's choices (the engine only reads it).
-  let ctx: Ctx | undefined
-  const withChoices = (target: string) => Boolean(ceEventEffect(g, cardId)?.choices) && eventChoices(state, me, cardId, target, (ctx ??= contextFor(state, null)), probe).length > 0
-  const ok = (target: string) => !probe(body(cardId, target)) || withChoices(target)
-  const empires = Object.keys(g.empires).filter(ok)
+  if (refusedAnywhere(bare)) return { free: false, empires: [], areas: [], players: [], why: bare }
+  const takes = trier(state, me, cardId, probe)
+  const empires = Object.keys(g.empires).filter(takes.empire)
   // Sea and ocean areas too: Tsunami and Hurricane are played on them.
-  const areas = g.map.areas.map((a) => a.id).filter(ok)
-  const players = Object.keys(g.players).filter(ok)
+  const areas = g.map.areas.map((a) => a.id).filter(takes.area)
+  const players = Object.keys(g.players).filter(takes.player)
   return { free: false, empires, areas, players, why: empires.length || areas.length || players.length ? null : bare }
 }
 
@@ -118,11 +156,11 @@ export function eventTargets(state: GameState, me: PlayerId, cardId: number, pro
  */
 export function playableEventCards(state: GameState, me: PlayerId, timing: ActionKind | 'harvest' | 'any', probe: EventProbe = alone(state, me)): number[] {
   const g = state.game
-  let ctx: Ctx | undefined
   return eventCards(state, me, timing).filter((cardId) => {
-    if (!probe(body(cardId))) return true
-    const choices = Boolean(ceEventEffect(g, cardId)?.choices)
-    const ok = (target: string) => !probe(body(cardId, target)) || (choices && eventChoices(state, me, cardId, target, (ctx ??= contextFor(state, null)), probe).length > 0)
-    return Object.keys(g.empires).some(ok) || g.map.areas.some((a) => ok(a.id)) || Object.keys(g.players).some(ok)
+    const bare = probe(body(cardId))
+    if (!bare) return true
+    if (refusedAnywhere(bare)) return false
+    const takes = trier(state, me, cardId, probe)
+    return Object.keys(g.empires).some(takes.empire) || g.map.areas.some((a) => takes.area(a.id)) || Object.keys(g.players).some(takes.player)
   })
 }

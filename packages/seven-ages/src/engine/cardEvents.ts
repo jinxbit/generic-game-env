@@ -88,28 +88,40 @@ export interface CeEventEffect {
 
 // ---------------------------------------------------------------- helpers
 
+/**
+ * How an event refuses a target of the wrong kind. The view asks the rules
+ * about every possible target (view/eventTargets.ts), so it reads these to
+ * stop asking about areas once an event has said it goes on an empire.
+ */
+export const WRONG_TARGET = {
+  empire: 'Play this event on an empire.',
+  player: 'Play this event on a player.',
+  area: 'Play this event on an area.',
+  heldArea: 'Play this event on an area an empire controls.',
+} as const
+
 export function targetEmpire(ctx: Ctx, play: CeEventPlay): Empire {
   const e = ctx.g.empires[play.target ?? '']
-  if (!e) fail('Play this event on an empire.')
+  if (!e) fail(WRONG_TARGET.empire)
   return e
 }
 
 export function targetPlayer(ctx: Ctx, play: CeEventPlay): PlayerId {
   const p = play.target ?? ''
-  if (!ctx.g.players[p]) fail('Play this event on a player.')
+  if (!ctx.g.players[p]) fail(WRONG_TARGET.player)
   return p
 }
 
 /** The empire controlling an area (not neutral), or a failure. */
 export function areaEmpire(ctx: Ctx, area: AreaId): Empire {
   const c = controller(ctx, area)
-  if (c === null || c === 'kingdom') fail('Play this event on an area an empire controls.')
+  if (c === null || c === 'kingdom') fail(WRONG_TARGET.heldArea)
   return ctx.g.empires[c]
 }
 
 export function targetArea(ctx: Ctx, play: CeEventPlay): AreaId {
   const a = play.target ?? ''
-  if (!ix(ctx).area.has(a)) fail('Play this event on an area.')
+  if (!ix(ctx).area.has(a)) fail(WRONG_TARGET.area)
   return a
 }
 

@@ -677,7 +677,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
       })}
       {shapes && game && layers.homelands && political && (
         <g pointerEvents="none">
-          {homelandsOf(game).map((h) => (shapes[h.area] ? <path key={h.area} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={0.8} strokeDasharray="0.1 1.5" strokeLinecap="round" /> : null))}
+          {homelandsOf(game).map((h, i) => (shapes[h.area] ? <path key={`${h.area}-${i}`} d={shapes[h.area]} fill="none" stroke={h.colour} strokeWidth={0.8} strokeDasharray="0.1 1.5" strokeLinecap="round" /> : null))}
         </g>
       )}
       {map.areas.map((a) => {

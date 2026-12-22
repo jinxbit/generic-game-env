@@ -722,6 +722,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
   const dimmed = useStable(marks.dimmed)
   const badges = useStable(marks.badges)
   const rings = useStable(t.moving ? t.moving.starts.map((x) => x.area) : t.buildPicks.length > 1 ? t.buildPicks : undefined)
+  const arrows = useStable(t.moving?.arrows)
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -805,7 +806,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         badges={badges}
         focus={glide.areas}
         focusKey={glide.key}
-        arrows={t.moving?.arrows}
+        arrows={arrows}
         onArrowClick={t.moving ? onArrowClick : undefined}
         onArrowDrop={t.moving ? onArrowDrop : undefined}
         selected={t.moving ? t.moving.origin : t.selected}

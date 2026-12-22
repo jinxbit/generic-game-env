@@ -126,6 +126,22 @@ describe('fitted realm names on an outlined map', () => {
     expect(Math.abs(bab!.angle)).toBeGreaterThan(20)
   })
 
+  it('writes a name in the broad part of its realm, clear of the borders', () => {
+    // A thin arm to the west (with most of the areas' centres) and a broad block to the east.
+    const l = { arm1: rect(0, 40, 40, 8), arm2: rect(40, 40, 40, 8), arm3: rect(80, 40, 40, 8), block: rect(120, 0, 100, 90) }
+    const m = {
+      areas: [land('arm1', 20, 44), land('arm2', 60, 44), land('arm3', 100, 44), land('block', 122, 4)],
+      borders: [{ a: 'arm1', b: 'arm2' }, { a: 'arm2', b: 'arm3' }, { a: 'arm3', b: 'block' }],
+      regions: [],
+    } as unknown as MapData
+    const held = { areas: Object.fromEntries(Object.keys(l).map((id) => [id, { heldBy: 'e3' }])), empires: g.empires } as unknown as GameData
+    const [name] = realmLabels(m, held, undefined, l)
+    expect(name.angle).toBe(0)
+    expect(name.x - name.length / 2).toBeGreaterThan(125)
+    expect(name.x + name.length / 2).toBeLessThan(215)
+    expect(Math.abs(name.y - 45)).toBeLessThan(15)
+  })
+
   it('shortens a name to its first word, never clips a word, and drops one that fits nowhere', () => {
     const tiny = { ...shapes, syria: rect(0, 0, 22, 9), lebanon: rect(200, 200, 2, 2), babylon: rect(100, 100, 24, 9) }
     const map2 = { ...outlined, areas: [land('syria', 11, 4), land('lebanon', 201, 201), land('babylon', 112, 104)], borders: [] } as unknown as MapData

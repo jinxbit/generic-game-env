@@ -94,12 +94,6 @@ export const WITNESS_STEP_NAMES = ['plan', 'culture', 'setting', 'frame', 'witne
 
 /** The recipe the game runs today; a run without one (made before recipes) ran this. */
 export const GAME_RECIPE = 'game'
-/** The sources recipe the game runs today: the critique, then the sources answering it. */
-export const GAME_SOURCES_RECIPE = 'sources-game'
-/** The relations recipe: the engine's brief, Claude's entries, kept apart from the annals. */
-export const RELATIONS_RECIPE = 'relations'
-/** The relations recipe that looks back: a pair's thread written once its war breaks out or its rivalry ends. */
-export const HINDSIGHT_RECIPE = 'relations-hindsight'
 
 const BUILT_IN = join(import.meta.dirname, '..', 'recipes')
 const own = (runs: string) => join(runs, 'recipes')

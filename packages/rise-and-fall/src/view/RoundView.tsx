@@ -152,11 +152,6 @@ type ActionUiMode =
   | { kind: 'targeting'; unitId: string; actionId: string; cheat?: boolean }
   | { kind: 'supporting'; unitId: string; actionId: string; target?: Coordinate; selectedSupportUnitIds: string[] }
 
-/** The round number. The standalone app showed it in its own header; on the platform the shell's header already says which round it is, so RoundView's `showBankRow` line leaves it out. Kept for callers that want it. */
-export function PhaseBanner({ state }: { state: GameState }) {
-  return <p className="text-sm text-neutral-400">Round {state.turn}</p>
-}
-
 /** How much of each resource is left in the shared bank for players to draw from — see GameState.resourceBank. Rendered at the top of RoundView under `showBankRow`. */
 export function BankResources({ state }: { state: GameState }) {
   return (

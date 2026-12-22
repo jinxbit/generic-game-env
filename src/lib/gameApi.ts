@@ -17,7 +17,6 @@ import type {
   PlayerListRow,
   PlayerRow,
   ProfilePreferences,
-  PushSubscriptionRow,
   GameAssetRow,
 } from './dbTypes'
 import type { MyGameEntry } from './myGamesView'
@@ -45,17 +44,6 @@ export async function getDiscordWebhookUrl(userId: string): Promise<string | nul
 export async function saveDiscordWebhookUrl(userId: string, webhookUrl: string | null): Promise<void> {
   const { error } = await supabase.from('profiles').upsert({ user_id: userId, discord_webhook_url: webhookUrl })
   if (error) throw error
-}
-
-/**
- * Web Push subscriptions saved for this user (`push_subscriptions`) —
- * used by src/lib/pushNotify.ts to know whether the *current* browser
- * already has one, so PushNotificationSettings.tsx can show on/off state.
- */
-export async function getPushSubscriptions(userId: string): Promise<PushSubscriptionRow[]> {
-  const { data, error } = await supabase.from('push_subscriptions').select('*').eq('user_id', userId)
-  if (error) throw error
-  return data ?? []
 }
 
 export async function savePushSubscription(userId: string, subscription: PushSubscriptionJSON): Promise<void> {
@@ -1340,6 +1328,9 @@ async function invokeStartGame(gameId: string): Promise<{ ok: true } | { ok: fal
 /** How often a request sent as a batch is asked after, while someone waits on it or any of the game's batches is out. */
 export const CHRONICLE_BATCH_POLL_MS = 30_000
 
+/** Checks in a row that may fail before a wait on a batch gives up: one lost connection says nothing about the batch, which the server still keeps. */
+export const CHRONICLE_BATCH_MAX_FAILURES = 5
+
 /** A chronicle-ai answer body as a ChronicleAIResponse. */
 function chronicleResponse(data: unknown): ChronicleAIResponse {
   const body = (data ?? {}) as { ok?: unknown; error?: unknown; text?: unknown; stored?: unknown; note?: unknown; pending?: unknown; batch?: unknown }
@@ -1365,10 +1356,15 @@ export async function askChronicleAI(gameId: string, request: ChronicleAIRequest
   if (typeof batchRequest !== 'string') return chronicleResponse(data)
   options.onBatchSent?.()
   if (request.background) return chronicleResponse(data)
+  let failures = 0
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, options.pollMs ?? CHRONICLE_BATCH_POLL_MS))
     const r = await collectChronicleBatches(gameId, batchRequest)
-    if (!r.ok) return r
+    if (!r.ok) {
+      if (++failures >= CHRONICLE_BATCH_MAX_FAILURES) return r
+      continue
+    }
+    failures = 0
     if (r.request?.status === 'missing') return { ok: false, error: 'The batch was lost on the server.' }
     if (r.request?.outcome) return chronicleResponse(r.request.outcome.body)
   }

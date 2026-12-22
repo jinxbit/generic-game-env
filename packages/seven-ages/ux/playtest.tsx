@@ -122,6 +122,7 @@ function PlayTest() {
     void Promise.all(CASES.map(async (x) => [x.id, await hashFiles(coversOf(x), cache)] as const)).then((pairs) => setHashes(Object.fromEntries(pairs)))
   }, [])
 
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- `run` starts the case again from the beginning
   const built = useMemo(() => (c.room ? null : buildCase(c)), [c, run])
   const [state, setState] = useState<GameState | null>(built?.genesis ?? null)
   useEffect(() => {

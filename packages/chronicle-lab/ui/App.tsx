@@ -1324,6 +1324,7 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
     )
   useEffect(() => {
     void load()
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `load` reads only these three
   }, [id, pass, folder])
   // While Claude is asked, the job is polled; when it ends, the advice is read again.
   useEffect(() => {
@@ -1338,6 +1339,7 @@ function ModelAdvice({ id, pass, folder }: { id: string; pass: string; folder: s
       )
     }, 2000)
     return () => clearInterval(t)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a poll per job, not one per answer about it
   }, [job?.id, job?.done])
   const ask = async (writer: 'batch' | 'api' = how) => {
     setError(null)

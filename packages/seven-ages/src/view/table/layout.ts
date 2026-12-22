@@ -9,14 +9,14 @@
 // choices scroll, the plan and its send button stay pinned at the bottom,
 // ./PlanDock.tsx), and the other tabs (the Progress track among them,
 // ./ProgressTrack.tsx, the Harvest, ./HarvestReport.tsx, the Events,
-// ./EventsPanel.tsx, and the Treasury,
+// ./EventsPanel.tsx, the Religions, ./Religions.tsx, and the Treasury,
 // ./Treasury.tsx) sit under the Empires
 // on the left.
 
 import { useCallback, useEffect, useState } from 'react'
 import { DEFAULT_LAYERS, type Layers } from '../MapPieces.tsx'
 
-export type PanelId = 'orders' | 'empires' | 'treasury' | 'harvest' | 'events' | 'log' | 'combat' | 'chat' | 'chronicle' | 'cards' | 'progress'
+export type PanelId = 'orders' | 'empires' | 'treasury' | 'harvest' | 'events' | 'religions' | 'log' | 'combat' | 'chat' | 'chronicle' | 'cards' | 'progress'
 export type Dock = 'left' | 'right' | 'bottom' | 'float' | 'popout'
 export type Preset = 'table' | 'commander' | 'twoScreens'
 
@@ -28,6 +28,7 @@ export const PANELS: { id: PanelId; title: string }[] = [
   { id: 'progress', title: 'Progress' },
   { id: 'harvest', title: 'Harvest' },
   { id: 'events', title: 'Events' },
+  { id: 'religions', title: 'Religions' },
   { id: 'treasury', title: 'Treasury' },
   { id: 'log', title: 'Log' },
   { id: 'combat', title: 'Combat' },
@@ -37,8 +38,8 @@ export const PANELS: { id: PanelId; title: string }[] = [
 
 export const PANEL_TITLE = Object.fromEntries(PANELS.map((p) => [p.id, p.title])) as Record<PanelId, string>
 
-/** Icons for the folded left dock's strip, which opens a panel with one click; the Harvest's and the Events' are drawn (HarvestIcon, EventsIcon, ./MapTable.tsx), no emoji (Lior, 17 Dec 2026). */
-export const PANEL_ICON: Record<Exclude<PanelId, 'harvest' | 'events'>, string> = { orders: '✎', empires: '♛', log: '☰', combat: '⚔', chat: '✉', chronicle: '📜', cards: '🂠', progress: '▦', treasury: '$' }
+/** Icons for the folded left dock's strip, which opens a panel with one click; the Harvest's, the Events' and the Religions' are drawn (HarvestIcon, EventsIcon, ReligionsIcon, ./MapTable.tsx), no emoji (Lior, 17 Dec 2026). */
+export const PANEL_ICON: Record<Exclude<PanelId, 'harvest' | 'events' | 'religions'>, string> = { orders: '✎', empires: '♛', log: '☰', combat: '⚔', chat: '✉', chronicle: '📜', cards: '🂠', progress: '▦', treasury: '$' }
 
 /** The panel a dock shows on top, with the rest as tabs under it: Orders, else the Empires. */
 export function headOf(layout: TableLayout, dock: Dock): PanelId | null {
@@ -50,17 +51,17 @@ export const PRESETS: Record<Preset, { label: string; help: string; dock: Record
   table: {
     label: 'Table',
     help: 'Empires and the tabs on the left, Orders full height on the right, the map in between.',
-    dock: { orders: 'right', empires: 'left', log: 'left', combat: 'left', chat: 'left', chronicle: 'left', cards: 'left', progress: 'left', treasury: 'left', harvest: 'left', events: 'left' },
+    dock: { orders: 'right', empires: 'left', log: 'left', combat: 'left', chat: 'left', chronicle: 'left', cards: 'left', progress: 'left', treasury: 'left', harvest: 'left', events: 'left', religions: 'left' },
   },
   commander: {
     label: 'Commander',
     help: 'For wide screens: both docks wide, the log, combat and chat on the left with the empires, the Chronicle and cards under the map.',
-    dock: { orders: 'right', empires: 'left', log: 'left', combat: 'left', chat: 'left', chronicle: 'bottom', cards: 'bottom', progress: 'left', treasury: 'left', harvest: 'left', events: 'left' },
+    dock: { orders: 'right', empires: 'left', log: 'left', combat: 'left', chat: 'left', chronicle: 'bottom', cards: 'bottom', progress: 'left', treasury: 'left', harvest: 'left', events: 'left', religions: 'left' },
   },
   twoScreens: {
     label: 'Two screens',
     help: 'The map and your Orders here; the log, combat, chat, chronicle and cards in a second window.',
-    dock: { orders: 'right', empires: 'left', log: 'popout', combat: 'popout', chat: 'popout', chronicle: 'popout', cards: 'popout', progress: 'popout', treasury: 'popout', harvest: 'popout', events: 'popout' },
+    dock: { orders: 'right', empires: 'left', log: 'popout', combat: 'popout', chat: 'popout', chronicle: 'popout', cards: 'popout', progress: 'popout', treasury: 'popout', harvest: 'popout', events: 'popout', religions: 'popout' },
   },
 }
 

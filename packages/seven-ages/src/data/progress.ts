@@ -72,5 +72,3 @@ export const DISORDER_MIN_COST = 5
 export const HOCK_PRICE = 5
 /** Glory for being the first to pass level 49 (12.001). */
 export const END_GLORY = 7
-/** Ship-of-the-line level (06.014 / Rutters, 04.040). */
-export const SHIP_OF_THE_LINE_LEVEL = 23

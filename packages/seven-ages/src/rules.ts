@@ -110,6 +110,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   kingdomPoolFromTurn: 0,
   discardForts: false,
   crackTraderFromTurn: 0,
+  loneCommitFromTurn: 0,
   startChoiceFromTurn: 0,
   map: DEFAULT_MAP,
   cardSets: ['core-sample'],
@@ -182,6 +183,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     kingdomPoolFromTurn: int(o.kingdomPoolFromTurn, 0, 99, 0),
     discardForts: bool('discardForts'),
     crackTraderFromTurn: int(o.crackTraderFromTurn, 0, 99, 0),
+    loneCommitFromTurn: int(o.loneCommitFromTurn, 0, 99, 0),
     startChoiceFromTurn: int(o.startChoiceFromTurn, 0, 99, 0),
     map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
@@ -1383,13 +1385,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * discarded empire's forts off the map, kingdom or not
  * (`GameData.discardForts`, RULES.md AMBIG-33). Version 22 offers Crack
  * Trader once the trade partner is chosen (`GameData.crackTraderAtTrade`,
- * RULES.md AMBIG-34). All run
+ * RULES.md AMBIG-34). Version 23 commits a side's only unit left in a
+ * conflict when that is all it could do (`GameData.loneCommit`, RULES.md
+ * AMBIG-35). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V21`), so a game replays exactly as it was played.
+ * `V6`-`V22`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 22,
+  rulesVersion: 23,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1431,6 +1435,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 20 || options.kingdomPool) game.kingdomPool = true
     if (lobby.rulesVersion >= 21 || options.discardForts) game.discardForts = true
     if (lobby.rulesVersion >= 22) game.crackTraderAtTrade = true
+    if (lobby.rulesVersion >= 23) game.loneCommit = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1550,3 +1555,6 @@ export const gameDefinitionV20: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 21 — Crack Trader was offered at the start of a Trade, before the partner was chosen. Kept registered so games started under it still replay. */
 export const gameDefinitionV21: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 21 }
+
+/** Rules version 22 — a side with one unit left in a conflict was still asked to commit it. Kept registered so games started under it still replay. */
+export const gameDefinitionV22: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 22 }

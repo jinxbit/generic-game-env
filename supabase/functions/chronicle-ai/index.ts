@@ -45,7 +45,6 @@ import { findGameDefinition, type Action, type ChronicleAI } from '@game-platfor
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import {
   applyActionEnforced,
-  corsHeaders,
   getCallerUserId,
   jsonResponse,
   historyStorageOf,
@@ -54,6 +53,7 @@ import {
   redactedViewer,
   requiresOwnerOverride,
   sendViewPush,
+  serveGameEndpoint,
   serviceRoleClient,
   viewPushMessages,
   writeGameStateCAS,
@@ -68,6 +68,10 @@ const WRITE_ATTEMPTS = 4
 const COLLECT_PER_CALL = 3
 /** A batch claimed this long ago and not finished was dropped by its collector (the function died): it can be claimed again. */
 const STALE_CLAIM_MS = 5 * 60_000
+/** Tries at keeping one batch's reply before it is given up as failed: without a limit, a reply that breaks its keep would be collected again at every poll, for good. */
+const MAX_CLAIMS = 6
+/** Claude keeps a batch's results for 29 days: one older than this that can't be read never will be. */
+const BATCH_LIFETIME_MS = 30 * 24 * 60 * 60_000
 
 interface Body {
   gameId?: unknown
@@ -98,14 +102,13 @@ interface BatchRow {
   status: 'pending' | 'collecting' | 'done' | 'failed'
   claims: number
   outcome: Outcome | null
+  created_at: string
   claimed_at: string | null
 }
 
 type Outcome = { status: number; body: Record<string, unknown> }
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-
+serveGameEndpoint('chronicle-ai', async (req) => {
   const apiKey = anthropicKey()
   if (!apiKey) return jsonResponse(503, { ok: false, error: 'Claude is not set up on this server (no ANTHROPIC_API_KEY).' })
   const callerUserId = await getCallerUserId(req)
@@ -278,9 +281,12 @@ async function collect(supabase: SupabaseClient, gameId: string, callerUserId: s
     let state: BatchState
     try {
       state = await batchState(apiKey, row.batch_id)
-    } catch {
-      pending++
-      continue
+    } catch (error) {
+      if (Date.now() - Date.parse(row.created_at) < BATCH_LIFETIME_MS) {
+        pending++
+        continue
+      }
+      state = { state: 'ended', error: `its results are gone (${String((error as Error)?.message ?? error)})` }
     }
     if (state.state === 'processing') {
       pending++
@@ -292,7 +298,21 @@ async function collect(supabase: SupabaseClient, gameId: string, callerUserId: s
       continue
     }
     collected++
-    const outcome = ai ? await finishBatch(supabase, apiKey, ai, row, state) : { status: 400, body: { ok: false, error: 'This game has no chronicle for Claude.' } }
+    let outcome: Outcome | 'resent'
+    try {
+      // Collectors that died on it (out of CPU time) left no error behind, only the count.
+      if (row.claims >= MAX_CLAIMS) throw new Error('every try at it was cut off')
+      outcome = ai ? await finishBatch(supabase, apiKey, ai, row, state) : { status: 400, body: { ok: false, error: 'This game has no chronicle for Claude.' } }
+    } catch (error) {
+      // One row's failure must not stop the others, nor leave it to be retried for ever.
+      console.error('[chronicle-ai] collect', row.id, error)
+      if (row.claims + 1 < MAX_CLAIMS) {
+        await supabase.from('chronicle_batches').update({ status: 'pending', claimed_at: null }).eq('id', row.id)
+        pending++
+        continue
+      }
+      outcome = { status: 500, body: { ok: false, error: `Claude’s answer couldn’t be kept: ${String((error as { message?: unknown } | null)?.message ?? error)}` } }
+    }
     if (outcome === 'resent') pending++
     else await supabase.from('chronicle_batches').update({ status: outcome.status < 300 ? 'done' : 'failed', outcome, ended_at: new Date().toISOString() }).eq('id', row.id)
   }

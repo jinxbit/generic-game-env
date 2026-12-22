@@ -10,7 +10,6 @@
 // (01.005); Forum may turn it into a pass (02.011); Heresy into a Vote
 // (02.013); "before action" powers run first (02.005-02.010).
 
-import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { ageOf, END_GLORY, GLORY_COST, GLORY_COST_RENAISSANCE, HOCK_PRICE, isDark, LAST_LEVEL } from '../data/progress.ts'
 import type { ActionKind, ActionMarker, Empire, EmpireId, MarkerFace, PlayerId, WindowMoment } from '../types.ts'
 import { chronicle, fail, newId, nextPlayer, playerName, playerOrder, power, say, type Ctx } from './context.ts'
@@ -94,6 +93,8 @@ export function beginTurn(ctx: Ctx): void {
   }
   // A room started before rules version 22 can take on Crack Trader's timing from a turn on (option `crackTraderFromTurn`, Lior's game, 20 Dec 2026).
   if (ctx.opts.crackTraderFromTurn && g.turn >= ctx.opts.crackTraderFromTurn) g.crackTraderAtTrade = true
+  // A room started before rules version 23 can take on committing a lone last unit automatically from a turn on (option `loneCommitFromTurn`, Lior's game, 21 Dec 2026).
+  if (ctx.opts.loneCommitFromTurn && g.turn >= ctx.opts.loneCommitFromTurn) g.loneCommit = true
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []
@@ -835,10 +836,6 @@ export function winners(ctx: Ctx): PlayerId[] {
     top = top.filter((p) => score(p) === bestScore)
   }
   return top
-}
-
-export function isArtefactId(id: string): boolean {
-  return Boolean(ARTEFACT_BY_ID[id])
 }
 
 export { hasLeaderIn, cardOf, ix }

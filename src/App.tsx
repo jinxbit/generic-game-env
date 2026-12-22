@@ -1,12 +1,7 @@
+import { Suspense } from 'react'
 import { Analytics } from '@vercel/analytics/react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import { AdminImportPage } from './pages/AdminImportPage'
-import { AdminRoomsPage } from './pages/AdminRoomsPage'
-import { CreateGamePage } from './pages/CreateGamePage'
-import { GameAssetsPage } from './pages/GameAssetsPage'
-import { GamePage } from './pages/GamePage'
 import { HomePage } from './pages/HomePage'
-import { LobbyPage } from './pages/LobbyPage'
 import { MyGamesPage } from './pages/MyGamesPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { PublicRoomsPage } from './pages/PublicRoomsPage'
@@ -15,6 +10,17 @@ import { EnvironmentBadge } from './components/EnvironmentBadge.tsx'
 import { resolveEnvironmentBadge } from './components/environmentBadge'
 import { UpdateBanner } from './components/UpdateBanner'
 import { useAppUpdateAvailable } from './hooks/useAppUpdateAvailable'
+import { lazyPage } from './lib/lazyPage'
+
+// The pages that draw a game bring every game's React half with them
+// (src/games/ui.ts), the biggest part of the app: loaded when first opened, as
+// the admin's pages are. The rest is what a visit usually starts with.
+const AdminImportPage = lazyPage(() => import('./pages/AdminImportPage').then((m) => m.AdminImportPage))
+const AdminRoomsPage = lazyPage(() => import('./pages/AdminRoomsPage').then((m) => m.AdminRoomsPage))
+const CreateGamePage = lazyPage(() => import('./pages/CreateGamePage').then((m) => m.CreateGamePage))
+const GameAssetsPage = lazyPage(() => import('./pages/GameAssetsPage').then((m) => m.GameAssetsPage))
+const GamePage = lazyPage(() => import('./pages/GamePage').then((m) => m.GamePage))
+const LobbyPage = lazyPage(() => import('./pages/LobbyPage').then((m) => m.LobbyPage))
 
 function App() {
   const updateAvailable = useAppUpdateAvailable()
@@ -26,19 +32,21 @@ function App() {
     <BrowserRouter>
       <div className="min-h-screen bg-neutral-950 text-neutral-100">
         {updateAvailable && <UpdateBanner onReload={() => window.location.reload()} />}
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/create" element={<CreateGamePage />} />
-          <Route path="/admin/rooms" element={<AdminRoomsPage />} />
-          <Route path="/admin/import" element={<AdminImportPage />} />
-          <Route path="/games" element={<MyGamesPage />} />
-          <Route path="/public" element={<PublicRoomsPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/lobby/:roomCode" element={<LobbyPage />} />
-          <Route path="/game/:roomCode" element={<GamePage />} />
-          <Route path="/assets/:gameType/:kind" element={<GameAssetsPage />} />
-        </Routes>
+        <Suspense fallback={<div className="p-8 text-neutral-400">Loading…</div>}>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/create" element={<CreateGamePage />} />
+            <Route path="/admin/rooms" element={<AdminRoomsPage />} />
+            <Route path="/admin/import" element={<AdminImportPage />} />
+            <Route path="/games" element={<MyGamesPage />} />
+            <Route path="/public" element={<PublicRoomsPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/lobby/:roomCode" element={<LobbyPage />} />
+            <Route path="/game/:roomCode" element={<GamePage />} />
+            <Route path="/assets/:gameType/:kind" element={<GameAssetsPage />} />
+          </Routes>
+        </Suspense>
         {environmentBadge && <EnvironmentBadge {...environmentBadge} />}
       </div>
       <Analytics />

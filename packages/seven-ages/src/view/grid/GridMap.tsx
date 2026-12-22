@@ -27,7 +27,7 @@ import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
 import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
-import { DEFAULT_LAYERS, ink, LEADER_FILL, Site, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
+import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { dx, gridDistance, gridFor, outerEdges, scalePath, nearestLine, sharedEdges, type Cell, type GridLayout, type Room } from './gridLayout.ts'
@@ -638,7 +638,11 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     style: { cursor: onSelect ? 'pointer' : undefined },
   })
 
-  /** Name, site and stacks of an area, in its room. */
+  /**
+   * Name, site and stacks of an area, stacked down its room: the name on top,
+   * right under it the city, fort, temple and disorder markers in a row (the
+   * Contents list's SiteRow), then the units (Lior, 21 Dec 2026).
+   */
   const pieces = (a: MapArea) => {
     const room = g.rooms.get(a.id)
     if (!room) return null
@@ -646,29 +650,36 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     const cx = (room.x + room.w / 2) * S
     const top = room.y * S
     const stacks = game && layers.units ? stacksIn(game, a.id, me) : []
-    const hasSite = Boolean(game && layers.sites && st && (st.city || st.fort || st.disordered || (layers.artefacts && (st.artefacts.length || st.temple))))
+    const hasSite = Boolean(game && st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.artefacts.length || st.temple))))
     const slot = (sk: StackInfo) => TOKEN + 2 + (sk.units.length && sk.leaders.length ? LEADER_SIDE : 0)
     const xs: number[] = []
     stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
-    const width = stacks.reduce((t, sk) => t + slot(sk), 0) + (hasSite ? 8 : 0)
+    const width = stacks.reduce((t, sk) => t + slot(sk), 0) - (stacks.length ? 2 : 0)
     const left = cx - width / 2
     const name = nameLines(a.name, room.w * S - 2, a.kind === 'land' ? 4 : 4.4)
-    // The pieces sit a little below the middle, clear of a name on two lines.
-    const midY = top + Math.max(room.h * S * 0.6, 1.4 + name.size * (1 + (name.lines.length - 1) * NAME_LINE) + TOKEN / 2)
+    // The markers' row just under the name, the units' row just under it (or where the markers would be).
+    const siteH = 3.6
+    const nameEnd = top + 1.4 + name.size * (1 + (name.lines.length - 1) * NAME_LINE)
+    const siteY = nameEnd + 0.4 + siteH / 2
+    const unitsTop = nameEnd + (hasSite ? siteH + 0.8 : 1)
     stacks.forEach((sk, i) => {
       const open = (sk.mine && (openStacks || selected === a.id)) || (hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
       if (!open || detail === 'far') return
-      const x = left + (hasSite ? 8 : 0) + xs[i] + TOKEN / 2
-      fans.push(sk.mine ? <StackFan key={`fan-${a.id}-${sk.empireId}`} s={sk} x={x} y={midY - TOKEN / 2} /> : <StackPeek key={`peek-${a.id}-${sk.empireId}`} s={sk} x={x} y={midY - TOKEN / 2} />)
+      const x = left + xs[i] + TOKEN / 2
+      fans.push(sk.mine ? <StackFan key={`fan-${a.id}-${sk.empireId}`} s={sk} x={x} y={unitsTop} /> : <StackPeek key={`peek-${a.id}-${sk.empireId}`} s={sk} x={x} y={unitsTop} />)
     })
     return (
       <g key={`p-${a.id}`} pointerEvents={a.kind === 'land' ? undefined : 'none'} {...(a.kind === 'land' ? handlers(a.id) : {})}>
         {detail !== 'far' && (
           <NameText {...name} x={cx} y={top + 1.4} fill={a.kind === 'land' ? '#f8fafc' : '#bae6fd'} fontStyle={a.kind === 'land' ? undefined : 'italic'} pointerEvents="none" stroke="#0b1220" strokeWidth={0.5} paintOrder="stroke" />
         )}
-        {hasSite && game && <Site g={game} area={a} cx={left + 4} cy={midY} detail={detail} layers={layers} />}
+        {hasSite && game && (
+          <g pointerEvents="none">
+            <SiteRow g={game} area={a.id} cx={cx} cy={siteY} h={siteH} layers={layers} />
+          </g>
+        )}
         {stacks.map((sk, i) => (
-          <StackToken key={sk.empireId} s={sk} x={left + (hasSite ? 8 : 0) + xs[i]} y={midY - TOKEN / 2} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
+          <StackToken key={sk.empireId} s={sk} x={left + xs[i]} y={unitsTop} detail={detail} onEnter={() => setHoverStack({ area: a.id, empireId: sk.empireId })} onLeave={() => setHoverStack(null)} />
         ))}
       </g>
     )

@@ -29,7 +29,7 @@
 // token: this function checks the caller itself, by JWT or by key.
 import { findGameDefinition, listGames, type Action, type ChronicleTool, type ChronicleToolResult, type GameState } from '@game-platform/sdk'
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
-import { applyActionEnforced, corsHeaders, getCallerUserId, historyStorageOf, jsonResponse, loadGameContext, loadRandomSeed, requiresOwnerOverride, sendViewPush, serviceRoleClient, viewPushMessages, writeGameStateCAS } from '../_shared/gameEnforcement.ts'
+import { applyActionEnforced, corsHeaders, getCallerUserId, historyStorageOf, jsonResponse, loadGameContext, loadRandomSeed, requiresOwnerOverride, sendViewPush, serveGameEndpoint, serviceRoleClient, viewPushMessages, writeGameStateCAS } from '../_shared/gameEnforcement.ts'
 
 /** No signed-in user behind a room-link call (profiles.user_id is a uuid, so not ''). */
 const NO_USER = '00000000-0000-0000-0000-000000000000'
@@ -140,8 +140,9 @@ const ALL_GAMES_INSTRUCTIONS = [
   'Call `list_games` first to see their games, then pass `game` (its name or room code) to the other tools. If the player doesn’t say which game, use the newest, and say which one you used.',
 ].join('\n')
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: { ...corsHeaders, 'Access-Control-Allow-Headers': `${corsHeaders['Access-Control-Allow-Headers']}, mcp-protocol-version, mcp-session-id` } })
+serveGameEndpoint('chronicle-mcp', handleRequest, { ...corsHeaders, 'Access-Control-Allow-Headers': `${corsHeaders['Access-Control-Allow-Headers']}, mcp-protocol-version, mcp-session-id` })
+
+async function handleRequest(req: Request): Promise<Response> {
   const path = new URL(req.url).pathname.split('/').filter(Boolean)
   const at = path.indexOf('chronicle-mcp')
   const rest = at >= 0 ? path.slice(at + 1) : []
@@ -200,7 +201,11 @@ Deno.serve(async (req) => {
   } else {
     const seen = new Set<string>()
     for (const d of listGames()) {
-      for (const t of d.chronicleAI?.tools ?? []) if (!seen.has(t.name)) (seen.add(t.name), tools.push(t as ChronicleTool))
+      for (const t of d.chronicleAI?.tools ?? []) {
+        if (seen.has(t.name)) continue
+        seen.add(t.name)
+        tools.push(t as ChronicleTool)
+      }
       if (d.chronicleAI?.connectorInstructions) instructions += `\n\n${d.chronicleAI.connectorInstructions}`
     }
   }
@@ -260,4 +265,4 @@ Deno.serve(async (req) => {
     default:
       return rpcError(id, -32601, `Method not found: ${String(method)}`)
   }
-})
+}

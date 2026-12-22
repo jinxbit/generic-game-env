@@ -663,6 +663,12 @@ export const CASES: Case[] = [
     steps: ['Fight the battle in Gaul: the kingdom has one spear. Answer the retreat offers and pick the cards.', 'As the Romans, commit some units.'],
     expected: ['The kingdom’s side is never asked to commit: once the cards are picked the log says “The kingdom commits its only unit left, a Spear, in Gaul (committed automatically)”, and the round is fought as soon as the Romans commit.', 'A side with a Tactician in the area, or another commit choice (Kamikaze, Reinforcements, a Pirate prize), is still asked. Games started before rules version 23 still ask.'],
   },
+  {
+    id: 'G10', section: 'Conflict', title: 'Kamikaze in a quick conflict', tag: 'E', rules: '06.048 AMBIG-37',
+    setup: { ...romansMove, options: { quickConflict: true }, arrange: (g) => give(g, 0, [150]), then: attack('cisalpine', 'alps', 'Romans') },
+    steps: ['The Romans’ player holds Kamikaze (c150): play it on the Romans before the round.', 'As the Romans, tick the kamikaze choice and commit all but one unit; the Celts commit.'],
+    expected: ['Every Roman unit committed is lost, also when the Romans win; the log says “The Romans kamikazes are lost (…)”. Games started before rules version 25 lose only the quick conflict’s usual half.'],
+  },
   // H. Civilise
   {
     id: 'H1', section: 'Civilise', title: 'A full Civilise plan', tag: 'R', rules: '08.001-08.049',
@@ -1158,6 +1164,12 @@ export const CASES: Case[] = [
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => give(g, 2, [98, 85]) },
     steps: ['Flip the Egyptians’ Trade (the Phoenicians’ player holds Crack Trader, c98, and Joint Venture, c85). Look at what the Phoenicians’ player is offered; Pass.', 'Choose the Phoenicians as partner.', 'As the Phoenicians’ player, play Crack Trader on the Egyptians and Pass; both sides play their trade cards.'],
     expected: ['“Pharaonic Egyptians start a Trade. Play a card?” offers Joint Venture only, not Crack Trader.', 'Before any card is put up, the Phoenicians’ player is asked “Pharaonic Egyptians trade with Phoenicians, before any card is put up. Play a card?” with Crack Trader offered.', 'The winner’s progress is doubled (3 more at most); the result says “Crack Trader doubles it”. Games started before rules version 22 offer Crack Trader at the start of the Trade.'],
+  },
+  {
+    id: 'R13', section: 'Reactions', title: 'Infiltration of a Crack Trader', tag: 'E', rules: 'AMBIG-37',
+    setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 2, [104]); Object.values(g.empires).find((e) => e.name === 'Sumerians')!.cardId = 1098 } },
+    steps: ['The Sumerians’ card is made Crack Trader’s (c98), and the Phoenicians’ player holds Infiltration (c104). Flip the Egyptians’ Trade.', 'Choose the Phoenicians as partner.', 'As the Phoenicians’ player, play Infiltration with Crack Trader and Pass.'],
+    expected: ['Nobody is asked about Infiltration for Crack Trader before the partner is chosen.', 'Once the partner is chosen, the Phoenicians’ player is offered Infiltration, with Crack Trader as a choice. Games started before rules version 25 offer it at the start of the Trade too, and then refuse it.'],
   },
   // S. Story stances, room options and the platform (11 Dec)
   {

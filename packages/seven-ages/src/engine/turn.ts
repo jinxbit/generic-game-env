@@ -98,6 +98,8 @@ export function beginTurn(ctx: Ctx): void {
   // A room started before rules versions 15 and 24 can take on asking for cards only when they matter, and leaving nothing over, from a turn on (options `tighterAsksFromTurn` and `tidyEndsFromTurn`, Lior's game, 22 Dec 2026).
   if (ctx.opts.tighterAsksFromTurn && g.turn >= ctx.opts.tighterAsksFromTurn) g.tighterAsks = true
   if (ctx.opts.tidyEndsFromTurn && g.turn >= ctx.opts.tidyEndsFromTurn) g.tidyEnds = true
+  // The same for a room started before rules version 25: battle cards counting in full in a quick conflict (option `exactCardsFromTurn`).
+  if (ctx.opts.exactCardsFromTurn && g.turn >= ctx.opts.exactCardsFromTurn) g.exactCards = true
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []

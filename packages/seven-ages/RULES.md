@@ -611,6 +611,24 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 
   A room started earlier can take this on from a given turn with
   `tidyEndsFromTurn` (no room button, set by hand).
+- **AMBIG-37 (battle cards in a quick conflict, Infiltration's offer, rules
+  version 25).** Two fixes agreed by Lior 2026-12-22 (`GameData.exactCards`):
+  - *Quick conflict (Option 13, 06.048).* Its one round counts as a round for
+    the cards that name one. Totaler Krieg: won or lost by 1 is a tie; won by
+    2, the winner loses one more committed unit (the weakest) after the
+    option's own losses, if it has one left. Kamikaze: every committed
+    kamikaze is lost, also after a win or a tie. Treason!: the winner adds one
+    unit of a type the loser lost in the battle, its reserves' losses
+    included, also after winning by three times. If the cards take the
+    winner's last unit, the loser doesn't retreat: it holds the area with what
+    it has left. Before, these cards changed at most the totals.
+  - *Infiltration (c104).* "If the event on its card could be played now": an
+    empire's event is offered only when it could be played from the hand at
+    this moment. Before, a Crack Trader was offered at the start of a Trade
+    (it is played once the partner is chosen, AMBIG-34) and then refused.
+
+  A room started earlier can take this on from a given turn with
+  `exactCardsFromTurn` (no room button, set by hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

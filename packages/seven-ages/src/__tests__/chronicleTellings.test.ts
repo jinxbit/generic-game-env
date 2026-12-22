@@ -35,14 +35,14 @@ it('reads past an undone move that today\'s rules refuse, and stops at it withou
   const read = narrativeFeed(played, { skipUndone: true })
   expect(read.problem ?? null).toBeNull()
   expect(read.records).toHaveLength(narrativeFeed(state).records.length)
-})
+}, 20_000)
 
 describe('picking and casting', () => {
   it('spreads the pick over kinds and events, and keeps to a slice', () => {
     const all = [line('one', 'ring', 10, [1, 2, 3]), line('same', 'ring', 9, [1, 2, 3]), line('other', 'faith', 6, [7, 8])]
     expect(pickStorylines(all, 2).map((s) => s.id)).toEqual(['one', 'other'])
     expect(pickStorylines(all, 5, new Set([7])).map((s) => s.id)).toEqual(['other'])
-  }, 20_000)
+  })
   it('casts a real thread the same way every time, its hinge and unknown among its events', () => {
     const [s] = storylinesOf(state)
     const cast = castStoryline(state, s)

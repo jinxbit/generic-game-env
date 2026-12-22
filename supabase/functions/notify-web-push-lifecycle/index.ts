@@ -4,11 +4,9 @@
 // is a `game_state` UPDATE and so is sent by notify-web-push, off the
 // webhook it already has (see notify-discord-lifecycle's doc comment).
 // Structurally identical to notify-discord-lifecycle (see that
-// function's doc comment for the full trigger/dispatch rationale, and
-// notify-web-push's doc comment for why this is a near-duplicate of the
-// Discord version rather than a shared module): these are small enough that
-// duplicating them beats the ceremony of a shared module. The title comes
-// the room's game's (../_shared/games.ts), like every notify-* function's.
+// function's doc comment for the full trigger/dispatch rationale); only the
+// wording and the delivery (../_shared/webPush.ts) differ. The title is the
+// room's game's (../_shared/games.ts), like every notify-* function's.
 //
 // Trigger: the same two Database Webhooks as notify-discord-lifecycle
 // (`players` INSERT, `games` UPDATE) can each also target this function — Database Webhooks support multiple targets per
@@ -17,9 +15,10 @@
 // `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_CONTACT`/`SITE_URL` secrets
 // as notify-web-push — same subscriber pool, no new keypair needed.
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
-import webpush from 'npm:web-push@3'
+import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { gameLabels } from '../_shared/games.ts'
+import { type InvocationLog, lookupFailed, ok, serveNotify } from '../_shared/notify.ts'
+import { pushGameUrl, pushToUsers } from '../_shared/webPush.ts'
 
 interface GameRow {
   id: string
@@ -31,126 +30,53 @@ interface GameRow {
   status: string
 }
 
-interface PlayerRow {
+interface NewPlayerRow {
   id: string
-  user_id: string
+  game_id: string
+  display_name: string
 }
 
-interface DatabaseWebhookPayload {
-  type: string
-  table: string
-  record: Record<string, unknown> | null
-  old_record: Record<string, unknown> | null
+/** Tells everyone seated in the game, but for `exceptPlayerId`. */
+async function notifyPlayers(supabase: SupabaseClient, game: GameRow, text: string, log: InvocationLog, exceptPlayerId?: string): Promise<Response> {
+  let query = supabase.from('players').select('user_id').eq('game_id', game.id)
+  if (exceptPlayerId) query = query.neq('id', exceptPlayerId)
+  const { data: players, error } = await query
+  if (error) return lookupFailed('players', error)
+  const userIds = (players as { user_id: string }[]).map((p) => p.user_id)
+  if (userIds.length === 0) return ok('no players to tell')
+
+  const message = { title: gameLabels(game.game_type).title, body: text, url: pushGameUrl(game.room_code) }
+  return (await pushToUsers(supabase, userIds, message, log)) ?? ok('ok')
 }
 
-interface PushSubscriptionRow {
-  endpoint: string
-  p256dh: string
-  auth: string
+async function handlePlayerJoined(supabase: SupabaseClient, newPlayer: NewPlayerRow, log: InvocationLog): Promise<Response> {
+  log.gameId = newPlayer.game_id
+  const { data, error } = await supabase.from('games').select('id, room_code, name, play_mode, status, game_type').eq('id', newPlayer.game_id).maybeSingle()
+  if (error) return lookupFailed('game', error)
+  const game = data as GameRow | null
+  // Live players see the join over Realtime; hotseat has nobody remote to
+  // ping — same async-only rule as the turn pings.
+  if (!game || game.play_mode !== 'async') return ok('not an async game')
+  return notifyPlayers(supabase, game, `${newPlayer.display_name} joined ${game.name}.`, log, newPlayer.id)
 }
 
-function gameUrlFor(roomCode: string): string {
-  const siteUrl = Deno.env.get('SITE_URL')
-  if (!siteUrl) return `/game/${roomCode}`
-  try {
-    return `${new URL(siteUrl).origin}/game/${roomCode}`
-  } catch {
-    return `/game/${roomCode}`
-  }
+async function handleGameStatusChange(supabase: SupabaseClient, oldGame: GameRow, game: GameRow, log: InvocationLog): Promise<Response> {
+  log.gameId = game.id
+  // A `games` UPDATE fires for any column change (name, settings, ...), not
+  // just status — only react when status actually moved.
+  if (game.play_mode !== 'async' || oldGame.status === game.status) return ok('no relevant status change')
+
+  if (oldGame.status === 'lobby' && game.status === 'active') return notifyPlayers(supabase, game, `${game.name} has started!`, log)
+  if (game.status === 'canceled') return notifyPlayers(supabase, game, `${game.name} was canceled.`, log)
+  return ok('no relevant status change')
 }
 
-async function fetchGame(supabase: SupabaseClient, gameId: string): Promise<GameRow | null> {
-  const { data } = await supabase.from('games').select('id, room_code, name, play_mode, status, game_type').eq('id', gameId).maybeSingle()
-  return (data as GameRow | null) ?? null
-}
-
-async function fetchPlayers(supabase: SupabaseClient, gameId: string, excludingPlayerId?: string): Promise<PlayerRow[]> {
-  let query = supabase.from('players').select('id, user_id').eq('game_id', gameId)
-  if (excludingPlayerId) query = query.neq('id', excludingPlayerId)
-  const { data } = await query
-  return (data as PlayerRow[] | null) ?? []
-}
-
-async function notifyPlayers(supabase: SupabaseClient, players: PlayerRow[], title: string, body: string, url: string): Promise<void> {
-  if (players.length === 0) return
-  const { data: subscriptions } = await supabase
-    .from('push_subscriptions')
-    .select('user_id, endpoint, p256dh, auth')
-    .in(
-      'user_id',
-      players.map((p) => p.user_id),
-    )
-
-  await Promise.allSettled(
-    ((subscriptions ?? []) as (PushSubscriptionRow & { user_id: string })[]).map(async (sub) => {
-      try {
-        await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ title, body, url }),
-        )
-      } catch (err) {
-        // A 404/410 means the browser dropped the subscription — clean it up,
-        // same as notify-web-push.
-        const status = (err as { statusCode?: number }).statusCode
-        if (status === 404 || status === 410) {
-          await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
-        }
-      }
-    }),
-  )
-}
-
-async function handlePlayerJoined(
-  supabase: SupabaseClient,
-  newPlayer: { id: string; game_id: string; display_name: string },
-): Promise<Response> {
-  const game = await fetchGame(supabase, newPlayer.game_id)
-  if (!game || game.play_mode !== 'async') return new Response('not an async game', { status: 200 })
-
-  const others = await fetchPlayers(supabase, newPlayer.game_id, newPlayer.id)
-  await notifyPlayers(supabase, others, gameLabels(game.game_type).title, `${newPlayer.display_name} joined ${game.name}.`, gameUrlFor(game.room_code))
-  return new Response('ok', { status: 200 })
-}
-
-async function handleGameStatusChange(supabase: SupabaseClient, oldGame: GameRow, newGame: GameRow): Promise<Response> {
-  if (newGame.play_mode !== 'async' || oldGame.status === newGame.status) {
-    return new Response('no relevant status change', { status: 200 })
-  }
-
-  let body: string | null = null
-  if (oldGame.status === 'lobby' && newGame.status === 'active') {
-    body = `${newGame.name} has started!`
-  } else if (newGame.status === 'canceled') {
-    body = `${newGame.name} was canceled.`
-  }
-  if (!body) return new Response('no relevant status change', { status: 200 })
-
-  const players = await fetchPlayers(supabase, newGame.id)
-  await notifyPlayers(supabase, players, gameLabels(newGame.game_type).title, body, gameUrlFor(newGame.room_code))
-  return new Response('ok', { status: 200 })
-}
-
-Deno.serve(async (req) => {
-  const expectedSecret = Deno.env.get('PUSH_LIFECYCLE_WEBHOOK_SECRET')
-  if (expectedSecret && req.headers.get('x-webhook-secret') !== expectedSecret) {
-    return new Response('Unauthorized', { status: 401 })
-  }
-
-  const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY')
-  const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')
-  if (!vapidPublicKey || !vapidPrivateKey) {
-    return new Response('VAPID keys not configured', { status: 500 })
-  }
-  webpush.setVapidDetails(Deno.env.get('VAPID_CONTACT') ?? 'mailto:admin@example.com', vapidPublicKey, vapidPrivateKey)
-
-  const payload = (await req.json()) as DatabaseWebhookPayload
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-
+serveNotify<unknown>('notify_web_push_lifecycle', 'PUSH_LIFECYCLE_WEBHOOK_SECRET', async (payload, supabase, log) => {
   if (payload.table === 'players' && payload.type === 'INSERT' && payload.record) {
-    return handlePlayerJoined(supabase, payload.record as { id: string; game_id: string; display_name: string })
+    return handlePlayerJoined(supabase, payload.record as NewPlayerRow, log)
   }
   if (payload.table === 'games' && payload.type === 'UPDATE' && payload.record && payload.old_record) {
-    return handleGameStatusChange(supabase, payload.old_record as unknown as GameRow, payload.record as unknown as GameRow)
+    return handleGameStatusChange(supabase, payload.old_record as GameRow, payload.record as GameRow, log)
   }
-  return new Response('ignored', { status: 200 })
+  return ok('ignored')
 })

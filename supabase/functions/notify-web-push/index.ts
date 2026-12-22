@@ -2,8 +2,8 @@
 // notification-half of PWA support. Structurally identical to
 // notify-discord-turn (see that function's doc comment for the full
 // rationale on why this runs server-side). Who to ping is decided by
-// ../_shared/turnNotify.ts, shared with notify-discord-turn; only the
-// delivery below is this function's own.
+// ../_shared/turnNotify.ts, shared with notify-discord-turn; the delivery is
+// ../_shared/webPush.ts, shared with the other notify-web-push-* functions.
 //
 // Trigger: the *same* Supabase Database Webhook on `game_state` UPDATE that
 // triggers notify-discord-turn can also target this function (Database
@@ -17,157 +17,31 @@
 // why that moved here out of notify-web-push-lifecycle, which still sends
 // the three lifecycle pings that live on other tables.
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
-import webpush from 'npm:web-push@3'
+import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { gameLabels } from '../_shared/games.ts'
+import { type InvocationLog, lookupFailed, ok, serveNotify } from '../_shared/notify.ts'
 import { type GameStateRow, justFinished, newlyPendingActorIds, phaseLabel, turnNumber } from '../_shared/turnNotify.ts'
-
-interface DatabaseWebhookPayload {
-  type: string
-  table: string
-  record: GameStateRow | null
-  old_record: GameStateRow | null
-}
-
-interface PushSubscriptionRow {
-  endpoint: string
-  p256dh: string
-  auth: string
-}
-
-// SITE_URL is optional; without it the notification carries a relative path,
-// which the service worker resolves against its own origin anyway.
-function gameUrlFor(roomCode: string): string {
-  const siteUrl = Deno.env.get('SITE_URL')
-  if (!siteUrl) return `/game/${roomCode}`
-  try {
-    return `${new URL(siteUrl).origin}/game/${roomCode}`
-  } catch {
-    // Malformed SITE_URL secret — fall back to the relative path above.
-    return `/game/${roomCode}`
-  }
-}
-
-// --- Logging ---
-//
-// One JSON line per invocation (evt: 'notify_web_push', written by the
-// Deno.serve wrapper below) — notify-discord-turn's twin, see its Logging
-// section. Never log an endpoint URL: it's a capability
-// anyone can push to. The push service's host (fcm.googleapis.com,
-// updates.push.services.mozilla.com, web.push.apple.com, ...) is enough to
-// tell browsers apart.
-interface SendOutcome {
-  userId: string
-  /** Push service host, or omitted when the user has no subscription. */
-  service?: string
-  /** The push service's HTTP status, 'no-subscription', or 'send-error'. */
-  result: number | string
-  detail?: string
-}
-
-interface InvocationLog {
-  gameId?: string
-  phase?: string | null
-  round?: number | null
-  nowPending?: string[]
-  sends?: SendOutcome[]
-}
-
-function pushServiceHost(endpoint: string): string {
-  try {
-    return new URL(endpoint).host
-  } catch {
-    return 'invalid-endpoint'
-  }
-}
-
-// Returns a lookup error to surface as a 500, so a broken subscriptions read
-// shows up as a failed invocation rather than as silence; the sends themselves
-// stay best-effort, with each one's outcome recorded on `log`.
-async function pushToUsers(supabase: SupabaseClient, userIds: string[], title: string, body: string, url: string, log: InvocationLog): Promise<string | null> {
-  if (userIds.length === 0) return null
-  const { data: subscriptions, error } = await supabase.from('push_subscriptions').select('user_id, endpoint, p256dh, auth').in('user_id', userIds)
-  if (error) return `subscriptions lookup failed: ${error.message}`
-
-  const rows = (subscriptions ?? []) as (PushSubscriptionRow & { user_id: string })[]
-  const subscribed = new Set(rows.map((sub) => sub.user_id))
-  const sent = await Promise.all(
-    rows.map(async (sub): Promise<SendOutcome> => {
-      const service = pushServiceHost(sub.endpoint)
-      try {
-        const res = await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ title, body, url }),
-        )
-        return { userId: sub.user_id, service, result: res.statusCode }
-      } catch (err) {
-        // A 404/410 means the browser dropped the subscription (uninstalled,
-        // permission revoked, storage cleared) — clean it up so future turns
-        // don't keep trying a dead endpoint. Any other error is best-effort.
-        const status = (err as { statusCode?: number }).statusCode
-        if (status === 404 || status === 410) {
-          await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
-        }
-        const detail = String((err as { body?: unknown }).body ?? err).slice(0, 200)
-        return { userId: sub.user_id, service, result: status ?? 'send-error', detail }
-      }
-    }),
-  )
-  log.sends = [...sent, ...userIds.filter((id) => !subscribed.has(id)).map((userId) => ({ userId, result: 'no-subscription' }))]
-  return null
-}
+import { pushGameUrl, pushToUsers } from '../_shared/webPush.ts'
 
 async function handleGameFinished(supabase: SupabaseClient, gameId: string, log: InvocationLog): Promise<Response> {
-  const { data: game } = await supabase.from('games').select('room_code, name, play_mode, game_type').eq('id', gameId).maybeSingle()
+  const { data: game, error: gameError } = await supabase.from('games').select('room_code, name, play_mode, game_type').eq('id', gameId).maybeSingle()
+  if (gameError) return lookupFailed('game', gameError)
   // Live players watched it end over Realtime; hotseat is one shared device.
-  if (!game || game.play_mode !== 'async') return new Response('not an async game', { status: 200 })
+  if (!game || game.play_mode !== 'async') return ok('not an async game')
 
-  const { data: players } = await supabase.from('players').select('user_id').eq('game_id', gameId)
-  if (!players || players.length === 0) return new Response('no players', { status: 200 })
+  const { data: players, error: playersError } = await supabase.from('players').select('user_id').eq('game_id', gameId)
+  if (playersError) return lookupFailed('players', playersError)
+  const userIds = (players as { user_id: string }[]).map((p) => p.user_id)
+  if (userIds.length === 0) return ok('no players')
 
-  const pushError = await pushToUsers(
-    supabase,
-    (players as { user_id: string }[]).map((p) => p.user_id),
-    gameLabels(game.game_type).title,
-    `${game.name} has finished!`,
-    gameUrlFor(game.room_code),
-    log,
-  )
-  if (pushError) return new Response(pushError, { status: 500 })
-  return new Response('ok', { status: 200 })
+  const message = { title: gameLabels(game.game_type).title, body: `${game.name} has finished!`, url: pushGameUrl(game.room_code) }
+  return (await pushToUsers(supabase, userIds, message, log)) ?? ok('ok')
 }
 
-Deno.serve(async (req) => {
-  const log: InvocationLog = {}
-  let res: Response
-  try {
-    res = await handle(req, log)
-  } catch (err) {
-    res = new Response(`unexpected error: ${String(err)}`, { status: 500 })
-  }
-  console.log(JSON.stringify({ evt: 'notify_web_push', status: res.status, outcome: await res.clone().text(), ...log }))
-  return res
-})
-
-async function handle(req: Request, log: InvocationLog): Promise<Response> {
-  const expectedSecret = Deno.env.get('PUSH_NOTIFY_WEBHOOK_SECRET')
-  if (expectedSecret && req.headers.get('x-webhook-secret') !== expectedSecret) {
-    return new Response('Unauthorized', { status: 401 })
-  }
-
-  const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY')
-  const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')
-  if (!vapidPublicKey || !vapidPrivateKey) {
-    return new Response('VAPID keys not configured', { status: 500 })
-  }
-  webpush.setVapidDetails(Deno.env.get('VAPID_CONTACT') ?? 'mailto:admin@example.com', vapidPublicKey, vapidPrivateKey)
-
-  const payload = (await req.json()) as DatabaseWebhookPayload
+serveNotify<GameStateRow>('notify_web_push', 'PUSH_NOTIFY_WEBHOOK_SECRET', async (payload, supabase, log) => {
   if (payload.type !== 'UPDATE' || payload.table !== 'game_state' || !payload.record || !payload.old_record) {
-    return new Response('ignored', { status: 200 })
+    return ok('ignored')
   }
-
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
   // The write that completes a game leaves nobody pending, so these two
   // branches can't both have something to say about the same payload.
@@ -180,7 +54,7 @@ async function handle(req: Request, log: InvocationLog): Promise<Response> {
   const nowPending = newlyPendingActorIds(payload.old_record, payload.record)
   log.nowPending = nowPending
   if (nowPending.length === 0) {
-    return new Response('no new pending players', { status: 200 })
+    return ok('no new pending players')
   }
 
   const gameId = payload.record.game_id
@@ -190,12 +64,11 @@ async function handle(req: Request, log: InvocationLog): Promise<Response> {
     .select('room_code, name, play_mode, game_type')
     .eq('id', gameId)
     .maybeSingle()
-  if (gameError) return new Response(`game lookup failed: ${gameError.message}`, { status: 500 })
+  if (gameError) return lookupFailed('game', gameError)
   // Live players already get pushed the update via Realtime; hotseat is one
   // shared device with nobody to page. Only async games need a ping.
-  if (!game || game.play_mode !== 'async') return new Response('not an async game', { status: 200 })
+  if (!game || game.play_mode !== 'async') return ok('not an async game')
 
-  const gameUrl = gameUrlFor(game.room_code)
   const phase = phaseLabel(payload.record.state, game.game_type)
   const labels = gameLabels(game.game_type)
   const round = turnNumber(payload.record.state)
@@ -206,19 +79,10 @@ async function handle(req: Request, log: InvocationLog): Promise<Response> {
   log.round = round
 
   const { data: players, error: playersError } = await supabase.from('players').select('id, user_id').in('id', nowPending)
-  if (playersError) return new Response(`players lookup failed: ${playersError.message}`, { status: 500 })
-  if (!players || players.length === 0) return new Response('no matching players', { status: 200 })
+  if (playersError) return lookupFailed('players', playersError)
+  if (!players || players.length === 0) return ok('no matching players')
 
-  const body = `It's your turn in ${game.name}${detailText}.`
-  const pushError = await pushToUsers(
-    supabase,
-    players.map((p) => p.user_id),
-    labels.title,
-    body,
-    gameUrl,
-    log,
-  )
-  if (pushError) return new Response(pushError, { status: 500 })
-
-  return new Response('ok', { status: 200 })
-}
+  const message = { title: labels.title, body: `It's your turn in ${game.name}${detailText}.`, url: pushGameUrl(game.room_code) }
+  const userIds = players.map((p) => p.user_id)
+  return (await pushToUsers(supabase, userIds, message, log)) ?? ok('ok')
+})

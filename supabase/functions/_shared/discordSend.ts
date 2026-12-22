@@ -18,8 +18,33 @@
 
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { discordMessageBody, discordUserIdFromIdentities, isDiscordWebhookUrl } from '../../../src/lib/discordNotify.ts'
+import type { SendOutcome } from './notify.ts'
 
 const DISCORD_API = 'https://discord.com/api/v10'
+
+/** The longest Discord may ask us to wait before we give up on a send, in seconds. */
+const MAX_RETRY_AFTER_S = 5
+
+/**
+ * One request to Discord, tried once more if it was refused for coming too
+ * fast (429). A game that starts pings every player at the same moment, and
+ * the bot's limit counts across all of them, so a refusal usually means "in a
+ * second", and dropping it lost that player's ping for good.
+ */
+async function discordFetch(url: string, init: RequestInit): Promise<Response> {
+  const res = await fetch(url, init)
+  if (res.status !== 429) return res
+  const header = res.headers.get('Retry-After')
+  const seconds = header === null ? 1 : Number(header)
+  if (!(seconds >= 0 && seconds <= MAX_RETRY_AFTER_S)) return res
+  await new Promise((resolve) => setTimeout(resolve, seconds * 1000))
+  return fetch(url, init)
+}
+
+/** A room as a message names it: a link to it, or its code without a SITE_URL to link to. */
+export function roomText(name: string, roomCode: string, url: string | null): string {
+  return url ? `[${name}](${url})` : `**${name}** (room \`${roomCode}\`)`
+}
 
 export interface DiscordSendOutcome {
   /** Discord's HTTP status, or 'no-destination', 'invalid-webhook', 'fetch-error'. */
@@ -51,7 +76,7 @@ async function failure(res: Response, via: 'bot' | 'webhook'): Promise<DiscordSe
 async function sendBotDm(botToken: string, discordUserId: string, content: string): Promise<DiscordSendOutcome> {
   try {
     const headers = { 'Content-Type': 'application/json', Authorization: `Bot ${botToken}` }
-    const channelRes = await fetch(`${DISCORD_API}/users/@me/channels`, {
+    const channelRes = await discordFetch(`${DISCORD_API}/users/@me/channels`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ recipient_id: discordUserId }),
@@ -59,7 +84,7 @@ async function sendBotDm(botToken: string, discordUserId: string, content: strin
     if (!channelRes.ok) return await failure(channelRes, 'bot')
     const channel = (await channelRes.json()) as { id?: string }
     if (!channel.id) return { result: 'fetch-error', via: 'bot', detail: 'no DM channel id returned' }
-    const res = await fetch(`${DISCORD_API}/channels/${channel.id}/messages`, {
+    const res = await discordFetch(`${DISCORD_API}/channels/${channel.id}/messages`, {
       method: 'POST',
       headers,
       body: discordMessageBody(content, discordUserId),
@@ -72,7 +97,7 @@ async function sendBotDm(botToken: string, discordUserId: string, content: strin
 
 async function sendWebhook(webhookUrl: string, discordUserId: string | null, content: string): Promise<DiscordSendOutcome> {
   try {
-    const res = await fetch(webhookUrl, {
+    const res = await discordFetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: discordMessageBody(content, discordUserId),
@@ -107,4 +132,24 @@ export async function sendDiscordToPlayer(params: {
 /** True when a player could be reached by *some* route — lets callers skip the auth lookup for nobody. */
 export function hasDestination(webhookUrl: string | null | undefined): boolean {
   return Boolean(Deno.env.get('DISCORD_BOT_TOKEN')) || Boolean(webhookUrl)
+}
+
+/** Sends one message to each of these players; `webhooks` holds their webhook URLs by user id. */
+export async function sendDiscordToUsers(supabase: SupabaseClient, userIds: string[], webhooks: Map<string, string | null>, content: string): Promise<SendOutcome[]> {
+  return Promise.all(
+    userIds.map(async (userId): Promise<SendOutcome> => {
+      const webhookUrl = webhooks.get(userId)
+      if (!hasDestination(webhookUrl)) return { userId, result: 'no-webhook' }
+      const discordUserId = await resolveDiscordUserId(supabase, userId)
+      const { result, detail } = await sendDiscordToPlayer({ discordUserId, webhookUrl, content })
+      return { userId, result, detail }
+    }),
+  )
+}
+
+/** These users' webhook URLs by user id, for `sendDiscordToUsers`. */
+export async function loadDiscordWebhooks(supabase: SupabaseClient, userIds: string[]): Promise<{ webhooks: Map<string, string | null> } | { error: { message: string } }> {
+  const { data, error } = await supabase.from('profiles').select('user_id, discord_webhook_url').in('user_id', userIds)
+  if (error) return { error }
+  return { webhooks: new Map(((data ?? []) as { user_id: string; discord_webhook_url: string | null }[]).map((p) => [p.user_id, p.discord_webhook_url])) }
 }

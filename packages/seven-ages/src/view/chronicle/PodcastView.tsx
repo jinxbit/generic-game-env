@@ -12,6 +12,7 @@ import { podcastRequest } from '../../chronicleAI.ts'
 import type { GameState } from '../../rules.ts'
 import type { ChroniclePodcast, GameAction, PlayerId } from '../../types.ts'
 import type { AskClaude } from './autoChapter.ts'
+import { actionStored, useKeepUnsent } from '../keepUnsent.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
 
 const input = 'rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100'
@@ -23,6 +24,7 @@ export function PodcastView({ state, me, submitting, onAction, askClaude }: { st
   const [asked, setAsked] = useState('')
   const [chosen, setChosen] = useState<Set<string> | null>(null)
   const [reply, setReply] = useState('')
+  const keep = useKeepUnsent(state)
   const [copied, setCopied] = useState('')
   const episodes = state.game.chroniclePodcasts ?? []
   const canAct = me !== null && state.status === 'active' && !submitting
@@ -86,7 +88,7 @@ export function PodcastView({ state, me, submitting, onAction, askClaude }: { st
               {background.error && <p className="text-xs text-red-400">{background.error}</p>}
               {me !== null && <textarea className={`${input} h-16 font-mono text-xs`} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Or paste Claude’s reply to the copied prompt" />}
               {pasted && (pasted.ok ? (
-                <button className={`${small} self-start`} disabled={!canAct} onClick={() => (onAction(pasted.action), setReply(''))}>
+                <button className={`${small} self-start`} disabled={!canAct} onClick={() => (keep(onAction(pasted.action), actionStored(state, pasted.action.type), () => setReply((now) => now || reply)), setReply(''))}>
                   Keep this episode
                 </button>
               ) : <p className="text-xs text-red-400">{pasted.error}</p>)}

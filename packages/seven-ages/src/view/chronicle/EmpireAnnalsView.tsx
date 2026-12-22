@@ -35,6 +35,7 @@ import type { GameState } from '../../rules.ts'
 import type { AnnalCritiquePoint, AnnalEntry, AnnalMeta, AnnalSource, GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import { reinforce as reinforceNow, type AskClaude } from './autoChapter.ts'
+import { actionStored, useKeepUnsent } from '../keepUnsent.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
 import { SourcesGraph } from './SourcesGraph.tsx'
 import { WorldGraph } from './WorldGraph.tsx'
@@ -76,6 +77,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
   const [status, setStatus] = useState<string | null>(null)
   const [copied, setCopied] = useState('')
   const [paste, setPaste] = useState('')
+  const keep = useKeepUnsent(state)
   const [regenerate, setRegenerate] = useState<string | null>(null)
   const [mode, setMode] = useState<'list' | 'graph' | 'world'>('list')
   const [showRecord, setShowRecord] = useState(false)
@@ -238,7 +240,7 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
                   </button>
                 </div>
               )}
-              {/"sources"\s*:/.test(paste) && <PasteSources state={state} empire={current} reply={paste} me={me} canAct={canAct} onAction={(a) => (onAction(a), setPaste(''))} />}
+              {/"sources"\s*:/.test(paste) && <PasteSources state={state} empire={current} reply={paste} me={me} canAct={canAct} onAction={(a) => (keep(onAction(a), actionStored(state, a.type), () => setPaste((now) => now || paste)), setPaste(''))} />}
             </>
           )}
         </section>
@@ -257,16 +259,22 @@ export function EmpireAnnalsView({ state, me, submitting, onAction, onOpen, askC
 function AskAbout({ state, subject, name, me, canAct, askClaude, onAction, points, sources }: { state: GameState; subject: string; name: string; me: PlayerId; canAct: boolean; askClaude: AskClaude | null; onAction: (a: GameAction) => void; points: AnnalCritiquePoint[]; sources: AnnalSource[] }) {
   const [question, setQuestion] = useState('')
   const [reply, setReply] = useState('')
+  const keep = useKeepUnsent(state)
   const [status, setStatus] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const brief = useMemo(() => (question.trim() ? questionBrief(state, subject, question) : null), [state, subject, question])
-  const ask = async (q: string) => {
-    if (!askClaude) return
+  /** Asks; false when it couldn't be asked, so the question stays in its box. */
+  const ask = async (q: string): Promise<boolean> => {
+    if (!askClaude) return false
     const req = questionRequest(state, subject, q, me)
-    if (!req) return setStatus('These annals have nothing before their latest turn to answer from yet.')
+    if (!req) {
+      setStatus('These annals have nothing before their latest turn to answer from yet.')
+      return false
+    }
     setStatus('Claude is looking for sources that answer it…')
     const r = await askClaude(req)
     setStatus(r.ok ? 'The sources are being written; they appear above when kept.' : `Claude could not answer: ${r.error}`)
+    return r.ok
   }
   const forget = (p: AnnalCritiquePoint): GameAction => ({ type: 'CHRONICLE_SOURCES_DELETE', playerId: me, subject, ids: [p.id, ...sources.filter((s) => s.addresses.includes(p.id)).map((s) => s.id)] })
   const pasted = reply.trim() && question.trim() ? questionAction(reply, state, subject, question, me) : null
@@ -277,7 +285,7 @@ function AskAbout({ state, subject, name, me, canAct, askClaude, onAction, point
       <textarea className={`${input} h-16`} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Your question or instruction" maxLength={600} />
       <div className="flex flex-wrap gap-2">
         {askClaude && (
-          <button className={button} disabled={!canAct || !brief} onClick={() => void ask(question).then(() => setQuestion(''))}>
+          <button className={button} disabled={!canAct || !brief} onClick={() => void ask(question).then((asked) => asked && setQuestion((now) => (now === question ? '' : now)))}>
             Ask Claude
           </button>
         )}
@@ -289,7 +297,7 @@ function AskAbout({ state, subject, name, me, canAct, askClaude, onAction, point
       {pasted && (pasted.ok ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span>{pasted.parsed.sources.length} sources pass the checks{pasted.parsed.rejected.length ? `, ${pasted.parsed.rejected.length} rejected` : ''}.</span>
-          <button className={small} disabled={!canAct} onClick={() => (onAction(pasted.action), setReply(''), setQuestion(''))}>
+          <button className={small} disabled={!canAct} onClick={() => (keep(onAction(pasted.action), actionStored(state, pasted.action.type), () => (setReply((now) => now || reply), setQuestion((now) => now || question))), setReply(''), setQuestion(''))}>
             Keep these sources
           </button>
         </div>

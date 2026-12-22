@@ -24,6 +24,7 @@ import { entityDirectory, indexEntries, indexGroup, type IndexEntry, type IndexG
 import type { GameState } from '../../rules.ts'
 import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
+import { PictureIcon } from '../icons.tsx'
 import type { AskClaude } from './autoChapter.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
 
@@ -94,7 +95,8 @@ export function WikiWindow({ state, me, askClaude, onClose, start = null, upload
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      // Not while writing what a rewrite should change: the window would close on it and lose it.
+      if (e.key === 'Escape' && (e.target as HTMLElement | null)?.tagName !== 'TEXTAREA') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -626,7 +628,7 @@ function ImageFrame({ caption, image, onCopy, copied, canPut, chosen, onChoose, 
         </a>
       ) : (
         <button type="button" onClick={onCopy} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 border border-dashed border-[#c8ccd1] bg-[#eaecf0] px-2 text-center text-[12px] text-[#54595d] hover:bg-[#dfe2e7]" title="Copy this image’s prompt for ChatGPT">
-          <span className="text-2xl leading-none">🖼</span>
+          <PictureIcon className="h-7 w-7" />
           {putting ? 'Storing the picture…' : copied ? 'Copied: paste it into ChatGPT, then paste the picture back here' : 'Copy image prompt for ChatGPT'}
         </button>
       )}

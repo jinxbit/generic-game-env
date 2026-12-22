@@ -11,10 +11,10 @@ import { areaIncome } from './production.ts'
 import { addGlory, ageOfEmpire, areasOf, gameAge, gloryCardOf, goldenAgeArea, greatTempleOf, specialsOf, hasEffect, hasLeaderIn, inRangeFrom, ix, leadersOf, leaderTypeCount, religionsOf, unitsOf, unitType } from './query.ts'
 
 /** Areas an empire counts for glory: controlled and not disordered, except its homeland (11.004) and Temple of Diana's Range (11.022). */
-export function gloryAreas(ctx: Ctx, e: Empire): AreaId[] {
+export function gloryAreas(ctx: Ctx, e: Empire, held: AreaId[] = areasOf(ctx, e.id)): AreaId[] {
   const g = ctx.g
   const diana = hasEffect(ctx, e.id, 'templeOfDiana') ? Object.entries(g.areas).find(([, a]) => a.artefacts.some((m) => m.id === 'templeOfDiana' && m.empireId === e.id))?.[0] : undefined
-  return areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered || a === e.homeland || (diana && inRangeFrom(ctx, e, diana, [a])))
+  return held.filter((a) => !g.areas[a].disordered || a === e.homeland || (diana && inRangeFrom(ctx, e, diana, [a])))
 }
 
 export function countsAsArea(ctx: Ctx, e: Empire, area: AreaId): boolean {
@@ -128,9 +128,10 @@ export interface ValuePart {
 export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[] {
   const g = ctx.g
   const m = ix(ctx)
-  const areas = gloryAreas(ctx, e)
+  const held = areasOf(ctx, e.id)
+  const areas = gloryAreas(ctx, e, held)
   const name = (a: AreaId) => m.area.get(a)?.name ?? a
-  const uncounted = areasOf(ctx, e.id).length - areas.length
+  const uncounted = held.length - areas.length
   const disordered: ValuePart[] = uncounted ? [{ what: 'disordered, not counted', n: uncounted }] : []
   const landSea = (list: AreaId[]): ValuePart[] => {
     const land = list.filter((a) => isLand(m, a)).length

@@ -16,7 +16,7 @@ import { cardById } from '../data/cards/index.ts'
 import { WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
-import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, WRONG_MOMENT } from '../engine/events.ts'
+import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { CE_EVENT_EFFECTS_V9 } from '../engine/cardEventsMore.ts'
 import { controller } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
@@ -102,7 +102,7 @@ export function eventChoiceLabel(state: GameState, me: PlayerId, cardId: number,
 }
 
 /** Refused whatever its target: the wrong moment for the card, or a Civilise past its cards. */
-const refusedAnywhere = (why: string) => why.startsWith(TOO_LATE_FOR_CARDS) || why.includes(WRONG_MOMENT)
+const refusedAnywhere = (why: string) => why.startsWith(TOO_LATE_FOR_CARDS) || why.startsWith(NOT_YOUR_MOMENT) || why.includes(WRONG_MOMENT)
 
 /**
  * Whether the rules take the event on each target, asked in turn. An answer
@@ -125,7 +125,12 @@ function trier(state: GameState, me: PlayerId, cardId: number, probe: EventProbe
     if (never[kind] || (heldOnly && kind === 'area' && unheld(target))) return false
     const why = probe(body(cardId, target))
     if (!why) return true
-    if (choices && eventChoices(state, me, cardId, target, read(), probe).length > 0) return true
+    if (choices) {
+      const refusals = engineChoices(read(), me, cardId, target).map((c) => probe(body(cardId, target, c.id)))
+      if (refusals.includes(null)) return true
+      // Infiltration of a card that isn't played at this moment: no target helps.
+      if (refusals.length && refusals.every((x) => x && refusedAnywhere(x))) never.empire = never.area = never.player = true
+    }
     if (kind !== 'empire' && why === WRONG_TARGET.empire) never[kind] = true
     if (kind !== 'player' && why === WRONG_TARGET.player) never[kind] = true
     if (kind !== 'area' && why === WRONG_TARGET.area) never[kind] = true
@@ -161,6 +166,8 @@ export function playableEventCards(state: GameState, me: PlayerId, timing: Actio
     if (!bare) return true
     if (refusedAnywhere(bare)) return false
     const takes = trier(state, me, cardId, probe)
-    return Object.keys(g.empires).some(takes.empire) || g.map.areas.some((a) => takes.area(a.id)) || Object.keys(g.players).some(takes.player)
+    // One is enough, and most events go on an area somebody holds: ask about those first.
+    const areas = g.map.areas.map((a) => a.id)
+    return Object.keys(g.empires).some(takes.empire) || areas.filter((a) => g.areas[a].heldBy).some(takes.area) || areas.filter((a) => !g.areas[a].heldBy).some(takes.area) || Object.keys(g.players).some(takes.player)
   })
 }

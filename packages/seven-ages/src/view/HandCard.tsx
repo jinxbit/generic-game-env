@@ -101,7 +101,7 @@ function EmpireDetails({ card, map, specials }: { card: Card; map: MapData; spec
       <Row label="Leaders">
         {e.leaders}
         {e.namedLeaders?.map((l) => (
-          <span key={l.name}>
+          <span key={`${l.name}-${l.age}`}>
             {' · '}
             <NamedLeader name={l.name} types={l.types} age={l.age} />
           </span>
@@ -158,7 +158,7 @@ function HandCardView({ card, map, start, defaultOpen, focused, onFocus, special
             <span className="text-[10px] text-neutral-500">#{card.id}</span>
             {noFixedStart && (
               <span className="rounded bg-amber-900/60 px-1 text-[10px] text-amber-200" title={printedStarts(card.empire) ?? 'No fixed start area'}>
-                {e.startRule ? '⚓ you pick its start' : '⚓ no fixed start area'}
+                {e.startRule ? 'you pick its start' : 'no fixed start area'}
               </span>
             )}
           </span>

@@ -13,11 +13,13 @@
 // before the move too (the per-empire plan notes of the markers flow,
 // ./MarkersFlow): they are sent in order, each after the last has gone
 // through, and the move last. The draft lives in this browser (localStorage, per
-// game and seat) until it is sent, so a reload or a hotseat hand-off keeps it.
+// game and seat) until it is sent, so a reload or a hotseat hand-off keeps it,
+// and a note that couldn't be sent comes back to the box (../keepUnsent.ts).
 
 import { useEffect, useRef, useState } from 'react'
 import type { GameAction, PlayerId } from '../../types.ts'
 import type { GameState } from '../../rules.ts'
+import { noteStored, useKeepUnsent } from '../keepUnsent.ts'
 
 const MAX = 20000
 
@@ -83,6 +85,20 @@ export function useTurnNote(state: GameState, me: PlayerId | null, onAction: OnA
       // A full or blocked storage only loses the draft on reload.
     }
   }
+  const keep = useKeepUnsent(state)
+  /** The note is on its way (`sent`: the platform's answer to come): back into the box if it didn't arrive, unless something new was written there. */
+  const keepNote = (n: GameAction, sent: unknown) => {
+    if (n.type !== 'NOTE' || !me) return
+    keep(sent, noteStored(state, me, n.text), () => {
+      if (readDraft(key)) return
+      setDraft((d) => (d.key === key && d.text ? d : { key, text: n.text }))
+      try {
+        if (key) localStorage.setItem(key, n.text)
+      } catch {
+        // As in setText.
+      }
+    })
+  }
   const note = (): GameAction | null => {
     const body = text.trim().slice(0, MAX)
     if (!me || !body || state.status !== 'active') return null
@@ -105,7 +121,7 @@ export function useTurnNote(state: GameState, me: PlayerId | null, onAction: OnA
       const n = note()
       if (!n) return
       setText('')
-      onAction(n)
+      keepNote(n, onAction(n))
     },
     send: (a, before = []) => {
       const n = isNarrative(a) || a.playerId !== me ? null : note()
@@ -115,6 +131,7 @@ export function useTurnNote(state: GameState, me: PlayerId | null, onAction: OnA
       const next = (i: number, fn: OnAction) => {
         if (i >= queue.length) return void fn(a)
         const sent = fn(queue[i]) as unknown
+        if (queue[i] === n) keepNote(n, sent)
         if (sent instanceof Promise) void sent.then(() => next(i + 1, latest.current))
         else next(i + 1, fn)
       }

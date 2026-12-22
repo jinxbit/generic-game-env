@@ -317,7 +317,6 @@ function AreaList({ t, e }: { t: Table; e: Empire }) {
   )
 }
 
-/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
 /**
  * The empire's income at the next Production: on a desktop card "income +$N"
  * and any upkeep (units, tithes) as "−$M" — the dock is narrow; on a phone
@@ -359,6 +358,7 @@ function ambitionsOf(ctx: Ctx, e: Empire) {
   return got
 }
 
+/** An empire card: `e` as the plan being made leaves it, `was` as it is (what changed is marked). */
 export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e: Empire; was: Empire; acting: boolean; compact?: boolean }) {
   // Your own empires open with their details (Lior, 13 Dec 2026); the others folded.
   const [more, setMore] = useState(() => Boolean(t.me) && e.owner === t.me)

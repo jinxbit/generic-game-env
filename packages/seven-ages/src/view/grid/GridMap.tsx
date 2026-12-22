@@ -514,7 +514,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
         {/* Auto margins centre a grid lower than the view, and give way when it is bigger. */}
         <div ref={inner} className="my-auto shrink-0" style={{ width: `${zoom * 300}%` }}>
           <svg viewBox={`0 0 ${3 * g.w * S} ${g.h * S}`} className="block h-auto w-full select-none" role="img" aria-label={`Grid map: ${props.map.name}`} onMouseLeave={() => props.onHover?.(null)}>
-            <MemoTiles {...props} overlay={undefined} onSelect={props.onSelect && onSelect} onHover={props.onHover && onHover} onArrowClick={props.onArrowClick && onArrowClick} onArrowDrop={undefined} grid={g} detail={detail} />
+            <MemoTiles {...props} focus={undefined} focusKey={undefined} overlay={undefined} onSelect={props.onSelect && onSelect} onHover={props.onHover && onHover} onArrowClick={props.onArrowClick && onArrowClick} onArrowDrop={undefined} grid={g} detail={detail} />
             {overlayAt &&
               [0, 1, 2].map((n) => (
                 <g key={n} transform={`translate(${(n * g.w + overlayAt[0]) * S} ${overlayAt[1] * S})`}>
@@ -543,13 +543,14 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
 }
 
 /** Props compared by content: the table rebuilds these lists and maps on every render (a hover, say). */
-const BY_CONTENT = new Set(['highlight', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'focus', 'badges', 'tint', 'tintNames', 'shade', 'arrows', 'layers'])
+const BY_CONTENT = new Set(['highlight', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'badges', 'tint', 'tintNames', 'shade', 'arrows', 'layers'])
 
 /**
  * The three copies are hundreds of shapes each, so they re-render only when
  * what they show changes: lists and maps are compared by content, the
- * callbacks are stable (they call the latest ones, see GridScroller), and the
- * overlay (the radial menu) is drawn outside them.
+ * callbacks are stable (they call the latest ones, see GridScroller), the
+ * overlay (the radial menu) is drawn outside them, and where to scroll
+ * (`focus`) is the scroller's business: gliding there draws nothing again.
  */
 function sameTiles(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])

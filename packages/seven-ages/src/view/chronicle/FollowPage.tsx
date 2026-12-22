@@ -18,6 +18,7 @@ import type { GameAction, PlayerId } from '../../types.ts'
 import { cachedFeed, lastFeed } from '../chronicleFeedCache.ts'
 import { retellRequest } from '../../chronicleAI.ts'
 import { subjectAnnals, subjectKind, subjectSources } from '../../chronicleSources.ts'
+import { actionStored, useKeepUnsent } from '../keepUnsent.ts'
 import { useBackgroundWrite } from './backgroundWrite.ts'
 import type { AskClaude } from './autoChapter.ts'
 import { ChronicleText, EntityChip } from './ChronicleText.tsx'
@@ -41,6 +42,7 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen, askCla
   const chapterTitle = (seq: number) => g.chronicleEntries.find((c) => c.seq === seq)?.title ?? `Chapter ${seq}`
   const [copied, setCopied] = useState<{ tokens: number; covers: string[] } | null>(null)
   const [reply, setReply] = useState('')
+  const keep = useKeepUnsent(state)
   const parsed = parseRetellingReply(reply)
   const canAct = me !== null && state.status === 'active'
   const copy = async (update: boolean) => {
@@ -121,7 +123,8 @@ export function FollowPage({ state, id, me, submitting, onAction, onOpen, askCla
               className={`${button} self-start`}
               disabled={submitting || !parsed.text.trim()}
               onClick={() => {
-                onAction({ type: 'CHRONICLE_RETELLING', playerId: me!, entityId: id, coversSegments: copied.covers, title: parsed.title, text: parsed.text })
+                const sent = onAction({ type: 'CHRONICLE_RETELLING', playerId: me!, entityId: id, coversSegments: copied.covers, title: parsed.title, text: parsed.text })
+                keep(sent, actionStored(state, 'CHRONICLE_RETELLING'), () => (setCopied((now) => now ?? copied), setReply((now) => now || reply)))
                 setReply('')
                 setCopied(null)
               }}

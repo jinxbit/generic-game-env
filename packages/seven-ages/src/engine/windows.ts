@@ -20,14 +20,14 @@ import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { ActionMarker, Empire, PlayerId, WindowMoment } from '../types.ts'
 import { ceEventEffect } from './events.ts'
 import { fail, playerName, playerOrder, say, type Ctx } from './context.ts'
-import { inRangeOfEmpire } from './query.ts'
+import { empiresInRange } from './query.ts'
 import { muted } from './reactions.ts'
 import { reserveHolders } from './cardEventsReact.ts'
 
 /** The players a window at the start of an empire's action involves: its owner, and the owners of empires within its Range. */
 export function involvedInAction(ctx: Ctx, e: Empire): PlayerId[] {
   const out = new Set<PlayerId>([e.owner])
-  for (const other of Object.values(ctx.g.empires)) if (other.owner !== e.owner && inRangeOfEmpire(ctx, e, other.id)) out.add(other.owner)
+  for (const other of empiresInRange(ctx, e, Object.values(ctx.g.empires).filter((x) => x.owner !== e.owner))) out.add(other.owner)
   return playerOrder(ctx).filter((p) => out.has(p))
 }
 

@@ -2136,7 +2136,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
             all
           </button>
           {p.units.length > 0 && (
-            <button type="button" className="text-sky-300 hover:underline" onClick={() => (p.setUnits([]), p.setLeaders([]))}>
+            <button type="button" className="text-sky-300 hover:underline" onClick={p.pickNone}>
               none
             </button>
           )}

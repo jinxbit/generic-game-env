@@ -27,7 +27,7 @@ import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { cardById } from '../../data/cards/index.ts'
 import { retreatOptions, pendingRetreatSide } from '../../engine/conflict.ts'
 import { placementLimit } from '../../engine/production.ts'
-import { inRangeOfAreas, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
+import { areasInRange, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { startAge, startOptions } from '../../engine/start.ts'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { AreaId, Empire, EmpireId, GameAction, GameData, GameOptions, Religion } from '../../types.ts'
@@ -68,6 +68,7 @@ import { TreasuryPanel } from './Treasury.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
 import { TopBar } from './TopBar.tsx'
+import { MapIcon, ScrollIcon } from '../icons.tsx'
 import { useKeyHints } from '../keyHints.tsx'
 import { useLongPressHover } from '../longPress.tsx'
 import { TradeTable } from './TradeTable.tsx'
@@ -335,7 +336,8 @@ function modeShade(t: Table): Record<AreaId, 'dark' | 'light'> | undefined {
   const e = t.g.empires[t.rangeFrom]
   if (!e) return undefined
   const out: Record<AreaId, 'dark' | 'light'> = {}
-  for (const a of t.g.map.areas) out[a.id] = inRangeOfAreas(t.ctx, e, [a.id]) ? 'dark' : 'light'
+  const within = areasInRange(t.ctx, e)
+  for (const a of t.g.map.areas) out[a.id] = within.has(a.id) ? 'dark' : 'light'
   return out
 }
 
@@ -509,7 +511,8 @@ function MapModeBar({ t, api, compact = false }: { t: Table; api: TableLayoutApi
   const mode = MODES.find((m) => m.id === t.mode)?.label ?? 'Map'
   const fold = compact ? (
     <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title="Map view, mode and layers">
-      🗺 {mode} {unfolded ? '▴' : '▾'}
+      <MapIcon className="mr-1 inline-block h-3.5 w-3.5 align-[-2px]" />
+      {mode} {unfolded ? '▴' : '▾'}
     </button>
   ) : (
     <button type="button" className="rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} title={unfolded ? 'Hide the map view, mode and layers' : 'Show the map view, mode and layers'}>
@@ -721,6 +724,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
   const dimmed = useStable(marks.dimmed)
   const badges = useStable(marks.badges)
   const rings = useStable(t.moving ? t.moving.starts.map((x) => x.area) : t.buildPicks.length > 1 ? t.buildPicks : undefined)
+  const arrows = useStable(t.moving?.arrows)
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
   const tint = useMemo(() => modeTint(t), [t.mode, t.rangeFrom, t.state]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -804,7 +808,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
         badges={badges}
         focus={glide.areas}
         focusKey={glide.key}
-        arrows={t.moving?.arrows}
+        arrows={arrows}
         onArrowClick={t.moving ? onArrowClick : undefined}
         onArrowDrop={t.moving ? onArrowDrop : undefined}
         selected={t.moving ? t.moving.origin : t.selected}
@@ -924,7 +928,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : id === 'chronicle' ? <ScrollIcon className="mx-auto h-4 w-4" /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}

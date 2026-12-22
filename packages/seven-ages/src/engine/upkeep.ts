@@ -8,7 +8,7 @@ import { KINGDOM_MIX } from '../data/units.ts'
 import type { AreaId, Empire, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { areasOf, controller, hasLeaderIn, immediateGlory, ix, kingdomPoolLeft, presentIn, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { areasOf, controller, hasLeaderIn, immediateGlory, ix, kingdomPoolLeft, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 import { cardById } from '../data/cards/index.ts'
 
 /** Run after every action and after every step that can move or remove units. */
@@ -67,8 +67,10 @@ export function endOfAction(ctx: Ctx): void {
 
 /** Vacant areas lose leaders, artefacts, fort and disorder; a capital becomes a city (02.014). */
 export function clearVacantAreas(ctx: Ctx): void {
+  // One pass over the units, not one per area: nothing below adds or removes a unit.
+  const occupied = new Set<AreaId>(Object.values(ctx.g.units).map((u) => u.area))
   for (const [id, a] of Object.entries(ctx.g.areas)) {
-    if (presentIn(ctx, id).length > 0) continue
+    if (occupied.has(id)) continue
     const was = { capital: a.capitalOf ? ctx.g.empires[a.capitalOf] : null, fort: a.fort, artefacts: a.artefacts.map((mk) => ARTEFACT_BY_ID[mk.id]?.name ?? mk.id), owner: a.heldBy }
     if (a.capitalOf) {
       const e = ctx.g.empires[a.capitalOf]
@@ -92,6 +94,7 @@ export function clearVacantAreas(ctx: Ctx): void {
 /** A green artefact marker is discarded when its empire loses the area (08.020). */
 function dropArtefactsOfLostAreas(ctx: Ctx): void {
   for (const [id, a] of Object.entries(ctx.g.areas)) {
+    if (!a.artefacts.length) continue
     const c = controller(ctx, id)
     a.artefacts = a.artefacts.filter((mk) => {
       const keep = mk.empireId === c

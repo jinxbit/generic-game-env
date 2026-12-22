@@ -81,6 +81,8 @@ function SearchBox({ t, choosable, badges, onClose, onPick }: { t: Table; choosa
   const [index, setIndex] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  // Where the mouse was last seen: walking the list with the arrows scrolls it under a resting mouse, which the browser reports as the mouse entering a row; only a mouse that moved picks one.
+  const mouse = useRef<{ x: number; y: number } | null>(null)
   const hits = useMemo(() => searchAreas(t.g.map.areas, query, choosable), [t.g.map.areas, query, choosable])
   const at = Math.min(index, Math.max(0, hits.length - 1))
   const current = hits[at]?.area.id ?? null
@@ -149,7 +151,11 @@ function SearchBox({ t, choosable, badges, onClose, onPick }: { t: Table; choosa
                   id={`area-search-${h.area.id}`}
                   role="option"
                   aria-selected={i === at}
-                  onMouseEnter={() => setIndex(i)}
+                  onMouseMove={(e) => {
+                    const was = mouse.current
+                    mouse.current = { x: e.clientX, y: e.clientY }
+                    if (was && (was.x !== e.clientX || was.y !== e.clientY)) setIndex(i)
+                  }}
                   onMouseDown={(e) => {
                     e.preventDefault()
                     onPick(h.area.id)

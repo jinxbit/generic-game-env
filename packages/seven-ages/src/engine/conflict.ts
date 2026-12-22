@@ -34,7 +34,6 @@ import {
   addMoney,
   ageOfEmpire,
   areasOf,
-  cardOf,
   controller,
   disorder,
   distance,
@@ -101,8 +100,7 @@ function sidePlayer(ctx: Ctx, who: Who, area: AreaId, active: Empire): PlayerId 
   return best?.p ?? nextPlayer(ctx, active.owner)
 }
 
-function newSide(ctx: Ctx, who: Who, player: PlayerId): ConflictSide {
-  void ctx
+function newSide(who: Who, player: PlayerId): ConflictSide {
   return { empireId: who, player, card: null, redrawn: false, committed: [], setAside: [], tactician: false, conflictDisorder: 0, lost: 0, total: null, ready: false }
 }
 
@@ -121,8 +119,8 @@ function beginConflict(ctx: Ctx, area: AreaId): void {
   const conflict: Conflict = {
     area,
     round: 1,
-    active: newSide(ctx, e.id, step.player),
-    defender: newSide(ctx, defender, sidePlayer(ctx, defender, area, e)),
+    active: newSide(e.id, step.player),
+    defender: newSide(defender, sidePlayer(ctx, defender, area, e)),
     sub: 'retreat',
     prompt: 0,
     retreatAsked: { active: false, defender: false },
@@ -616,7 +614,6 @@ function canEnter(ctx: Ctx, u: Unit, area: AreaId): boolean {
   return isLand(ix(ctx), area)
 }
 
-/** Secret commitment (06.034). One player may run both sides (a kingdom, or your own defender): then commit the active side first. */
 /**
  * Which of COMMIT's options apply to a player's side right now, so the form
  * only offers them when they do: a Tactician in the area, or a lone nuke that
@@ -698,6 +695,7 @@ export interface CommitCards {
   reinforce?: { from: AreaId; unitIds: UnitId[] }
 }
 
+/** Secret commitment (06.034). One player may run both sides (a kingdom, or your own defender): then commit the active side first. */
 export function commit(ctx: Ctx, player: PlayerId, prompt: number, unitIds: UnitId[], tactician: boolean, destroyNuke: boolean, front?: UnitId[], prize?: 'ship' | 'money', cards: CommitCards = {}): void {
   const g = ctx.g
   const c = current(ctx)
@@ -1202,7 +1200,7 @@ function quickOutcome(ctx: Ctx, c: Conflict): void {
   }
   const winnerReserves = reserves(win).length
   lose(loseSide, loseSide.committed)
-  const winLoss = halve(Math.min(win.committed.length, loseSide.committed.length) / 1) === 0 ? 0 : Math.floor(Math.min(win.committed.length, loseSide.committed.length) / 2 + 0.5)
+  const winLoss = halve(Math.min(win.committed.length, loseSide.committed.length))
   lose(win, weakest(win.committed).slice(0, winLoss))
   const left = unitsIn(ctx, c.area, loseSide.empireId).map((u) => u.id)
   lose(loseSide, weakest(left).slice(0, halve(winnerReserves)))
@@ -1452,7 +1450,7 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
     if (land && before) immediateGlory(ctx, winner, 'takeArea')
   }
   // Capital lost (06.063): all saved money lost, half to the new controller.
-  if (loser && (loser.capital === area || (!loser.capital && false))) {
+  if (loser && loser.capital === area) {
     const money = loser.money
     loser.money = 0
     loser.capital = null
@@ -1532,7 +1530,6 @@ function changeControl(ctx: Ctx, c: Conflict, before: Who | null, after: Who): L
     }
     // A Great Temple whose religion has fewer than 2 empires is discarded (13.019) — checked at harvest.
   }
-  void cardOf
   return liberation
 }
 

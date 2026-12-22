@@ -576,6 +576,17 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   the choice). A room started earlier can take it on from a given turn with
   `crackTraderFromTurn` (Lior's game, 20 Dec 2026; no room button, set by
   hand).
+- **AMBIG-35 (a lone last unit commits itself, rules version 23).** 06.034
+  has each side commit at least one unit in secret. When a side has only one
+  unit left to commit, that is no choice, but the engine still asked for it.
+  Lior 2026-12-21: commit it automatically. From version 23 a side whose only
+  uncommitted unit is the one it must commit commits it as soon as it may
+  (when the commit step opens, or once the side that commits first has), and
+  the log says so. It is still asked when it has another choice to make: a
+  Tactician in the area, a lone nuke Star Wars could destroy (06.045), a
+  Pirate State prize, Kamikaze, Sun of Austerlitz or Reinforcements, or a
+  marine at sea (06.049). A room started earlier can take it on from a given
+  turn with `loneCommitFromTurn` (no room button, set by hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

@@ -19,11 +19,12 @@ export function testRandom(seed = 1): Uint32Source {
 }
 
 /** A fresh genesis with players p1..pN (default 4), default options plus `options`. */
-export function newGame(params: { players?: number; playMode?: PlayMode; options?: Partial<GameOptions>; hiddenInformationEnabled?: boolean; seed?: number; assets?: Record<string, unknown> } = {}): GameState {
+export function newGame(params: { players?: number; rulesVersion?: number; playMode?: PlayMode; options?: Partial<GameOptions>; hiddenInformationEnabled?: boolean; seed?: number; assets?: Record<string, unknown> } = {}): GameState {
   registerGame(gameDefinition)
   return createNewGame({
     gameId: 'game_1',
     gameType: gameDefinition.id,
+    rulesVersion: params.rulesVersion,
     playMode: params.playMode ?? 'live',
     hiddenInformationEnabled: params.hiddenInformationEnabled,
     options: params.options,

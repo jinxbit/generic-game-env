@@ -14,7 +14,7 @@ import type { ActionMarker, AreaId, Empire, EmpireId, LeaderId, PlayerId, Unit, 
 import { areaName, chronicle, count, fail, list, power, typesPublic, unitWords, whose, type Ctx } from './context.ts'
 import { startConflicts } from './conflict.ts'
 import { afterStartConflicts } from './start.ts'
-import { actionEffect, allied, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, leadersIn, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
+import { actionEffect, allied, blitzkrieg, ageOfEmpire, areasOf, arrived, cardOf, claimSpecialOnce, controller, empireGlory, hasEffect, hasLeaderIn, ix, presentIn, removeUnit, religionsOf, specialsOf, statsOf, unitMatches, unitsIn, UNIT_TYPE } from './query.ts'
 import { finishMarker } from './turn.ts'
 import { marriageMove } from './marriage.ts'
 
@@ -295,7 +295,7 @@ export function move(ctx: Ctx, player: PlayerId, unitIds: UnitId[], leaderIds: L
   // Apply. Who held each area entered, before this move changes it (the Hapsburg marriage, c46).
   const heldBefore = path.map((a) => controller(ctx, a))
   const reduced: AreaId[] = []
-  for (const { area } of entered) if (enterVacant(ctx, e, area, builder || actionEffect(ctx, e, 'veniVidiVici'))) reduced.push(area)
+  for (const { area } of entered) if (enterVacant(ctx, area, builder || actionEffect(ctx, e, 'veniVidiVici'))) reduced.push(area)
   const to = path[path.length - 1]
   for (const u of units) {
     u.mp = used.get(u.id) ?? u.mp
@@ -429,10 +429,9 @@ function finishMove(ctx: Ctx, e: Empire, from: AreaId, to: AreaId, units: Unit[]
 }
 
 /** Entering a vacant area without a Builder reduces its city (06.009). */
-function enterVacant(ctx: Ctx, e: Empire, area: AreaId, builder: boolean): boolean {
+function enterVacant(ctx: Ctx, area: AreaId, builder: boolean): boolean {
   const st = ctx.g.areas[area]
   if (presentIn(ctx, area).length > 0 || st.city <= 0 || builder) return false
-  void e
   st.city = previousCityValue(st.city)
   if (st.capitalOf) st.capitalOf = null
   return true
@@ -575,8 +574,6 @@ export function holyWarIdlePenalty(ctx: Ctx): void {
     }
   }
   g.manoeuvred = {}
-  void chronicle
-  void leadersIn
 }
 
 export { afterStartConflicts }

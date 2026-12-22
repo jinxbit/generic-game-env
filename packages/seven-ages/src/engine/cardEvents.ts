@@ -308,7 +308,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
   },
   alms: {
     at: ['civilise'],
-    run(ctx, play) {
+    run(ctx) {
       // Each player gives 1 (2 with fewer than 6 players) to every player with less, from the totals as they stand now;
       // a player short of glory gives to the poorest first (the event's player decides: AMBIG-19).
       const each = ctx.seats.length < 6 ? 2 : 1
@@ -328,7 +328,6 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
         addGlory(ctx, gft.from, -gft.n, `alms for ${playerName(ctx, gft.to)}`)
         addGlory(ctx, gft.to, gft.n, `alms from ${playerName(ctx, gft.from)}`)
       }
-      void play
       if (!gifts.length) say(ctx, 'Alms for the Poor: nobody has less than anybody else.')
     },
   },

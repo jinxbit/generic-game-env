@@ -98,7 +98,6 @@ function cardNames(nos: number[]): string {
 export function freeCounterSets(ctx: Ctx): string[] {
   const used = new Set(Object.values(ctx.g.empires).map((e) => e.counterSet))
   const out: string[] = []
-  for (const p of Object.values(ctx.g.players)) void p
   for (const colour of allColours(ctx)) for (const shade of SHADES) if (!used.has(counterSetId(colour, shade))) out.push(counterSetId(colour, shade))
   return out
 }

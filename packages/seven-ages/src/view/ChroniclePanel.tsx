@@ -13,6 +13,7 @@
 // through them. "Clear all" starts the chronicle over.
 
 import { copyText } from './copyText.ts'
+import { noteStored, useKeepUnsent } from './keepUnsent.ts'
 import { useMemo, useState } from 'react'
 import { annalsAction, annalsBrief, annalsEnd, annalsEndAll, annalsFixRequest, annalsReplyThrough, annalsMarkdown, annalsThrough, chapterAnnals, parseAnnalsReply, unwrittenTurns } from '../chronicleAnnals.ts'
 import { NOTEBOOK_TEMPLATE } from '../chronicleGuide.ts'
@@ -56,6 +57,8 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
   const [isPrivate, setIsPrivate] = useState(false)
   const [asEmpire, setAsEmpire] = useState('')
   const [annalsText, setAnnalsText] = useState('')
+  // What was written here comes back into its box when it couldn't be sent.
+  const keep = useKeepUnsent(state)
   // Where the tab is: the chapters, the index, or an entity's follow page, with back and forward.
   const [nav, setNav] = useState<{ views: string[]; at: number }>({ views: ['chapters'], at: 0 })
   const view = nav.views[nav.at]
@@ -349,7 +352,8 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                   if (annalsTo === null || !me) return
                   const made = annalsAction(annalsText, state, annalsTo, me, cachedFeed(state))
                   if (!made.ok) return
-                  onAction(made.action)
+                  const had = g.annals?.length ?? 0
+                  keep(onAction(made.action), (s) => (s.game.annals?.length ?? 0) > had, () => setAnnalsText((now) => now || annalsText))
                   setAnnalsText('')
                 }}
               >
@@ -381,7 +385,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                   disabled={submitting || !editingNotebook.trim() || me === null}
                   onClick={() => {
                     if (me === null) return
-                    onAction({ type: 'NOTEBOOK', playerId: me, text: editingNotebook })
+                    keep(onAction({ type: 'NOTEBOOK', playerId: me, text: editingNotebook }), (s) => s.game.chronicleNotebook === editingNotebook.trim(), () => setEditingNotebook((now) => now ?? editingNotebook))
                     setEditingNotebook(null)
                   }}
                 >
@@ -430,7 +434,7 @@ export function ChroniclePanel({ state, me, submitting, onAction, loadChat = nul
                 className={button}
                 disabled={submitting || !noteText.trim()}
                 onClick={() => {
-                  onAction({ type: 'NOTE', playerId: me, text: noteText, private: isPrivate, empireId: asEmpire || null })
+                  keep(onAction({ type: 'NOTE', playerId: me, text: noteText, private: isPrivate, empireId: asEmpire || null }), noteStored(state, me, noteText), () => setNoteText((now) => now || noteText))
                   setNoteText('')
                 }}
               >

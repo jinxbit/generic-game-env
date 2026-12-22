@@ -83,4 +83,33 @@ describe('turn note', () => {
     fireEvent.click(screen.getByText('Save now'))
     expect(sent).toMatchObject([{ type: 'NOTE', text: 'Babylon is the real threat.' }])
   })
+
+  it('comes back to the box when it couldn’t be sent, and stays away when it was', async () => {
+    const { s, me } = civiliseTurn()
+    let answer = () => {}
+    const onAction = () => new Promise<void>((resolve) => (answer = resolve)) as unknown as void
+    const at = (state: GameState) => <GameView state={state} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={onAction} platform={platform} />
+    const { rerender } = render(at(s))
+    const save = () => {
+      fireEvent.change(box(), { target: { value: 'Babylon is the real threat.' } })
+      fireEvent.click(screen.getByText('Save now'))
+      expect(box().value).toBe('')
+    }
+    save()
+    await act(async () => answer())
+    expect(box().value).toBe('Babylon is the real threat.')
+    // Refused again, with something new written meanwhile: that stays.
+    save()
+    fireEvent.change(box(), { target: { value: 'Another thought' } })
+    await act(async () => answer())
+    expect(box().value).toBe('Another thought')
+    // Sent: the game holds it, the box stays empty.
+    save()
+    const noted = play(s, { type: 'NOTE', playerId: me, text: 'Babylon is the real threat.', private: s.options.privateNotes, empireId: null }, 1)
+    await act(async () => {
+      rerender(at(noted))
+      answer()
+    })
+    expect(box().value).toBe('')
+  })
 })

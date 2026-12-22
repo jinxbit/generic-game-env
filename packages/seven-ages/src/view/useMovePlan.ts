@@ -98,6 +98,8 @@ export interface MovePlan {
   clickArea: (area: AreaId) => void
   setUnits: (ids: UnitId[]) => void
   setLeaders: (ids: LeaderId[]) => void
+  /** Pick nothing, the area staying open (setUnits and setLeaders each start from what is on screen, so calling both would keep the units). */
+  pickNone: () => void
   sendBack: () => void
   removeMove: (index: number) => void
   /** Pick a planned move's units again (clicking its arrow). */
@@ -246,6 +248,7 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
     },
     setUnits: (units) => update({ units }),
     setLeaders: (leaders) => update({ leaders }),
+    pickNone: () => update({ units: [], leaders: [] }),
     sendBack: () => update({ plan: without(draft.plan, draft.units, draft.leaders), origin: null, target: null, units: [], leaders: [] }),
     removeMove: (i) => update({ plan: draft.plan.filter((_, j) => j !== i), origin: null, target: null, units: [], leaders: [] }),
     pickMove: (i) => {

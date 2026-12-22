@@ -95,6 +95,9 @@ export function beginTurn(ctx: Ctx): void {
   if (ctx.opts.crackTraderFromTurn && g.turn >= ctx.opts.crackTraderFromTurn) g.crackTraderAtTrade = true
   // A room started before rules version 23 can take on committing a lone last unit automatically from a turn on (option `loneCommitFromTurn`, Lior's game, 21 Dec 2026).
   if (ctx.opts.loneCommitFromTurn && g.turn >= ctx.opts.loneCommitFromTurn) g.loneCommit = true
+  // A room started before rules versions 15 and 24 can take on asking for cards only when they matter, and leaving nothing over, from a turn on (options `tighterAsksFromTurn` and `tidyEndsFromTurn`, Lior's game, 22 Dec 2026).
+  if (ctx.opts.tighterAsksFromTurn && g.turn >= ctx.opts.tighterAsksFromTurn) g.tighterAsks = true
+  if (ctx.opts.tidyEndsFromTurn && g.turn >= ctx.opts.tidyEndsFromTurn) g.tidyEnds = true
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []

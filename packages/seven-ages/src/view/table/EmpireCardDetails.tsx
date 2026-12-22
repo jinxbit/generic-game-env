@@ -6,8 +6,9 @@
 // conditional ones, ../startConditionsText.ts), its starting money, trade
 // number, leaders and set-up, its start areas, its named leaders, and its
 // event (when it may be played, its text, and whether this version runs it).
-// The tooltip, which shows neither elsewhere, also asks for the special and
-// the artefact in full; the dock card already shows both above.
+// Both ask for the card's artefact in full (the dock card no longer shows it
+// above: Lior, 21 Dec 2026); the tooltip, which shows it nowhere else, also
+// asks for the special — the dock card shows that above.
 //
 // The card tooltip (./CardTip.tsx) shows the same printed lines for a card in
 // hand.

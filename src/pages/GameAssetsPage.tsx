@@ -156,7 +156,7 @@ export function GameAssetsPage() {
       )}
 
       {assets === null ? (
-        <p className="text-neutral-400">Loading…</p>
+        !error && <p className="text-neutral-400">Loading…</p>
       ) : assets.length === 0 ? (
         <p className="text-neutral-400">No saved {label}s yet.</p>
       ) : (

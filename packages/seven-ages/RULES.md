@@ -418,7 +418,9 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     when both survive); each still manoeuvres on its own marker.
 - **AMBIG-24 (asked only when the card could matter, rules version 15).**
   Lior 2026-12-11: Rout was offered when a battle started though nobody
-  was retreating. From version 15 (`GameData.tighterAsks`):
+  was retreating. From version 15 (`GameData.tighterAsks`; a room started
+  earlier can take it on from a given turn with `tighterAsksFromTurn`, no
+  room button, set by hand):
   - Rout (c48) is played as a side retreats with pursuit (a retreat chosen
     before a round, the loser of a quick conflict, an elephant lost,
     Treachery's loser): the retreat waits while both sides' players holding
@@ -606,6 +608,9 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     stays out of the game. Before, the game could stop for good (left before
     bidding) or end for everyone (left while asked something outside an
     action).
+
+  A room started earlier can take this on from a given turn with
+  `tidyEndsFromTurn` (no room button, set by hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

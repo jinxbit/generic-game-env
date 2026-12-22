@@ -1,6 +1,6 @@
 // The phone while actions are chosen (Lior, 20 Dec 2026): no Plan tab, the
-// Empires right left of the Orders, every empire's card with its marker row in
-// the Orders, and the Harvest laid over the map instead of in a tab (../view/table/MapTable.tsx MobileTable, HarvestOnMap).
+// Empires right left of the Orders, every empire's marker row in the Orders
+// (the highlighted empire's card above its row, Lior 21 Dec 2026), and the Harvest laid over the map instead of in a tab (../view/table/MapTable.tsx MobileTable, HarvestOnMap).
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
@@ -65,7 +65,7 @@ describe('phone action selection', () => {
     expect(screen.getByRole('button', { name: 'Lock in markers' })).toBeTruthy()
   })
 
-  it('lists every empire in the Orders, each its card with its marker row, scrolling down to the next', () => {
+  it('lists every empire in the Orders, each with its marker row, the card only above the highlighted one', () => {
     const s = afterHarvest(2)
     const mine = Object.values(s.game.empires).filter((e) => e.owner === s.players[0].id)
     render(view(s))
@@ -75,6 +75,11 @@ describe('phone action selection', () => {
       expect(within(section).getAllByRole('button', { name: /^(Production|Civilise|Trade) \(/ }).length).toBeGreaterThan(0)
       expect(within(section).queryByLabelText(/^Last Harvest:/)).toBeNull()
     }
+    // Only the highlighted (top) empire shows its card; picking another moves the card there.
+    const cards = () => mine.filter((e) => within(screen.getByRole('region', { name: `Marker for ${e.name}` })).queryByRole('button', { name: /More|Less/ }))
+    expect(cards().map((e) => e.id)).toEqual([mine[0].id])
+    fireEvent.click(within(screen.getByRole('region', { name: `Marker for ${mine[1].name}` })).getByText(mine[1].name))
+    expect(cards().map((e) => e.id)).toEqual([mine[1].id])
   })
 
   it('lays the Harvest over the map, folding away to a button', () => {

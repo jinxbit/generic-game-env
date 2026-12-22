@@ -572,6 +572,20 @@ export interface GameOptions {
    */
   loneCommitFromTurn: number
   /**
+   * From this turn on, a room started before rules version 15 is asked for a
+   * battle card only when it could matter (`GameData.tighterAsks`). Counts
+   * from a turn so the turns already played replay as they were. 0 = off. Set
+   * by hand (Lior's game, 22 Dec 2026).
+   */
+  tighterAsksFromTurn: number
+  /**
+   * From this turn on, a room started before rules version 24 leaves nothing
+   * over when a battle, a Great Temple or a player's part in the game ends
+   * (`GameData.tidyEnds`). Counts from a turn so the turns already played
+   * replay as they were. 0 = off. Set by hand (Lior's game, 22 Dec 2026).
+   */
+  tidyEndsFromTurn: number
+  /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
    * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from
@@ -1393,7 +1407,7 @@ export interface GameData {
   deepReactions?: boolean
   /** The cards' area glory icons as printed (rules version 14): green on yellow-green is land areas, green on light blue is total areas, blue is sea. Under 1-13 a card scores its first transcription (`EmpireSide.gloryBeforeV14`), which had land and total swapped. */
   printedAreaIcons?: boolean
-  /** Card asks only when the card could matter (rules version 15): Rout is asked when a side retreats (window 'retreat'), not before every round; Reserves Forward!, Second Wind and Scorched Earth are asked only when a side lost units last round, has conflict disorder, or the defender can retreat (RULES.md AMBIG-24). */
+  /** Card asks only when the card could matter (rules version 15, or the `tighterAsksFromTurn` game option): Rout is asked when a side retreats (window 'retreat'), not before every round; Reserves Forward!, Second Wind and Scorched Earth are asked only when a side lost units last round, has conflict disorder, or the defender can retreat (RULES.md AMBIG-24). */
   tighterAsks?: boolean
   /** Friendly Natives and Loyal Satrap are played once the empire to start is chosen (rules version 16, window 'startChosen'), on its start areas, rather than before anyone knows which empire it is ('startStart'); the start areas' units convert after that window (RULES.md AMBIG-25). */
   chosenStart?: boolean
@@ -1428,7 +1442,7 @@ export interface GameData {
    */
   loneCommit?: boolean
   /**
-   * Rules version 24: nothing is left over when a battle, a Great Temple or a
+   * Rules version 24 (or the `tidyEndsFromTurn` game option): nothing is left over when a battle, a Great Temple or a
    * player's part in the game ends (RULES.md AMBIG-36). The battle cards of a
    * conflict a nuke ends go to the discard pile; an area is a Great Temple's
    * holy site only while the marker is there (engine/query.ts `greatTempleOf`);

@@ -36,138 +36,40 @@
 // the player signed in with Discord, falling back to their personal webhook
 // URL — see _shared/discordSend.ts.
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { gameLabels } from '../_shared/games.ts'
 import { turnNotificationMessage } from '../../../src/lib/discordNotify.ts'
-import { hasDestination, resolveDiscordUserId, sendDiscordToPlayer } from '../_shared/discordSend.ts'
+import { hasDestination, loadDiscordWebhooks, resolveDiscordUserId, roomText, sendDiscordToPlayer, sendDiscordToUsers } from '../_shared/discordSend.ts'
+import { gameUrlFor, type InvocationLog, lookupFailed, ok, type SendOutcome, serveNotify } from '../_shared/notify.ts'
 import { type GameStateRow, justFinished, newlyPendingActorIds, phaseLabel, turnNumber } from '../_shared/turnNotify.ts'
-
-// --- Discord ---
-
-// SITE_URL is an optional secret (supabase secrets set SITE_URL=...) — without
-// it the message falls back to showing the room code instead of a clickable link.
-// Only the origin is used, so a value that's accidentally a full page URL (e.g.
-// copy-pasted from the browser while testing, like https://site.example/lobby/AB12)
-// still produces a correct link instead of nesting that path into the game URL.
-function gameUrlFor(roomCode: string): string | null {
-  const siteUrl = Deno.env.get('SITE_URL')
-  if (!siteUrl) return null
-  try {
-    return `${new URL(siteUrl).origin}/game/${roomCode}`
-  } catch {
-    // Malformed SITE_URL secret — fall back to the room code rather than emitting a broken link.
-    return null
-  }
-}
 
 // The message itself (turnNotificationMessage) comes from
 // src/lib/discordNotify.ts, shared with the "Send test" button, so the two
 // can't drift apart.
 
-// --- Logging ---
-//
-// One JSON line per invocation (evt: 'notify_discord_turn', written by the
-// Deno.serve wrapper below), in the same shape as gameEnforcement.ts's
-// state_response line, so the Edge Function logs say what each call decided
-// and what Discord answered. Before this the function logged nothing: a
-// skipped ping returned 200 with its reason only in the response body, which
-// the invocation list doesn't show, and a Discord rejection (429 rate limit,
-// 404 deleted webhook) was swallowed outright — so missed pings were
-// invisible. Never log a webhook
-// URL: its token is what lets anyone post into that player's channel.
-interface SendOutcome {
-  playerId?: string
-  userId: string
-  /** Discord's HTTP status, 'no-webhook', 'no-destination', 'invalid-webhook', or 'fetch-error'. */
-  result: number | string
-  /** Discord's error body on a non-2xx, trimmed — it names the reason (e.g. unknown webhook, rate limited). */
-  detail?: string
-}
-
-interface InvocationLog {
-  gameId?: string
-  phase?: string | null
-  round?: number | null
-  nowPending?: string[]
-  sends?: SendOutcome[]
-}
-
-// Delivery (bot DM first, personal webhook as fallback) lives in
-// _shared/discordSend.ts and is best-effort; the outcome is returned so it can
-// be logged. A player with no bot and no webhook resolves without calling
-// Discord, so the log still shows they were due a ping.
-async function sendIfConfigured(supabase: SupabaseClient, userId: string, webhookUrl: string | null | undefined, content: string): Promise<Pick<SendOutcome, 'result' | 'detail'>> {
-  if (!hasDestination(webhookUrl)) return { result: 'no-webhook' }
-  const discordUserId = await resolveDiscordUserId(supabase, userId)
-  const { result, detail } = await sendDiscordToPlayer({ discordUserId, webhookUrl, content })
-  return { result, detail }
-}
-
-// Identical wording to the version this replaces in notify-discord-lifecycle,
-// which still sends the other three lifecycle pings.
-function roomText(name: string, roomCode: string, url: string | null): string {
-  return url ? `[${name}](${url})` : `**${name}** (room \`${roomCode}\`)`
-}
-
 async function handleGameFinished(supabase: SupabaseClient, gameId: string, log: InvocationLog): Promise<Response> {
-  const { data: game } = await supabase.from('games').select('room_code, name, play_mode, game_type').eq('id', gameId).maybeSingle()
+  const { data: game, error: gameError } = await supabase.from('games').select('room_code, name, play_mode, game_type').eq('id', gameId).maybeSingle()
+  if (gameError) return lookupFailed('game', gameError)
   // Live players watched it end over Realtime; hotseat is one shared device.
   // Same async-only rule as the turn ping below.
-  if (!game || game.play_mode !== 'async') return new Response('not an async game', { status: 200 })
+  if (!game || game.play_mode !== 'async') return ok('not an async game')
 
-  const { data: players } = await supabase.from('players').select('user_id').eq('game_id', gameId)
-  if (!players || players.length === 0) return new Response('no players', { status: 200 })
+  const { data: players, error: playersError } = await supabase.from('players').select('user_id').eq('game_id', gameId)
+  if (playersError) return lookupFailed('players', playersError)
+  const userIds = (players as { user_id: string }[]).map((p) => p.user_id)
+  if (userIds.length === 0) return ok('no players')
 
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('user_id, discord_webhook_url')
-    .in(
-      'user_id',
-      players.map((p: { user_id: string }) => p.user_id),
-    )
-
+  const loaded = await loadDiscordWebhooks(supabase, userIds)
+  if ('error' in loaded) return lookupFailed('profiles', loaded.error)
   const message = `**${gameLabels(game.game_type).title}** — ${roomText(game.name, game.room_code, gameUrlFor(game.room_code))} has finished!`
-  const webhookByUserId = new Map(((profiles ?? []) as { user_id: string; discord_webhook_url: string | null }[]).map((p) => [p.user_id, p.discord_webhook_url]))
-  log.sends = await Promise.all(
-    (players as { user_id: string }[]).map(async (player) => ({
-      userId: player.user_id,
-      ...(await sendIfConfigured(supabase, player.user_id, webhookByUserId.get(player.user_id), message)),
-    })),
-  )
-  return new Response('ok', { status: 200 })
+  log.sends = await sendDiscordToUsers(supabase, userIds, loaded.webhooks, message)
+  return ok('ok')
 }
 
-interface DatabaseWebhookPayload {
-  type: string
-  table: string
-  record: GameStateRow | null
-  old_record: GameStateRow | null
-}
-
-Deno.serve(async (req) => {
-  const log: InvocationLog = {}
-  let res: Response
-  try {
-    res = await handle(req, log)
-  } catch (err) {
-    res = new Response(`unexpected error: ${String(err)}`, { status: 500 })
-  }
-  console.log(JSON.stringify({ evt: 'notify_discord_turn', status: res.status, outcome: await res.clone().text(), ...log }))
-  return res
-})
-
-async function handle(req: Request, log: InvocationLog): Promise<Response> {
-  const expectedSecret = Deno.env.get('DISCORD_NOTIFY_WEBHOOK_SECRET')
-  if (expectedSecret && req.headers.get('x-webhook-secret') !== expectedSecret) {
-    return new Response('Unauthorized', { status: 401 })
-  }
-
-  const payload = (await req.json()) as DatabaseWebhookPayload
+serveNotify<GameStateRow>('notify_discord_turn', 'DISCORD_NOTIFY_WEBHOOK_SECRET', async (payload, supabase, log) => {
   if (payload.type !== 'UPDATE' || payload.table !== 'game_state' || !payload.record || !payload.old_record) {
-    return new Response('ignored', { status: 200 })
+    return ok('ignored')
   }
-
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
   // The write that completes a game leaves nobody pending, so these two
   // branches can't both have something to say about the same payload.
@@ -180,7 +82,7 @@ async function handle(req: Request, log: InvocationLog): Promise<Response> {
   const nowPending = newlyPendingActorIds(payload.old_record, payload.record)
   log.nowPending = nowPending
   if (nowPending.length === 0) {
-    return new Response('no new pending players', { status: 200 })
+    return ok('no new pending players')
   }
 
   const gameId = payload.record.game_id
@@ -190,10 +92,10 @@ async function handle(req: Request, log: InvocationLog): Promise<Response> {
     .select('room_code, name, play_mode, game_type')
     .eq('id', gameId)
     .maybeSingle()
-  if (gameError) return new Response(`game lookup failed: ${gameError.message}`, { status: 500 })
+  if (gameError) return lookupFailed('game', gameError)
   // Live players already get pushed the update via Realtime; hotseat is one
   // shared device with nobody to page. Only async games need a ping.
-  if (!game || game.play_mode !== 'async') return new Response('not an async game', { status: 200 })
+  if (!game || game.play_mode !== 'async') return ok('not an async game')
 
   const gameUrl = gameUrlFor(game.room_code)
   const phase = phaseLabel(payload.record.state, game.game_type)
@@ -206,23 +108,18 @@ async function handle(req: Request, log: InvocationLog): Promise<Response> {
     .from('players')
     .select('id, user_id, display_name')
     .in('id', nowPending)
-  if (playersError) return new Response(`players lookup failed: ${playersError.message}`, { status: 500 })
-  if (!players || players.length === 0) return new Response('no matching players', { status: 200 })
+  if (playersError) return lookupFailed('players', playersError)
+  if (!players || players.length === 0) return ok('no matching players')
 
-  const { data: profiles, error: profilesError } = await supabase
-    .from('profiles')
-    .select('user_id, discord_webhook_url')
-    .in(
-      'user_id',
-      players.map((p) => p.user_id),
-    )
-  if (profilesError) return new Response(`profiles lookup failed: ${profilesError.message}`, { status: 500 })
-
-  const webhookByUserId = new Map((profiles ?? []).map((p) => [p.user_id, p.discord_webhook_url]))
+  const loaded = await loadDiscordWebhooks(
+    supabase,
+    players.map((p) => p.user_id),
+  )
+  if ('error' in loaded) return lookupFailed('profiles', loaded.error)
 
   log.sends = await Promise.all(
     players.map(async (player): Promise<SendOutcome> => {
-      const webhookUrl = webhookByUserId.get(player.user_id)
+      const webhookUrl = loaded.webhooks.get(player.user_id)
       if (!hasDestination(webhookUrl)) return { playerId: player.id, userId: player.user_id, result: 'no-webhook' }
 
       // Look up the player's Discord snowflake ID: it addresses the bot DM and
@@ -246,9 +143,9 @@ async function handle(req: Request, log: InvocationLog): Promise<Response> {
           gameUrl,
         }),
       })
-      return { playerId: player.id, userId: player.user_id, ...outcome }
+      return { playerId: player.id, userId: player.user_id, result: outcome.result, detail: outcome.detail }
     }),
   )
 
-  return new Response('ok', { status: 200 })
-}
+  return ok('ok')
+})

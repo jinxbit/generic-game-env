@@ -10,6 +10,7 @@ import type { GameState } from '../rules.ts'
 import type { GameAction } from '../types.ts'
 import { ALL_CARDS, cardById } from '../data/cards/index.ts'
 import { contextFor } from '../rules.ts'
+import { religiousValue } from '../engine/harvest.ts'
 import { productionOutlook } from '../engine/production.ts'
 import { startAge } from '../engine/start.ts'
 import { ageOf, firstLevelOf } from '../data/progress.ts'
@@ -517,6 +518,43 @@ describe('map table', () => {
     // The faith is written across its land on the printed map, like an empire's name on the political map; temple-only land goes unnamed.
     expect(screen.getAllByText('ISLAM').length).toBeGreaterThan(0)
     expect(screen.queryByText('JUDAISM')).toBeNull()
+  })
+
+  it('lists every religion in the Religions tab: its followers, temples and holy sites, then those not on the board', () => {
+    let s = newGame({ players: 2, options: { map: 'ce', cardSets: ['ce'], deusVult: true } })
+    for (let i = 0; i < 3000 && s.status === 'active' && !Object.values(s.game.areas).some((a) => a.heldBy && a.heldBy !== 'kingdom'); i++) s = play(s, simplestMove(s, 1), i)
+    const e = Object.values(s.game.empires).find((x) => Object.values(s.game.areas).some((a) => a.heldBy === x.id))
+    if (!e) throw new Error('no empire on the map')
+    const held = s.game.map.areas.find((a) => a.kind === 'land' && s.game.areas[a.id].heldBy === e.id)!
+    const free = s.game.map.areas.find((a) => a.kind === 'land' && !s.game.areas[a.id].heldBy)!
+    s = arrange(s, (g) => {
+      g.empires[e.id].cardArtefacts.push('islam')
+      g.empires[e.id].defenderOfFaith = 'islam'
+      g.areas[held.id].temple = { religion: 'islam', empireId: e.id }
+      g.areas[held.id].disordered = false
+      g.areas[free.id].temple = { religion: 'judaism', empireId: e.id }
+    })
+    const score = religiousValue(contextFor(s, null), s.game.empires[e.id], 'islam')
+    try {
+      render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Religions' }))
+      const islam = screen.getByRole('region', { name: 'Islam' })
+      expect(islam).toHaveTextContent('1 of 4 markers in play')
+      const row = within(islam).getByRole('button', { name: e.name }).closest('tr')!
+      expect(row).toHaveTextContent('Defender of the faith')
+      expect(within(row).getAllByRole('cell')[1]).toHaveTextContent(String(score))
+      expect(within(islam).getByRole('group', { name: 'Temples' })).toHaveTextContent(`${held.name} (${e.name})`)
+      expect(within(islam).getByRole('group', { name: 'Holy sites' }).querySelector('button')).toBeTruthy()
+      const judaism = screen.getByRole('region', { name: 'Judaism' })
+      expect(judaism).toHaveTextContent('No empire follows it now.')
+      expect(judaism).toHaveTextContent(`${free.name} (nobody)`)
+      expect(screen.getByRole('region', { name: 'Not on the board' })).toHaveTextContent('Buddhism · ages 2–7 · Only on an empire within Range of India')
+      // The button turns the map to the Religion mode.
+      fireEvent.click(screen.getByRole('button', { name: 'Show on the map' }))
+      expect(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Religion' })).toHaveAttribute('aria-pressed', 'true')
+    } finally {
+      localStorage.clear()
+    }
   })
 
   it('plans a whole Manoeuvre from the Orders panel: area, destination, then the units that can get there', () => {

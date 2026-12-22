@@ -265,6 +265,11 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
       .sort((a, b) => HEAVY[b.kind] + (linkAt.has(b.seq) ? 5 : 0) - HEAVY[a.kind] - (linkAt.has(a.seq) ? 5 : 0) || a.seq - b.seq)
       .slice(0, PER_TURN)
       .sort((a, b) => a.seq - b.seq)
+    // A battle told as the capital's fall comes after the disorder it left: the cause goes first.
+    for (const fall of shown.filter((e) => e.kind === 'capitalFalls')) {
+      const k = shown.findIndex((e) => e.kind === 'disorder' && e.seq < fall.seq && e.areas?.[0] === fall.areas?.[0] && /the battle of/.test(e.text))
+      if (k >= 0) shown.splice(shown.indexOf(fall), 0, ...shown.splice(k, 1))
+    }
     const passed = w.links.filter((l) => l.turn === turn && ['land', 'heir', 'faith'].includes(l.kind))
     if (!shown.length && !passed.length) continue
     out.push(`### About ${year(turn)}`, '')
@@ -294,6 +299,14 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
     }
     if (points.length) out.push(`- ${capital(the(state, id))}: ${points.join('; ')}.`)
   }
+  // Which faith each kept, since the record of events says nothing of a people that began with one, or has none.
+  const faiths = w.empires.map((id) => {
+    const held = (state.game.empires[id] ?? state.game.fallen.find((e) => e.id === id))?.cardArtefacts ?? []
+    return { id, own: held.flatMap((a) => (ARTEFACT_BY_ID[a]?.religion ? [ARTEFACT_BY_ID[a].name] : [])) }
+  })
+  out.push('', '## Their faiths at the end', '', ...faiths.filter((f) => f.own.length).map((f) => `- ${capital(the(state, f.id))}: ${list(f.own)}.`))
+  const none = faiths.filter((f) => !f.own.length)
+  if (none.length) out.push(`- No faith is recorded for ${list(none.map((f) => the(state, f.id)))}.`)
   const eras = [...new Set([starting, end].map((t) => ERAS[eraOf(age(state, t))].name))]
   out.push('', `The world went ${eras.length > 1 ? `from ${eras[0]} to ${eras[1]}` : `on in ${eras[0]}`}.`, '')
   if (w.into) {

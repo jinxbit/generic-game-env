@@ -45,6 +45,7 @@ describe('the histories of a game', () => {
       expect(c.almost).toEqual([])
       const text = worldRecord(state, c, spans, feed)
       expect(text).toContain('## What each held')
+      expect(text).toContain('## Their faiths at the end')
       expect(text).not.toMatch(players)
     }
     expect(worldsMarkdown(state, feed)).toContain('Never touched another people')

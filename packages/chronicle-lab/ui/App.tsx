@@ -18,7 +18,7 @@ import type { Job, RunView } from '../src/api.ts'
 import type { BriefOrigins } from '../src/origins.ts'
 import { apiSettingText, commandFor, EFFORTS, MODELS, stepChosen, type ApiSettings, type StepApi } from '../src/commands.ts'
 import type { CompareData } from '../src/compare.ts'
-import { itemKey, itemLabel, listenable } from '../src/items.ts'
+import { itemKey, itemLabel, listenable, WHOLE_TEXTS } from '../src/items.ts'
 import type { JudgeReport } from '../src/judge.ts'
 import type { Recipe, RecipeListing, RecipeView, StepDef } from '../src/recipe.ts'
 import { briefParts } from '../src/metrics.ts'
@@ -846,6 +846,16 @@ function RunScreen({ id, settings, at = [] }: { id: string; settings: Settings |
           )}
         </span>
       </div>
+      {/* Lior, 22 Dec 2026, on his phone: "Where is the download button?" The run's texts to hear, without scrolling to each one's tab. */}
+      {view.files.some((f) => WHOLE_TEXTS.has(f)) && (
+        <div className="bar">
+          {view.files.filter((f) => WHOLE_TEXTS.has(f)).map((f) => (
+            <span key={f}>
+              <Listen id={id} path={f} what={f.replace('.md', '')} />
+            </span>
+          ))}
+        </div>
+      )}
       <div className="bar">
         <span className={`status ${summary?.status ?? 'not run'}`}>{summary?.status ?? 'not run'}</span>
         <span>{config.slices.join(' ') || 'whole game'}</span>
@@ -1114,8 +1124,9 @@ function useFile(id: string, path: string | null): [string | null, () => void] {
  * file: through the device's share menu where the browser can share an .epub
  * (Lior, 22 Dec 2026: "Is there a way to open the iPhone share menu?"), which
  * it only can on an https page, else as a download, saying where it goes.
+ * `what`: the text's name, for the buttons at the top of a run.
  */
-function Listen({ id, path }: { id: string; path: string }) {
+function Listen({ id, path, what }: { id: string; path: string; what?: string }) {
   const [saved, setSaved] = useState(false)
   const [ready, setReady] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -1148,13 +1159,13 @@ function Listen({ id, path }: { id: string; path: string }) {
     <>
       {canShareEpub() && (
         <>
-          <button className="link small" onClick={() => void (ready ? share(ready) : make())} title={title}>
-            {ready ? 'Ready: tap to share' : 'Listen: share'}
+          <button className={what ? '' : 'link small'} onClick={() => void (ready ? share(ready) : make())} title={title}>
+            {ready ? 'Ready: tap to share' : what ? `Listen to the ${what}: share` : 'Listen: share'}
           </button>{' '}
         </>
       )}
-      <a className="small" href={href} download onClick={() => setSaved(true)} title={title}>
-        {canShareEpub() ? 'Save (.epub)' : 'Listen (.epub)'}
+      <a className={what ? 'button' : 'small'} href={href} download onClick={() => setSaved(true)} title={title}>
+        {canShareEpub() ? 'Save (.epub)' : what ? `Listen to the ${what} (.epub)` : 'Listen (.epub)'}
       </a>{' '}
       {error && <span className="error small">{error} </span>}
       {saved && (

@@ -317,7 +317,7 @@ restarting the page.
 
 ## Listening to a run
 
-"Listen (.epub)" on the run page (`lab -- listen <run> [<file>]`, which writes
+"Listen" at the top of a run's page, and beside "Copy text" on each text (`lab -- listen <run> [<file>]`, which writes
 it into `<run>/listen/`) makes an ebook of one of the run's texts, to open in
 [ElevenReader](https://elevenreader.io): the whole annals, storylines, histories,
 witnesses, relations, sources or formats, or one step's `result.md`. It

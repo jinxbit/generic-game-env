@@ -14,6 +14,7 @@ h2 { font-size: 16px; margin: 0; }
 .bar input:not([type]) { min-width: 320px; }
 button { font: inherit; padding: 3px 10px; border: 1px solid #c8c6c0; background: #fff; border-radius: 4px; cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
+a.button { display: inline-block; padding: 3px 10px; border: 1px solid #c8c6c0; background: #fff; border-radius: 4px; color: inherit; text-decoration: none; }
 button.link { border: none; background: none; padding: 0; color: #2a5db0; }
 input, select, textarea { font: inherit; padding: 3px 6px; border: 1px solid #c8c6c0; border-radius: 4px; }
 table { border-collapse: collapse; background: #fff; margin: 8px 0; }

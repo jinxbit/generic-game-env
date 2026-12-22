@@ -54,6 +54,7 @@ describe('the histories of a game', () => {
 it('names peoples plainly whatever their cards say', () => {
   const named = { ...state, game: { ...state.game, fallen: [{ ...Object.values(state.game.empires)[0], name: 'Toltecs, Aztecs' }] } } as unknown as GameState
   expect(tidyNames('Zhou (Chou) trade with the The Shogunate.', named)).toBe('Zhou trade with the Shogunate.')
+  expect(tidyNames('The Qin (Ch’in) rise in Shensi.', named)).toBe('The Qin rise in Shensi.')
   expect(tidyNames('Yucatan falls to the Toltecs, Aztecs; its treasury is plundered.', named)).toBe('Yucatan falls to the Toltecs and Aztecs; its treasury is plundered.')
 })
 

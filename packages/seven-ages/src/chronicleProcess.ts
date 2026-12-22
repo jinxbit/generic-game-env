@@ -72,7 +72,7 @@ const roleOf = (leader: string | undefined) => (/religious/i.test(leader ?? '') 
 /** The cards' own way of naming peoples, made plain: `the The Shogunate`, `Zhou (Chou)`, `Toltecs, Aztecs`. */
 export const tidyNames = (text: string, state: GameState) => [...Object.values(state.game.empires), ...state.game.fallen]
   .reduce((t, { name }) => (name.includes(', ') ? t.replaceAll(name, name.replaceAll(', ', ' and ')) : t), text)
-  .replace(/\bThe The\b/g, 'The').replace(/\bthe The\b/g, 'the').replace(/ \([A-Z][\w-]*\)/g, '')
+  .replace(/\bThe The\b/g, 'The').replace(/\bthe The\b/g, 'the').replace(/ \([A-Z][\w’'-]*\)/g, '')
 
 /** An event for a reader who has never seen the board: eventText, with the last of the game taken out. */
 export function plainEvent(e: ChronicleEvent, state: GameState): string {

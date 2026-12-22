@@ -6,7 +6,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
-import type { GameState } from '../rules.ts'
+import { productionOutlook } from '../engine/production.ts'
+import { contextFor, type GameState } from '../rules.ts'
 import { play, scenarioGame } from '../testing.ts'
 import { GameView } from '../view/GameView.tsx'
 
@@ -80,6 +81,17 @@ describe('phone action selection', () => {
     expect(cards().map((e) => e.id)).toEqual([mine[0].id])
     fireEvent.click(within(screen.getByRole('region', { name: `Marker for ${mine[1].name}` })).getByText(mine[1].name))
     expect(cards().map((e) => e.id)).toEqual([mine[1].id])
+  })
+
+  it('shows the income beside the treasury after production on the Production button', () => {
+    const s = afterHarvest(2)
+    render(view(s))
+    fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    for (const e of Object.values(s.game.empires).filter((x) => x.owner === s.players[0].id)) {
+      const o = productionOutlook(contextFor(s, null), e)
+      const p = within(screen.getByRole('region', { name: `Marker for ${e.name}` })).getByRole('button', { name: /^Production \(/ })
+      expect(p.textContent).toBe(`P${o.remaining < 0 ? `short $${-o.remaining}` : `$${o.remaining}`}income $${o.income.total}`)
+    }
   })
 
   it('lays the Harvest over the map, folding away to a button', () => {

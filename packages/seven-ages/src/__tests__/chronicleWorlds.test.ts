@@ -59,7 +59,7 @@ describe('the histories of a game', () => {
     expect(works.length).toBeGreaterThan(0)
     expect(new Set(works).size).toBe(works.length)
     // Past the end of the lists too: the least used first, so the two in one scene always differ.
-    const used = new Map([...SCENE_WORKS.war, ...SCENE_WANTS].map((x, k) => [x, k % 7 ? 3 : 2]))
+    const used = new Map([...Object.values(SCENE_WORKS).flat(), ...SCENE_WANTS].map((x, k) => [x, k % 7 ? 3 : 2]))
     const [w] = worldsOf(state, feed)
     for (const x of scenesOf(state, feed, w, 2200, used)) {
       expect(x.who[0].work).not.toBe(x.who[1].work)

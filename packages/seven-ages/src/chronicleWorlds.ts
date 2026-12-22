@@ -37,7 +37,7 @@ import type { Storyline } from './chronicleStorylines.ts'
 import { castStoryline, type CastStoryline, type Scene } from './chronicleTellings.ts'
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { eraOf, ERAS } from './data/chronicleRelations.ts'
-import { SCENE_HOURS, SCENE_THINGS, SCENE_WANTS, SCENE_WORKS, type SceneKind } from './data/chronicleScenes.ts'
+import { SCENE_HOURS, SCENE_THINGS, SCENE_WANTS, SCENE_WORKS, type SceneWork } from './data/chronicleScenes.ts'
 import { OUTSIDE_DOMAINS, OUTSIDE_FORMS } from './data/chronicleTerms.ts'
 import type { GameState } from './rules.ts'
 import type { AreaId, EmpireId } from './types.ts'
@@ -216,7 +216,7 @@ const WORDS_PER_SCENE = 350
 export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words: number, used: Map<string, number> = new Map()): Scene[] {
   const all = linksOf(state, feed)
   const fallsBy = (id: EmpireId, turn: number) => state.game.chronicle.some((e) => e.kind === 'empireFalls' && e.empires?.[0] === id && e.turn >= turn && e.turn <= turn + 1)
-  const found: { seq: number; turn: number; kind: SceneKind; peoples: EmpireId[]; worth: number }[] = []
+  const found: { seq: number; turn: number; kind: 'war' | 'faith'; peoples: EmpireId[]; worth: number; followers?: number }[] = []
   for (const l of w.links) {
     if (l.kind !== 'war' || found.some((f) => f.turn === l.turn && f.peoples.includes(l.from) && f.peoples.includes(l.to) && f.seq > l.seq)) continue
     const capitalFell = state.game.chronicle.some((e) => e.seq === l.seq && e.kind === 'capitalFalls')
@@ -230,9 +230,11 @@ export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words:
     const followers = all.filter((l) => l.kind === 'faith' && l.to === id && l.seq > e.seq && l.what.includes(ARTEFACT_BY_ID[artefact].name)).map((l) => l.from)
     // Those in this history through the faith alone would be strangers in it without the moment it began.
     const through = followers.filter((x) => w.empires.includes(x) && !w.links.some((l) => BINDS.includes(l.kind) && (l.from === x || l.to === x)))
-    if (followers.length) found.push({ seq: e.seq, turn: e.turn, kind: 'faith', peoples: [id], worth: 3 + Math.min(4, followers.length) + through.length })
+    if (followers.length) found.push({ seq: e.seq, turn: e.turn, kind: 'faith', peoples: [id], worth: 3 + Math.min(4, followers.length) + through.length, followers: followers.length })
   }
-  const picked: typeof found = []
+  // A faith that others took up outlasts the wars around it: the one most followed always gets its moment.
+  const faith = found.filter((f) => (f.followers ?? 0) >= 2).sort((a, b) => b.followers! - a.followers!)[0]
+  const picked: typeof found = faith ? [faith] : []
   const count = Math.max(2, Math.min(5, Math.round(words / WORDS_PER_SCENE)))
   while (picked.length < count) {
     const left = found.filter((f) => !picked.some((p) => p.turn === f.turn))
@@ -248,7 +250,11 @@ export function scenesOf(state: GameState, feed: NarrativeFeed, w: World, words:
   }
   return picked.sort((a, b) => a.seq - b.seq).map((f) => {
     const sides = f.peoples.length > 1 ? f.peoples : [f.peoples[0], f.peoples[0]]
-    return { seq: f.seq, who: sides.map((people, k) => ({ people, work: roll(SCENE_WORKS[f.kind], `${f.seq}:work:${k}`), wants: roll(SCENE_WANTS, `${f.seq}:wants:${k}`) })), thing: roll(SCENE_THINGS, `${f.seq}:thing`), hour: roll(SCENE_HOURS, `${f.seq}:hour`) }
+    const e = state.game.chronicle.find((x) => x.seq === f.seq)!
+    const water = state.game.map.areas.find((a) => a.id === e.areas?.[0])?.kind !== 'land'
+    // The one who came first, then the one who was there.
+    const works: SceneWork[] = f.kind === 'faith' ? ['faith', 'faith'] : e.kind === 'capitalFalls' ? ['army', 'town'] : water ? ['sea', 'sea'] : ['field', 'field']
+    return { seq: f.seq, who: sides.map((people, k) => ({ people, work: roll(SCENE_WORKS[works[k]], `${f.seq}:work:${k}`), wants: roll(SCENE_WANTS, `${f.seq}:wants:${k}`) })), thing: roll(SCENE_THINGS, `${f.seq}:thing`), hour: roll(SCENE_HOURS, `${f.seq}:hour`) }
   })
 }
 

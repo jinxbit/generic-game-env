@@ -318,6 +318,8 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     }
   }, [menuOpen])
 
+  /** Bumped by "Try again" after the room itself couldn't be read, to read it once more. */
+  const [roomLoadAttempt, setRoomLoadAttempt] = useState(0)
   useEffect(() => {
     if (!roomCode) return
     let cancelled = false
@@ -339,7 +341,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     return () => {
       cancelled = true
     }
-  }, [roomCode])
+  }, [roomCode, roomLoadAttempt])
 
   useEffect(() => {
     if (!session) return
@@ -552,6 +554,8 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * history review read what the server recorded instead.
    */
   const viewLog = isViewLogState(gameState)
+  /** Whether this page holds the whole game rather than one player's view of it: only then can it be copied into a hot seat room. */
+  const seesWholeGame = !!game && !viewLog && (!usesRedactedReads(game) || isAdmin)
   /**
    * Whether a move can be shown before the server confirms it
    * (submitShownAhead): only where this page holds the whole game — hotseat,
@@ -565,17 +569,23 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * again whenever the log has grown past what was fetched.
    */
   const [viewLogHistory, setViewLogHistory] = useState<ViewLogHistory | null>(null)
+  /** That fetch brought nothing back: said where the board would be, with a "Try again" (which clears this, and so fetches again). */
+  const [reviewLoadFailed, setReviewLoadFailed] = useState(false)
   useEffect(() => {
-    if (!viewLog || reviewIndex === null || !game || !gameState) return
+    if (!viewLog || reviewIndex === null || !game || !gameState || reviewLoadFailed) return
     if (viewLogHistory && viewLogHistory.entries.length >= gameState.actionHistory.length) return
     let cancelled = false
-    void getViewLogHistory(game.id).then((history) => {
-      if (!cancelled && history) setViewLogHistory(history)
-    })
+    getViewLogHistory(game.id)
+      .catch(() => null)
+      .then((history) => {
+        if (cancelled) return
+        if (history) setViewLogHistory(history)
+        else setReviewLoadFailed(true)
+      })
     return () => {
       cancelled = true
     }
-  }, [viewLog, reviewIndex, game, gameState, viewLogHistory])
+  }, [viewLog, reviewIndex, game, gameState, viewLogHistory, reviewLoadFailed])
 
   /** The state after the first `index` log entries — replayed, or for a view-log game patched forward from this viewer's genesis view. */
   const reviewStateAt = useCallback(
@@ -890,6 +900,8 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     setLifecycleError(null)
     try {
       await cancelGame(game.id)
+      // Shown at once, not when Realtime echoes this change back: it may not.
+      setGame((prev) => (prev ? { ...prev, status: 'canceled' } : prev))
     } catch (err) {
       setLifecycleError(toAppError(err, 'Failed to cancel room'))
     } finally {
@@ -899,10 +911,12 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
 
   async function handleToggleVisibility() {
     if (!game) return
+    const visibility = game.visibility === 'public' ? 'private' : 'public'
     setLifecycleBusy(true)
     setLifecycleError(null)
     try {
-      await setGameVisibility(game.id, game.visibility === 'public' ? 'private' : 'public')
+      await setGameVisibility(game.id, visibility)
+      setGame((prev) => (prev ? { ...prev, visibility } : prev))
     } catch (err) {
       setLifecycleError(toAppError(err, 'Failed to update visibility'))
     } finally {
@@ -946,6 +960,16 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     return (
       <div className="p-8">
         <ErrorBanner message={loadError.message} details={loadError.details} />
+        <button
+          type="button"
+          onClick={() => {
+            setLoadError(null)
+            setRoomLoadAttempt((n) => n + 1)
+          }}
+          className="mt-4 rounded-md border border-neutral-700 px-4 py-2 text-sm hover:border-neutral-500"
+        >
+          Try again
+        </button>
       </div>
     )
   }
@@ -977,6 +1001,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   })()
 
   function openReview() {
+    setReviewLoadFailed(false)
     setReviewGranularity('turn')
     const stops = turnReviewStops(gameDefinition, gameState?.actionHistory ?? [])
     setReviewIndex(sinceLastTurnStop(stops, gameState?.actionHistory ?? [], me?.id ?? null))
@@ -1106,12 +1131,16 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
           <button
             type="button"
             role="menuitem"
-            disabled={!gameState || duplicating}
+            disabled={!gameState || duplicating || !seesWholeGame}
             onClick={() => {
               setMenuOpen(false)
               void handleDuplicateAsHotseat()
             }}
-            title="Copy this game's current state into a brand-new hot seat room you own. This game keeps going untouched."
+            title={
+              seesWholeGame
+                ? "Copy this game's current state into a brand-new hot seat room you own. This game keeps going untouched."
+                : "This game hides information from you, so it can't be copied from here."
+            }
             className={menuItemClass}
           >
             {duplicating ? 'Duplicating…' : 'Duplicate as hot seat'}
@@ -1456,6 +1485,33 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
           <button type="button" onClick={() => setHotseatActivePlayerId(pendingActorId)} className="rounded-md bg-indigo-600 px-6 py-2 font-medium text-white hover:bg-indigo-500">
             I&apos;m ready — continue
           </button>
+        </div>
+      ) : isReviewingHistory && !displayState ? (
+        // The reviewed point isn't here yet (a view-log game fetches its
+        // history), or can't be shown. A full-window game's own view draws the
+        // review banner, so without this the screen would be black, with no way out.
+        <div className="flex flex-col gap-3 p-3">
+          {platform && reviewBannerNode}
+          {viewLog && !reviewLoadFailed ? (
+            <p className="text-sm text-neutral-400">Loading the history…</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">
+              <span>{viewLog ? "The history couldn't be loaded." : "This point of the game can't be shown."}</span>
+              {viewLog && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    // A click outside the banner leaves the review; this one stays in it.
+                    event.stopPropagation()
+                    setReviewLoadFailed(false)
+                  }}
+                  className="rounded-md border border-red-800 px-3 py-1 hover:border-red-500"
+                >
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         displayState &&

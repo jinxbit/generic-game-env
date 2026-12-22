@@ -162,8 +162,8 @@ Per-game flag `games.settings.ruleEnforcementEnabled` selects which one a
 game uses. It reads as `false` when absent (`createGame()` defaults it to
 `false` when omitted). `CreateGamePage.tsx` always passes `true`, so every
 game created through the UI is enforced; the client-trusted path remains for
-other callers (tests, admin import, duplicate-as-hotseat of a client-trusted
-game).
+other callers (tests, admin import, duplicate-as-hotseat, whose copy is always
+client-trusted).
 
 `games.settings.hiddenInformationEnabled` (only meaningful alongside rule
 enforcement) follows the same split: `createGame()` defaults it to `false`,

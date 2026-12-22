@@ -772,7 +772,8 @@ useful for reproducing a reported game locally without Supabase access or
 the reporter's account. Every seat becomes a local pass-and-play player
 under the admin's own account (same conversion GamePage.tsx's own
 "Duplicate as hot seat" action does for a live game already in this
-project); the game the export came from is never read or modified. Since the export only
+project, which is offered to whoever sees that whole game, so not to a player
+of a hidden-information one); the game the export came from is never read or modified. Since the export only
 carries a `GameState`, not the source game's settings, the new room gets
 defaults — rule enforcement and hidden information both off — except the
 game's own options, recovered from `GameState.options`

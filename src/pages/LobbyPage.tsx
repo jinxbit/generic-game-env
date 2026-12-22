@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useDisplayName } from '../hooks/useDisplayName'
@@ -45,6 +45,9 @@ export function LobbyPage() {
   const gameUi = useGameUi(game?.game_type ?? null)
   const [roomNotFound, setRoomNotFound] = useState(false)
   const [players, setPlayers] = useState<PlayerRow[]>([])
+  /** `players` for the Realtime callback below, which outlives a render. */
+  const playersRef = useRef(players)
+  playersRef.current = players
   const [error, setError] = useState<AppError | null>(null)
   const [busy, setBusy] = useState(false)
   // null = untouched: the field shows the next suggested name (src/lib/localPlayerNames.ts), still editable.
@@ -122,7 +125,13 @@ export function LobbyPage() {
 
   useEffect(() => {
     if (!gameId) return
-    const unsubPlayers = subscribeToPlayers(gameId, () => void load())
+    // Quiet: nobody asked for these refreshes, and the lobby on screen still works without them.
+    // A seat given up also means the host may have deleted the room, which load() then says.
+    const unsubPlayers = subscribeToPlayers(
+      gameId,
+      () => void load(true),
+      (playerId) => playersRef.current.some((p) => p.id === playerId),
+    )
     // Merge onto the last known row rather than replacing it outright: an
     // UPDATE that never touches `settings` (e.g. this Start Game transition
     // itself) can omit it from Realtime's payload entirely once it's stored
@@ -139,7 +148,7 @@ export function LobbyPage() {
     // this client was loading the room) — load() redirects on its own for
     // that case, but without this the gap would otherwise go unnoticed
     // until something else changes and the subscribeToGame callback fires.
-    void load()
+    void load(true)
     return () => {
       unsubPlayers()
       unsubGame()

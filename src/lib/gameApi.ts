@@ -26,6 +26,7 @@ import { applyRedactedGameStateDelta, getGameDefinition, type ChronicleAIRequest
 import type { DeltaReplayContext } from './deltaReplayContext'
 import { applyReplayDelta, deriveBaseFromView, type ReplayDeltaFailure, type ReplayDeltaResponse } from './replayDelta'
 import { applyViewLogResponse, isViewLogState, type ViewLogFailure, type ViewLogHistory, type ViewLogResponse } from './viewLogClient'
+import { onRejoin } from './realtimeRejoin'
 import { VIEW_PUSH_EVENT, viewPushTopic } from './viewPush'
 
 /**
@@ -50,16 +51,20 @@ export async function savePushSubscription(userId: string, subscription: PushSub
   if (!subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys.auth) {
     throw new Error('Incomplete push subscription')
   }
-  const { error } = await supabase.from('push_subscriptions').upsert(
-    {
-      user_id: userId,
-      endpoint: subscription.endpoint,
-      p256dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth,
-    },
-    { onConflict: 'endpoint' },
-  )
+  const { error } = await supabase.from('push_subscriptions').insert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    p256dh: subscription.keys.p256dh,
+    auth: subscription.keys.auth,
+  })
   if (error) throw error
+}
+
+/** Whether this browser's subscription is the signed-in user's: RLS shows only their own rows, not another account's on the same device. */
+export async function ownsPushSubscription(endpoint: string): Promise<boolean> {
+  const { data, error } = await supabase.from('push_subscriptions').select('id').eq('endpoint', endpoint).maybeSingle()
+  if (error) throw error
+  return data !== null
 }
 
 export async function deletePushSubscription(endpoint: string): Promise<void> {
@@ -918,7 +923,7 @@ export function subscribeToPlayers(gameId: string, onChange: () => void): () => 
   const channel = supabase
     .channel(`players:${gameId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `game_id=eq.${gameId}` }, onChange)
-    .subscribe()
+    .subscribe(onRejoin(onChange))
 
   return () => {
     supabase.removeChannel(channel)
@@ -1514,17 +1519,37 @@ export function subscribeToGameState(
     const appliedVersion = getAppliedVersion?.() ?? null
     return !(appliedVersion !== null && typeof version === 'number' && version <= appliedVersion)
   }
-  const fetchIfBehind = (version: unknown) => {
+  let closed = false
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const later = (run: () => void, ms: number) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      run()
+    }, ms)
+    timers.add(timer)
+  }
+  const fetchIfBehind = (version: unknown, attempt = 0) => {
     if (!isBehind(version)) return
-    void fetchState().then((snapshot) => {
-      if (snapshot) onChange(snapshot)
-    })
+    fetchState().then(
+      (snapshot) => {
+        if (snapshot) onChange(snapshot)
+      },
+      () => {
+        // Nothing else would fetch this move until the next one arrives.
+        if (closed || attempt >= STATE_FETCH_RETRY_MS.length) return
+        later(() => fetchIfBehind(version, attempt + 1), STATE_FETCH_RETRY_MS[attempt])
+      },
+    )
+  }
+  /** After the channel was down: asks only for the version, and fetches the state if a move was missed. */
+  const fetchIfMissed = async () => {
+    const { data } = await supabase.from('game_state_meta').select('version').eq('game_id', gameId).maybeSingle()
+    if (data && !closed) fetchIfBehind(data.version)
   }
 
   // The view push (see subscribeToViewPush below): while it's connected, a
   // ping waits briefly for this client's own patch before paying for a fetch.
   const push = redacted && pushUserId ? subscribeToViewPush(gameId, pushUserId, onChange, getAppliedVersion, getAppliedState, fetchIfBehind) : null
-  const timers = new Set<ReturnType<typeof setTimeout>>()
 
   const channel = supabase
     .channel(`game_state:${gameId}`)
@@ -1538,21 +1563,21 @@ export function subscribeToGameState(
           fetchIfBehind(newVersion)
           return
         }
-        const timer = setTimeout(() => {
-          timers.delete(timer)
-          fetchIfBehind(newVersion)
-        }, VIEW_PUSH_GRACE_MS)
-        timers.add(timer)
+        later(() => fetchIfBehind(newVersion), VIEW_PUSH_GRACE_MS)
       },
     )
-    .subscribe()
+    .subscribe(onRejoin(() => void fetchIfMissed()))
 
   return () => {
+    closed = true
     for (const timer of timers) clearTimeout(timer)
     push?.unsubscribe()
     supabase.removeChannel(channel)
   }
 }
+
+/** The waits before trying a failed fetch of a new state again; after the last, the next move or return to the tab fetches. */
+const STATE_FETCH_RETRY_MS = [1000, 3000, 10_000, 30_000]
 
 /**
  * How long a `game_state_meta` ping waits for this client's view push before

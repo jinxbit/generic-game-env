@@ -27,6 +27,8 @@ export function useDisplayName(user: User | null): DisplayNameState {
   useEffect(() => {
     if (!userId) return
     let cancelled = false
+    // Not the previous account's name while this one's loads, or if it fails to.
+    setProfileDisplayName(null)
     setLoading(true)
     void getProfileDisplayName(userId)
       .then((name) => {

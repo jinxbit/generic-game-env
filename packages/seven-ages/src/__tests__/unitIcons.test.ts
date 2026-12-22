@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { UNIT_TYPES } from '../data/units.ts'
 import { SITE_ICONS, UNIT_ICONS } from '../view/unitIcons.tsx'

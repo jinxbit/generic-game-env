@@ -31,7 +31,7 @@
 // ../_shared/gameEnforcement.ts). Anything inconsistent just costs one full
 // response rather than a wrong splice.
 import { redactStateForPlayer, revealedGameStateView } from '@game-platform/sdk'
-import { buildGenesisState, canReadGameState, corsHeaders, getCallerUserId, historyEntryReader, hydrateForResponse, jsonResponse, loadFullGameAndPlayers, loadGameContext, respondWithState, respondWithViewLog, serviceRoleClient } from '../_shared/gameEnforcement.ts'
+import { buildGenesisState, canReadGameState, getCallerUserId, historyEntryReader, hydrateForResponse, jsonResponse, loadFullGameAndPlayers, loadGameContext, respondWithState, respondWithViewLog, serveGameEndpoint, serviceRoleClient } from '../_shared/gameEnforcement.ts'
 import { hasHistoryStubsFrom, hydrateStateHistory } from '../../../src/lib/historyStubs.ts'
 
 interface GetGameStateRequest {
@@ -63,9 +63,7 @@ interface GetGameStateRequest {
   history?: boolean
 }
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-
+serveGameEndpoint('get-game-state', async (req) => {
   const callerUserId = await getCallerUserId(req)
   if (!callerUserId) return jsonResponse(401, { ok: false, error: 'Not authenticated.' })
 

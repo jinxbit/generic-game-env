@@ -63,6 +63,7 @@ import { Orders, PhoneOrders } from './Orders.tsx'
 import { PlanDockTarget } from './PlanDock.tsx'
 import { TurnNoteBox, useTurnNote } from './TurnNote.tsx'
 import { StanceWindow, useStances } from './Stances.tsx'
+import { ReligionsPanel } from './Religions.tsx'
 import { TreasuryPanel } from './Treasury.tsx'
 import { ProgressTrack } from './ProgressTrack.tsx'
 import { DockContent, FloatingPanels, PopoutWindow, type RenderPanel } from './Panels.tsx'
@@ -347,16 +348,43 @@ function modeShade(t: Table): Record<AreaId, 'dark' | 'light'> | undefined {
  */
 function modeTint(t: Table): Record<AreaId, string> | undefined {
   if (t.mode !== 'religion') return undefined
+  const shades = faithShades(t.g)
   const out: Record<AreaId, string> = {}
   for (const area of t.g.map.areas) {
     if (area.kind !== 'land') continue
     const a = t.g.areas[area.id]
-    const e = a?.heldBy && a.heldBy !== 'kingdom' ? t.g.empires[a.heldBy] : null
-    const r = e ? religionsOf(e)[0] : null
-    if (r) out[area.id] = RELIGION_COLOUR[r]
+    const shade = a?.heldBy && a.heldBy !== 'kingdom' ? shades.get(a.heldBy) : undefined
+    if (shade) out[area.id] = shade
     else if (a?.temple) out[area.id] = mixColour(RELIGION_COLOUR[a.temple.religion], '#475569', 0.55)
   }
   return out
+}
+
+/** Steps an empire's shade takes from its religion's colour, towards white (+) or black (−), one per empire of that faith in turn: slight, so the faith still reads at a glance (Lior, 21 Dec 2026: "differentiate different empires by slight variation of colors"). */
+const SHADE_STEPS = [0, -0.22, 0.28, -0.4, 0.45, -0.55]
+/** A pale colour (Christianity's) only darkens: lightening it would change nothing. */
+const SHADE_STEPS_PALE = [0, -0.15, -0.3, -0.42, -0.52, -0.6]
+
+/** Each empire with a religion: the shade of its first religion's colour its land is washed in, a different one for each empire sharing the faith. */
+function faithShades(g: GameData): Map<EmpireId, string> {
+  const seen = new Map<Religion, number>()
+  const out = new Map<EmpireId, string>()
+  for (const e of Object.values(g.empires)) {
+    const r = religionsOf(e)[0]
+    if (!r) continue
+    const i = seen.get(r) ?? 0
+    seen.set(r, i + 1)
+    const base = RELIGION_COLOUR[r]
+    const steps = isPale(base) ? SHADE_STEPS_PALE : SHADE_STEPS
+    const step = steps[i % steps.length]
+    out.set(e.id, step === 0 ? base : mixColour(base, step < 0 ? '#0b1220' : '#ffffff', Math.abs(step)))
+  }
+  return out
+}
+
+function isPale(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 200
 }
 
 /** The religion map's names: each faith written across the land its holders colour (not the faint temple-only land), like the political map's empire names (Lior, 20 Dec 2026). */
@@ -382,28 +410,48 @@ function religionKey(g: GameData): { religion: Religion; empires: Empire[]; temp
   return (Object.keys(RELIGION_COLOUR) as Religion[]).filter((r) => out.has(r)).map((r) => out.get(r)!)
 }
 
-/** The religion map's key, under the mode bar: each religion's colour and sign, who holds it, its temples. */
-function ReligionKey({ t }: { t: Table }) {
+/** The religion map's key, under the mode bar: each religion's colour and sign, the empires holding it in their own shades, its temples. Folds away like the mode bar: open at first on a desktop, folded on a phone (Lior, 21 Dec 2026). */
+function ReligionKey({ t, compact = false }: { t: Table; compact?: boolean }) {
+  const [open, setOpen] = useState(!compact)
   const rows = religionKey(t.g)
+  const shades = faithShades(t.g)
+  const fold = (
+    <button type="button" className="flex w-full items-center justify-between gap-2 text-left text-neutral-300 hover:text-white" aria-expanded={open} onClick={() => setOpen(!open)} title={open ? 'Hide the religions key' : 'Show the religions key'}>
+      <span className="font-semibold">Religions</span>
+      <span aria-hidden>{open ? '▴' : '▾'}</span>
+    </button>
+  )
   return (
     <div className="pointer-events-auto max-w-xs rounded border border-neutral-700 bg-neutral-900/90 px-2 py-1.5 text-xs text-neutral-200" aria-label="Religions">
-      {rows.length === 0 && <div className="text-neutral-400">No religion on the board yet.</div>}
-      {rows.map(({ religion, empires, temples }) => (
-        <div key={religion} className="flex items-start gap-1.5 py-0.5">
-          <svg viewBox="0 0 10 10" className="mt-px h-4 w-4 shrink-0" aria-hidden>
-            <circle cx={5} cy={5} r={4.6} fill={RELIGION_COLOUR[religion]} stroke="#0b0f17" strokeWidth={0.5} />
-            <ReligionSign religion={religion} cx={5} cy={5} size={6.4} back={RELIGION_COLOUR[religion]} />
-          </svg>
-          <div>
-            <span className="font-semibold">{religionName(religion)}</span>
-            <span className="text-neutral-400">
-              {empires.length ? ` · ${empires.map((e) => e.name).join(', ')}` : ' · no empire'}
-              {temples ? ` · ${temples} temple${temples === 1 ? '' : 's'}` : ''}
-            </span>
-          </div>
+      {fold}
+      {open && (
+        <div className="mt-1">
+          {rows.length === 0 && <div className="text-neutral-400">No religion on the board yet.</div>}
+          {rows.map(({ religion, empires, temples }) => (
+            <div key={religion} className="flex items-start gap-1.5 py-0.5">
+              <svg viewBox="0 0 10 10" className="mt-px h-4 w-4 shrink-0" aria-hidden>
+                <circle cx={5} cy={5} r={4.6} fill={RELIGION_COLOUR[religion]} stroke="#0b0f17" strokeWidth={0.5} />
+                <ReligionSign religion={religion} cx={5} cy={5} size={6.4} back={RELIGION_COLOUR[religion]} />
+              </svg>
+              <div>
+                <span className="font-semibold">{religionName(religion)}</span>
+                <span className="text-neutral-400">
+                  {empires.length ? ' · ' : ' · no empire'}
+                  {empires.map((e, i) => (
+                    <span key={e.id} className="whitespace-nowrap">
+                      {i > 0 && ', '}
+                      {shades.has(e.id) && religionsOf(e)[0] === religion && <span className="mr-0.5 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]" style={{ background: shades.get(e.id) }} aria-hidden />}
+                      {e.name}
+                    </span>
+                  ))}
+                  {temples ? ` · ${temples} temple${temples === 1 ? '' : 's'}` : ''}
+                </span>
+              </div>
+            </div>
+          ))}
+          {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Each empire in its own shade of its faith. Faint: a temple in land whose holder has no religion.</div>}
         </div>
-      ))}
-      {rows.length > 0 && <div className="mt-0.5 text-[11px] text-neutral-500">Faint: a temple in land whose holder has no religion.</div>}
+      )}
     </div>
   )
 }
@@ -589,6 +637,8 @@ function usePanelRenderer(t: Table & { focus: number | null; setFocus: (id: numb
         return <HarvestPanel t={t} />
       case 'events':
         return <EventsPanel t={t} />
+      case 'religions':
+        return <ReligionsPanel t={t} />
       case 'log':
         return platform?.log ?? <ul className="text-xs text-neutral-300">{t.g.lastEvents.map((x, i) => <li key={i}>{x}</li>)}</ul>
       case 'combat':
@@ -621,6 +671,15 @@ function EventsIcon() {
     <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
       <rect x="3.5" y="1.5" width="9" height="13" rx="1.5" />
       <path d="M8 4.5l.9 2.6 2.6.9-2.6.9L8 11.5l-.9-2.6L4.5 8l2.6-.9Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** A temple front, drawn in the text colour: the Religions panel's icon on the folded dock's strip. */
+function ReligionsIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="mx-auto h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2 6 8 2l6 4ZM4 6v6M8 6v6M12 6v6M2 13.5h12" />
     </svg>
   )
 }
@@ -752,7 +811,7 @@ function MapStage({ t, api, platform, render, focus, compact = false, onAreaPick
       />
       <div className={`pointer-events-none absolute top-2 left-2 z-20 flex flex-col gap-2 max-w-[calc(100%-1rem)]`}>
         <MapModeBar t={t} api={api} compact={compact} />
-        {t.mode === 'religion' && <ReligionKey t={t} />}
+        {t.mode === 'religion' && <ReligionKey t={t} compact={compact} />}
         {platform?.reviewBanner && <div className="pointer-events-auto">{platform.reviewBanner}</div>}
         {platform?.notices && <div className="pointer-events-auto max-w-xl">{platform.notices}</div>}
       </div>
@@ -863,7 +922,7 @@ export function MapTable(props: Props) {
                             left.current?.expand()
                           }}
                         >
-                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : PANEL_ICON[id]}
+                          {id === 'harvest' ? <HarvestIcon /> : id === 'events' ? <EventsIcon /> : id === 'religions' ? <ReligionsIcon /> : PANEL_ICON[id]}
                           {badges[id as keyof typeof badges] ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-sky-600 px-1 text-[9px] font-semibold text-white">{badges[id as keyof typeof badges]}</span> : null}
                         </button>
                       ))}
@@ -1026,6 +1085,7 @@ function MobileTable({ t, api, platform, render }: { t: Table & { focus: number 
     { id: 'chronicle', label: 'Chronicle', render: () => render('chronicle') },
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
     { id: 'treasury', label: 'Money', render: () => <TreasuryPanel t={t} compact /> },
+    { id: 'religions', label: 'Religions', render: () => <ReligionsPanel t={t} /> },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     !choosing && harvestTab,
     choosing && combatTab,

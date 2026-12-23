@@ -200,7 +200,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           )}
           {aim !== null && !choiceAreas && choices.length > 0 && pickCount === 1 && (
             <div>
-              <div className="mb-1 text-[11px] text-neutral-400">Then</div>
+              <div className="mb-1 text-[11px] text-neutral-400">{choices.every((c) => c.sum) ? 'Take money from' : 'Then'}</div>
               <div className="flex flex-wrap gap-1.5">
                 {offers.map((c) => {
                   const s = c.sum

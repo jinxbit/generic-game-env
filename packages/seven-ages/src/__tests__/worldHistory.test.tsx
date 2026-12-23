@@ -10,6 +10,7 @@ import type { GameState } from '../rules.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { AnnalEntry, GameData } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
+import { earnedTurn, GloryByTurn } from '../view/table/GloryByTurn.tsx'
 import { GloryGraph } from '../view/table/GloryGraph.tsx'
 import { changesText, eventLine, worldHistory, yearsOf, type WorldMoment } from '../view/table/worldHistory.ts'
 
@@ -119,6 +120,16 @@ describe('the moments of the world', () => {
     expect(eventLine(harvest, (id) => id, true)).toMatch(/^Harvest of turn \d+\.$/)
   })
 
+  it('keep each turn’s earnings apart, adding up to the totals', async () => {
+    const now = (await worldHistory().read(pastOf(live)))!.at(-1)!
+    const sums: Record<string, number> = {}
+    for (const row of Object.values(now.earned)) for (const [id, n] of Object.entries(row)) sums[id] = (sums[id] ?? 0) + n
+    expect(sums).toEqual(Object.fromEntries(Object.entries(now.glory).filter(([, n]) => n)))
+    const harvest = live.game.chronicle.findLast((e) => e.kind === 'harvest')!
+    const lines = harvest.data!.lines as { empireId: string; glory: number }[]
+    for (const l of lines) if (l.glory) expect(now.earned[harvest.turn][l.empireId]).toBeGreaterThanOrEqual(l.glory)
+  })
+
   it('are dated from the annals, where they are written', async () => {
     const moments = (await worldHistory().read(pastOf(live)))!
     const i = moments.findIndex((m) => m.events.length)
@@ -207,6 +218,31 @@ describe('the History map', { timeout: 30000 }, () => {
     expect(document.querySelector('[data-glory-line="bought:p2"]')).toBeTruthy()
     rerender(graph(at - 1))
     expect(screen.queryByText(/Bought by Ben/)).toBeNull()
+  })
+
+  it('shows the glory each empire earned in the turn shown', async () => {
+    const moments = (await worldHistory().read(pastOf(live)))!
+    const at = moments.findIndex((m) => m.events.some((e) => e.kind === 'harvest' && Object.keys(m.earned[e.turn] ?? {}).length))
+    const turn = moments[at].events.find((e) => e.kind === 'harvest')!.turn
+    const { earned } = moments.at(-1)!
+    expect(earnedTurn(moments[at], earned)).toBe(turn)
+    render(<GloryByTurn moments={moments} at={at} axis={null}>{null}</GloryByTurn>)
+    const list = screen.getByRole('list', { name: `Glory earned in turn ${turn}` })
+    expect(within(list).getAllByRole('button').length).toBe(Object.values(earned[turn]).filter(Boolean).length)
+    expect(document.querySelectorAll(`[data-turn="${turn}"] [data-earned]`).length).toBe(Object.values(earned[turn]).filter(Boolean).length)
+    // The turn being played has none yet: the last one scored shows instead.
+    expect(earnedTurn({ ...moments.at(-1)!, turn: 99, events: [] }, earned)).toBe(Math.max(...Object.keys(earned).map(Number)))
+  })
+
+  it('minimises to the play controls and back', async () => {
+    render(view(slots(async () => pastOf(live))))
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Minimise to the play controls' }, SLOW))
+    expect(screen.queryByRole('slider', { name: 'Moment in history' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Chart' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole history panel' }))
+    expect(screen.getByRole('slider', { name: 'Moment in history' })).toBeTruthy()
   })
 
   it('plays on by itself from the beginning', async () => {

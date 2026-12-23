@@ -58,7 +58,7 @@ export function boughtLines(moments: WorldMoment[], players: Buyer[]): GloryLine
 }
 
 /** A round step giving two to four lines up to `most`. */
-function gridStep(most: number): number {
+export function gridStep(most: number): number {
   for (let unit = 1; ; unit *= 10) for (const n of [1, 2, 5]) if (most / (n * unit) <= 4) return n * unit
 }
 

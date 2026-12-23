@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { CE_MAP } from '../data/maps/ce.ts'
 import { LATE_BORDERS } from '../engine/map.ts'
 import { nameLines } from '../view/grid/GridMap.tsx'
-import { gridDistance, gridFor } from '../view/grid/gridLayout.ts'
+import { gridDistance, gridFor, insetShape, topBand } from '../view/grid/gridLayout.ts'
 
 const g = gridFor('ce-world')!
 type Seg = [number, number, number, number]
@@ -74,29 +74,49 @@ describe('CE grid map', () => {
   })
 
   /** Whether a point lies inside a shape (even-odd). */
-  const inside = (edges: Seg[], x: number, y: number) => edges.filter(([x1, y1, x2, y2]) => x1 === x2 && x1 > x && Math.min(y1, y2) < y && y < Math.max(y1, y2)).length % 2 === 1
+  const inside = (edges: Seg[], x: number, y: number) => edges.filter(([x1, y1, x2, y2]) => y1 > y !== y2 > y && x < x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)).length % 2 === 1
 
-  it('draws every area right-angled, with a clear rectangle near its square for its contents', () => {
+  it('draws every land area as a tile on its own square, straight or at 45 degrees, with room for its contents', () => {
     for (const a of CE_MAP.areas) {
       const edges = segments(g.shapes.get(a.id)!)
-      for (const [x1, y1, x2, y2] of edges) expect(x1 === x2 || y1 === y2, a.id).toBe(true)
+      for (const [x1, y1, x2, y2] of edges) expect(x1 === x2 || y1 === y2 || Math.abs(Math.abs(x2 - x1) - Math.abs(y2 - y1)) < 1e-6, a.id).toBe(true)
       const r = g.rooms.get(a.id)!
-      // Every quarter square of the room is in the shape (a sea's may lie across the seam, in its other copy).
-      for (let x = r.x + 0.125; x < r.x + r.w; x += 0.25)
-        for (let y = r.y + 0.125; y < r.y + r.h; y += 0.25) expect(inside(edges, x, y) || inside(edges, x - g.w, y) || inside(edges, x + g.w, y), `${a.id} ${x},${y}`).toBe(true)
+      // The room is in the shape but for the cut corners (a sea's may lie across the seam, in its other copy).
+      for (let x = r.x + 0.05; x < r.x + r.w; x += 0.1)
+        for (let y = r.y + 0.05; y < r.y + r.h; y += 0.1) {
+          const corner = Math.min(x - r.x, r.x + r.w - x) + Math.min(y - r.y, r.y + r.h - y) < 0.21
+          if (!corner) expect(inside(edges, x, y) || inside(edges, x - g.w, y) || inside(edges, x + g.w, y), `${a.id} ${x},${y}`).toBe(true)
+        }
       if (a.kind !== 'land') continue
-      // A mainland area keeps about a square's room for its units; only a wide one may be lower.
-      if (!g.islands.has(a.id)) expect(r.w >= 1 && r.w * r.h >= 0.9, a.id).toBe(true)
+      // On its own square, at most one arm of a neighbour across it.
       const [cx, cy] = g.anchor.get(a.id)!
-      expect(Math.abs(r.x + r.w / 2 - cx - 0.5) <= 1.25 && Math.abs(r.y + r.h / 2 - cy - 0.5) <= 1.25, a.id).toBe(true)
+      expect(r.x >= cx && r.y >= cy && r.x + r.w <= cx + 1 + 1e-9 && r.y + r.h <= cy + 1 + 1e-9, a.id).toBe(true)
+      expect(r.w * r.h, a.id).toBeGreaterThanOrEqual(g.islands.has(a.id) ? 0.63 : 0.79)
       // The three copies of the world are drawn one over the next: land across the seam would be cut.
       for (const [x1] of edges) expect(x1 >= 0 && x1 <= g.w, a.id).toBe(true)
     }
   })
 
+  it('draws a tile a little inside its shape, with its terrain band at the top', () => {
+    const box = (d: string) => {
+      const pts = segments(d)
+      const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])]
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+    }
+    for (const a of CE_MAP.areas.filter((x) => x.kind === 'land')) {
+      const [outer, inner] = [box(g.shapes.get(a.id)!), box(insetShape(g, a.id, 0.025))]
+      inner.forEach((v, i) => expect(v, a.id).toBeCloseTo(outer[i] + (i < 2 ? 0.025 : -0.025), 1))
+      const r = g.rooms.get(a.id)!
+      const band = box(topBand(g, a.id, 0.05, 0.1))
+      expect(band[1], a.id).toBeCloseTo(r.y + 0.05, 2)
+      expect(band[3], a.id).toBeCloseTo(r.y + 0.15, 2)
+      expect(band[2] - band[0], a.id).toBeGreaterThan(0.5)
+    }
+  })
+
   it('has every two bordering land areas touch, except across a crossing arrow', () => {
     const land = new Set(CE_MAP.areas.filter((a) => a.kind === 'land').map((a) => a.id))
-    const apart = CE_MAP.borders.filter((b) => land.has(b.a) && land.has(b.b) && !b.arrow && sharedEdge(b.a, b.b, 0.25) === 0).map((b) => `${b.a}-${b.b}`)
+    const apart = CE_MAP.borders.filter((b) => land.has(b.a) && land.has(b.b) && !b.arrow && sharedEdge(b.a, b.b, 0.14) === 0).map((b) => `${b.a}-${b.b}`)
     expect(apart).toEqual([])
   })
 
@@ -104,8 +124,8 @@ describe('CE grid map', () => {
     for (const a of CE_MAP.areas) {
       const r = g.rooms.get(a.id)!
       // Drawing units: 24 a square, less a margin (GridMap.tsx ContentsList).
-      expect(nameLines(a.name, r.w * 24 - 2.4, 3.7).size, a.id).toBeGreaterThanOrEqual(2.7)
-      expect(r.w >= 0.75 && r.h >= 0.75, a.id).toBe(true)
+      expect(nameLines(a.name, r.w * 24 - 1.4, 4).size, a.id).toBeGreaterThanOrEqual(2.3)
+      expect(r.w >= 0.8 - 1e-9 && r.h >= 0.8 - 1e-9, a.id).toBe(true)
     }
   })
 
@@ -114,7 +134,7 @@ describe('CE grid map', () => {
     const missing: string[] = []
     let shared = 0
     for (const b of CE_MAP.borders) {
-      if (sharedEdge(b.a, b.b, 0.2) > 0) shared++
+      if (sharedEdge(b.a, b.b) > 0) shared++
       else if (!connectors.has(`${b.a}|${b.b}`)) missing.push(`${b.a}-${b.b}`)
     }
     expect(missing).toEqual([])
@@ -123,7 +143,8 @@ describe('CE grid map', () => {
   })
 
   // Side by side on the grid although the areas aren't neighbours.
-  const KNOWN_FALSE = ['galapagos-pacificIslands', 'theFaeroes-wales']
+  // The Coral Sea meets The Solomons between Papua, the Bismarck Archipelago and the Solomons, under the land strips that join those.
+  const KNOWN_FALSE = ['theSolomons-coralSea']
 
   it('draws the Pillars of Hercules touching the Western Mediterranean, through the strait', () => {
     expect(sharedEdge('pillarsOfHercules', 'westernMediterranean', 0.2)).toBeGreaterThan(0)

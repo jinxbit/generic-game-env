@@ -266,4 +266,31 @@ describe('which move ends an empire’s action', () => {
     expect(ending).not.toBeNull()
     expect(endsAction(ending!.s, ending!.me, ending!.holder, ending!.a)).toBe(true)
   })
+
+  it('not a battle commit that resolves the last battle, the defender having committed already: Commit goes at once', () => {
+    let s = newGame({ players: 3 })
+    let last: { s: GameState; a: GameAction; holder: string; me: string } | null = null
+    for (let i = 0; i < 12000 && s.status === 'active' && !last; i++) {
+      const a = simplestMove(s, 1)
+      const st = s.game.step
+      const holder = stanceHolder(s, a.playerId)
+      const after = play(s, a, i)
+      const marker = (x: GameState) => ('marker' in x.game.step ? x.game.step.marker : null)
+      if (holder && a.type === 'COMMIT' && st.kind === 'conflicts' && st.conflict?.defender.ready && marker(after) !== marker(s) && stancePrompts(s, holder).size) last = { s, a, holder, me: a.playerId }
+      s = after
+    }
+    expect(last).not.toBeNull()
+    expect(endsAction(last!.s, last!.me, last!.holder, last!.a)).toBe(false)
+    // On the battle board: the commit is sent, and no stance window opens.
+    const sent: GameAction[] = []
+    show(last!.s, last!.me, (a) => void sent.push(a))
+    for (let n = 0; n < 40; n++) {
+      const held = screen.queryAllByTitle('Commit one (to the front line)')
+      if (!held.length) break
+      fireEvent.click(held[0])
+    }
+    fireEvent.click(screen.getByRole('button', { name: /^Commit \d+/ }))
+    expect(sent.map((a) => a.type)).toEqual(['COMMIT'])
+    expect(screen.queryByRole('dialog', { name: /^Stances/ })).toBeNull()
+  })
 })

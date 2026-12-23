@@ -24,8 +24,10 @@
 //
 // Which move is the last: the rules dry-run it on the current state (as
 // ../probe.ts does): when the game has moved past this empire's action marker
-// afterwards, its action is over (a battle commit, which only hands the turn
-// to the defender, is not). If the dry run can't tell (a hidden-state throw),
+// afterwards, its action is over. A move made in a battle (a commit, a retreat)
+// is never held, even when it ends the action: the battle comes first, and the
+// window in its place read as Commit not working (Lior, 23 Dec 2026). If the
+// dry run can't tell (a hidden-state throw),
 // a move that says it ends (END_ACTION, `end: true`) counts.
 //
 // Story only: it never adds a rules step. Private when the game allows
@@ -59,10 +61,13 @@ const markerOf = (step: GameState['game']['step']): string | null => ('marker' i
 
 /**
  * Whether this move ends `holder`'s action (see the header): the game moves
- * past its marker. Not merely "someone else acts now": a battle commit hands
- * the turn to the defender mid-action (Lior's bug, 11 Dec 2026).
+ * past its marker. Never a move made in a battle: it may hand the turn to the
+ * defender mid-action (Lior's bug, 11 Dec 2026), or resolve the last round at
+ * once when the defender has already committed, such as its lone unit
+ * (committed automatically), and neither may wait on the window (23 Dec 2026).
  */
 export function endsAction(state: GameState, me: PlayerId, holder: EmpireId, a: GameAction): boolean {
+  if (state.game.step.kind === 'conflicts') return false
   try {
     const r = gameDefinition.applyAction(state, a, createRandom('ui-stance', state.actionHistory.length))
     if (!r.ok) return false

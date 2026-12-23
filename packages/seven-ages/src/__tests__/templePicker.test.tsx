@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
+import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { simplestMove } from '../bots.ts'
 import { contextFor, gameDefinition, type GameState } from '../rules.ts'
 import { ix, landAreasOf } from '../engine/query.ts'
@@ -75,6 +76,34 @@ describe('Temples in the Civilise planner', () => {
     fireEvent.click(within(areaStep).getByRole('button', { name: new RegExp(`^${name(areas[0])}`) }))
     // The plan now holds that temple.
     expect(document.body.textContent).toContain(`Temple of Islam in ${name(areas[0])}`)
+  }, 120000)
+
+  // Lior, 23 Dec 2026: "in the temple section, allow holding the religion to
+  // show the religion pop up".
+  it('shows what a religion does while it is held, before and after it is picked and on its temples', () => {
+    const { s: base, areas } = templeMoment()
+    const st = base.game.step
+    if (st.kind !== 'civilise') throw new Error('not civilising')
+    const s = arrange(base, (g) => {
+      g.areas[areas[0]].temple = { religion: 'christianity', empireId: st.empireId! }
+    })
+    render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={() => {}} platform={platform} />)
+    const temples = [...document.querySelectorAll('section')].find((x) => x.firstElementChild?.textContent?.includes('Temples'))!
+    const step = () => temples.querySelector('[data-pick-step="1"]') as HTMLElement
+    const popup = (id: string) => [...document.querySelectorAll('.fixed')].some((x) => x.textContent?.includes(ARTEFACT_BY_ID[id].effect!))
+    // On a phone a hold sends these same mouse events (view/longPress.tsx).
+    const hold = (el: Element, id: string) => {
+      expect(popup(id)).toBe(false)
+      fireEvent.mouseMove(el, { clientX: 50, clientY: 50 })
+      expect(popup(id)).toBe(true)
+      fireEvent.mouseOut(el)
+      expect(popup(id)).toBe(false)
+    }
+    hold(within(step()).getByRole('button', { name: 'Islam' }), 'islam')
+    fireEvent.click(within(step()).getByRole('button', { name: 'Islam' }))
+    expect(step().hasAttribute('data-answered')).toBe(true)
+    hold(within(step()).getByText('Islam'), 'islam')
+    hold(within(temples.querySelector('[aria-label="Tear down a temple"]') as HTMLElement).getAllByRole('button')[0], 'christianity')
   }, 120000)
 
   // Lior, 20 Dec 2026: "When building a temple, warn if it's going to cause a

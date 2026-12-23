@@ -1,8 +1,9 @@
 // The grid map: the CE world map redrawn on a grid (data/maps/ceGrid.ts,
-// ./gridLayout.ts). Every area is a right-angled shape after its real outline,
-// kept where it lies relative to its neighbours, with a clear rectangle inside
-// for its name and pieces (its room); two areas that share a stretch of edge are
-// neighbours, and land areas that border always do (Lior, 22 Dec 2026).
+// ./gridLayout.ts). Every land area is a tile of one size on its own square,
+// kept where it lies relative to its neighbours, with cut corners and its own
+// outline, a thin gap from the next (Lior, 23 Dec 2026: equal tiles are easier
+// to scan than areas after their real outlines). Two areas that share a stretch
+// of edge are neighbours, and land areas that border always do.
 // Areas are big enough to tap on a phone and to show the
 // terrain (their colour) and what stands there (the same site and stack tokens
 // as the map, ../MapPieces.tsx).
@@ -30,7 +31,7 @@ import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHat
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
-import { cornerOf, dx, gridDistance, gridFor, outerEdges, scalePath, nearestLine, sharedEdges, type Cell, type GridLayout, type Room } from './gridLayout.ts'
+import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room } from './gridLayout.ts'
 import { pinchZoom } from '../pinch.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
@@ -83,6 +84,11 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
     // Each area's drawn shape (ceGrid.ts), in drawing units.
     const outline = new Map<string, string>()
     for (const [id, d] of g.shapes) outline.set(id, scalePath(d, S))
+    // The tiles' own outlines, just inside their shapes, and their terrain bands.
+    const tiles = new Map<string, { face: string; band: string }>()
+    if (!g.old)
+      for (const a of map.areas)
+        if (a.kind === 'land' && g.shapes.has(a.id)) tiles.set(a.id, { face: scalePath(insetShape(g, a.id, TILE_GAP / S), S), band: scalePath(topBand(g, a.id, BAND_TOP / S, BAND_HEIGHT / S), S) })
     // Neighbours that don't touch: a connector along the shortest line between them (the far end unwrapped).
     const connectors: { a: string; b: string; x1: number; y1: number; x2: number; y2: number; arrow: boolean }[] = []
     const arrows = new Set(map.borders.filter((b) => b.arrow).map((b) => `${b.a}|${b.b}`))
@@ -125,7 +131,7 @@ function useStatic(g: GridLayout, map: MapProps['map']) {
       const segs = sharedEdges(g, b.a, b.b)
       if (segs.length) rivers.push(segPath(segs))
     }
-    return { byId, outline, connectors, crossings, rivers, riverPairs }
+    return { byId, outline, tiles, connectors, crossings, rivers, riverPairs }
   }, [g, map])
 }
 
@@ -613,7 +619,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 const NAME_LINE = 1.02
 
 function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
-  const { byId, outline, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
+  const { byId, outline, tiles, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
   const holderColour = (id: AreaId) => {
@@ -658,7 +664,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
     const width = stacks.reduce((t, sk) => t + slot(sk), 0) - (stacks.length ? 2 : 0)
     const left = cx - width / 2
-    const name = nameLines(a.name, room.w * S - 2, a.kind === 'land' ? 4 : 4.4)
+    const name = nameLines(a.name, room.w * S - (g.old ? 2 : 1.4), a.kind === 'land' ? 4 : g.old ? 4.4 : SEA_NAME)
     // The markers' row just under the name, the units' row just under it (or where the markers would be).
     const siteH = 3.6
     const nameEnd = top + 1.4 + name.size * (1 + (name.lines.length - 1) * NAME_LINE)
@@ -687,6 +693,8 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     )
   }
 
+  /** An area's terrain colour, muted where no empire holds it on the political map. */
+  const terrain = (a: MapArea) => ((political && !realm(a.id)) || (muted && !tint?.[a.id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']
   const seaIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind !== 'land')
   const landIds = [...g.cells.keys()].filter((id) => byId.get(id)?.kind === 'land')
   return (
@@ -736,8 +744,17 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
         const island = g.islands.has(id)
         return (
           <g key={id} {...handlers(id)} opacity={faded(id) ? 0.3 : 1}>
-            <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : ((political && !realm(id)) || (muted && !tint?.[id]) ? MUTED_TERRAIN_FILL : TERRAIN_FILL)[a.terrain ?? 'fertile']} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : '#0f172a'} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
-            {contents && <TerrainFlag corner={g.old ? null : cornerOf(g, id)} topLeft={g.old ? g.rooms.get(id) : undefined} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
+            {g.old ? (
+              <>
+                <path d={outline.get(id)} fill={contents ? CONTENTS_LAND : terrain(a)} stroke={island ? '#e0f2fe' : contents ? (realm(id) ? CONTENTS_LAND : '#94a3b8') : political && realm(id) ? TERRAIN_FILL[a.terrain ?? 'fertile'] : GAP} strokeOpacity={island ? 0.6 : 1} strokeWidth={0.6} strokeLinejoin="round" />
+                {contents && <TerrainFlag room={g.rooms.get(id)!} fill={TERRAIN_FILL[a.terrain ?? 'fertile']} />}
+              </>
+            ) : (
+              <>
+                <path d={outline.get(id)} fill={GAP} stroke={GAP} strokeWidth={0.5} strokeLinejoin="round" />
+                <path d={tiles.get(id)?.face} fill={contents ? CONTENTS_TILE : terrain(a)} stroke={contents && !realm(id) ? '#94a3b8' : 'none'} strokeWidth={0.5} strokeLinejoin="round" />
+              </>
+            )}
           </g>
         )
       })}
@@ -768,6 +785,14 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
               </g>
             )
           })}
+        </g>
+      )}
+      {/* Each tile's terrain in Contents: a band along its top, right over the name, inside the outline of the empire that holds it. */}
+      {contents && (
+        <g pointerEvents="none">
+          {[...tiles].map(([id, t]) => (
+            <path key={id} d={t.band} fill={TERRAIN_FILL[byId.get(id)?.terrain ?? 'fertile']} opacity={faded(id) ? 0.3 : 1} />
+          ))}
         </g>
       )}
       {tint && (
@@ -817,7 +842,7 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
       {[...seaIds, ...landIds, ...g.islands.keys()].map((id) => {
         const a = byId.get(id)
         if (!a) return null
-        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList game={game} area={a} room={g.rooms.get(id)} me={me} layers={layers} /> : pieces(a)}</g>
+        return <g key={`pc-${id}`} opacity={faded(id) ? 0.35 : 1}>{contents && game ? <ContentsList game={game} area={a} room={g.rooms.get(id)} tile={!g.old} me={me} layers={layers} /> : pieces(a)}</g>
       })}
       {!contents && fans}
       {badges && (
@@ -899,26 +924,27 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
 
 /** Land in Contents mode: dark, so the lists read; the terrain stays as a corner flag. */
 const CONTENTS_LAND = '#111827'
+/** A tile's face there: a little lighter, so it stands off the gap round it. */
+const CONTENTS_TILE = '#1a2435'
+/** The gap between two tiles: its colour, and how far each tile's outline lies inside its edge, in drawing units. */
+const GAP = '#0b1220'
+const TILE_GAP = 0.6
+/** The terrain band in Contents: how far inside the tile's edge (clear of an empire's outline) and how high. */
+const BAND_TOP = 1.6
+const BAND_HEIGHT = 2.1
+/** The largest a sea's name gets on the tiles: the seas have the room. */
+const SEA_NAME = 5.8
 /** Half a river's width: the empire outlines start just inside it. */
 const RIVER_HALF = 0.6
 /** A land crossing's strip: its width in drawing units, and its colour (sand, any terrain's neighbour). */
 const CROSSING_WIDTH = 4
 const CROSSING_FILL = '#d6c49a'
 
-/** The terrain in the bottom right corner, clear of the name at the top and of the lists, which start on the left (Lior, 22 Dec 2026: at the top left it ran under the names). */
-function TerrainFlag({ corner, topLeft, fill }: { corner: Cell | null; topLeft?: Room; fill: string }) {
-  // The old shapes cut their bottom corners: their mark keeps its place at the top left.
-  if (topLeft) {
-    const d = topLeft.w < 1 ? 4.5 : 6.5
-    const by = topLeft.w < 1 ? 0 : 0.6
-    return <path d={`M${topLeft.x * S + by} ${topLeft.y * S + by} h${d} l-${d} ${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
-  }
-  if (!corner) return null
-  const x = corner[0] * S - 0.6
-  const y = corner[1] * S - 0.6
-  // Big enough to read at a glance, edged so a dark terrain still stands out on the dark square (Lior, 15 Dec 2026).
-  const d = 6.5
-  return <path d={`M${x} ${y} h-${d} l${d} -${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
+/** The terrain on the old grid: the top left corner of the area's square. */
+function TerrainFlag({ room, fill }: { room: Room; fill: string }) {
+  const d = room.w < 1 ? 4.5 : 6.5
+  const by = room.w < 1 ? 0 : 0.6
+  return <path d={`M${room.x * S + by} ${room.y * S + by} h${d} l-${d} ${d} z`} fill={fill} stroke="#f9fafb" strokeOpacity={0.7} strokeWidth={0.3} strokeLinejoin="round" pointerEvents="none" />
 }
 
 interface Chip {
@@ -970,10 +996,11 @@ const LIST_X = 4.2
  * with its count as a badge on it, each leader as its types' letters (Ta·St); a row that runs out of room wraps, and a full
  * square gets smaller chips before anything is left out). What
  * stands there (city ring, ★ a capital, round fort, temple disc, artefacts, disorder:
- * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. A thin
- * bar along the top in the holder's colour says whose it is.
+ * SiteRow, the map's own icons) on a row under the name, away from the outlines along the edges. On a
+ * tile the terrain band runs along the top and the holder's colour round it; on
+ * the old grid a thin bar along the top in the holder's colour says whose it is.
  */
-function ContentsList({ game, area, room, me, layers }: { game: GameData; area: MapArea; room: Room | undefined; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
+function ContentsList({ game, area, room, tile, me, layers }: { game: GameData; area: MapArea; room: Room | undefined; tile: boolean; me: string | null | undefined; layers: typeof DEFAULT_LAYERS }) {
   if (!room) return null
   const x0 = room.x * S
   const y0 = room.y * S
@@ -985,8 +1012,9 @@ function ContentsList({ game, area, room, me, layers }: { game: GameData; area: 
   const hasSite = Boolean(st && ((layers.sites && (st.city || st.fort || st.disordered)) || (layers.artefacts && (st.temple || st.artefacts.length))))
   const font = 3
   // The name as big as it reads well: a sea has the room for a little more.
-  const name = nameLines(area.name, w - 2.4, area.kind === 'land' ? 3.7 : 4.4)
-  const nameY = y0 + 2
+  const land = area.kind === 'land'
+  const name = nameLines(area.name, w - (tile ? 1.4 : 2.4), land ? (tile ? 4 : 3.7) : tile ? SEA_NAME : 4.4)
+  const nameY = y0 + (tile && land ? BAND_TOP + BAND_HEIGHT + 0.3 : 2)
   const nameEnd = nameY + name.size * (1 + (name.lines.length - 1) * NAME_LINE)
   // The site row sits right under the name, clear of the square's edges, where
   // the empire and build outlines run and hid it (Lior, 15 Dec 2026); it draws
@@ -1026,7 +1054,7 @@ function ContentsList({ game, area, room, me, layers }: { game: GameData; area: 
   const { h: chipH, placed, cut } = fit
   return (
     <g pointerEvents="none" data-contents={area.id}>
-      {holderColour && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
+      {holderColour && !(tile && land) && <rect x={x0 + 0.6} y={y0 + 0.6} width={w - 1.2} height={0.9} fill={holderColour} />}
       <NameText {...name} x={x0 + w / 2} y={nameY} fontWeight={700} fill={area.kind === 'land' ? '#f3f4f6' : '#e0f2fe'} fontStyle={area.kind === 'land' ? undefined : 'italic'} stroke="#0b1220" strokeWidth={area.kind === 'land' ? 0 : 0.4} paintOrder="stroke" />
       {placed.map(({ x, y: cy, c, dot }, i) => {
         if (dot) return <circle key={i} cx={x} cy={cy + chipH / 2} r={0.8} fill={dot} stroke="#0b0f17" strokeWidth={0.2} />

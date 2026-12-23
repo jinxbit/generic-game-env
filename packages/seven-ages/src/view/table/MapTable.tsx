@@ -501,7 +501,7 @@ function shownLayers(layers: Layers, mode: MapMode): Layers {
 
 const VIEWS: { id: MapView; label: string; title: string }[] = [
   { id: 'map', label: 'Map', title: 'The printed map' },
-  { id: 'grid', label: 'Grid', title: 'Every area with a clear rectangle for what it holds, kept where it lies: easier to tap and read' },
+  { id: 'grid', label: 'Grid', title: 'Every land area an equal tile, kept where it lies: easier to tap and read' },
   { id: 'oldGrid', label: 'Old grid', title: 'The grid in its earlier shapes: squares with cut corners' },
 ]
 

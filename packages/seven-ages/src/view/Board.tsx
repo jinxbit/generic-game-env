@@ -29,7 +29,7 @@
 // conflict; clicking one picks its units again, and its head can be dragged
 // onto another area to send them there instead.
 
-import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
@@ -101,6 +101,9 @@ export function unitColour(set: string): string {
 /** Range mode's tones: in-range areas deepened, the rest washed pale, so the terrain still shows through. */
 export const SHADE = { dark: { fill: '#000000', opacity: 0.25 }, light: { fill: '#ffffff', opacity: 0.6 } } as const
 
+/** Glides to `area` if it is out of view and calls `then` once the map has come to rest there; returns how to call that off, or null (and does nothing) when it is already in view. */
+export type Reach = (area: AreaId, then: () => void) => (() => void) | null
+
 export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null; onSelect?: (id: AreaId) => void; highlight?: AreaId[]; dimmed?: AreaId[]
   /** Darken every area that isn't highlighted, dimmed (done) or selected. */
   dimOthers?: boolean
@@ -113,6 +116,8 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
   focus?: AreaId[]
   focusKey?: number
+  /** Filled with a way to glide to an area before something is shown there (the History map). Grid map only. */
+  reach?: Ref<Reach>
   /** Planned moves, drawn as arrows from where each stack starts along its path; `danger` (red) = it ends in a conflict. */
   arrows?: { from: AreaId; path: AreaId[]; count: number; danger?: boolean }[]
   /** Clicking an arrow (default: selects its end area). */

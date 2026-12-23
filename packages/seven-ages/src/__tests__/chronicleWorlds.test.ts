@@ -83,6 +83,11 @@ describe('the histories of a game', () => {
     const lines = behindLines(s, { seq: 3, who, thing: 'a bell', hour: 'dawn' }, (t) => `year ${t}`, undefined, () => []).join('\n')
     expect(lines).toContain('They had last fought about year 1')
     expect(lines).toMatch(/Hammurabi ruled the .* that day, lived through it, and was gone soon after/)
+    // New to power in the other's own land, and what a people of a new faith had been through.
+    const risen = { ...s, game: { ...s.game, chronicle: [at(1, 3, 'empireRises', [0]), at(2, 4, 'battle', [2, 1], { winner: 'active' }), at(3, 4, 'capitalFalls', [1, 0]), at(4, 5, 'artefact', [1])] } } as unknown as GameState
+    const name = state.game.map.areas.find((x) => x.id === area)!.name
+    expect(behindLines(risen, { seq: 3, who, thing: 'a bell', hour: 'dawn' }, (t) => `year ${t}`, undefined, (id) => (id === ids[1] ? [name] : [])).join('\n')).toMatch(new RegExp(`new to power, risen in ${name} about year 3, a land the .* had held`))
+    expect(behindLines(risen, { seq: 4, who: [who[1], who[1]], thing: 'a bell', hour: 'dawn' }, (t) => `year ${t}`, undefined, () => []).join('\n')).toMatch(/Behind it.*fought.*year 4/)
   })
 })
 

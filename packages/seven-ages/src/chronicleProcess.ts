@@ -92,13 +92,19 @@ export function plainEvent(e: ChronicleEvent, state: GameState): string {
   if (e.kind === 'cityGrows' && where) return `${capital(people)} enlarged their city in ${where}.`
   if (e.kind === 'leaderLost' && (e.data as { named?: boolean } | undefined)?.named === false) return `${capital(people)} lost a ${roleOf(d.leader)}.`
   if (e.kind === 'leaderLost') return `${capital(d.leader ?? 'their leader')} of ${people} was gone.`
-  return tidyNames(eventText(e, state)
+  // A second people of the same name keeps its "later" here too, unless both are in the one event.
+  const later = (text: string) => (e.empires ?? []).reduce((t, id) => {
+    const name = nameOf(state, id)
+    const card = name.replace(/^later /, '')
+    return name === card || e.empires!.some((x) => x !== id && nameOf(state, x) === card) ? t : t.replace(new RegExp(`\\b([Tt])he ${card}\\b`, 'g'), `$1he ${name}`)
+  }, text)
+  return later(tidyNames(eventText(e, state)
     // Troops lost to a cause: how many of what is the game's, the cause is history's.
     .replace(/ lose (?:(?:\d+|an?) [A-Z][\w-]*(?:, | and )?)+ in /g, ' lost troops in ')
     .replace(/ as a state outside the tracked empires/, ' under its own rulers').replace(/\ba state outside the tracked empires\b/g, 'local rulers')
     .replace(/^[A-Z][\w-]*, an? [A-Z][\w-]* of (the [^,]+), /, (_, who: string) => `A great builder among ${who} `)
     .replace(/ gain a free [A-Z][\w-]* in /, ' found new soldiers among the people of ')
-    .replace(/, with \d+ units?\b/, '').replace(/; their [A-Z][\w-]* goes in from ([^.;]+)/, ', sending people in from $1').replace(/ \(doubled in Civilise\)/i, '').replace(/ \(\d+ → \d+\)/, '').replace(/\ba captured [A-Z][\w-]*/, 'captured soldiers'), state)
+    .replace(/, with \d+ units?\b/, '').replace(/; their [A-Z][\w-]* goes in from ([^.;]+)/, ', sending people in from $1').replace(/ \(doubled in Civilise\)/i, '').replace(/ \(\d+ → \d+\)/, '').replace(/\ba captured [A-Z][\w-]*/, 'captured soldiers'), state))
 }
 
 /** One moment of the thread: its beats of one turn, told together. */

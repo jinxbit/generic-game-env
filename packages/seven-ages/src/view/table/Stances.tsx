@@ -22,6 +22,10 @@
 // asked again). Lior, 13 Dec 2026: "None means no relationship, not that
 // nothing was chosen".
 //
+// The same player's other empires start as "Shared interests" when never rated
+// (Lior, 23 Dec 2026): sending the window records it like a stance picked by
+// hand. A stance already given is never replaced.
+//
 // Which move is the last: the rules dry-run it on the current state (as
 // ../probe.ts does): when the game has moved past this empire's action marker
 // afterwards, its action is over. A move made in a battle (a commit, a retreat)
@@ -112,7 +116,7 @@ export interface Stances {
   canRate: EmpireId | null
   /** Open the window on demand: every empire in reach. */
   rate: () => void
-  /** The stance toward a target as the window shows it: the draft, else the stored one. */
+  /** The stance toward a target as the window shows it: the draft, else the stored one, else the default for an own empire. */
   get: (target: EmpireId) => Draft & { changed: boolean }
   set: (target: EmpireId, change: Partial<Draft>) => void
   changes: number
@@ -140,9 +144,20 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
   const stored = holder ? stancesOf(g, holder) : new Map()
   const targets = live?.targets ?? []
   const storedOf = (t: EmpireId): Draft => ({ stance: stored.get(t)?.stance ?? null, belief: stored.get(t)?.belief ?? '' })
+  /** What a row starts from: the stored stance, else shared interests for the holder's own player's empires. */
+  const startOf = (t: EmpireId): Draft => {
+    const s = storedOf(t)
+    return s.stance === null && holder && g.empires[t]?.owner === g.empires[holder]?.owner ? { ...s, stance: 'shared' } : s
+  }
   const mine = (holder && drafts[holder]) || {}
+  const draftOf = (t: EmpireId): Draft => mine[t] ?? startOf(t)
+  const changed = (t: EmpireId): boolean => {
+    const d = draftOf(t)
+    const s = storedOf(t)
+    return d.stance !== null && (d.stance !== s.stance || d.belief.trim() !== s.belief)
+  }
   // A belief alone can't be kept for an empire never rated: it needs a stance (the row says so).
-  const changedList = targets.filter((t) => mine[t]?.stance && (mine[t].stance !== storedOf(t).stance || mine[t].belief.trim() !== storedOf(t).belief))
+  const changedList = targets.filter(changed)
   const privateAllowed = Boolean(state.options.privateNotes)
   return {
     held: Boolean(live?.action),
@@ -155,16 +170,12 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
       const all = stanceTargets(g, acting)
       setOpen({ action: null, holder: acting, at: state, targets: stanceReach(state, acting, all), why: {} })
     },
-    get: (t) => {
-      const d = mine[t] ?? storedOf(t)
-      const s = storedOf(t)
-      return { ...d, changed: d.stance !== null && (d.stance !== s.stance || d.belief.trim() !== s.belief) }
-    },
+    get: (t) => ({ ...draftOf(t), changed: changed(t) }),
     set: (t, change) => {
       if (!holder) return
       setDrafts((d) => {
         const forHolder = d[holder] ?? {}
-        return { ...d, [holder]: { ...forHolder, [t]: { ...(forHolder[t] ?? storedOf(t)), ...change } } }
+        return { ...d, [holder]: { ...forHolder, [t]: { ...(forHolder[t] ?? startOf(t)), ...change } } }
       })
     },
     changes: changedList.length,
@@ -175,7 +186,10 @@ export function useStances(state: GameState, me: PlayerId | null, onAction: OnAc
       setOpen(null)
       setDrafts((d) => ({ ...d, [live.holder]: {} }))
       if (!changedList.length) return void (move && onAction(move))
-      const stance: GameAction = { type: 'STANCE', playerId: me, empireId: live.holder, private: privateAllowed, set: changedList.map((t) => ({ target: t, stance: mine[t].stance!, ...(mine[t].belief.trim() ? { belief: mine[t].belief.trim().slice(0, MAX_BELIEF) } : {}) })) }
+      const stance: GameAction = { type: 'STANCE', playerId: me, empireId: live.holder, private: privateAllowed, set: changedList.map((t) => {
+        const d = draftOf(t)
+        return { target: t, stance: d.stance!, ...(d.belief.trim() ? { belief: d.belief.trim().slice(0, MAX_BELIEF) } : {}) }
+      }) }
       // As the turn note does: the move once the stances are written (a host that returns no promise gets it straight away).
       const sent = onAction(stance)
       if (!move) return

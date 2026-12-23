@@ -528,6 +528,8 @@ Chinese for the endgame.
 - **Expected:** one temple per area; one per Civilise, two with a Religious
   leader elsewhere (08.047); temples only in your land areas of a religion you
   follow. The Religion map mode shows them.
+  An undisordered holy site of the empire's religion pays its 1 glory at
+  Harvest also with no temple (rules version 31).
 
 ### J2 (E) Holy war and Defender vote
 - **Expected:** only the Defender of the faith declares a holy war, replacing

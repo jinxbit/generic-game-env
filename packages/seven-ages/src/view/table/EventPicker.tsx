@@ -11,6 +11,10 @@
 // empire, shown with its money, then for the sum (SumPicker). Used by Destiny, Production and Start empire (Orders.tsx) and the
 // Civilise planner.
 //
+// Each event is listed with its one-line summary (../eventSummaries.ts) under
+// its name, so what it does shows without hovering or holding the card (Lior,
+// 23 Dec 2026); the full printed text follows once it is picked.
+//
 // Only events the rules would take now on some target are listed (a card
 // with nothing to aim at isn't offered). Given a `plan` (the Civilise or build plan), a play joins the plan instead
 // of being sent: the hand and the targets are those the plan leaves, checked
@@ -40,6 +44,7 @@ import { cardHover } from './CardTip.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { rightClick } from './muteReaction.ts'
 import { groupAreasByContinent } from '../areaGroups.ts'
+import { eventSummary } from '../eventSummaries.ts'
 import { foldName } from '../areaSearch.ts'
 import type { AreaId } from '../../types.ts'
 
@@ -154,19 +159,21 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     )
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Play an event">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1.5">
         {cards.map((id) => {
           const c = cardById(id)
+          const summary = eventSummary(c)
           const off = mute?.muted(id) ?? false
           return (
-            <button key={id} type="button" className={`${chip(chosen === id)} ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
+            <button key={id} type="button" className={`${chip(chosen === id)} text-left ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
               setCard(chosen === id ? null : id)
               setAim(null)
               setTicked([])
               setFrom(null)
               setSum(null)
-            }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`}>
-              {c.event.name} <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
+            }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
+              <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
+              {summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
             </button>
           )
         })}

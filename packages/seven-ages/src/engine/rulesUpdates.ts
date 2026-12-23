@@ -61,6 +61,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
       passZeroHeresy(ctx)
     },
   },
+  { version: 31, note: 'With Deus Vult!, an undisordered holy site of an empire’s religion pays its 1 glory without a temple too.', takeOn: ({ g }) => void (g.sitesWithoutTemple = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

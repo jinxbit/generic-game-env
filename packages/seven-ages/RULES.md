@@ -636,6 +636,20 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   of the map has it, from version 26 (`LATE_BORDERS`, engine/map.ts). A room
   started earlier can take it on from a given turn with
   `westMedBorderFromTurn` (no room button, set by hand).
+- **AMBIG-39 (the conflict disorder bonus, rules version 27).** For each
+  conflict disorder marker of its opponent a side adds the best modified front
+  and the best modified support value of the units it commits this round, which
+  may come from two units (the rulebook's France against Russia battle).
+  - *Halved front values.* "Halve your units' front value this round" (only
+    infantry and missiles against only aircraft and cavalry) covers this bonus
+    too, rounded as usual (Lior 2026-12-23, `GameData.halvedDisorder`): two
+    rifles of 6-3 add 3 + 3, not 6 + 3. Before, the bonus kept the full front.
+  - *One unit committed.* It gives both its values, as the rule is worded. The
+    example gives a lone Lt. horse +2 where that makes 3; Lior 2026-12-23 kept
+    it as it was.
+
+  A room started earlier can take the halving on from a given turn with
+  `halvedDisorderFromTurn` (no room button, set by hand).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

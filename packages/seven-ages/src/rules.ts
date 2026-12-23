@@ -116,6 +116,7 @@ export const DEFAULT_GAME_OPTIONS: GameOptions = {
   tidyEndsFromTurn: 0,
   exactCardsFromTurn: 0,
   westMedBorderFromTurn: 0,
+  halvedDisorderFromTurn: 0,
   startChoiceFromTurn: 0,
   map: DEFAULT_MAP,
   cardSets: ['core-sample'],
@@ -193,6 +194,7 @@ export function normalizeGameOptions(raw: unknown): GameOptions {
     tidyEndsFromTurn: int(o.tidyEndsFromTurn, 0, 99, 0),
     exactCardsFromTurn: int(o.exactCardsFromTurn, 0, 99, 0),
     westMedBorderFromTurn: int(o.westMedBorderFromTurn, 0, 99, 0),
+    halvedDisorderFromTurn: int(o.halvedDisorderFromTurn, 0, 99, 0),
     startChoiceFromTurn: int(o.startChoiceFromTurn, 0, 99, 0),
     map: typeof o.map === 'string' && o.map in MAPS ? o.map : d.map,
     cardSets: sets.length ? [...new Set(sets)] : d.cardSets,
@@ -1382,13 +1384,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * and offers through Infiltration only what can be played
  * (`GameData.exactCards`, RULES.md AMBIG-37). Version 26 joins the Pillars of
  * Hercules to the Western Mediterranean on a new game's map (`LATE_BORDERS`,
- * RULES.md AMBIG-38). All run
+ * RULES.md AMBIG-38). Version 27 halves the front value in the conflict
+ * disorder bonus when the side's front values are halved
+ * (`GameData.halvedDisorder`, RULES.md AMBIG-39). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V25`), so a game replays exactly as it was played.
+ * `V6`-`V26`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 26,
+  rulesVersion: 27,
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,
@@ -1433,6 +1437,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 23) game.loneCommit = true
     if (lobby.rulesVersion >= 24) game.tidyEnds = true
     if (lobby.rulesVersion >= 25) game.exactCards = true
+    if (lobby.rulesVersion >= 27) game.halvedDisorder = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1564,3 +1569,6 @@ export const gameDefinitionV24: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 25 — the CE map had no border between the Pillars of Hercules and the Western Mediterranean. Kept registered so games started under it still replay. */
 export const gameDefinitionV25: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 25 }
+
+/** Rules version 26 — the conflict disorder bonus kept the full front value of foot units whose front was halved against only cavalry and aircraft. Kept registered so games started under it still replay. */
+export const gameDefinitionV26: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 26 }

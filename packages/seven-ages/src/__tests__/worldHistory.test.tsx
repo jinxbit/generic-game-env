@@ -230,6 +230,10 @@ describe('the History map', { timeout: 30000 }, () => {
     const list = screen.getByRole('list', { name: `Glory earned in turn ${turn}` })
     expect(within(list).getAllByRole('button').length).toBe(Object.values(earned[turn]).filter(Boolean).length)
     expect(document.querySelectorAll(`[data-turn="${turn}"] [data-earned]`).length).toBe(Object.values(earned[turn]).filter(Boolean).length)
+    // Each column is stacked in the list's order, the most on top.
+    const top = [...document.querySelectorAll(`[data-turn="${turn}"] [data-earned]`)].sort((a, b) => Number(a.getAttribute('y')) - Number(b.getAttribute('y')))
+    const names = top.map((x) => moments.at(-1)!.game.empires[x.getAttribute('data-earned')!]?.name ?? moments[at].game.empires[x.getAttribute('data-earned')!]?.name)
+    within(list).getAllByRole('button').forEach((b, i) => expect(b.textContent).toContain(names[i]))
     // The turn being played has none yet: the last one scored shows instead.
     expect(earnedTurn({ ...moments.at(-1)!, turn: 99, events: [] }, earned)).toBe(Math.max(...Object.keys(earned).map(Number)))
   })

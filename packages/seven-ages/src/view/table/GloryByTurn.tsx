@@ -1,8 +1,10 @@
 // The glory each empire earned in each turn (Lior, 23 Dec 2026: "a mode … of
 // earned glory by turn by empire"), beside the running totals of
 // ./GloryGraph.tsx: a column per turn over the timeline, as wide as the turn
-// is there, stacked by empire in the order they rose; losses hang below the
-// line. Under it, who earned what in the turn shown, the most first.
+// is there, stacked by empire in the order of what each earned that turn, the
+// most on top (Lior, 23 Dec 2026: "order each stack bar by rank"); losses hang
+// below the line, the worst lowest. Under it, who earned what in the turn
+// shown, in the same order.
 //
 // As in the other graph the empires wear their counter colours, some of them
 // alike, so the list names them all, and pointing at a piece or a name lights
@@ -13,7 +15,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId } from '../../types.ts'
-import { gloryLines, gridStep } from './GloryGraph.tsx'
+import { gloryLines, gridStep, type GloryLine } from './GloryGraph.tsx'
 import { glorySecret, type EarnedGlory, type WorldMoment } from './worldHistory.ts'
 
 /** The turn whose earnings a moment shows: a Harvest's own turn, else the one being played; while that has none yet, the last that had. */
@@ -25,10 +27,14 @@ export function earnedTurn(m: WorldMoment, earned: EarnedGlory): number {
   return before.length && Object.keys(earned).every((x) => Number(x) < turn) ? Math.max(...before) : turn
 }
 
+/** The empires that earned or lost glory in a turn (`row`), the most first; equals in the order they rose. */
+function byRank(lines: GloryLine[], row: Record<EmpireId, number>): GloryLine[] {
+  return lines.filter((l) => row[l.id]).sort((a, b) => row[b.id] - row[a.id])
+}
+
 interface Piece {
   id: EmpireId
   colour: string
-  n: number
   /** Its two ends on the glory axis. */
   from: number
   to: number
@@ -53,11 +59,11 @@ export function GloryByTurn({ moments, at, compact = false, axis, children }: { 
       let up = 0
       let down = 0
       const pieces: Piece[] = []
-      for (const l of lines) {
-        const n = earned[turn][l.id] ?? 0
-        if (n > 0) pieces.push({ id: l.id, colour: l.colour, n, from: up, to: (up += n) })
-        if (n < 0) pieces.push({ id: l.id, colour: l.colour, n, from: down, to: (down += n) })
-      }
+      const ranked = byRank(lines, earned[turn])
+      const piece = (l: GloryLine, from: number): Piece => ({ id: l.id, colour: l.colour, from, to: from + earned[turn][l.id] })
+      // Both pile up away from the line: gains from the least, losses from the smallest.
+      for (const l of ranked.filter((l) => earned[turn][l.id] > 0).reverse()) up = pieces[pieces.push(piece(l, up)) - 1].to
+      for (const l of ranked.filter((l) => earned[turn][l.id] < 0)) down = pieces[pieces.push(piece(l, down)) - 1].to
       return { turn, left, right, pieces, up, down }
     })
     const high = Math.max(1, ...columns.map((c) => c.up))
@@ -76,7 +82,7 @@ export function GloryByTurn({ moments, at, compact = false, axis, children }: { 
   const turn = pointed?.turn ?? earnedTurn(moments[at], earned)
   const lit = pointed?.id ?? pinned
   const row = earned[turn] ?? {}
-  const ranked = lines.filter((l) => row[l.id]).sort((a, b) => row[b.id] - row[a.id])
+  const ranked = byRank(lines, row)
   const point = (e: React.MouseEvent) => {
     const box = plot.current?.getBoundingClientRect()
     if (!box?.width) return

@@ -7,13 +7,14 @@
 // and every answer a browser gets has the whole entry back in place.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { GameState, LoggedAction } from '@game-platform/sdk'
+import { historyWithUndo, resolveHistory, type GameState, type LoggedAction } from '@game-platform/sdk'
 import type { GameData } from '@game-platform/seven-ages/rules'
 import { simplestMove } from '@game-platform/seven-ages/testing'
 import { decompressGameStateFromStorage, type StoredGameState } from '../../lib/gameStateCompression.ts'
 import { gunzipFromBase64 } from '../../lib/gzip.ts'
 import { isHistoryStub, STUB_MIN_BYTES } from '../../lib/historyStubs.ts'
 import { createProductionStack, type ProductionStack } from '../supabaseStack/index.ts'
+import { replayCheckpointFor, type StoredReplayCheckpoint } from '../../../supabase/functions/_shared/gameEnforcement.ts'
 import { testGameRow, testGameSettings, testPlayers } from '../supabaseStack/sampleGame.ts'
 
 const GAME_ID = '3f1c2d4e-0000-4000-8000-00000057b5e1'
@@ -144,5 +145,27 @@ describe('large log entries kept out of game_state', () => {
     expect(isHistoryStub(stored.actionHistory[chapterIndex])).toBe(true)
     expect(stack.db.table('game_history_entries')).toHaveLength(1)
     expect((await wholeState(stack)).actionHistory[chapterIndex]).toEqual(chapter)
+  })
+
+  it('a move that keeps a replay checkpoint keeps it with the whole entry, so undo can start from it', async () => {
+    // Lior, 17 and 19 Dec 2026: "can't undo". apply-action loads the game with
+    // its stubs in place, and a checkpoint cut from that kept a stub's small
+    // action: it never fit the log an undo replays, so undo replayed from far
+    // back and ran out of CPU.
+    const { chapterIndex, chapter } = await startedGameWithChapter()
+    for (let moves = 0; resolveHistory((await wholeState(stack)).actionHistory).effective.length < 21; moves++) {
+      if (moves > 40) throw new Error('the game never reached 21 entries')
+      const action = simplestMove((await wholeState(stack)) as never, 5)
+      const result = await stack.applyAction(userOf(action.playerId), GAME_ID, action)
+      if (!result.ok) throw new Error(`${action.type}: ${result.error}`)
+    }
+    // Checkpoints are kept after the response.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const stored = stack.db.table<{ checkpoints: StoredReplayCheckpoint[] }>('game_replay_checkpoints')[0].checkpoints
+    expect(stored.map((c) => c.position)).toContain(20)
+    const truth = await wholeState(stack)
+    const from = await replayCheckpointFor(stored, historyWithUndo(truth, 'seat-0'))
+    expect(from?.actionHistory.length).toBe(20)
+    expect(from?.actionHistory[chapterIndex].action).toEqual(chapter.action)
   })
 })

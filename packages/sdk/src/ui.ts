@@ -124,6 +124,32 @@ export interface PlatformSlots {
    * game's own "Undo last" control. Null when undo isn't available now.
    */
   undo?: (() => void) | null
+  /**
+   * The game's whole past, one move at a time, for a view of its own over it
+   * (7 Ages' History map). Loaded when called: a hidden-information viewer's
+   * past is fetched, and it is only ever their own view of it. Null when it
+   * couldn't be loaded; the slot is absent from older platforms.
+   */
+  pastStates?: (() => Promise<PastStates | null>) | null
+}
+
+/**
+ * The past as something to walk (PlatformSlots.pastStates): `start`, then each
+ * step in turn onto the state before it. The view walks it, so a long game can
+ * be read a little at a time without freezing the page.
+ */
+export interface PastStates {
+  /** The state before the first move. */
+  start: GameState
+  steps: readonly PastStep[]
+  /** The state after `step`, given the one before it. Throws when the log doesn't replay. */
+  next: (before: GameState, step: PastStep) => GameState
+}
+
+export interface PastStep {
+  entry: LoggedAction
+  /** False for a move an Undo has taken back, and for the Undo itself: `next` still needs it, but it is not part of the game's history. */
+  inEffect: boolean
 }
 
 /** One step of history review — see GameViewProps.review. */

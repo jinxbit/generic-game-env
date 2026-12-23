@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { CE_MAP } from '../data/maps/ce.ts'
+import { LATE_BORDERS } from '../engine/map.ts'
 import { nameLines } from '../view/grid/GridMap.tsx'
 import { gridDistance, gridFor } from '../view/grid/gridLayout.ts'
 
@@ -124,8 +125,12 @@ describe('CE grid map', () => {
   // Side by side on the grid although the areas aren't neighbours.
   const KNOWN_FALSE = ['galapagos-pacificIslands', 'theFaeroes-wales']
 
+  it('draws the Pillars of Hercules touching the Western Mediterranean, through the strait', () => {
+    expect(sharedEdge('pillarsOfHercules', 'westernMediterranean', 0.2)).toBeGreaterThan(0)
+  })
+
   it('gives no other two non-neighbouring areas a shared edge', () => {
-    const nb = new Set(CE_MAP.borders.flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
+    const nb = new Set([...CE_MAP.borders, ...LATE_BORDERS[CE_MAP.id]].flatMap((b) => [`${b.a}|${b.b}`, `${b.b}|${b.a}`]))
     const all = [...g.shapes.keys()]
     const wrong: string[] = []
     for (let i = 0; i < all.length; i++)

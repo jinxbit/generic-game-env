@@ -1,0 +1,164 @@
+// The History map mode: the moments of the world read from the past the
+// platform hands over (view/table/worldHistory.ts), and the timeline that
+// steps the map through them (view/table/WorldHistory.tsx).
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { applyLoggedAction, applyUndoAction, resolveHistory, type GameState as PlatformState } from '@game-platform/sdk'
+import type { PastStates, PlatformSlots } from '@game-platform/sdk/ui'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { GameState } from '../rules.ts'
+import { newGame, play, simplestMove } from '../testing.ts'
+import type { AnnalEntry, GameData } from '../types.ts'
+import { GameView } from '../view/GameView.tsx'
+import { changesText, worldHistory, yearsOf } from '../view/table/worldHistory.ts'
+
+if (!('ResizeObserver' in globalThis)) {
+  ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
+afterEach(cleanup)
+
+const genesis = newGame({ players: 3 })
+
+function advance(from: GameState, until: (s: GameState) => boolean): GameState {
+  let s = from
+  for (let i = 0; i < 1500 && s.status === 'active' && !until(s); i++) s = play(s, simplestMove(s, i % 3), i)
+  return s
+}
+
+const live = advance(genesis, (s) => s.game.turn >= 6)
+
+function pastOf(state: PlatformState): PastStates {
+  return {
+    start: genesis,
+    steps: resolveHistory(state.actionHistory).effective.map((entry) => ({ entry, inEffect: true })),
+    next: (before, { entry }) => {
+      const r = applyLoggedAction(before, entry)
+      if (!r.ok) throw new Error(r.error)
+      return r.state
+    },
+  }
+}
+
+const holders = (g: GameData) => Object.fromEntries(Object.entries(g.areas).map(([id, a]) => [id, a.heldBy]))
+
+describe('the moments of the world', () => {
+  it('begin before the first empire, end now, and keep the map as it was at each', async () => {
+    const moments = (await worldHistory().read(pastOf(live)))!
+    expect(Object.keys(moments[0].game.empires)).toEqual([])
+    expect(holders(moments.at(-1)!.game)).toEqual(holders(live.game))
+    expect(moments.at(-1)!.game.units).toEqual(live.game.units)
+    // Every moment but the first and now has something to show.
+    for (const m of moments.slice(1, -1)) expect(m.changed.length + m.events.length).toBeGreaterThan(0)
+    // One the chronicle is silent on is told from the map.
+    moments.slice(1, -1).forEach((m, i) => {
+      if (!m.events.length) expect(changesText(moments[i].game, m).length).toBeGreaterThan(0)
+    })
+    // Every rise and battle is told once.
+    const told = moments.flatMap((m) => m.events.map((e) => e.seq))
+    expect(new Set(told).size).toBe(told.length)
+    for (const e of live.game.chronicle) if (e.kind === 'empireRises' || e.kind === 'battle') expect(told).toContain(e.seq)
+    // Heavy texts are left behind.
+    for (const m of moments) expect(m.game.chronicle).toEqual([])
+  })
+
+  it('goes on from what it has read after a move, and gives what a fresh read gives', async () => {
+    const history = worldHistory()
+    await history.read(pastOf(live))
+    const later = advance(live, (s) => s.game.turn >= 7)
+    const past = pastOf(later)
+    const next = vi.fn(past.next)
+    const moments = await history.read({ ...past, next })
+    expect(next).toHaveBeenCalledTimes(past.steps.length - pastOf(live).steps.length)
+    expect(moments).toEqual(await worldHistory().read(pastOf(later)))
+  })
+
+  it('leaves out moves an Undo took back', async () => {
+    const history = worldHistory()
+    await history.read(pastOf(live))
+    let undone: PlatformState = live
+    for (let i = 0; i < 12; i++) {
+      const r = applyUndoAction(genesis, undone, 'p1')
+      if (!r.ok) throw new Error(r.error)
+      undone = r.state
+    }
+    const moments = (await history.read(pastOf(undone)))!
+    expect(moments).toEqual(await worldHistory().read(pastOf(undone)))
+    expect(holders(moments.at(-1)!.game)).toEqual(holders(undone.game as GameData))
+  })
+
+  it('takes over cleanly from a read that was stopped', async () => {
+    const history = worldHistory()
+    let slow = 0
+    const past = pastOf(live)
+    const stopped = history.read({ ...past, next: (b, s) => (slow++ < 3 ? (until(performance.now() + 15), past.next(b, s)) : past.next(b, s)) }, undefined, () => true)
+    const moments = await history.read(past)
+    expect(await stopped).toBeNull()
+    expect(moments).toEqual(await worldHistory().read(past))
+  })
+
+  it('are dated from the annals, where they are written', async () => {
+    const moments = (await worldHistory().read(pastOf(live)))!
+    const i = moments.findIndex((m) => m.events.length)
+    const annal = { events: [moments[i].events[0].seq], year: 'c. 2400 BC' } as AnnalEntry
+    const years = yearsOf(moments, [annal])
+    expect(years.slice(0, i).every((y) => y === null)).toBe(true)
+    expect(years[i]).toBe('c. 2400 BC')
+    expect(years.at(-1)).toBe('c. 2400 BC')
+  })
+})
+
+/** Holds the page, as a slow replay would. */
+function until(at: number) {
+  while (performance.now() < at);
+}
+
+describe('the History map', { timeout: 30000 }, () => {
+  /** The past is read beside a whole map being drawn: allow a busy CI runner its time. */
+  const SLOW = { timeout: 10000 }
+  const slots = (pastStates: PlatformSlots['pastStates']): PlatformSlots => ({ title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: null, pastStates })
+  const view = (platform: PlatformSlots, onAction = () => {}) => <GameView state={live} players={live.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={live.pendingPlayerIds[0]} submitting={false} onAction={onAction} platform={platform} />
+
+  it('is not offered where the platform has no past to give', () => {
+    render(view(slots(undefined)))
+    expect(screen.queryByRole('button', { name: 'History' })).toBeNull()
+  })
+
+  it('steps the map back to the empty world and forward again, sending nothing', async () => {
+    const sent = vi.fn()
+    render(view(slots(async () => pastOf(live)), sent))
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    const bar = await screen.findByRole('region', { name: 'World history' }, SLOW)
+    const slider = (await within(bar).findByRole('slider', { name: 'Moment in history' }, SLOW)) as HTMLInputElement
+    expect(slider.value).toBe(slider.max)
+    expect(within(bar).getByText('Now')).toBeTruthy()
+    fireEvent.click(within(bar).getByRole('button', { name: 'To the beginning' }))
+    expect(within(bar).getByText('Before the first turn')).toBeTruthy()
+    fireEvent.change(slider, { target: { value: '1' } })
+    expect(within(bar).getByText(/^2 of /)).toBeTruthy()
+    fireEvent.click(document.querySelector('[data-area]')!)
+    expect(sent).not.toHaveBeenCalled()
+  })
+
+  it('plays on by itself from the beginning', async () => {
+    render(view(slots(async () => pastOf(live))))
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Play' }, SLOW))
+    fireEvent.click(screen.getByRole('button', { name: '4×' }))
+    expect(screen.getByText(/^1 of /)).toBeTruthy()
+    await waitFor(() => expect(screen.getByText(/^2 of /)).toBeTruthy(), { timeout: 10000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+  })
+
+  it('says so when the past could not be read, and tries again', async () => {
+    let calls = 0
+    render(view(slots(async () => (calls++ ? pastOf(live) : null))))
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }, SLOW))
+    expect(await screen.findByRole('slider', { name: 'Moment in history' }, SLOW)).toBeTruthy()
+  })
+})

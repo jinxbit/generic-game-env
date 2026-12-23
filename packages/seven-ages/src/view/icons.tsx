@@ -48,3 +48,20 @@ export function BoltIcon({ className }: { className?: string }) {
     </Icon>
   )
 }
+
+/** The buttons that step and play through history (./table/WorldHistory.tsx). */
+export function PlayerIcon({ kind, className }: { kind: 'play' | 'pause' | 'first' | 'back' | 'next' | 'last'; className?: string }) {
+  const d = {
+    play: 'M4.5 2.5v11l9-5.5Z',
+    pause: 'M4 3h3v10H4ZM9 3h3v10H9Z',
+    first: 'M3 3h1.5v10H3ZM13 3v10L6 8Z',
+    back: 'M11.5 3v10l-7-5Z',
+    next: 'M4.5 3v10l7-5Z',
+    last: 'M11.5 3H13v10h-1.5ZM3 3v10l7-5Z',
+  }[kind]
+  return (
+    <Icon className={className}>
+      <path d={d} fill="currentColor" stroke="none" />
+    </Icon>
+  )
+}

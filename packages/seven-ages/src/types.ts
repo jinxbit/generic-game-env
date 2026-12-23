@@ -530,9 +530,9 @@ export interface GameOptions {
    */
   templesStay: boolean
   /**
-   * The map's late borders (engine/map.ts LATE_BORDERS, RULES.md AMBIG-31:
-   * the Black Sea to the Eastern Mediterranean on the CE map). Every room from
-   * rules version 19 has them; this option gives them to a room started
+   * The map's version 19 late border (engine/map.ts LATE_BORDERS, RULES.md
+   * AMBIG-31: the Black Sea to the Eastern Mediterranean on the CE map). Every
+   * room from rules version 19 has it; this option gives it to a room started
    * before, set by hand (no room button).
    */
   lateBorders: boolean
@@ -585,6 +585,20 @@ export interface GameOptions {
    * replay as they were. 0 = off. Set by hand (Lior's game, 22 Dec 2026).
    */
   tidyEndsFromTurn: number
+  /**
+   * From this turn on, a room started before rules version 25 counts battle
+   * cards in full in a quick conflict and offers through Infiltration only
+   * what can be played (`GameData.exactCards`). Counts from a turn so the
+   * turns already played replay as they were. 0 = off. Set by hand.
+   */
+  exactCardsFromTurn: number
+  /**
+   * From this turn on, the map of a room started before rules version 26 joins
+   * the Pillars of Hercules to the Western Mediterranean (engine/map.ts
+   * LATE_BORDERS, RULES.md AMBIG-38). Counts from a turn so the turns already
+   * played replay as they were. 0 = off. Set by hand.
+   */
+  westMedBorderFromTurn: number
   /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
@@ -1450,6 +1464,13 @@ export interface GameData {
    * and it goes on for the others (engine/leave.ts).
    */
   tidyEnds?: boolean
+  /**
+   * Rules version 25 (or the `exactCardsFromTurn` game option): Totaler Krieg,
+   * Kamikaze and Treason! count in a quick conflict (Option 13) as in a full
+   * one, and Infiltration plays only an event that could be played now
+   * (RULES.md AMBIG-37).
+   */
+  exactCards?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

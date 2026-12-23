@@ -21,6 +21,7 @@ import { simpleError, toAppError, type AppError } from '../lib/errors'
 import { buildGenesisState } from '../lib/gameGenesis'
 import { cryptoRandomSource } from '../lib/randomSource'
 import { isViewLogState, viewLogReviewState, type ViewLogHistory } from '../lib/viewLogClient'
+import { replayedPast, viewLogPast } from '../lib/pastStates'
 import {
   applyActionEnforced,
   cancelGame,
@@ -601,6 +602,15 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     },
     [genesis, gameState, viewLog, viewLogHistory],
   )
+
+  /** The game's whole past, for a full-window game's own view of it (PlatformSlots.pastStates): the log replayed, or for a view-log game this viewer's patches, fetched like review's. */
+  const loadPastStates = async () => {
+    if (!game || !gameState) return null
+    if (!viewLog) return genesis && replayedPast(genesis, gameState.actionHistory)
+    const held = viewLogHistory && viewLogHistory.entries.length >= gameState.actionHistory.length ? viewLogHistory : await getViewLogHistory(game.id).catch(() => null)
+    if (held && held !== viewLogHistory) setViewLogHistory(held)
+    return held && viewLogPast(held)
+  }
 
   /** Where review can stop: every move, or the game's turns (@game-platform/sdk's reviewStops.ts). */
   const reviewStops = useMemo(() => {
@@ -1566,6 +1576,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       actionError: actionError?.message ?? null,
       log: logNode(true),
       undo: undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal ? null : () => void handleUndo(),
+      pastStates: loadPastStates,
     }
     return (
       <div className="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-neutral-950 text-neutral-100" onClick={exitReviewOnOutsideClick}>

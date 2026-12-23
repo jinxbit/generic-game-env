@@ -21,6 +21,7 @@ import { availablePreActions } from './powers.ts'
 import { beginProduction } from './production.ts'
 import { involvedInAction, openWindow } from './windows.ts'
 import { addGlory, addMoney, cardOf, drawCheck, empireGlory, empiresOf, hasEffect, hasLeaderIn, leaderTypeCount, leadersOf, religionsOf, setLevel, tradeNumber, unitsIn, ix } from './query.ts'
+import { withLateBorders } from './map.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart, resumeChosenStart, resumeStartPicked } from './start.ts'
 import { beginTrade, resumeTrade, takeTradeCardsBack } from './trade.ts'
@@ -98,6 +99,10 @@ export function beginTurn(ctx: Ctx): void {
   // A room started before rules versions 15 and 24 can take on asking for cards only when they matter, and leaving nothing over, from a turn on (options `tighterAsksFromTurn` and `tidyEndsFromTurn`, Lior's game, 22 Dec 2026).
   if (ctx.opts.tighterAsksFromTurn && g.turn >= ctx.opts.tighterAsksFromTurn) g.tighterAsks = true
   if (ctx.opts.tidyEndsFromTurn && g.turn >= ctx.opts.tidyEndsFromTurn) g.tidyEnds = true
+  // The same for a room started before rules version 25: battle cards counting in full in a quick conflict (option `exactCardsFromTurn`).
+  if (ctx.opts.exactCardsFromTurn && g.turn >= ctx.opts.exactCardsFromTurn) g.exactCards = true
+  // A room started before rules version 26 can take on the Pillars of Hercules–Western Mediterranean border from a turn on (option `westMedBorderFromTurn`, for Lior's game, 22 Dec 2026).
+  if (ctx.opts.westMedBorderFromTurn && g.turn >= ctx.opts.westMedBorderFromTurn) g.map = withLateBorders(g.map, 26, 26)
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []

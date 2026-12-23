@@ -345,8 +345,7 @@ export const CE_EVENT_EFFECTS_V9: Record<string, CeEventEffect> = {
       for (const x of Object.values(ctx.g.empires).sort((a, b) => a.id.localeCompare(b.id))) {
         if (x.id === e.id || x.money <= 0) continue
         const half = Math.ceil(x.money / 2)
-        out.push({ id: `${x.id}:${half}`, label: `Take ${half} from the ${x.name} (they keep ${half})` })
-        out.push({ id: `${x.id}:0`, label: `Take nothing: the ${x.name} lose all ${x.money}` })
+        out.push({ id: `${x.id}:${half}`, label: `${x.name} ($${x.money})`, sum: { prefix: `${x.id}:`, empire: x.id, saved: x.money, max: half } })
       }
       return out
     },

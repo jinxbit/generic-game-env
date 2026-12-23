@@ -13,7 +13,7 @@ import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V13, CE_EVENT_FAM
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
 import type { Empire, GameData, PlayedEvent, PlayerId, ReactionPlay } from '../types.ts'
-import { CE_EVENT_EFFECTS, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
+import { CE_EVENT_EFFECTS, chosenSum, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
 import { recordBattleCard } from './battleCards.ts'
@@ -130,7 +130,7 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
       // Several at once: each one of the choices, none twice, at most `pick`.
       const ids = choiceIds(choice)
       if (!ids.length || ids.length > effect.pick || new Set(ids).size !== ids.length || ids.some((id) => !options.some((o) => o.id === id))) fail(`${card.event.name}: choose up to ${effect.pick} of ${options.map((o) => o.label).join(', ')}.`)
-    } else if (options.length && !options.some((o) => o.id === choice)) fail(`${card.event.name}: choose ${options.map((o) => o.label).join(' or ')}.`)
+    } else if (options.length && !options.some((o) => o.id === choice || chosenSum(o, choice) !== null)) fail(`${card.event.name}: choose ${options.map((o) => o.label).join(' or ')}.`)
   }
   if (viziersLocked(ctx, player, cardId, at.marker)) fail(`${card.event.name} was picked up in this action: it can’t be played until a later one.`)
   const hand = g.players[player].hand

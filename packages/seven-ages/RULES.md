@@ -226,8 +226,10 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
     promotion in the same Civilise's leaders part. Cabinet Reshuffle (c148),
     Maestro (c53), The king is dead… (c159) and Reform the Army apply to the
     empire whose Civilise it is.
-  - Currency Crisis offers two amounts per empire: half (rounded up, as
-    everywhere) or nothing (the other empire is left with nothing).
+  - Currency Crisis takes any sum from nothing up to half the other empire's
+    money (rounded up, as everywhere); the other empire is left with exactly
+    that sum. (Until 23 Dec 2026 only half or nothing could be picked; games
+    of every version may now take the sums between.)
   - Convert (Anschluss!, Union, New World): every unit in the area becomes
     the empire's, with the area, its artefacts, temple and unnamed leaders; an
     empire left with no units passes from history. Union's other Option 10

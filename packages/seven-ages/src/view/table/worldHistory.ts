@@ -5,7 +5,7 @@
 // platform can walk it (PlatformSlots.pastStates). `worldHistory` walks it
 // once, a slice at a time so a long game doesn't freeze the page, and keeps a
 // moment wherever the world changed: land or a city changed hands, an empire
-// came or went, a battle was fought. Moves that change only money, cards or
+// came or went, a battle was fought, a Harvest was scored. Moves that change only money, cards or
 // where units stand are folded into the next moment. Moves taken back by an
 // Undo never happened here.
 //
@@ -17,6 +17,7 @@
 import type { GameState as PlatformState } from '@game-platform/sdk'
 import type { PastStates, PastStep } from '@game-platform/sdk/ui'
 import { ageOf } from '../../data/progress.ts'
+import type { HarvestLine } from '../../engine/harvest.ts'
 import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData } from '../../types.ts'
 
 export interface WorldMoment {
@@ -32,12 +33,14 @@ export interface WorldMoment {
   battles: AreaId[]
   /** Land areas each empire holds. */
   held: Record<EmpireId, number>
+  /** All the glory each empire has brought its player so far, fallen empires included (gloryAfter). */
+  glory: Record<EmpireId, number>
   /** The last chronicle event by then, to date the moment from the annals (yearsOf). */
   seq: number
 }
 
 /** Chronicle events that make a moment of their own, even with nothing changed on the map. */
-const HEADLINES = new Set(['empireRises', 'empireFalls', 'empireTaken', 'battle', 'capitalFalls', 'capitalMoved', 'kingdomRises', 'holyWar', 'nuke', 'worldWarEnds', 'newAge', 'climate', 'gameOver'])
+const HEADLINES = new Set(['empireRises', 'empireFalls', 'empireTaken', 'battle', 'capitalFalls', 'capitalMoved', 'kingdomRises', 'holyWar', 'nuke', 'worldWarEnds', 'newAge', 'climate', 'harvest', 'gameOver'])
 /** Events told at the moment they lead to, which don't make one. */
 const TOLD = new Set([...HEADLINES, 'movement', 'cityFounded', 'cityGrows', 'citiesGrow', 'temple', 'templeDestroyed', 'leaderRises', 'leaderDefects', 'assassination', 'areaAbandoned', 'areaConverted', 'disorder', 'event', 'heresy'])
 
@@ -50,6 +53,7 @@ interface Mark {
   state: PlatformState
   moments: number
   pending: ChronicleEvent[]
+  glory: Record<EmpireId, number>
   seq: number
 }
 
@@ -103,7 +107,26 @@ function heldLand(g: GameData): Record<EmpireId, number> {
   return out
 }
 
-function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], seq: number): WorldMoment {
+/**
+ * Each empire's glory after `events`, on top of `soFar`: its scoring in every
+ * Harvest, and what it won or lost in between (immediate glory, penalties).
+ * Glory a player buys belongs to no empire, so it is not here; and a player's
+ * total never goes below 0, which an empire's own sum doesn't know.
+ */
+function gloryAfter(soFar: Record<EmpireId, number>, events: ChronicleEvent[]): Record<EmpireId, number> {
+  let out = soFar
+  const add = (id: EmpireId, n: number) => {
+    if (out === soFar) out = { ...soFar }
+    out[id] = (out[id] ?? 0) + n
+  }
+  for (const e of events) {
+    if (e.kind === 'harvest') for (const l of (e.data?.lines as HarvestLine[] | undefined) ?? []) add(l.empireId, l.glory)
+    if (e.kind === 'glory' && e.empires?.[0] && typeof e.data?.glory === 'number') add(e.empires[0], e.data.glory)
+  }
+  return out
+}
+
+function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, seq: number): WorldMoment {
   return {
     turn: g.turn,
     age: Math.max(1, ...Object.values(g.empires).map((e) => ageOf(e.level))),
@@ -112,8 +135,16 @@ function moment(g: GameData, before: GameData | undefined, events: ChronicleEven
     changed: before ? changedAreas(before, g) : [],
     battles: [...new Set(events.filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? []))],
     held: heldLand(g),
+    glory,
     seq,
   }
+}
+
+/** An event in one line; a Harvest's own text lists every empire's scoring, so only its best are named here. */
+export function eventLine(e: ChronicleEvent, nameOf: (id: EmpireId) => string): string {
+  if (e.kind !== 'harvest') return e.text
+  const best = Object.entries(gloryAfter({}, [e])).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3)
+  return `Harvest of turn ${e.turn}${best.length ? `: ${best.map(([id, n]) => `${nameOf(id)} +${n}`).join(', ')}` : ''}.`
 }
 
 /** What changed on the map between two moments, for one the chronicle has no words for (a capital chosen at set-up, land left behind). */
@@ -157,6 +188,8 @@ export function worldHistory(): WorldHistory {
   let moments: WorldMoment[] = []
   /** Events seen since the last moment. */
   let pending: ChronicleEvent[] = []
+  /** Each empire's glory so far. */
+  let glory: Record<EmpireId, number> = {}
   /** The last chronicle event seen. */
   let seq = -1
   let marks: Mark[] = []
@@ -166,8 +199,9 @@ export function worldHistory(): WorldHistory {
   function restart(past: PastStates) {
     done = []
     state = past.start
+    glory = {}
     seq = gameOf(state).chronicle.at(-1)?.seq ?? -1
-    moments = [moment(gameOf(state), undefined, [], seq)]
+    moments = [moment(gameOf(state), undefined, [], glory, seq)]
     pending = []
     marks = []
   }
@@ -184,6 +218,7 @@ export function worldHistory(): WorldHistory {
     state = mark.state
     moments = moments.slice(0, mark.moments)
     pending = [...mark.pending]
+    glory = mark.glory
     seq = mark.seq
   }
 
@@ -198,12 +233,13 @@ export function worldHistory(): WorldHistory {
     const fresh: ChronicleEvent[] = []
     for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].seq > seq; i--) fresh.unshift(g.chronicle[i])
     seq = fresh.at(-1)?.seq ?? seq
+    glory = gloryAfter(glory, fresh)
     pending.push(...fresh.filter((e) => TOLD.has(e.kind)))
     if (fresh.some((e) => HEADLINES.has(e.kind)) || changedAreas(last.game, g).length) {
-      moments.push(moment(g, last.game, pending, seq))
+      moments.push(moment(g, last.game, pending, glory, seq))
       pending = []
     }
-    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], seq })
+    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, seq })
   }
 
   return {
@@ -219,7 +255,7 @@ export function worldHistory(): WorldHistory {
         since = performance.now()
       }
       const last = moments[moments.length - 1]
-      return [...moments, moment(gameOf(state!), last.game, pending, seq)]
+      return [...moments, moment(gameOf(state!), last.game, pending, glory, seq)]
     },
   }
 }

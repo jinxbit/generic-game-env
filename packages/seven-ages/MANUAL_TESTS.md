@@ -138,6 +138,8 @@ Chinese for the endgame.
   an area in the past (its card shows it as it was then). Clicking the map never
   plays or plans anything; the Orders stay in the present, and a new move adds
   to the end. In a hidden-information room you see only what you could see then.
+  Glory swaps the land chart for each empire's glory gained so far; point at a
+  line or a name to lift it out.
 
 ### A5 (R) Hover card and stack tokens
 - **Setup:** UX harness `?scene=stacks`, or any mid-game room.

@@ -66,6 +66,18 @@ describe('phone action selection', () => {
     expect(screen.getByRole('button', { name: 'Lock in markers' })).toBeTruthy()
   })
 
+  it('keeps the Empires right left of the Orders once actions are played', () => {
+    let s = afterHarvest()
+    for (let i = 0; i < 400 && (s.game.step.kind === 'markers' || s.game.step.kind === 'draft'); i++) s = play(s, simplestMove(s, 1), 9000 + i)
+    expect(['markers', 'draft']).not.toContain(s.game.step.kind)
+    render(view(s))
+    // A step of one's own can open the panel by itself.
+    if (!screen.queryByRole('tab', { name: 'Orders' })) fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+    const tabs = within(screen.getByRole('tab', { name: 'Orders' }).parentElement!).getAllByRole('tab').map((x) => x.textContent?.replace(/\d+$/, ''))
+    expect(tabs).toContain('Plan')
+    expect(tabs[tabs.indexOf('Orders') - 1]).toBe('Empires')
+  })
+
   it('lists every empire in the Orders, each with its marker row, the card only above the highlighted one', () => {
     const s = afterHarvest(2)
     const mine = Object.values(s.game.empires).filter((e) => e.owner === s.players[0].id)

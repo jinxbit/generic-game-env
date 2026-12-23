@@ -147,4 +147,20 @@ describe('Shark through the Edge Functions', () => {
     await move()
     await check(1)
   })
+
+  it('names the owner for a rules change, and never lets it drop another player’s undone move', async () => {
+    await startRoom(stack, 1)
+    let last = ''
+    while (last !== 'seat-1') {
+      const action = simplestMove((await trueState(stack)) as never)
+      expect(await stack.applyAction(userOf(action.playerId), GAME_ID, action)).toMatchObject({ ok: true })
+      last = action.playerId
+    }
+    expect(await stack.undoAction(USERS[1], GAME_ID)).toMatchObject({ ok: true })
+    const change = { type: 'CHANGE_RULES' as const, playerId: 'seat-1', rulesVersion: 2 }
+    expect(await stack.applyAction(USERS[0], GAME_ID, change)).toMatchObject({ ok: false, status: 403 })
+    expect(await stack.redoAction(USERS[1], GAME_ID)).toMatchObject({ ok: true })
+    expect(await stack.applyAction(USERS[0], GAME_ID, change)).toMatchObject({ ok: true })
+    expect((await trueState(stack)).actionHistory.at(-1)!.action).toEqual({ ...change, playerId: 'seat-0' })
+  })
 })

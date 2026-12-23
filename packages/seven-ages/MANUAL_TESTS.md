@@ -998,7 +998,7 @@ printed.
 
 ### Q1 (R) Vizier, Currency Crisis, Tribute (AMBIG-20)
 - **Steps:** Flip and act. Vizier (c92): play it. Currency Crisis (c74) on the Egyptians: look at the choices, take half from the Phoenicians. Tribute (c27) on Egypt: pick Cyrenaica. Send the plan, then look at the next Production income (or the income preview).
-- **Expected:** Vizier takes the top card of the discard pile into your hand (a Vizier picked up can’t be played in the same action). Only your own empires are offered; choices are “take N” (up to half, rounded up) or 0 from each other empire; the Phoenicians lose what the Egyptians gain. Cyrenaica’s income is added to the Egyptians’ income while it stays neutral; an empire that later takes it ends the tribute and loses 1 glory.
+- **Expected:** Vizier takes the top card of the discard pile into your hand (a Vizier picked up can’t be played in the same action). Only your own empires are offered; you pick another empire, shown with its money, then the sum to take, from half (rounded up) down to 0, with what each side is left with; the Phoenicians are left with exactly what the Egyptians gain. Cyrenaica’s income is added to the Egyptians’ income while it stays neutral; an empire that later takes it ends the tribute and loses 1 glory.
 
 ### Q2 (R) New World, Union, Anschluss!, Flood (AMBIG-20)
 - **Steps:** Flip and act. New World (c16) on Greece (Egyptian, across the sea from their capital): tick two neighbouring neutral areas and play. Union (c154) on Egypt: look at the choices. Anschluss! (c112) on the Egyptians: Palestine (Phoenician, disordered, no leader). Flood (c63) on Nubia.

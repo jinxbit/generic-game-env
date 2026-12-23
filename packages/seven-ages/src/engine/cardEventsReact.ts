@@ -6,7 +6,7 @@
 import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
-import { addActionEffect, ownActing, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay } from './cardEvents.ts'
+import { addActionEffect, ownActing, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
 import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
 import { nativesAreas } from './start.ts'
@@ -974,18 +974,18 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     at: ALL_MOMENTS,
     can: (ctx, _player, moment) => infiltrable(ctx, moment).length > 0,
     choices(ctx, play) {
-      const out: { id: string; label: string }[] = []
+      const out: EventChoice[] = []
       for (const e of infiltrable(ctx, play.moment)) {
         const name = `${cardById(e.cardId).event.name} (the ${e.name}’ card)`
         const inner = ceEventEffect(ctx.g, e.cardId)!
-        let own: { id: string; label: string }[] = []
+        let own: EventChoice[] = []
         try {
           own = inner.choices?.(ctx, { ...play, cardId: e.cardId }) ?? []
         } catch (err) {
           if (!(err instanceof RuleError)) throw err
           continue
         }
-        if (own.length) for (const o of own) out.push({ id: `${e.id}>${o.id}`, label: `${name}: ${o.label}` })
+        if (own.length) for (const o of own) out.push({ id: `${e.id}>${o.id}`, label: `${name}: ${o.label}`, ...(o.sum ? { sum: { ...o.sum, prefix: `${e.id}>${o.sum.prefix}` } } : {}) })
         else out.push({ id: e.id, label: name })
       }
       return out

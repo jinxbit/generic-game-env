@@ -431,10 +431,14 @@ export function ambitionContest(ctx: Ctx, e: Empire, cat: GloryCategory): { line
  * ±1 (11.021), when it would apply. Glory cards played this turn are left out: they apply
  * only on the turn they're played. The ambitions show these after the
  * categories (view/Ambitions.tsx), the ambition tooltip their detail.
+ * An empire whose religion has a holy site it could score but doesn't gets the
+ * religious sites too, at 0, though the Harvest writes no line for them.
  */
 export interface AmbitionExtra {
   what: string
   glory: number
+  /** The most it could pay now: 1st place among the faithful for temples, every site of the religion on the map; absent for Hinduism. */
+  most?: number
   value?: number
   rank?: number
   rows: { empireId: EmpireId; value: number; rank?: number }[]
@@ -444,7 +448,20 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
   const contests = new Map<string, Map<EmpireId, number>>()
   const rel = religionLines(ctx, (what, _cat, values) => contests.set(what, values)).filter((l) => l.empireId === e.id)
   const order = playerOrder(ctx)
-  const out: AmbitionExtra[] = rel.map((l) => {
+  const most = new Map<string, number>()
+  const unscored: AmbitionExtra[] = []
+  for (const r of religionsOf(e)) {
+    if (e.renouncedReligions.includes(r)) continue
+    most.set(`temples of ${r}`, templeGlory(faithfulTo(ctx, r).length, 0))
+    const what = `religious sites of ${r}`
+    const sites = [...ix(ctx).area.keys()].filter((a) => isSiteOf(ctx, a, r))
+    most.set(what, sites.length)
+    if (sites.length && sitesCountFor(ctx, e, r) && !rel.some((l) => l.what === what)) {
+      const mine = areasOf(ctx, e.id)
+      unscored.push({ what, glory: 0, most: sites.length, value: sites.filter((a) => mine.includes(a)).length, rows: [] })
+    }
+  }
+  const scored: AmbitionExtra[] = rel.map((l) => {
     const vs = contests.get(l.what)
     const rows = vs
       ? [...vs]
@@ -455,8 +472,9 @@ export function ambitionExtras(ctx: Ctx, e: Empire): AmbitionExtra[] {
           .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.value - a.value || a.seat - b.seat)
           .map(({ seat: _seat, ...r }) => r)
       : []
-    return { what: l.what, glory: l.glory, ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), rows }
+    return { what: l.what, glory: l.glory, most: most.get(l.what), ...(l.value !== undefined ? { value: l.value } : {}), ...(l.rank ? { rank: l.rank } : {}), rows }
   })
+  const out = [...scored, ...unscored]
   if (hasEffect(ctx, e.id, 'hinduism')) {
     const n = [...scoreEmpire(ctx, e), ...rel].reduce((sum, l) => sum + l.glory, 0)
     const adj = n <= 1 ? 1 : n >= 7 ? -1 : 0
@@ -496,15 +514,34 @@ function label(cat: GloryCategory): string {
   return cat.kind
 }
 
+/** The empires a religion's glory is shared among: they hold it and haven't renounced it. */
+function faithfulTo(ctx: Ctx, r: Religion): Empire[] {
+  return Object.values(ctx.g.empires).filter((e) => religionsOf(e).includes(r) && !e.renouncedReligions.includes(r))
+}
+
+/** The area is a holy site of the religion: printed on the map, or made one by the Great Temple (11.014). */
+function isSiteOf(ctx: Ctx, a: AreaId, r: Religion): boolean {
+  return siteReligions(ix(ctx).area.get(a)!).includes(r) || greatTempleOf(ctx, a) === r
+}
+
+/**
+ * Whether one of the faithful scores the religion's sites at all: option 16
+ * counts the dominant religion only, and without option 12 it takes a religion
+ * icon on the card (11.014).
+ */
+function sitesCountFor(ctx: Ctx, e: Empire, r: Religion): boolean {
+  if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) return false
+  return ctx.opts.deusVult || gloryIconsOf(ctx, gloryCardOf(ctx, e)).some((c) => c.kind === 'religion')
+}
+
 /** Option 12 temple glory (11.016b), and +1 per undisordered religious site (11.014). */
 function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
   const g = ctx.g
   const lines: HarvestLine[] = []
-  const m = ix(ctx)
   const religions = new Set<Religion>()
   for (const e of Object.values(g.empires)) for (const r of religionsOf(e)) religions.add(r)
   for (const r of religions) {
-    const faithful = Object.values(g.empires).filter((e) => religionsOf(e).includes(r) && !e.renouncedReligions.includes(r))
+    const faithful = faithfulTo(ctx, r)
     if (ctx.opts.deusVult) {
       const values = new Map(faithful.map((e) => [e.id, religiousValue(ctx, e, r)]))
       contest?.(`temples of ${r}`, { kind: 'religion', religion: r }, values)
@@ -515,12 +552,11 @@ function religionLines(ctx: Ctx, contest?: ContestSink): HarvestLine[] {
         lines.push({ empireId: e.id, what: `temples of ${r}`, glory, ...detail, ...(glory ? {} : { missed: true }) })
       }
     }
-    // Religious sites: option 16 counts the dominant religion only, and Great Temples (11.014).
+    // Religious sites, Great Temples included; under option 12 only with a temple that counts.
     for (const e of faithful) {
-      if (ctx.opts.artefactEffects && religionsOf(e)[0] !== r) continue
+      if (!sitesCountFor(ctx, e, r)) continue
       if (ctx.opts.deusVult && religiousValue(ctx, e, r) === 0) continue
-      if (!gloryIconsOf(ctx, gloryCardOf(ctx, e)).some((c) => c.kind === 'religion') && !ctx.opts.deusVult) continue
-      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && (siteReligions(m.area.get(a)!).includes(r) || greatTempleOf(ctx, a) === r)).length
+      const sites = areasOf(ctx, e.id).filter((a) => !g.areas[a].disordered && isSiteOf(ctx, a, r)).length
       if (sites) lines.push({ empireId: e.id, what: `religious sites of ${r}`, glory: sites, value: sites })
     }
   }

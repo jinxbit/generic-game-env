@@ -425,7 +425,7 @@ export function behindLines(state: GameState, s: Scene, year: (turn: number) => 
     const lands = held(id, e.turn)
     const share = b?.context?.share[b.active.empire === id ? 'active' : 'defender']
     // A people with nothing so near behind it is given the last that bore on it, however long before.
-    const older = wars.length || own.length || risen ? [] : before.filter((x) => fought(x) || (x.empires?.[0] === id && ['capitalFalls', 'disorder', 'unitsDisbanded', 'empireRises'].includes(x.kind))).slice(-2)
+    const older = wars.length || own.length || risen ? [] : before.filter((x) => fought(x) || (x.empires?.[0] === id && ['capitalFalls', 'disorder', 'unitsDisbanded', 'empireRises', 'cityFounded', 'cityGrows'].includes(x.kind))).slice(-2)
     const lately = [...older, ...wars, ...own].sort((x, y) => x.seq - y.seq)
     // Where the rest of an army was: only when most of it was not here.
     const away = k > 0 && share && share[1] > 0 && share[0] / share[1] < 0.4 && lands.length > 1 ? `most of their strength stood in their other lands: ${list(lands.filter((a) => a !== state.game.map.areas.find((x) => x.id === e.areas?.[0])?.name))}` : ''

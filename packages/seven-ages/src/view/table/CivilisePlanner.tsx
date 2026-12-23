@@ -25,6 +25,7 @@ import { PlanDock, PlanFlow } from './PlanDock.tsx'
 import { ReligionStandings } from './Religions.tsx'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
+import { empireButton } from '../empireButton.ts'
 import { optionText, urbaniseBlocked, urbaniseOptions } from './urbaniseOptions.ts'
 import { PART_STAGE } from './useCivilisePlan.ts'
 import { EventPicker } from './EventPicker.tsx'
@@ -32,6 +33,11 @@ import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { Tooltip } from '../tooltip.tsx'
 
+/** A button that picks an empire, in its colour. */
+const empireBtn = (e: Empire) => {
+  const look = empireButton(e.counterSet)
+  return { className: `${look.className} px-2 py-1 text-xs`, style: look.style }
+}
 const btn = 'rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-35'
 const on = 'rounded border border-amber-400 bg-amber-900/60 px-2 py-1 text-xs text-amber-100'
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -378,7 +384,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       {card && (
         <PickStep key={`on-${card.id}`} n={2} question={`On which empire? (${def!.name})`} answer={target ? target.name : undefined} onChange={changeEmpire}>
           {empires.filter((x) => targets.get(card.id)?.includes(x.id)).map((x) => (
-            <button key={x.id} type="button" {...empireHover(t, x.id)} className={btn} onClick={() => chooseEmpire(x.id)}>
+            <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => chooseEmpire(x.id)}>
               {x.name}
             </button>
           ))}
@@ -417,7 +423,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
               {Object.values(g.empires)
                 .filter((x) => x.id !== target.id)
                 .map((x) => (
-                  <button key={x.id} type="button" {...empireHover(t, x.id)} className={btn} onClick={() => setPick({ ...pick, second: x.id })}>
+                  <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => setPick({ ...pick, second: x.id })}>
                     {x.name}
                   </button>
                 ))}

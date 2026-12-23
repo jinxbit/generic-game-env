@@ -1,5 +1,6 @@
 import type { Action, LoggedAction } from './actions.ts'
 import { isFrameworkAction } from './actions.ts'
+import { applyChangeRules } from './changeRules.ts'
 import { definitionFor } from './registry.ts'
 import { noRandomness, randomFrom, RandomnessUnavailableError, recordingSource, replayingSource, type Random, type Uint32Source } from './random.ts'
 import type { ActionResult, GameState } from './types.ts'
@@ -13,7 +14,7 @@ export type { ActionResult } from './types.ts'
  * route changes through here so every client (live/async/hotseat) and the
  * server enforce identical rules.
  *
- * Framework actions (concede, admin mode) are handled here; every other
+ * Framework actions (concede, admin mode, a rules change) are handled here; every other
  * action is handed to the rules of the game the state belongs to
  * (GameDefinition.applyAction, found by `state.gameType`/`rulesVersion` in
  * ./registry.ts).
@@ -125,6 +126,8 @@ function dispatchAction(state: GameState, action: Action, random: Random): Actio
         return applySetAdminMode(state, action.enabled)
       case 'CONCEDE':
         return applyConcede(state, action.playerId, random)
+      case 'CHANGE_RULES':
+        return applyChangeRules(state, action, random)
       case 'UNDO_ACTION':
       case 'REDO_ACTION':
         // Undo/redo aren't a forward step from `state` — they're a

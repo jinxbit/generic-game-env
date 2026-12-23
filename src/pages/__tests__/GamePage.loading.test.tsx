@@ -97,7 +97,7 @@ describe('loading a room', () => {
   it('says when the game could not be loaded, and loads it on "Try again"', async () => {
     api.read = async () => null
     show()
-    await screen.findByText("The game couldn't be loaded.")
+    await screen.findByText(/^The game couldn't be loaded\./)
     api.read = async (gameId) => snapshot(gameId, 1)
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(screen.getByText('Board of game-ONE')).toBeInTheDocument())

@@ -74,14 +74,17 @@ export function resolveHistory(history: LoggedAction[]): ResolvedHistory {
 }
 
 /**
- * How many gameplay entries are currently in effect — the position the next
+ * How many moves are currently in effect — the position the next
  * submitted gameplay action will take. Undoing a move and making another
  * puts it at the same position, which is what lets the server derive a
  * move's random numbers from its position (seededSource, ./random.ts) so
- * that undo can't be used to reroll.
+ * that undo can't be used to reroll. A CHANGE_RULES isn't counted: it is
+ * nobody's move, and slipping one in (or undoing one) would otherwise shift
+ * the numbers of the move after it.
  */
 export function gameplayPosition(history: LoggedAction[]): number {
-  return walkHistory(history).pointer
+  const { substantive, pointer } = walkHistory(history)
+  return substantive.slice(0, pointer).filter((entry) => entry.action.type !== 'CHANGE_RULES').length
 }
 
 /**

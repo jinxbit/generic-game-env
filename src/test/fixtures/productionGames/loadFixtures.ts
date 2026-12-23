@@ -21,7 +21,7 @@
 // needs its game's rules, and the smoke and seed runs (vitest.smoke.config.ts,
 // vitest.seed.config.ts) load this without src/test/setup.ts.
 import '../../../games/registry.ts'
-import { replayActions, type GameState } from '@game-platform/sdk'
+import { replayActions, startingRulesVersion, type GameState } from '@game-platform/sdk'
 import { buildGenesisState } from '../../../lib/gameGenesis.ts'
 import type { GameRow, GameSettings, PlayerRow } from '../../../lib/dbTypes.ts'
 import { decodeGameStateExport } from '../../../lib/gameStateExport.ts'
@@ -174,7 +174,7 @@ function reconstructRoom(finalState: GameState, overrides: RoomOverrides): { gam
     // Not overridable: replay has to run the exact rules the game was played
     // under, and a sidecar that said otherwise would only fail the
     // self-check below with a less useful message.
-    rulesVersion: finalState.rulesVersion,
+    rulesVersion: startingRulesVersion(finalState),
   }
 
   const game: GameRow = {

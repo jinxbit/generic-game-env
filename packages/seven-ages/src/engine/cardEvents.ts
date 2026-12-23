@@ -64,6 +64,8 @@ export interface CeEventPlay {
   acting: Empire | null
   /** The marker of the action being played in. */
   marker: string | null
+  /** It was played earlier and waited for the others' answers: whether this is its moment was settled then, by the rules of then (engine/rulesUpdates.ts). */
+  answered?: boolean
 }
 
 export interface EventChoice {

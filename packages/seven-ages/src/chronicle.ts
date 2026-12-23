@@ -118,7 +118,7 @@ function describeUndone(state: GameState, entry: LoggedAction): string {
 /** Gameplay entries that are no longer in effect because they were undone. */
 export function undoneEntries(history: LoggedAction[]): LoggedAction[] {
   const effective = new Set(resolveHistory(history).effective)
-  return history.filter((e) => !effective.has(e) && !['UNDO_ACTION', 'REDO_ACTION', 'SET_ADMIN_MODE'].includes(e.action.type))
+  return history.filter((e) => !effective.has(e) && !['UNDO_ACTION', 'REDO_ACTION', 'SET_ADMIN_MODE', 'CHANGE_RULES'].includes(e.action.type))
 }
 
 function world(state: GameState): string[] {

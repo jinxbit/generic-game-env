@@ -1,4 +1,5 @@
 import type { GameActionBase, LoggedAction } from './actions.ts'
+import type { RulesUpdates } from './changeRules.ts'
 import type { Random } from './random.ts'
 import type { ReviewEntry } from './reviewStops.ts'
 import type { ActionResult, GameState, LobbyState } from './types.ts'
@@ -70,12 +71,19 @@ export interface GameDefinition<TData = unknown, TOptions = unknown, TAction ext
   id: string
   /**
    * Bump when a rules change would make an existing game's history replay
-   * differently (or not at all). A game always replays under the version it
-   * started with, so keep the old definition registered until no game uses
+   * differently (or not at all). Moves always replay under the version they
+   * were made with, so keep the old definition registered until no game uses
    * it. A change that can't affect existing histories (new UI strings, a fix
    * to an unreachable branch) needn't bump it.
    */
   rulesVersion: number
+  /**
+   * How a running game moves to these rules from older ones, when the room
+   * asks for it (CHANGE_RULES, ./changeRules.ts). A game with more than one
+   * registered version should have it; without it, running games stay on the
+   * rules they have.
+   */
+  rulesUpdates?: RulesUpdates<GameState<TData, TOptions>>
   /** Display name — listing cards, lobby, notifications. */
   title: string
   /** What `GameState.turn` counts, for labels like "Round 3". */

@@ -6,6 +6,7 @@
 // since nothing in Shark is secret, must equal the whole true state — through
 // undo and redo, until the game ends.
 
+import { createClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { viewOf, type GameState } from '@game-platform/sdk'
 import type { GameData } from '@game-platform/shark/rules'
@@ -23,14 +24,14 @@ const PLAYERS = testPlayers(
 )
 const userOf = (seat: string) => USERS[Number(seat.split('-')[1])]
 
-async function startRoom(stack: ProductionStack): Promise<void> {
+async function startRoom(stack: ProductionStack, rulesVersion = 2): Promise<void> {
   const game = testGameRow({
     id: GAME_ID,
     createdBy: USERS[0],
     playerCount: PLAYERS.length,
     status: 'lobby',
     gameType: 'shark',
-    settings: testGameSettings({ rulesVersion: 2, hiddenInformationEnabled: true, gameOptions: { startingCash: 5000 } }),
+    settings: testGameSettings({ rulesVersion, hiddenInformationEnabled: true, gameOptions: { startingCash: 5000 } }),
   })
   for (const userId of USERS) stack.addUser(userId)
   stack.db.seed('games', game as unknown as Record<string, unknown>)
@@ -113,5 +114,102 @@ describe('Shark through the Edge Functions', () => {
     const truth = await trueState(stack)
     const result = await stack.applyAction(USERS[1], GAME_ID, { type: 'ROLL', playerId: truth.pendingPlayerIds[0] })
     expect(result.ok).toBe(false)
+  })
+
+  it('moves a running game to newer rules for its owner only, keeping every view exact, and undoes it', async () => {
+    await startRoom(stack, 1)
+    const clients = PLAYERS.map((p) => new Client(stack, p.id))
+    const check = async (rulesVersion: number) => {
+      const now = await trueState(stack)
+      expect(now.rulesVersion).toBe(rulesVersion)
+      for (const client of clients) {
+        await client.read()
+        const { actionHistory, ...view } = client.state!
+        expect(view).toEqual(viewOf(now, client.seat))
+        expect(actionHistory).toHaveLength(now.actionHistory.length)
+      }
+    }
+    const move = async () => {
+      const action = simplestMove((await trueState(stack)) as never)
+      expect(await stack.applyAction(userOf(action.playerId), GAME_ID, action)).toMatchObject({ ok: true })
+    }
+    await move()
+    await check(1)
+    const change = { type: 'CHANGE_RULES' as const, playerId: 'seat-0', rulesVersion: 2 }
+    expect(await stack.applyAction(USERS[1], GAME_ID, change)).toMatchObject({ ok: false, status: 403 })
+    expect(await stack.applyAction(USERS[0], GAME_ID, change)).toMatchObject({ ok: true })
+    await check(2)
+    await move()
+    await check(2)
+    // Anyone may take the move back, but the rules change only its owner.
+    expect(await stack.undoAction(USERS[1], GAME_ID)).toMatchObject({ ok: true })
+    expect(await stack.undoAction(USERS[1], GAME_ID)).toMatchObject({ ok: false, status: 403 })
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    await check(1)
+    expect(await stack.redoAction(USERS[1], GAME_ID)).toMatchObject({ ok: false, status: 403 })
+    // The undone change is nobody's move, so whoever is next plays on under the old rules.
+    await move()
+    await check(1)
+  })
+
+  it('names the owner for a rules change, and never lets it drop another player’s undone move', async () => {
+    await startRoom(stack, 1)
+    let last = ''
+    while (last !== 'seat-1') {
+      const action = simplestMove((await trueState(stack)) as never)
+      expect(await stack.applyAction(userOf(action.playerId), GAME_ID, action)).toMatchObject({ ok: true })
+      last = action.playerId
+    }
+    expect(await stack.undoAction(USERS[1], GAME_ID)).toMatchObject({ ok: true })
+    const change = { type: 'CHANGE_RULES' as const, playerId: 'seat-1', rulesVersion: 2 }
+    expect(await stack.applyAction(USERS[0], GAME_ID, change)).toMatchObject({ ok: false, status: 403 })
+    expect(await stack.redoAction(USERS[1], GAME_ID)).toMatchObject({ ok: true })
+    expect(await stack.applyAction(USERS[0], GAME_ID, change)).toMatchObject({ ok: true })
+    expect((await trueState(stack)).actionHistory.at(-1)!.action).toEqual({ ...change, playerId: 'seat-0' })
+  })
+
+  it('rolls the same dice for a move made again with a rules change slipped in before it', async () => {
+    await startRoom(stack, 1)
+    const roll = simplestMove((await trueState(stack)) as never)
+    expect(roll.type).toBe('ROLL')
+    const rolled = async () => {
+      expect(await stack.applyAction(userOf(roll.playerId), GAME_ID, roll)).toMatchObject({ ok: true })
+      return (await trueState(stack)).actionHistory.at(-1)!.random
+    }
+    const first = await rolled()
+    expect(first).toHaveLength(2)
+    expect(await stack.undoAction(userOf(roll.playerId), GAME_ID)).toMatchObject({ ok: true })
+    const change = await stack.applyAction(USERS[0], GAME_ID, { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 2 })
+    if (!change.ok) {
+      // Another player's undone roll: the owner needs room admin mode for it.
+      expect(await stack.applyAction(USERS[0], GAME_ID, { type: 'SET_ADMIN_MODE', playerId: 'seat-0', enabled: true })).toMatchObject({ ok: true })
+      expect(await stack.applyAction(USERS[0], GAME_ID, { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 2 })).toMatchObject({ ok: true })
+    }
+    expect(await rolled()).toEqual(first)
+    // And back again: undoing the change doesn't shift it either.
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    expect((await trueState(stack)).rulesVersion).toBe(1)
+    expect(await rolled()).toEqual(first)
+  })
+
+  it('leaves a game alone on a server that is behind its rules', async () => {
+    await startRoom(stack, 1)
+    const move = async () => stack.applyAction(userOf((await trueState(stack)).pendingPlayerIds[0]), GAME_ID, simplestMove((await trueState(stack)) as never))
+    const refused = { ok: false, error: expect.stringMatching(/rules version 99 isn't registered in this deployment/i) }
+    expect(await move()).toMatchObject({ ok: true })
+    // Asked for a version it doesn't have.
+    let before = await trueState(stack)
+    expect(await stack.applyAction(USERS[0], GAME_ID, { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 99 })).toMatchObject(refused)
+    expect(await trueState(stack)).toEqual(before)
+    // A game that moved on under a newer server, then played a move there.
+    const later = { ...before, rulesVersion: 99, startRulesVersion: 1, actionHistory: [...before.actionHistory, { ...before.actionHistory[0], action: { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 99 } }, before.actionHistory[0]] }
+    const { error } = await createClient(stack.url, stack.serviceRoleKey).from('game_state').update({ state: later }).eq('game_id', GAME_ID)
+    expect(error).toBeNull()
+    before = await trueState(stack)
+    expect(before.rulesVersion).toBe(99)
+    expect(await move()).toMatchObject(refused)
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject(refused)
+    expect(await trueState(stack)).toEqual(before)
   })
 })

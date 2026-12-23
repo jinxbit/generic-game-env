@@ -119,6 +119,10 @@ small, you don't need a second copy of the package — Shark's version 2
   `arrange`d state that recreates the old assumption, and add fresh tests
   for the new genesis.
 - The Edge Function stack test should start a game on the current version.
+- Give the new version `rulesUpdates`, so running games can move to it from
+  the room (`packages/unique-pick/README.md`, "Changing the rules"). For
+  7 Ages that is one line in `engine/rulesUpdates.ts`; it replaces adding an
+  option that turns the rule on from a turn.
 
 ## 3a. Porting a game that already has its own engine
 

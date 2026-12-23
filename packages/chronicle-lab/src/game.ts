@@ -17,7 +17,7 @@
 // Several slices narrow together (all must match).
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
-import { findGameDefinition, registerGame, replayActions, resolveHistory } from '@game-platform/sdk'
+import { findGameDefinition, registerGame, replayActions, resolveHistory, startingRulesVersion } from '@game-platform/sdk'
 import { buildGenesisState } from '../../../src/lib/gameGenesis.ts'
 import { eventText, gameDefinition, gameDefinitionV1, gameDefinitionV2, gameDefinitionV3, gameDefinitionV4, gameDefinitionV6, gameDefinitionV7, gameDefinitionV8, gameDefinitionV9, gameDefinitionV10, gameDefinitionV11, gameDefinitionV12, gameDefinitionV13, gameDefinitionV14, gameDefinitionV15, gameDefinitionV16, gameDefinitionV17, gameDefinitionV18, gameDefinitionV19, gameDefinitionV20, gameDefinitionV21, gameDefinitionV22, gameDefinitionV23, gameDefinitionV24, gameDefinitionV25, gameDefinitionV26, narrativeFeed, UNTOLD_KINDS, type ChronicleEvent, type GameData, type GameState, type NarrativeFeed } from '@game-platform/seven-ages/lab'
 
@@ -174,7 +174,7 @@ export function replayExport(state: GameState): { state: GameState } | { problem
   try {
     const players = state.players.map((p, i) => ({ id: p.id, game_id: state.gameId, user_id: p.authUserId ?? `seat-${i}`, display_name: p.displayName, avatar_url: null, seat_index: i, color: p.color, is_active: true, ready_for_version: 0, joined_at: new Date(0).toISOString() }))
     const at = new Date(0).toISOString()
-    const game = { id: state.gameId, game_type: state.gameType, room_code: 'LAB', name: 'Replayed in the lab', play_mode: state.playMode, status: 'active', min_players: players.length, max_players: players.length, created_by: players[0]?.user_id ?? 'lab', created_at: at, updated_at: at, settings: { skipHotseatPassGate: false, ruleEnforcementEnabled: true, hiddenInformationEnabled: state.hiddenInformationEnabled ?? false, gameOptions: state.options, rulesVersion: state.rulesVersion }, config_version: 0, visibility: 'private', assets: Object.fromEntries(Object.entries(state.assets ?? {}).map(([kind, data]) => [kind, { mode: 'chosen', assetId: null, name: 'From the recorded game', data }])) }
+    const game = { id: state.gameId, game_type: state.gameType, room_code: 'LAB', name: 'Replayed in the lab', play_mode: state.playMode, status: 'active', min_players: players.length, max_players: players.length, created_by: players[0]?.user_id ?? 'lab', created_at: at, updated_at: at, settings: { skipHotseatPassGate: false, ruleEnforcementEnabled: true, hiddenInformationEnabled: state.hiddenInformationEnabled ?? false, gameOptions: state.options, rulesVersion: startingRulesVersion(state) }, config_version: 0, visibility: 'private', assets: Object.fromEntries(Object.entries(state.assets ?? {}).map(([kind, data]) => [kind, { mode: 'chosen', assetId: null, name: 'From the recorded game', data }])) }
     const genesis = buildGenesisState(game as never, players as never, state.setupRandom)
     const history = resolveHistory(state.actionHistory).effective.filter((e) => !String((e.action as { type?: string }).type).startsWith('CHRONICLE'))
     return { state: replayActions(genesis, history) as GameState }

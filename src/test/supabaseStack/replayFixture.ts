@@ -41,7 +41,8 @@ export function submitLoggedEntry(stack: ReplayTarget, fixture: ProductionGameFi
   // means nobody in particular was "acting", so the room owner stands in,
   // which is also the only caller SET_ADMIN_MODE would have accepted.
   const playerId = entry.action.playerId
-  const userId = playerId === null ? fixture.game.created_by : fixture.userIdForPlayer(playerId)
+  // CHANGE_RULES is only ever the owner's (or an admin's) to submit, whoever's seat it names.
+  const userId = playerId === null || entry.action.type === 'CHANGE_RULES' ? fixture.game.created_by : fixture.userIdForPlayer(playerId)
   const gameId = fixture.game.id
 
   // Which of the app's two write paths this game actually ran on — the same

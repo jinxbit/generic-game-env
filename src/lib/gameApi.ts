@@ -23,7 +23,7 @@ import type {
 import type { MyGameEntry } from './myGamesView'
 import type { PublicRoomEntry } from './publicRoomsView'
 import { resolveChatNotificationsEnabled } from './chatNotificationPreference'
-import { applyRedactedGameStateDelta, getGameDefinition, type ChronicleAIRequest, type ChronicleAIResponse, toClientGameState, type GameState as EngineGameState, type GameStatus, type PlayMode, type Action, type RedactedGameState, type RedactedGameStateDelta, type RedactedLoggedAction, type InFlightOverlay } from '@game-platform/sdk'
+import { applyRedactedGameStateDelta, getGameDefinition, startingRulesVersion, type ChronicleAIRequest, type ChronicleAIResponse, toClientGameState, type GameState as EngineGameState, type GameStatus, type PlayMode, type Action, type RedactedGameState, type RedactedGameStateDelta, type RedactedLoggedAction, type InFlightOverlay } from '@game-platform/sdk'
 import type { DeltaReplayContext } from './deltaReplayContext'
 import { applyReplayDelta, deriveBaseFromView, type ReplayDeltaFailure, type ReplayDeltaResponse } from './replayDelta'
 import { applyViewLogResponse, isViewLogState, type ViewLogFailure, type ViewLogHistory, type ViewLogResponse } from './viewLogClient'
@@ -659,7 +659,7 @@ export async function importGameExportAsHotseat(params: { exportText: string; ho
     skipHotseatPassGate: true,
     ruleEnforcementEnabled: false,
     hiddenInformationEnabled: false,
-    rulesVersion: sourceState.rulesVersion,
+    rulesVersion: startingRulesVersion(sourceState),
     gameOptions: sourceState.options,
   }
 
@@ -1405,6 +1405,16 @@ export async function chronicleConnectorLink(): Promise<{ ok: true; url: string 
 }
 
 /**
+ * What a game server that is behind this page says to newer rules: a rules
+ * version it doesn't have (the SDK's registry.ts and changeRules.ts), or, from
+ * before running games could change rules at all, a CHANGE_RULES it doesn't
+ * know. It refuses before writing, so the game is as it was; it just can't go
+ * on there until the server is updated.
+ */
+const NEWER_RULES_REFUSAL = /rules version \d+ isn't registered in this deployment|Unknown action:? "?CHANGE_RULES/i
+const NEWER_RULES_MESSAGE = "The game server doesn't have these newer rules yet. Nothing was changed; try again once the server is updated."
+
+/**
  * The message to show for a failed Edge Function call. supabase-js reports a
  * non-2xx response as an error whose `context` is the raw Response: the
  * function's own `{ ok: false, error }` is read from it first. When the
@@ -1425,7 +1435,7 @@ export async function functionErrorMessage(error: { message: string; context?: u
   const status = typeof context.status === 'number' && context.status ? ` (HTTP ${context.status})` : ''
   try {
     const parsed = JSON.parse(text) as { error?: unknown; message?: unknown; msg?: unknown; code?: unknown }
-    if (typeof parsed.error === 'string' && parsed.error) return parsed.error
+    if (typeof parsed.error === 'string' && parsed.error) return NEWER_RULES_REFUSAL.test(parsed.error) ? NEWER_RULES_MESSAGE : parsed.error
     const said = typeof parsed.message === 'string' ? parsed.message : typeof parsed.msg === 'string' ? parsed.msg : ''
     if (said) return `The game server couldn't run this${status}: ${typeof parsed.code === 'string' ? `${parsed.code}: ` : ''}${said}`
   } catch {

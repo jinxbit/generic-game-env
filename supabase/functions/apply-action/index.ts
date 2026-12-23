@@ -18,7 +18,7 @@
 // the acting player's own submission would otherwise be the easiest way to
 // see what the game keeps secret, since it hands back the very state the
 // action just produced. See redactedResponseState.
-import { definitionFor, type Action } from '@game-platform/sdk'
+import { definitionFor, type Action, type ChangeRulesAction } from '@game-platform/sdk'
 import { hydrateStateHistory } from '../../../src/lib/historyStubs.ts'
 import {
   applyActionEnforced,
@@ -66,7 +66,8 @@ serveGameEndpoint('apply-action', async (req) => {
   } catch {
     return jsonResponse(400, { ok: false, error: 'Invalid JSON body.' })
   }
-  const { gameId, action, sinceActionIndex, protocol, fallbackReason, viewLog } = body
+  const { gameId, sinceActionIndex, protocol, fallbackReason, viewLog } = body
+  let { action } = body
   if (!gameId || !action || typeof action.type !== 'string') {
     return jsonResponse(400, { ok: false, error: 'Request body must be { gameId, action }.' })
   }
@@ -94,6 +95,23 @@ serveGameEndpoint('apply-action', async (req) => {
   if (action.type === 'SET_ADMIN_MODE') {
     if (!ctx.isOwnerOrAdmin) {
       return jsonResponse(403, { ok: false, error: 'Only the room owner or an admin may toggle admin mode.' })
+    }
+  } else if (action.type === 'CHANGE_RULES') {
+    // The room's rules are the owner's too (or a site admin's). `playerId` only
+    // says who did it, so the server fills it in, as undo-action does: the
+    // caller's own seat, or in hotseat the seat the shared device was at.
+    // Unlike admin mode it is a step of the game, so it would drop undone
+    // moves that can still be redone: another player's takes room admin mode,
+    // as for a move.
+    if (!ctx.isOwnerOrAdmin) {
+      return jsonResponse(403, { ok: false, error: 'Only the room owner or an admin may change the rules version.' })
+    }
+    const isHotseat = ctx.game.play_mode === 'hotseat'
+    const claimed = action.playerId
+    const seat = ctx.players.find((p) => (isHotseat ? p.id === claimed : p.user_id === callerUserId))?.id ?? null
+    action = { type: 'CHANGE_RULES', playerId: seat, rulesVersion: (action as ChangeRulesAction).rulesVersion }
+    if (!isHotseat && requiresOwnerOverride(ctx.gameState.state.actionHistory, seat ?? '') && !ctx.gameState.state.adminModeActive) {
+      return jsonResponse(403, { ok: false, error: "Changing the rules now would discard another player's undone move. Let them redo it or move first, or switch room admin mode on." })
     }
   } else {
     // Client-supplied: every other action must name the seat it acts for.

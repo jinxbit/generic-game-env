@@ -112,7 +112,7 @@ break replay, the Edge Functions, or both:
 1. **`applyAction()` (`packages/sdk/src/applyAction.ts`) is the only place
    game rules run.** UI and network layers treat `GameState` as opaque and
    change it exclusively by dispatching an `Action`. Framework actions
-   (CONCEDE, UNDO_ACTION, REDO_ACTION, SET_ADMIN_MODE) are handled by the SDK;
+   (CONCEDE, UNDO_ACTION, REDO_ACTION, SET_ADMIN_MODE, CHANGE_RULES) are handled by the SDK;
    every other action goes to the rules of the game the state belongs to,
    found in the registry (`packages/sdk/src/registry.ts`) by the state's
    `gameType`/`rulesVersion`.
@@ -142,7 +142,10 @@ break replay, the Edge Functions, or both:
    Never put the seed anywhere a client can read. A game always replays under the `rulesVersion` it
    started with (pinned in `games.settings.rulesVersion` and on the state), so
    a replay-incompatible rules change ships as a new version registered
-   alongside the old one.
+   alongside the old one. Only a logged `CHANGE_RULES`
+   (`packages/sdk/src/changeRules.ts`) moves a running game to newer rules,
+   from that entry on: `GameState.rulesVersion` is then the current version,
+   `settings.rulesVersion` stays the one genesis is built with.
 4. **One submitted action → exactly one `actionHistory` entry.** A forced
    single-option follow-up (`GameDefinition.nextForcedAction`) is dispatched
    inside the same `applyAction` call and folded into the same log entry.

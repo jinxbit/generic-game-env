@@ -10,7 +10,8 @@ import type { GameState } from '../rules.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { AnnalEntry, GameData } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { changesText, eventLine, worldHistory, yearsOf } from '../view/table/worldHistory.ts'
+import { GloryGraph } from '../view/table/GloryGraph.tsx'
+import { changesText, eventLine, worldHistory, yearsOf, type WorldMoment } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
   ;(globalThis as Record<string, unknown>).ResizeObserver = class {
@@ -115,6 +116,7 @@ describe('the moments of the world', () => {
     // Every Harvest is a moment of its own, told in one short line.
     const harvest = moments.flatMap((m) => m.events).find((e) => e.kind === 'harvest')!
     expect(eventLine(harvest, (id) => id)).toMatch(/^Harvest of turn \d+/)
+    expect(eventLine(harvest, (id) => id, true)).toMatch(/^Harvest of turn \d+\.$/)
   })
 
   it('are dated from the annals, where they are written', async () => {
@@ -173,6 +175,16 @@ describe('the History map', { timeout: 30000 }, () => {
     // The slider is still there: back at the beginning nobody has any.
     fireEvent.change(screen.getByRole('slider', { name: 'Moment in history' }), { target: { value: '0' } })
     expect(within(list).queryAllByRole('button')).toEqual([])
+  })
+
+  it('keeps secret glory back until the game is over, then shows all of its past', async () => {
+    const past = await worldHistory().read(pastOf(live))
+    const secret = (ended: GameData['ended']) => past!.map((m, i) => ({ ...m, game: { ...m.game, gloryBank: 50, ended: i === past!.length - 1 ? ended : null } }))
+    const graph = (moments: WorldMoment[]) => <GloryGraph moments={moments} at={moments.length - 3} axis={null}>{null}</GloryGraph>
+    const { rerender } = render(graph(secret(null)))
+    expect(screen.getByText('Glory is secret in this game.')).toBeTruthy()
+    rerender(graph(secret({ reason: 'Over.' })))
+    expect(screen.getByRole('list', { name: 'Glory gained by then' })).toBeTruthy()
   })
 
   it('plays on by itself from the beginning', async () => {

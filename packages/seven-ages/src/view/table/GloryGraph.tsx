@@ -11,7 +11,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
-import type { WorldMoment } from './worldHistory.ts'
+import { glorySecret, type WorldMoment } from './worldHistory.ts'
 
 export interface GloryLine {
   id: EmpireId
@@ -52,9 +52,8 @@ export function GloryGraph({ moments, at, compact = false, axis, children }: { m
     const high = Math.max(1, ...all)
     return { low: Math.min(0, ...all), high: high * 1.18, step: gridStep(high) }
   }, [moments])
-  const now = moments[at]
-  // Glory kept secret until the end (option 11) stays so here.
-  if (now.game.gloryBank !== null && !now.game.ended) {
+  // Glory kept secret until the end (option 11) stays so here, by the game as it stands: once over, its whole past is open.
+  if (glorySecret(moments)) {
     return (
       <div className="relative mt-1 flex h-10 items-center justify-center rounded bg-neutral-900 text-neutral-400 focus-within:ring-2 focus-within:ring-amber-400">
         Glory is secret in this game.

@@ -140,9 +140,16 @@ function moment(g: GameData, before: GameData | undefined, events: ChronicleEven
   }
 }
 
-/** An event in one line; a Harvest's own text lists every empire's scoring, so only its best are named here. */
-export function eventLine(e: ChronicleEvent, nameOf: (id: EmpireId) => string): string {
+/** Whether glory is still kept secret (option 11). It is until the game is over, so the last moment tells, whichever one is shown. */
+export function glorySecret(moments: WorldMoment[]): boolean {
+  const { gloryBank, ended } = moments[moments.length - 1].game
+  return gloryBank !== null && !ended
+}
+
+/** An event in one line; a Harvest's own text lists every empire's scoring, so only its best are named here, and none while glory is `secret`. */
+export function eventLine(e: ChronicleEvent, nameOf: (id: EmpireId) => string, secret = false): string {
   if (e.kind !== 'harvest') return e.text
+  if (secret) return `Harvest of turn ${e.turn}.`
   const best = Object.entries(gloryAfter({}, [e])).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3)
   return `Harvest of turn ${e.turn}${best.length ? `: ${best.map(([id, n]) => `${nameOf(id)} +${n}`).join(', ')}` : ''}.`
 }

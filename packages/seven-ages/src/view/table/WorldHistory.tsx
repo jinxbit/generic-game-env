@@ -22,7 +22,7 @@ import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { GloryGraph } from './GloryGraph.tsx'
 import { makeQueries, type Table } from './context.ts'
-import { changesText, eventLine, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
+import { changesText, eventLine, glorySecret, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
 
 /** How long each moment stays while playing, in ms, by speed. */
 const SPEEDS = [
@@ -198,7 +198,7 @@ export function HistoryTimeline({ h, compact = false }: { h: History; compact?: 
   const now = at === end
   const year = h.years[at]
   const when = m.turn > 0 ? `Turn ${m.turn} · Age ${m.age}` : 'Before the first turn'
-  const told = m.events.length || at === 0 ? m.events.map((e) => eventLine(e, (id) => m.game.empires[id]?.name ?? m.game.fallen.find((x) => x.id === id)?.name ?? id)) : changesText(moments[at - 1].game, m)
+  const told = m.events.length || at === 0 ? m.events.map((e) => eventLine(e, (id) => m.game.empires[id]?.name ?? m.game.fallen.find((x) => x.id === id)?.name ?? id, glorySecret(moments))) : changesText(moments[at - 1].game, m)
   const pct = (i: number) => (end ? (i / end) * 100 : 0)
   const button = 'flex h-7 w-7 items-center justify-center rounded border border-neutral-700 text-neutral-200 hover:bg-neutral-800 disabled:opacity-40'
   const turns = (

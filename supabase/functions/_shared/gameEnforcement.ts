@@ -311,12 +311,12 @@ export function withViewLog(ctx: Pick<GameContext, 'game'>, before: GameState, a
  * (gameplayPosition), so undoing a move and making it — or another — again
  * draws the very same numbers, and undo can't be used to reroll. Admin-mode
  * switches don't take a gameplay position, so they're keyed by their raw
- * log index instead, apart from the moves.
+ * log index instead, apart from the moves. A rules change doesn't either; its
+ * stream is its own, so it never draws the numbers of the move after it.
  */
 export function moveRandomSource(randomSeed: string, state: GameState, action: Action): Uint32Source {
-  return action.type === 'SET_ADMIN_MODE'
-    ? seededSource(randomSeed, 'admin', state.actionHistory.length)
-    : seededSource(randomSeed, 'move', gameplayPosition(state.actionHistory))
+  if (action.type === 'SET_ADMIN_MODE') return seededSource(randomSeed, 'admin', state.actionHistory.length)
+  return seededSource(randomSeed, action.type === 'CHANGE_RULES' ? 'rules' : 'move', gameplayPosition(state.actionHistory))
 }
 
 /**

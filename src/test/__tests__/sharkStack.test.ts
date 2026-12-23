@@ -165,6 +165,31 @@ describe('Shark through the Edge Functions', () => {
     expect((await trueState(stack)).actionHistory.at(-1)!.action).toEqual({ ...change, playerId: 'seat-0' })
   })
 
+  it('rolls the same dice for a move made again with a rules change slipped in before it', async () => {
+    await startRoom(stack, 1)
+    const roll = simplestMove((await trueState(stack)) as never)
+    expect(roll.type).toBe('ROLL')
+    const rolled = async () => {
+      expect(await stack.applyAction(userOf(roll.playerId), GAME_ID, roll)).toMatchObject({ ok: true })
+      return (await trueState(stack)).actionHistory.at(-1)!.random
+    }
+    const first = await rolled()
+    expect(first).toHaveLength(2)
+    expect(await stack.undoAction(userOf(roll.playerId), GAME_ID)).toMatchObject({ ok: true })
+    const change = await stack.applyAction(USERS[0], GAME_ID, { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 2 })
+    if (!change.ok) {
+      // Another player's undone roll: the owner needs room admin mode for it.
+      expect(await stack.applyAction(USERS[0], GAME_ID, { type: 'SET_ADMIN_MODE', playerId: 'seat-0', enabled: true })).toMatchObject({ ok: true })
+      expect(await stack.applyAction(USERS[0], GAME_ID, { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 2 })).toMatchObject({ ok: true })
+    }
+    expect(await rolled()).toEqual(first)
+    // And back again: undoing the change doesn't shift it either.
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    expect((await trueState(stack)).rulesVersion).toBe(1)
+    expect(await rolled()).toEqual(first)
+  })
+
   it('leaves a game alone on a server that is behind its rules', async () => {
     await startRoom(stack, 1)
     const move = async () => stack.applyAction(userOf((await trueState(stack)).pendingPlayerIds[0]), GAME_ID, simplestMove((await trueState(stack)) as never))

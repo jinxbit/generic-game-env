@@ -542,7 +542,8 @@ Chinese for the endgame.
   Religious leader, simply remove the Heresy); every affected player votes.
 - **Expected:** the proposal must add up to the required levels; only players
   of the religion vote; the result applies and the original action is replaced.
-  Undo of the proposal reopens it prefilled.
+  Undo of the proposal reopens it prefilled. When the card drawn is a 0, nobody
+  is asked: the vote passes at once and the log says so (rules version 30).
 
 ### J4 (E) Religion powers before an action
 - **Expected:** *Use a power first?* lists only powers this empire has

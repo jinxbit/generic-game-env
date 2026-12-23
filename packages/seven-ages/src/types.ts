@@ -1486,6 +1486,12 @@ export interface GameData {
    * opponent's conflict disorder markers (RULES.md AMBIG-39).
    */
   halvedDisorder?: boolean
+  /**
+   * Rules version 28: at the start of a Trade only the other players are asked
+   * for a card; the trader plays theirs while choosing the partner
+   * (RULES.md AMBIG-40).
+   */
+  tradeCardsAtPartner?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

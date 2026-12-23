@@ -1395,13 +1395,15 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Hercules to the Western Mediterranean on a new game's map (`LATE_BORDERS`,
  * RULES.md AMBIG-38). Version 27 halves the front value in the conflict
  * disorder bonus when the side's front values are halved
- * (`GameData.halvedDisorder`, RULES.md AMBIG-39). All run
+ * (`GameData.halvedDisorder`, RULES.md AMBIG-39). Version 28 no longer asks
+ * the trader for a card before they choose the partner: they play it there
+ * (`GameData.tradeCardsAtPartner`, RULES.md AMBIG-40). All run
  * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V26`), so a game replays exactly as it was played.
+ * `V6`-`V27`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 27,
+  rulesVersion: 28,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1448,6 +1450,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 24) game.tidyEnds = true
     if (lobby.rulesVersion >= 25) game.exactCards = true
     if (lobby.rulesVersion >= 27) game.halvedDisorder = true
+    if (lobby.rulesVersion >= 28) game.tradeCardsAtPartner = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1582,3 +1585,6 @@ export const gameDefinitionV25: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 26 — the conflict disorder bonus kept the full front value of foot units whose front was halved against only cavalry and aircraft. Kept registered so games started under it still replay. */
 export const gameDefinitionV26: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 26 }
+
+/** Rules version 27 — the trader was asked for a trade card before choosing the partner. Kept registered so games started under it still replay. */
+export const gameDefinitionV27: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 27 }

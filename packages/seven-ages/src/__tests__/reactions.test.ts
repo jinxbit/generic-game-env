@@ -695,9 +695,8 @@ describe('Trade cards (rules version 12)', () => {
   it('the trader may still play its trade card while choosing the partner; nobody else may', () => {
     const { ctx, e, x } = trading(85, 'p1')
     ctx.g.players.p2.hand.push(card(36))
-    expect(ctx.g.window?.asked[0]).toBe('p1')
-    passWindow(ctx, 'p1', (c, w) => resumeWindow(c, w))
-    if (ctx.g.window) passWindow(ctx, ctx.g.window.asked[0], (c, w) => resumeWindow(c, w))
+    // Not asked before the partner is chosen: the partner screen offers the card (rules version 28).
+    expect(ctx.g.window).toBeUndefined()
     expect(ctx.g.step.kind).toBe('tradePartner')
     expect(() => playEvent(ctx, 'p2', card(36), x.id)).toThrow()
     playEvent(ctx, 'p1', card(85), e.id)

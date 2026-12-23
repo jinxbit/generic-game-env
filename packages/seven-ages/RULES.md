@@ -650,6 +650,12 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
 
   A room started earlier can take the halving on from a given turn with
   `halvedDisorderFromTurn` (no room button, set by hand).
+- **AMBIG-40 (the trader's own trade cards, rules version 28).** The cards
+  played at the start of a Trade (Sweet Deal, Gazumped!, Blind Alley…) are
+  offered to the trader on the screen where they choose the partner, not in a
+  question of their own before it (Lior 2026-12-23,
+  `GameData.tradeCardsAtPartner`). The other players involved are still asked
+  first. Crack Trader keeps its moment, once the partner is chosen (AMBIG-34).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

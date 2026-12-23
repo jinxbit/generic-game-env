@@ -404,7 +404,8 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind, wi
   // Rules version 12 (hotseat): the involved players may play a card at the start of a Production, Manoeuvre or Trade (./windows.ts).
   const moment = START_WINDOW[action]
   // Destiny and Start empire (rules version 12) too; a marker with no empire involves every player.
-  const involved = e ? involvedInAction(ctx, e) : playerOrder(ctx)
+  // Rules version 28: the trader isn't asked before a Trade; they play their trade cards while choosing the partner (events.ts eventMoment, RULES.md AMBIG-40).
+  const involved = (e ? involvedInAction(ctx, e) : playerOrder(ctx)).filter((p) => !(g.tradeCardsAtPartner && action === 'trade' && p === marker.owner))
   if (!windowDone && moment && (e || action === 'start' || action === 'destiny') && openWindow(ctx, moment, marker, e, involved)) return
   // A marker on an empire acts only for that empire (01.004); on a discarded empire only Destiny and Civilise's cards still do something (02.003).
   switch (action) {

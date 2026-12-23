@@ -422,7 +422,7 @@ function WindowFlow({ t }: { t: Table }) {
   const picked = w.moment === 'startPicked' && t.g.step.kind === 'startEmpire' && t.g.step.picked ? { player: t.g.step.player, ...t.g.step.picked } : null
   // A side retreating from a conflict (rules version 15): Rout is played now, on them.
   const fight = w.moment === 'retreat' && t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
-  // Your own Trade starting: the same cards are offered again beside the partners (TradeStartEvents), so passing here moves on to them.
+  // Your own Trade starting: the same cards are offered again beside the partners (TradeStartEvents), so passing here moves on to them. Rules version 28 asks nothing here.
   const ownTrade = w.moment === 'tradeStart' && Boolean(w.empireId && t.g.empires[w.empireId]?.owner === t.me)
   // A trade whose partner is chosen (rules version 22): Crack Trader is played now, before any card is put up.
   const traded = w.moment === 'tradeBegun' && t.g.step.kind === 'trade' ? t.g.step.trade : null
@@ -1781,6 +1781,7 @@ function TradePartnerFlow({ t }: { t: Table }) {
   const mine = e ? tradeValue(t.ctx, e).total : 0
   return (
     <div>
+      <TradeStartEvents t={t} />
       <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: areas in range are darker.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
       <div className="flex flex-wrap gap-1.5">
         {partners.map((p) => {
@@ -1814,24 +1815,25 @@ function TradePartnerFlow({ t }: { t: Table }) {
           </Act>
         )}
       </div>
-      <TradeStartEvents t={t} />
     </div>
   )
 }
 
 /**
  * The trade cards in the trader's hand (Sweet Deal, Gazumped!, Blind Alley…),
- * offered beside the partners (rules version 12, hotseat): choosing whom to
+ * offered above the partners (rules version 12, hotseat): choosing whom to
  * trade with still counts as the start of the Trade (engine/events.ts
- * eventMoment), so the cards are planned together with the partner. Shown
- * only when the hand holds one the rules would take now.
+ * eventMoment), so the cards are planned together with the partner. From rules
+ * version 28 this is the only place the trader is offered them (Lior, 23 Dec
+ * 2026); before, a question came first (WindowFlow). Shown only when the hand
+ * holds one the rules would take now.
  */
 function TradeStartEvents({ t }: { t: Table }) {
   const s = t.g.step
   if (s.kind !== 'tradePartner' || s.again || !t.g.moreReactions || !t.me || !playableEventCards(t.state, t.me, 'trade').length) return null
   return (
-    <div className="mt-2 border-t border-neutral-800 pt-2">
-      <div className="mb-1 text-xs font-semibold text-neutral-300">Play a Trade card before choosing your partner</div>
+    <div className="mb-2 border-b border-neutral-800 pb-2">
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Your trade events: play any before you choose the partner</div>
       <EventPicker t={t} timing="trade" />
     </div>
   )

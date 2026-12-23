@@ -27,7 +27,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
-import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, RealmName, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
+import { frontierColour, HELD_SEA_LINE, HeldSeaStripes, KINGDOM_FILL, NeutralHatch, MUTED_TERRAIN_FILL, REALM_FONT, realmInk, RealmName, SHADE, TERRAIN_FILL, unitColour, type MapProps } from '../Board.tsx'
 import { DEFAULT_LAYERS, ink, LEADER_FILL, SiteRow, stackContents, StackFan, StackPeek, stacksIn, StackToken, TOKEN, type Detail, type StackInfo, LEADER_SIDE } from '../MapPieces.tsx'
 import { keyBlocked } from '../keyHints.tsx'
 import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
@@ -646,9 +646,10 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
   }
   /** How high an area's markers and units stand together, in drawing units. */
   const standing = (site: boolean, units: boolean) => (site ? SITE_H + 0.4 : 0) + (units ? TOKEN + 1.4 : 0)
-  // The realms' and faiths' names: across each piece of two tiles or more, keeping clear of the markers and units (which stand
-  // at the foot of those tiles) and of the other areas' names. A one-tile piece has no room for that: its name takes the place
-  // of the area's own (`own`), as does one that fits nowhere across its piece.
+  // The realms' and faiths' names: across each piece of two tiles or more, keeping clear of the markers (at the foot of
+  // those tiles) and of the other areas' names, but not of the units: these maps are read with the units off (Lior, 23 Dec
+  // 2026), and units switched on stand over the names. A one-tile piece's name fills its tile (`own`), as does one that fits
+  // nowhere across its piece.
   const shown = Boolean(game && !contents && (political || tintNames))
   const { labels, own } = useMemo(() => {
     const own = new Map<AreaId, string>()
@@ -662,15 +663,15 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
       const r = g.rooms.get(a.id)
       if (a.kind !== 'land' || !r || !game.areas[a.id]?.heldBy) continue
       const [x, y, w, h] = [r.x * S, r.y * S, r.w * S, r.h * S]
-      const high = standing(hasSite(a.id), layers.units && stacksIn(game, a.id, me).length > 0)
+      const high = hasSite(a.id) ? SITE_H + 0.4 : 0
       if (!nameless(a)) taken[a.id] = [x, y, x + w, y + 7 + high]
       else if (high) taken[a.id] = [x, y + h - FOOT - high, x + w, y + h]
     }
-    const labels = realmLabels(map, game, (id) => g.rooms.has(id) && !own.has(id), gridShapes(g), by, { taken, minFont: SMALLEST_REALM_NAME })
+    const labels = realmLabels(map, game, (id) => g.rooms.has(id) && !own.has(id), gridShapes(g), by, { taken, minFont: SMALLEST_REALM_NAME, grow: REALM_NAME_GROW })
     const named = new Set(labels.flatMap((l) => l.areas))
     for (const p of pieces) if (!p.areas.some((id) => named.has(id))) own.set(p.areas[0], text(p.key))
     return { labels, own }
-  }, [shown, game, map, g, me, layers, political, tintNames]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, game, map, g, layers, political, tintNames]) // eslint-disable-line react-hooks/exhaustive-deps
   const fans: ReactNode[] = []
   const ring = (id: AreaId) => (selected === id ? '#fbbf24' : highlight?.includes(id) ? '#f472b6' : dimmed?.includes(id) ? '#9ca3af' : null)
   const handlers = (id: AreaId) => ({
@@ -699,10 +700,15 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     stacks.reduce((at, sk) => (xs.push(at), at + slot(sk)), 0)
     const width = stacks.reduce((t, sk) => t + slot(sk), 0) - (stacks.length ? 2 : 0)
     const left = cx - width / 2
-    const name = nameLines(realmName?.toUpperCase() ?? a.name, (room.w * S - (g.old || realmName ? 2 : 1.4)) * (realmName ? CAPITALS : 1), a.kind === 'land' ? 4 : g.old ? 4.4 : SEA_NAME)
+    // A realm's name fills its tile in the lettering of the names across larger realms, over the markers' row; with units there it keeps to the top.
+    const siteFoot = top + room.h * S - FOOT - SITE_H
+    const filling = Boolean(realmName) && !stacks.length
+    const big = realmName ? nameLines(realmName.toUpperCase(), (room.w * S - 3) * CAPITALS, filling ? 8 : 4) : null
+    const bigTop = filling ? (top + (site ? siteFoot : top + room.h * S)) / 2 - (big!.size * (1 + (big!.lines.length - 1) * NAME_LINE)) / 2 : top + 1.4
+    const name = big ?? nameLines(a.name, room.w * S - (g.old ? 2 : 1.4), a.kind === 'land' ? 4 : g.old ? 4.4 : SEA_NAME)
     // The markers' row just under the name, the units' row just under it (or where the markers would be); at the foot of the tile where a realm's name takes the top.
     const nameEnd = unnamed ? top + room.h * S - FOOT - standing(site, stacks.length > 0) - 0.4 : top + 1.4 + name.size * (1 + (name.lines.length - 1) * NAME_LINE)
-    const siteY = nameEnd + 0.4 + SITE_H / 2
+    const siteY = filling ? siteFoot + SITE_H / 2 : nameEnd + 0.4 + SITE_H / 2
     const unitsTop = nameEnd + (site ? SITE_H + 0.8 : 1)
     stacks.forEach((sk, i) => {
       const open = (sk.mine && (openStacks || selected === a.id)) || (hoverStack?.area === a.id && hoverStack.empireId === sk.empireId)
@@ -712,8 +718,9 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     })
     return (
       <g key={`p-${a.id}`} pointerEvents={a.kind === 'land' ? undefined : 'none'} {...(a.kind === 'land' ? handlers(a.id) : {})}>
-        {(detail !== 'far' || realmName) && !unnamed && (
-          <NameText {...name} x={cx} y={top + 1.4} fill={a.kind === 'land' ? '#f8fafc' : '#bae6fd'} fontStyle={a.kind === 'land' ? undefined : 'italic'} pointerEvents="none" stroke="#0b1220" strokeWidth={realmName ? 0.8 : 0.5} fontWeight={realmName ? 800 : undefined} paintOrder="stroke" />
+        {big && <NameText {...big} x={cx} y={bigTop} {...realmInk((political ? holderColour(a.id) : tint?.[a.id]) ?? '#94a3b8')} fontFamily={REALM_FONT} fontWeight={700} strokeWidth={big.size * 0.035} strokeOpacity={0.7} paintOrder="stroke" pointerEvents="none" />}
+        {detail !== 'far' && !big && !unnamed && (
+          <NameText {...name} x={cx} y={top + 1.4} fill={a.kind === 'land' ? '#f8fafc' : '#bae6fd'} fontStyle={a.kind === 'land' ? undefined : 'italic'} pointerEvents="none" stroke="#0b1220" strokeWidth={0.5} paintOrder="stroke" />
         )}
         {site && game && (
           <g pointerEvents="none">
@@ -965,8 +972,10 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
 /** The height of the row of markers outside Contents, and how far above a nameless tile's edge the pieces stand, in drawing units. */
 const SITE_H = 3.6
 const FOOT = 1.8
-/** Bold capitals are wider than the letters LETTER allows for. */
-const CAPITALS = 0.85
+/** The realms' capitals are wider than the letters LETTER allows for. */
+const CAPITALS = 0.8
+/** The realms' names may grow larger than on the printed map: the tiles have the room. */
+const REALM_NAME_GROW = 1.5
 /** The smallest a realm's name gets: a long one on a single tile, read by zooming in. */
 const SMALLEST_REALM_NAME = 2.2
 

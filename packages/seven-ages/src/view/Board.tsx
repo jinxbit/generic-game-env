@@ -983,6 +983,15 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
+/** The lettering of the realms' names. */
+export const REALM_FONT = "Georgia, 'Times New Roman', serif"
+
+/** A deep or pale shade of a realm's colour, whichever reads on it, and its hairline halo's. */
+export function realmInk(colour: string): { fill: string; stroke: string } {
+  const light = luminance(colour) > 0.3
+  return { fill: light ? mixColour(colour, '#0b1220', 0.72) : mixColour(colour, '#ffffff', 0.82), stroke: light ? mixColour(colour, '#ffffff', 0.35) : mixColour(colour, '#0b1220', 0.35) }
+}
+
 /**
  * A realm's name on one piece of it (realmLabels.ts places it), lettered like
  * an atlas: in a deep or pale shade of the realm's own colour, whichever
@@ -997,7 +1006,6 @@ export function RealmName({ label, colour }: { label: RealmLabel; colour: string
   const size = label.fontSize * shrink
   const length = label.length * shrink
   const text = label.name.toUpperCase()
-  const light = luminance(colour) > 0.3
   return (
     <text
       opacity={neutral ? 0.6 : 1}
@@ -1008,11 +1016,10 @@ export function RealmName({ label, colour }: { label: RealmLabel; colour: string
       dominantBaseline="central"
       fontSize={size}
       fontWeight={700}
-      fontFamily="Georgia, 'Times New Roman', serif"
+      fontFamily={REALM_FONT}
       textLength={length}
       lengthAdjust="spacing"
-      fill={light ? mixColour(colour, '#0b1220', 0.72) : mixColour(colour, '#ffffff', 0.82)}
-      stroke={light ? mixColour(colour, '#ffffff', 0.35) : mixColour(colour, '#0b1220', 0.35)}
+      {...realmInk(colour)}
       strokeOpacity={0.7}
       strokeWidth={size * 0.035}
       paintOrder="stroke"

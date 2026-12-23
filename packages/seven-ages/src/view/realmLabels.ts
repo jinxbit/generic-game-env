@@ -25,8 +25,8 @@
 // giving up; one that fits nowhere is dropped.
 //
 // The grid map (grid/GridMap.tsx) names its realms and faiths the same way, with
-// what stands on its tiles kept free of the names (`Fit.taken`) and smaller
-// ones allowed (`Fit.minFont`), so that every one-tile realm gets its name.
+// the markers on its tiles kept free of the names (`Fit.taken`), and both
+// smaller (`Fit.minFont`) and larger ones (`Fit.grow`) allowed.
 //
 // Without outlines (a map drawn from area centres only) each label sits at
 // its piece's centre, snapped to the nearest of its own areas when the centre
@@ -78,6 +78,8 @@ export interface Fit {
   taken?: Record<AreaId, Box>
   /** The smallest font, in place of MIN_FONT. */
   minFont?: number
+  /** How much larger than on the printed map a name may grow with its piece's size. */
+  grow?: number
 }
 export type Box = [number, number, number, number]
 
@@ -339,14 +341,14 @@ const FILL = 0.88
 const KEEP = 40
 
 /** The placements a piece's label could take inside the piece, best first (see the header). */
-export function candidates(empireId: EmpireId, fullName: string, areas: Area[], polys: Poly[], taken: Box[] = [], minFont = MIN_FONT): Candidate[] {
+export function candidates(empireId: EmpireId, fullName: string, areas: Area[], polys: Poly[], taken: Box[] = [], minFont = MIN_FONT, grow = 1): Candidate[] {
   const piece = rasterOf(polys, taken)
   if (!piece) return []
   const n = areas.length
   const base = [...new Set([Math.round(piece.axis), 0, -15, 15, -25, 25, -40, 40, -60, 60])]
   // A small piece the usual angles miss (a thin island) may take any slant.
   const wide = [...base, -50, 50, -75, 75]
-  const cap = n === 1 ? 7 : Math.max(7, Math.min(22, 4 + Math.sqrt(n) * 3.2))
+  const cap = grow * (n === 1 ? 7 : Math.max(7, Math.min(22, 4 + Math.sqrt(n) * 3.2)))
   const ids = areas.map((a) => a.id)
   const names = [fullName, ...shortNames(fullName)]
   for (const [name, angles] of [...names.map((x) => [x, base] as const), [names[names.length - 1], wide] as const]) {
@@ -367,7 +369,7 @@ export function candidates(empireId: EmpireId, fullName: string, areas: Area[], 
   return []
 }
 
-function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => boolean) | undefined, shapes: Record<AreaId, string>, by?: Grouping, { taken = {}, minFont = MIN_FONT }: Fit = {}): RealmLabel[] {
+function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => boolean) | undefined, shapes: Record<AreaId, string>, by?: Grouping, { taken = {}, minFont = MIN_FONT, grow = 1 }: Fit = {}): RealmLabel[] {
   const byId = new Map(map.areas.map((a) => [a.id, a]))
   const pieces: { size: number; options: Candidate[] }[] = []
   for (const [empireId, groups] of realmGroups(map, game, drawn, by)) {
@@ -375,13 +377,13 @@ function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => bool
       const polys = () => ids.flatMap((id) => polysOf(shapes, id))
       // A piece's candidates depend only on its areas, their taken boxes and its name: cached, so a redraw after an action that moves no border is cheap.
       const name = by ? by.nameOf(empireId) : realmName(game, empireId)
-      const key = `${minFont}|${name}|${[...ids].sort().map((id) => (taken[id] ? `${id}@${taken[id].join(' ')}` : id)).join(',')}`
+      const key = `${minFont}|${grow}|${name}|${[...ids].sort().map((id) => (taken[id] ? `${id}@${taken[id].join(' ')}` : id)).join(',')}`
       let cache = FIT_CACHE.get(shapes)
       if (!cache) FIT_CACHE.set(shapes, (cache = new Map()))
       let options = cache.get(key)
       if (!options) {
         if (cache.size > 2000) cache.clear()
-        cache.set(key, (options = candidates(empireId, name, ids.map((id) => byId.get(id)!), polys(), ids.flatMap((id) => (taken[id] ? [taken[id]] : [])), minFont)))
+        cache.set(key, (options = candidates(empireId, name, ids.map((id) => byId.get(id)!), polys(), ids.flatMap((id) => (taken[id] ? [taken[id]] : [])), minFont, grow)))
       }
       pieces.push({ size: ids.length, options: options.map((c) => ({ ...c, label: { ...c.label, empireId } })) })
     }

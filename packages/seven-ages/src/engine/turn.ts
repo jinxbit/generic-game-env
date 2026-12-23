@@ -509,7 +509,21 @@ function startHeresyVote(ctx: Ctx, marker: ActionMarker, e: Empire): void {
   // The card is picked when the vote is called; the active empire then proposes how to share the losses.
   const pick = drawCheck(ctx)
   ctx.g.step = { kind: 'heresyVote', marker: marker.id, player: marker.owner, prompt: openPrompt(ctx), pick, proposal: null, votes: {}, waiting: [marker.owner] }
-  chronicle(ctx, { kind: 'heresy', text: `Heresy! The ${e.name}’ action becomes a Vote; the faithful of ${religionsOf(e)[0] ?? 'their faith'} must lose ${pick} level${pick === 1 ? '' : 's'} between them.`, players: [marker.owner], empires: [e.id], data: { pick } })
+  const settled = pick === 0 && ctx.g.zeroHeresyPasses
+  const toll = settled ? 'the card drawn is a 0, so it passes at once and nobody loses a level' : `the faithful of ${religionsOf(e)[0] ?? 'their faith'} must lose ${pick} level${pick === 1 ? '' : 's'} between them`
+  chronicle(ctx, { kind: 'heresy', text: `Heresy! The ${e.name}’ action becomes a Vote; ${toll}.`, players: [marker.owner], empires: [e.id], data: { pick } })
+  passZeroHeresy(ctx)
+}
+
+/** Rules version 30: a Heresy vote on a card of 0 has nothing to share out, so it passes without asking (RULES.md AMBIG-42). */
+export function passZeroHeresy(ctx: Ctx): void {
+  const step = ctx.g.step
+  if (!ctx.g.zeroHeresyPasses || step.kind !== 'heresyVote' || step.pick !== 0) return
+  const empireId = ctx.g.markers.find((m) => m.id === step.marker)!.empireId!
+  step.proposal = { [empireId]: 0 }
+  step.votes = { [step.player]: true }
+  step.waiting = []
+  countHeresyVotes(ctx, step)
 }
 
 export function heresyEmpires(ctx: Ctx, e: Empire): Empire[] {

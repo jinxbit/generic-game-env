@@ -665,6 +665,8 @@ function civilisePlan(ctx: Ctx, p: PlayerId, parts: CivilisePart[], end: boolean
   if (!Array.isArray(parts) || (!parts.length && !end)) fail('Plan something to do first.')
   for (const part of parts) {
     if (!part || !(CIVILISE_PARTS as readonly string[]).includes(part.type)) fail(`${(part as { type?: string })?.type ?? 'That'} can’t be part of a Civilise plan.`)
+    // An artefact that ends the game (General AI, Internet): the rest of the plan falls away.
+    if (ctx.g.step.kind === 'gameOver') return
     if (ctx.g.step.kind !== 'civilise') fail('Civilise ended before the plan did.')
     if (waitingOnOthers(ctx.g)) fail('An event in this plan waits for another player: send the plan up to it, then plan the rest.')
     dispatch(ctx, { ...part, playerId: p } as GameAction)
@@ -1397,13 +1399,18 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * disorder bonus when the side's front values are halved
  * (`GameData.halvedDisorder`, RULES.md AMBIG-39). Version 28 no longer asks
  * the trader for a card before they choose the partner: they play it there
- * (`GameData.tradeCardsAtPartner`, RULES.md AMBIG-40). All run
- * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V27`), so a game replays exactly as it was played.
+ * (`GameData.tradeCardsAtPartner`, RULES.md AMBIG-40). Version 29 puts the
+ * last three artefacts in force, General AI, Internet and Social Media
+ * (`GameData.lastArtefacts`, RULES.md AMBIG-41). Version 30 passes a Heresy
+ * vote on a card of 0 without asking (`GameData.zeroHeresyPasses`, RULES.md
+ * AMBIG-42). Version 31 pays an undisordered holy site also to an empire
+ * without a temple that counts (`GameData.sitesWithoutTemple`, RULES.md
+ * AMBIG-43). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V30`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 28,
+  rulesVersion: 31,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1451,6 +1458,9 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 25) game.exactCards = true
     if (lobby.rulesVersion >= 27) game.halvedDisorder = true
     if (lobby.rulesVersion >= 28) game.tradeCardsAtPartner = true
+    if (lobby.rulesVersion >= 29) game.lastArtefacts = true
+    if (lobby.rulesVersion >= 30) game.zeroHeresyPasses = true
+    if (lobby.rulesVersion >= 31) game.sitesWithoutTemple = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1588,3 +1598,12 @@ export const gameDefinitionV26: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 27 — the trader was asked for a trade card before choosing the partner. Kept registered so games started under it still replay. */
 export const gameDefinitionV27: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 27 }
+
+/** Rules version 28 — General AI, Internet and Social Media did nothing. Kept registered so games started under it still replay. */
+export const gameDefinitionV28: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 28 }
+
+/** Rules version 29 — a Heresy vote on a card of 0 was still proposed and voted on. Kept registered so games started under it still replay. */
+export const gameDefinitionV29: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 29 }
+
+/** Rules version 30 — with Deus Vult! a holy site paid only an empire with a temple that counted. Kept registered so games started under it still replay. */
+export const gameDefinitionV30: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 30 }

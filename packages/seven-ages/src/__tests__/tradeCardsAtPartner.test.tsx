@@ -8,6 +8,7 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { cardById } from '../data/cards/index.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import type { Ctx } from '../engine/context.ts'
 import { playEvent } from '../engine/events.ts'
@@ -16,6 +17,7 @@ import { passWindow } from '../engine/windows.ts'
 import { contextFor, gameDefinitionV27, type GameState } from '../rules.ts'
 import { arrange, newGame } from '../testing.ts'
 import type { Empire, GameAction } from '../types.ts'
+import { eventSummary } from '../view/eventSummaries.ts'
 import { GameView } from '../view/GameView.tsx'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
@@ -97,6 +99,10 @@ describe('the trader’s trade cards (rules version 28)', () => {
     const events = screen.getByRole('group', { name: 'Play an event' })
     const question = screen.getByText('Trade with whom?')
     expect(events.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Its summary is there to read before it is picked (Lior, 23 Dec 2026).
+    const summary = eventSummary(cardById(card(JOINT_VENTURE)))!
+    expect(summary).toBeTruthy()
+    expect(within(events).getByRole('button', { name: /Joint Venture/ })).toHaveTextContent(summary)
     fireEvent.click(within(events).getByRole('button', { name: /Joint Venture/ }))
     fireEvent.click(within(events).getByRole('button', { name: new RegExp(`Play Joint Venture on ${e.name}`) }))
     expect(sent).toMatchObject([{ type: 'PLAY_EVENT', cardId: card(JOINT_VENTURE), target: e.id }])

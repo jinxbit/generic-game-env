@@ -13,12 +13,14 @@
 // Used by the Destiny panel and the Civilise planner (./table/EventPicker.tsx).
 
 import { cardById } from '../data/cards/index.ts'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { chosenSum, WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
 import { CE_EVENT_EFFECTS_V9 } from '../engine/cardEventsMore.ts'
 import { controller } from '../engine/query.ts'
+import { reactionParts } from '../engine/reactions.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { ActionKind, AreaId, EmpireId, GameAction, PlayerId } from '../types.ts'
 import { problem } from './probe.ts'
@@ -54,6 +56,34 @@ const alone = (state: GameState, me: PlayerId): EventProbe => (b) => problem(sta
 /** Whether the event does something in this game (a sample hook, or a CE effect under rules version 7). */
 export function eventImplemented(state: GameState, cardId: number): boolean {
   return Boolean(ceEventEffect(state.game, cardId) || cardById(cardId).event.hook)
+}
+
+/**
+ * What the rules do with a card's event in this game, for the card's text:
+ * its effect depends on the game's rules version and on hotseat (the
+ * reactions are asked for there only). A cancel card (Bad Augury, Strange
+ * Omen) has no effect of its own: it answers another card (engine/reactions.ts).
+ */
+export function eventRulesNote(g: GameState['game'], cardId: number): string {
+  if (cardId === CE_ID_BASE + LA_BELLE_ALLIANCE && ceEventEffect(g, cardId)) return 'The rules apply this event in part: the two empires pass through each other’s areas, but don’t move or fight as one.'
+  if (ceEventEffect(g, cardId) || cardById(cardId).event.hook) return 'The rules apply this event.'
+  if (cancelRuns(g, cardId)) return cancelsOnly(cardId) ? 'The rules apply this event.' : 'The rules apply only this event’s cancel part.'
+  const inHotseat = { ...g, cardEvents: true, moreCardEvents: true, reactions: true, moreReactions: true, deepReactions: true }
+  if (!g.reactions && (ceEventEffect(inHotseat, cardId) || cancelRuns(inHotseat, cardId))) return 'No effect in this game: it is played on another player’s move, which only hotseat games on newer rules ask for.'
+  return 'No effect in this game.'
+}
+
+/** La Belle Alliance (c77) runs in part (RULES.md AMBIG-23). */
+const LA_BELLE_ALLIANCE = 77
+
+/** Whether the event cancels cards in this game: events with hotseat reactions, artefacts (Strange Omen) from rules version 12. */
+function cancelRuns(g: { reactions?: boolean; moreReactions?: boolean }, cardId: number): boolean {
+  return Boolean(g.reactions && reactionParts(cardId).includes('cancel') && (cardById(cardId).event.name !== 'Strange Omen' || g.moreReactions))
+}
+
+/** Whether cancelling is all the event does. */
+function cancelsOnly(cardId: number): boolean {
+  return ['Bad Augury', 'Strange Omen'].includes(cardById(cardId).event.name)
 }
 
 /**

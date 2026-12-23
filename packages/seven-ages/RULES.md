@@ -119,8 +119,9 @@ are structured data from rules version 2, and more of them run from version 8
   Losses still fall on the weakest units first. The rulebook leaves both to
   the owner.
 - **AMBIG-12 (temple glory).** The glory table (p.16) was read from the
-  PDF's text layer. Its two-empire row reads 1/1, so with two empires of a
-  religion each scores 1. Check this against the printed table.
+  PDF's text layer and checked against the printed page (2026-12-23): every
+  number matches, also the two-empire row, 1/1. An empire below the last
+  paying place scores 0 (the 4th of 4), and one with a value of 0 has no place.
 - **AMBIG-14 (Technology, Option 7).** Only markers showing Destiny count as
   "takers" for the technology limit. A Wild card used as Destiny isn't known
   in advance, so it doesn't count.
@@ -658,6 +659,30 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   question of their own before it (Lior 2026-12-23,
   `GameData.tradeCardsAtPartner`). The other players involved are still asked
   first. Crack Trader keeps its moment, once the partner is chosen (AMBIG-34).
+- **AMBIG-41 (General AI, Internet and Social Media, rules version 29).** With
+  option 16, as the CE living rules print them (`GameData.lastArtefacts`):
+  - *General AI*: only on an empire more advanced than every other, with Mars
+    landing. The game ends at once and the empire's owner wins, whatever the
+    glory; glory decides the other places.
+  - *Internet*: not while Social Media is on the map. The empire's owner picks
+    a card from the deck for each player ahead of them in glory (two each with
+    4 or fewer players, counted before the first pick), gains the cards' values
+    as glory, and the game ends at once.
+  - *Social Media*: does nothing but keep the Internet out.
+  - "Game over" is taken at its word: the turn isn't finished and there is no
+    last Harvest. The Moon landing's 7 glory for ending the game is paid for
+    either artefact when its empire has it.
+- **AMBIG-42 (Heresy on a card of 0, rules version 30).** With no levels to
+  lose there is nothing to propose or vote on: the vote passes at once (Lior
+  2026-12-23, `GameData.zeroHeresyPasses`). The action is still spent on it,
+  and the heresy ends as after any passed vote. Before, the active player had
+  to propose nothing and then vote for it.
+- **AMBIG-43 (holy sites without a temple, rules version 31).** With option 12
+  an undisordered holy site pays its +1 (11.014, p.13) whether or not the
+  empire has a temple of that religion (Lior 2026-12-23,
+  `GameData.sitesWithoutTemple`). Before, an empire whose religious value was
+  0 (no undisordered temple area with an income) got nothing for its sites.
+  Temple glory and the card's religion icon still need a value above 0.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

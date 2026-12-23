@@ -528,6 +528,8 @@ Chinese for the endgame.
 - **Expected:** one temple per area; one per Civilise, two with a Religious
   leader elsewhere (08.047); temples only in your land areas of a religion you
   follow. The Religion map mode shows them.
+  An undisordered holy site of the empire's religion pays its 1 glory at
+  Harvest also with no temple (rules version 31).
 
 ### J2 (E) Holy war and Defender vote
 - **Expected:** only the Defender of the faith declares a holy war, replacing
@@ -542,7 +544,8 @@ Chinese for the endgame.
   Religious leader, simply remove the Heresy); every affected player votes.
 - **Expected:** the proposal must add up to the required levels; only players
   of the religion vote; the result applies and the original action is replaced.
-  Undo of the proposal reopens it prefilled.
+  Undo of the proposal reopens it prefilled. When the card drawn is a 0, nobody
+  is asked: the vote passes at once and the log says so (rules version 30).
 
 ### J4 (E) Religion powers before an action
 - **Expected:** *Use a power first?* lists only powers this empire has

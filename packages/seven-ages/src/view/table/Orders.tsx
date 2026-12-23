@@ -541,7 +541,9 @@ function describeStep(t: Table): string {
 }
 
 function GameOverOrders({ t }: { t: Table }) {
-  const ranking = [...t.state.turnOrder].sort((a, b) => (t.g.players[b]?.glory ?? 0) - (t.g.players[a]?.glory ?? 0))
+  // The winner first, also when glory doesn't decide it (General AI).
+  const won = (p: PlayerId) => (t.state.winnerPlayerIds?.includes(p) ? 1 : 0)
+  const ranking = [...t.state.turnOrder].sort((a, b) => won(b) - won(a) || (t.g.players[b]?.glory ?? 0) - (t.g.players[a]?.glory ?? 0))
   return (
     <div>
       <Question sub={t.g.ended?.reason}>The game is over</Question>

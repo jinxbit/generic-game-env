@@ -656,6 +656,19 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   question of their own before it (Lior 2026-12-23,
   `GameData.tradeCardsAtPartner`). The other players involved are still asked
   first. Crack Trader keeps its moment, once the partner is chosen (AMBIG-34).
+- **AMBIG-41 (General AI, Internet and Social Media, rules version 29).** With
+  option 16, as the CE living rules print them (`GameData.lastArtefacts`):
+  - *General AI*: only on an empire more advanced than every other, with Mars
+    landing. The game ends at once and the empire's owner wins, whatever the
+    glory; glory decides the other places.
+  - *Internet*: not while Social Media is on the map. The empire's owner picks
+    a card from the deck for each player ahead of them in glory (two each with
+    4 or fewer players, counted before the first pick), gains the cards' values
+    as glory, and the game ends at once.
+  - *Social Media*: does nothing but keep the Internet out.
+  - "Game over" is taken at its word: the turn isn't finished and there is no
+    last Harvest. The Moon landing's 7 glory for ending the game is paid for
+    either artefact when its empire has it.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

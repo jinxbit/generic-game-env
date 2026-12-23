@@ -6,6 +6,9 @@
 // Committing: your troops in the area sit in three zones — front line,
 // support, held back. Click a shield to move one unit along: held back →
 // front → support → held back (past the last it wraps to none committed).
+// "Add all units" moves every unit out of held back at once, in the best front
+// line, and "Clear all" holds them all back again; neither sends anything:
+// Commit does (Lior, 23 Dec 2026).
 // The front line starts as the engine's own best one (bestFront) and follows
 // your clicks once you move a unit out of it; COMMIT sends `front` only then.
 // Shields show each unit's front and support as it counts here (commitValues:
@@ -264,6 +267,16 @@ export function CombatBoard({ t }: { t: Table }) {
                 </span>
               )}
             </div>
+            {draft.committed.length < free.length && (
+              <button type="button" className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-200" onClick={() => setPlan({ ...draft, committed: free.map((u) => u.id), front: null })} title="Put every held-back unit in the battle, in the best front line; Commit sends them">
+                Add all units
+              </button>
+            )}
+            {draft.committed.length > 0 && (
+              <button type="button" className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300" onClick={() => setPlan({ ...draft, committed: [], front: null })} title="Hold every unit back again">
+                Clear all
+              </button>
+            )}
             {draft.front && (
               <button type="button" className="text-xs text-neutral-400 underline" onClick={() => setPlan({ ...draft, front: null })}>
                 Best front line

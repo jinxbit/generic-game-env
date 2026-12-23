@@ -49,6 +49,15 @@ function f5() {
 
 const view = (s: GameState, me: string, sent: GameAction[]) => <GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />
 
+/** Opens a destination, with Syria as its origin. */
+function from(s: GameState, target: string) {
+  const name = s.game.map.areas.find((a) => a.id === target)!.name
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name}: `) }))
+  const box = screen.getByRole('group', { name: `Units that can reach ${name}` })
+  fireEvent.click(within(box).getByRole('button', { name: /^From Syria: / }))
+  return box
+}
+
 // Each test starts with no plan saved in the browser from the one before (../view/planStore.ts).
 beforeEach(() => localStorage.clear())
 
@@ -77,7 +86,7 @@ describe('ship transport in the planner', () => {
     }
   }, 30000)
 
-  it('"To an area" lists land units that get there only aboard a ship, and sends them with it', () => {
+  it('a destination lists land units that get there only aboard a ship, and sends them with it', () => {
     const { s, me, ship, spears } = f5()
     const reach = reachers(s, me, [])
     const [target, rs] = [...reach].find(([, x]) => x.some((r) => r.byShip))!
@@ -89,68 +98,38 @@ describe('ship transport in the planner', () => {
     const out = movesTo(s, me, [], target, [{ start: 'syria', unitIds: [ship, spears[0]], leaderIds: [] }])
     expect(out.problems).toEqual({})
     expect(out.error).toBeNull()
-    // In the panel: the spear shows how it would go; picking the ship offers to load it.
+    // In the panel: the spear shows how it would go, and a press on it brings the galley.
     render(view(s, me, []))
-    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
-    const name = s.game.map.areas.find((a) => a.id === target)!.name
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name}: `) }))
-    const box = screen.getByRole('group', { name: `Units that can reach ${name}` })
-    expect(within(box).getByRole('button', { name: /^Spear from .*by sea, carried by Galley$/ })).toBeTruthy()
-    fireEvent.click(within(box).getByRole('button', { name: /^Galley from / }))
-    const load = within(box).getByRole('group', { name: /^Load the ship/ })
-    fireEvent.click(within(load).getByRole('button', { name: 'Load Spear' }))
-    expect(within(box).getByRole('button', { name: /^Send 2 / })).toBeEnabled()
+    const box = from(s, target)
+    fireEvent.click(within(box).getByRole('button', { name: /^Spear from .*: 0 of \d+ going, by sea, carried by Galley$/ }))
+    expect(within(box).getByRole('button', { name: /^Spear from .*: 1 of/ })).toBeTruthy()
+    expect(within(box).getByRole('button', { name: /^Galley from .*: 1 of/ })).toBeTruthy()
+    // The galley carries one: a second spear can't go, so it is back to none, and the galley stays too.
+    fireEvent.click(within(box).getByRole('button', { name: /^Spear from / }))
+    expect(within(box).getByRole('button', { name: /^Spear from .*: 0 of/ })).toBeTruthy()
+    expect(within(box).getByRole('button', { name: /^Galley from .*: 0 of/ })).toBeTruthy()
+    expect(within(box).getByRole('status').textContent).toMatch(/^Only 1 of these can go: /)
   }, 30000)
 
-  it('"From an area": where first, then only the units that can get there — a spear overseas aboard the galley', () => {
-    const { s, me, spears } = f5()
-    render(view(s, me, []))
-    fireEvent.click(screen.getByRole('button', { name: /^Syria: \d+ units? can move$/ }))
-    // The targets are exactly where Syria's units can go (alone, or a land unit aboard a ship there).
-    const areaName = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
-    const fromSyria = [...reachers(s, me, [])].filter(([, rs]) => rs.some((r) => r.start === 'syria'))
-    const targets = within(screen.getByRole('group', { name: 'Move from Syria to' })).getAllByRole('button')
-    expect(targets.map((b) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')).sort()).toEqual(fromSyria.map(([a]) => areaName(a)).sort())
-    // Overseas: only the galley and the spears it can carry are offered, nothing from elsewhere.
-    const [target, rs] = fromSyria.find(([, x]) => x.some((r) => r.byShip && r.start === 'syria'))!
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${areaName(target)}: `) }))
-    const box = screen.getByRole('group', { name: `Units that can reach ${areaName(target)}` })
-    const offered = within(box).getAllByRole('button', { name: / from / }).map((b) => b.getAttribute('aria-label')!)
-    expect(offered.every((x) => / from Syria: /.test(x))).toBe(true)
-    expect(offered).toHaveLength(rs.filter((r) => r.start === 'syria').length)
-    expect(rs.find((r) => r.byShip)!.unitIds).toContain(spears[0])
-    fireEvent.click(within(box).getByRole('button', { name: /^Galley from / }))
-    fireEvent.click(within(within(box).getByRole('group', { name: /^Load the ship/ })).getByRole('button', { name: 'Load Spear' }))
-    fireEvent.click(within(box).getByRole('button', { name: /^Send 2 / }))
-    // Sent: one planned move, and back to where else Syria's units can go.
-    expect(screen.getByRole('button', { name: /^Submit 1 move$/ })).toBeTruthy()
-    expect(screen.getByRole('group', { name: 'Move from Syria to' })).toBeTruthy()
-  }, 30000)
-
-  it('no ring of units on the map: an area picked to move from opens its destinations in the Orders (Lior, 17 Dec 2026)', () => {
+  it('no ring of units on the map: the units are in the Orders (Lior, 17 Dec 2026)', () => {
     const { s, me } = f5()
     const { container } = render(view(s, me, []))
-    fireEvent.click(screen.getByRole('button', { name: /^Syria: \d+ units? can move$/ }))
+    from(s, [...reachers(s, me, [])].find(([, rs]) => rs.some((r) => r.start === 'syria'))![0])
     expect([...container.querySelectorAll('svg g[role="button"]')].some((el) => /^galley: \d+ of /i.test(el.getAttribute('aria-label') ?? ''))).toBe(false)
-    expect(screen.getByRole('group', { name: 'Move from Syria to' })).toBeTruthy()
   }, 30000)
 
-  it('to a land neighbour along the coast, nothing is loaded: no load buttons, the land units walk (AMBIG-27)', () => {
+  it('to a land neighbour along the coast, nothing is loaded: the land units walk (AMBIG-27)', () => {
     const { s, me, ship, spears } = f5()
     // A land neighbour of Syria the galley reaches straight along the coast.
     const hop = [...routes(s, me, [], [ship, spears[0], spears[1]], [])].find(([, legs]) => legs.length === 1 && legs[0].path.length === 1 && s.game.map.areas.find((a) => a.id === legs[0].path[0])?.kind === 'land')
     expect(hop, 'a coast-to-coast neighbour').toBeTruthy()
     const [target] = hop!
-    const name = s.game.map.areas.find((a) => a.id === target)!.name
     render(view(s, me, []))
-    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name}: `) }))
-    const box = screen.getByRole('group', { name: `Units that can reach ${name}` })
+    const box = from(s, target)
     fireEvent.click(within(box).getByRole('button', { name: /^Galley from / }))
-    expect(within(box).queryByRole('group', { name: /^Load the ship/ })).toBeNull()
     fireEvent.click(within(box).getByRole('button', { name: /^Spear from / }))
     fireEvent.click(within(box).getByRole('button', { name: /^Spear from / }))
-    fireEvent.click(within(box).getByRole('button', { name: /^Send 3 / }))
+    expect(within(box).getByText('3 going')).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Submit 1 move$/ })).toBeTruthy()
   }, 30000)
 

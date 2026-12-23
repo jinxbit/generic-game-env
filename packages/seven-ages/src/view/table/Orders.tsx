@@ -53,7 +53,6 @@ import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventCards, playableEventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
-import { LoadButtons } from './LoadButtons.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { actingPlanEmpire, planNoteActions, PlanNoteInput, PlanReminder } from './PlanNote.tsx'
 import { currentPlan } from '../../notePlan.ts'
@@ -422,7 +421,7 @@ function WindowFlow({ t }: { t: Table }) {
   const picked = w.moment === 'startPicked' && t.g.step.kind === 'startEmpire' && t.g.step.picked ? { player: t.g.step.player, ...t.g.step.picked } : null
   // A side retreating from a conflict (rules version 15): Rout is played now, on them.
   const fight = w.moment === 'retreat' && t.g.step.kind === 'conflicts' ? t.g.step.conflict : null
-  // Your own Trade starting: the same cards are offered again beside the partners (TradeStartEvents), so passing here moves on to them.
+  // Your own Trade starting: the same cards are offered again beside the partners (TradeStartEvents), so passing here moves on to them. Rules version 28 asks nothing here.
   const ownTrade = w.moment === 'tradeStart' && Boolean(w.empireId && t.g.empires[w.empireId]?.owner === t.me)
   // A trade whose partner is chosen (rules version 22): Crack Trader is played now, before any card is put up.
   const traded = w.moment === 'tradeBegun' && t.g.step.kind === 'trade' ? t.g.step.trade : null
@@ -1781,6 +1780,7 @@ function TradePartnerFlow({ t }: { t: Table }) {
   const mine = e ? tradeValue(t.ctx, e).total : 0
   return (
     <div>
+      <TradeStartEvents t={t} />
       <Question sub={s.again ? 'Your empire’s special lets it trade a second time this action.' : 'The map shows Range mode: areas in range are darker.'}>{s.again ? 'Trade again?' : 'Trade with whom?'}</Question>
       <div className="flex flex-wrap gap-1.5">
         {partners.map((p) => {
@@ -1814,24 +1814,25 @@ function TradePartnerFlow({ t }: { t: Table }) {
           </Act>
         )}
       </div>
-      <TradeStartEvents t={t} />
     </div>
   )
 }
 
 /**
  * The trade cards in the trader's hand (Sweet Deal, Gazumped!, Blind Alley…),
- * offered beside the partners (rules version 12, hotseat): choosing whom to
+ * offered above the partners (rules version 12, hotseat): choosing whom to
  * trade with still counts as the start of the Trade (engine/events.ts
- * eventMoment), so the cards are planned together with the partner. Shown
- * only when the hand holds one the rules would take now.
+ * eventMoment), so the cards are planned together with the partner. From rules
+ * version 28 this is the only place the trader is offered them (Lior, 23 Dec
+ * 2026); before, a question came first (WindowFlow). Shown only when the hand
+ * holds one the rules would take now.
  */
 function TradeStartEvents({ t }: { t: Table }) {
   const s = t.g.step
   if (s.kind !== 'tradePartner' || s.again || !t.g.moreReactions || !t.me || !playableEventCards(t.state, t.me, 'trade').length) return null
   return (
-    <div className="mt-2 border-t border-neutral-800 pt-2">
-      <div className="mb-1 text-xs font-semibold text-neutral-300">Play a Trade card before choosing your partner</div>
+    <div className="mb-2 border-b border-neutral-800 pb-2">
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Your trade events: play any before you choose the partner</div>
       <EventPicker t={t} timing="trade" />
     </div>
   )
@@ -1876,13 +1877,7 @@ function TradeOrders({ t }: { t: Table }) {
 function MoveFlow({ t }: { t: Table }) {
   const p = t.moving
   const s = t.g.step
-  // "From an area" (pick a start, then where, then which of its units can get there) or "To an area" (./MoveTo.tsx, which serves both); one plan either way.
-  // Units picked in the map's ring (or a clicked arrow) show as before: those units, then where they can go (MoveSteps).
-  // The map switches too: an area the empire doesn't hold, clicked, is the target (useMovePlan) — with no start area open, "To an area";
-  // one of its own, opened, is "From an area".
-  const [mode, setMode] = useState<'from' | 'to'>('from')
-  if (p?.target && !p.origin && mode !== 'to') setMode('to')
-  if (p?.origin && mode !== 'from') setMode('from')
+  // Destination first, then where from, then which units (./MoveTo.tsx).
   if (!p) {
     return (
       <div>
@@ -1959,46 +1954,16 @@ function MoveFlow({ t }: { t: Table }) {
       {!strategist && fights > 0 && <p className="mb-1 rounded border border-rose-900 bg-rose-950/30 px-2 py-1 text-xs text-rose-200">{fights} conflict{fights === 1 ? '' : 's'} will be fought when you end movement{s.kind === 'move' && Object.values(t.g.leaders).some((l) => l.empireId === mover && l.types.includes('strategist')) ? '; the Strategist’s second movement comes after them' : ''}.</p>}
       <Question
         sub={
-          !p.origin
-            ? 'Pick where to move from — below, or an outlined area on the map. On the map an arrow can be clicked to pick its units again, or its head dragged elsewhere. Nothing is final until you submit.'
-            : !p.units.length
-              ? `Pick where to move from ${name(p.origin)}, then which units go — or pick units in the ring on the map.`
-              : p.targets.size
-                ? 'Pick where to send them — below, or an outlined area on the map.'
-                : 'These units can’t go anywhere together.'
+          !p.target
+            ? 'Press where to go: any area on the map, or one below. An arrow can be pressed to change its moves, or its head dragged elsewhere. Nothing is final until you submit.'
+            : !p.origins.length
+              ? 'Now press the areas to move from. Pressing the destination again closes it and keeps its moves.'
+              : 'Each press on a unit sends one more; after the last, none.'
         }
       >
         {s.kind === 'setup' ? 'Move the starting units' : strategist ? `Strategist’s movement of ${t.empireName(s.empireId)}` : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
-      {s.kind === 'move' && (
-        <div className="mb-2 inline-flex overflow-hidden rounded border border-neutral-700 text-xs" role="group" aria-label="Plan moves">
-          {(['from', 'to'] as const).map((m) => (
-            <button key={m} type="button" aria-pressed={mode === m} className={`px-2 py-1 ${mode === m ? 'bg-amber-900/60 text-amber-100' : 'text-neutral-300 hover:bg-neutral-800'}`} onClick={() => (p.cancel(), setMode(m))}>
-              {m === 'from' ? 'From an area' : 'To an area'}
-            </button>
-          ))}
-        </div>
-      )}
-      {mode === 'to' && s.kind === 'move' ? (
-        <MoveTo key={`to>${p.target ?? ''}`} t={t} p={p} />
-      ) : (
-        <>
-      <MoveStarts t={t} p={p} />
-      {p.origin && (p.units.length > 0 || s.kind !== 'move' ? <MoveSteps t={t} p={p} /> : <MoveTo key={`${p.origin}>${p.target ?? ''}`} t={t} p={p} from={p.origin} />)}
-        </>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {p.origin && (
-          <button type="button" className={secondary} onClick={p.cancel}>
-            ← Back to areas
-          </button>
-        )}
-        {p.pickedPlanned && (
-          <button type="button" className={secondary} onClick={p.sendBack}>
-            Send back
-          </button>
-        )}
-      </div>
+      <MoveTo t={t} p={p} />
       <DisorderButtons t={t} />
     </PlanFlow>
   )
@@ -2103,26 +2068,18 @@ function DisorderButtons({ t }: { t: Table }) {
 }
 
 /**
- * Units first, then where: for units picked again from a clicked arrow (the
- * map has no ring of units any more, Lior, 17 Dec 2026), for moving the starting units at setup, and for
- * Christianity's conversion. (A Manoeuvre from the panel picks where first:
- * ./MoveTo.tsx with `from`.) The picked area's units
- * (grouped by kind, a click for one more of a kind) and
- * leaders, then where the picked units can go — `p.targets`, the same engine
- * dry runs the map outlines — nearest first, a ⚔ where another empire stands.
- * A destination plans the move (the map draws its arrow) and keeps the area
- * open for the rest.
+ * Units first, then where, for Christianity's conversion (a Manoeuvre goes
+ * destination first: ./MoveTo.tsx). The picked area's units (grouped by kind,
+ * a click for one more of a kind), then where the picked unit can go,
+ * `p.targets`, nearest first, a ⚔ where another empire stands.
  */
 function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
   const { units, leaders } = pickable(t.g, p)
   const groups = pickGroups(units)
   const g = p.preview
   const mover = p.empireId
-  const manoeuvre = p.source === 'manoeuvre'
   const cost = (paths: Map<AreaId, AreaId[]>) => Math.max(...[...paths.values()].map((x) => x.length))
   // Split stacks (land units overland, ships by sea, a ship carrying one) say how they go.
-  // Every unit of the area picked, where it must keep one (06.021): say so when they can go nowhere.
-  const emptiesOrigin = Boolean(p.origin) && g.areas[p.origin!]?.heldBy === mover && Object.values(t.g.units).filter((u) => u.area === p.origin && u.empireId === mover && UNIT_TYPE[u.type]?.cls !== 'aircraft').every((u) => p.units.includes(u.id))
   const howOf = (area: AreaId) => (p.legs.get(area) ?? []).map((l) => l.how).filter((x): x is string => Boolean(x)).join(' + ')
   // Conflicts first, the empire's own areas last, in map order in each (left-most, then top-most), then the nearest (../destinationOrder.ts).
   const info = new Map([...p.targets].map(([area, paths]) => [area, { area, how: howOf(area), steps: Math.max(cost(paths), ...(p.legs.get(area) ?? []).map((l) => l.path.length)), conflict: Object.values(g.units).some((u) => u.area === area && !u.aboard && u.empireId !== mover) }]))
@@ -2152,13 +2109,12 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
                 type="button"
                 className={chip(picked.length > 0)}
                 aria-pressed={picked.length > 0}
-                aria-label={`${name}: ${picked.length} of ${same.length} chosen${manoeuvre ? `, ${unit.move === Infinity ? 'any distance' : `${unit.move} movement left`}` : ''}${unit.planned ? ', redirect' : ''}`}
+                aria-label={`${name}: ${picked.length} of ${same.length} chosen${unit.planned ? ', redirect' : ''}`}
                 onClick={() => p.setUnits(free.length ? [...p.units, free[0].id] : p.units.filter((x) => !picked.some((u) => u.id === x)))}
                 title={free.length ? 'One more' : 'All chosen — click for none'}
               >
                 {name}
                 {same.length > 1 && <span className="ml-1 opacity-70">{picked.length ? `${picked.length}/${same.length}` : `×${same.length}`}</span>}
-                {manoeuvre && <span className="ml-1 text-[10px] text-sky-300">{unit.move === Infinity ? '∞' : unit.move} mp</span>}
                 {unit.planned && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
               </button>
             )
@@ -2173,15 +2129,10 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
           })}
           {!groups.length && <span className="text-xs text-neutral-500">Nothing here can move.</span>}
         </div>
-        {manoeuvre && (
-          <div className="mt-1.5">
-            <LoadButtons t={t} area={p.origin!} picked={p.units} setPicked={p.setUnits} />
-          </div>
-        )}
       </div>
       {p.units.length > 0 && (
         <div role="group" aria-label="Send them to">
-          <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : manoeuvre ? (emptiesOrigin ? `These units can’t go anywhere together: leave at least one unit in ${t.areaName(p.origin!)} (06.021).` : 'These units can’t go anywhere together.') : 'Christianity sends one unit: pick just one.'}</div>
+          <div className="mb-1 text-[11px] text-neutral-400">{targets.length ? `Send ${p.units.length} unit${p.units.length === 1 ? '' : 's'} to` : 'Christianity sends one unit: pick just one.'}</div>
           <div className="flex flex-wrap gap-1.5">
             {targets.map(({ area, steps, conflict, how }) => (
               <button key={area} type="button" {...areaHover(t, area)} className={`${chip(false)} ${conflict ? 'border-rose-700' : ''}`} onClick={() => p.clickArea(area)} aria-label={`Send to ${t.areaName(area)} (${steps} area${steps === 1 ? '' : 's'} away${conflict ? ', conflict' : ''}${how ? `, ${how}` : ''})`}>

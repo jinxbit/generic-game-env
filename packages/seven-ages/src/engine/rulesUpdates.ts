@@ -49,6 +49,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 25, note: 'Totaler Krieg, Kamikaze and Treason! count in full in a quick conflict, and Infiltration offers only what can be played.', takeOn: ({ g }) => void (g.exactCards = true) },
   { version: 26, note: 'The Pillars of Hercules border the Western Mediterranean.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 26, 26)) },
   { version: 27, note: 'When only infantry and missiles fight only cavalry and aircraft, the front value they add for conflict disorder is halved too.', takeOn: ({ g }) => void (g.halvedDisorder = true) },
+  { version: 28, note: 'Your own trade cards are played on the screen where you choose the trade partner, with no question before it.', takeOn: ({ g }) => void (g.tradeCardsAtPartner = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

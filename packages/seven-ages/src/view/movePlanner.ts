@@ -154,7 +154,7 @@ export interface Reacher {
 }
 
 /**
- * "To an area": every area the manoeuvring empire's units can reach, with who
+ * Destination first: every area the manoeuvring empire's units can reach, with who
  * can reach it. Each kind of unit in each area is tried alone with the
  * engine's move() (`destinations`), measured from where it really stands with
  * the rest of the plan in place — so a planned unit counts from its start
@@ -314,4 +314,107 @@ export function routes(state: GameState, me: PlayerId, plan: PlannedMove[], unit
     }
   }
   return out
+}
+
+// ------------------------------------------------- destination first (./table/MoveTo.tsx)
+
+/** What the plan sends to one area from each start area (where the units really stand). */
+export function sentTo(state: GameState, plan: PlannedMove[], target: AreaId): Map<AreaId, Pick> {
+  const out = new Map<AreaId, Pick>()
+  for (const mv of plan) {
+    if (mv.path[mv.path.length - 1] !== target) continue
+    const start = state.game.units[mv.unitIds[0]]?.area
+    if (!start) continue
+    const at = out.get(start) ?? { start, unitIds: [], leaderIds: [] }
+    out.set(start, { start, unitIds: [...at.unitIds, ...mv.unitIds], leaderIds: [...at.leaderIds, ...mv.leaderIds] })
+  }
+  return out
+}
+
+/**
+ * The plan with exactly these units going from `pick.start` to `target` (none:
+ * no move from there), or why the rules refuse it, the plan then unchanged.
+ * The changed move keeps its place in the list where the rules allow it.
+ */
+export function setSent(state: GameState, me: PlayerId, plan: PlannedMove[], target: AreaId, pick: Pick): { plan: PlannedMove[]; error: string | null } {
+  const mine = (mv: PlannedMove) => mv.path[mv.path.length - 1] === target && state.game.units[mv.unitIds[0]]?.area === pick.start
+  const at = plan.findIndex(mine)
+  const base = plan.filter((mv) => !mine(mv))
+  if (!pick.unitIds.length) {
+    const error = applyPlan(state, me, base).error
+    return { plan: error ? plan : base, error }
+  }
+  const r = movesTo(state, me, base, target, [pick])
+  const error = r.problems[pick.start] ?? r.error
+  if (error) return { plan, error }
+  const rest = without(base, pick.unitIds, pick.leaderIds)
+  if (at < 0 || at >= rest.length) return { plan: r.plan, error: null }
+  const kept = [...rest.slice(0, at), ...r.plan.slice(rest.length), ...rest.slice(at)]
+  return { plan: applyPlan(state, me, kept).error ? r.plan : kept, error: null }
+}
+
+const isShipType = (state: GameState, id: UnitId) => UNIT_TYPE[state.game.units[id]?.type]?.cls === 'ship'
+
+/**
+ * A click on a kind of unit (Lior, 23 Dec 2026): one more of it goes to
+ * `target`; past the last that can go, none do. Units that get there only
+ * aboard a ship bring a free ship of their area, those that need a leader the
+ * leader. `note` is the rules' reason when no more, or none, can go.
+ */
+export function sendOneMore(state: GameState, me: PlayerId, plan: PlannedMove[], target: AreaId, row: Reacher, rows: Reacher[]): { plan: PlannedMove[]; note: string | null } {
+  const { start } = row
+  const sent = sentTo(state, plan, target).get(start) ?? { start, unitIds: [], leaderIds: [] }
+  const going = row.unitIds.filter((id) => sent.unitIds.includes(id))
+  const free = row.unitIds.find((id) => !sent.unitIds.includes(id))
+  let error: string | null = null
+  if (free) {
+    const leaderIds = [...new Set([...sent.leaderIds, ...(row.leaderIds ?? [])])]
+    const planned = new Set(plan.flatMap((mv) => mv.unitIds))
+    const mover = state.game.units[free].empireId
+    const ships = row.byShip ? Object.values(state.game.units).filter((u) => u.area === start && u.empireId === mover && isShipType(state, u.id) && !u.landed && movesLeft(u) > 0 && !planned.has(u.id)).map((u) => u.id) : []
+    for (const extra of [[], ...ships.map((id) => [id])]) {
+      const r = setSent(state, me, plan, target, { start, unitIds: [...sent.unitIds, ...extra, free], leaderIds })
+      if (!r.error) return { plan: r.plan, note: null }
+      // The last reason: what stops them even with a ship.
+      error = r.error
+    }
+    if (!going.length) return { plan, note: error }
+  }
+  // Back to none of this kind; ships that only carried them, and whoever can't go without them, stay too.
+  const aboard = new Set(rows.filter((r) => r.byShip).flatMap((r) => r.unitIds))
+  let left = sent.unitIds.filter((id) => !going.includes(id))
+  if (row.byShip && !left.some((id) => aboard.has(id))) left = left.filter((id) => !isShipType(state, id))
+  const note = error ? `Only ${going.length} of these can go: ${error}` : null
+  for (const unitIds of [left, left.filter((id) => !aboard.has(id)), []]) {
+    const r = setSent(state, me, plan, target, { start, unitIds, leaderIds: unitIds.length ? sent.leaderIds : [] })
+    if (!r.error) return { plan: r.plan, note }
+  }
+  return { plan, note: error }
+}
+
+/**
+ * Every unit of these start areas that can get to `target`, as many as the
+ * rules let go together (land units before those that need a ship). Units
+ * planned elsewhere stay there unless nothing else can come.
+ */
+export function sendAll(state: GameState, me: PlayerId, plan: PlannedMove[], target: AreaId, rows: Reacher[]): { plan: PlannedMove[]; note: string | null } {
+  const fresh = rows.filter((r) => !r.redirect)
+  const use = [...(fresh.length ? fresh : rows)].sort((a, b) => Number(Boolean(a.byShip)) - Number(Boolean(b.byShip)))
+  let next = plan
+  let note: string | null = null
+  for (const start of new Set(use.map((r) => r.start))) {
+    const here = use.filter((r) => r.start === start)
+    const sent = sentTo(state, next, target).get(start)
+    const units = [...new Set([...(sent?.unitIds ?? []), ...here.flatMap((r) => r.unitIds)])]
+    const leaderIds = [...new Set([...(sent?.leaderIds ?? []), ...here.flatMap((r) => r.leaderIds ?? [])])]
+    for (; units.length > (sent?.unitIds.length ?? 0); units.pop()) {
+      const r = setSent(state, me, next, target, { start, unitIds: units, leaderIds })
+      if (!r.error) {
+        next = r.plan
+        break
+      }
+      note ??= r.error
+    }
+  }
+  return { plan: next, note: note && `Not all can go: ${note}` }
 }

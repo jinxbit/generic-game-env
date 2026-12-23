@@ -21,7 +21,7 @@ import { GameView } from '../view/GameView.tsx'
 import { UNIT_TYPE, areasOf as areasOfEmpire } from '../engine/query.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import { problem } from '../view/probe.ts'
-import { reachers, routes } from '../view/movePlanner.ts'
+import { reachers } from '../view/movePlanner.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
 
@@ -431,8 +431,12 @@ describe('map table', () => {
     onMap(two.id)
     expect(chip(one.name).getAttribute('aria-pressed')).toBe('true')
     expect(chip(two.name).getAttribute('aria-pressed')).toBe('true')
+    // Both are outlined as picked, not only the last one (Lior, 23 Dec 2026).
+    const outlined = () => offered(b!).map((x) => x.id).filter((id) => container.querySelector(`[data-area="${id}"] [stroke="#fbbf24"], [data-area="${id}"][stroke="#fbbf24"], [data-picked="${id}"], [data-lit="${id}"][stroke="#fbbf24"]`))
+    expect(outlined().sort()).toEqual([one.id, two.id].sort())
     // A second click on the map drops it, and the other stays picked.
     onMap(one.id)
+    expect(outlined()).toEqual([two.id])
     expect(chip(one.name).getAttribute('aria-pressed')).toBe('false')
     expect(chip(two.name).getAttribute('aria-pressed')).toBe('true')
     // Map and buttons pick into the same set.
@@ -611,26 +615,14 @@ describe('map table', () => {
     const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
-    // Step 1: where movement can start.
-    const start = within(screen.getByRole('group', { name: 'Movement can start from' })).getAllByRole('button')[0]
-    const fromName = start.getAttribute('aria-label')!.replace(/: \d+ units? can move$/, '')
-    const from = s.game.map.areas.find((a) => a.name === fromName)!.id
-    fireEvent.click(start)
-    // Step 2: where to — exactly where that area's units can go, as the engine says.
-    const reach = [...reachers(s, st.player, [])].filter(([, rs]) => rs.some((r) => r.start === from))
-    const targets = within(screen.getByRole('group', { name: `Move from ${fromName} to` })).getAllByRole('button')
-    expect(targets.map((b) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')).sort()).toEqual(reach.map(([a]) => name(a)).sort())
-    const [target, rs] = reach[0]
+    // Where to, then where from, then one unit.
+    const [target, rs] = [...reachers(s, st.player, [])].find(([, x]) => !x[0].byShip)!
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
-    // Step 3: only that area's units that can reach it.
     const box = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
-    const offered = within(box).getAllByRole('button', { name: / from .*: \d+ of / })
-    expect(offered).toHaveLength(rs.filter((r) => r.start === from).length)
-    expect(offered.every((b) => b.getAttribute('aria-label')!.includes(` from ${fromName}: `))).toBe(true)
-    fireEvent.click(offered.find((b) => !/by sea, carried/.test(b.getAttribute('aria-label')!)) ?? offered[0])
-    const send = within(box).getByRole('button', { name: /^Send / })
-    if (send.hasAttribute('disabled')) fireEvent.click(within(within(box).getByRole('group', { name: /^Load the ship/ })).getAllByRole('button')[0])
-    fireEvent.click(within(box).getByRole('button', { name: /^Send / }))
+    fireEvent.click(within(box).getByRole('button', { name: new RegExp(`^From ${name(rs[0].start)}: `) }))
+    const offered = within(box).getAllByRole('button', { name: / from .*: \d+ of \d+ going/ })
+    expect(offered).toHaveLength(rs.filter((r) => r.start === rs[0].start).length)
+    fireEvent.click(offered[0])
     // Under the planned move, which units go: each kind by name, as drawn icons.
     const moving = within(screen.getByRole('region', { name: 'Your moves' })).getByLabelText('Moving units')
     fireEvent.click(screen.getByRole('button', { name: /^Submit 1 move$/ }))
@@ -661,37 +653,18 @@ describe('map table', () => {
     const name = (a: string) => s.game.map.areas.find((x) => x.id === a)!.name
     const sent: GameAction[] = []
     render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={st.player} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
-    fireEvent.click(screen.getByRole('button', { name: 'To an area' }))
     // The targets are the areas units can reach, each with how many can.
     const targets = within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')
     expect(targets.map((b) => b.getAttribute('aria-label')!.replace(/^Move to (.*): .*$/, '$1')).sort()).toEqual([...reach.keys()].map(name).sort())
     const [target, rs] = [...reach].find(([, x]) => new Set(x.map((r) => r.start)).size >= 2)!
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
     const box = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
-    const send = () => within(box).getByRole('button', { name: /^Send / })
-    expect(send()).toBeDisabled()
-    // One unit from each of two areas.
+    // One unit from each of two areas: a press on an area adds it, a press on a unit sends it.
     const starts = [...new Set(rs.map((r) => r.start))].slice(0, 2)
-    for (const a of starts) fireEvent.click(within(box).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
-    expect(send()).toBeEnabled()
-    expect(send().textContent).toBe(`Send 2 to ${name(target)}`)
-    expect(within(box).getByText(/From 2 areas: one move each/)).toBeTruthy()
-    // Every unit of an area the rules won't let go together is marked red, and nothing can be sent.
-    const all = rs.filter((r) => r.start === starts[0])
-    for (const r of all) for (let k = 0; k < r.unitIds.length; k++) {
-      const b = within(box).getByRole('button', { name: new RegExp(`^${UNIT_NAME(s, r.unitIds[0])} from ${name(starts[0])}: `) })
-      if (!/: (\d+) of \1 chosen/.test(b.getAttribute('aria-label')!)) fireEvent.click(b)
+    for (const a of starts) {
+      fireEvent.click(within(box).getByRole('button', { name: new RegExp(`^From ${name(a)}: `) }))
+      fireEvent.click(within(box).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
     }
-    if (!routes(s, st.player, [], all.flatMap((r) => r.unitIds), []).has(target)) {
-      expect(within(box).getByText(/These can’t get there|Leave at least one unit/)).toBeTruthy()
-      expect(send()).toBeDisabled()
-    }
-    // Back to one unit per area, and send: the plan has a move per area, submitted as one action.
-    fireEvent.click(screen.getByRole('button', { name: '← Other area' }))
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Move to ${name(target)}: `) }))
-    const box2 = screen.getByRole('group', { name: `Units that can reach ${name(target)}` })
-    for (const a of starts) fireEvent.click(within(box2).getAllByRole('button', { name: new RegExp(` from ${name(a)}: 0 of `) })[0])
-    fireEvent.click(within(box2).getByRole('button', { name: /^Send 2 / }))
     fireEvent.click(screen.getByRole('button', { name: /^Submit 2 moves$/ }))
     expect(sent).toHaveLength(1)
     const mv = sent[0]
@@ -753,7 +726,6 @@ describe('map table', () => {
 })
 
 
-const UNIT_NAME = (s: GameState, id: string) => UNIT_TYPE[s.game.units[id].type]?.name ?? s.game.units[id].type
 
 describe('empires dock on a desktop', () => {
   it('pins the empire acting now at the top, even when another player owns it', () => {

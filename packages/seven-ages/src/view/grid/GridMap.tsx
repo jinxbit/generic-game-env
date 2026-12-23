@@ -550,7 +550,7 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
 }
 
 /** Props compared by content: the table rebuilds these lists and maps on every render (a hover, say). */
-const BY_CONTENT = new Set(['highlight', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'badges', 'tint', 'tintNames', 'shade', 'arrows', 'layers'])
+const BY_CONTENT = new Set(['highlight', 'picked', 'mergeHighlight', 'rings', 'dimmed', 'fade', 'badges', 'tint', 'tintNames', 'shade', 'arrows', 'layers'])
 
 /**
  * The three copies are hundreds of shapes each, so they re-render only when
@@ -619,7 +619,7 @@ function NameText({ lines, size, x, y, ...rest }: { lines: string[]; size: numbe
 /** From one line of a name to the next, as a share of the font size. */
 const NAME_LINE = 1.02
 
-function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
+function GridDrawing({ grid: g, map, game, me, selected, picked, onSelect, highlight, mergeHighlight, dimmed, rings, dimOthers, arrows, political, tint, muted, tintNames, shade, fade, badges, contents, onHover, onArrowClick, layers = DEFAULT_LAYERS, openStacks, detail }: MapProps & { grid: GridLayout; detail: Detail }) {
   const { byId, outline, tiles, connectors, crossings, rivers, riverPairs } = useStatic(g, map)
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const faded = (id: AreaId) => Boolean(fade?.includes(id)) || Boolean(dimOthers && (highlight?.length || dimmed?.length) && id !== selected && !highlight?.includes(id) && !dimmed?.includes(id))
@@ -673,7 +673,8 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
     return { labels, own }
   }, [shown, game, map, g, layers, political, tintNames]) // eslint-disable-line react-hooks/exhaustive-deps
   const fans: ReactNode[] = []
-  const ring = (id: AreaId) => (selected === id ? '#fbbf24' : highlight?.includes(id) ? '#f472b6' : dimmed?.includes(id) ? '#9ca3af' : null)
+  const chosen = (id: AreaId) => selected === id || Boolean(picked?.includes(id))
+  const ring = (id: AreaId) => (chosen(id) ? '#fbbf24' : highlight?.includes(id) ? '#f472b6' : dimmed?.includes(id) ? '#9ca3af' : null)
   const handlers = (id: AreaId) => ({
     'data-area': id,
     onClick: () => onSelect?.(id),
@@ -846,19 +847,19 @@ function GridDrawing({ grid: g, map, game, me, selected, onSelect, highlight, me
           {Object.entries(shade).map(([id, tone]) => (outline.has(id) ? <path key={id} d={outline.get(id)} {...SHADE[tone]} /> : null))}
         </g>
       )}
-      {/* Selected (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}
+      {/* Selected and picked (last, so on top), where you can act, what's done. Where you can build is one outline, not one per area. Bands inside their area and under the rivers, like the empires' outlines, so they run beside a river (Lior, 15 Dec 2026). */}
       <g pointerEvents="none">
-        {[...[...g.shapes.keys()].filter((id) => id !== selected), ...(selected ? [selected] : [])].map((id) => {
+        {[...g.shapes.keys()].sort((a, b) => Number(chosen(a)) - Number(chosen(b))).map((id) => {
           const colour = ring(id)
           if (!colour) return null
-          const dash = dimmed?.includes(id) && selected !== id ? '2 1.5' : undefined
-          const d = id !== selected && mergeHighlight?.includes(id) ? segPath(outerEdges(g, id, mergeHighlight)) : outline.get(id)
+          const dash = dimmed?.includes(id) && !chosen(id) ? '2 1.5' : undefined
+          const d = !chosen(id) && mergeHighlight?.includes(id) ? segPath(outerEdges(g, id, mergeHighlight)) : outline.get(id)
           return (
             <g key={id}>
               <clipPath id={`lit-clip-${id}`}>
                 <path d={outline.get(id)} />
               </clipPath>
-              <path data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={RIVER_HALF * 2 + (selected === id ? 2.6 : 2)} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />
+              <path data-lit={id} d={d} fill="none" stroke={colour} strokeWidth={RIVER_HALF * 2 + (chosen(id) ? 2.6 : 2)} strokeDasharray={dash} strokeLinecap={dash ? undefined : 'round'} strokeLinejoin="round" clipPath={`url(#lit-clip-${id})`} />
             </g>
           )
         })}

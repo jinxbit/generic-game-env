@@ -106,6 +106,8 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   dimOthers?: boolean
   /** Highlighted areas outlined together, with no lines between neighbours (where you can build; Lior, 15 Dec 2026). Grid map only. */
   mergeHighlight?: AreaId[]
+  /** Areas picked together (several to build in at once), each outlined like the selected one. */
+  picked?: AreaId[]
   /** Areas given a faint ring under any highlight (e.g. where a Manoeuvre can still start). */
   rings?: AreaId[]
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
@@ -532,7 +534,7 @@ const MemoDrawing = memo(function MemoDrawing(props: MapProps) {
   return <MapDrawing {...props} />
 })
 
-function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, tintNames, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
+function MapDrawing({ map, game, selected, picked, onSelect, highlight, dimmed, rings, dimOthers, arrows, overlay, political, tint, muted, tintNames, shade, fade, badges, onHover, onArrowClick, onArrowDrop, me, layers = DEFAULT_LAYERS, openStacks, detail = 'normal' }: MapProps) {
   // The stack under the pointer: an own one fans out, another player's shows its top counter and height.
   const [hoverStack, setHoverStack] = useState<{ area: AreaId; empireId: string } | null>(null)
   const shiftHeld = useShiftHeld()
@@ -636,6 +638,12 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
             </g>
           ) : null,
         )}
+      {/* On top of every shape, so a neighbour drawn later doesn't cut into it. */}
+      {shapes && picked?.length ? (
+        <g pointerEvents="none">
+          {picked.map((id) => (shapes[id] ? <path key={id} data-picked={id} d={shapes[id]} fill="none" stroke="#fbbf24" strokeWidth={1.5} /> : null))}
+        </g>
+      ) : null}
       {political && shapes && game && <Realms map={map} game={game} shapes={shapes} />}
       {rings?.length ? (
         <g pointerEvents="none">
@@ -758,7 +766,7 @@ function MapDrawing({ map, game, selected, onSelect, highlight, dimmed, rings, d
               // On an outlined map the area itself is the shape: the marker is just a small, quiet disc for the city value.
               st && st.city > 0 ? <circle cx={a.x} cy={a.y} r={10 * k} fill="#0f172a" fillOpacity={0.45} stroke={holder ? unitColour(holder.counterSet) : '#e2e8f0'} strokeOpacity={0.7} strokeWidth={1.2 * k} /> : null
             ) : (
-              <circle cx={a.x} cy={a.y} r={r} fill={fill} stroke={isSel ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#1e293b'} strokeWidth={(isSel ? 4 : holder ? 3 : 1.5) * k} opacity={a.kind === 'land' ? 1 : 0.6} />
+              <circle cx={a.x} cy={a.y} r={r} fill={fill} stroke={isSel || picked?.includes(a.id) ? '#fbbf24' : highlight?.includes(a.id) ? '#f472b6' : dimmed?.includes(a.id) ? '#9ca3af' : holder ? unitColour(holder.counterSet) : '#1e293b'} strokeWidth={(isSel || picked?.includes(a.id) ? 4 : holder ? 3 : 1.5) * k} opacity={a.kind === 'land' ? 1 : 0.6} />
             )}
             {st?.disordered && <circle cx={a.x} cy={a.y} r={r + 4 * k} fill="none" stroke="#ef4444" strokeWidth={2 * k} strokeDasharray="3 3" />}
             {st && st.city > 0 && (

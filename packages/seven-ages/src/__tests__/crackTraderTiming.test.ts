@@ -81,10 +81,10 @@ describe('Crack Trader once the partner is chosen (rules version 22)', () => {
   })
 
   it('can no longer be played at the start of the Trade; the other trade cards still can', () => {
-    const { ctx, e } = trading(true, 'p1', [JOINT_VENTURE])
+    const { ctx, e } = trading(true, 'p2', [JOINT_VENTURE])
     expect(ctx.g.window?.moment).toBe('tradeStart')
-    expect(windowCards(ctx, 'p1', 'tradeStart')).toEqual([card(JOINT_VENTURE)])
-    expect(() => playEvent(ctx, 'p1', card(CRACK_TRADER), e.id)).toThrow(/partner is chosen/)
+    expect(windowCards(ctx, 'p2', 'tradeStart')).toEqual([card(JOINT_VENTURE)])
+    expect(() => playEvent(ctx, 'p2', card(CRACK_TRADER), e.id)).toThrow(/partner is chosen/)
   })
 
   it('the trader holding it is asked too, once it has chosen the partner', () => {

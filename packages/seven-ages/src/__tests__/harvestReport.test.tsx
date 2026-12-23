@@ -172,19 +172,24 @@ describe('the Harvest report', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Empires' }))
     const total = (ev.data!.perPlayer as Record<string, number>).p1
     expect(screen.getByLabelText(`${t.name('p1')} harvest total`).textContent).toContain(`bought 2 + harvest +${total - 2} = +${total}`)
-    const grain = screen.getByText('grain').closest('tr')!
-    expect(within(grain).getAllByText('0').at(-1)!.className).toContain('text-neutral-500')
-    const land = screen.getByText('land areas in europe').closest('tr')!
-    expect(land.textContent).toContain('3 vs 1')
-    expect(land.textContent).toContain('1st of 3')
-    expect(within(land).getByText('+3').className).toContain('text-emerald-300')
+    const rome = within(screen.getByLabelText('Romans harvest'))
+    const cells = (name: RegExp) => [...rome.getByRole('rowheader', { name }).closest('tr')!.querySelectorAll('td')].map((c) => c.textContent)
+    // Place, its value, the best rival's, glory.
+    expect(cells(/^Land areas in Europe/)).toEqual(['1st', '3', '1', '+3'])
+    expect(rome.getByRole('rowheader', { name: /^Land areas in Europe/ }).textContent).toContain('●●●')
+    expect(cells(/^Homeland/)).toEqual(['held', '+1'])
+    expect(cells(/^Grain/).at(-1)).toBe('–')
+    // What scored comes first, then, dimmed, what it missed.
+    const missed = [...screen.getByLabelText('Romans harvest').querySelectorAll('tr')].slice(1).map((x) => x.hasAttribute('data-missed'))
+    expect(missed).toEqual([...missed].sort((a, b) => Number(a) - Number(b)))
+    expect(missed).toContain(true)
   })
 
   it('Categories tab: every competitor by place, how its value was made, and the tie-breaker', () => {
     const { s, ctx, ev } = scored(3)
     const t = table(ctx, s)
     render(<HarvestReport t={t} event={ev} initialTab="categories" />)
-    const block = screen.getByLabelText('Category all areas in europe')
+    const block = screen.getByLabelText('Category Areas in Europe')
     const items = within(block).getAllByRole('listitem')
     expect(items).toHaveLength(2)
     expect(items[0].textContent).toContain('land 3')
@@ -253,7 +258,7 @@ describe('the Harvest report', () => {
     const rows = empiresByGlory(t, ev.data as HarvestData)
     expect(last.of).toBe(rows.length)
     const top = rows[0]
-    render(<HarvestGloryLine id={top.empireId} last={last} />)
+    render(<HarvestGloryLine t={t} id={top.empireId} last={last} />)
     expect(screen.getByLabelText(/^Last Harvest:/).getAttribute('aria-label')).toContain(`glory, 1st of ${rows.length}`)
   })
 

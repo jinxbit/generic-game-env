@@ -731,7 +731,7 @@ function MarkersFlow({ t }: { t: Table }) {
       },
       undefined,
       <>
-        {e.id === lit && !phone && <HarvestGloryLine id={e.id} last={harvested} />}
+        {e.id === lit && !phone && <HarvestGloryLine t={t} id={e.id} last={harvested} />}
         <PlanNoteInput empireName={e.name} value={notes[e.id] ?? ''} onChange={(text) => setNotes({ ...notes, [e.id]: text })} privateNote={t.turnNote.privateAllowed} />
       </>,
     )

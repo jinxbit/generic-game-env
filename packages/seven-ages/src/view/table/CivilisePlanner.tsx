@@ -8,7 +8,7 @@
 
 import { reactionPossible } from '../../engine/reactions.ts'
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
+import { ARTEFACT_BY_ID, RELIGION_ARTEFACT } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
 import { artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
@@ -106,14 +106,67 @@ function partArea(p: CivilisePart, t: Table): AreaId | undefined {
 }
 
 /**
+ * The religion pop-up: hovering (a long press on a phone) what `on` is spread
+ * on shows what the religion or government `artefact` does; `tip` is the
+ * pop-up, to render beside it. Nothing without an artefact.
+ */
+function useFaithTip(artefact?: string) {
+  const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
+  if (!artefact) return { on: {}, tip: null }
+  return {
+    on: { onMouseMove: (ev: MouseEvent) => setAt({ x: ev.clientX, y: ev.clientY, anchor: ev.currentTarget }), onMouseLeave: () => setAt(null), onMouseDown: () => setAt(null) },
+    tip: at && (
+      <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
+        <ArtefactDetails id={artefact} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" />
+      </Tooltip>
+    ),
+  }
+}
+
+/**
+ * A religion by name in the temple section, with its pop-up: a button to pick it
+ * (`onPick`), or just its name. `over`: the name is inside an area's button, whose own
+ * hover card gives way to the religion's while the name is pointed at.
+ */
+function ReligionPick({ religion, onPick, over }: { religion: Religion; onPick?: () => void; over?: Table }) {
+  const tip = useFaithTip(RELIGION_ARTEFACT[religion])
+  const faith = over
+    ? {
+        ...tip,
+        on: {
+          ...tip.on,
+          onMouseMove: (ev: MouseEvent) => {
+            ev.stopPropagation()
+            over.setPeek(null)
+            tip.on.onMouseMove?.(ev)
+          },
+        },
+      }
+    : tip
+  const inside = (
+    <>
+      {cap(religion)}
+      {faith.tip}
+    </>
+  )
+  return onPick ? (
+    <button type="button" className={btn} onClick={onPick} {...faith.on}>
+      {inside}
+    </button>
+  ) : (
+    <span {...faith.on}>{inside}</span>
+  )
+}
+
+/**
  * A button that adds one part to the plan — shown only when the rules would accept it after the plan so far.
  * `artefact`: the religion or government it adopts or discards — hovering it (a long
- * press on a phone) shows what that faith does (Lior, 19 Dec 2026: "under adopt
+ * press on a phone) shows what that faith does, in place of an area's hover card (Lior, 19 Dec 2026: "under adopt
  * religion, show in the buttons pop-up the religion's effects").
  */
 function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; artefact?: string; children: ReactNode }) {
   const plan = t.civilising!
-  const [at, setAt] = useState<{ x: number; y: number; anchor: Element } | null>(null)
+  const faith = useFaithTip(artefact)
   if (plan.check(part)) return null
   // Hotseat (rules version 12): an artefact another player could cancel (Strange Omen) is sent with the plan so far.
   const answerable = part.type === 'PLAY_ARTEFACT' && Boolean(plan.preview.game.moreReactions) && Boolean(t.me) && reactionPossible(plan.preview.game, t.me!, part.cardId, true)
@@ -121,18 +174,14 @@ function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; ar
     <button
       type="button"
       {...areaHover(t, partArea(part, t))}
-      {...(artefact ? { onMouseMove: (ev: MouseEvent) => setAt({ x: ev.clientX, y: ev.clientY, anchor: ev.currentTarget }), onMouseLeave: () => setAt(null), onMouseDown: () => setAt(null) } : {})}
+      {...faith.on}
       className={btn}
       title={answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined}
       onClick={() => (answerable ? t.onAction(plan.action(false, part)) : plan.add(part))}
     >
       {children}
       {answerable ? ' (sends the plan so far)' : ''}
-      {artefact && at && (
-        <Tooltip x={at.x} y={at.y} anchor={at.anchor} onGone={() => setAt(null)}>
-          <ArtefactDetails id={artefact} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl" />
-        </Tooltip>
-      )}
+      {faith.tip}
     </button>
   )
 }
@@ -535,7 +584,8 @@ function TempleGain({ t, e, religion, part }: { t: Table; e: Empire; religion: R
 // temple adds to that religion's score (its temple value, 11.016b; no glory, Lior), from the plan's own outcome (a rival temple next door
 // disorders, the temple halves its area's income).
 // A temple that would disorder an area (a rival next door) says so on its button, and so
-// does tearing one down (TempleDisorder; Lior 20 Dec 2026).
+// does tearing one down (TempleDisorder; Lior 20 Dec 2026). Holding a religion shows its
+// pop-up, as under Adopt (Lior, 23 Dec 2026).
 function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religions: Religion[]; land: AreaId[] }) {
   const plan = t.civilising!
   const [picked, setPicked] = useState<Religion | null>(null)
@@ -552,11 +602,9 @@ function TemplePicker({ t, e, religions, land }: { t: Table; e: Empire; religion
     : []
   return (
     <div className="flex w-full flex-col gap-2">
-      <PickStep n={1} question="Temple of which religion?" answer={religion ? cap(religion) : undefined} onChange={open.length > 1 ? () => setPicked(null) : undefined}>
+      <PickStep n={1} question="Temple of which religion?" answer={religion ? <ReligionPick religion={religion} /> : undefined} onChange={open.length > 1 ? () => setPicked(null) : undefined}>
         {open.map((r) => (
-          <button key={r} type="button" className={btn} onClick={() => setPicked(r)}>
-            {cap(r)}
-          </button>
+          <ReligionPick key={r} religion={r} onPick={() => setPicked(r)} />
         ))}
       </PickStep>
       {religion && standing !== null && (
@@ -946,7 +994,7 @@ export function CivilisePlanner({ t }: { t: Table }) {
                     <div className="w-full text-xs font-semibold text-neutral-300">Tear down a temple</div>
                     {temples.map((a) => (
                       <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
-                        {cap(g.areas[a].temple?.religion ?? '')} in {t.areaName(a)}
+                        <ReligionPick religion={g.areas[a].temple!.religion} over={t} /> in {t.areaName(a)}
                         <TempleGain t={t} e={pe} religion={g.areas[a].temple?.religion ?? null} part={{ type: 'DESTROY_TEMPLE', area: a }} />
                         <TempleDisorder t={t} part={{ type: 'DESTROY_TEMPLE', area: a }} />
                       </Add>

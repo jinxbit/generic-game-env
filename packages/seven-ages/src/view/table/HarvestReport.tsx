@@ -14,8 +14,9 @@
 // (HARVEST_TABS), so later views (trends over the turns…) plug in as more tabs:
 //   - Standings: players ranked before and after, the glory moved earlier
 //     this turn (marked ◆), bought glory and Harvest scoring;
-//   - Empires: each empire's own rows — value against the best rival's, place,
-//     glory (+green, −red, a grey 0 for a category it missed);
+//   - Empires: per player, each empire's total and under it its rows — place,
+//     its value, the best rival's, glory (+green, −red); what scored first,
+//     then dimmed what it missed;
 //   - Categories: every ranked category once, every empire that competed in
 //     it by place, how its value was made, and which tie-breaker applied.
 //
@@ -74,18 +75,18 @@ const gloryClass = (l: { glory: number; missed?: boolean }) => (l.glory > 0 ? 't
 const TURN_MARK = '◆'
 const turnClass = 'text-sky-300'
 
-/** "3 vs 2": the empire's value against the best rival's; just the value when nobody else competed. */
-function valueText(l: HarvestLine): string {
-  if (l.what === 'homeland') return l.glory < 0 ? 'lost' : 'held'
-  if (l.value === undefined) return ''
-  const rivals = Object.values(l.rivals ?? {})
-  return rivals.length ? `${l.value} vs ${Math.max(...rivals)}` : `${l.value}`
+/** A harvest line's or contest's `what` as a player reads it: "landUnits" is "Land units", "all areas in europe" is "Areas in Europe". */
+export function harvestLabel(t: Table, what: string): string {
+  const text = what
+    .replace(/^landUnits$/, 'land units')
+    .replace(/^all areas in /, 'areas in ')
+    .replace(/ in (\w+)$/, (_, id: string) => ` in ${id === 'world' ? 'the world' : (t.g.map.regions.find((r) => r.id === id)?.name ?? id)}`)
+    .replace(/^(temples|religious sites) of (\w+)$/, (_, kind: string, r: string) => `${kind} of ${r.charAt(0).toUpperCase()}${r.slice(1)}`)
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-function placeText(l: HarvestLine): string {
-  if (l.rank === undefined) return l.rivals && l.missed ? 'none' : ''
-  return l.places ? `${ordinal(l.rank)} of ${l.places}` : ordinal(l.rank)
-}
+/** "Artefacts 2nd +1 · Homeland +1": the lines that scored, in one line. */
+const whyText = (t: Table, lines: HarvestLine[]) => lines.map((l) => `${harvestLabel(t, l.what)}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${signed(l.glory)}`).join(' · ')
 
 // ------------------------------------------------------------------ data
 
@@ -194,10 +195,10 @@ export function lastHarvestGlory(t: Table): { turn: number; of: number; byEmpire
 }
 
 /** "Last Harvest: +3 glory, 2nd of 9 · Cities 1st +2 · …": an empire's glory, place and why at the latest Harvest, shown under the highlighted row of the marker panel only (Lior, 20 Dec 2026); nothing if it wasn't scored. */
-export function HarvestGloryLine({ id, last }: { id: EmpireId; last: ReturnType<typeof lastHarvestGlory> }) {
+export function HarvestGloryLine({ t, id, last }: { t: Table; id: EmpireId; last: ReturnType<typeof lastHarvestGlory> }) {
   const r = last?.byEmpire.get(id)
   if (!last || !r) return null
-  const why = r.scored.map((l) => `${l.what}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${signed(l.glory)}`).join(' · ') || 'nothing scored'
+  const why = whyText(t, r.scored) || 'nothing scored'
   return (
     <p className="text-[11px] text-neutral-400" aria-label={`Last Harvest: ${signed(r.glory)} glory, ${ordinal(r.rank)} of ${last.of}`}>
       Last Harvest (turn {last.turn}): <strong className={gloryClass({ glory: r.glory })}>{signed(r.glory)}</strong> glory, {ordinal(r.rank)} of {last.of} · <span className="text-neutral-500">{why}</span>
@@ -325,58 +326,126 @@ function StandingsTab({ t, d }: { t: Table; d: HarvestData }) {
   )
 }
 
-function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
-  const lines = d.lines ?? []
-  const perPlayer = d.perPlayer ?? {}
-  const empireIds = [...new Set(lines.map((l) => l.empireId))]
-  // A card per player, side by side when there's room (each ~19-28rem): one wide table is hard to read.
+/** A ranked category's scoring places as dots, the same as on the empire's card (../Ambitions.tsx): filled for the glory it took. */
+function Places({ l }: { l: HarvestLine }) {
+  if (!l.places) return null
+  const took = Math.max(0, Math.min(l.places, l.glory))
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),28rem))] items-start gap-2">
-      {playersOf(t, d).map((p) => {
+    <span className="ml-1 tracking-tighter whitespace-nowrap" title={`${l.places === 1 ? 'Only 1st place scores' : `The first ${l.places} places score`} here`}>
+      <span className="text-emerald-300">{'●'.repeat(took)}</span>
+      <span className="text-neutral-500">{'○'.repeat(l.places - took)}</span>
+    </span>
+  )
+}
+
+/** One category of an empire: its place, its value, the best rival's, and the glory (a dash for none). */
+function LineRow({ t, l }: { t: Table; l: HarvestLine }) {
+  const rivals = Object.values(l.rivals ?? {})
+  const homeland = l.what === 'homeland'
+  return (
+    <tr className={l.glory === 0 ? 'text-neutral-400' : 'text-neutral-100'} data-missed={l.glory === 0 || undefined}>
+      <th scope="row" className="py-0.5 pr-1 pl-2 text-left font-normal">
+        {harvestLabel(t, l.what)}
+        <Places l={l} />
+      </th>
+      {homeland ? (
+        <td colSpan={3} className="px-1 py-0.5 text-right">
+          {l.glory < 0 ? 'lost' : 'held'}
+        </td>
+      ) : (
+        <>
+          <td className="px-1 py-0.5 text-right">{l.rank ? ordinal(l.rank) : ''}</td>
+          <td className="px-1 py-0.5 text-right">{l.value ?? ''}</td>
+          <td className="px-1 py-0.5 text-right text-neutral-500">{rivals.length ? Math.max(...rivals) : ''}</td>
+        </>
+      )}
+      <td className={`py-0.5 pr-1.5 pl-1 text-right font-semibold ${gloryClass(l)}`}>{l.glory === 0 ? '–' : signed(l.glory)}</td>
+    </tr>
+  )
+}
+
+/**
+ * A card per player, the most glory first, side by side when there's room. In it one
+ * table, so the figures line up from empire to empire: a band per empire with its
+ * total (most first), under it what it scored, then dimmed what it missed (Lior,
+ * 23 Dec 2026: "make it easier to read and parse").
+ */
+function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
+  const perPlayer = d.perPlayer ?? {}
+  const lines = d.lines ?? []
+  const empires = empiresByGlory(t, d)
+  const players = playersOf(t, d).sort((a, b) => (perPlayer[b] ?? 0) - (perPlayer[a] ?? 0))
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),28rem))] items-start gap-3">
+      {players.map((p) => {
         const seat = t.players.find((x) => x.id === p)
-        const mine = empireIds.filter((id) => ownerOf(t, d, id) === p)
+        const mine = empires.filter((e) => e.owner === p)
         const bought = d.bought?.[p] ?? 0
         const total = perPlayer[p] ?? 0
         const harvest = total - bought
         const applied = d.applied?.[p]
         return (
-          <div key={p} className="rounded border border-neutral-800 bg-neutral-900/60 p-1.5" style={{ borderLeftColor: seat?.color ?? '#888', borderLeftWidth: 3 }}>
-            <div className="mb-1 flex flex-wrap items-baseline gap-x-2" aria-label={`${t.name(p)} harvest total`}>
-              <Dot t={t} p={p} />
-              <strong className="text-neutral-50">{t.name(p)}</strong>
-              <span className="ml-auto text-neutral-300">
-                {bought ? `bought ${bought} + harvest ${signed(harvest)} = ` : 'harvest '}
-                <strong className={total < 0 ? 'text-rose-400' : 'text-amber-200'}>{signed(total)}</strong>
+          <section key={p} className="overflow-hidden rounded border border-neutral-800 bg-neutral-900/60" style={{ borderLeftColor: seat?.color ?? '#888', borderLeftWidth: 3 }} aria-label={`${t.name(p)}’s empires`}>
+            <div className="flex flex-wrap items-baseline gap-x-2 px-2 py-1.5" aria-label={`${t.name(p)} harvest total`}>
+              <strong className="text-sm text-neutral-50">{t.name(p)}</strong>
+              <span className="ml-auto text-neutral-400">
+                {bought ? `bought ${bought} + harvest ${signed(harvest)} = ` : ''}
+                <strong className={`text-sm ${total < 0 ? 'text-rose-400' : 'text-amber-200'}`}>{signed(total)}</strong> glory
               </span>
               {applied !== undefined && applied !== total && <span className="w-full text-[11px] text-amber-300">Gained {signed(applied)}: glory can't fall below 0, and the glory bank can run out.</span>}
             </div>
-            {mine.map((id) => {
-              const own = lines.filter((l) => l.empireId === id)
-              const sum = own.reduce((n, l) => n + l.glory, 0)
-              return (
-                <div key={id} className="mb-1 last:mb-0">
-                  <div className="flex items-baseline gap-2">
-                    <EmpireName t={t} id={id} className="font-semibold text-neutral-100" />
-                    <span className={`ml-auto font-bold ${gloryClass({ glory: sum })}`}>{signed(sum)}</span>
-                  </div>
-                  <table className="w-full">
-                    <tbody>
-                      {own.map((l, i) => (
-                        <tr key={i} className={l.missed ? 'text-neutral-500' : ''}>
-                          <td className="py-px pr-2">{l.what}</td>
-                          <td className="py-px pr-2 text-right tabular-nums">{valueText(l)}</td>
-                          <td className="py-px pr-2 text-right">{placeText(l)}</td>
-                          <td className={`w-8 py-px text-right font-semibold tabular-nums ${gloryClass(l)}`}>{signed(l.glory)}</td>
-                        </tr>
+            {mine.length > 0 && (
+              <table className="w-full table-fixed border-collapse tabular-nums">
+                <colgroup>
+                  <col />
+                  <col className="w-10" />
+                  <col className="w-9" />
+                  <col className="w-12" />
+                  <col className="w-11" />
+                </colgroup>
+                <thead className="text-[10px] text-neutral-500">
+                  <tr>
+                    <td />
+                    <th scope="col" className="px-1 pb-0.5 text-right font-normal">
+                      Place
+                    </th>
+                    <th scope="col" className="px-1 pb-0.5 text-right font-normal">
+                      Has
+                    </th>
+                    <th scope="col" className="px-1 pb-0.5 text-right font-normal whitespace-nowrap" title="The best other empire's value">
+                      Best rival
+                    </th>
+                    <th scope="col" className="pr-1.5 pb-0.5 pl-1 text-right font-normal">
+                      Glory
+                    </th>
+                  </tr>
+                </thead>
+                {mine.map((e) => {
+                  const own = lines.filter((l) => l.empireId === e.empireId)
+                  return (
+                    <tbody key={e.empireId} aria-label={`${t.empireName(e.empireId)} harvest`}>
+                      <tr className="bg-neutral-800/80">
+                        <th scope="rowgroup" colSpan={4} className="px-2 py-1 text-left">
+                          <EmpireName t={t} id={e.empireId} className="max-w-full font-semibold text-neutral-50" />
+                        </th>
+                        <td className={`py-1 pr-1.5 pl-1 text-right text-sm font-bold ${gloryClass({ glory: e.glory })}`}>{signed(e.glory)}</td>
+                      </tr>
+                      {[...own.filter((l) => l.glory !== 0), ...own.filter((l) => l.glory === 0)].map((l, i) => (
+                        <LineRow key={i} t={t} l={l} />
                       ))}
                     </tbody>
-                  </table>
-                </div>
-              )
-            })}
-          </div>
+                  )
+                })}
+              </table>
+            )}
+          </section>
         )
       })}
+      {empires.length > 0 && (
+        <p className="col-span-full text-[11px] text-neutral-500">
+          <span className="text-emerald-300">●</span>○ the places that score in a category, filled for the glory taken. Dimmed: nothing scored.
+        </p>
+      )}
     </div>
   )
 }
@@ -395,8 +464,8 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
         const placed = c.competitors.filter((x) => x.rank !== undefined)
         const zero = c.competitors.filter((x) => x.rank === undefined)
         return (
-          <section key={c.what} className="rounded border border-neutral-800 bg-neutral-900/60 p-1.5" aria-label={`Category ${c.what}`}>
-            <h4 className="mb-1 font-semibold text-neutral-50">{c.what}</h4>
+          <section key={c.what} className="rounded border border-neutral-800 bg-neutral-900/60 p-1.5" aria-label={`Category ${harvestLabel(t, c.what)}`}>
+            <h4 className="mb-1 font-semibold text-neutral-50">{harvestLabel(t, c.what)}</h4>
             <ol className="flex flex-col gap-1">
               {placed.map((x, i) => {
                 const line = scorers.find((l) => l.empireId === x.empireId)
@@ -405,7 +474,7 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
                 return (
                   <li
                     key={x.empireId}
-                    aria-label={`${t.empireName(x.empireId)} in ${c.what}`}
+                    aria-label={`${t.empireName(x.empireId)} in ${harvestLabel(t, c.what)}`}
                     data-eligible={line ? 'true' : undefined}
                     className={line ? 'rounded border-l-2 border-amber-400 bg-amber-950/40 py-0.5 pr-1 pl-1' : 'py-0.5 pr-1 pl-1.5 opacity-70'}
                   >
@@ -437,7 +506,7 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
               })}
             </ol>
             {zero.length > 0 && (
-              <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[11px] text-neutral-500" aria-label={`At 0 in ${c.what}`}>
+              <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[11px] text-neutral-500" aria-label={`At 0 in ${harvestLabel(t, c.what)}`}>
                 <span>{placed.length ? 'Also at 0:' : 'All at 0:'}</span>
                 {zero.map((x) => {
                   const eligible = scorers.some((l) => l.empireId === x.empireId)
@@ -566,8 +635,8 @@ export function HarvestPreview({ t, event, onExpand, nav }: { t: Table; event: C
                     )}
                     <strong className={`w-8 shrink-0 text-right tabular-nums ${gloryClass({ glory: e.glory })}`}>{signed(e.glory)}</strong>
                   </div>
-                  <div className="truncate pl-8 text-[11px] text-neutral-500" title={e.scored.map((l) => `${l.what}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${signed(l.glory)}`).join(' · ')}>
-                    {e.scored.map((l) => `${l.what}${l.rank ? ` ${ordinal(l.rank)}` : ''} ${signed(l.glory)}`).join(' · ') || 'nothing scored'}
+                  <div className="truncate pl-8 text-[11px] text-neutral-500" title={whyText(t, e.scored)}>
+                    {whyText(t, e.scored) || 'nothing scored'}
                   </div>
                 </li>
               )

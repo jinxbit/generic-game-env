@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { decodeGameStateExport } from '../../../../src/lib/gameStateExport.ts'
@@ -141,6 +141,29 @@ describe('the stance window', () => {
     fireEvent.click(screen.getByText('End Civilise'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(sent.map((a) => a.type)).toEqual(['CIVILISE'])
+  })
+
+  it('on a phone the send button is on a bar under the map, not over it, and sends the same move', () => {
+    const { s, me, holder, others } = civiliseTurn()
+    const rated = { ...s, game: { ...s.game, stances: others.map((t, i) => ({ seq: i + 1, turn: 1, at: 0, author: me, holder, target: t, stance: 'none' as const, private: false })) } }
+    const sent: GameAction[] = []
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    Element.prototype.scrollIntoView ??= () => {}
+    try {
+      show(rated, me, (a) => void sent.push(a))
+      const bar = screen.getByRole('group', { name: 'Send the plan' })
+      // Beside the map's box, not inside it.
+      expect(bar.parentElement!.querySelector('section[aria-label="Panel"]')!.nextElementSibling).toBe(bar)
+      fireEvent.click(within(bar).getByRole('button', { name: /End Civilise/ }))
+      expect(sent.map((a) => a.type)).toEqual(['CIVILISE'])
+      // The Plan tab has the real button: no second one under it.
+      fireEvent.click(screen.getByRole('button', { name: /Open the orders/ }))
+      fireEvent.click(screen.getByRole('tab', { name: 'Plan' }))
+      expect(screen.queryByRole('group', { name: 'Send the plan' })).toBeNull()
+    } finally {
+      window.innerWidth = wide
+    }
   })
 
   it('after a battle with an empire not rated a threat: opens with nothing to click; number keys, B for a belief, Enter sends stances then the move', async () => {

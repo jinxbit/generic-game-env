@@ -1049,8 +1049,11 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  *    laid over the whole map instead (HarvestOnMap), ✕ folding it away.
  *  - the one small button, at the bottom left (Lior, 13 Dec 2026), opens it
  *    on the Orders (on the Hand when the step asks for a card) and shuts it;
- *    the plan's send button is mirrored above it, and so is a Battle button
- *    while a battle is being fought with its board minimised.
+ *    above it is a Battle button while a battle is being fought with its board
+ *    minimised;
+ *  - the plan's send button is mirrored on a slim bar at the very bottom, under
+ *    the map and the panel, off the map but in the thumb's reach (Lior, 23 Dec
+ *    2026: "in a less intrusive place (but preferably easy to reach)").
  * A sideways swipe on the panel's content moves to the next or previous tab.
  * The tab row scrolls on its own, apart from the content, so a far tab is a
  * flick of the row and a tap away; it is scrolled to the tab on show when that
@@ -1060,8 +1063,8 @@ type SheetTab = { id: string; label: string; badge?: number; render: () => React
  * The map shrinks above the panel, so it stays in view and can be played while
  * the Orders are open; the panel's content scrolls, and ▴ raises it. Every tab
  * stays mounted while shut (only hidden), so a plan being made in the Orders
- * keeps its state. The button that sends the plan is mirrored above the corner
- * button while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
+ * keeps its state. The button that sends the plan is mirrored on the bottom bar
+ * while the Plan tab doesn't show (useSubmitMirror), so a manoeuvre can be
  * planned on the whole map and sent without opening them.
  */
 function MobileTable({ t, history, api, platform, render }: { history: History; t: Table & { focus: number | null; setFocus: (id: number | null) => void }; api: TableLayoutApi; platform?: PlatformSlots; render: RenderPanel }) {
@@ -1071,7 +1074,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const [current, setCurrent] = useState('orders')
   const tabRow = useRef<HTMLDivElement>(null)
   const [tall, setTall] = useState(false)
-  // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored over the map.
+  // The Plan tab: the Orders' plan dock is drawn into it (./PlanDock.tsx PlanDockTarget), and its send button mirrored on the bottom bar.
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planTarget)
   // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
@@ -1218,17 +1221,6 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
               Battle in {t.areaName(conflict.area)}
             </button>
           )}
-          {!(open === 'tabs' && current === 'plan') && t.mode !== 'history' && submit && (
-            <button
-              type="button"
-              disabled={submit.disabled || t.submitting}
-              onClick={submit.press}
-              title={submit.label}
-              className="max-w-[60vw] truncate rounded-lg border border-amber-400 bg-amber-600 px-3 py-2 text-sm font-semibold text-white shadow-xl disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-400"
-            >
-              ↵ {submit.label}
-            </button>
-          )}
           <button type="button" onClick={() => press(planStart)} aria-label={open === 'tabs' ? 'Close the panel' : 'Open the orders (swipe right for the plan and the hand, left for the empires)'} aria-expanded={open === 'tabs'} className={corner(open === 'tabs', t.myTurn || handAsked)}>
             <span aria-hidden>{PANEL_ICON.orders}</span>
             {(t.myTurn || handAsked) && !onTurn ? <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-neutral-900" /> : null}
@@ -1276,6 +1268,20 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
           ))}
         </div>
       </section>
+      {/* The plan's send button, on a slim bar of its own under the map and the panel: in the thumb's reach, off the map. */}
+      {!(open === 'tabs' && current === 'plan') && t.mode !== 'history' && submit && (
+        <div role="group" aria-label="Send the plan" className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            disabled={submit.disabled || t.submitting}
+            onClick={submit.press}
+            title={submit.label}
+            className="block h-9 w-full truncate rounded-md border border-amber-600 bg-amber-900/60 px-3 text-sm font-semibold text-amber-100 disabled:border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-500"
+          >
+            ↵ {submit.label}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

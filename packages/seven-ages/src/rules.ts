@@ -1401,13 +1401,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * the trader for a card before they choose the partner: they play it there
  * (`GameData.tradeCardsAtPartner`, RULES.md AMBIG-40). Version 29 puts the
  * last three artefacts in force, General AI, Internet and Social Media
- * (`GameData.lastArtefacts`, RULES.md AMBIG-41). All run
- * from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V28`), so a game replays exactly as it was played.
+ * (`GameData.lastArtefacts`, RULES.md AMBIG-41). Version 30 passes a Heresy
+ * vote on a card of 0 without asking (`GameData.zeroHeresyPasses`, RULES.md
+ * AMBIG-42). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V29`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 29,
+  rulesVersion: 30,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1456,6 +1457,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 27) game.halvedDisorder = true
     if (lobby.rulesVersion >= 28) game.tradeCardsAtPartner = true
     if (lobby.rulesVersion >= 29) game.lastArtefacts = true
+    if (lobby.rulesVersion >= 30) game.zeroHeresyPasses = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1596,3 +1598,6 @@ export const gameDefinitionV27: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 28 — General AI, Internet and Social Media did nothing. Kept registered so games started under it still replay. */
 export const gameDefinitionV28: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 28 }
+
+/** Rules version 29 — a Heresy vote on a card of 0 was still proposed and voted on. Kept registered so games started under it still replay. */
+export const gameDefinitionV29: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 29 }

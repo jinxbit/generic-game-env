@@ -669,6 +669,11 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - "Game over" is taken at its word: the turn isn't finished and there is no
     last Harvest. The Moon landing's 7 glory for ending the game is paid for
     either artefact when its empire has it.
+- **AMBIG-42 (Heresy on a card of 0, rules version 30).** With no levels to
+  lose there is nothing to propose or vote on: the vote passes at once (Lior
+  2026-12-23, `GameData.zeroHeresyPasses`). The action is still spent on it,
+  and the heresy ends as after any passed vote. Before, the active player had
+  to propose nothing and then vote for it.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

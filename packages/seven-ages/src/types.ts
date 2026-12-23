@@ -1497,6 +1497,11 @@ export interface GameData {
    * and Social Media keeps the Internet from being played (RULES.md AMBIG-41).
    */
   lastArtefacts?: boolean
+  /**
+   * Rules version 30: a Heresy vote whose card is a 0 passes at once, with
+   * nothing to share out and nobody asked (RULES.md AMBIG-42).
+   */
+  zeroHeresyPasses?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

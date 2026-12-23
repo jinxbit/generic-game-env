@@ -5,7 +5,7 @@ import { narrativeFeed, type NarrativeFeed } from '../chronicleFeed.ts'
 import { calendar } from '../chronicleReadings.ts'
 import { storylinesOf } from '../chronicleStorylines.ts'
 import { castStorylines, checkCast } from '../chronicleTellings.ts'
-import { scenesOf, worldRecord, worldsMarkdown, worldsOf, worldThreads } from '../chronicleWorlds.ts'
+import { behindLines, scenesOf, worldRecord, worldsMarkdown, worldsOf, worldThreads } from '../chronicleWorlds.ts'
 import { SCENE_WANTS, SCENE_WORKS } from '../data/chronicleScenes.ts'
 import type { GameState } from '../rules.ts'
 import game from './fixtures/annals-game.json' with { type: 'json' }
@@ -72,6 +72,17 @@ describe('the histories of a game', () => {
       expect(text).not.toMatch(players)
     }
     expect(() => checkCast(state, [{ ...cast[0], scenes: [{ seq: -1 }] }])).toThrow(/scene/)
+  })
+  it('gives what stood behind a turning point, and keeps a ruler alive who was lost only after it', () => {
+    const ids = Object.keys(state.game.empires)
+    const area = state.game.map.areas.find((x) => x.kind === 'land')!.id
+    const at = (seq: number, turn: number, kind: string, who: number[], data = {}) => ({ seq, turn, kind, text: 'x', empires: who.map((k) => ids[k]), areas: [area], data })
+    const chronicle = [at(1, 1, 'battle', [1, 0], { winner: 'active' }), at(2, 3, 'leaderRises', [1], { leader: 'Hammurabi', named: true }), at(3, 4, 'capitalFalls', [1, 0]), at(4, 4, 'leaderLost', [1], { leader: 'Hammurabi', named: true })]
+    const s = { ...state, game: { ...state.game, chronicle } } as unknown as GameState
+    const who = [0, 1].map((k) => ({ people: ids[k], work: 'a cook', wants: 'to go home' }))
+    const lines = behindLines(s, { seq: 3, who, thing: 'a bell', hour: 'dawn' }, (t) => `year ${t}`, undefined, () => []).join('\n')
+    expect(lines).toContain('They had last fought about year 1')
+    expect(lines).toMatch(/Hammurabi ruled the .* that day, lived through it, and was gone soon after/)
   })
 })
 

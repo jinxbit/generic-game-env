@@ -34,6 +34,7 @@ import { nameOf, plainEvent } from './chronicleProcess.ts'
 import { weightedPick, yearText, type TurnSpan } from './chronicleReadings.ts'
 import { age } from './chronicleRelations.ts'
 import type { Storyline } from './chronicleStorylines.ts'
+import { rulerOf } from './chronicleWitnesses.ts'
 import { castStoryline, type CastStoryline, type Scene } from './chronicleTellings.ts'
 import { ARTEFACT_BY_ID } from './data/artefacts.ts'
 import { eraOf, ERAS } from './data/chronicleRelations.ts'
@@ -362,7 +363,7 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
     for (const l of passed) lines.add(`- ${capital(l.what)}.`)
     out.push(...lines, '')
   }
-  if (s.scenes?.length) out.push(...sceneLines(state, s.scenes, year, battles))
+  if (s.scenes?.length) out.push(...sceneLines(state, s.scenes, year, battles, lands))
   const ties = crossings(state, feed, worlds).filter((l) => l.turn >= starting && l.turn <= end && l.kind !== 'trade' && [l.from, l.to].some((x) => w.empires.includes(x)))
   if (ties.length) out.push('## What passed between this history and the others', '', ...ties.map((l) => `- About ${year(l.turn)}: ${l.what}.`), '')
   out.push('## What each held as the years went by', '')
@@ -395,8 +396,45 @@ export function worldRecord(state: GameState, s: CastStoryline, spans: TurnSpan[
   return out.join('\n')
 }
 
+/** Periods back that still bear on why an act came when it did. */
+const BEHIND = 2
+
+/**
+ * What stood behind a war's turning point: what each side had lately gained
+ * or lost, how much of its strength was elsewhere, how the two had met
+ * before, and who led them and outlived the day. Facts of the record only;
+ * without them the writer gave no reason, or buried a king too early.
+ */
+export function behindLines(state: GameState, s: Scene, year: (turn: number) => string, b: BattleRecord | undefined, held: (id: EmpireId, turn: number) => string[]): string[] {
+  const chronicle = state.game.chronicle
+  const e = chronicle.find((x) => x.seq === s.seq)!
+  const out: string[] = []
+  const peoples = [...new Set(s.who.map((w) => w.people))]
+  if (peoples.length < 2) return out
+  const before = chronicle.filter((x) => x.seq < e.seq)
+  for (const [k, id] of peoples.entries()) {
+    const lately = before.filter((x) => x.turn >= e.turn - BEHIND && x.empires?.[0] === id && ['eventMoney', 'unitsDisbanded', 'disorder', 'empireRises', 'lostAtSea'].includes(x.kind) && !(x.kind === 'disorder' && x.turn === e.turn && x.areas?.[0] === e.areas?.[0])).slice(-3) // The disorder a battle leaves can be logged before it.
+    const lands = held(id, e.turn)
+    const share = b?.context?.share[b.active.empire === id ? 'active' : 'defender']
+    // Where the rest of an army was: only when most of it was not here.
+    const away = k > 0 && share && share[1] > 0 && share[0] / share[1] < 0.4 && lands.length > 1 ? `most of their strength stood in their other lands: ${list(lands.filter((a) => a !== state.game.map.areas.find((x) => x.id === e.areas?.[0])?.name))}` : ''
+    const said = [...new Set(lately.map((x) => `${plainEvent(x, state).replace(/\.$/, '')} (about ${year(x.turn)})`)), ...(away ? [away] : [])]
+    if (said.length) out.push(`   - Behind it, for ${the(state, id)}: ${said.join('; ')}.`)
+  }
+  const met = before.filter((x) => x.kind === 'battle' && x.turn < e.turn && peoples.every((p) => (x.empires ?? []).slice(0, 2).includes(p))).at(-1)
+  if (met) out.push(`   - They had last fought about ${year(met.turn)}: ${plainEvent(met, state).replace(/^The /, 'the ')}`)
+  const then = { ...state, game: { ...state.game, chronicle: before } }
+  for (const id of peoples) {
+    const leader = rulerOf(then, id, e.turn)
+    if (!leader) continue
+    const lost = chronicle.find((x) => x.seq > e.seq && x.kind === 'leaderLost' && x.empires?.[0] === id && (x.data as { leader?: string } | undefined)?.leader === leader)
+    out.push(`   - ${leader} ruled ${the(state, id)} that day${lost && lost.turn - e.turn <= 1 ? ', lived through it, and was gone soon after' : ', and lived through it'}.`)
+  }
+  return out
+}
+
 /** The moments to stop at, as the brief gives them: the event, the place, what tipped it, who is there. */
-function sceneLines(state: GameState, scenes: Scene[], year: (turn: number) => string, battles: Map<number, BattleRecord>): string[] {
+function sceneLines(state: GameState, scenes: Scene[], year: (turn: number) => string, battles: Map<number, BattleRecord>, held: (id: EmpireId, turn: number) => string[]): string[] {
   const out = ['## Where to stop and look', '']
   for (const [k, s] of scenes.entries()) {
     const e = state.game.chronicle.find((x) => x.seq === s.seq)!
@@ -404,6 +442,7 @@ function sceneLines(state: GameState, scenes: Scene[], year: (turn: number) => s
     const b = battles.get(e.seq) ?? [...battles.values()].find((x) => x.area === e.areas?.[0] && state.game.chronicle.find((y) => y.seq === x.event)?.turn === e.turn)
     out.push(`${k + 1}. **${capital(plainEvent(e, state).replace(/\.$/, ''))}**, about ${year(e.turn)}.`)
     if (area?.kind === 'land') out.push(`   - The place: ${[`${area.terrain ?? 'open'} land`, ...(area.resources ?? []).filter((r) => r !== 'oil')].join(', ')}.`)
+    out.push(...behindLines(state, s, year, b, held))
     if (b) {
       // What tipped it, rolled: "outside the commanders' control" came back as those words.
       const domain = weightedPick(OUTSIDE_DOMAINS.map((d) => ({ item: d.id, weight: d.weight })), `${state.gameId}:scene:${s.seq}:domain`)
@@ -434,7 +473,7 @@ export const WORLD_SCENES_SYSTEM = `You write the history of a group of peoples 
 
 Find the thread first: the few chains in which one people's act changed what another could do next, and that answer changed a third. Tell the history along those chains. What stands outside them gets a sentence, or silence.
 
-Say plainly, each time, who did it, to whom, where and about when, so that the reader always knows where they are. Let the reasons show in the order of events and in what people did: what they lacked, what stood open, what the last blow had left them.
+Say plainly, each time, who did it, to whom, where and about when, so that the reader always knows where they are. Before each great act, let the reader see why it came then: what that people needed or feared, what stood open, what the last blow had left them, and what they chose it over. The notes under each moment give what stood behind it; the rest is yours to reason out, and a careful reader should be able to follow the step from each act to the next.
 
 The brief names the moments to stop at and who was there. Go into each as into a room, for about a quarter of an hour of that day. Give the people names. Tell them as simply as you tell the kings: they were there, they did this, they said that. Let each act on what they want, and let the thing between them change hands or meaning. What happens in that room is the great event as it reached those few people, and it leaves a trace that the history picks up again later.
 

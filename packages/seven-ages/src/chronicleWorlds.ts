@@ -401,7 +401,7 @@ const BEHIND = 2
 
 /**
  * What stood behind a turning point: what each people had lately gained, lost
- * or fought out with others, whether they were new to power and in whose land,
+ * or fought out with others, whether they had lately risen and in whose land,
  * how much of their strength was elsewhere, how the two had met before, and who led them and outlived the day. Facts of the record only;
  * without them the writer gave no reason, or buried a king too early.
  */
@@ -413,17 +413,20 @@ export function behindLines(state: GameState, s: Scene, year: (turn: number) => 
   const before = chronicle.filter((x) => x.seq < e.seq)
   for (const [k, id] of peoples.entries()) {
     const recent = before.filter((x) => x.turn >= e.turn - BEHIND)
+    const fought = (x: (typeof before)[number]) => x.kind === 'battle' && (x.empires ?? []).slice(0, 2).includes(id) && !(peoples.length > 1 && peoples.every((p) => (x.empires ?? []).slice(0, 2).includes(p)))
     // Their fights with each other are told below, and the disorder a battle leaves can be logged before it.
-    const wars = recent.filter((x) => x.kind === 'battle' && (x.empires ?? []).slice(0, 2).includes(id) && !(peoples.length > 1 && peoples.every((p) => (x.empires ?? []).slice(0, 2).includes(p)))).slice(-2)
+    const wars = recent.filter(fought).slice(-2)
     const own = recent.filter((x) => x.empires?.[0] === id && ['eventMoney', 'unitsDisbanded', 'disorder', 'lostAtSea', 'capitalFalls'].includes(x.kind) && !(x.kind === 'disorder' && x.turn === e.turn && x.areas?.[0] === e.areas?.[0])).slice(-3)
-    const lately = [...wars, ...own].sort((x, y) => x.seq - y.seq)
     const rise = recent.find((x) => x.kind === 'empireRises' && x.empires?.[0] === id)
     const home = rise && state.game.map.areas.find((x) => x.id === rise.areas?.[0])?.name
     // Whose land it was says more than that they rose.
     const from = home ? peoples.find((p) => p !== id && held(p, rise.turn).includes(home)) : undefined
-    const risen = rise && home ? `they were new to power, risen in ${home} about ${year(rise.turn)}${from ? `, a land ${the(state, from)} had held` : ''}` : ''
+    const risen = rise && home ? `they had risen in ${home} about ${year(rise.turn)}${from ? `, a land ${the(state, from)} had held` : ''}` : ''
     const lands = held(id, e.turn)
     const share = b?.context?.share[b.active.empire === id ? 'active' : 'defender']
+    // A people with nothing so near behind it is given the last that bore on it, however long before.
+    const older = wars.length || own.length || risen ? [] : before.filter((x) => fought(x) || (x.empires?.[0] === id && ['capitalFalls', 'disorder', 'unitsDisbanded', 'empireRises'].includes(x.kind))).slice(-2)
+    const lately = [...older, ...wars, ...own].sort((x, y) => x.seq - y.seq)
     // Where the rest of an army was: only when most of it was not here.
     const away = k > 0 && share && share[1] > 0 && share[0] / share[1] < 0.4 && lands.length > 1 ? `most of their strength stood in their other lands: ${list(lands.filter((a) => a !== state.game.map.areas.find((x) => x.id === e.areas?.[0])?.name))}` : ''
     const said = [...(risen ? [risen] : []), ...new Set(lately.map((x) => `${plainEvent(x, state).replace(/\.$/, '')} (about ${year(x.turn)})`)), ...(away ? [away] : [])]

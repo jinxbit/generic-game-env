@@ -51,6 +51,7 @@ import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
+import { eventSummary } from '../eventSummaries.ts'
 import { eventCards, playableEventCards } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
@@ -321,6 +322,7 @@ function ReactionFlow({ t }: { t: Table }) {
   const top = r.plays[r.plays.length - 1]
   const base = r.plays[0]
   const ev = (id: number) => cardById(id).event.name
+  const summary = eventSummary(cardById(top.cardId))
   const aim = base.artefact?.empireId ?? base.target
   const target = aim ? (t.g.empires[aim] ? t.empireName(aim) : t.g.players[aim] ? t.name(aim) : t.areaName(aim)) : null
   const mine = t.me ? (t.g.players[t.me]?.hand ?? []).filter((id): id is number => id != null && cancelsPlay(id, top)) : []
@@ -331,7 +333,7 @@ function ReactionFlow({ t }: { t: Table }) {
     rightClick(() => toggleOfferedMute(t, id, 'cancel', mine.filter((x) => x !== id && !off(x, 'cancel')).length + changers.length, { type: 'REACT' }), off(id, 'cancel') ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again')
   return (
     <div>
-      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : cardById(top.cardId).event.text}>
+      <Question sub={r.plays.length > 1 ? `It was played against ${t.name(base.player)}’s ${playName(base)}${target ? ` on ${target}` : ''}.` : base.artefact ? undefined : <>{summary && <strong className="font-medium text-neutral-100">{summary}. </strong>}{cardById(top.cardId).event.text}</>}>
         {t.name(top.player)} {r.plays.length > 1 ? (top.kind === 'blowback' || top.kind === 'intervention' ? 'change it with' : 'cancel with') : 'play'} {r.plays.length > 1 ? ev(top.cardId) : playName(top)}
         {r.plays.length === 1 && target ? ` on ${target}` : ''}. Answer it?
       </Question>

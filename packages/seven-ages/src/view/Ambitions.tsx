@@ -31,7 +31,10 @@
 // (engine/harvest.ts gloryCategorySources) marks a category a wonder made or
 // raised, or Heimat's homeland, with a small ✚ and names it; `extras`
 // (ambitionExtras) are the glory it would take beyond its categories — its
-// religion's sites and temples, Hinduism's ±1 — as chips after them.
+// religion's sites and temples, Hinduism's ±1 — as chips after them. Sites and
+// temples have dots too, filled for the glory they'd pay now out of the most
+// they could (every site of the religion on the map; 1st among the faithful).
+// More than MAX_DOTS are counted instead: ●×2 ○×5.
 
 import { BoltIcon } from './icons.tsx'
 import type { HTMLAttributes } from 'react'
@@ -141,26 +144,39 @@ export function standingText(s: AmbitionStanding, a: Ambition): string {
   return `Now ${g}${s.most && !a.homeland ? ` of ${s.most}` : ''}`
 }
 
+/** More dots than this are written as a count. */
+const MAX_DOTS = 5
+
+/** `most` dots, `glory` of them filled in the status's colour; past MAX_DOTS, how many of each: ●×2 ○×5. */
+function DotRow({ glory, most, status }: { glory: number; most: number; status?: AmbitionStanding['status'] }) {
+  const filled = Math.max(0, Math.min(most, glory))
+  const run = (dot: string, n: number) => (most <= MAX_DOTS ? dot.repeat(n) : n ? `${dot}×${n}` : '')
+  return (
+    <span className={`ml-0.5 whitespace-nowrap ${most <= MAX_DOTS ? 'tracking-tighter' : 'tabular-nums'}`} aria-hidden>
+      <span className={status ? STATUS_TEXT[status] : ''}>{run('●', filled)}</span>
+      {most > MAX_DOTS && filled > 0 && filled < most ? ' ' : ''}
+      <span className="text-neutral-400/70">{run('○', most - filled)}</span>
+    </span>
+  )
+}
+
 /** The ambition's dots: one per place, filled for the glory it would take now; a resource's count. */
-function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
-  if (a.places) {
-    const filled = s ? Math.max(0, Math.min(a.places, s.glory)) : 0
-    return (
-      <span className="ml-0.5 tracking-tighter" aria-hidden>
-        <span className={s ? STATUS_TEXT[s.status] : ''}>{'●'.repeat(filled)}</span>
-        <span className="text-neutral-400/70">{'○'.repeat(a.places - filled)}</span>
-      </span>
-    )
-  }
+export function Dots({ a, s }: { a: Ambition; s?: AmbitionStanding }) {
+  if (a.places) return <DotRow glory={s?.glory ?? 0} most={a.places} status={s?.status} />
   if (!s) return null
   if (a.homeland) return <span className={`ml-0.5 ${STATUS_TEXT[s.status]}`} aria-hidden>{s.glory > 0 ? '●' : '○'}</span>
   return <span className={`ml-0.5 tabular-nums ${STATUS_TEXT[s.status]}`} aria-hidden>×{s.glory}</span>
 }
 
+/** An extra's dots (its religion's sites, its temples): the glory it would take now, of the most it could. Hinduism has none. */
+export function ExtraDots({ x }: { x: AmbitionExtra }) {
+  return x.most ? <DotRow glory={x.glory} most={x.most} status={extraAmbitionOf(x).status} /> : null
+}
+
 /** One of `ambitionExtras` in words: "Religious sites (Buddhism)", how it pays, and how it stands now. */
 export function extraAmbitionOf(x: AmbitionExtra): { label: string; pays: string; now: string; status: AmbitionStanding['status'] } {
   const g = x.glory > 0 ? `+${x.glory}` : x.glory < 0 ? `−${-x.glory}` : 'nothing'
-  const status: AmbitionStanding['status'] = x.glory > 0 ? 'scoring' : 'out'
+  const status: AmbitionStanding['status'] = x.glory <= 0 ? 'out' : x.most && x.glory >= x.most ? 'maxed' : 'scoring'
   let m = /^religious sites of (\w+)$/.exec(x.what)
   if (m) return { label: `Religious sites (${cap(m[1])})`, pays: '+1 each', now: `Now ${g}`, status }
   m = /^temples of (\w+)$/.exec(x.what)
@@ -188,16 +204,17 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
               <Dots a={a} s={standings?.[i]} />
               {added(i) && <span className="ml-1 text-[10px] text-amber-300/90">✚ {added(i)}</span>}
             </span>
-            <span className="shrink-0 text-neutral-400">{standings?.[i] ? `${standingText(standings[i], a)} · ` : ''}{a.pays}</span>
+            <span className="text-right text-neutral-400">{standings?.[i] ? `${standingText(standings[i], a)} · ` : ''}{a.pays}</span>
           </li>
         ))}
         {more.map(({ x, a }) => (
           <li key={x.what} className="flex justify-between gap-2" data-status={a.status}>
             <span className={STATUS_TEXT[a.status]}>
               {a.label}
+              <ExtraDots x={x} />
               <span className="ml-1 text-[10px] text-amber-300/90">✚</span>
             </span>
-            <span className="shrink-0 text-neutral-400">
+            <span className="text-right text-neutral-400">
               {a.now}
               {a.pays ? ` · ${a.pays}` : ''}
             </span>
@@ -237,7 +254,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
           {...extraHover?.(x.what)}
         >
           {a.label}
-          {x.what.startsWith('religious sites') && <span className={`ml-0.5 tabular-nums ${STATUS_TEXT[a.status]}`} aria-hidden>×{x.glory}</span>}
+          <ExtraDots x={x} />
           <span className="ml-0.5 text-[10px] text-amber-300" aria-hidden>✚</span>
         </span>
       ))}

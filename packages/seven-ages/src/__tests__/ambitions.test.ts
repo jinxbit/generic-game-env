@@ -123,7 +123,8 @@ describe('empire ambitions', () => {
     const extraLine = /^(religious sites of|temples of) |^Hinduism$/
     for (const { e, x } of extras) {
       const lines = (ev.data as { lines: HarvestLine[] }).lines.filter((l) => l.empireId === e.id && extraLine.test(l.what))
-      expect(x.map((y) => [y.what, y.glory])).toEqual(lines.map((l) => [l.what, l.glory]))
+      // Holy sites it could score but doesn't are shown at 0; the Harvest writes no line for them.
+      expect(x.filter((y) => y.glory || !y.what.startsWith('religious sites')).map((y) => [y.what, y.glory])).toEqual(lines.map((l) => [l.what, l.glory]))
       seenExtras += x.length
     }
     expect(seenExtras).toBeGreaterThan(0)

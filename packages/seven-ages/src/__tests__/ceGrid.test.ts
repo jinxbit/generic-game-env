@@ -39,10 +39,17 @@ function overlap(a: Seg, b: Seg): number {
   return Math.max(0, Math.min(len, t2) - Math.max(0, t1))
 }
 
+const edges = new Map<string, Seg[]>()
+/** An area's edges, read once: every pair of areas is compared. */
+function edgesOf(id: string): Seg[] {
+  if (!edges.has(id)) edges.set(id, segments(g.shapes.get(id)!))
+  return edges.get(id)!
+}
+
 /** Two areas' shapes share at least `min` of edge (the drawing repeats at ±width for the wrap). */
 function sharedEdge(a: string, b: string, min = 0.1): number {
-  const sa = segments(g.shapes.get(a)!)
-  const sb = segments(g.shapes.get(b)!)
+  const sa = edgesOf(a)
+  const sb = edgesOf(b)
   let total = 0
   for (const shift of [0, g.w, -g.w])
     for (const p of sa)

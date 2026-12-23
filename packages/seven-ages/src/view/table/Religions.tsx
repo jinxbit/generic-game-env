@@ -13,12 +13,13 @@
 // option 12, and its holy sites), not the religion icons on empire cards,
 // which the Empires cards show. All of it is open information.
 
-import { ARTEFACT_BY_ID, RELIGION_ARTEFACT } from '../../data/artefacts.ts'
+import { ARTEFACT_BY_ID, RELIGION_ARTEFACT, templeGlory } from '../../data/artefacts.ts'
 import { markersInPlay } from '../../engine/civilise.ts'
+import type { Ctx } from '../../engine/context.ts'
 import { ambitionExtras, categoryValue, ordinal } from '../../engine/harvest.ts'
 import { siteReligions } from '../../engine/map.ts'
 import { greatTempleOf, religionsOf } from '../../engine/query.ts'
-import type { AreaId, Empire, Religion } from '../../types.ts'
+import type { AreaId, Empire, EmpireId, Religion } from '../../types.ts'
 import { artefactAgesText, artefactTitle } from '../ArtefactBadge.tsx'
 import { unitColour } from '../Board.tsx'
 import { RELIGION_COLOUR, religionName } from '../MapPieces.tsx'
@@ -42,17 +43,17 @@ interface Follower {
 }
 
 /** The empires following a religion, the highest score first. */
-function followersOf(t: Table, r: Religion): Follower[] {
-  return Object.values(t.g.empires)
+function followersOf(ctx: Ctx, r: Religion): Follower[] {
+  return Object.values(ctx.g.empires)
     .filter((e) => religionsOf(e).includes(r))
     .map((e): Follower => {
-      const extras = ambitionExtras(t.ctx, e)
+      const extras = ambitionExtras(ctx, e)
       const temples = extras.find((x) => x.what === `temples of ${r}`)
       const sites = extras.find((x) => x.what === `religious sites of ${r}`)
       return {
         e,
         first: religionsOf(e)[0] === r,
-        score: categoryValue(t.ctx, e, { kind: 'religion', religion: r }) ?? 0,
+        score: categoryValue(ctx, e, { kind: 'religion', religion: r }) ?? 0,
         glory: (temples?.glory ?? 0) + (sites?.glory ?? 0),
         how: [...(temples ? [`temples ${temples.rank ? ordinal(temples.rank) : 'unplaced'}: +${temples.glory}`] : []), ...(sites?.glory ? [`holy sites: +${sites.glory}`] : [])],
         ...(temples?.rank ? { rank: temples.rank } : {}),
@@ -163,6 +164,65 @@ function FollowerRow({ t, f, religion }: { t: Table; f: Follower; religion: Reli
   )
 }
 
+/**
+ * How the empires stand in one religion, as a pop-up: Civilise's temple section shows it
+ * while a religion is held or pointed at (./CivilisePlanner.tsx; Lior, 23 Dec 2026: "show
+ * the standings between the different empires"). The same figures as the panel's, as the
+ * map shows them, so with what is planned so far; `empire`, the one acting, is lit. First place takes
+ * more glory the more empires follow the religion (11.016b), so what each
+ * place pays now is said too. What the religion does comes last, in short.
+ */
+export function ReligionStandings({ t, religion, empire }: { t: Table; religion: Religion; empire?: EmpireId }) {
+  const followers = followersOf(t.viewCtx, religion)
+  const effect = t.viewCtx.opts.artefactEffects ? ARTEFACT_BY_ID[RELIGION_ARTEFACT[religion]].effect : undefined
+  const sharing = followers.filter((f) => !f.e.renouncedReligions.includes(religion)).length
+  const pays = t.viewCtx.opts.deusVult ? followers.map((_, i) => templeGlory(sharing, i)).filter((n) => n > 0) : []
+  return (
+    <div role="tooltip" aria-label={`${religionName(religion)} standings`} className="flex w-72 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-left text-xs leading-snug font-normal text-neutral-200 shadow-xl">
+      <div className="flex items-center gap-1.5 text-sm font-semibold">
+        <Disc religion={religion} />
+        {religionName(religion)}
+      </div>
+      {followers.length ? (
+        <table className="w-full border-collapse tabular-nums" aria-label={`Standings in ${religionName(religion)}`}>
+          <thead>
+            <tr className="text-[10px] text-neutral-500">
+              <th className="text-left font-normal" colSpan={2}>
+                Empire
+              </th>
+              <th className="pl-2 text-right font-normal">Score</th>
+              <th className="pl-2 text-right font-normal whitespace-nowrap">Glory now</th>
+            </tr>
+          </thead>
+          <tbody>
+            {followers.map((f) => (
+              <tr key={f.e.id} className={f.e.id === empire ? 'font-semibold text-amber-100' : 'text-neutral-300'}>
+                <td className="w-8 py-0.5 text-neutral-500">{f.rank ? ordinal(f.rank) : '—'}</td>
+                <td className="py-0.5">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-black/40" style={{ background: unitColour(f.e.counterSet) }} />
+                    {f.e.name}
+                  </span>
+                </td>
+                <td className="py-0.5 pl-2 text-right">{f.score}</td>
+                <td className={`py-0.5 pl-2 text-right ${f.glory ? 'text-emerald-300' : 'text-neutral-500'}`}>{f.glory ? `+${f.glory}` : '0'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <div className="text-neutral-400">No empire follows it now.</div>
+      )}
+      {pays.length > 0 && (
+        <div className="text-neutral-400">
+          Temples pay {pays.map((n, i) => `${ordinal(i + 1)} +${n}`).join(', ')} with {sharing} empire{sharing === 1 ? '' : 's'} following it. Holy sites add to that.
+        </div>
+      )}
+      {effect && <div className="border-t border-neutral-800 pt-1 text-[11px] text-neutral-400">{effect}</div>}
+    </div>
+  )
+}
+
 export function ReligionsPanel({ t }: { t: Table }) {
   const temples = new Map<Religion, AreaId[]>(RELIGIONS.map((r) => [r, []]))
   const sites = new Map<Religion, AreaId[]>(RELIGIONS.map((r) => [r, []]))
@@ -175,7 +235,7 @@ export function ReligionsPanel({ t }: { t: Table }) {
     const holy = new Set([...siteReligions(a), ...(great ? [great] : [])])
     for (const r of holy) sites.get(r)!.push(a.id)
   }
-  const rows = RELIGIONS.map((religion) => ({ religion, followers: followersOf(t, religion), temples: temples.get(religion)!, sites: sites.get(religion)!, inPlay: markersInPlay(t.ctx, RELIGION_ARTEFACT[religion]) }))
+  const rows = RELIGIONS.map((religion) => ({ religion, followers: followersOf(t.ctx, religion), temples: temples.get(religion)!, sites: sites.get(religion)!, inPlay: markersInPlay(t.ctx, RELIGION_ARTEFACT[religion]) }))
   const onBoard = rows.filter((x) => x.followers.length || x.temples.length).sort((a, b) => b.followers.length - a.followers.length)
   const absent = rows.filter((x) => !onBoard.includes(x))
   const onMap = t.mode === 'religion'

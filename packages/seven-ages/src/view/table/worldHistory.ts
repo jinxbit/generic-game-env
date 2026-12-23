@@ -1,0 +1,236 @@
+// The history of the world as moments (WorldMoment): what the History map
+// mode (./WorldHistory.tsx) steps and plays through.
+//
+// Nothing about the past map is stored, but the game is event-sourced, so the
+// platform can walk it (PlatformSlots.pastStates). `worldHistory` walks it
+// once, a slice at a time so a long game doesn't freeze the page, and keeps a
+// moment wherever the world changed: land or a city changed hands, an empire
+// came or went, a battle was fought. Moves that change only money, cards or
+// where units stand are folded into the next moment. Moves taken back by an
+// Undo never happened here.
+//
+// Kept between calls: a new move adds to the walk, and an Undo goes back to
+// the start of the turn it falls in rather than to the beginning.
+//
+// No React, no I/O.
+
+import type { GameState as PlatformState } from '@game-platform/sdk'
+import type { PastStates, PastStep } from '@game-platform/sdk/ui'
+import { ageOf } from '../../data/progress.ts'
+import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData } from '../../types.ts'
+
+export interface WorldMoment {
+  turn: number
+  /** The most advanced empire's age (1-7). */
+  age: number
+  /** The game then, without its logs and texts: enough to draw the map and an area's card. */
+  game: GameData
+  /** What happened since the moment before, in the chronicle's words. */
+  events: ChronicleEvent[]
+  /** Areas whose holder, city, capital or temple changed. */
+  changed: AreaId[]
+  battles: AreaId[]
+  /** Land areas each empire holds. */
+  held: Record<EmpireId, number>
+  /** The last chronicle event by then, to date the moment from the annals (yearsOf). */
+  seq: number
+}
+
+/** Chronicle events that make a moment of their own, even with nothing changed on the map. */
+const HEADLINES = new Set(['empireRises', 'empireFalls', 'empireTaken', 'battle', 'capitalFalls', 'capitalMoved', 'kingdomRises', 'holyWar', 'nuke', 'worldWarEnds', 'newAge', 'climate', 'gameOver'])
+/** Events told at the moment they lead to, which don't make one. */
+const TOLD = new Set([...HEADLINES, 'movement', 'cityFounded', 'cityGrows', 'citiesGrow', 'temple', 'templeDestroyed', 'leaderRises', 'leaderDefects', 'assassination', 'areaAbandoned', 'areaConverted', 'disorder', 'event', 'heresy'])
+
+/** How long one slice of the walk may hold the page, in ms. */
+const SLICE = 12
+
+/** A turn's start in the walk: where an Undo within that turn picks it up again. */
+interface Mark {
+  done: number
+  state: PlatformState
+  moments: number
+  pending: ChronicleEvent[]
+  seq: number
+}
+
+const stepKey = (s: PastStep) => `${s.entry.timestamp}|${s.inEffect}`
+
+/** `record` with every value equal to its namesake in `before` replaced by that one, so hundreds of moments share what didn't change. */
+function shared<T extends object>(before: Record<string, T> | undefined, record: Record<string, T>): Record<string, T> {
+  if (!before) return record
+  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, before[k] && JSON.stringify(before[k]) === JSON.stringify(v) ? before[k] : v]))
+}
+
+/** The game with what the map never reads emptied. */
+function slim(g: GameData, before: GameData | undefined): GameData {
+  return {
+    ...g,
+    areas: shared(before?.areas, g.areas),
+    units: shared(before?.units, g.units),
+    empires: shared(before?.empires, g.empires),
+    leaders: shared(before?.leaders, g.leaders),
+    chronicle: [],
+    chronicleEntries: [],
+    journal: [],
+    chronicleNotebook: undefined,
+    chronicleRetellings: undefined,
+    chronicleArticles: undefined,
+    chroniclePodcasts: undefined,
+    chronicleStories: undefined,
+    annals: undefined,
+    annalsLedger: undefined,
+    annalCritiques: undefined,
+    annalSources: undefined,
+    relations: undefined,
+    stances: undefined,
+  }
+}
+
+function changedAreas(a: GameData, b: GameData): AreaId[] {
+  return Object.keys(b.areas).filter((id) => {
+    const x = a.areas[id]
+    const y = b.areas[id]
+    return x !== y && (x?.heldBy !== y.heldBy || x.city !== y.city || x.capitalOf !== y.capitalOf || x.temple?.religion !== y.temple?.religion)
+  })
+}
+
+function heldLand(g: GameData): Record<EmpireId, number> {
+  const out: Record<EmpireId, number> = {}
+  for (const a of g.map.areas) {
+    const h = a.kind === 'land' ? g.areas[a.id]?.heldBy : null
+    if (h && h !== 'kingdom') out[h] = (out[h] ?? 0) + 1
+  }
+  return out
+}
+
+function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], seq: number): WorldMoment {
+  return {
+    turn: g.turn,
+    age: Math.max(1, ...Object.values(g.empires).map((e) => ageOf(e.level))),
+    game: slim(g, before),
+    events,
+    changed: before ? changedAreas(before, g) : [],
+    battles: [...new Set(events.filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? []))],
+    held: heldLand(g),
+    seq,
+  }
+}
+
+/** What changed on the map between two moments, for one the chronicle has no words for (a capital chosen at set-up, land left behind). */
+export function changesText(before: GameData, m: WorldMoment): string[] {
+  const g = m.game
+  const area = (id: AreaId) => g.map.areas.find((a) => a.id === id)?.name ?? id
+  const people = (id: EmpireId | 'kingdom') => (id === 'kingdom' ? 'A neutral kingdom' : `The ${g.empires[id]?.name ?? before.empires[id]?.name ?? id}`)
+  const holds = (id: EmpireId | 'kingdom') => (id === 'kingdom' ? 'holds' : 'hold')
+  const taken = new Map<EmpireId | 'kingdom', string[]>()
+  const left: string[] = []
+  const out: string[] = []
+  for (const id of m.changed) {
+    const x = before.areas[id]
+    const y = g.areas[id]
+    if (x?.heldBy !== y.heldBy) {
+      if (y.heldBy) taken.set(y.heldBy, [...(taken.get(y.heldBy) ?? []), area(id)])
+      else left.push(area(id))
+    }
+    if (y.capitalOf && x?.capitalOf !== y.capitalOf) out.push(`${people(y.capitalOf)} have their capital in ${area(id)}.`)
+    else if (y.city > (x?.city ?? 0)) out.push(`The city in ${area(id)} grows.`)
+    else if (y.city < (x?.city ?? 0)) out.push(y.city ? `The city in ${area(id)} shrinks.` : `The city in ${area(id)} is gone.`)
+    if (y.temple && x?.temple?.religion !== y.temple.religion) out.push(`A temple stands in ${area(id)}.`)
+    else if (x?.temple && !y.temple) out.push(`The temple in ${area(id)} is gone.`)
+  }
+  return [...[...taken].map(([who, where]) => `${people(who)} now ${holds(who)} ${where.join(', ')}.`), ...(left.length ? [`Nobody holds ${left.join(', ')} any more.`] : []), ...out]
+}
+
+export interface WorldHistory {
+  /**
+   * Walks `past` (on from the last call where it can) and returns its
+   * moments; the last is always the world as it is now. `progress` hears how
+   * far it is, 0 to 1. Null when `cancelled` said to stop. Throws when the
+   * log doesn't replay.
+   */
+  read: (past: PastStates, progress?: (done: number) => void, cancelled?: () => boolean) => Promise<WorldMoment[] | null>
+}
+
+export function worldHistory(): WorldHistory {
+  let done: string[] = []
+  let state: PlatformState | null = null
+  let moments: WorldMoment[] = []
+  /** Events seen since the last moment. */
+  let pending: ChronicleEvent[] = []
+  /** The last chronicle event seen. */
+  let seq = -1
+  let marks: Mark[] = []
+
+  const gameOf = (s: PlatformState) => s.game as GameData
+
+  function restart(past: PastStates) {
+    done = []
+    state = past.start
+    seq = gameOf(state).chronicle.at(-1)?.seq ?? -1
+    moments = [moment(gameOf(state), undefined, [], seq)]
+    pending = []
+    marks = []
+  }
+
+  /** Back to the last point the new steps still share with what was walked. */
+  function rewind(past: PastStates) {
+    let same = 0
+    while (same < done.length && same < past.steps.length && done[same] === stepKey(past.steps[same])) same++
+    if (state && same === done.length) return
+    marks = marks.filter((m) => m.done <= same)
+    const mark = marks.at(-1)
+    if (!mark) return restart(past)
+    done = done.slice(0, mark.done)
+    state = mark.state
+    moments = moments.slice(0, mark.moments)
+    pending = [...mark.pending]
+    seq = mark.seq
+  }
+
+  function take(past: PastStates, step: PastStep) {
+    const before = state!
+    const after = past.next(before, step)
+    state = after
+    done.push(stepKey(step))
+    if (!step.inEffect) return
+    const g = gameOf(after)
+    const last = moments[moments.length - 1]
+    const fresh: ChronicleEvent[] = []
+    for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].seq > seq; i--) fresh.unshift(g.chronicle[i])
+    seq = fresh.at(-1)?.seq ?? seq
+    pending.push(...fresh.filter((e) => TOLD.has(e.kind)))
+    if (fresh.some((e) => HEADLINES.has(e.kind)) || changedAreas(last.game, g).length) {
+      moments.push(moment(g, last.game, pending, seq))
+      pending = []
+    }
+    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], seq })
+  }
+
+  return {
+    async read(past, progress, cancelled) {
+      rewind(past)
+      let since = performance.now()
+      while (done.length < past.steps.length) {
+        take(past, past.steps[done.length])
+        if (performance.now() - since < SLICE) continue
+        progress?.(done.length / past.steps.length)
+        await new Promise((r) => setTimeout(r))
+        if (cancelled?.()) return null
+        since = performance.now()
+      }
+      const last = moments[moments.length - 1]
+      return [...moments, moment(gameOf(state!), last.game, pending, seq)]
+    },
+  }
+}
+
+/** Each moment's year as the annals date it ("c. 1240 BC"): that of the last event they tell by then, or null where they are silent. */
+export function yearsOf(moments: WorldMoment[], annals: AnnalEntry[]): (string | null)[] {
+  const dated = annals.flatMap((a) => (a.year ? a.events.map((seq) => ({ seq, year: a.year })) : [])).sort((a, b) => a.seq - b.seq)
+  let i = 0
+  let year: string | null = null
+  return moments.map((m) => {
+    while (i < dated.length && dated[i].seq <= m.seq) year = dated[i++].year
+    return year
+  })
+}

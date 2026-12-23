@@ -25,7 +25,7 @@ export interface EventAreaPick {
   pick: (area: AreaId) => void
 }
 
-export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'contents'
+export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'contents' | 'history'
 
 /** An action without its playerId — Table.act fills it in. */
 export type ActionBody = GameAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
@@ -49,6 +49,8 @@ export interface Table {
   /** A query context over `view`. */
   viewCtx: Ctx
   me: PlayerId | null
+  /** This table is a past moment of the History map (./WorldHistory.tsx pastTable): nothing in it can be played, so it gives no advice. */
+  past?: boolean
   /** True when the viewer may act right now. */
   myTurn: boolean
   submitting: boolean

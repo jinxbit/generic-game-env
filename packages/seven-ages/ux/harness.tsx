@@ -6,11 +6,12 @@
 //   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, combat, trade, tradePartner, upkeep, civilise, stacks,
-// leaders, limits, busy, busy-far. The bot prefers starting empires, building and moving, so
+// leaders, limits, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
 import '../../../src/index.css'
+import { replayedPast } from '../../../src/lib/pastStates.ts'
 import { createRandom } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { StrictMode, useState } from 'react'
@@ -49,8 +50,10 @@ function eagerMove(s: GameState, seed: number): GameAction {
   return simplestMove(s, seed)
 }
 
+const genesis = newGame({ players: 4, options: { map: 'ce', cardSets: ['ce'] }, seed: 11 })
+
 function playUntil(stop: (s: GameState) => boolean, limit = 4000): GameState {
-  let s = newGame({ players: 4, options: { map: 'ce', cardSets: ['ce'] }, seed: 11 })
+  let s = genesis
   for (let i = 0; i < limit && s.status === 'active'; i++) {
     if (stop(s)) return s
     s = play(s, eagerMove(s, 1 + (i % 5)), 100 + i)
@@ -76,6 +79,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   leaders: busy,
   busy,
   'busy-far': busy,
+  history: (s) => s.game.turn >= 8,
 }
 
 /**
@@ -176,6 +180,7 @@ const platform: PlatformSlots = {
   notices: null,
   chat: () => <p className="text-xs text-neutral-400">Chat goes here.</p>,
   chatUnread: 2,
+  pastStates: async () => replayedPast(genesis, state.actionHistory),
   log: (
     <ul className="flex flex-col gap-1 text-xs text-neutral-300">
       {state.game.lastEvents.map((x, i) => (
@@ -278,6 +283,13 @@ async function script() {
       click([...document.querySelectorAll('button')].find((b) => b.title === 'Commit one (to the front line)'))
       await wait(150)
     }
+  }
+  if (scene === 'history') {
+    const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)
+    // A phone's mode bar is folded at first.
+    if (!button('History')?.hasAttribute('aria-pressed')) click(document.querySelector('[title="Map view, mode and layers"]'))
+    await wait(200)
+    click([...document.querySelectorAll('[aria-label="Map mode"] button')].find((b) => b.textContent === 'History'))
   }
   if (scene === 'trade') click([...document.querySelectorAll('[aria-label="Your hand"] button')][0])
   if (scene === 'leaders') {

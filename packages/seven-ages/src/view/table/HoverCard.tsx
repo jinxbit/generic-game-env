@@ -70,7 +70,7 @@ const Planned = ({ children }: { children: string }) => <span className="ml-0.5 
  * brings in.
  */
 function RestoreOrder({ t, area }: { t: Table; area: AreaId }) {
-  const h = disorderHelp(t.viewCtx, area)
+  const h = t.past ? null : disorderHelp(t.viewCtx, area)
   if (!h) return null
   const e = t.view.empires[h.empireId]
   const mine = Boolean(t.me && e?.owner === t.me)

@@ -31,7 +31,7 @@ export interface GridLayout {
   shapes: Map<string, string>
   /** Borders whose areas share no edge on the grid, drawn as a dashed connector. */
   connectors: [string, string][]
-  /** The earlier shapes (data/maps/ceGridOld.ts), drawn round the squares themselves: rooms, links and terrain marks go by the squares. */
+  /** The earlier shapes (data/maps/ceGridOld.ts), drawn round the squares themselves: rooms and links go by the squares, and the tiles have no gap between them. */
   old: boolean
 }
 
@@ -78,23 +78,56 @@ function build(w: number, h: number, raw: Record<string, string>, rawIslands: Re
 }
 
 /**
- * The bottom right corner of an area's shape nearest its room's, for its
- * terrain mark: rings run clockwise, so there an edge going down is followed
- * by one going left.
+ * An area's shape drawn `by` inside itself (grid units), as an SVG path in
+ * grid units: each tile's own outline, with a gap to the next tile's. The
+ * rings run clockwise (holes the other way), so inside is always on the right
+ * of an edge.
  */
-export function cornerOf(g: GridLayout, id: string): Cell | null {
-  const d = g.shapes.get(id)
+export function insetShape(g: GridLayout, id: string, by: number): string {
+  return insetRings(g, id, by).map(ringPath).join('')
+}
+
+/** The part of an area's inset shape in the top `h` of its room: where its terrain shows as a band, following the cut corners. */
+export function topBand(g: GridLayout, id: string, by: number, h: number): string {
   const r = g.rooms.get(id)
-  if (!d || !r) return null
-  const segs = segments(d)
-  const far = ([x, y]: Cell) => Math.hypot(x - r.x - r.w, y - r.y - r.h)
-  let best: Cell | null = null
-  segs.forEach(([x1, y1, x2, y2], i) => {
-    const next = segs[(i + 1) % segs.length]
-    if (x1 !== x2 || y2 <= y1 || next[2] >= x2) return
-    if (!best || far([x2, y2]) < far(best)) best = [x2, y2]
+  if (!r) return ''
+  // Cut off what lies left, right, above and below, one side at a time.
+  const sides: ((p: Point) => number)[] = [(p) => p[0] - r.x - by, (p) => r.x + r.w - by - p[0], (p) => p[1] - r.y - by, (p) => r.y + by + h - p[1]]
+  return insetRings(g, id, by)
+    .map((ring) => sides.reduce((pts, side) => pts.flatMap((p, i) => {
+      const q = pts[(i + 1) % pts.length]
+      const [a, b] = [side(p), side(q)]
+      const across: Point[] = a >= 0 !== b >= 0 ? [[p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)]] : []
+      return a >= 0 ? [p, ...across] : across
+    }), ring))
+    .filter((ring) => ring.length > 2)
+    .map(ringPath)
+    .join('')
+}
+
+type Point = [number, number]
+
+const ringPath = (pts: Point[]) => `M${pts.map(([x, y]) => `${+x.toFixed(3)},${+y.toFixed(3)}`).join(' ')}Z`
+
+/** Each ring of a shape with every edge moved `by` inwards and the edges joined again where they now cross. */
+function insetRings(g: GridLayout, id: string, by: number): Point[][] {
+  return ringsOf(g.shapes.get(id) ?? '').map((ring) => {
+    const n = ring.length
+    // Each edge as a point on its moved line and its direction.
+    const edges = ring.map(([x, y], i) => {
+      const [qx, qy] = ring[(i + 1) % n]
+      const len = Math.hypot(qx - x, qy - y) || 1
+      const [ux, uy] = [(qx - x) / len, (qy - y) / len]
+      return { x: x - uy * by, y: y + ux * by, ux, uy }
+    })
+    return edges.map((e, i): Point => {
+      const p = edges[(i + n - 1) % n]
+      const cross = p.ux * e.uy - p.uy * e.ux
+      if (Math.abs(cross) < 1e-6) return [e.x, e.y]
+      const t = ((e.x - p.x) * e.uy - (e.y - p.y) * e.ux) / cross
+      return [p.x + p.ux * t, p.y + p.uy * t]
+    })
   })
-  return best
 }
 
 function roomOf(raw: string): Room {
@@ -170,17 +203,22 @@ export function scalePath(d: string, scale: number): string {
 
 type Seg = [number, number, number, number]
 
-/** The edges of a shape path ("Mx,y x,y …Z"), each ring closed. */
+/** The corners of each ring of a shape path ("Mx,y x,y …Z"). */
+function ringsOf(d: string): Point[][] {
+  return d
+    .split('M')
+    .filter(Boolean)
+    .map((ring) => ring.replace('Z', '').trim().split(/\s+/).map((p) => p.split(',').map(Number) as Point))
+}
+
+/** The edges of a shape path, each ring closed. */
 function segments(d: string): Seg[] {
-  const out: Seg[] = []
-  for (const ring of d.split('M').filter(Boolean)) {
-    const pts = ring.replace('Z', '').trim().split(/\s+/).map((p) => p.split(',').map(Number))
-    pts.forEach((p, i) => {
+  return ringsOf(d).flatMap((pts) =>
+    pts.map((p, i): Seg => {
       const q = pts[(i + 1) % pts.length]
-      out.push([p[0], p[1], q[0], q[1]])
-    })
-  }
-  return out
+      return [p[0], p[1], q[0], q[1]]
+    }),
+  )
 }
 
 /** The stretch of `a` that lies along `b` (null if they aren't collinear or don't overlap). */
@@ -288,10 +326,7 @@ export function nearestLine(g: GridLayout, a: string, b: string): Seg | null {
   for (const p of segments(da))
     for (const q of sb)
       for (const shift of [0, g.w, -g.w]) {
-        // Every edge runs along a row or a column, so the nearest points of two edges are found axis by axis
-        // (low rather than halfway up, so the line passes under the name of an area it crosses).
-        const [x1, x2] = nearestOnAxis(p[0], p[2], q[0] + shift, q[2] + shift)
-        const [y1, y2] = nearestOnAxis(p[1], p[3], q[1], q[3], 0.7)
+        const [x1, y1, x2, y2] = nearestPoints(p, [q[0] + shift, q[1], q[2] + shift, q[3]])
         // Of equally short ones, the one nearest both areas' middles.
         const off = [middle(ra), middle(rb)].reduce((t, [mx, my]) => t + Math.abs(dx(mx, (x1 + x2) / 2, g.w)) + Math.abs(my - (y1 + y2) / 2), 0)
         const d = Math.hypot(x2 - x1, y2 - y1) + off * 1e-3
@@ -303,12 +338,25 @@ export function nearestLine(g: GridLayout, a: string, b: string): Seg | null {
   return best
 }
 
-/** The nearest pair of coordinates of two ranges (`share` of the way along the stretch they share, when they overlap). */
-function nearestOnAxis(a1: number, a2: number, b1: number, b2: number, share = 0.5): [number, number] {
-  const [a, A] = a1 < a2 ? [a1, a2] : [a2, a1]
-  const [b, B] = b1 < b2 ? [b1, b2] : [b2, b1]
-  if (A < b) return [A, b]
-  if (B < a) return [a, B]
-  const m = Math.max(a, b) * (1 - share) + Math.min(A, B) * share
-  return [m, m]
+/**
+ * The nearest points of two edges that don't cross. One of them is always an
+ * end; two that run side by side meet halfway along the stretch they share.
+ */
+function nearestPoints(a: Seg, b: Seg): Seg {
+  const along = ([x1, y1, x2, y2]: Seg, x: number, y: number): Point => {
+    const len2 = (x2 - x1) ** 2 + (y2 - y1) ** 2
+    const t = len2 ? Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / len2)) : 0
+    return [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]
+  }
+  const lines: Seg[] = [
+    [a[0], a[1], ...along(b, a[0], a[1])],
+    [a[2], a[3], ...along(b, a[2], a[3])],
+    [...along(a, b[0], b[1]), b[0], b[1]],
+    [...along(a, b[2], b[3]), b[2], b[3]],
+  ]
+  const len = (l: Seg) => Math.hypot(l[2] - l[0], l[3] - l[1])
+  const least = Math.min(...lines.map(len))
+  const ties = lines.filter((l) => len(l) < least + 1e-6)
+  const mean = (k: number) => ties.reduce((t, l) => t + l[k], 0) / ties.length
+  return [mean(0), mean(1), mean(2), mean(3)]
 }

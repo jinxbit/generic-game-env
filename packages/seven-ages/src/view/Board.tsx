@@ -125,7 +125,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   tint?: Record<AreaId, string>
   /** With `tint`: land it leaves out shows muted terrain (MUTED_TERRAIN_FILL) and the wash is near opaque, so the colours stand out like the political map's realms (religion map). */
   muted?: boolean
-  /** With `tint`: a name for tinted areas, written across each connected group of land sharing it, like the political map's realm names (the religion map's faiths; printed map only). */
+  /** With `tint`: a name for tinted areas, written across each connected group of land sharing it, like the political map's realm names (the religion map's faiths). */
   tintNames?: Record<AreaId, string>
   /** Range map mode: areas emphasised by tone, not colour: 'dark' areas deepened, 'light' ones washed pale (Lior, 20 Dec 2026). */
   shade?: Record<AreaId, 'dark' | 'light'>
@@ -983,13 +983,22 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
+/** The lettering of the realms' names. */
+export const REALM_FONT = "Georgia, 'Times New Roman', serif"
+
+/** A deep or pale shade of a realm's colour, whichever reads on it, and its hairline halo's. */
+export function realmInk(colour: string): { fill: string; stroke: string } {
+  const light = luminance(colour) > 0.3
+  return { fill: light ? mixColour(colour, '#0b1220', 0.72) : mixColour(colour, '#ffffff', 0.82), stroke: light ? mixColour(colour, '#ffffff', 0.35) : mixColour(colour, '#0b1220', 0.35) }
+}
+
 /**
  * A realm's name on one piece of it (realmLabels.ts places it), lettered like
  * an atlas: in a deep or pale shade of the realm's own colour, whichever
  * reads on it, with only a hairline halo — not cream with a heavy black
  * outline, which looked like a sticker (Lior, 17 Dec 2026).
  */
-function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
+export function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
   // Neutral is background, not a power: smaller and quieter than the empires' names.
   const neutral = label.empireId === 'kingdom'
   const shrink = neutral ? 0.55 : 1
@@ -997,7 +1006,6 @@ function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
   const size = label.fontSize * shrink
   const length = label.length * shrink
   const text = label.name.toUpperCase()
-  const light = luminance(colour) > 0.3
   return (
     <text
       opacity={neutral ? 0.6 : 1}
@@ -1008,11 +1016,10 @@ function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
       dominantBaseline="central"
       fontSize={size}
       fontWeight={700}
-      fontFamily="Georgia, 'Times New Roman', serif"
+      fontFamily={REALM_FONT}
       textLength={length}
       lengthAdjust="spacing"
-      fill={light ? mixColour(colour, '#0b1220', 0.72) : mixColour(colour, '#ffffff', 0.82)}
-      stroke={light ? mixColour(colour, '#ffffff', 0.35) : mixColour(colour, '#0b1220', 0.35)}
+      {...realmInk(colour)}
       strokeOpacity={0.7}
       strokeWidth={size * 0.035}
       paintOrder="stroke"

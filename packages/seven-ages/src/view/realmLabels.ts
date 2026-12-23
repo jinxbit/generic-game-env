@@ -24,6 +24,10 @@
 // that overlaps no label already placed (rotated boxes), shrinking before
 // giving up; one that fits nowhere is dropped.
 //
+// The grid map (grid/GridMap.tsx) names its realms and faiths the same way, with
+// the markers on its tiles kept free of the names (`Fit.taken`), and both
+// smaller (`Fit.minFont`) and larger ones (`Fit.grow`) allowed.
+//
 // Without outlines (a map drawn from area centres only) each label sits at
 // its piece's centre, snapped to the nearest of its own areas when the centre
 // falls outside the piece (a ring- or C-shaped realm), laid along the piece's
@@ -68,6 +72,17 @@ export interface Grouping {
   nameOf: (key: string) => string
 }
 
+/** How names are fitted into outlines, where it differs from the printed map. */
+export interface Fit {
+  /** A box in an area that a name keeps out of: x0, y0, x1, y1. */
+  taken?: Record<AreaId, Box>
+  /** The smallest font, in place of MIN_FONT. */
+  minFont?: number
+  /** How much larger than on the printed map a name may grow with its piece's size. */
+  grow?: number
+}
+export type Box = [number, number, number, number]
+
 /** Each empire's land areas, and the kingdoms' (under 'kingdom'), in connected groups (see the header) — or the land grouped by `by`. Largest group first. */
 export function realmGroups(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean, by?: Grouping): Map<EmpireId, AreaId[][]> {
   const m = indexMap(map)
@@ -100,9 +115,9 @@ export function realmGroups(map: MapData, game: GameData, drawn?: (id: AreaId) =
 }
 
 /** One label per piece of each realm, placed as the header says. `shapes`: the areas' outlines (SVG path data), when the map has them. */
-export function realmLabels(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean, shapes?: Record<AreaId, string>, by?: Grouping): RealmLabel[] {
+export function realmLabels(map: MapData, game: GameData, drawn?: (id: AreaId) => boolean, shapes?: Record<AreaId, string>, by?: Grouping, fit?: Fit): RealmLabel[] {
   const byId = new Map(map.areas.map((a) => [a.id, a]))
-  if (shapes) return fittedLabels(map, game, drawn, shapes, by)
+  if (shapes) return fittedLabels(map, game, drawn, shapes, by, fit)
   const labels: RealmLabel[] = []
   for (const [empireId, groups] of realmGroups(map, game, drawn, by)) {
     for (const ids of groups) labels.push(place(empireId, by ? by.nameOf(empireId) : realmName(game, empireId), ids.map((id) => byId.get(id)!)))
@@ -180,7 +195,8 @@ interface Raster {
 /** About how many points of a piece are tried as a label's centre. */
 const POINTS = 220
 
-export function rasterOf(polys: Poly[]): Raster | null {
+/** `taken`: boxes left out of the piece. */
+export function rasterOf(polys: Poly[], taken: Box[] = []): Raster | null {
   if (!polys.length) return null
   const x0 = Math.min(...polys.map((p) => p.x0))
   const y0 = Math.min(...polys.map((p) => p.y0))
@@ -202,6 +218,8 @@ export function rasterOf(polys: Poly[]): Raster | null {
   // Two areas' traced outlines can leave a hairline between them: land on both sides closes it.
   const bits = raw.slice()
   for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) if ((raw[r * w + c - 1] && raw[r * w + c + 1]) || (raw[(r - 1) * w + c] && raw[(r + 1) * w + c])) bits[r * w + c] = 1
+  for (const [bx0, by0, bx1, by1] of taken)
+    for (let r = Math.max(0, Math.floor((by0 - y0) / cell)); r < h && y0 + r * cell < by1; r++) for (let c = Math.max(0, Math.floor((bx0 - x0) / cell)); c < w && x0 + c * cell < bx1; c++) bits[r * w + c] = 0
   let n = 0
   let sx = 0
   let sy = 0
@@ -240,8 +258,8 @@ export function rasterOf(polys: Poly[]): Raster | null {
   }
 }
 
-/** The largest font in [MIN_FONT, cap] at which `chars` characters, centred at (x, y) along `angle`, stay inside; null if none. */
-function fitFont(inside: Inside, x: number, y: number, angle: number, chars: number, cap: number): number | null {
+/** The largest font in [min, cap] at which `chars` characters, centred at (x, y) along `angle`, stay inside; null if none. */
+function fitFont(inside: Inside, x: number, y: number, angle: number, chars: number, cap: number, min: number): number | null {
   const rad = (angle * Math.PI) / 180
   const ux = Math.cos(rad)
   const uy = Math.sin(rad)
@@ -256,9 +274,9 @@ function fitFont(inside: Inside, x: number, y: number, angle: number, chars: num
     }
     return true
   }
-  if (!fits(MIN_FONT)) return null
+  if (!fits(min)) return null
   if (fits(cap)) return cap
-  let lo = MIN_FONT
+  let lo = min
   let hi = cap
   for (let k = 0; k < 6; k++) {
     const mid = (lo + hi) / 2
@@ -323,14 +341,14 @@ const FILL = 0.88
 const KEEP = 40
 
 /** The placements a piece's label could take inside the piece, best first (see the header). */
-export function candidates(empireId: EmpireId, fullName: string, areas: Area[], polys: Poly[]): Candidate[] {
-  const piece = rasterOf(polys)
+export function candidates(empireId: EmpireId, fullName: string, areas: Area[], polys: Poly[], taken: Box[] = [], minFont = MIN_FONT, grow = 1): Candidate[] {
+  const piece = rasterOf(polys, taken)
   if (!piece) return []
   const n = areas.length
   const base = [...new Set([Math.round(piece.axis), 0, -15, 15, -25, 25, -40, 40, -60, 60])]
   // A small piece the usual angles miss (a thin island) may take any slant.
   const wide = [...base, -50, 50, -75, 75]
-  const cap = n === 1 ? 7 : Math.max(7, Math.min(22, 4 + Math.sqrt(n) * 3.2))
+  const cap = grow * (n === 1 ? 7 : Math.max(7, Math.min(22, 4 + Math.sqrt(n) * 3.2)))
   const ids = areas.map((a) => a.id)
   const names = [fullName, ...shortNames(fullName)]
   for (const [name, angles] of [...names.map((x) => [x, base] as const), [names[names.length - 1], wide] as const]) {
@@ -339,10 +357,10 @@ export function candidates(empireId: EmpireId, fullName: string, areas: Area[], 
       // Level reads best: a slant has to earn its place with more room.
       const slant = 1 - Math.abs(angle) / 200
       for (const [x, y] of piece.points) {
-        const room = fitFont(piece.inside, x, y, angle, name.length, cap * 1.6)
+        const room = fitFont(piece.inside, x, y, angle, name.length, cap * 1.6, minFont)
         if (room === null) continue
         const off = Math.hypot(x - piece.cx, y - piece.cy) / piece.spread
-        const fontSize = Math.max(MIN_FONT, Math.min(cap, room * FILL))
+        const fontSize = Math.max(minFont, Math.min(cap, room * FILL))
         out.push({ score: room * slant * (1 - 0.15 * Math.min(2, off)), c: { chars: name.length, label: { empireId, name, areas: ids, x, y, angle, fontSize, length: name.length * fontSize * CHAR } } })
       }
     }
@@ -351,21 +369,21 @@ export function candidates(empireId: EmpireId, fullName: string, areas: Area[], 
   return []
 }
 
-function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => boolean) | undefined, shapes: Record<AreaId, string>, by?: Grouping): RealmLabel[] {
+function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => boolean) | undefined, shapes: Record<AreaId, string>, by?: Grouping, { taken = {}, minFont = MIN_FONT, grow = 1 }: Fit = {}): RealmLabel[] {
   const byId = new Map(map.areas.map((a) => [a.id, a]))
   const pieces: { size: number; options: Candidate[] }[] = []
   for (const [empireId, groups] of realmGroups(map, game, drawn, by)) {
     for (const ids of groups) {
       const polys = () => ids.flatMap((id) => polysOf(shapes, id))
-      // A piece's candidates depend only on its areas and name: cached, so a redraw after an action that moves no border is cheap.
+      // A piece's candidates depend only on its areas, their taken boxes and its name: cached, so a redraw after an action that moves no border is cheap.
       const name = by ? by.nameOf(empireId) : realmName(game, empireId)
-      const key = `${name}|${[...ids].sort().join(',')}`
+      const key = `${minFont}|${grow}|${name}|${[...ids].sort().map((id) => (taken[id] ? `${id}@${taken[id].join(' ')}` : id)).join(',')}`
       let cache = FIT_CACHE.get(shapes)
       if (!cache) FIT_CACHE.set(shapes, (cache = new Map()))
       let options = cache.get(key)
       if (!options) {
         if (cache.size > 2000) cache.clear()
-        cache.set(key, (options = candidates(empireId, name, ids.map((id) => byId.get(id)!), polys())))
+        cache.set(key, (options = candidates(empireId, name, ids.map((id) => byId.get(id)!), polys(), ids.flatMap((id) => (taken[id] ? [taken[id]] : [])), minFont, grow)))
       }
       pieces.push({ size: ids.length, options: options.map((c) => ({ ...c, label: { ...c.label, empireId } })) })
     }
@@ -376,7 +394,7 @@ function fittedLabels(map: MapData, game: GameData, drawn: ((id: AreaId) => bool
     const clear = (l: RealmLabel) => !placed.some((q) => labelsOverlap(l, q))
     let chosen: RealmLabel | null = null
     for (const c of p.options) {
-      for (let f = c.label.fontSize; f >= MIN_FONT - 1e-9; f = f > MIN_FONT ? Math.max(MIN_FONT, f * 0.85) : MIN_FONT - 1) {
+      for (let f = c.label.fontSize; f >= minFont - 1e-9; f = f > minFont ? Math.max(minFont, f * 0.85) : minFont - 1) {
         const l = { ...c.label, fontSize: f, length: c.chars * f * CHAR }
         if (clear(l)) {
           chosen = l

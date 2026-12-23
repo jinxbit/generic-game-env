@@ -243,6 +243,50 @@ describe('disasters: pick a card less the leaders', () => {
     playEv(ctx, 11, e.id)
     expect([ctx.g.areas.greece.disordered, ctx.g.areas.georgia.disordered, ctx.g.areas.armenia.disordered]).toEqual([true, true, false])
   })
+
+  it('Barracks Revolt tells where it starts and why, which areas it spreads to and which it could have (Lior, 23 Dec 2026)', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece', 'georgia', 'armenia'], units: { greece: ['spear', 'spear', 'spear'], georgia: ['spear', 'spear'], armenia: ['spear'] } })
+    holding(ctx, 11)
+    deckPicks(ctx, 1)
+    playEv(ctx, 11, e.id)
+    const did = ctx.g.playedEvents!.at(-1)!.did!
+    const at = (id: string) => ctx.g.map.areas.find((a) => a.id === id)!.name
+    expect(did[0]).toBe(`Barracks Revolt starts in ${at('greece')}, with the most units without a leader there (3).`)
+    expect(did).toContain(`Barracks Revolt: picked 1, plus 0 leaders = 1. It spreads to every other area with more than 1 unit without a leader: ${at('georgia')} (2).`)
+    expect(did).toContain(`Too few units without a leader to join the revolt: ${at('armenia')} (1).`)
+  })
+
+  it('a chain event names what it struck and what a higher total would have reached', () => {
+    const ctx = world()
+    const e = raise(ctx, 40, { areas: ['greece', 'georgia'] })
+    ctx.g.areas.greece.city = 5
+    ctx.g.areas.georgia.city = 3
+    const riots = Number(Object.entries(CE_EVENT_FAMILY).find(([, f]) => f === 'urbanRiots')![0])
+    holding(ctx, riots)
+    deckPicks(ctx, 1)
+    playEv(ctx, riots, e.id)
+    const at = (id: string) => ctx.g.map.areas.find((a) => a.id === id)!.name
+    expect(ctx.g.playedEvents!.at(-1)!.did).toContain(`Struck by Urban Riots: ${at('greece')}. A higher total could also have reached ${at('georgia')}.`)
+  })
+
+  it('a religion’s or artefact’s check against disorder tells the card it needed', () => {
+    for (const [faith, pick, spared, line] of [
+      ['confucianism', 7, true, /picked 7, needed 2 or more/],
+      ['confucianism', 1, false, /doesn’t spare .*: picked 1, needed 2 or more/],
+      ['justRule', 1, false, /doesn’t spare .*: picked 1, needed 0 or less/],
+    ] as const) {
+      const ctx = world()
+      const e = raise(ctx, 40, { areas: ['greece'], units: { greece: ['spear'] } })
+      ctx.opts.artefactEffects = true
+      e.cardArtefacts.push(faith)
+      holding(ctx, 11)
+      deckPicks(ctx, pick)
+      playEv(ctx, 11, e.id)
+      expect(ctx.g.areas.greece.disordered).toBe(!spared)
+      expect(ctx.g.playedEvents!.at(-1)!.did!.join('\n')).toMatch(line)
+    }
+  })
 })
 
 describe('artefacts and cities', () => {

@@ -139,7 +139,7 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   const hook = effect ? null : card.event.hook ? findEventHook(ctx, card.event.hook) : null
   chronicle(ctx, {
     kind: 'event',
-    text: `${playerName(ctx, player)} play ${card.event.name}${target ? ` on ${g.empires[target]?.name ?? ix(ctx).area.get(target)?.name ?? playerName(ctx, target)}` : ''}.`,
+    text: `${playerName(ctx, player)} played ${card.event.name}${target ? ` on ${g.empires[target]?.name ?? ix(ctx).area.get(target)?.name ?? playerName(ctx, target)}` : ''}.`,
     players: [player],
     data: { cardId, event: card.event.name, target: target ?? null, ...(choice ? { choice } : {}), implemented: Boolean(hook || effect) },
   })

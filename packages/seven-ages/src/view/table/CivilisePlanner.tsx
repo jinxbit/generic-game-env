@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
-import { artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
+import { artefactEndsGame, artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
 import { contextFor } from '../../rules.ts'
 import { religiousValue } from '../../engine/harvest.ts'
 import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
@@ -171,17 +171,20 @@ function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; ar
   if (plan.check(part)) return null
   // Hotseat (rules version 12): an artefact another player could cancel (Strange Omen) is sent with the plan so far.
   const answerable = part.type === 'PLAY_ARTEFACT' && Boolean(plan.preview.game.moreReactions) && Boolean(t.me) && reactionPossible(plan.preview.game, t.me!, part.cardId, true)
+  // General AI and Internet end the game: never a step of a plan to go on with.
+  const ends = part.type === 'PLAY_ARTEFACT' && artefactEndsGame({ g: plan.preview.game, opts: plan.preview.options }, cardById(part.cardId).artefact)
+  const sends = answerable || ends
   return (
     <button
       type="button"
       {...areaHover(t, partArea(part, t))}
       {...faith.on}
       className={btn}
-      title={answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined}
-      onClick={() => (answerable ? t.onAction(plan.action(false, part)) : plan.add(part))}
+      title={ends ? 'This ends the game: it sends your plan so far with it' : answerable ? 'Another player could cancel it: this sends your plan so far with it' : undefined}
+      onClick={() => (sends ? t.onAction(plan.action(false, part)) : plan.add(part))}
     >
       {children}
-      {answerable ? ' (sends the plan so far)' : ''}
+      {ends ? ' (ends the game)' : answerable ? ' (sends the plan so far)' : ''}
       {faith.tip}
     </button>
   )
@@ -382,7 +385,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         </PickStep>
       )}
       {card && target && !onMap && !treaty && (
-        <PickStep key={`add-${card.id}-${target.id}`} n={3} question="Add it to the plan">
+        <PickStep key={`add-${card.id}-${target.id}`} n={3} question={artefactEndsGame({ g, opts: plan.preview.options }, card.artefact) ? 'Play it and end the game' : 'Add it to the plan'}>
           <Add t={t} part={part()}>
             + {def?.name} on {target.name}
           </Add>

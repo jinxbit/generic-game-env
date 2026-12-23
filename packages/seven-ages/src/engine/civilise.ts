@@ -22,11 +22,12 @@ import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/
 import { effectiveTerrain } from '../data/terrain.ts'
 import type { ActionMarker, AreaId, ArtefactDef, Empire, EmpireId, LeaderType, PlayerId, ReactionPlay, Religion, Step } from '../types.ts'
 import { openReaction } from './reactions.ts'
-import { chronicle, fail, newId, power, say, type Ctx } from './context.ts'
+import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
 import { playEvent } from './events.ts'
 import { borderBetween, isLand, siteReligions } from './map.ts'
 import { areaIncome, buildAreaProblem } from './production.ts'
 import {
+  addGlory,
   addMoney,
   ageOfEmpire,
   areasOf,
@@ -34,6 +35,7 @@ import {
   controller,
   disorder,
   discardDefender,
+  drawCheck,
   empireGlory,
   governmentOf,
   hasEffect,
@@ -61,7 +63,7 @@ import {
   unitsOf,
   unitType,
 } from './query.ts'
-import { finishMarker } from './turn.ts'
+import { finishGame, finishMarker } from './turn.ts'
 
 type CiviliseStep = Extract<Step, { kind: 'civilise' }>
 
@@ -229,6 +231,10 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
       return ctx.g.worldWar !== null ? null : 'Only while there is a world war.'
     case 'rutters':
       return e.noShips ? 'Only on an empire that may build ships.' : null
+    case 'generalAI':
+      return !ctx.g.lastArtefacts || Object.values(ctx.g.empires).every((x) => x.id === e.id || x.level < e.level) ? null : 'General AI needs the empire to be alone the most advanced.'
+    case 'internet':
+      return ctx.g.lastArtefacts && Object.values(ctx.g.areas).some((a) => a.artefacts.some((x) => x.id === 'socialMedia')) ? 'Not while Social Media is on the map.' : null
     case 'universalSuffrage':
       return ['capitalism', 'democracy', 'socialism'].some((x) => holds(ctx, e.id, x)) ? null : 'Only on a Capitalist, Democratic or Socialist empire.'
     default:
@@ -379,6 +385,29 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
     g.discard.push(cardId)
   }
   placeArtefact(ctx, def, e, onMap ? area : undefined, 'artefact')
+  if (artefactEndsGame(ctx, def.id)) endByArtefact(ctx, def, e)
+}
+
+/** Whether playing the artefact ends the game at once (General AI and Internet, option 16, rules version 29). */
+export function artefactEndsGame(ctx: Pick<Ctx, 'g' | 'opts'>, id: string | undefined): boolean {
+  return Boolean(ctx.g.lastArtefacts && ctx.opts.artefactEffects && (id === 'generalAI' || id === 'internet'))
+}
+
+/** General AI: its owner wins, whatever the glory. Internet: its owner picks cards for the players ahead of them, for glory. Either way the game is over (RULES.md AMBIG-41). */
+function endByArtefact(ctx: Ctx, def: ArtefactDef, e: Empire): void {
+  const g = ctx.g
+  if (def.id === 'generalAI') g.winnerOverride = [e.owner]
+  else {
+    const ahead = ctx.seats.filter((p) => g.players[p].glory > g.players[e.owner].glory).length
+    const picks = Array.from({ length: ahead * (ctx.seats.length <= 4 ? 2 : 1) }, () => drawCheck(ctx))
+    if (picks.length) {
+      say(ctx, `Internet: ${playerName(ctx, e.owner)} picked ${picks.join(', ')}.`)
+      addGlory(ctx, e.owner, picks.reduce((n, v) => n + v, 0), 'Internet', e)
+    }
+  }
+  if (hasEffect(ctx, e.id, 'moonLanding')) empireGlory(ctx, e, 7, 'Moon landing ends the game')
+  g.ended = { reason: def.id === 'generalAI' ? `General AI arose among the ${e.name}, and ${playerName(ctx, e.owner)} wins.` : `The Internet arose among the ${e.name}.` }
+  finishGame(ctx)
 }
 
 /** Whether an artefact is placed in an area on the map (rather than on the empire card, 08.016). */

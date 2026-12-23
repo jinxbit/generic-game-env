@@ -54,7 +54,7 @@ function followersOf(t: Table, r: Religion): Follower[] {
         first: religionsOf(e)[0] === r,
         score: categoryValue(t.ctx, e, { kind: 'religion', religion: r }) ?? 0,
         glory: (temples?.glory ?? 0) + (sites?.glory ?? 0),
-        how: [...(temples ? [`temples ${temples.rank ? ordinal(temples.rank) : 'unplaced'}: +${temples.glory}`] : []), ...(sites ? [`holy sites: +${sites.glory}`] : [])],
+        how: [...(temples ? [`temples ${temples.rank ? ordinal(temples.rank) : 'unplaced'}: +${temples.glory}`] : []), ...(sites?.glory ? [`holy sites: +${sites.glory}`] : [])],
         ...(temples?.rank ? { rank: temples.rank } : {}),
       }
     })

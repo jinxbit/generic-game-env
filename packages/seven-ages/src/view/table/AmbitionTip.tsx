@@ -15,7 +15,7 @@
 import type { MouseEvent } from 'react'
 import { ambitionContest, ambitionExtras, ambitionStanding, gloryCategoriesOf, gloryCategorySources, harvestWhat, ordinal } from '../../engine/harvest.ts'
 import type { EmpireId, GloryCategory } from '../../types.ts'
-import { ambitionOf, extraAmbitionOf, standingText } from '../Ambitions.tsx'
+import { ambitionOf, Dots, ExtraDots, extraAmbitionOf, standingText } from '../Ambitions.tsx'
 import type { Table } from './context.ts'
 
 export interface AmbitionPeek {
@@ -78,6 +78,7 @@ function ExtraTipCard({ t, peek, extra }: { t: Table; peek: AmbitionPeek; extra:
     <div className={BOX} role="tooltip" aria-label={`${a.label} standings`}>
       <div>
         <strong className="text-sm text-amber-200">{a.label}</strong>
+        <ExtraDots x={x} />
         <div className="text-neutral-400">{a.pays}</div>
         <div className="text-amber-300/90">✚ Added to the card’s icons{extra === 'Hinduism' ? ' by Hinduism' : ' by its religion'}</div>
         <div className={STATUS_TEXT[a.status]}>{a.now}</div>
@@ -102,6 +103,7 @@ export function AmbitionTipCard({ t, peek }: { t: Table; peek: AmbitionPeek }) {
     <div className={BOX} role="tooltip" aria-label={`${a.label} standings`}>
       <div>
         <strong className="text-sm text-amber-200">{a.label}</strong>
+        {now && <Dots a={a} s={now} />}
         <div className="text-neutral-400">{a.pays}</div>
         {from.length > 0 && <div className="text-amber-300/90">✚ {from.includes('Heimat') ? 'Added by Heimat' : `+1 place from ${from.join(', ')}`}</div>}
         {now && <div className={STATUS_TEXT[now.status]}>{standingText(now, a)}</div>}

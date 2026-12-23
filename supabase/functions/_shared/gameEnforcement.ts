@@ -394,12 +394,18 @@ export async function writeGameStateCAS(supabase: SupabaseClient, gameId: string
     .maybeSingle()
   if (error) throw error
   if (!data) return null
-  const checkpoint = replayCheckpointOf(state)
-  if (checkpoint) keepReplayCheckpointsLater(supabase, gameId, [checkpoint])
+  // The checkpoint is cut from a hydrated state. apply-action loads the game
+  // unhydrated, and a checkpoint drops each entry's `stubOf` (checkpointEntry,
+  // packages/sdk/src/replayCheckpoints.ts), so one cut from `state` kept its
+  // stubs' small actions with no way back to the whole entries. It then never
+  // fit the hydrated log an undo replays, every undo started from the last
+  // good checkpoint far behind and ran out of CPU (a 500), and the bad one
+  // also stopped the gap check below from keeping a good one (Lior,
+  // 17 and 19 Dec 2026: "can't undo").
+  if (replayCheckpointOf(state)) keepStateCheckpointLater(supabase, gameId, state, replayCheckpointOf)
   else if (checkpointGapCheckDue(state)) {
     // Off the grid: kept only if the game has no checkpoint near here (see keepReplayCheckpoints' `onlyIfNoneWithin`).
-    const here = replayCheckpointHere(state)
-    if (here) keepReplayCheckpointsLater(supabase, gameId, [here], { onlyIfNoneWithin: CHECKPOINT_INTERVAL })
+    keepStateCheckpointLater(supabase, gameId, state, replayCheckpointHere, { onlyIfNoneWithin: CHECKPOINT_INTERVAL })
   }
   return data.version
 }
@@ -481,9 +487,22 @@ export async function replayCheckpointFor(stored: StoredReplayCheckpoint[], hist
   return null
 }
 
-/** keepReplayCheckpoints after the response, on a later macrotask, so packing the states never delays a write's answer. */
-export function keepReplayCheckpointsLater(supabase: SupabaseClient, gameId: string, checkpoints: GameState[], options: KeepCheckpointOptions = {}): void {
-  inBackground(new Promise((resolve) => setTimeout(resolve, 0)).then(() => keepReplayCheckpoints(supabase, gameId, checkpoints, options)))
+/**
+ * keepReplayCheckpoints for the checkpoint `make` cuts from `state`, after the
+ * response and on a later macrotask, so packing it never delays a write's answer: `state`'s stubs are filled in first (when it has any), since a
+ * checkpoint cut from a stubbed log can't be hydrated later — see
+ * writeGameStateCAS.
+ */
+function keepStateCheckpointLater(supabase: SupabaseClient, gameId: string, state: GameState, make: (state: GameState) => GameState | null, options: KeepCheckpointOptions = {}): void {
+  inBackground(new Promise((resolve) => setTimeout(resolve, 0)).then(async () => {
+    try {
+      const hydrated = hasHistoryStubsFrom(state.actionHistory) ? await hydrateStateHistory(historyEntryReader(supabase), state) : state
+      const checkpoint = make(hydrated)
+      if (checkpoint) await keepReplayCheckpoints(supabase, gameId, [checkpoint], options)
+    } catch (error) {
+      console.error(`[replay checkpoints] could not keep a checkpoint for game ${gameId}:`, error)
+    }
+  }))
 }
 
 export interface KeepCheckpointOptions {
@@ -525,8 +544,11 @@ export async function keepReplayCheckpoints(supabase: SupabaseClient, gameId: st
     }
     const added: StoredReplayCheckpoint[] = []
     // A checkpoint is matched against a hydrated log (checkpointFits), so it
-    // is stored hydrated too: a stub's action would never match its entry.
-    for (const state of checkpoints) added.push({ position: checkpointPosition(state), gz: await gzipToBase64(JSON.stringify(await hydrateStateHistory(historyEntryReader(supabase), state))) })
+    // must be cut from a hydrated state: a stub's action would never match
+    // its entry, and a checkpoint keeps no `stubOf` to hydrate it by later.
+    // Undo and redo replay hydrated; writeGameStateCAS hydrates first
+    // (keepStateCheckpointLater).
+    for (const state of checkpoints) added.push({ position: checkpointPosition(state), gz: await gzipToBase64(JSON.stringify(state)) })
     const merged = mergeReplayCheckpoints(existing, added)
     const { error } = existingRow
       ? await supabase.from('game_replay_checkpoints').update({ checkpoints: merged }).eq('game_id', gameId)

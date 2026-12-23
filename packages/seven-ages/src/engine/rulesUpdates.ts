@@ -50,6 +50,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 26, note: 'The Pillars of Hercules border the Western Mediterranean.', takeOn: ({ g }) => void (g.map = withLateBorders(g.map, 26, 26)) },
   { version: 27, note: 'When only infantry and missiles fight only cavalry and aircraft, the front value they add for conflict disorder is halved too.', takeOn: ({ g }) => void (g.halvedDisorder = true) },
   { version: 28, note: 'Your own trade cards are played on the screen where you choose the trade partner, with no question before it.', takeOn: ({ g }) => void (g.tradeCardsAtPartner = true) },
+  { version: 29, note: 'General AI and Internet end the game when played, and Social Media keeps the Internet from being played.', takeOn: ({ g }) => void (g.lastArtefacts = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

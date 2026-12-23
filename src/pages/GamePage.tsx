@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChatPanel } from '../components/ChatPanel'
+import { RulesUpdatePanel } from '../components/RulesUpdatePanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { copyText } from '@game-platform/sdk/copyText'
-import { applyAction, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, availableRules, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
@@ -21,6 +22,7 @@ import { simpleError, toAppError, type AppError } from '../lib/errors'
 import { buildGenesisState } from '../lib/gameGenesis'
 import { cryptoRandomSource } from '../lib/randomSource'
 import { isViewLogState, viewLogReviewState, type ViewLogHistory } from '../lib/viewLogClient'
+import { ignoredRulesVersion, ignoreRulesVersion } from '../lib/ignoredRules'
 import { replayedPast, viewLogPast } from '../lib/pastStates'
 import {
   applyActionEnforced,
@@ -288,6 +290,10 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    */
   const [reviewIndex, setReviewIndex] = useState<number | null>(null)
   const [reviewGranularity, setReviewGranularity] = useState<'turn' | 'move'>('turn')
+  /** The room whose "Change rules version" (room menu) is open. */
+  const [choosingRulesIn, setChoosingRulesIn] = useState<string | null>(null)
+  /** The rules update ignored just now, for this room (kept across visits by ignoredRules.ts). */
+  const [ignoredRules, setIgnoredRules] = useState<{ gameId: string; version: number } | null>(null)
   const logPanelRef = useRef<HTMLDivElement>(null)
   /**
    * Hotseat pass-and-play: which seated player the shared device is currently
@@ -470,6 +476,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    */
   const canAdminOverride = (isCreator || isAdmin) && !isHotseat
 
+  /** Who may move the game to newer rules (CHANGE_RULES): the room owner or a site admin, hotseat included. */
+  const canChangeRules = isCreator || isAdmin
+
   // When set, `me` in hotseat just follows whoever must act next, and the
   // pass-the-device gate never shows.
   const skipHotseatGate = game?.settings.skipHotseatPassGate ?? false
@@ -499,7 +508,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   const mayActNow = Boolean(game?.settings.ruleEnforcementEnabled) && gameState?.status === 'active' && (isHotseat ? gameState.pendingPlayerIds.length > 0 : !!ownSeat && gameState.pendingPlayerIds.includes(ownSeat.id))
   useWarmGameFunctions(mayActNow, version)
   // Chronicle requests sent as batches are collected while the game is open (useChronicleBatches).
-  const chronicleBatches = useChronicleBatches(game?.id ?? null, !!ownSeat && !!game && !!findGameDefinition(game.game_type, game.settings.rulesVersion)?.chronicleAI)
+  const chronicleBatches = useChronicleBatches(game?.id ?? null, !!ownSeat && !!game && !!findGameDefinition(game.game_type, gameState?.rulesVersion ?? game.settings.rulesVersion)?.chronicleAI)
   const canConcede = !!me && gameState?.status === 'active' && !gameState.players.find((p) => p.id === me.id)?.eliminated
 
   /**
@@ -616,7 +625,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   const reviewStops = useMemo(() => {
     const entries = gameState?.actionHistory ?? []
     if (reviewGranularity === 'move') return moveReviewStops(entries)
-    return turnReviewStops(game ? findGameDefinition(game.game_type, game.settings.rulesVersion) : null, entries)
+    return turnReviewStops(game ? findGameDefinition(game.game_type, gameState?.rulesVersion ?? game.settings.rulesVersion) : null, entries)
   }, [gameState, game, reviewGranularity])
   /** Where the reviewed step begins — the stop before `reviewIndex`. */
   const reviewStepStart = reviewIndex === null ? null : previousStop(reviewStops, reviewIndex)
@@ -770,6 +779,12 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
     await submitAction({ type: 'SET_ADMIN_MODE', playerId: ownSeat?.id ?? null, enabled: !adminModeActive })
   }
 
+  /** Moves the game to newer rules, as an entry of its log. `playerId` is narration-only, as for admin mode. */
+  async function handleChangeRules(rulesVersion: number) {
+    setChoosingRulesIn(null)
+    await submitAction({ type: 'CHANGE_RULES', playerId: (isHotseat ? me : ownSeat)?.id ?? null, rulesVersion })
+  }
+
   /** A seated, not-yet-eliminated player gives up — at any point once the game is active. */
   async function handleConcede() {
     if (!me) return
@@ -875,7 +890,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    */
   async function handleSaveAsset(kind: string, label: string) {
     if (!game || !gameState || !session) return
-    const data = findGameDefinition(game.game_type, game.settings.rulesVersion)?.assetKinds?.[kind]?.extract?.(gameState)
+    const data = findGameDefinition(game.game_type, gameState?.rulesVersion ?? game.settings.rulesVersion)?.assetKinds?.[kind]?.extract?.(gameState)
     if (data === null || data === undefined) return
     const name = window.prompt(`Name this ${label.toLowerCase()}`, `${game.name} ${label.toLowerCase()}`)
     if (name === null) return
@@ -989,10 +1004,16 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   if (gameUi === undefined) return <div className="p-8 text-neutral-400">Loading…</div>
 
   const menuItemClass = 'px-3 py-2 text-left hover:bg-neutral-800 disabled:opacity-50'
-  // The room's game, at the rules version it was created with. Null when this
+  // The room's game, at the rules version it plays by now. Null when this
   // deployment doesn't host it — the room still loads, its view doesn't.
-  const gameDefinition = findGameDefinition(game.game_type, game.settings.rulesVersion)
+  const gameDefinition = findGameDefinition(game.game_type, gameState?.rulesVersion ?? game.settings.rulesVersion)
   const turnLabel = gameDefinition?.turnLabel ?? 'Turn'
+  /** The newer rules the game could move to, for whoever may do that. */
+  const newerRules = gameState && canChangeRules && game.status === 'active' ? availableRules(gameState) : []
+  const newestRules = newerRules.at(-1)?.version ?? 0
+  const rulesIgnored = Math.max(ignoredRulesVersion(game.id), ignoredRules?.gameId === game.id ? ignoredRules.version : 0)
+  const choosingRules = choosingRulesIn === game.id
+  const showRulesPanel = newerRules.length > 0 && !isReviewingHistory && (choosingRules || newestRules > rulesIgnored)
   const reviewPosition = reviewIndex === null ? 0 : Math.max(0, reviewStops.findIndex((stop) => stop >= reviewIndex))
   const sinceLastTurn = sinceLastTurnStop(reviewStops, gameState?.actionHistory ?? [], me?.id ?? null)
   const reviewStepEntries = reviewIndex !== null && reviewStepStart !== null ? (gameState?.actionHistory.slice(reviewStepStart, reviewIndex) ?? []) : []
@@ -1184,6 +1205,21 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
               className={menuItemClass}
             >
               {skipHotseatGate ? 'Show' : 'Stop showing'} &quot;pass the device&quot;
+            </button>
+          )}
+          {canChangeRules && gameState?.status === 'active' && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={newerRules.length === 0 || isReviewingHistory}
+              onClick={() => {
+                setMenuOpen(false)
+                setChoosingRulesIn(game.id)
+              }}
+              title={newerRules.length === 0 ? `This game plays by rules version ${gameState.rulesVersion}; there is no newer one to move to.` : 'Move this game to newer rules. What has been played stays as it was.'}
+              className={menuItemClass}
+            >
+              Change rules version (now {gameState.rulesVersion})
             </button>
           )}
           {canAdminOverride && (
@@ -1426,7 +1462,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
             </dd>
             <dt className="text-neutral-500">Game</dt>
             <dd>
-              {gameDefinition?.title ?? game.game_type} (rules v{game.settings.rulesVersion ?? '?'})
+              {gameDefinition?.title ?? game.game_type} (rules v{gameState?.rulesVersion ?? game.settings.rulesVersion ?? '?'}{gameState?.startRulesVersion ? `, started under v${gameState.startRulesVersion}` : ''})
             </dd>
             <dt className="text-neutral-500">Game options</dt>
             <dd>{gameDefinition ? gameDefinition.describeOptions(gameDefinition.normalizeOptions(game.settings.gameOptions)) : '—'}</dd>
@@ -1450,6 +1486,24 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
           </div>
           <pre className="max-h-96 overflow-auto rounded-md border border-neutral-800 bg-neutral-900 p-4 text-xs text-neutral-300">{JSON.stringify(gameState, null, 2)}</pre>
         </div>
+      )}
+
+      {showRulesPanel && gameState && (
+        <RulesUpdatePanel
+          key={choosingRules ? 'choose' : 'banner'}
+          title={gameDefinition?.title ?? game.name}
+          current={gameState.rulesVersion}
+          available={newerRules}
+          takesHold={findGameDefinition(game.game_type, newestRules)?.rulesUpdates?.takesHold ?? 'at once'}
+          choosing={choosingRules}
+          busy={submitting}
+          onApply={(version) => void handleChangeRules(version)}
+          onDismiss={() => {
+            if (choosingRules) return setChoosingRulesIn(null)
+            ignoreRulesVersion(game.id, newestRules)
+            setIgnoredRules({ gameId: game.id, version: newestRules })
+          }}
+        />
       )}
 
       {actionError && <ErrorBanner message={actionError.message} details={actionError.details} onDismiss={() => setActionError(null)} />}
@@ -1484,7 +1538,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       )}
     </>
   )
-  const hasNotices = Boolean(stateExportError || copiedStateExport || duplicateError || lifecycleError || game.status === 'canceled' || (showRoomConfig && isAdmin) || (showStateJson && gameState) || actionError || (adminModeActive && canAdminOverride) || !gameState || displayState?.status === 'completed')
+  const hasNotices = Boolean(stateExportError || copiedStateExport || duplicateError || lifecycleError || game.status === 'canceled' || (showRoomConfig && isAdmin) || (showStateJson && gameState) || actionError || showRulesPanel || (adminModeActive && canAdminOverride) || !gameState || displayState?.status === 'completed')
   /** The game's view (or the hotseat hand-off), with the platform's pieces when it lays itself out full-window. */
   const gameNode = (platform?: PlatformSlots) => (
     <>

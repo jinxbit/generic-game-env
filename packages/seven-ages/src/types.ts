@@ -1393,6 +1393,8 @@ export interface GameData {
   moreCardEvents?: boolean
   /** Card events ask the players the card names (rules version 11, every play mode): Plague's next area is chosen by the player to the left. */
   cardAsks?: boolean
+  /** Newer rules taken on by a running game (CHANGE_RULES) wait for the start of the next turn: the version it comes from and the one it moves to (engine/rulesUpdates.ts). */
+  newRules?: { from: number; to: number }
   /** A moment the involved players may play a card at (rules version 12, hotseat; engine/windows.ts): who is still to answer, and what to carry on with once all pass. */
   window?: { moment: WindowMoment; marker: string | null; empireId: EmpireId | null; asked: PlayerId[]; played: number[] }
   /** Card effects on Free progress this turn (rules version 12): none at all (Rip Van Winkle), dark ages ignored (Enlightenment) or everyone dark (Fundamentalism), and the empires that ignore dark ages and wild cards (Eureka!). */

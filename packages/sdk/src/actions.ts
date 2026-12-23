@@ -6,7 +6,7 @@ import type { EntryViews } from './viewLog.ts'
  * (e.g. `{ type: 'PICK_NUMBER'; playerId: string; value: number }`) is
  * assignable to this. `playerId` is required: the server authorizes the
  * submitter against it. The framework's own type names (CONCEDE,
- * UNDO_ACTION, REDO_ACTION, SET_ADMIN_MODE, HIDDEN_ACTION) are reserved.
+ * UNDO_ACTION, REDO_ACTION, SET_ADMIN_MODE, CHANGE_RULES, HIDDEN_ACTION) are reserved.
  */
 export interface GameActionBase {
   type: string
@@ -62,15 +62,28 @@ export interface SetAdminModeAction {
   enabled: boolean
 }
 
+/**
+ * Moves a running game to newer rules (./changeRules.ts): the entries after
+ * it are played, and replayed, under `rulesVersion`. An ordinary step for
+ * undo and redo, so undoing it gives the old rules back, and undoing past it
+ * plays on under them. Who may submit it (the room owner or a site admin) is
+ * checked by the caller, as for SET_ADMIN_MODE; `playerId` is narration only.
+ */
+export interface ChangeRulesAction {
+  type: 'CHANGE_RULES'
+  playerId: string | null
+  rulesVersion: number
+}
+
 /** The actions the framework itself understands, independent of the game being played. */
-export type FrameworkAction = ConcedeAction | UndoAction | RedoAction | SetAdminModeAction
+export type FrameworkAction = ConcedeAction | UndoAction | RedoAction | SetAdminModeAction | ChangeRulesAction
 
 export type Action = GameActionBase | FrameworkAction
 
-export const RESERVED_ACTION_TYPES: readonly string[] = ['CONCEDE', 'UNDO_ACTION', 'REDO_ACTION', 'SET_ADMIN_MODE', 'HIDDEN_ACTION']
+export const RESERVED_ACTION_TYPES: readonly string[] = ['CONCEDE', 'UNDO_ACTION', 'REDO_ACTION', 'SET_ADMIN_MODE', 'CHANGE_RULES', 'HIDDEN_ACTION']
 
 export function isFrameworkAction(action: Action): action is FrameworkAction {
-  return action.type === 'CONCEDE' || action.type === 'UNDO_ACTION' || action.type === 'REDO_ACTION' || action.type === 'SET_ADMIN_MODE'
+  return action.type === 'CONCEDE' || action.type === 'UNDO_ACTION' || action.type === 'REDO_ACTION' || action.type === 'SET_ADMIN_MODE' || action.type === 'CHANGE_RULES'
 }
 
 /**

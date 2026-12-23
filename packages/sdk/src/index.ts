@@ -18,6 +18,7 @@ export { CHECKPOINT_INTERVAL, checkpointFits, checkpointPosition, replayCheckpoi
 export * from './replay.ts'
 export * from './redaction.ts'
 export * from './inFlightOverlay.ts'
+export * from './changeRules.ts'
 export * from './gameLog.ts'
 export * from './turnOrder.ts'
 export * from './random.ts'

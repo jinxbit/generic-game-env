@@ -63,6 +63,7 @@ import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals
 import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SOURCE_TEXT } from './chronicleSources.ts'
 import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
+import { adoptRules, RULES_NOTES, UPDATES_FROM } from './engine/rulesUpdates.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, NotePlan, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
@@ -1389,6 +1390,7 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
   rulesVersion: 26,
+  rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, takesHold: 'from the next turn', adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,

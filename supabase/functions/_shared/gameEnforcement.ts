@@ -260,10 +260,11 @@ export function redactedResponseState(ctx: GameContext, callerUserId: string, st
  * SET_ADMIN_MODE) — checked by apply-action itself. Also unconditional on
  * play mode: apply-action skips calling this for a hotseat game, where one
  * shared `auth.uid()` covers every seat and there's no second human whose
- * undone move could be discarded.
+ * undone move could be discarded. An undone CHANGE_RULES is nobody's move:
+ * the owner can make it again at any time, so it holds nobody up.
  */
 export function requiresOwnerOverride(rawHistory: LoggedAction[], submittedByPlayerId: string): boolean {
-  return redoableTail(rawHistory).some((entry) => actionPlayerId(entry.action) !== submittedByPlayerId)
+  return redoableTail(rawHistory).some((entry) => entry.action.type !== 'CHANGE_RULES' && actionPlayerId(entry.action) !== submittedByPlayerId)
 }
 
 function actionPlayerId(action: Action): string | null {

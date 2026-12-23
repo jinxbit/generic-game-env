@@ -36,7 +36,7 @@
 // Pure — no React, no I/O; the SDK's registry must hold the game (it does
 // wherever rules run).
 
-import { applyLoggedAction, createNewGame, resolveHistory, stepsOf, type LoggedAction } from '@game-platform/sdk'
+import { applyLoggedAction, createNewGame, resolveHistory, startingRulesVersion, stepsOf, type LoggedAction } from '@game-platform/sdk'
 import { entityId, type PastLeaders } from './chronicleEntities.ts'
 import { ageOf } from './data/progress.ts'
 import { parseCounterSet, STATS, UNIT_TYPES } from './data/units.ts'
@@ -810,7 +810,7 @@ export function genesisOf(state: GameState): GameState {
   return createNewGame({
     gameId: state.gameId,
     gameType: state.gameType,
-    rulesVersion: state.rulesVersion,
+    rulesVersion: startingRulesVersion(state),
     playMode: state.playMode,
     players: state.players.map((p) => ({ id: p.id, authUserId: p.authUserId, displayName: p.displayName, color: p.color })),
     hiddenInformationEnabled: state.hiddenInformationEnabled,
@@ -937,6 +937,8 @@ function startWalk(state: GameState, given: GameState | undefined) {
         cache.set(pointer, after)
         evict()
         remember(after.state.game)
+        // A change of the rules is no event of the world: a step to replay, nothing to tell.
+        if (type === 'CHANGE_RULES') continue
 
         const action = entry.action as GameAction
         const events = after.state.game.chronicle.filter((e) => e.seq > before.snap.lastEvent).map((e) => e.seq)

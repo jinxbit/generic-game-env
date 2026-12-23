@@ -67,12 +67,15 @@ export interface GameState<TData = unknown, TOptions = unknown> {
   /** Which registered game this is — GameDefinition.id. Fixed at genesis. */
   gameType: string
   /**
-   * Which version of that game's rules the game was started under —
-   * GameDefinition.rulesVersion. Fixed at genesis; replay always uses exactly
-   * this version, so a rules change that isn't replay-compatible ships as a
-   * new version registered alongside the old one.
+   * Which version of that game's rules the next move is played under —
+   * GameDefinition.rulesVersion. Set at genesis and changed only by a logged
+   * CHANGE_RULES (./changeRules.ts); replay uses each move's own version, so
+   * a rules change that isn't replay-compatible ships as a new version
+   * registered alongside the old one.
    */
   rulesVersion: number
+  /** The version genesis was built with, once the game has moved to newer rules; absent until then (startingRulesVersion). */
+  startRulesVersion?: number
   playMode: PlayMode
   status: GameStatus
   /**

@@ -23,14 +23,14 @@ const PLAYERS = testPlayers(
 )
 const userOf = (seat: string) => USERS[Number(seat.split('-')[1])]
 
-async function startRoom(stack: ProductionStack): Promise<void> {
+async function startRoom(stack: ProductionStack, rulesVersion = 2): Promise<void> {
   const game = testGameRow({
     id: GAME_ID,
     createdBy: USERS[0],
     playerCount: PLAYERS.length,
     status: 'lobby',
     gameType: 'shark',
-    settings: testGameSettings({ rulesVersion: 2, hiddenInformationEnabled: true, gameOptions: { startingCash: 5000 } }),
+    settings: testGameSettings({ rulesVersion, hiddenInformationEnabled: true, gameOptions: { startingCash: 5000 } }),
   })
   for (const userId of USERS) stack.addUser(userId)
   stack.db.seed('games', game as unknown as Record<string, unknown>)
@@ -113,5 +113,38 @@ describe('Shark through the Edge Functions', () => {
     const truth = await trueState(stack)
     const result = await stack.applyAction(USERS[1], GAME_ID, { type: 'ROLL', playerId: truth.pendingPlayerIds[0] })
     expect(result.ok).toBe(false)
+  })
+
+  it('moves a running game to newer rules for its owner only, keeping every view exact, and undoes it', async () => {
+    await startRoom(stack, 1)
+    const clients = PLAYERS.map((p) => new Client(stack, p.id))
+    const check = async (rulesVersion: number) => {
+      const now = await trueState(stack)
+      expect(now.rulesVersion).toBe(rulesVersion)
+      for (const client of clients) {
+        await client.read()
+        const { actionHistory, ...view } = client.state!
+        expect(view).toEqual(viewOf(now, client.seat))
+        expect(actionHistory).toHaveLength(now.actionHistory.length)
+      }
+    }
+    const move = async () => {
+      const action = simplestMove((await trueState(stack)) as never)
+      expect(await stack.applyAction(userOf(action.playerId), GAME_ID, action)).toMatchObject({ ok: true })
+    }
+    await move()
+    await check(1)
+    const change = { type: 'CHANGE_RULES' as const, playerId: 'seat-0', rulesVersion: 2 }
+    expect(await stack.applyAction(USERS[1], GAME_ID, change)).toMatchObject({ ok: false, status: 403 })
+    expect(await stack.applyAction(USERS[0], GAME_ID, change)).toMatchObject({ ok: true })
+    await check(2)
+    await move()
+    await check(2)
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    await check(1)
+    // The undone change is nobody's move, so whoever is next plays on under the old rules.
+    await move()
+    await check(1)
   })
 })

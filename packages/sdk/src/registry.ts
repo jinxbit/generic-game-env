@@ -63,6 +63,11 @@ export function definitionFor(state: { gameType: string; rulesVersion: number })
   return getGameDefinition(state.gameType, state.rulesVersion)
 }
 
+/** Every registered version of a game, oldest first. */
+export function listRulesVersions(gameType: string): readonly AnyGameDefinition[] {
+  return definitions.get(gameType) ?? []
+}
+
 /** The newest version of every registered game, in registration order. */
 export function listGames(): AnyGameDefinition[] {
   return [...definitions.values()].map((versions) => versions[versions.length - 1])

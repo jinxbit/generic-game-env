@@ -468,6 +468,7 @@ function describe(action: GameAction, before: GameState, after: GameState): stri
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'shark',
   rulesVersion: 2,
+  rulesUpdates: { from: 1, notes: { 2: 'Shares priced 0 can be bought and sold. (Its other change, one share of each colour to start with, is only for new games.)' }, takesHold: 'at once' },
   title: 'Shark',
   turnLabel: 'Turn',
   minPlayers: 3,

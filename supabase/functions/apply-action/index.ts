@@ -95,6 +95,17 @@ serveGameEndpoint('apply-action', async (req) => {
     if (!ctx.isOwnerOrAdmin) {
       return jsonResponse(403, { ok: false, error: 'Only the room owner or an admin may toggle admin mode.' })
     }
+  } else if (action.type === 'CHANGE_RULES') {
+    // The room's rules are the owner's too (or a site admin's); `playerId` is
+    // narration-only. Unlike admin mode it is a step of the game, so it would
+    // drop undone moves that can still be redone: another player's takes
+    // room admin mode, as for a move.
+    if (!ctx.isOwnerOrAdmin) {
+      return jsonResponse(403, { ok: false, error: 'Only the room owner or an admin may change the rules version.' })
+    }
+    if (ctx.game.play_mode !== 'hotseat' && requiresOwnerOverride(ctx.gameState.state.actionHistory, action.playerId ?? '') && !ctx.gameState.state.adminModeActive) {
+      return jsonResponse(403, { ok: false, error: "Changing the rules now would discard another player's undone move. Let them redo it or move first, or switch room admin mode on." })
+    }
   } else {
     // Client-supplied: every other action must name the seat it acts for.
     const playerId: unknown = action.playerId

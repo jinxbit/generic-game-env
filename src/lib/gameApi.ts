@@ -23,7 +23,7 @@ import type {
 import type { MyGameEntry } from './myGamesView'
 import type { PublicRoomEntry } from './publicRoomsView'
 import { resolveChatNotificationsEnabled } from './chatNotificationPreference'
-import { applyRedactedGameStateDelta, getGameDefinition, type ChronicleAIRequest, type ChronicleAIResponse, toClientGameState, type GameState as EngineGameState, type GameStatus, type PlayMode, type Action, type RedactedGameState, type RedactedGameStateDelta, type RedactedLoggedAction, type InFlightOverlay } from '@game-platform/sdk'
+import { applyRedactedGameStateDelta, getGameDefinition, startingRulesVersion, type ChronicleAIRequest, type ChronicleAIResponse, toClientGameState, type GameState as EngineGameState, type GameStatus, type PlayMode, type Action, type RedactedGameState, type RedactedGameStateDelta, type RedactedLoggedAction, type InFlightOverlay } from '@game-platform/sdk'
 import type { DeltaReplayContext } from './deltaReplayContext'
 import { applyReplayDelta, deriveBaseFromView, type ReplayDeltaFailure, type ReplayDeltaResponse } from './replayDelta'
 import { applyViewLogResponse, isViewLogState, type ViewLogFailure, type ViewLogHistory, type ViewLogResponse } from './viewLogClient'
@@ -659,7 +659,7 @@ export async function importGameExportAsHotseat(params: { exportText: string; ho
     skipHotseatPassGate: true,
     ruleEnforcementEnabled: false,
     hiddenInformationEnabled: false,
-    rulesVersion: sourceState.rulesVersion,
+    rulesVersion: startingRulesVersion(sourceState),
     gameOptions: sourceState.options,
   }
 

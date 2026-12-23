@@ -1,5 +1,6 @@
 import { isFrameworkAction, type Action, type LoggedAction } from './actions.ts'
 import { applyLoggedAction } from './applyAction.ts'
+import { describeRulesChange } from './changeRules.ts'
 import { definitionFor } from './registry.ts'
 import { resolveHistory } from './historyFold.ts'
 import { replayActions } from './replay.ts'
@@ -40,6 +41,10 @@ function describeStep(action: Action, before: GameState, after: GameState): Draf
       return [{ playerId: action.playerId, message: action.playerId ? `${PLAYER_PLACEHOLDER} undid the last action.` : 'The last action was undone.' }]
     case 'REDO_ACTION':
       return [{ playerId: action.playerId, message: action.playerId ? `${PLAYER_PLACEHOLDER} redid an action.` : 'An action was redone.' }]
+    case 'CHANGE_RULES': {
+      const [change, ...notes] = describeRulesChange(before, after)
+      return [{ playerId: action.playerId, message: action.playerId ? `${PLAYER_PLACEHOLDER} moved the game ${change}` : `The game moved ${change}` }, ...notes.map((message) => ({ playerId: null, message }))]
+    }
     case 'SET_ADMIN_MODE': {
       const onOff = action.enabled ? 'on' : 'off'
       return [{ playerId: action.playerId, message: action.playerId ? `${PLAYER_PLACEHOLDER} turned admin mode ${onOff}.` : `Admin mode turned ${onOff}.` }]

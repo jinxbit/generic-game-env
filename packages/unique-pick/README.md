@@ -106,8 +106,8 @@ owns `game`, and keeps these envelope fields accurate:
   keep the view working without `platform` too.
 
 Every game action must carry `playerId: string`; the framework reserves the
-action types `CONCEDE`, `UNDO_ACTION`, `REDO_ACTION`, `SET_ADMIN_MODE` and
-`HIDDEN_ACTION`.
+action types `CONCEDE`, `UNDO_ACTION`, `REDO_ACTION`, `SET_ADMIN_MODE`,
+`CHANGE_RULES` and `HIDDEN_ACTION`.
 
 The view (`GameUi`, from `@game-platform/sdk/ui`) gets `state`, the seated
 `players`, `myPlayerId` (null when read-only), `submitting`, and `onAction` to
@@ -197,6 +197,20 @@ version installed under an npm alias and register both in the platform's
 "@you/my-game": "^2.0.0",
 "@you/my-game-v1": "npm:@you/my-game@^1.0.0"
 ```
+
+A game already under way can move to the newer version from its room: the
+platform shows the room's owner a banner when one is out (Apply or Ignore) and
+has "Change rules version" in the room menu. The change is an entry of the
+game's log (`CHANGE_RULES`, `packages/sdk/src/changeRules.ts`), so the moves
+before it still replay under the old rules, the ones after it under the new,
+and Undo takes it back. The new definition allows it by setting
+`rulesUpdates`: `from` (the oldest version a game can move on from), `notes`
+(one plain sentence per version on what changed), `takesHold` (when it starts
+to count) and, for a game that keeps on its state which rules apply,
+`adopt(state, fromVersion)`. Shark's needs no `adopt`; 7 Ages'
+(`packages/seven-ages/src/engine/rulesUpdates.ts`) waits for the next turn.
+`adopt` is replayed like any rule, so don't change what it does for a version
+that has shipped.
 
 ## Making a new game in its own repo
 

@@ -1492,6 +1492,11 @@ export interface GameData {
    * (RULES.md AMBIG-40).
    */
   tradeCardsAtPartner?: boolean
+  /**
+   * Rules version 29: General AI and Internet end the game as they are played,
+   * and Social Media keeps the Internet from being played (RULES.md AMBIG-41).
+   */
+  lastArtefacts?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */
@@ -1523,7 +1528,7 @@ export interface GameData {
   boughtGlory: Record<PlayerId, number> | null
   /** Empires whose passing level 49 has been paid its 7 glory. */
   endGloryPaid: EmpireId[] | null
-  /** General AI names the winner outright (13.021). */
+  /** General AI names the winner outright (13.021; engine/civilise.ts `endByArtefact`). */
   winnerOverride: PlayerId[] | null
   /** Private looks at other players' cards (Oracle, Satellites, events), visible only to the looker. */
   peeks: { player: PlayerId; target: PlayerId; cards: number[]; turn: number; source: string }[]

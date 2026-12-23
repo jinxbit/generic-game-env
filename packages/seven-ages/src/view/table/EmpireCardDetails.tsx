@@ -21,6 +21,7 @@ import { cardById, hasCard } from '../../data/cards/index.ts'
 import { ArtefactDetails } from '../ArtefactBadge.tsx'
 import { agesText } from '../agesText.ts'
 import { eventSummary } from '../eventSummaries.ts'
+import { eventRulesNote } from '../eventTargets.ts'
 import { NamedLeader } from '../LeaderTags.tsx'
 import { SpecialText, specialsRules } from '../SpecialText.tsx'
 import { conditionalStarts, onlyIfText } from '../startConditionsText.ts'
@@ -79,7 +80,7 @@ export function EmpireCardDetails({ t, cardId, special = false, artefact = false
       </div>
       {eventSummary(c) && <div className="font-medium text-neutral-100">{eventSummary(c)}</div>}
       <div className="whitespace-pre-line text-neutral-300">{c.event.text}</div>
-      <div className="text-neutral-500">{c.event.hook ? 'The rules apply this event.' : 'Logged only in this version: apply it yourselves.'}</div>
+      <div className="text-neutral-500">{eventRulesNote(t.g, c.id)}</div>
     </>
   )
   if (collapsible)

@@ -11,7 +11,7 @@
 // the player keeps (or returns) the leader they drew before planning on. An
 // event (08.001, with the cards, first) joins the plan like any part, unless a
 // card pick decides it (Volcano, Earthquake…): then, like a draw, it is sent
-// with the plan so far.
+// with the plan so far. So is an artefact that ends the game (General AI, Internet).
 //
 // Until it is sent, the plan is kept in this browser (../planStore.ts), so a
 // reload or a closed tab opens it again.
@@ -19,7 +19,8 @@
 import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
 import { gameDefinition, type GameState } from '../../rules.ts'
-import { STAGES } from '../../engine/civilise.ts'
+import { cardById } from '../../data/cards/index.ts'
+import { artefactEndsGame, STAGES } from '../../engine/civilise.ts'
 import { undone } from '../undone.ts'
 import { loadPlan, planKey, planStamp, savePlan } from '../planStore.ts'
 import type { CivilisePart, GameAction, PlayerId } from '../../types.ts'
@@ -96,7 +97,7 @@ export function useCivilisePlan(state: GameState, me: PlayerId | null): Civilise
   const key = active && me ? planKey(state, me, s.kind === 'civilise' ? s.empireId : null, 'civilise') : null
   const { seed, saved } = useMemo(() => {
     const kept = key ? loadPlan<CivilisePart[]>(key, afterEvent ? [planStamp(state), planStamp(state, at - 1)] : [planStamp(state)]) : null
-    const parts = active && me ? (kept ?? undone(state, me, 'CIVILISE')?.parts ?? []).filter((p) => p.type !== 'DRAW_LEADER' && p.type !== 'KEEP_LEADER') : []
+    const parts = active && me ? (kept ?? undone(state, me, 'CIVILISE')?.parts ?? []).filter((p) => p.type !== 'DRAW_LEADER' && p.type !== 'KEEP_LEADER' && !(p.type === 'PLAY_ARTEFACT' && artefactEndsGame({ g: state.game, opts: state.options }, cardById(p.cardId).artefact))) : []
     while (parts.length && run(state, me!, parts).error) parts.pop()
     return { seed: parts, saved: Boolean(kept) }
   }, [active, state, me, key, afterEvent, at])

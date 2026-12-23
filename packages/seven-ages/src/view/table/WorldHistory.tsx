@@ -7,8 +7,8 @@
 // and the timeline.
 //
 // Over the slider is one of two charts, which share its line of time: the land
-// each empire held, or the glory each has gained in all (./GloryGraph.tsx;
-// Lior, 23 Dec 2026).
+// each empire held, or the glory each has gained in all, with what each
+// player bought beside it (./GloryGraph.tsx; Lior, 23 Dec 2026).
 //
 // Different from the platform's history review, which steps through the log
 // move by move and turns the whole screen back: here only the map goes back,
@@ -172,6 +172,7 @@ function turnMarks(moments: WorldMoment[], most: number): { at: number; turn: nu
 /** The timeline over the map's foot: when it is, what happened, how much land each empire held through time, and the buttons to play it. */
 export function HistoryTimeline({ h, compact = false }: { h: History; compact?: boolean }) {
   const { moments, at } = h
+  const players = h.past?.players ?? []
   const [chart, setChart] = useState<'land' | 'glory'>('land')
   const bands = useMemo(() => realmBands(moments), [moments])
   const marks = useMemo(() => turnMarks(moments, compact ? 6 : 14), [moments, compact])
@@ -237,7 +238,7 @@ export function HistoryTimeline({ h, compact = false }: { h: History; compact?: 
         </span>
         <div className="flex overflow-hidden rounded border border-neutral-700" role="group" aria-label="Chart">
           {(['land', 'glory'] as const).map((c) => (
-            <button key={c} type="button" aria-pressed={chart === c} onClick={() => setChart(c)} title={c === 'land' ? 'The land each empire held' : 'All the glory each empire has gained'} className={`px-2 py-0.5 ${chart === c ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
+            <button key={c} type="button" aria-pressed={chart === c} onClick={() => setChart(c)} title={c === 'land' ? 'The land each empire held' : 'All the glory each empire has gained, and each player has bought'} className={`px-2 py-0.5 ${chart === c ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
               {c === 'land' ? 'Land' : 'Glory'}
             </button>
           ))}
@@ -252,7 +253,7 @@ export function HistoryTimeline({ h, compact = false }: { h: History; compact?: 
         {at === 0 && <li className="text-neutral-500">The world before the first empires. Press play to watch it unfold.</li>}
       </ul>
       {chart === 'glory' ? (
-        <GloryGraph moments={moments} at={at} compact={compact} axis={turns}>
+        <GloryGraph moments={moments} players={players} at={at} compact={compact} axis={turns}>
           {slider}
         </GloryGraph>
       ) : (

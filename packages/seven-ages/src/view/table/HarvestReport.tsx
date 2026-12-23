@@ -9,14 +9,15 @@
 // Harvest (`harvestJustHappened`) the panel's tab gets a badge and the desktop
 // brings it to the front once. The H on the action track (TopBar) opens the
 // short form (HarvestPreview: the players' standings in a line each, then
-// every empire ranked by the glory it received), whose Expand button opens the
+// every empire ranked by the glory it received, then the glory bought), whose Expand button opens the
 // full report over the map (HarvestOverlay). The full report is tabbed
 // (HARVEST_TABS), so later views (trends over the turns…) plug in as more tabs:
 //   - Standings: players ranked before and after, the glory moved earlier
 //     this turn (marked ◆), bought glory and Harvest scoring;
 //   - Empires: per player, each empire's total and under it its rows — place,
 //     its value, the best rival's, glory (+green, −red); what scored first,
-//     then dimmed what it missed;
+//     then dimmed what it missed; and last the glory the player bought, by the
+//     empire that paid;
 //   - Categories: every ranked category once, every empire that competed in
 //     it by place, how its value was made, and which tie-breaker applied.
 //
@@ -173,6 +174,33 @@ export function empiresByGlory(t: Table, d: HarvestData): EmpireHarvest[] {
   return rows.sort((a, b) => a.rank - b.rank || seat(a.owner) - seat(b.owner) || t.empireName(a.empireId).localeCompare(t.empireName(b.empireId)))
 }
 
+export interface Purchase {
+  player: PlayerId
+  /** The empire that paid; null for one only the Harvest's own totals tell of. */
+  empireId: EmpireId | null
+  glory: number
+  cost: number | null
+}
+
+/**
+ * The glory bought at this Harvest, by the empire that paid. The Harvest event
+ * only has each player's total (`bought`); who paid comes from the turn's
+ * 'gloryBought' events, and what those don't cover is listed without an empire.
+ */
+export function purchases(t: Table, event: ChronicleEvent): Purchase[] {
+  const d = (event.data ?? {}) as HarvestData
+  const paid = t.g.chronicle.filter((e) => e.kind === 'gloryBought' && e.turn === event.turn && e.seq < event.seq)
+  return playersOf(t, d).flatMap((player) => {
+    const total = d.bought?.[player] ?? 0
+    if (!total) return []
+    const rows = paid
+      .filter((e) => e.players?.[0] === player)
+      .map((e): Purchase => ({ player, empireId: e.empires?.[0] ?? null, glory: Number(e.data?.glory ?? 0), cost: typeof e.data?.cost === 'number' ? e.data.cost : null }))
+    const rest = total - rows.reduce((n, r) => n + r.glory, 0)
+    return rest ? [...rows, { player, empireId: null, glory: rest, cost: null }] : rows
+  })
+}
+
 /** Each player's glory gained over the last turn (its earlier gains and its Harvest: after − start), for the top bar during marker placement (Lior, 20 Dec 2026); null before any Harvest or for an event that predates `before`. */
 export function lastTurnGain(t: Table): { turn: number; byPlayer: Map<PlayerId, number> } | null {
   const ev = harvestEvents(t.g).at(-1)
@@ -224,6 +252,17 @@ function EmpireName({ t, id, className = '' }: { t: Table; id: EmpireId; classNa
     <button type="button" {...empireHover(t, id)} className={`min-w-0 truncate text-left ${className}`} onClick={() => t.g.empires[id]?.homeland && t.goTo(t.g.empires[id].homeland!)}>
       {t.empireName(id)}
     </button>
+  )
+}
+
+/** Who paid for bought glory, and how much: "Romans paid $100". */
+function PaidBy({ t, x }: { t: Table; x: Purchase }) {
+  if (!x.empireId) return <span className="text-neutral-400">From the treasury</span>
+  return (
+    <span className="flex min-w-0 items-baseline gap-1">
+      <EmpireName t={t} id={x.empireId} />
+      {x.cost !== null && <span className="shrink-0 text-neutral-400">paid ${x.cost}</span>}
+    </span>
   )
 }
 
@@ -370,10 +409,11 @@ function LineRow({ t, l }: { t: Table; l: HarvestLine }) {
  * total (most first), under it what it scored, then dimmed what it missed (Lior,
  * 23 Dec 2026: "make it easier to read and parse").
  */
-function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
+function EmpiresTab({ t, d, event }: { t: Table; d: HarvestData; event: ChronicleEvent }) {
   const perPlayer = d.perPlayer ?? {}
   const lines = d.lines ?? []
   const empires = empiresByGlory(t, d)
+  const buys = purchases(t, event)
   const players = playersOf(t, d).sort((a, b) => (perPlayer[b] ?? 0) - (perPlayer[a] ?? 0))
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),28rem))] items-start gap-3">
@@ -381,6 +421,7 @@ function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
         const seat = t.players.find((x) => x.id === p)
         const mine = empires.filter((e) => e.owner === p)
         const bought = d.bought?.[p] ?? 0
+        const paid = buys.filter((x) => x.player === p)
         const total = perPlayer[p] ?? 0
         const harvest = total - bought
         const applied = d.applied?.[p]
@@ -394,7 +435,7 @@ function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
               </span>
               {applied !== undefined && applied !== total && <span className="w-full text-[11px] text-amber-300">Gained {signed(applied)}: glory can't fall below 0, and the glory bank can run out.</span>}
             </div>
-            {mine.length > 0 && (
+            {(mine.length > 0 || bought > 0) && (
               <table className="w-full table-fixed border-collapse tabular-nums">
                 <colgroup>
                   <col />
@@ -436,6 +477,24 @@ function EmpiresTab({ t, d }: { t: Table; d: HarvestData }) {
                     </tbody>
                   )
                 })}
+                {bought > 0 && (
+                  <tbody aria-label={`${t.name(p)} bought glory`}>
+                    <tr className="bg-neutral-800/80">
+                      <th scope="rowgroup" colSpan={4} className="px-2 py-1 text-left font-semibold text-neutral-50">
+                        Bought glory
+                      </th>
+                      <td className={`py-1 pr-1.5 pl-1 text-right text-sm font-bold ${gloryClass({ glory: bought })}`}>{signed(bought)}</td>
+                    </tr>
+                    {paid.map((x, i) => (
+                      <tr key={i} className="text-neutral-100">
+                        <th scope="row" colSpan={4} className="py-0.5 pr-1 pl-2 text-left font-normal">
+                          <PaidBy t={t} x={x} />
+                        </th>
+                        <td className={`py-0.5 pr-1.5 pl-1 text-right font-semibold ${gloryClass(x)}`}>{signed(x.glory)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                )}
               </table>
             )}
           </section>
@@ -531,9 +590,9 @@ function CategoriesTab({ t, d }: { t: Table; d: HarvestData }) {
 }
 
 /** The full report's tabs, in order: a later view (trends over the turns…) is one more entry. */
-export const HARVEST_TABS: { id: string; label: string; render: (t: Table, d: HarvestData) => ReactNode }[] = [
+export const HARVEST_TABS: { id: string; label: string; render: (t: Table, d: HarvestData, event: ChronicleEvent) => ReactNode }[] = [
   { id: 'standings', label: 'Standings', render: (t, d) => <StandingsTab t={t} d={d} /> },
-  { id: 'empires', label: 'Empires', render: (t, d) => <EmpiresTab t={t} d={d} /> },
+  { id: 'empires', label: 'Empires', render: (t, d, event) => <EmpiresTab t={t} d={d} event={event} /> },
   { id: 'categories', label: 'Categories', render: (t, d) => <CategoriesTab t={t} d={d} /> },
 ]
 
@@ -568,7 +627,7 @@ export function HarvestReport({ t, event, initialTab = 'standings' }: { t: Table
             ))}
           </div>
           <div role="tabpanel" aria-label={current.label}>
-            {current.render(t, d)}
+            {current.render(t, d, event)}
           </div>
         </>
       )}
@@ -581,6 +640,7 @@ export function HarvestPreview({ t, event, onExpand, nav }: { t: Table; event: C
   const d = (event.data ?? {}) as HarvestData
   const rows = standings(t, d)
   const empires = empiresByGlory(t, d)
+  const buys = purchases(t, event)
   return (
     <section className="flex flex-col gap-1.5 text-xs text-neutral-200" aria-label={`Harvest of turn ${event.turn} preview`} data-key-role="info">
       <div className="flex items-center gap-1">
@@ -600,6 +660,7 @@ export function HarvestPreview({ t, event, onExpand, nav }: { t: Table; event: C
               </span>
               <Dot t={t} p={s.player} />
               <span className="min-w-0 flex-1 truncate">{t.name(s.player)}</span>
+              {s.bought !== 0 && <span className="shrink-0 text-neutral-300">bought {signed(s.bought)}</span>}
               {s.earlier !== 0 && (
                 <span className={`shrink-0 ${turnClass}`} title="Earlier this turn, before the Harvest">
                   {TURN_MARK}
@@ -642,6 +703,23 @@ export function HarvestPreview({ t, event, onExpand, nav }: { t: Table; event: C
               )
             })}
           </ol>
+        </div>
+      )}
+      {buys.length > 0 && (
+        <div>
+          <h4 className="mt-1 mb-0.5 text-[10px] text-neutral-500 uppercase">Bought glory</h4>
+          <ul className="flex flex-col gap-0.5" aria-label="Bought glory">
+            {buys.map((x, i) => (
+              <li key={i} className={`flex items-baseline gap-1.5 rounded px-1 py-px ${x.player === t.me ? 'bg-neutral-800/70' : ''}`}>
+                <Dot t={t} p={x.player} />
+                <span className="shrink-0 text-neutral-200">{t.name(x.player)}</span>
+                <span className="min-w-0 flex-1 text-neutral-400">
+                  <PaidBy t={t} x={x} />
+                </span>
+                <strong className={`w-8 shrink-0 text-right tabular-nums ${gloryClass(x)}`}>{signed(x.glory)}</strong>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

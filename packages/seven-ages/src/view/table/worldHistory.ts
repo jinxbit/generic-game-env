@@ -18,7 +18,7 @@ import type { GameState as PlatformState } from '@game-platform/sdk'
 import type { PastStates, PastStep } from '@game-platform/sdk/ui'
 import { ageOf } from '../../data/progress.ts'
 import type { HarvestLine } from '../../engine/harvest.ts'
-import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData } from '../../types.ts'
+import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData, PlayerId } from '../../types.ts'
 
 export interface WorldMoment {
   turn: number
@@ -35,6 +35,8 @@ export interface WorldMoment {
   held: Record<EmpireId, number>
   /** All the glory each empire has brought its player so far, fallen empires included (gloryAfter). */
   glory: Record<EmpireId, number>
+  /** All the glory each player has bought so far (boughtAfter): the player's, not an empire's. */
+  bought: Record<PlayerId, number>
   /** The last chronicle event by then, to date the moment from the annals (yearsOf). */
   seq: number
 }
@@ -54,6 +56,7 @@ interface Mark {
   moments: number
   pending: ChronicleEvent[]
   glory: Record<EmpireId, number>
+  bought: Record<PlayerId, number>
   seq: number
 }
 
@@ -110,8 +113,8 @@ function heldLand(g: GameData): Record<EmpireId, number> {
 /**
  * Each empire's glory after `events`, on top of `soFar`: its scoring in every
  * Harvest, and what it won or lost in between (immediate glory, penalties).
- * Glory a player buys belongs to no empire, so it is not here; and a player's
- * total never goes below 0, which an empire's own sum doesn't know.
+ * Glory a player buys belongs to no empire, so it is apart (boughtAfter); and a
+ * player's total never goes below 0, which an empire's own sum doesn't know.
  */
 function gloryAfter(soFar: Record<EmpireId, number>, events: ChronicleEvent[]): Record<EmpireId, number> {
   let out = soFar
@@ -126,7 +129,17 @@ function gloryAfter(soFar: Record<EmpireId, number>, events: ChronicleEvent[]): 
   return out
 }
 
-function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, seq: number): WorldMoment {
+/** The glory each player has bought after `events`, on top of `soFar`; it counts from the Harvest it was bought in. */
+function boughtAfter(soFar: Record<PlayerId, number>, events: ChronicleEvent[]): Record<PlayerId, number> {
+  let out = soFar
+  for (const e of events) {
+    if (e.kind !== 'harvest') continue
+    for (const [p, n] of Object.entries((e.data?.bought as Record<PlayerId, number> | undefined) ?? {})) if (n) out = { ...out, [p]: (out[p] ?? 0) + n }
+  }
+  return out
+}
+
+function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, bought: Record<PlayerId, number>, seq: number): WorldMoment {
   return {
     turn: g.turn,
     age: Math.max(1, ...Object.values(g.empires).map((e) => ageOf(e.level))),
@@ -136,6 +149,7 @@ function moment(g: GameData, before: GameData | undefined, events: ChronicleEven
     battles: [...new Set(events.filter((e) => e.kind === 'battle').flatMap((e) => e.areas ?? []))],
     held: heldLand(g),
     glory,
+    bought,
     seq,
   }
 }
@@ -197,6 +211,8 @@ export function worldHistory(): WorldHistory {
   let pending: ChronicleEvent[] = []
   /** Each empire's glory so far. */
   let glory: Record<EmpireId, number> = {}
+  /** The glory each player has bought so far. */
+  let bought: Record<PlayerId, number> = {}
   /** The last chronicle event seen. */
   let seq = -1
   let marks: Mark[] = []
@@ -207,8 +223,9 @@ export function worldHistory(): WorldHistory {
     done = []
     state = past.start
     glory = {}
+    bought = {}
     seq = gameOf(state).chronicle.at(-1)?.seq ?? -1
-    moments = [moment(gameOf(state), undefined, [], glory, seq)]
+    moments = [moment(gameOf(state), undefined, [], glory, bought, seq)]
     pending = []
     marks = []
   }
@@ -226,6 +243,7 @@ export function worldHistory(): WorldHistory {
     moments = moments.slice(0, mark.moments)
     pending = [...mark.pending]
     glory = mark.glory
+    bought = mark.bought
     seq = mark.seq
   }
 
@@ -241,12 +259,13 @@ export function worldHistory(): WorldHistory {
     for (let i = g.chronicle.length - 1; i >= 0 && g.chronicle[i].seq > seq; i--) fresh.unshift(g.chronicle[i])
     seq = fresh.at(-1)?.seq ?? seq
     glory = gloryAfter(glory, fresh)
+    bought = boughtAfter(bought, fresh)
     pending.push(...fresh.filter((e) => TOLD.has(e.kind)))
     if (fresh.some((e) => HEADLINES.has(e.kind)) || changedAreas(last.game, g).length) {
-      moments.push(moment(g, last.game, pending, glory, seq))
+      moments.push(moment(g, last.game, pending, glory, bought, seq))
       pending = []
     }
-    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, seq })
+    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, bought, seq })
   }
 
   return {
@@ -262,7 +281,7 @@ export function worldHistory(): WorldHistory {
         since = performance.now()
       }
       const last = moments[moments.length - 1]
-      return [...moments, moment(gameOf(state!), last.game, pending, glory, seq)]
+      return [...moments, moment(gameOf(state!), last.game, pending, glory, bought, seq)]
     },
   }
 }

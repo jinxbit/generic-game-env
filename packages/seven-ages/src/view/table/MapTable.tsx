@@ -240,7 +240,9 @@ function stepMarks(t: Table, focus: number | null) {
   const dimmed: AreaId[] = []
   const badges: Record<AreaId, { text: string; tone?: 'ok' | 'off' | 'info' | 'danger' }> = {}
   if (t.moving) {
-    for (const a of t.moving.highlight) highlight.add(a)
+    // Destination first (../useMovePlan.ts): any area can be pressed, so none is outlined until one is; then the areas whose units can get there.
+    if (t.moving.source === 'christianity') for (const a of t.moving.highlight) highlight.add(a)
+    else for (const r of t.moving.reaching) highlight.add(r.start)
     for (const [to, paths] of t.moving.targets) badges[to] = { text: t.moving.source === 'christianity' ? 'convert' : `${Math.max(...[...paths.values()].map((p) => p.length))} mp`, tone: 'info' }
   }
   // Upkeep: units left unpaid in the plan (gone from the preview), and every area of the empire to pick from.
@@ -738,9 +740,9 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const mergeHighlight = useStable(marks.mergeHighlight)
   const dimmed = useStable(marks.dimmed)
   const badges = useStable(marks.badges)
-  const rings = useStable(t.mode === 'history' ? undefined : t.moving?.starts.map((x) => x.area))
-  // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026).
-  const picked = useStable(t.mode !== 'history' && t.building ? t.buildPicks : undefined)
+  const rings = useStable(t.mode === 'history' ? undefined : t.moving?.target ? undefined : t.moving?.starts.map((x) => x.area))
+  // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026); planning moves, every area units are sent from.
+  const picked = useStable(t.mode === 'history' ? undefined : t.building ? t.buildPicks : t.moving?.origins)
   const arrows = useStable(t.mode === 'history' ? undefined : t.moving?.arrows)
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
@@ -761,6 +763,14 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
     const areas = e && t.mode !== 'history' ? empireFocusAreas(t, e) : []
     if (areas.length) setGlide((x) => ({ areas, key: x.key + 1 }))
   }, [acting]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Sending units to an area: once the first origin is picked the panel comes up over half of a phone's map, so the map fits the destination and every area that can still be added
+  // into what is left (after the panel has opened: hence the wait).
+  const sending = t.mode !== 'history' && t.moving?.origins.length ? t.moving.target : null
+  useEffect(() => {
+    if (!sending) return
+    const timer = setTimeout(() => setGlide((x) => ({ areas: [sending, ...new Set(t.moving?.reaching.map((r) => r.start))], key: x.key + 1 })), 350)
+    return () => clearTimeout(timer)
+  }, [sending]) // eslint-disable-line react-hooks/exhaustive-deps
   const b = t.building
   const onSelect = useLatest((a: AreaId) => {
     // The History map is only looked at: a click never plays, plans or picks anything.
@@ -770,7 +780,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
       onAreaPick?.(next)
       return
     }
-    if (t.moving) return t.moving.clickArea(a)
+    if (t.moving) return t.moving.source === 'manoeuvre' ? t.moving.tapArea(a) : t.moving.clickArea(a)
     // An event card's area question: a click on one of its areas answers it (Lior, 19 Dec 2026: choose on the map).
     if (t.eventPick?.areas.includes(a)) return t.eventPick.pick(a)
     if (placingNow(t) && placingAreas(t).includes(a)) return placeAt(t, a)
@@ -836,7 +846,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
         arrows={arrows}
         onArrowClick={t.moving ? onArrowClick : undefined}
         onArrowDrop={t.moving ? onArrowDrop : undefined}
-        selected={t.mode === 'history' ? history.area : t.moving ? t.moving.origin : t.selected}
+        selected={t.mode === 'history' ? history.area : t.moving ? (t.moving.target ?? t.moving.origin) : t.selected}
         onSelect={onSelect}
         onHover={setHover}
       />
@@ -1081,7 +1091,7 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const [planTarget, setPlanTarget] = useState<HTMLDivElement | null>(null)
   const submit = useSubmitMirror(planTarget)
   // No ring menus on the map on a phone (MapStage): an area opened for a manoeuvre brings the Orders up with its choices; one picked to build in, its builds.
-  const movingFrom = t.moving?.origin ?? null
+  const movingFrom = t.moving?.origin ?? (t.moving?.origins.join('|') || null)
   const buildArea = t.building && t.selected && t.building.areas.some((a) => a.id === t.selected && (a.choices.length || a.unavailable.length)) ? t.selected : null
   // An area picked to build in brings the Orders up on its builds (./Orders.tsx BuildPicker), where more areas can be picked
   // (Lior, 17 Dec 2026: one build panel, the Orders, rather than a Build tab of its own).

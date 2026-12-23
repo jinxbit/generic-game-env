@@ -6,7 +6,7 @@ const available = [{ version: 15, note: 'Fifteen.' }, { version: 16, note: 'Sixt
 const panel = (choosing = false) => {
   const onApply = vi.fn()
   const onDismiss = vi.fn()
-  render(<RulesUpdatePanel title="7 Ages" current={14} available={available} takesHold="from the next turn" choosing={choosing} busy={false} onApply={onApply} onDismiss={onDismiss} />)
+  render(<RulesUpdatePanel title="7 Ages" current={14} available={available} choosing={choosing} busy={false} onApply={onApply} onDismiss={onDismiss} />)
   return { onApply, onDismiss }
 }
 

@@ -141,9 +141,12 @@ describe('Shark through the Edge Functions', () => {
     await check(2)
     await move()
     await check(2)
-    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
+    // Anyone may take the move back, but the rules change only its owner.
+    expect(await stack.undoAction(USERS[1], GAME_ID)).toMatchObject({ ok: true })
+    expect(await stack.undoAction(USERS[1], GAME_ID)).toMatchObject({ ok: false, status: 403 })
     expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject({ ok: true })
     await check(1)
+    expect(await stack.redoAction(USERS[1], GAME_ID)).toMatchObject({ ok: false, status: 403 })
     // The undone change is nobody's move, so whoever is next plays on under the old rules.
     await move()
     await check(1)

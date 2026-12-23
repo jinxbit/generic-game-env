@@ -5,7 +5,7 @@ import { RulesUpdatePanel } from '../components/RulesUpdatePanel'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { GameLogPanel } from '../components/GameLogPanel'
 import { copyText } from '@game-platform/sdk/copyText'
-import { applyAction, availableRules, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyAction, availableRules, createGameLogBuilder, isFrameworkAction, type ChronicleChatLine, findGameDefinition, redactGameLog, replayActions, currentActorId, applyRedoAction, applyUndoAction, buildGameLogFromViewerEntries, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, resolveHistory, moveReviewStops, nextStop, previousStop, sinceLastTurnStop, turnReviewStops, type ViewerLogEntry, type Action, type ActionResult, type GameState as EngineGameState } from '@game-platform/sdk'
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { useGameUi } from '../games/ui'
 import { useAuth } from '../hooks/useAuth'
@@ -551,6 +551,12 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   }, [game, genesis, gameState, isHotseat, isAdmin])
   const undoBlockedByReveal = undoLockedByReveal && !(adminModeActive && canAdminOverride)
 
+  /** Taking a rules change back, or bringing it again, is up to whoever may make one. */
+  const rulesChangeLocked = useMemo(
+    () => (gameState && !canChangeRules ? { undo: movesRulesChange(gameState.actionHistory, 'undo'), redo: movesRulesChange(gameState.actionHistory, 'redo') } : { undo: false, redo: false }),
+    [gameState, canChangeRules],
+  )
+
   // Assigned during render so the very next fetch already sees it.
   deltaContextRef.current = genesis ? { genesis } : null
 
@@ -797,9 +803,10 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
    * the game back one logged entry. Deliberately not gated on `me` (which is
    * null in some hotseat/post-game states); `me` only narrates who undid.
    * Undo is a logged UNDO_ACTION replayed from genesis (@game-platform/sdk's undoRedo.ts),
-   * so every client sees the same result and it survives a reload. The one
-   * exception is lockRevealedInformationEnabled (undoLockedByReveal above):
-   * the server refuses an enforced game's undo itself, and a client-trusted
+   * so every client sees the same result and it survives a reload. The
+   * exceptions are a rules change, which is the owner's or an admin's to take
+   * back (movesRulesChange), and lockRevealedInformationEnabled
+   * (undoLockedByReveal above): the server refuses an enforced game's undo itself, and a client-trusted
    * game's is refused here, against the freshest state writeWithRetry has.
    */
   async function handleUndo() {
@@ -814,6 +821,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       }
       const override = adminModeActive && canAdminOverride
       const result = await writeWithRetry((state) => {
+        if (!canChangeRules && movesRulesChange(state.actionHistory, 'undo')) return { ok: false, error: RULES_CHANGE_OWNER_ONLY }
         const genesisForState = buildGenesisState(game, players, state.setupRandom)
         // Replayed once and handed to the lock check, which would otherwise replay it again.
         const undone = applyUndoAction(genesisForState, state, me?.id ?? null)
@@ -849,7 +857,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
         setActionError(result.ok ? null : simpleError(result.error))
         return
       }
-      const result = await writeWithRetry((state) => applyRedoAction(buildGenesisState(game, players, state.setupRandom), state, me?.id ?? null))
+      const result = await writeWithRetry((state) =>
+        !canChangeRules && movesRulesChange(state.actionHistory, 'redo') ? { ok: false, error: RULES_CHANGE_OWNER_ONLY } : applyRedoAction(buildGenesisState(game, players, state.setupRandom), state, me?.id ?? null),
+      )
       setActionError(result.ok ? null : simpleError(result.error))
     } catch (err) {
       setActionError(toAppError(err, 'Failed to redo'))
@@ -1323,10 +1333,12 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       {(submitting || movesAheadCount > 0) && <span className="text-xs text-neutral-500">Sending…</span>}
       <button
         type="button"
-        disabled={undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal}
+        disabled={undoing || isReviewingHistory || !gameState || !historyPointer.canUndo || undoBlockedByReveal || rulesChangeLocked.undo}
         onClick={() => void handleUndo()}
         title={
-          undoBlockedByReveal
+          rulesChangeLocked.undo
+            ? RULES_CHANGE_OWNER_ONLY
+            : undoBlockedByReveal
             ? 'That move revealed information to the players, so only the room owner or an admin, with admin mode on, can undo it.'
             : 'Undo the last action — any player can do this, at any time, even after the game has ended.'
         }
@@ -1336,9 +1348,9 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
       </button>
       <button
         type="button"
-        disabled={redoing || isReviewingHistory || !historyPointer.canRedo}
+        disabled={redoing || isReviewingHistory || !historyPointer.canRedo || rulesChangeLocked.redo}
         onClick={() => void handleRedo()}
-        title="Redo the last undone action."
+        title={rulesChangeLocked.redo ? RULES_CHANGE_OWNER_ONLY : 'Redo the last undone action.'}
         className="rounded-md border border-neutral-700 px-3 py-1 text-sm hover:border-neutral-500 disabled:opacity-50"
       >
         {redoing ? 'Redoing…' : 'Redo'}
@@ -1505,7 +1517,6 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
           title={gameDefinition?.title ?? game.name}
           current={gameState.rulesVersion}
           available={newerRules}
-          takesHold={findGameDefinition(game.game_type, newestRules)?.rulesUpdates?.takesHold ?? 'at once'}
           choosing={choosingRules}
           busy={submitting}
           onApply={(version) => void handleChangeRules(version)}

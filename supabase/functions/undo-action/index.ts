@@ -9,7 +9,9 @@
 // Allowed for any seated player (or the room owner/an admin), at any time:
 // moving the pointer is non-destructive. Discarding the undone tail only
 // happens when a *new* action is submitted behind the tip — that's gated in
-// apply-action, not here. The one exception: in a game created with
+// apply-action, not here. Two exceptions: taking back a change of the rules
+// version (movesRulesChange, packages/sdk/src/changeRules.ts) is the room
+// owner's or an admin's, as making it is; and in a game created with
 // `lockRevealedInformationEnabled`, undoing a move that revealed hidden or
 // random information (isUndoLockedByReveal, packages/sdk/src/undoRedo.ts)
 // takes the room owner or an admin with room admin mode on — the same
@@ -17,7 +19,7 @@
 //
 // Request body: `{ gameId: string }` — no action payload, by design. The
 // response's `state` is redacted the same way apply-action's is.
-import { applyUndoAction, historyWithUndo, isUndoLockedByReveal, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyUndoAction, historyWithUndo, isUndoLockedByReveal, movesRulesChange, RULES_CHANGE_OWNER_ONLY, type GameState as EngineGameState } from '@game-platform/sdk'
 import {
   buildGenesisState,
   getCallerUserId,
@@ -74,6 +76,9 @@ serveGameEndpoint('undo-action', async (req) => {
   const isSeated = ctx.players.some((p) => p.user_id === callerUserId)
   if (!isSeated && !ctx.isOwnerOrAdmin) {
     return jsonResponse(403, { ok: false, error: 'Only a seated player (or the room owner/an admin) may undo.' })
+  }
+  if (!ctx.isOwnerOrAdmin && movesRulesChange(ctx.gameState.state.actionHistory, 'undo')) {
+    return jsonResponse(403, { ok: false, error: RULES_CHANGE_OWNER_ONLY })
   }
 
   if (!genesisInputs) return jsonResponse(404, { ok: false, error: 'Game not found.' })

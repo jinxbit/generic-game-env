@@ -66,7 +66,7 @@ export interface SetAdminModeAction {
  * Moves a running game to newer rules (./changeRules.ts): the entries after
  * it are played, and replayed, under `rulesVersion`. An ordinary step for
  * undo and redo, so undoing it gives the old rules back, and undoing past it
- * plays on under them. Who may submit it (the room owner or a site admin) is
+ * plays on under them. Who may submit it, undo it or redo it (the room owner or a site admin) is
  * checked by the caller, as for SET_ADMIN_MODE; `playerId` is narration only.
  */
 export interface ChangeRulesAction {

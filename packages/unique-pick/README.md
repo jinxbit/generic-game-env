@@ -203,13 +203,13 @@ platform shows the room's owner a banner when one is out (Apply or Ignore) and
 has "Change rules version" in the room menu. The change is an entry of the
 game's log (`CHANGE_RULES`, `packages/sdk/src/changeRules.ts`), so the moves
 before it still replay under the old rules, the ones after it under the new,
-and Undo takes it back. The new definition allows it by setting
+and Undo takes it back (the owner's or an admin's only, like the change). The new definition allows it by setting
 `rulesUpdates`: `from` (the oldest version a game can move on from), `notes`
-(one plain sentence per version on what changed), `takesHold` (when it starts
-to count) and, for a game that keeps on its state which rules apply,
-`adopt(state, fromVersion)`. Shark's needs no `adopt`; 7 Ages'
-(`packages/seven-ages/src/engine/rulesUpdates.ts`) waits for the next turn.
-`adopt` is replayed like any rule, so don't change what it does for a version
+(one plain sentence per version on what changed) and, for a game that keeps on
+its state which rules apply, `adopt(state, fromVersion, random)`. The new rules
+count at once, also in the middle of a turn, so `adopt` must leave a position
+that can be played on. Shark's needs no `adopt`; 7 Ages' is
+`packages/seven-ages/src/engine/rulesUpdates.ts`. `adopt` is replayed like any rule, so don't change what it does for a version
 that has shipped.
 
 ## Making a new game in its own repo

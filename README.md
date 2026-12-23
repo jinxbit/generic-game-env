@@ -874,7 +874,7 @@ always replays under it, so a rules change that would alter existing games
 ships as a new version registered alongside the old one (see the game package
 README). The room's owner (or a site admin) can move a running game to newer
 rules: a banner offers it when a version comes out, and the room menu has
-"Change rules version". The change is an entry of the game's log, so replay,
+"Change rules version"; only they can undo it. The change is an entry of the game's log, so replay,
 undo and history review use the right rules before and after it.
 
 ## What's not built yet

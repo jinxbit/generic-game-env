@@ -26,7 +26,6 @@ import { closePrompt, openPrompt } from './setup.ts'
 import { beginStart, resumeChosenStart, resumeStartPicked } from './start.ts'
 import { beginTrade, resumeTrade, takeTradeCardsBack } from './trade.ts'
 import { adjacentDiscardGlory, discardEmpire, endOfAction, trimKingdoms } from './upkeep.ts'
-import { takeOnNewRules } from './rulesUpdates.ts'
 import { marriageActionEnds } from './marriage.ts'
 
 export const ACTIONS: ActionKind[] = ['start', 'production', 'trade', 'manoeuvre', 'destiny', 'civilise', 'discard']
@@ -83,7 +82,6 @@ export function nonEmpireAllowance(ctx: Ctx, player: PlayerId): number {
 export function beginTurn(ctx: Ctx): void {
   const g = ctx.g
   g.turn += 1
-  takeOnNewRules(ctx)
   // A room started before rules versions 16 and 18 can take on their Start empire timing from a turn on (option `startChoiceFromTurn`, Lior's game, 19 Dec 2026).
   if (ctx.opts.startChoiceFromTurn && g.turn >= ctx.opts.startChoiceFromTurn) {
     g.chosenStart = true

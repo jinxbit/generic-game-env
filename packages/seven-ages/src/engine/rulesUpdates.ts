@@ -4,16 +4,22 @@
 //
 // Which rules apply is kept as flags on the game (GameData.tighterAsks, …),
 // set at genesis from the room's version. A running game that moves to newer
-// rules gets the flags of the versions in between at the start of its next
-// turn, when no action, window or battle is half done under the old ones.
+// rules gets the flags of the versions in between at once, also in the middle
+// of an action or a battle (Lior, 23 Dec 2026: "rules update whenever
+// room/site admin updates them - immediately"). What is half done then goes on
+// under the new rules, and the switch keeps it playable:
+// - kingdom units in the battle being fought are not among those that leave
+//   the map (trimKingdoms);
+// - a card already played, waiting for the others' answers, still works as it
+//   was played (CeEventPlay.answered).
+// A card window that is open stays open; cards that now have another moment
+// can only be passed on in it.
 //
 // A new rules version adds its line to LATER_RULES. rulesUpdates.test.ts fails
 // without it: a game moved to the newest rules must end up with the rules a
 // new room starts with. This replaces the `…FromTurn` options (../types.ts),
 // which stay for the games that have them.
 
-import type { GameState } from '@game-platform/sdk'
-import type { GameData, GameOptions } from '../types.ts'
 import type { Ctx } from './context.ts'
 import { withLateBorders } from './map.ts'
 import { trimKingdoms } from './upkeep.ts'
@@ -47,15 +53,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))
 
-/** RulesUpdates.adopt: the change waits on the game for the next turn (takeOnNewRules). A second change before then goes on from the first. */
-export function adoptRules(state: GameState<GameData, GameOptions>, fromVersion: number): GameState<GameData, GameOptions> {
-  return { ...state, game: { ...state.game, newRules: { from: state.game.newRules?.from ?? fromVersion, to: state.rulesVersion } } }
-}
-
-/** At the start of a turn: the rules the game moved to since the last one begin to count. */
-export function takeOnNewRules(ctx: Ctx): void {
-  const change = ctx.g.newRules
-  if (!change) return
-  delete ctx.g.newRules
-  for (const r of LATER_RULES) if (r.version > change.from && r.version <= change.to) r.takeOn(ctx)
+/** The rules of every version after `from` up to `to` begin to count. */
+export function takeOnRules(ctx: Ctx, from: number, to: number): void {
+  for (const r of LATER_RULES) if (r.version > from && r.version <= to) r.takeOn(ctx)
 }

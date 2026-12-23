@@ -9,16 +9,18 @@ import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import type { Ctx } from '../engine/context.ts'
 import { playEvent } from '../engine/events.ts'
+import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { beginTurn, resumeWindow, runAction } from '../engine/turn.ts'
 import { passWindow, windowCards } from '../engine/windows.ts'
 import { tradeCard, tradeWith } from '../engine/trade.ts'
-import { contextFor, pendingOf } from '../rules.ts'
+import { answerReaction, contextFor, pendingOf } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
 const card = (no: number) => CE_ID_BASE + no
 const CRACK_TRADER = 98
 const JOINT_VENTURE = 85
+const BAD_AUGURY = 15
 
 function raise(ctx: Ctx, no: number, owner: string, area: string): Empire {
   const id = `e${no}`
@@ -101,6 +103,18 @@ describe('Crack Trader once the partner is chosen (rules version 22)', () => {
     pass(ctx)
     tradeWith(ctx, 'p1', x.id)
     expect(ctx.g.window).toBeUndefined()
+  })
+
+  it('played under the old rules and waiting for an answer, it still works when the rules change meanwhile', () => {
+    const { ctx, e } = trading(false, 'p2', [])
+    ctx.g.players.p1.hand.push(card(BAD_AUGURY))
+    expect(ctx.g.window?.moment).toBe('tradeStart')
+    playEvent(ctx, 'p2', card(CRACK_TRADER), e.id)
+    expect(ctx.g.reaction?.asked).toEqual(['p1'])
+    takeOnRules(ctx, 21, 22)
+    answerReaction(ctx, 'p1', undefined)
+    expect(ctx.g.reaction).toBeUndefined()
+    expect(e.eventEffects?.some((x) => x.effect === 'crackTrader')).toBe(true)
   })
 
   it('crackTraderFromTurn turns it on at the start of that turn', () => {

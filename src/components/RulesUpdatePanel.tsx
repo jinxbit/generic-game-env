@@ -11,7 +11,6 @@ export function RulesUpdatePanel({
   title,
   current,
   available,
-  takesHold,
   choosing = false,
   busy,
   onApply,
@@ -22,8 +21,6 @@ export function RulesUpdatePanel({
   current: number
   /** The versions it can move to, oldest first; never empty. */
   available: AvailableRules[]
-  /** When new rules start to count (RulesUpdates.takesHold). */
-  takesHold: string
   /** Opened from the menu, with the choice laid out, rather than shown as the banner. */
   choosing?: boolean
   busy: boolean
@@ -71,7 +68,7 @@ export function RulesUpdatePanel({
               </li>
             ))}
           </ul>
-          <p className="text-xs text-sky-300">A version includes the ones before it. The new rules count {takesHold}; what has been played stays as it was. Undo takes the change back.</p>
+          <p className="text-xs text-sky-300">A version includes the ones before it. The new rules count at once; what has been played stays as it was. Undo takes the change back.</p>
         </>
       )}
     </section>

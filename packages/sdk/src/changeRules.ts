@@ -1,5 +1,7 @@
-import type { ChangeRulesAction } from './actions.ts'
+import type { ChangeRulesAction, LoggedAction } from './actions.ts'
+import { redoableTail, undoTarget } from './historyFold.ts'
 import { definitionFor, findGameDefinition, listRulesVersions } from './registry.ts'
+import type { Random } from './random.ts'
 import type { ActionResult, GameState } from './types.ts'
 
 /**
@@ -22,15 +24,15 @@ export interface RulesUpdates<S = GameState> {
   from: number
   /** By version: what it changed for a game that moves to it, one plain sentence for the players. Every version after `from`. */
   notes: Record<number, string>
-  /** When the new rules start to count, to end "They count …", e.g. "at once" or "from the next turn". */
-  takesHold: string
   /**
    * Brings `state` (its `rulesVersion` already the new one) over from
    * `fromVersion`. Only needed by a game that keeps on its state which rules
    * apply. Pure, and as frozen as any other rule: logged changes replay
-   * through it. Never mutates its input.
+   * through it. Never mutates its input. The change counts from this very
+   * entry, whatever is half done on the table, so it must leave a position
+   * that can be played on; `random` is for a rule that has to draw to do so.
    */
-  adopt?(state: S, fromVersion: number): S
+  adopt?(state: S, fromVersion: number, random: Random): S
 }
 
 /** One version a game could move to. */
@@ -54,7 +56,7 @@ export function availableRules(state: GameState): AvailableRules[] {
 }
 
 /** CHANGE_RULES. Only to newer rules: undo is the way back. */
-export function applyChangeRules(state: GameState, action: ChangeRulesAction): ActionResult {
+export function applyChangeRules(state: GameState, action: ChangeRulesAction, random: Random): ActionResult {
   if (state.status !== 'active') return { ok: false, error: `Game is not active (status: ${state.status})` }
   const to = action.rulesVersion
   if (!Number.isInteger(to) || to <= state.rulesVersion) return { ok: false, error: `This game already plays by rules version ${state.rulesVersion}; it can only move to newer rules.` }
@@ -63,14 +65,28 @@ export function applyChangeRules(state: GameState, action: ChangeRulesAction): A
   const updates = target.rulesUpdates
   if (!updates || state.rulesVersion < updates.from) return { ok: false, error: `A game under way can't move from rules version ${state.rulesVersion} to ${to}.` }
   const next: GameState = { ...state, rulesVersion: to, startRulesVersion: startingRulesVersion(state) }
-  return { ok: true, state: updates.adopt ? updates.adopt(next, state.rulesVersion) : next }
+  return { ok: true, state: updates.adopt ? updates.adopt(next, state.rulesVersion, random) : next }
 }
+
+/**
+ * Whether an Undo (or a Redo) right now would take back (or bring back) a
+ * rules change. Which rules a room plays by is its owner's or an admin's
+ * decision, so unlike any other undo this one is only theirs too: checked by
+ * the undo-action/redo-action Edge Functions and by GamePage.tsx.
+ */
+export function movesRulesChange(history: LoggedAction[], way: 'undo' | 'redo'): boolean {
+  const entry = way === 'undo' ? undoTarget(history) : redoableTail(history)[0]
+  return entry?.action.type === 'CHANGE_RULES'
+}
+
+/** Why someone else's is refused. */
+export const RULES_CHANGE_OWNER_ONLY = 'That was a change of the rules version, so only the room owner or an admin can undo or redo it.'
 
 /** The log's lines for a change from `before` to `after`: the change, then what each version brought. */
 export function describeRulesChange(before: GameState, after: GameState): string[] {
   const updates = definitionFor(after).rulesUpdates
   return [
-    `to rules version ${after.rulesVersion} (was ${before.rulesVersion})${updates ? `. The new rules count ${updates.takesHold}` : ''}.`,
+    `to rules version ${after.rulesVersion} (was ${before.rulesVersion}).`,
     ...listRulesVersions(after.gameType)
       .filter((d) => d.rulesVersion > before.rulesVersion && d.rulesVersion <= after.rulesVersion)
       .flatMap((d) => (updates?.notes[d.rulesVersion] ? [`Rules version ${d.rulesVersion}: ${updates.notes[d.rulesVersion]}`] : [])),

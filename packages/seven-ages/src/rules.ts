@@ -63,7 +63,7 @@ import { MAX_ANNAL_ENTRIES, MAX_ANNAL_TEXT, MAX_LEDGER } from './chronicleAnnals
 import { ANNALS_GUIDE_VERSION, MAX_POINTS_PER_PASS, MAX_SOURCES_PER_PASS, MAX_SOURCE_TEXT } from './chronicleSources.ts'
 import { MAX_PODCAST_LINES, PODCAST_GUIDE_VERSION } from './chroniclePodcast.ts'
 import { MAX_STORY_TEXT, STORY_GUIDE_VERSION } from './chronicleStories.ts'
-import { adoptRules, RULES_NOTES, UPDATES_FROM } from './engine/rulesUpdates.ts'
+import { RULES_NOTES, takeOnRules, UPDATES_FROM } from './engine/rulesUpdates.ts'
 import { applyScenario, scenarioOptions, SCENARIOS } from './scenarios.ts'
 import type { AnnalEntry, AnnalMeta, AreaState, GameAction, GameData, GameOptions, MapData, NotePlan, PlayerData, PlayerId, StanceEntry, Step, StoryNarrator } from './types.ts'
 import { CIVILISE_PARTS, BUILD_PLAN_PARTS, type CivilisePart, type BuildPlanPart } from './types.ts'
@@ -340,6 +340,14 @@ export function contextFor(state: GameState, random: Random | null): Ctx {
     names: Object.fromEntries(state.players.map((p) => [p.id, p.displayName])),
     hidden: !!state.hiddenInformationEnabled,
   }
+}
+
+/** RulesUpdates.adopt: a running game takes on newer rules at once (engine/rulesUpdates.ts). */
+function adoptRules(state: GameState, fromVersion: number, random: Random): GameState {
+  const ctx = contextFor(state, random)
+  ctx.g.lastEvents = []
+  takeOnRules(ctx, fromVersion, state.rulesVersion)
+  return withEnvelope(state, ctx.g)
 }
 
 // ---------------------------------------------------------------- setup
@@ -1394,7 +1402,7 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
   rulesVersion: 27,
-  rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, takesHold: 'from the next turn', adopt: adoptRules },
+  rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
   minPlayers: 2,

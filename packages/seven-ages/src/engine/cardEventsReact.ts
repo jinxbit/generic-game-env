@@ -407,7 +407,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     run(ctx, play) {
       const key = onSide(ctx, play)
       const c = conflictNow(ctx)
-      if (ctx.g.tighterAsks) {
+      if (ctx.g.tighterAsks && !play.answered) {
         if (play.moment !== 'retreat' || !c.pendingRetreat) fail('Play Rout when a side retreats.')
         if (c.pendingRetreat.side !== key) fail('Play Rout on the side retreating.')
       }
@@ -625,7 +625,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     at: ['tradeStart', 'tradeBegun'],
     can: (ctx, _player, moment) => (moment === 'tradeBegun') === Boolean(ctx.g.crackTraderAtTrade),
     run(ctx, play) {
-      if ((play.moment === 'tradeBegun') !== Boolean(ctx.g.crackTraderAtTrade)) fail(ctx.g.crackTraderAtTrade ? 'Crack Trader can’t be played in a Trade before its partner is chosen.' : 'Crack Trader can’t be played in a Trade once its partner is chosen.')
+      if (!play.answered && (play.moment === 'tradeBegun') !== Boolean(ctx.g.crackTraderAtTrade)) fail(ctx.g.crackTraderAtTrade ? 'Crack Trader can’t be played in a Trade before its partner is chosen.' : 'Crack Trader can’t be played in a Trade once its partner is chosen.')
       tradeCard('crackTrader', 'Crack Trader', 'the winner doubles its progress (+3 at most)', true).run(ctx, play)
     },
   },
@@ -993,7 +993,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     run(ctx, play) {
       const [empireId, choice] = infiltrationParts(play.choice)
       const e = ctx.g.empires[empireId]
-      if (!e || !infiltrable(ctx, play.moment).some((x) => x.id === e.id)) fail('Infiltration: choose an empire whose card’s event could be played now.')
+      if (!e || !(play.answered || infiltrable(ctx, play.moment).some((x) => x.id === e.id))) fail('Infiltration: choose an empire whose card’s event could be played now.')
       const inner = ceEventEffect(ctx.g, e.cardId)!
       const name = cardById(e.cardId).event.name
       announce(ctx, `Infiltration: ${playerName(ctx, play.player)} play ${name} from the ${e.name}’ card.`, e)

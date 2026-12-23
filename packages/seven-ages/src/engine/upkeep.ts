@@ -197,10 +197,12 @@ export function adjacentDiscardGlory(ctx: Ctx, gone: Empire): void {
 /**
  * Remove kingdom units over their line's black counters (RULES.md AMBIG-32),
  * picked at random; an area left with none is no longer a kingdom's. For a
- * room that takes on the limit mid-game (`kingdomPoolFromTurn`).
+ * room that takes on the limit mid-game (`kingdomPoolFromTurn`, or newer
+ * rules: engine/rulesUpdates.ts). Units in a battle under way stay.
  */
 export function trimKingdoms(ctx: Ctx): void {
   const byLine = new Map<string, Unit[]>()
+  const battle = ctx.g.step.kind === 'conflicts' ? ctx.g.step.conflict?.area : undefined
   for (const u of Object.values(ctx.g.units)) {
     if (u.empireId !== 'kingdom') continue
     const line = UNIT_TYPE[u.type].line
@@ -211,7 +213,7 @@ export function trimKingdoms(ctx: Ctx): void {
   for (const [line, units] of [...byLine].sort(([a], [b]) => a.localeCompare(b))) {
     const over = units.length - (KINGDOM_MIX[line] ?? 0)
     if (over <= 0) continue
-    for (const u of ctx.rng.shuffle([...units].sort((a, b) => a.id.localeCompare(b.id))).slice(0, over)) {
+    for (const u of ctx.rng.shuffle(units.filter((x) => x.area !== battle).sort((a, b) => a.id.localeCompare(b.id))).slice(0, over)) {
       areas.add(u.area)
       removeUnit(ctx, u.id)
       removed += 1

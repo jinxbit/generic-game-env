@@ -13,7 +13,7 @@
 //
 // Request body: `{ gameId: string }` — no action payload, by design. The
 // response's `state` is redacted the same way apply-action's is.
-import { applyRedoAction, historyWithRedo, type GameState as EngineGameState } from '@game-platform/sdk'
+import { applyRedoAction, historyWithRedo, movesRulesChange, RULES_CHANGE_OWNER_ONLY, type GameState as EngineGameState } from '@game-platform/sdk'
 import {
   buildGenesisState,
   getCallerUserId,
@@ -70,6 +70,9 @@ serveGameEndpoint('redo-action', async (req) => {
   const isSeated = ctx.players.some((p) => p.user_id === callerUserId)
   if (!isSeated && !ctx.isOwnerOrAdmin) {
     return jsonResponse(403, { ok: false, error: 'Only a seated player (or the room owner/an admin) may redo.' })
+  }
+  if (!ctx.isOwnerOrAdmin && movesRulesChange(ctx.gameState.state.actionHistory, 'redo')) {
+    return jsonResponse(403, { ok: false, error: RULES_CHANGE_OWNER_ONLY })
   }
 
   if (!genesisInputs) return jsonResponse(404, { ok: false, error: 'Game not found.' })

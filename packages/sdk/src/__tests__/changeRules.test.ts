@@ -30,7 +30,6 @@ const version = (rulesVersion: number, extra: object = {}): AnyGameDefinition =>
 const rulesUpdates = {
   from: 1,
   notes: { 2: 'Two.', 3: 'Three.' },
-  takesHold: 'at once',
   adopt: (s: GameState, from: number) => ({ ...s, game: { ...(s.game as object), adopted: [...((s.game as { adopted?: string[] }).adopted ?? []), `${from}-${s.rulesVersion}`] } }),
 }
 
@@ -102,6 +101,6 @@ describe('CHANGE_RULES', () => {
 
   it('is told in the log, with what each version brought', () => {
     const log = buildGameLog(genesis(), played().actionHistory)
-    expect(log.filter((e) => e.entryIndex === 1).map((e) => e.message)).toEqual(['{player} moved the game to rules version 3 (was 1). The new rules count at once.', 'Rules version 2: Two.', 'Rules version 3: Three.'])
+    expect(log.filter((e) => e.entryIndex === 1).map((e) => e.message)).toEqual(['{player} moved the game to rules version 3 (was 1).', 'Rules version 2: Two.', 'Rules version 3: Three.'])
   })
 })

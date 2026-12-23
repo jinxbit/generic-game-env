@@ -127,7 +127,7 @@ function dispatchAction(state: GameState, action: Action, random: Random): Actio
       case 'CONCEDE':
         return applyConcede(state, action.playerId, random)
       case 'CHANGE_RULES':
-        return applyChangeRules(state, action)
+        return applyChangeRules(state, action, random)
       case 'UNDO_ACTION':
       case 'REDO_ACTION':
         // Undo/redo aren't a forward step from `state` — they're a

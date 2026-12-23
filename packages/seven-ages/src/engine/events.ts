@@ -148,7 +148,7 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   const watch = watchEffect(ctx)
   if (effect) {
     const waiting: ReactionPlay = { player, cardId, target, ...(choice ? { choice } : {}), moment: at.moment, acting: at.acting?.id ?? null, marker: at.marker }
-    if (openReaction(ctx, waiting, (c) => runEventPlay(c, waiting, true))) {
+    if (openReaction(ctx, waiting, (c) => runEventPlay(c, waiting, true, true))) {
       rec.waiting = true
       return
     }
@@ -159,8 +159,8 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   watch(rec)
 }
 
-/** Run an event that waited for reactions, if it still stands (engine/reactions.ts). */
-export function runEventPlay(ctx: Ctx, rp: ReactionPlay, stands: boolean): void {
+/** Run an event that waited for reactions, if it still stands (engine/reactions.ts). `trial`: only trying it on a copy as it is played, before anyone is asked. */
+export function runEventPlay(ctx: Ctx, rp: ReactionPlay, stands: boolean, trial = false): void {
   const effect = ceEventEffect(ctx.g, rp.cardId)
   const rec = ctx.g.playedEvents?.findLast((r) => r.waiting && r.cardId === rp.cardId && r.player === rp.player)
   if (rec) delete rec.waiting
@@ -174,7 +174,7 @@ export function runEventPlay(ctx: Ctx, rp: ReactionPlay, stands: boolean): void 
     else delete rec.target
   }
   const watch = watchEffect(ctx)
-  effect.run(ctx, { ...rp, acting: rp.acting ? (ctx.g.empires[rp.acting] ?? null) : null })
+  effect.run(ctx, { ...rp, acting: rp.acting ? (ctx.g.empires[rp.acting] ?? null) : null, answered: !trial })
   if (rec) watch(rec)
 }
 

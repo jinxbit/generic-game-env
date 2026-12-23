@@ -204,7 +204,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
               <Dots a={a} s={standings?.[i]} />
               {added(i) && <span className="ml-1 text-[10px] text-amber-300/90">✚ {added(i)}</span>}
             </span>
-            <span className="shrink-0 text-neutral-400">{standings?.[i] ? `${standingText(standings[i], a)} · ` : ''}{a.pays}</span>
+            <span className="text-right text-neutral-400">{standings?.[i] ? `${standingText(standings[i], a)} · ` : ''}{a.pays}</span>
           </li>
         ))}
         {more.map(({ x, a }) => (
@@ -214,7 +214,7 @@ export function Ambitions({ cats, immediate, map, ownReligion, rows, hover, stan
               <ExtraDots x={x} />
               <span className="ml-1 text-[10px] text-amber-300/90">✚</span>
             </span>
-            <span className="shrink-0 text-neutral-400">
+            <span className="text-right text-neutral-400">
               {a.now}
               {a.pays ? ` · ${a.pays}` : ''}
             </span>

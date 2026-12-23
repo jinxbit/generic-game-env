@@ -1,6 +1,6 @@
 // The History map mode (Lior, 23 Dec 2026: "observe the history of the
 // world"): the political map as it was at any moment of the game, with a
-// timeline over the map's foot to play, drag or step through it. The moments
+// timeline under the map to play, drag or step through it. The moments
 // come from ./worldHistory.ts; this is the hook that reads and plays them
 // (useWorldHistory, held by MapTable so a phone's area sheet shows the past
 // too), the table as it was then (pastTable, for the map and the area cards)
@@ -169,17 +169,22 @@ function turnMarks(moments: WorldMoment[], most: number): { at: number; turn: nu
   return all.filter((_, i) => i % every === 0)
 }
 
-/** The timeline over the map's foot: when it is, what happened, how much land each empire held through time, and the buttons to play it. */
-export function HistoryTimeline({ h, compact = false }: { h: History; compact?: boolean }) {
+/**
+ * The timeline, a panel of its own under the map and as wide as it (Lior, 23
+ * Dec 2026: "take all the wide space, like a normal panel"): when it is, what
+ * happened, a chart of land or glory through time, and the buttons to play it.
+ * The map shrinks above it. `hidden`: out of sight, keeping its chart (a phone's tabs
+ * take its place, MobileTable).
+ */
+export function HistoryTimeline({ h, compact = false, hidden = false }: { h: History; compact?: boolean; hidden?: boolean }) {
   const { moments, at } = h
   const [chart, setChart] = useState<'land' | 'glory'>('land')
   const bands = useMemo(() => realmBands(moments), [moments])
   const marks = useMemo(() => turnMarks(moments, compact ? 6 : 14), [moments, compact])
-  // A phone's bar leaves the corner button free (MobileTable).
-  const frame = `absolute right-2 bottom-2 z-20 rounded-lg border border-neutral-700 bg-neutral-950/95 p-2 text-xs text-neutral-200 shadow-xl ${compact ? 'left-[4.25rem]' : 'left-2 mx-auto max-w-3xl'}`
+  const frame = 'shrink-0 border-t border-neutral-700 bg-neutral-950 p-2 text-xs text-neutral-200'
   if (h.failed || !moments.length) {
     return (
-      <section aria-label="World history" className={frame}>
+      <section aria-label="World history" hidden={hidden} className={frame}>
         {h.failed ? (
           <>
             The history could not be read.{' '}
@@ -227,7 +232,7 @@ export function HistoryTimeline({ h, compact = false }: { h: History; compact?: 
     </>
   )
   return (
-    <section aria-label="World history" className={frame}>
+    <section aria-label="World history" hidden={hidden} className={frame}>
       <div className="flex items-baseline gap-2">
         <strong className="text-sm text-amber-200">{year ?? when}</strong>
         {year && <span className="text-neutral-400">{when}</span>}

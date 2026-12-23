@@ -431,8 +431,12 @@ describe('map table', () => {
     onMap(two.id)
     expect(chip(one.name).getAttribute('aria-pressed')).toBe('true')
     expect(chip(two.name).getAttribute('aria-pressed')).toBe('true')
+    // Both are outlined as picked, not only the last one (Lior, 23 Dec 2026).
+    const outlined = () => offered(b!).map((x) => x.id).filter((id) => container.querySelector(`[data-area="${id}"] [stroke="#fbbf24"], [data-area="${id}"][stroke="#fbbf24"], [data-picked="${id}"], [data-lit="${id}"][stroke="#fbbf24"]`))
+    expect(outlined().sort()).toEqual([one.id, two.id].sort())
     // A second click on the map drops it, and the other stays picked.
     onMap(one.id)
+    expect(outlined()).toEqual([two.id])
     expect(chip(one.name).getAttribute('aria-pressed')).toBe('false')
     expect(chip(two.name).getAttribute('aria-pressed')).toBe('true')
     // Map and buttons pick into the same set.

@@ -738,7 +738,9 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const mergeHighlight = useStable(marks.mergeHighlight)
   const dimmed = useStable(marks.dimmed)
   const badges = useStable(marks.badges)
-  const rings = useStable(t.mode === 'history' ? undefined : t.moving ? t.moving.starts.map((x) => x.area) : t.buildPicks.length > 1 ? t.buildPicks : undefined)
+  const rings = useStable(t.mode === 'history' ? undefined : t.moving?.starts.map((x) => x.area))
+  // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026).
+  const picked = useStable(t.mode !== 'history' && t.building ? t.buildPicks : undefined)
   const arrows = useStable(t.mode === 'history' ? undefined : t.moving?.arrows)
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
   const onArrowDrop = useLatest((i: number, a: AreaId) => void t.moving?.retarget(i, a))
@@ -825,6 +827,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
         shade={shade}
         highlight={highlight}
         mergeHighlight={mergeHighlight}
+        picked={picked}
         rings={rings}
         dimmed={dimmed}
         badges={badges}

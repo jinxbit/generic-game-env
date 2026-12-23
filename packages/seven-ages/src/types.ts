@@ -600,6 +600,14 @@ export interface GameOptions {
    */
   westMedBorderFromTurn: number
   /**
+   * From this turn on, a room started before rules version 27 halves the
+   * front value in the conflict disorder bonus too, when foot units meet only
+   * cavalry and aircraft (`GameData.halvedDisorder`). Counts from a turn so
+   * the turns already played replay as they were. 0 = off. Set by hand
+   * (Lior's game, 23 Dec 2026).
+   */
+  halvedDisorderFromTurn: number
+  /**
    * From this turn on, the cards played on a player starting an empire wait
    * until the empire is chosen (`GameData.chosenStart` and
    * `GameData.starAfterChoice`, rules versions 16 and 18). Every room from
@@ -1473,6 +1481,13 @@ export interface GameData {
    * (RULES.md AMBIG-37).
    */
   exactCards?: boolean
+  /**
+   * Rules version 27 (or the `halvedDisorderFromTurn` game option): when a
+   * side's front values are halved (only infantry and missiles against only
+   * aircraft and cavalry), so is the best front value it adds for each of its
+   * opponent's conflict disorder markers (RULES.md AMBIG-39).
+   */
+  halvedDisorder?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

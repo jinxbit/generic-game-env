@@ -105,6 +105,8 @@ export function beginTurn(ctx: Ctx): void {
   if (ctx.opts.exactCardsFromTurn && g.turn >= ctx.opts.exactCardsFromTurn) g.exactCards = true
   // A room started before rules version 26 can take on the Pillars of Hercules–Western Mediterranean border from a turn on (option `westMedBorderFromTurn`, for Lior's game, 22 Dec 2026).
   if (ctx.opts.westMedBorderFromTurn && g.turn >= ctx.opts.westMedBorderFromTurn) g.map = withLateBorders(g.map, 26, 26)
+  // A room started before rules version 27 can take on halving the front value in the conflict disorder bonus from a turn on (option `halvedDisorderFromTurn`, Lior's game, 23 Dec 2026).
+  if (ctx.opts.halvedDisorderFromTurn && g.turn >= ctx.opts.halvedDisorderFromTurn) g.halvedDisorder = true
   g.markers = []
   g.cadence = null
   for (const p of Object.values(g.players)) p.extraMarkers = []

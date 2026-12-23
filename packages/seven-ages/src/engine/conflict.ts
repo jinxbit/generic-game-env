@@ -895,7 +895,12 @@ function breakdown(ctx: Ctx, c: Conflict, side: ConflictSide, other: ConflictSid
   if (side.empireId !== 'kingdom') add('elite markers', g.empires[side.empireId].elites)
   const ahead = sideAge(ctx, side, other) - sideAge(ctx, other, side)
   if (ahead > 0) add(`${ahead} age${ahead > 1 ? 's' : ''} ahead`, ahead)
-  if (other.conflictDisorder > 0 && values.length) add('opponent’s conflict disorder', other.conflictDisorder * (Math.max(...values.map((v) => v.front)) + Math.max(...values.map((v) => v.support))))
+  if (other.conflictDisorder > 0 && values.length) {
+    const bestFrontValue = Math.max(...values.map((v) => v.front))
+    // Halved front values are halved here too (rules version 27, RULES.md AMBIG-39).
+    const front = g.halvedDisorder && frontMul !== 1 ? halve(bestFrontValue) : bestFrontValue
+    add('opponent’s conflict disorder', other.conflictDisorder * (front + Math.max(...values.map((v) => v.support))))
+  }
   if (isDefender) {
     const def = m.area.get(c.area)!
     const step = g.step

@@ -11,7 +11,8 @@
 // - kingdom units in the battle being fought are not among those that leave
 //   the map (trimKingdoms);
 // - a card already played, waiting for the others' answers, still works as it
-//   was played (CeEventPlay.answered).
+//   was played (CeEventPlay.answered);
+// - a Heresy vote waiting on a card of 0 passes (passZeroHeresy).
 // A card window that is open stays open; cards that now have another moment
 // can only be passed on in it.
 //
@@ -22,6 +23,7 @@
 
 import type { Ctx } from './context.ts'
 import { withLateBorders } from './map.ts'
+import { passZeroHeresy } from './turn.ts'
 import { trimKingdoms } from './upkeep.ts'
 
 /** Games of older versions stay on them: their rules differ in more than the flags below. */
@@ -51,6 +53,14 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 27, note: 'When only infantry and missiles fight only cavalry and aircraft, the front value they add for conflict disorder is halved too.', takeOn: ({ g }) => void (g.halvedDisorder = true) },
   { version: 28, note: 'Your own trade cards are played on the screen where you choose the trade partner, with no question before it.', takeOn: ({ g }) => void (g.tradeCardsAtPartner = true) },
   { version: 29, note: 'General AI and Internet end the game when played, and Social Media keeps the Internet from being played.', takeOn: ({ g }) => void (g.lastArtefacts = true) },
+  {
+    version: 30,
+    note: 'A Heresy vote on a card of 0 passes at once: nobody loses a level and nobody is asked.',
+    takeOn: (ctx) => {
+      ctx.g.zeroHeresyPasses = true
+      passZeroHeresy(ctx)
+    },
+  },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

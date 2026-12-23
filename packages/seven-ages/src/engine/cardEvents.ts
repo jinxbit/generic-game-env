@@ -71,6 +71,15 @@ export interface CeEventPlay {
 export interface EventChoice {
   id: string
   label: string
+  /** The choice is an empire and then a sum of its money (Currency Crisis): any whole number from 0 to `max`, played as `prefix` + the sum. `id` is the one for `max`. */
+  sum?: { prefix: string; empire: EmpireId; saved: number; max: number }
+}
+
+/** The sum a choice names, when it is one this offer allows, else null. */
+export function chosenSum(offer: EventChoice, choice: string | undefined): number | null {
+  if (!offer.sum || !choice?.startsWith(offer.sum.prefix)) return null
+  const raw = choice.slice(offer.sum.prefix.length)
+  return /^(0|[1-9]\d*)$/.test(raw) && Number(raw) <= offer.sum.max ? Number(raw) : null
 }
 
 export interface CeEventEffect {

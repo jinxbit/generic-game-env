@@ -1042,7 +1042,7 @@ export const CASES: Case[] = [
     id: 'Q1', section: 'Card events', title: 'Vizier, Currency Crisis, Tribute', tag: 'R', rules: 'AMBIG-20',
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'civilise' }], stop: { step: 'flip', action: 'civilise', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 0, [92, 74, 27]); g.discard.push(1010) } },
     steps: ['Flip and act. Vizier (c92): play it.', 'Currency Crisis (c74) on the Egyptians: look at the choices, take half from the Phoenicians.', 'Tribute (c27) on Egypt: pick Cyrenaica. Send the plan, then look at the next Production income (or the income preview).'],
-    expected: ['Vizier takes the top card of the discard pile into your hand (a Vizier picked up can’t be played in the same action).', 'Only your own empires are offered; choices are “take N” (up to half, rounded up) or 0 from each other empire; the Phoenicians lose what the Egyptians gain.', 'Cyrenaica’s income is added to the Egyptians’ income while it stays neutral; an empire that later takes it ends the tribute and loses 1 glory.'],
+    expected: ['Vizier takes the top card of the discard pile into your hand (a Vizier picked up can’t be played in the same action).', 'Only your own empires are offered; you pick another empire, shown with its money, then the sum to take, from half (rounded up) down to 0, with what each side is left with; the Phoenicians are left with exactly what the Egyptians gain.', 'Cyrenaica’s income is added to the Egyptians’ income while it stays neutral; an empire that later takes it ends the tribute and loses 1 glory.'],
   },
   {
     id: 'Q2', section: 'Card events', title: 'New World, Union, Anschluss!, Flood', tag: 'R', rules: 'AMBIG-20',

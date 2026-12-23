@@ -13,7 +13,7 @@
 // Used by the Destiny panel and the Civilise planner (./table/EventPicker.tsx).
 
 import { cardById } from '../data/cards/index.ts'
-import { WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
+import { chosenSum, WRONG_TARGET, type EventChoice } from '../engine/cardEvents.ts'
 import { TOO_LATE_FOR_CARDS } from '../engine/civilise.ts'
 import type { Ctx } from '../engine/context.ts'
 import { ceEventEffect, eventChoices as engineChoices, eventIsRandom, NOT_YOUR_MOMENT, WRONG_MOMENT } from '../engine/events.ts'
@@ -97,6 +97,10 @@ export function eventChoiceLabel(state: GameState, me: PlayerId, cardId: number,
     offered = engineChoices(contextFor(state, null), me, cardId, target)
   } catch {
     offered = []
+  }
+  for (const o of offered) {
+    const n = chosenSum(o, choice)
+    if (n !== null) return n ? `take $${n} from the ${state.game.empires[o.sum!.empire].name}, who keep $${n}` : `take nothing, the ${state.game.empires[o.sum!.empire].name} lose all their money`
   }
   return choice.split('|').map((id) => offered.find((o) => o.id === id)?.label ?? id).join(', ')
 }

@@ -106,13 +106,20 @@ describe('Currency Crisis (c74)', () => {
     const e = raise(ctx, 40, { areas: ['greece'], money: 5 })
     const x = raise(ctx, 1, { owner: 'p2', areas: ['egypt'], money: 21 })
     civilising(ctx, 74)
-    expect(eventChoices(ctx, 'p1', card(74), e.id).map((c) => c.id)).toEqual([`${x.id}:11`, `${x.id}:0`])
+    expect(eventChoices(ctx, 'p1', card(74), e.id).map((c) => c.id)).toEqual([`${x.id}:11`])
     playEv(ctx, 74, e.id, `${x.id}:11`)
     expect([e.money, x.money]).toEqual([16, 11])
     civilising(ctx, 74)
     playEv(ctx, 74, e.id, `${x.id}:0`)
     expect([e.money, x.money]).toEqual([16, 0])
+    // Any sum in between, and no more than half.
+    x.money = 21
     civilising(ctx, 74)
+    playEv(ctx, 74, e.id, `${x.id}:4`)
+    expect([e.money, x.money]).toEqual([20, 4])
+    x.money = 21
+    civilising(ctx, 74)
+    for (const bad of ['12', '-1', '1.5', '04', '']) expect(() => playEv(ctx, 74, e.id, `${x.id}:${bad}`)).toThrow(/choose/)
     expect(() => playEv(ctx, 74, x.id, `${e.id}:8`)).toThrow()
   })
 })

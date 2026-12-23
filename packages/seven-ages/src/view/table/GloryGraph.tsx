@@ -7,19 +7,33 @@
 // stands alone: each line has a light edge, the list names every empire with
 // its figure, and pointing at a line or a name lifts that one out of the rest.
 // An empire's line ends with a dot where it fell; its glory stays in the list.
+//
+// Glory bought at a Harvest is its player's, not an empire's, so it has a line
+// of its own: dashed, in the player's colour, and "Bought by …" in the list
+// (Lior, 23 Dec 2026).
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import type { EmpireId } from '../../types.ts'
+import type { EmpireId, PlayerId } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { glorySecret, type WorldMoment } from './worldHistory.ts'
 
 export interface GloryLine {
-  id: EmpireId
+  /** The empire, or `bought:<player>`. */
+  id: string
+  /** For bought glory: whose. */
+  buyer?: PlayerId
   name: string
   colour: string
   /** Its first and last moment on the map. */
   from: number
   to: number
+}
+
+/** A player as the graph needs them (a seat of the table). */
+export interface Buyer {
+  id: PlayerId
+  display_name: string
+  color?: string | null
 }
 
 /** Every empire that ever stood, in the order they rose. */
@@ -35,20 +49,28 @@ export function gloryLines(moments: WorldMoment[]): GloryLine[] {
   return [...out.values()]
 }
 
+/** A line for each player who ever bought glory, from the Harvest they first did. */
+export function boughtLines(moments: WorldMoment[], players: Buyer[]): GloryLine[] {
+  const last = moments.length - 1
+  return players
+    .filter((p) => moments[last]?.bought[p.id])
+    .map((p) => ({ id: `bought:${p.id}`, buyer: p.id, name: `Bought by ${p.display_name}`, colour: p.color ?? '#888', from: moments.findIndex((m) => m.bought[p.id]), to: last }))
+}
+
 /** A round step giving two to four lines up to `most`. */
 function gridStep(most: number): number {
   for (let unit = 1; ; unit *= 10) for (const n of [1, 2, 5]) if (most / (n * unit) <= 4) return n * unit
 }
 
 /** `children`: the timeline's slider, laid over the plot so dragging on the graph travels too. `axis`: the turns under it. */
-export function GloryGraph({ moments, at, compact = false, axis, children }: { moments: WorldMoment[]; at: number; compact?: boolean; axis: ReactNode; children: ReactNode }) {
+export function GloryGraph({ moments, players, at, compact = false, axis, children }: { moments: WorldMoment[]; players: Buyer[]; at: number; compact?: boolean; axis: ReactNode; children: ReactNode }) {
   const plot = useRef<HTMLDivElement>(null)
-  const [pointed, setPointed] = useState<EmpireId | null>(null)
-  const [pinned, setPinned] = useState<EmpireId | null>(null)
-  const lines = useMemo(() => gloryLines(moments), [moments])
+  const [pointed, setPointed] = useState<string | null>(null)
+  const [pinned, setPinned] = useState<string | null>(null)
+  const lines = useMemo(() => [...gloryLines(moments), ...boughtLines(moments, players)], [moments, players])
   const end = Math.max(1, moments.length - 1)
   const { low, high, step } = useMemo(() => {
-    const all = moments.flatMap((m) => Object.values(m.glory))
+    const all = moments.flatMap((m) => [...Object.values(m.glory), ...Object.values(m.bought)])
     const high = Math.max(1, ...all)
     return { low: Math.min(0, ...all), high: high * 1.18, step: gridStep(high) }
   }, [moments])
@@ -62,24 +84,27 @@ export function GloryGraph({ moments, at, compact = false, axis, children }: { m
     )
   }
   const y = (v: number) => ((high - v) / (high - low)) * 100
-  const value = (id: EmpireId, i: number) => moments[i].glory[id] ?? 0
+  const value = (l: GloryLine, i: number) => (l.buyer ? moments[i].bought[l.buyer] : moments[i].glory[l.id]) ?? 0
   const path = (l: GloryLine) => {
-    let d = `M${l.from},${y(value(l.id, l.from)).toFixed(2)}`
-    for (let i = l.from + 1; i <= l.to; i++) d += `L${i},${y(value(l.id, i)).toFixed(2)}`
+    // Bought glory rises from the moment before, so even a first purchase just now draws a line.
+    const from = l.buyer ? Math.max(0, l.from - 1) : l.from
+    let d = `M${from},${y(value(l, from)).toFixed(2)}`
+    for (let i = from + 1; i <= l.to; i++) d += `L${i},${y(value(l, i)).toFixed(2)}`
     return d
   }
   const lit = pointed ?? pinned
-  const ranked = lines.filter((l) => l.from <= at).sort((a, b) => value(b.id, at) - value(a.id, at))
+  // Bought glory first: there are few of those, and at the end of a long list they would be out of sight.
+  const ranked = lines.filter((l) => l.from <= at).sort((a, b) => Number(!!b.buyer) - Number(!!a.buyer) || value(b, at) - value(a, at))
   const point = (e: React.MouseEvent) => {
     const box = plot.current?.getBoundingClientRect()
     if (!box?.width) return
     const i = Math.round(((e.clientX - box.left) / box.width) * end)
     const v = ((e.clientY - box.top) / box.height) * 100
     // The nearest line within reach of the pointer, in pixels.
-    let best: { id: EmpireId; off: number } | null = null
+    let best: { id: string; off: number } | null = null
     for (const l of lines) {
       if (i < l.from || i > l.to) continue
-      const off = (Math.abs(y(value(l.id, i)) - v) / 100) * box.height
+      const off = (Math.abs(y(value(l, i)) - v) / 100) * box.height
       if (off < 14 && (!best || off < best.off)) best = { id: l.id, off }
     }
     setPointed(best?.id ?? null)
@@ -91,13 +116,13 @@ export function GloryGraph({ moments, at, compact = false, axis, children }: { m
   return (
     <div>
       <div ref={plot} onMouseMove={point} onMouseLeave={() => setPointed(null)} className={`relative mt-1 rounded bg-neutral-900 focus-within:ring-2 focus-within:ring-amber-400 ${compact ? 'h-28' : 'h-40'}`}>
-        <svg viewBox={`0 0 ${end} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" role="img" aria-label="Glory gained by each empire through time">
+        <svg viewBox={`0 0 ${end} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" role="img" aria-label="Glory gained by each empire, and bought by each player, through time">
           {grid.map((v) => (
             <line key={v} x1={0} x2={end} y1={y(v)} y2={y(v)} stroke="#404040" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           ))}
           {low < 0 && <line x1={0} x2={end} y1={y(0)} y2={y(0)} stroke="#737373" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
           {drawn.map((l) => (
-            <g key={l.id} data-glory-line={l.id} opacity={lit && lit !== l.id ? 0.25 : 1} fill="none" strokeLinejoin="round" strokeLinecap="round">
+            <g key={l.id} data-glory-line={l.id} opacity={lit && lit !== l.id ? 0.25 : 1} fill="none" strokeLinejoin="round" strokeLinecap={l.buyer ? 'butt' : 'round'} strokeDasharray={l.buyer ? '6 4' : undefined}>
               <path d={path(l)} stroke="#e5e5e5" strokeOpacity={0.55} strokeWidth={lit === l.id ? 5 : 3} vectorEffect="non-scaling-stroke" />
               <path d={path(l)} stroke={l.colour} strokeWidth={lit === l.id ? 3 : 2} vectorEffect="non-scaling-stroke" />
             </g>
@@ -114,7 +139,7 @@ export function GloryGraph({ moments, at, compact = false, axis, children }: { m
             <span
               key={l.id}
               className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-neutral-200"
-              style={{ left: `${(l.to / end) * 100}%`, top: `${y(value(l.id, l.to))}%`, background: l.colour, opacity: lit && lit !== l.id ? 0.25 : 1 }}
+              style={{ left: `${(l.to / end) * 100}%`, top: `${y(value(l, l.to))}%`, background: l.colour, opacity: lit && lit !== l.id ? 0.25 : 1 }}
             />
           ))}
         {children}
@@ -126,18 +151,18 @@ export function GloryGraph({ moments, at, compact = false, axis, children }: { m
             <button
               type="button"
               aria-pressed={pinned === l.id}
-              title={`${l.name}: ${value(l.id, at)} glory gained by then${l.to < at ? ' (fallen)' : ''}. Click to keep its line lit.`}
+              title={`${l.name}: ${value(l, at)} glory ${l.buyer ? '' : 'gained '}by then${l.to < at ? ' (fallen)' : ''}. Click to keep its line lit.`}
               onClick={() => setPinned(pinned === l.id ? null : l.id)}
               onMouseEnter={() => setPointed(l.id)}
               onMouseLeave={() => setPointed(null)}
               className={`flex items-center gap-1 rounded border px-1.5 py-0.5 whitespace-nowrap ${lit === l.id ? 'border-amber-400 bg-neutral-800' : 'border-neutral-800'}`}
             >
-              <span aria-hidden className="h-2.5 w-2.5 rounded-sm border border-neutral-400" style={{ background: l.colour }} />
+              <span aria-hidden className={`h-2.5 w-2.5 border border-neutral-400 ${l.buyer ? 'rounded-full' : 'rounded-sm'}`} style={{ background: l.colour }} />
               <span className={l.to < at ? 'text-neutral-500' : 'text-neutral-200'}>
                 {l.name}
                 {l.to < at ? ' (fallen)' : ''}
               </span>
-              <strong className="tabular-nums text-neutral-50">{value(l.id, at)}</strong>
+              <strong className="tabular-nums text-neutral-50">{value(l, at)}</strong>
             </button>
           </li>
         ))}

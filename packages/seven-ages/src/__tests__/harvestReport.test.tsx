@@ -15,7 +15,7 @@ import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
 import type { Empire, GloryEntry } from '../types.ts'
 import { makeQueries, type Table } from '../view/table/context.ts'
-import { empiresByGlory, HarvestGloryLine, HarvestOverlay, HarvestPanel, HarvestPreview, HarvestReport, harvestJustHappened, lastHarvestGlory, lastTurnGain, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
+import { empiresByGlory, HarvestGloryLine, HarvestOverlay, HarvestPanel, HarvestPreview, HarvestReport, harvestJustHappened, lastHarvestGlory, lastTurnGain, purchases, standings, tieBreak, type HarvestData } from '../view/table/HarvestReport.tsx'
 
 const card = (no: number) => CE_ID_BASE + no
 
@@ -183,6 +183,23 @@ describe('the Harvest report', () => {
     const missed = [...screen.getByLabelText('Romans harvest').querySelectorAll('tr')].slice(1).map((x) => x.hasAttribute('data-missed'))
     expect(missed).toEqual([...missed].sort((a, b) => Number(a) - Number(b)))
     expect(missed).toContain(true)
+  })
+
+  it('lists bought glory by the empire that paid, in the Empires tab and the preview', () => {
+    const { s, ctx, ev } = scored()
+    // No record of who paid (an older game): the player's total still has its line.
+    expect(purchases(table(ctx, s), ev)).toEqual([{ player: 'p1', empireId: null, glory: 2, cost: null }])
+    const paid = { ...ev, seq: ev.seq - 0.5, kind: 'gloryBought', text: '', players: ['p1'], empires: ['e12'], data: { glory: 2, cost: 100 } } as typeof ev
+    ctx.g.chronicle = [...ctx.g.chronicle.filter((e) => e !== ev), paid, ev]
+    const t = table(ctx, s)
+    expect(purchases(t, ev)).toEqual([{ player: 'p1', empireId: 'e12', glory: 2, cost: 100 }])
+    const { unmount } = render(<HarvestReport t={t} event={ev} initialTab="empires" />)
+    expect(screen.getByLabelText(`${t.name('p1')} bought glory`).textContent).toBe('Bought glory+2Romanspaid $100+2')
+    expect(screen.queryByLabelText(`${t.name('p2')} bought glory`)).toBeNull()
+    unmount()
+    render(<HarvestPreview t={t} event={ev} onExpand={() => {}} />)
+    const items = within(screen.getByRole('list', { name: 'Bought glory' })).getAllByRole('listitem')
+    expect(items.map((x) => x.textContent)).toEqual([`${t.name('p1')}Romanspaid $100+2`])
   })
 
   it('Categories tab: every competitor by place, how its value was made, and the tie-breaker', () => {

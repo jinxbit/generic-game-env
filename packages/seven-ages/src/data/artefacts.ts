@@ -82,8 +82,8 @@ export const RELIGION_ARTEFACT: Record<string, string> = Object.fromEntries(ARTE
 
 /**
  * Option 12 temple glory table (p.16): glory for 1st..6th by number of empires
- * with the religion. Read from the PDF's text layer; the 2-empire row reads
- * 1/1 (RULES.md AMBIG-12) — check against the printed table.
+ * with the religion. Checked against the printed table, the 2-empire row's
+ * 1/1 included (RULES.md AMBIG-12).
  */
 export const TEMPLE_GLORY: Record<number, number[]> = {
   1: [2],

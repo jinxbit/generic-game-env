@@ -1502,6 +1502,12 @@ export interface GameData {
    * nothing to share out and nobody asked (RULES.md AMBIG-42).
    */
   zeroHeresyPasses?: boolean
+  /**
+   * Rules version 31: with option 12 an undisordered holy site pays its +1
+   * also when the empire has no temple of the religion that counts
+   * (11.014, RULES.md AMBIG-43).
+   */
+  sitesWithoutTemple?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

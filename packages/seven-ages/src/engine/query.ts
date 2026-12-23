@@ -725,17 +725,21 @@ export function disorder(ctx: Ctx, area: AreaId, why: string): boolean {
   }
   if (ctx.opts.artefactEffects && e.cardArtefacts.includes('justRule')) {
     const pick = drawCheck(ctx)
-    if (pick <= leadersOf(ctx, c).length) {
-      power(ctx, 'justRule', { text: `Just rule spares ${m.area.get(area)!.name} of the ${e.name} from disorder (picked ${pick}).`, empires: [c], areas: [area], data: { why, pick } })
+    const max = leadersOf(ctx, c).length
+    if (pick <= max) {
+      power(ctx, 'justRule', { text: `Just rule spares ${m.area.get(area)!.name} of the ${e.name} from disorder (picked ${pick}, needed ${max} or less).`, empires: [c], areas: [area], data: { why, pick, needed: max } })
       return false
     }
+    say(ctx, `Just rule doesn’t spare ${m.area.get(area)!.name}: picked ${pick}, needed ${max} or less.`)
   }
   if (hasEffect(ctx, c, 'confucianism')) {
     const pick = drawCheck(ctx)
-    if (pick >= ageOfEmpire(e)) {
-      power(ctx, 'confucianism', { text: `Confucian order spares ${m.area.get(area)!.name} of the ${e.name} from disorder (picked ${pick}).`, empires: [c], areas: [area], data: { why, pick } })
+    const min = ageOfEmpire(e)
+    if (pick >= min) {
+      power(ctx, 'confucianism', { text: `Confucian order spares ${m.area.get(area)!.name} of the ${e.name} from disorder (picked ${pick}, needed ${min} or more).`, empires: [c], areas: [area], data: { why, pick, needed: min } })
       return false
     }
+    say(ctx, `Confucian order doesn’t spare ${m.area.get(area)!.name}: picked ${pick}, needed ${min} or more.`)
   }
   a.disordered = true
   chronicle(ctx, { kind: 'disorder', text: `${m.area.get(area)!.name} of the ${e.name} falls into disorder: ${why}.`, players: [e.owner], empires: [c], areas: [area], data: { why } })

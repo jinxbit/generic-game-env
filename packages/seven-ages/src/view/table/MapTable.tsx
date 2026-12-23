@@ -1121,12 +1121,10 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
   const root = useRef<HTMLDivElement>(null)
   const pressTip = useLongPressHover(root)
   // Choosing actions (placing or drafting markers; Lior, 20 Dec 2026): no Plan tab (the markers and their Lock in button are all in the Orders),
-  // the Empires right left of the Orders, and the Harvest laid over the map (HarvestOnMap) rather than in a tab.
+  // and the Harvest laid over the map (HarvestOnMap) rather than in a tab.
   const choosing = t.g.step.kind === 'markers' || t.g.step.kind === 'draft'
   const harvestTab: SheetTab = { id: 'harvest', label: 'Harvest', badge: harvestJustHappened(t) ? 1 : 0, render: () => <HarvestPanel t={t} /> }
-  const combatTab: SheetTab = { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') }
-  const empiresTab: SheetTab = { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> }
-  // The game leftwards of the Orders, nearest first; the turn rightwards.
+  // The game leftwards of the Orders, nearest first; the turn rightwards. The Empires are right left of the Orders at every step (Lior, 23 Dec 2026).
   const all: (SheetTab | false)[] = [
     { id: 'chronicle', label: 'Chronicle', render: () => render('chronicle') },
     { id: 'log', label: 'Log', badge: chatUnread, render: () => <LogTabs render={render} chatUnread={chatUnread} /> },
@@ -1134,10 +1132,9 @@ function MobileTable({ t, history, api, platform, render }: { history: History; 
     { id: 'religions', label: 'Religions', render: () => <ReligionsPanel t={t} /> },
     { id: 'progress', label: 'Progress', render: () => <ProgressTrack t={t} /> },
     !choosing && harvestTab,
-    choosing && combatTab,
+    { id: 'combat', label: 'Combat', badge: conflict ? 1 : 0, render: () => render('combat') },
     { id: 'events', label: 'Events', badge: playsThisTurn(t.g), render: () => <EventsPanel t={t} /> },
-    empiresTab,
-    !choosing && combatTab,
+    { id: 'empires', label: 'Empires', render: () => <EmpiresPanel t={t} compact /> },
     {
       id: 'orders',
       label: 'Orders',

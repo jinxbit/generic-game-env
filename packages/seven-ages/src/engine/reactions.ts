@@ -273,12 +273,12 @@ export function react(ctx: Ctx, player: PlayerId, cardId: number | undefined, ru
       kind: 'event',
       text:
         modify === 'blowback'
-          ? `${playerName(ctx, player)} play Blowback to take over ${playName(top)}${aim ? ` and turn it on ${aim}` : ''}.`
+          ? `${playerName(ctx, player)} played Blowback to take over ${playName(top)}${aim ? ` and turn it on ${aim}` : ''}.`
           : modify === 'intervention'
-            ? `${playerName(ctx, player)} play Intervention to put ${Number(play.choice) === cardId ? 'it' : 'a card of their own'} in place of the card ${playName(top)} picks.`
-            : `${playerName(ctx, player)} play ${cardById(cardId).event.name} to cancel ${playName(top)}.`,
+            ? `${playerName(ctx, player)} played Intervention to put ${Number(play.choice) === cardId ? 'it' : 'a card of their own'} in place of the card ${playName(top)} picks.`
+            : `${playerName(ctx, player)} played ${cardById(cardId).event.name} to cancel ${playName(top)}.`,
       players: [player],
-      data: { cardId, event: cardById(cardId).event.name, ...(modify ? { changes: top.cardId } : { cancels: top.cardId }), implemented: true },
+      data: { cardId, event: cardById(cardId).event.name, ...(play.target ? { newTarget: play.target } : {}), ...(modify ? { changes: top.cardId } : { cancels: top.cardId }), implemented: true },
     })
     r.plays.push(play)
     r.asked = askFor(ctx, r.involved, r.plays)

@@ -25,7 +25,7 @@ import { OIL_INCOME } from '../data/terrain.ts'
 import { cardById } from '../data/cards/index.ts'
 import { UNIT_TYPES } from '../data/units.ts'
 import type { AreaId, Empire, EmpireId, EventMomentName, PlayerId, Unit } from '../types.ts'
-import { chronicle, fail, halve, newId, playerName, say, unitsLost, type Ctx } from './context.ts'
+import { areaName, chronicle, fail, halve, list, newId, playerName, say, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
 import { incomeOf, maintenanceCost } from './production.ts'
 import {
@@ -151,6 +151,20 @@ export function pickLessLeaders(ctx: Ctx, e: Empire, min: number | null): { pick
   const pick = drawCheck(ctx)
   const raw = pick - leadersOf(ctx, e.id).length
   return { pick, total: min === null ? raw : Math.max(min, raw) }
+}
+
+/** "2 leaders". */
+export const leadersWord = (n: number): string => `${n} leader${n === 1 ? '' : 's'}`
+
+/** "Hopeh, Shansi and Honan", by the areas' names. */
+export function areaList(ctx: Ctx, areas: AreaId[], note?: (a: AreaId) => string | number): string {
+  return list(areas.map((a) => `${areaName(ctx, a)}${note ? ` (${note(a)})` : ''}`))
+}
+
+/** An event that reaches as many areas as its total: which it struck, and which it could have reached with a higher one (Lior, 23 Dec 2026: "it's not clear which other areas could have been affected"). */
+export function sayReach(ctx: Ctx, what: string, reach: AreaId[], total: number): void {
+  const rest = reach.slice(total)
+  say(ctx, `Struck by ${what}: ${areaList(ctx, reach.slice(0, total))}. ${rest.length ? `A higher total could also have reached ${areaList(ctx, rest)}.` : 'There was nowhere else it could reach.'}`)
 }
 
 export const cost = (u: Unit) => UNIT_COST[UNIT_TYPE[u.type]?.cls ?? 'infantry'] ?? 0
@@ -353,7 +367,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const cav = unitsIn(ctx, area, e.id).filter((u) => UNIT_TYPE[u.type]?.cls === 'cavalry')
       if (!cav.length) fail('There is no cavalry there.')
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Equine Fever: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      say(ctx, `Equine Fever: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
       lose(ctx, harshest(cav).slice(0, total), 'Equine Fever')
     },
   },
@@ -365,7 +379,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (terrainOf(ctx, area) !== 'mountain') fail('Volcano: play on a mountain area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Volcano: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      say(ctx, `Volcano: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
       lose(ctx, harshest(unitsIn(ctx, area)).slice(0, total), 'a volcano erupts')
     },
   },
@@ -377,7 +391,7 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (!isWater(ix(ctx), area)) fail('Tsunami: play on a sea or ocean area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Tsunami: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      say(ctx, `Tsunami: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
       lose(ctx, harshest(unitsIn(ctx, area), true).slice(0, total), 'a tsunami')
     },
   },
@@ -389,8 +403,10 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (!isWater(ix(ctx), area)) fail('Hurricane: play on a sea or ocean area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Hurricane: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
-      const hit = [area, ...neighbours(ctx, area).filter((a) => unitsIn(ctx, a).length > 0)].slice(0, total)
+      say(ctx, `Hurricane: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      const reach = [area, ...neighbours(ctx, area).filter((a) => unitsIn(ctx, a).length > 0)]
+      sayReach(ctx, 'Hurricane', reach, total)
+      const hit = reach.slice(0, total)
       const m = ix(ctx)
       for (const a of hit) {
         const u = harshest(unitsIn(ctx, a), isWater(m, a))[0]
@@ -407,10 +423,12 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (terrainOf(ctx, area) !== 'mountain') fail('Earthquake: play on a mountain area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, null)
-      say(ctx, `Earthquake: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
-      if (total <= 0) return
+      say(ctx, `Earthquake: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      if (total <= 0) return say(ctx, `Earthquake: a total under 1 leaves ${areaList(ctx, [area])} unharmed.`)
       reduceCity(ctx, area)
-      const chain = [area, ...neighbours(ctx, area).filter((a) => terrainOf(ctx, a) === 'mountain' && nonNeutral(ctx, a))].slice(0, total)
+      const reach = [area, ...neighbours(ctx, area).filter((a) => terrainOf(ctx, a) === 'mountain' && nonNeutral(ctx, a))]
+      sayReach(ctx, 'Earthquake', reach, total)
+      const chain = reach.slice(0, total)
       const shaken = new Set<EmpireId>()
       for (const a of chain) {
         const owner = controller(ctx, a)
@@ -428,9 +446,10 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       if (!burns(area)) fail('Fire: play on a forest or jungle area.')
       const e = areaEmpire(ctx, area)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Fire: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
-      const chain = [area, ...neighbours(ctx, area).filter((a) => burns(a) && nonNeutral(ctx, a))].slice(0, total)
-      for (const a of chain) disorder(ctx, a, 'fire')
+      say(ctx, `Fire: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      const reach = [area, ...neighbours(ctx, area).filter((a) => burns(a) && nonNeutral(ctx, a))]
+      sayReach(ctx, 'Fire', reach, total)
+      for (const a of reach.slice(0, total)) disorder(ctx, a, 'fire')
     },
   },
   urbanRiots: {
@@ -441,7 +460,8 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const cities = areasOf(ctx, e.id).filter((a) => [3, 5, 7].includes(ctx.g.areas[a].city)).sort((a, b) => ctx.g.areas[b].city - ctx.g.areas[a].city || a.localeCompare(b))
       if (!cities.length) fail(`${e.name} have no city of level 3, 5 or 7.`)
       const { pick, total } = pickLessLeaders(ctx, e, 1)
-      say(ctx, `Urban Riots: picked ${pick}, less ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
+      say(ctx, `Urban Riots: picked ${pick}, less ${leadersWord(leadersOf(ctx, e.id).length)} = ${total}.`)
+      sayReach(ctx, 'Urban Riots', cities, total)
       for (const a of cities.slice(0, total)) {
         reduceCity(ctx, a)
         disorder(ctx, a, 'urban riots')
@@ -456,11 +476,21 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const leaderless = (a: AreaId) => (leadersIn(ctx, a, e.id).length ? 0 : unitsIn(ctx, a, e.id).length)
       const areas = landAreasOf(ctx, e.id).filter((a) => leaderless(a) > 0).sort((a, b) => leaderless(b) - leaderless(a) || a.localeCompare(b))
       if (!areas.length) fail(`${e.name} have no leaderless units in a land area.`)
+      // Counted before anything falls: what each area was judged by, for the lines below.
+      const count = new Map(areas.map((a) => [a, leaderless(a)]))
+      const units = (a: AreaId) => count.get(a) ?? 0
+      const tied = areas.slice(1).filter((a) => units(a) === units(areas[0]))
+      say(ctx, `Barracks Revolt starts in ${areaList(ctx, [areas[0]])}, with the most units without a leader there (${units(areas[0])})${tied.length ? `, as many as ${areaList(ctx, tied)}` : ''}.`)
       disorder(ctx, areas[0], 'a barracks revolt')
       const pick = drawCheck(ctx)
-      const total = pick + leadersOf(ctx, e.id).length
-      say(ctx, `Barracks Revolt: picked ${pick}, plus ${leadersOf(ctx, e.id).length} leader(s) = ${total}.`)
-      for (const a of areas.slice(1)) if (leaderless(a) > total) disorder(ctx, a, 'a barracks revolt')
+      const leaders = leadersOf(ctx, e.id).length
+      const total = pick + leaders
+      const others = areas.slice(1)
+      const hit = others.filter((a) => units(a) > total)
+      const safe = others.filter((a) => units(a) <= total)
+      say(ctx, `Barracks Revolt: picked ${pick}, plus ${leadersWord(leaders)} = ${total}. ${others.length ? `It spreads to every other area with more than ${total} unit${total === 1 ? '' : 's'} without a leader: ${hit.length ? areaList(ctx, hit, units) : 'none'}.` : 'No other area has units without a leader.'}`)
+      if (safe.length) say(ctx, `Too few units without a leader to join the revolt: ${areaList(ctx, safe, units)}.`)
+      for (const a of hit) disorder(ctx, a, 'a barracks revolt')
     },
   },
 
@@ -622,6 +652,8 @@ export const CE_EVENT_EFFECTS: Record<string, CeEventEffect> = {
       const n = extraIncome(ctx, e, (a, v) => (continent(a) !== home ? v : 0))
       money(ctx, e, n, 'colonial taxes')
       const worst = [...abroad].sort((a, b) => b.value - a.value || a.area.localeCompare(b.area))[0]
+      const rest = abroad.filter((a) => a.area !== worst.area)
+      if (isLand(m, worst.area)) say(ctx, `Colonial Taxes: the unrest falls on ${areaList(ctx, [worst.area])}, their richest area abroad (income ${worst.value})${rest.length ? `, ahead of ${areaList(ctx, rest.map((a) => a.area), (a) => rest.find((x) => x.area === a)!.value)}` : ''}.`)
       if (isLand(m, worst.area)) disorder(ctx, worst.area, 'colonial taxes')
     },
   },

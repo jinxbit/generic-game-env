@@ -125,7 +125,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   tint?: Record<AreaId, string>
   /** With `tint`: land it leaves out shows muted terrain (MUTED_TERRAIN_FILL) and the wash is near opaque, so the colours stand out like the political map's realms (religion map). */
   muted?: boolean
-  /** With `tint`: a name for tinted areas, written across each connected group of land sharing it, like the political map's realm names (the religion map's faiths; printed map only). */
+  /** With `tint`: a name for tinted areas, written across each connected group of land sharing it, like the political map's realm names (the religion map's faiths). */
   tintNames?: Record<AreaId, string>
   /** Range map mode: areas emphasised by tone, not colour: 'dark' areas deepened, 'light' ones washed pale (Lior, 20 Dec 2026). */
   shade?: Record<AreaId, 'dark' | 'light'>
@@ -989,7 +989,7 @@ function luminance(hex: string): number {
  * reads on it, with only a hairline halo — not cream with a heavy black
  * outline, which looked like a sticker (Lior, 17 Dec 2026).
  */
-function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
+export function RealmName({ label, colour }: { label: RealmLabel; colour: string }) {
   // Neutral is background, not a power: smaller and quieter than the empires' names.
   const neutral = label.empireId === 'kingdom'
   const shrink = neutral ? 0.55 : 1

@@ -552,6 +552,14 @@ describe('map table', () => {
     expect(key).not.toHaveTextContent('Judaism')
     fireEvent.click(within(key).getByRole('button', { name: 'Religions' }))
     expect(key).toHaveTextContent('Judaism')
+    // The grid writes it too, and the empires' names on its political map (Lior, 23 Dec 2026).
+    fireEvent.click(within(screen.getByRole('group', { name: 'Map or grid' })).getByRole('button', { name: 'Grid' }))
+    expect(screen.getAllByText('ISLAM').length).toBeGreaterThan(0)
+    expect(screen.queryByText('JUDAISM')).toBeNull()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Map mode' })).getByRole('button', { name: 'Political' }))
+    // A long name may stand on two lines.
+    expect(screen.getAllByText(e.name.toUpperCase().split(/[ ,]/)[0], { exact: false }).length).toBeGreaterThan(0)
+    localStorage.clear()
   })
 
   it('lists every religion in the Religions tab: its followers, temples and holy sites, then those not on the board', () => {

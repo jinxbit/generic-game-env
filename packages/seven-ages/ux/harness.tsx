@@ -6,7 +6,7 @@
 //   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, combat, trade, tradePartner, upkeep, civilise, stacks,
-// leaders, limits, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so
+// leaders, limits, realms, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
 
@@ -21,6 +21,7 @@ import { contextFor, gameDefinition, redact, type GameState } from '../src/rules
 import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { GameAction } from '../src/types.ts'
+import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
 import { cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
 import { GameView } from '../src/view/GameView.tsx'
@@ -75,6 +76,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
   tradePartner: (s) => s.game.step.kind === 'tradePartner' && tradePartners(contextFor(s, null), s.game.empires[s.game.step.empireId]).length > 0,
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
+  realms: busy,
   stacks: busy,
   leaders: busy,
   busy,
@@ -118,6 +120,28 @@ if (scene === 'limits') {
   if (mine) Object.assign(mine, { cardId: CE_FINNS, name: 'Early Finns' })
   // And a hand card that shows them on its tooltip: the Toltecs (c10, no cavalry, no ships).
   state.game.players[viewer]?.hand.unshift(CE_ID_BASE + 10)
+}
+// Realms scene: empires spread over the land round them, most with a religion and some kingdom land, for the names across the Political and Religion maps.
+if (scene === 'realms') {
+  const g = state.game
+  const land = new Set(g.map.areas.filter((a) => a.kind === 'land').map((a) => a.id))
+  Object.values(g.empires).forEach((e, i) => {
+    const held = g.map.areas.filter((a) => g.areas[a.id].heldBy === e.id).map((a) => a.id)
+    for (let k = 0; k < held.length && held.length < [1, 3, 6, 12, 2, 20][i % 6]; k++)
+      for (const b of g.map.borders) {
+        const n = b.a === held[k] ? b.b : b.b === held[k] ? b.a : null
+        if (n && land.has(n) && !g.areas[n].heldBy && held.length < 20) {
+          g.areas[n].heldBy = e.id
+          held.push(n)
+          // A unit there keeps it held.
+          const u = Object.values(g.units).find((x) => x.empireId === e.id)
+          if (u) g.units[`hr-${n}`] = { ...u, id: `hr-${n}`, area: n }
+        }
+      }
+    const faith = Object.values(ARTEFACT_BY_ID).filter((a) => a.kind === 'religion')[i % 4]
+    if (i % 3 !== 2) e.cardArtefacts.push(faith.id)
+  })
+  for (const id of ['gaul', 'burgundy', 'aragon']) if (!g.areas[id].heldBy) g.areas[id].heldBy = 'kingdom'
 }
 // Dark scene: every other empire on a Dark age space (src/view/DarkAge.tsx).
 if (scene === 'dark') {

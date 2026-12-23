@@ -142,6 +142,19 @@ describe('fitted realm names on an outlined map', () => {
     expect(Math.abs(name.y - 45)).toBeLessThan(15)
   })
 
+  it('keeps a name out of what is taken in its areas, and draws it smaller when allowed (the grid)', () => {
+    const l = { west: rect(0, 0, 24, 24), east: rect(24, 0, 24, 24) }
+    const m = { areas: [land('west', 12, 12), land('east', 36, 12)], borders: [{ a: 'west', b: 'east' }], regions: [] } as unknown as MapData
+    const held = { areas: { west: { heldBy: 'e3' }, east: { heldBy: 'e3' } }, empires: g.empires } as unknown as GameData
+    const taken = { west: [0, 9, 24, 24], east: [24, 9, 48, 24] } as Record<string, [number, number, number, number]>
+    const [name] = realmLabels(m, held, undefined, l, undefined, { taken })
+    expect(name.y + name.fontSize * 0.4).toBeLessThan(9.6)
+    // Too narrow for the name at the usual smallest size, at any slant: a small name when that is allowed.
+    const small = { west: rect(0, 0, 14, 6) }
+    expect(realmLabels(m, held, (id) => id === 'west', small)).toEqual([])
+    expect(realmLabels(m, held, (id) => id === 'west', small, undefined, { minFont: 2 })).toHaveLength(1)
+  })
+
   it('shortens a name to its first word, never clips a word, and drops one that fits nowhere', () => {
     const tiny = { ...shapes, syria: rect(0, 0, 22, 9), lebanon: rect(200, 200, 2, 2), babylon: rect(100, 100, 24, 9) }
     const map2 = { ...outlined, areas: [land('syria', 11, 4), land('lebanon', 201, 201), land('babylon', 112, 104)], borders: [] } as unknown as MapData

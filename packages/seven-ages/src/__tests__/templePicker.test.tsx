@@ -103,7 +103,15 @@ describe('Temples in the Civilise planner', () => {
     fireEvent.click(within(step()).getByRole('button', { name: 'Islam' }))
     expect(step().hasAttribute('data-answered')).toBe(true)
     hold(within(step()).getByText('Islam'), 'islam')
-    hold(within(temples.querySelector('[aria-label="Tear down a temple"]') as HTMLElement).getAllByRole('button')[0], 'christianity')
+    // A temple to tear down: its religion's name shows the religion, the rest of the button still the area's card.
+    const tear = within(temples.querySelector('[aria-label="Tear down a temple"]') as HTMLElement).getAllByRole('button')[0]
+    const area = s.game.map.areas.find((a) => a.id === areas[0])!.name
+    const areaCard = () => [...document.querySelectorAll('body > .fixed')].some((x) => x.textContent?.includes(area))
+    fireEvent.mouseMove(tear, { clientX: 50, clientY: 50 })
+    expect(areaCard()).toBe(true)
+    fireEvent.mouseMove(within(tear).getByText('Christianity'), { clientX: 50, clientY: 50 })
+    expect(areaCard()).toBe(false)
+    expect(popup('christianity')).toBe(true)
   }, 120000)
 
   // Lior, 20 Dec 2026: "When building a temple, warn if it's going to cause a

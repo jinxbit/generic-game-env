@@ -123,9 +123,26 @@ function useFaithTip(artefact?: string) {
   }
 }
 
-/** A religion by name in the temple section, with its pop-up: a button to pick it (`onPick`), or the pick made. */
-function ReligionPick({ religion, onPick }: { religion: Religion; onPick?: () => void }) {
-  const faith = useFaithTip(RELIGION_ARTEFACT[religion])
+/**
+ * A religion by name in the temple section, with its pop-up: a button to pick it
+ * (`onPick`), or just its name. `over`: the name is inside an area's button, whose own
+ * hover card gives way to the religion's while the name is pointed at.
+ */
+function ReligionPick({ religion, onPick, over }: { religion: Religion; onPick?: () => void; over?: Table }) {
+  const tip = useFaithTip(RELIGION_ARTEFACT[religion])
+  const faith = over
+    ? {
+        ...tip,
+        on: {
+          ...tip.on,
+          onMouseMove: (ev: MouseEvent) => {
+            ev.stopPropagation()
+            over.setPeek(null)
+            tip.on.onMouseMove?.(ev)
+          },
+        },
+      }
+    : tip
   const inside = (
     <>
       {cap(religion)}
@@ -143,8 +160,8 @@ function ReligionPick({ religion, onPick }: { religion: Religion; onPick?: () =>
 
 /**
  * A button that adds one part to the plan — shown only when the rules would accept it after the plan so far.
- * `artefact`: the religion or government it adopts or discards, or whose temple it
- * tears down — hovering it (a long press on a phone) shows what that faith does (Lior, 19 Dec 2026: "under adopt
+ * `artefact`: the religion or government it adopts or discards — hovering it (a long
+ * press on a phone) shows what that faith does, in place of an area's hover card (Lior, 19 Dec 2026: "under adopt
  * religion, show in the buttons pop-up the religion's effects").
  */
 function Add({ t, part, artefact, children }: { t: Table; part: CivilisePart; artefact?: string; children: ReactNode }) {
@@ -976,8 +993,8 @@ export function CivilisePlanner({ t }: { t: Table }) {
                   <div className="mt-3 flex w-full flex-wrap items-center gap-1.5 border-t border-neutral-800 pt-2" role="group" aria-label="Tear down a temple">
                     <div className="w-full text-xs font-semibold text-neutral-300">Tear down a temple</div>
                     {temples.map((a) => (
-                      <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }} artefact={g.areas[a].temple ? RELIGION_ARTEFACT[g.areas[a].temple.religion] : undefined}>
-                        {cap(g.areas[a].temple?.religion ?? '')} in {t.areaName(a)}
+                      <Add key={a} t={t} part={{ type: 'DESTROY_TEMPLE', area: a }}>
+                        <ReligionPick religion={g.areas[a].temple!.religion} over={t} /> in {t.areaName(a)}
                         <TempleGain t={t} e={pe} religion={g.areas[a].temple?.religion ?? null} part={{ type: 'DESTROY_TEMPLE', area: a }} />
                         <TempleDisorder t={t} part={{ type: 'DESTROY_TEMPLE', area: a }} />
                       </Add>

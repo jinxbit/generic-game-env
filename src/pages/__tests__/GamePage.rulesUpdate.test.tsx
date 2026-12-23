@@ -102,4 +102,18 @@ describe('newer rules on the game screen', () => {
     fireEvent.click(screen.getByTitle('Menu'))
     expect(screen.queryByRole('menuitem', { name: /Change rules version/ })).toBeNull()
   })
+
+  it('that this page doesn’t have yet ask for a reload instead of a broken board', async () => {
+    const state = api.state as GameState
+    api.state = { ...state, rulesVersion: 99, startRulesVersion: 1, actionHistory: [{ turn: 1, timestamp: '', action: { type: 'CHANGE_RULES', playerId: 'p0', rulesVersion: 99 } }] }
+    render(
+      <MemoryRouter initialEntries={['/game/ONE']}>
+        <Routes>
+          <Route path="/game/:roomCode" element={<GamePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText(/plays by newer rules/)).toBeInTheDocument()
+    expect(screen.queryByText('Board')).toBeNull()
+  })
 })

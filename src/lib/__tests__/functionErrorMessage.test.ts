@@ -10,6 +10,12 @@ describe('functionErrorMessage', () => {
     expect(await functionErrorMessage(failed(JSON.stringify({ ok: false, error: 'That chapter is too long.' }), 400))).toBe('That chapter is too long.')
   })
 
+  it('explains a server that is behind the rules asked for', async () => {
+    for (const error of ['Game "seven-ages" rules version 27 isn\'t registered in this deployment.', "Rules version 27 isn't registered in this deployment.", 'Unknown action CHANGE_RULES.', 'Unknown action: CHANGE_RULES']) {
+      expect(await functionErrorMessage(failed(JSON.stringify({ ok: false, error }), 400))).toMatch(/doesn't have these newer rules yet/)
+    }
+  })
+
   it('says what the runtime said when the function could not boot', async () => {
     const boot = JSON.stringify({ code: 'BOOT_ERROR', message: 'Worker failed to boot (please check logs)' })
     expect(await functionErrorMessage(failed(boot, 503))).toBe("The game server couldn't run this (HTTP 503): BOOT_ERROR: Worker failed to boot (please check logs)")

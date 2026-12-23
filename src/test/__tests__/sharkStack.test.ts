@@ -6,6 +6,7 @@
 // since nothing in Shark is secret, must equal the whole true state — through
 // undo and redo, until the game ends.
 
+import { createClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { viewOf, type GameState } from '@game-platform/sdk'
 import type { GameData } from '@game-platform/shark/rules'
@@ -162,5 +163,25 @@ describe('Shark through the Edge Functions', () => {
     expect(await stack.redoAction(USERS[1], GAME_ID)).toMatchObject({ ok: true })
     expect(await stack.applyAction(USERS[0], GAME_ID, change)).toMatchObject({ ok: true })
     expect((await trueState(stack)).actionHistory.at(-1)!.action).toEqual({ ...change, playerId: 'seat-0' })
+  })
+
+  it('leaves a game alone on a server that is behind its rules', async () => {
+    await startRoom(stack, 1)
+    const move = async () => stack.applyAction(userOf((await trueState(stack)).pendingPlayerIds[0]), GAME_ID, simplestMove((await trueState(stack)) as never))
+    const refused = { ok: false, error: expect.stringMatching(/rules version 99 isn't registered in this deployment/i) }
+    expect(await move()).toMatchObject({ ok: true })
+    // Asked for a version it doesn't have.
+    let before = await trueState(stack)
+    expect(await stack.applyAction(USERS[0], GAME_ID, { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 99 })).toMatchObject(refused)
+    expect(await trueState(stack)).toEqual(before)
+    // A game that moved on under a newer server, then played a move there.
+    const later = { ...before, rulesVersion: 99, startRulesVersion: 1, actionHistory: [...before.actionHistory, { ...before.actionHistory[0], action: { type: 'CHANGE_RULES', playerId: 'seat-0', rulesVersion: 99 } }, before.actionHistory[0]] }
+    const { error } = await createClient(stack.url, stack.serviceRoleKey).from('game_state').update({ state: later }).eq('game_id', GAME_ID)
+    expect(error).toBeNull()
+    before = await trueState(stack)
+    expect(before.rulesVersion).toBe(99)
+    expect(await move()).toMatchObject(refused)
+    expect(await stack.undoAction(USERS[0], GAME_ID)).toMatchObject(refused)
+    expect(await trueState(stack)).toEqual(before)
   })
 })

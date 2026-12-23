@@ -1007,6 +1007,17 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
   // The room's game, at the rules version it plays by now. Null when this
   // deployment doesn't host it — the room still loads, its view doesn't.
   const gameDefinition = findGameDefinition(game.game_type, gameState?.rulesVersion ?? game.settings.rulesVersion)
+  // A page loaded before the site was updated, on a game that has moved to rules it doesn't have: no board it draws could be trusted.
+  if (gameUi && gameState && !gameDefinition) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 p-8 text-neutral-300">
+        <span>This game plays by newer rules (version {gameState.rulesVersion}) than this page has. Reload it; if that doesn&apos;t help, the site has to be updated first.</span>
+        <button type="button" onClick={() => window.location.reload()} className="rounded-md border border-neutral-700 px-4 py-2 text-sm hover:border-neutral-500">
+          Reload
+        </button>
+      </div>
+    )
+  }
   const turnLabel = gameDefinition?.turnLabel ?? 'Turn'
   /** The newer rules the game could move to, for whoever may do that. */
   const newerRules = gameState && canChangeRules && game.status === 'active' ? availableRules(gameState) : []
@@ -1518,7 +1529,7 @@ function GameRoom({ roomCode }: { roomCode: string | undefined }) {
         // A room still in the lobby has no state to load yet: that isn't a failure.
         (stateLoadFailed && game.status !== 'lobby' ? (
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">
-            <span>The game couldn&apos;t be loaded.</span>
+            <span>The game couldn&apos;t be loaded. If it has just moved to newer rules, the server may need an update first.</span>
             <button type="button" onClick={() => void retryLoad()} className="rounded-md border border-red-800 px-3 py-1 hover:border-red-500">
               Try again
             </button>

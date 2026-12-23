@@ -10,7 +10,8 @@ import type { GameState } from '../rules.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { AnnalEntry, GameData } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { changesText, worldHistory, yearsOf } from '../view/table/worldHistory.ts'
+import { GloryGraph } from '../view/table/GloryGraph.tsx'
+import { changesText, eventLine, worldHistory, yearsOf, type WorldMoment } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
   ;(globalThis as Record<string, unknown>).ResizeObserver = class {
@@ -101,6 +102,23 @@ describe('the moments of the world', () => {
     expect(moments).toEqual(await worldHistory().read(past))
   })
 
+  it('add up each empire’s glory: every Harvest, and what it won or lost in between', async () => {
+    const moments = (await worldHistory().read(pastOf(live)))!
+    const now = moments.at(-1)!.glory
+    // Nobody bought glory or was held at 0 here, so the empires' sums are the players' totals.
+    const owner = new Map([...Object.values(live.game.empires), ...live.game.fallen].map((e) => [e.id, e.owner]))
+    for (const p of Object.keys(live.game.players)) {
+      const sum = Object.entries(now).reduce((n, [id, v]) => n + (owner.get(id) === p ? v : 0), 0)
+      expect(sum).toBe(live.game.players[p].glory)
+    }
+    expect(Object.values(now).some((n) => n > 0)).toBe(true)
+    expect(moments[0].glory).toEqual({})
+    // Every Harvest is a moment of its own, told in one short line.
+    const harvest = moments.flatMap((m) => m.events).find((e) => e.kind === 'harvest')!
+    expect(eventLine(harvest, (id) => id)).toMatch(/^Harvest of turn \d+/)
+    expect(eventLine(harvest, (id) => id, true)).toMatch(/^Harvest of turn \d+\.$/)
+  })
+
   it('are dated from the annals, where they are written', async () => {
     const moments = (await worldHistory().read(pastOf(live)))!
     const i = moments.findIndex((m) => m.events.length)
@@ -142,6 +160,31 @@ describe('the History map', { timeout: 30000 }, () => {
     expect(within(bar).getByText(/^2 of /)).toBeTruthy()
     fireEvent.click(document.querySelector('[data-area]')!)
     expect(sent).not.toHaveBeenCalled()
+  })
+
+  it('draws each empire’s glory over the same line of time, and lifts one out', async () => {
+    render(view(slots(async () => pastOf(live))))
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Glory' }, SLOW))
+    const list = screen.getByRole('list', { name: 'Glory gained by then' })
+    const values = within(list).getAllByRole('button').map((b) => Number(b.querySelector('strong')!.textContent))
+    expect(values).toEqual([...values].sort((a, b) => b - a))
+    expect(document.querySelectorAll('[data-glory-line]').length).toBe(values.length)
+    fireEvent.click(within(list).getAllByRole('button')[0])
+    expect([...document.querySelectorAll('[data-glory-line]')].filter((g) => g.getAttribute('opacity') === '1').length).toBe(1)
+    // The slider is still there: back at the beginning nobody has any.
+    fireEvent.change(screen.getByRole('slider', { name: 'Moment in history' }), { target: { value: '0' } })
+    expect(within(list).queryAllByRole('button')).toEqual([])
+  })
+
+  it('keeps secret glory back until the game is over, then shows all of its past', async () => {
+    const past = await worldHistory().read(pastOf(live))
+    const secret = (ended: GameData['ended']) => past!.map((m, i) => ({ ...m, game: { ...m.game, gloryBank: 50, ended: i === past!.length - 1 ? ended : null } }))
+    const graph = (moments: WorldMoment[]) => <GloryGraph moments={moments} at={moments.length - 3} axis={null}>{null}</GloryGraph>
+    const { rerender } = render(graph(secret(null)))
+    expect(screen.getByText('Glory is secret in this game.')).toBeTruthy()
+    rerender(graph(secret({ reason: 'Over.' })))
+    expect(screen.getByRole('list', { name: 'Glory gained by then' })).toBeTruthy()
   })
 
   it('plays on by itself from the beginning', async () => {

@@ -34,6 +34,7 @@ import { eventChoices, eventImplemented, eventPickCount, eventPlayProblem, event
 import type { GameState } from '../../rules.ts'
 import { areaHover } from './areaHover.ts'
 import { empireHover } from './EmpireTip.tsx'
+import { empireButton } from '../empireButton.ts'
 import { cardHover } from './CardTip.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { rightClick } from './muteReaction.ts'
@@ -57,6 +58,14 @@ export interface EventPlan {
 export interface EventMute {
   muted: (id: number) => boolean
   toggle: (id: number, others: number) => void
+}
+
+/** A target's or choice's button: an empire's is filled with its colour, any other is a plain chip. */
+const pickLook = (t: Table, id: string, on: boolean) => {
+  const e = t.g.empires[id]
+  if (!e) return { className: chip(on) }
+  const look = empireButton(e.counterSet, on)
+  return { className: `${look.className} px-2 py-1 text-xs`, style: look.style }
 }
 
 export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'destiny' | 'civilise' | 'production' | 'start' | 'trade' | 'manoeuvre' | 'harvest' | 'discard' | 'any'; plan?: EventPlan; mute?: EventMute }) {
@@ -125,7 +134,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
         <div className="mb-1 text-[11px] text-neutral-400">{label}</div>
         <div className="flex flex-wrap gap-1.5">
           {ids.map((id) => (
-            <button key={id} type="button" {...hover(id)} className={chip(aim === id)} aria-pressed={aim === id} disabled={t.submitting} onClick={() => play(id)} aria-label={`Play ${ev!.name} on ${name(id)}`}>
+            <button key={id} type="button" {...hover(id)} {...pickLook(t, id, aim === id)} aria-pressed={aim === id} disabled={t.submitting} onClick={() => play(id)} aria-label={`Play ${ev!.name} on ${name(id)}`}>
               {name(id)}
             </button>
           ))}
@@ -190,7 +199,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
               <div className="mb-1 text-[11px] text-neutral-400">Then</div>
               <div className="flex flex-wrap gap-1.5">
                 {choices.map((c) => (
-                  <button key={c.id} type="button" className={chip(false)} disabled={t.submitting} onClick={() => send(aim, c.id)} aria-label={`Play ${ev.name}: ${c.label}`}>
+                  <button key={c.id} type="button" {...pickLook(t, c.id, false)} disabled={t.submitting} onClick={() => send(aim, c.id)} aria-label={`Play ${ev.name}: ${c.label}`}>
                     {c.label}
                   </button>
                 ))}
@@ -206,7 +215,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
                   <div className="mb-1 text-[11px] text-neutral-400">Then choose up to {pickCount}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {choices.map((c) => (
-                      <button key={c.id} type="button" className={chip(tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
+                      <button key={c.id} type="button" {...pickLook(t, c.id, tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
                         {c.label}
                       </button>
                     ))}

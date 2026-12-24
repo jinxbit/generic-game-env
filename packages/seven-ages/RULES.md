@@ -109,7 +109,12 @@ are structured data from rules version 2, and more of them run from version 8
     Gulf of California borders the Gulf of Panama.
 - **AMBIG-2 (artefact marker counts).** The Players' guide gives each
   artefact's age, colour and prerequisites but not how many markers there are,
-  so the counts in `data/artefacts.ts` are invented.
+  so the counts in `data/artefacts.ts` are invented. A blue artefact has one
+  counter (Lior 2026-12-24, rules version 33, `GameData.oneBlueCounter`): it
+  can't be played again while it is on the map, and can once its area is lost
+  or an event removes it. Its marker on the Progress track stays either way.
+  Copies already on the map when a running game takes this on stay there. The
+  green counts are still to be counted.
 - **AMBIG-3 (sample cards).** The `sample` card set is invented and placed on
   the sample map, so the game is playable without the real map. The real deck
   is the `ce` set.

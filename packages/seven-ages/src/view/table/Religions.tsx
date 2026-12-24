@@ -14,7 +14,7 @@
 // which the Empires cards show. All of it is open information.
 
 import { ARTEFACT_BY_ID, RELIGION_ARTEFACT, templeGlory } from '../../data/artefacts.ts'
-import { markersInPlay } from '../../engine/civilise.ts'
+import { artefactCounters, markersInPlay } from '../../engine/civilise.ts'
 import type { Ctx } from '../../engine/context.ts'
 import { ambitionExtras, categoryValue, ordinal } from '../../engine/harvest.ts'
 import { siteReligions } from '../../engine/map.ts'
@@ -104,7 +104,7 @@ function Faith({ t, religion, followers, temples, sites, inPlay }: { t: Table; r
         <Disc religion={religion} />
         <span title={artefactTitle(def.id)}>{religionName(religion)}</span>
         <span className="ml-auto text-[11px] font-normal text-neutral-500" title="Each empire that follows it has one of its markers">
-          {inPlay} of {def.markers} markers in play
+          {inPlay} of {artefactCounters(t.ctx, def)} markers in play
         </span>
       </h3>
       {t.ctx.opts.artefactEffects && def.effect && <p className="text-neutral-400">{def.effect}</p>}

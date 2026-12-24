@@ -146,7 +146,7 @@ export interface ArtefactDef {
   religion?: Religion
   /** '*' — needs other artefacts first (option 16). */
   requires?: string[]
-  /** How many markers exist; the artefact can't be played once all are in play (08.015). */
+  /** How many markers exist; the artefact can't be played once all are in play (08.015). Ask `artefactCounters` (engine/civilise.ts), which knows the game's rules version. */
   markers: number
   /** Option 16 prerequisite description, for the UI. */
   condition?: string
@@ -1514,6 +1514,11 @@ export interface GameData {
    * (11.014, RULES.md AMBIG-43).
    */
   sitesWithoutTemple?: boolean
+  /**
+   * Rules version 33: there is one counter of each blue artefact, so it can't
+   * be played while it is on the map (RULES.md AMBIG-2).
+   */
+  oneBlueCounter?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

@@ -118,6 +118,25 @@ export function markersInPlay(ctx: Ctx, id: string): number {
   return n
 }
 
+/**
+ * How many counters of an artefact there are in this game (08.015): one of each
+ * blue artefact from rules version 33 (RULES.md AMBIG-2). A corrected count for
+ * another artefact goes here too, behind a rules version of its own: changing
+ * `markers` itself would change what games under way allow.
+ */
+export function artefactCounters(ctx: Pick<Ctx, 'g'>, def: ArtefactDef): number {
+  return def.colour === 'blue' && ctx.g.oneBlueCounter ? 1 : def.markers
+}
+
+/** Why no counter of an artefact is free (08.015), or null. Black artefacts have none to run out of (08.018). */
+export function countersProblem(ctx: Ctx, def: ArtefactDef): string | null {
+  const all = artefactCounters(ctx, def)
+  if (def.colour === 'black' || markersInPlay(ctx, def.id) < all) return null
+  if (all > 1) return `All ${def.name} markers are in play (08.015).`
+  const at = Object.keys(ctx.g.areas).find((a) => ctx.g.areas[a].artefacts.some((m) => m.id === def.id))
+  return `The only ${def.name} marker is in play${at ? `, in ${areaName(ctx, at)}` : ''} (08.015).`
+}
+
 /** Whether the empire's age allows the artefact (08.010); '†' artefacts may come early with option 16. */
 function ageAllows(ctx: Ctx, def: ArtefactDef, e: Empire): boolean {
   const age = ageOfEmpire(e)
@@ -242,12 +261,13 @@ function conditionProblem(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | 
   }
 }
 
-/** Why the artefact can't go on this empire now, or null (shared by playing and adopting). */
-export function artefactProblem(ctx: Ctx, def: ArtefactDef, e: Empire, opts: { area?: AreaId; adopting?: boolean } = {}): string | null {
+/** Why the artefact can't go on this empire now, or null (shared by playing and adopting). `counterTaken`: it was played, and passed this check, before the others were asked. */
+export function artefactProblem(ctx: Ctx, def: ArtefactDef, e: Empire, opts: { area?: AreaId; adopting?: boolean; counterTaken?: boolean } = {}): string | null {
   if (!ageAllows(ctx, def, e)) return `${def.name} can only be played on an empire in age ${def.ages!.join('/')} (08.010).`
   // Without option 16 black artefacts (and the rules that need option 16) aren't used (08.021).
   if (!ctx.opts.artefactEffects && (def.colour === 'black' || def.id === 'unitedNations' || def.id === 'worldWar')) return `${def.name} is only used with option 16.`
-  if (def.colour !== 'black' && markersInPlay(ctx, def.id) >= def.markers) return `All ${def.name} markers are in play (08.015).`
+  const counters = opts.counterTaken ? null : countersProblem(ctx, def)
+  if (counters) return counters
   if (ctx.opts.artefactEffects && def.requires?.some((r) => !holds(ctx, e.id, r))) return `${def.name} needs ${def.requires.map((r) => ARTEFACT_BY_ID[r]?.name ?? r).join(' and ')} first (08.022).`
   if (def.kind === 'religion') {
     if (religionsOf(e).includes(def.religion!)) return `${e.name} already follow ${def.name}.`
@@ -331,7 +351,7 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
   })
 }
 
-export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined, answered = false): void {
+export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireId: EmpireId, area: AreaId | undefined, secondEmpireId: EmpireId | undefined, secondArea: AreaId | undefined, answered: false | 'trying' | 'stands' = false): void {
   const g = ctx.g
   const { step } = enter(ctx, player, 'cards', false)
   const acting = step.empireId ? g.empires[step.empireId] ?? null : null
@@ -341,7 +361,7 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
   // Strange Omen (c84, rules version 12): an involved player may discard the artefact card before it is played.
   if (!answered && !borrowed && g.moreReactions) {
     const play: ReactionPlay = { player, cardId, moment: 'civilise', acting: acting?.id ?? null, marker: step.marker, artefact: { empireId, ...(area ? { area } : {}), ...(secondEmpireId ? { secondEmpireId } : {}), ...(secondArea ? { secondArea } : {}) } }
-    if (openReaction(ctx, play, (c) => playArtefact(c, player, cardId, empireId, area, secondEmpireId, secondArea, true))) {
+    if (openReaction(ctx, play, (c) => playArtefact(c, player, cardId, empireId, area, secondEmpireId, secondArea, 'trying'))) {
       const hand = g.players[player].hand
       hand.splice(hand.indexOf(cardId), 1)
       return
@@ -371,7 +391,8 @@ export function playArtefact(ctx: Ctx, player: PlayerId, cardId: number, empireI
     // 08.023: a blue artefact on an empire in a Dark age needs a Scientist, in the Scientist's area.
     if (ctx.opts.artefactEffects && def.colour === 'blue' && isDark(e.level) && !hasLeaderIn(ctx, e.id, 'scientist', area)) fail('In a Dark age a blue artefact needs a Scientist, in the Scientist’s area (08.023).')
   }
-  const problem = artefactProblem(ctx, def, e, { area })
+  // Newer rules with fewer counters may have come in while the others were asked: the artefact still arrives as it was played.
+  const problem = artefactProblem(ctx, def, e, { area, counterTaken: answered === 'stands' })
   if (problem) fail(problem)
   if (def.id === 'peaceTreaty' && ctx.opts.artefactEffects) {
     const other = secondEmpireId ? g.empires[secondEmpireId] : null
@@ -981,5 +1002,5 @@ export function artefactAfterReaction(ctx: Ctx, base: ReactionPlay, stands: bool
   }
   ctx.g.players[base.player].hand.push(base.cardId)
   const a = base.artefact!
-  playArtefact(ctx, base.player, base.cardId, a.empireId, a.area, a.secondEmpireId, a.secondArea, true)
+  playArtefact(ctx, base.player, base.cardId, a.empireId, a.area, a.secondEmpireId, a.secondArea, 'stands')
 }

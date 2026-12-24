@@ -5,7 +5,7 @@
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
 //
-// Scenes: table, markers, build, setup, move, combat, trade, tradePartner, upkeep, civilise, stacks,
+// Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -20,7 +20,7 @@ import { candidateMoves, simplestMove } from '../src/bots.ts'
 import { contextFor, gameDefinition, redact, type GameState } from '../src/rules.ts'
 import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
-import type { GameAction } from '../src/types.ts'
+import type { AreaId, GameAction } from '../src/types.ts'
 import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
 import { cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
@@ -66,12 +66,25 @@ function playUntil(stop: (s: GameState) => boolean, limit = 4000): GameState {
 const empires = (s: GameState) => Object.keys(s.game.empires).length
 const busy = (s: GameState) => s.game.turn >= 3 && empires(s) >= 5
 
+/** An area held by another player's empire that the manoeuvring one can reach. */
+function attackable(s: GameState): AreaId | null {
+  const st = s.game.step
+  if (st.kind !== 'move' || s.game.turn < 3) return null
+  for (const area of reachers(s, st.player, []).keys()) {
+    const held = s.game.areas[area].heldBy
+    if (held && held !== 'kingdom' && s.game.empires[held].owner !== st.player) return area
+  }
+  return null
+}
+
 const STOPS: Record<string, (s: GameState) => boolean> = {
   table: (s) => busy(s) && s.game.step.kind === 'flip',
   markers: (s) => s.game.turn >= 3 && s.game.step.kind === 'markers',
   build: (s) => s.game.turn >= 2 && s.game.step.kind === 'build',
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
+  attack: (s) => attackable(s) !== null,
+  'first-conflict': (s) => attackable(s) !== null,
   combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
   upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
@@ -179,6 +192,28 @@ if (scene === 'leaders') {
   if (spots[1]) for (const [i, t] of ['builder', 'religious', 'explorer'].entries()) put(`hl3${i}`, spots[1], i === 0, i === 0 ? 'Imhotep' : 'Leader', [t])
   const empty = g.map.areas.find((a) => g.areas[a.id]?.heldBy && g.areas[a.id].heldBy !== 'kingdom' && !byArea.has(a.id))
   if (empty) put('hl4', [empty.id, g.areas[empty.id].heldBy as string], true, 'Sargon', ['strategist', 'tactician', 'populist'])
+}
+// Attack scene: the defender's stack two counters higher, with a leader, behind a fort and a city; the attacker has a leader too.
+const attackOn = scene === 'attack' || scene === 'first-conflict' ? attackable(state) : null
+if (attackOn && state.game.step.kind === 'move') {
+  const g = state.game
+  const held = g.areas[attackOn].heldBy!
+  const mover = state.game.step.empireId
+  const there = Object.values(g.units).find((u) => u.area === attackOn && u.empireId === held)
+  if (there) for (const i of [0, 1]) g.units[`ha${i}`] = { ...there, id: `ha${i}` }
+  g.areas[attackOn] = { ...g.areas[attackOn], fort: true, city: Math.max(2, g.areas[attackOn].city) }
+  g.leaders.ha0 = { id: 'ha0', counter: 'ha0', name: 'Hammurabi', types: ['administrator', 'tactician'], named: true, empireId: held, area: attackOn } as (typeof g.leaders)[string]
+  g.empires[mover].elites = 1
+  if (scene === 'first-conflict') {
+    // The move made and movement over; a second area contested by a kingdom's unit.
+    const st = state.game.step
+    const mine = Object.values(g.units).filter((u) => u.empireId === mover)
+    mine[0].area = attackOn
+    const home = mine.find((u) => u.area !== attackOn)?.area
+    if (home) g.units.hk0 = { ...mine[0], id: 'hk0', empireId: 'kingdom', set: 'kingdom', type: 'sword', area: home }
+    g.moveMemory = { pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [attackOn], startControl: [] }
+    g.step = { kind: 'conflicts', marker: st.marker, player: st.player, empireId: mover, areas: home ? [attackOn, home] : [attackOn], conflict: null, after: 'move' }
+  }
 }
 // Upkeep scene: the bots rarely run short, so turn the Production into one whose
 // treasury can't pay upkeep, with a few alike units to leave unpaid.
@@ -309,6 +344,17 @@ async function script() {
       await wait(300)
       click(document.querySelector('button[aria-label*=" going"]'))
     }
+  }
+  if (attackOn && scene === 'attack') {
+    const press = async (label: RegExp) => {
+      const b = [...document.querySelectorAll('button')].filter((x) => label.test(x.getAttribute('aria-label') ?? ''))
+      for (const x of b) (click(x), await wait(300))
+    }
+    const name = g.map.areas.find((a) => a.id === attackOn)!.name
+    await press(new RegExp(`^Move to ${name}: `))
+    await press(/^From /)
+    await press(/ from .*: 0 of \d+ going/)
+    centreOn(attackOn)
   }
   if (scene === 'combat') {
     for (let i = 0; i < 3; i++) {

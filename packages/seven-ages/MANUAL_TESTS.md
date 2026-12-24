@@ -338,6 +338,12 @@ Chinese for the endgame.
 - **Expected:** arrows for each move; the map previews where units end; costs
   shown while moving; red arrow + "conflict" when a move ends among another
   empire's units. One `MOVES` log entry.
+- **Combat to come:** under the moves, each area where a conflict will be
+  fought shows both sides: units, leaders, every modifier known now and the
+  total before the card. Of another player's stack only the top counter is
+  shown, the rest as "N hidden units" with the range they could add, from
+  the weakest to the strongest kinds that empire can build (UX harness `?scene=attack`).
+  *Which conflict first?* shows the same summary with each area's button.
 
 ### F2 (R) Redirect and drag an arrow
 - **Steps:** click an arrow (its units are picked again) and send them

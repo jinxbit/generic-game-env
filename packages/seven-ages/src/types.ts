@@ -1534,6 +1534,18 @@ export interface GameData {
    * have its religion (RULES.md AMBIG-45).
    */
   spentArtefacts?: boolean
+  /**
+   * Rules version 37: with option 16 a Peace treaty puts a marker in both
+   * empires, the second one another player's and within Range of the first
+   * (RULES.md AMBIG-46).
+   */
+  printedTreaty?: boolean
+  /**
+   * Rules version 37: every colour has the unit counters of the CE counter
+   * manifest, so Pink has a 6th Spear/Rifle and light Brown a 3rd Light
+   * horse/Tank (RULES.md AMBIG-47).
+   */
+  manifestUnits?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

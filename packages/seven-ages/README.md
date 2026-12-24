@@ -156,7 +156,7 @@ the generator of `ce.ts`) live outside the repo, in project files under
 `data/units.ts`: `UNIT_TYPES` (type, class, counter `line`, the progress
 level it becomes available), `STAT_ROWS` (front, support and move for
 light, striped and dark counters), `COUNTER_MIX` per shade with
-`COLOUR_MIX_OVERRIDES` per counter set. Each counter is double-sided (spear
+`COLOUR_MIX_OVERRIDES` for two sets before rules version 37. Each counter is double-sided (spear
 and rifle are one counter); the pool is counted per counter and modernising
 flips it.
 

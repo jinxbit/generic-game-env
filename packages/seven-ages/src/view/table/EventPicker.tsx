@@ -32,6 +32,10 @@
 // with a box to filter them by name —, a click on the map, where its areas are
 // outlined (Table.eventPick), or the ~ area search, which lists them first.
 //
+// An event that is plainly good or bad for the empire it goes on lists the
+// likely side's empires and folds the other's (./EmpireSides.tsx,
+// ../eventSides.ts; Lior, 24 Dec 2026).
+//
 // In a reaction window ("Play a card?") a right-click on a card stops you
 // being asked about it (`mute`, ./muteReaction.ts).
 
@@ -50,6 +54,8 @@ import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import { rightClick } from './muteReaction.ts'
 import { groupAreasByContinent } from '../areaGroups.ts'
 import { eventSummary } from '../eventSummaries.ts'
+import { eventChoiceSide, eventTargetSide, type EventSide } from '../eventSides.ts'
+import { EmpireSides } from './EmpireSides.tsx'
 import { foldName } from '../areaSearch.ts'
 import type { AreaId } from '../../types.ts'
 
@@ -163,19 +169,41 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   const ev = chosen !== null ? cardById(chosen).event : null
   // Vizier: the card it would take, named on the button that plays it (Lior, 20 and 24 Dec 2026).
   const takes = chosen !== null ? vizierTakes(state, chosen) : undefined
-  const on = (label: string, ids: string[], name: (id: string) => string, hover: (id: string) => object) =>
-    ids.length > 0 && (
+  const on = (label: string, ids: string[], name: (id: string) => string, hover: (id: string) => object, side?: EventSide) => {
+    if (!ids.length) return null
+    const button = (id: string) => (
+      <button key={id} type="button" {...hover(id)} {...pickLook(t, id, aim === id)} aria-pressed={aim === id} disabled={t.submitting} onClick={() => play(id)} aria-label={`Play ${ev!.name} on ${name(id)}`}>
+        {name(id)}
+      </button>
+    )
+    return (
       <div>
         <div className="mb-1 text-[11px] text-neutral-400">{label}</div>
-        <div className="flex flex-wrap gap-1.5">
-          {ids.map((id) => (
-            <button key={id} type="button" {...hover(id)} {...pickLook(t, id, aim === id)} aria-pressed={aim === id} disabled={t.submitting} onClick={() => play(id)} aria-label={`Play ${ev!.name} on ${name(id)}`}>
-              {name(id)}
-            </button>
-          ))}
-        </div>
+        <div className="flex flex-wrap gap-1.5">{side ? <EmpireSides key={chosen ?? undefined} t={t} empires={ids.map((id) => state.game.empires[id])} harmful={side === 'bad'} button={(e) => button(e.id)} /> : ids.map(button)}</div>
       </div>
     )
+  }
+  const choiceSide = chosen !== null ? eventChoiceSide(cardById(chosen)) : undefined
+  const offerButton = (c: (typeof choices)[number]) => {
+    const s = c.sum
+    return (
+      <button
+        key={c.id}
+        type="button"
+        {...pickLook(t, s?.empire ?? c.id, Boolean(s && s.prefix === from))}
+        disabled={t.submitting}
+        {...(s ? { ...empireHover(t, s.empire), 'aria-pressed': s.prefix === from } : {})}
+        onClick={() => {
+          if (!s) return send(aim ?? undefined, c.id)
+          setFrom(s.prefix === from ? null : s.prefix)
+          setSum(null)
+        }}
+        aria-label={s ? `${ev!.name}: ${c.label}` : `Play ${ev!.name}: ${c.label}`}
+      >
+        {c.label}
+      </button>
+    )
+  }
   const details = ev && targets && (
     <div ref={detailsRef} className="col-span-full flex flex-col gap-1.5 rounded border border-amber-400/60 p-1.5" role="group" aria-label={`${ev.name}: details`}>
       <p className="text-xs text-neutral-300">
@@ -190,7 +218,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
         </button>
       )}
       {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
-      {on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id))}
+      {on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id), eventTargetSide(cardById(chosen!)))}
       {targets.areas.length > 0 && (
         <AreaButtons t={t} label="On an area" ids={targets.areas} name={t.areaName} on={(id) => aim === id} disabled={() => t.submitting} onClick={(id) => play(id)} aria={(id) => `Play ${ev!.name} on ${t.areaName(id)}`} />
       )}
@@ -202,26 +230,17 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
         <div>
           <div className="mb-1 text-[11px] text-neutral-400">{choices.every((c) => c.sum) ? 'Take money from' : 'Then'}</div>
           <div className="flex flex-wrap gap-1.5">
-            {offers.map((c) => {
-              const s = c.sum
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  {...pickLook(t, s?.empire ?? c.id, Boolean(s && s.prefix === from))}
-                  disabled={t.submitting}
-                  {...(s ? { ...empireHover(t, s.empire), 'aria-pressed': s.prefix === from } : {})}
-                  onClick={() => {
-                    if (!s) return send(aim, c.id)
-                    setFrom(s.prefix === from ? null : s.prefix)
-                    setSum(null)
-                  }}
-                  aria-label={s ? `${ev.name}: ${c.label}` : `Play ${ev.name}: ${c.label}`}
-                >
-                  {c.label}
-                </button>
-              )
-            })}
+            {choiceSide && offers.every((c) => c.sum) ? (
+              <EmpireSides
+                key={`${chosen}|${aim}`}
+                t={t}
+                empires={offers.map((c) => state.game.empires[c.sum!.empire])}
+                harmful={choiceSide === 'bad'}
+                button={(e) => offers.filter((c) => c.sum!.empire === e.id).map(offerButton)}
+              />
+            ) : (
+              offers.map(offerButton)
+            )}
           </div>
           {offer && (
             <SumPicker

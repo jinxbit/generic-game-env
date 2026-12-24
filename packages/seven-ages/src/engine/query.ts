@@ -580,14 +580,15 @@ export function inRangeFrom(ctx: Ctx, e: Empire, from: AreaId, targets: AreaId[]
 
 // ---------------------------------------------------------------- unit pool
 
-export function poolSize(set: string, line: string): number {
+/** How many counters of a line a counter set has. */
+export function poolSize(g: Pick<GameData, 'manifestUnits'>, set: string, line: string): number {
   const { colour, shade } = parseCounterSet(set)
-  return COLOUR_MIX_OVERRIDES[`${colour}-${shade}`]?.[line] ?? COUNTER_MIX[shade][line] ?? 0
+  return (g.manifestUnits ? undefined : COLOUR_MIX_OVERRIDES[`${colour}-${shade}`]?.[line]) ?? COUNTER_MIX[shade][line] ?? 0
 }
 
 export function poolLeft(ctx: Ctx, e: Empire, line: string): number {
   const used = Object.values(ctx.g.units).filter((u) => u.set === e.counterSet && UNIT_TYPE[u.type]?.line === line).length
-  return poolSize(e.counterSet, line) - used
+  return poolSize(ctx.g, e.counterSet, line) - used
 }
 
 /**

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
-import { artefactEndsGame, artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
+import { artefactEndsGame, artefactOnMap, artefactProblem, describeStage, leaderOutlook, treatyProblem } from '../../engine/civilise.ts'
 import { contextFor } from '../../rules.ts'
 import { religiousValue } from '../../engine/harvest.ts'
 import { areasOf, isDowngrade, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
@@ -33,6 +33,8 @@ import { EventPicker } from './EventPicker.tsx'
 import { eventCards, eventChoiceLabel } from '../eventTargets.ts'
 import { ArtefactBadge, ArtefactDetails, ArtefactEffect } from '../ArtefactBadge.tsx'
 import { Tooltip } from '../tooltip.tsx'
+import { EmpireSides } from './EmpireSides.tsx'
+import { WhyNotButton } from './WhyNot.tsx'
 
 /** A button that picks an empire, in its colour. */
 const empireBtn = (e: Empire) => {
@@ -285,10 +287,29 @@ function Refused({ t, refused }: { t: Table; refused: { area: AreaId; why: strin
 }
 
 /**
+ * Why no area of an empire takes an artefact, for its pop-up: one line per distinct reason, the
+ * one holding in most areas first, with its areas named only when the reasons differ and the
+ * reason doesn't name its area itself.
+ */
+export function blockedReasons(tried: { area?: AreaId; why: string }[], areaName: (a: AreaId) => string): string[] {
+  const byWhy = new Map<string, AreaId[]>()
+  for (const { area, why } of tried) byWhy.set(why, [...(byWhy.get(why) ?? []), ...(area ? [area] : [])])
+  if (byWhy.size <= 1) return [...byWhy.keys()]
+  return [...byWhy]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([why, areas]) => {
+      const names = areas.map(areaName)
+      return !names.length || names.some((n) => why.includes(n)) ? why : `${names.join(', ')}: ${why}`
+    })
+}
+
+/**
  * Cards: an artefact from the hand — the card, the empire it goes on, then its
  * area(s) if it goes on the map, each a step of its own (PickStep). Only
- * artefacts the rules would take now are offered, each on only the empires it
- * could go on: a cheap pre-filter with the engine's own `artefactProblem`,
+ * artefacts the rules would take now are offered, each on the empires it
+ * could go on, the unlikely side folded (./EmpireSides.tsx); an empire it can't
+ * go on is a greyed button whose pop-up (hover or tap) says why (Lior,
+ * 24 Dec 2026). A cheap pre-filter with the engine's own `artefactProblem`,
  * then the plan's dry run (useCivilisePlan.ts `check`) on the first place
  * that passes it. An artefact for the map waits for its area like a named
  * leader (./leaderPlacing.ts): the areas are lit on the map and listed, and
@@ -305,23 +326,47 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
   const held = [...(t.me ? g.players[t.me]?.hand ?? [] : []), ...borrowed].filter((c): c is number => Boolean(c) && Boolean(ARTEFACT_BY_ID[cardById(c!).artefact]))
   const empires = [e, ...Object.values(g.empires).filter((x) => x.id !== e.id)]
   const effects = t.state.options.artefactEffects
-  // Each held artefact card: the empires it could be played on now.
-  const targets = useMemo(() => {
-    const out = new Map<number, EmpireId[]>()
+  // Each held artefact card: the empires it could be played on now, and why not the others.
+  const { targets, blocked } = useMemo(() => {
+    const targets = new Map<number, EmpireId[]>()
+    const blocked = new Map<number, Map<EmpireId, string[]>>()
+    const name = (a: AreaId) => g.map.areas.find((x) => x.id === a)?.name ?? a
     for (const c of held) {
       const d = ARTEFACT_BY_ID[cardById(c).artefact]
       const map = artefactOnMap(ctx, d)
       const isTreaty = d.id === 'peaceTreaty' && effects
-      out.set(c, empires.filter((x) => (map || isTreaty ? landAreasOf(ctx, x.id) : [undefined]).some((a) => {
-        if (artefactProblem(ctx, d, x, { area: a })) return false
-        if (!isTreaty) return !plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) })
-        return Object.values(g.empires).some((y) => {
-          const theirs = y.id === x.id ? undefined : landAreasOf(ctx, y.id)[0]
-          return Boolean(theirs) && !plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, area: a, secondEmpireId: y.id, secondArea: theirs })
+      /** Why the artefact can't go on the empire (in that area), or null when it can. */
+      const why = (x: Empire, a: AreaId | undefined): string | null => {
+        const p = artefactProblem(ctx, d, x, { area: a })
+        if (p) return p
+        if (!isTreaty) return plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) })
+        let first: string | null = null
+        for (const y of Object.values(g.empires)) {
+          const theirs = y.id === x.id ? undefined : landAreasOf(ctx, y.id).find((b) => !treatyProblem(ctx, x, y, b))
+          if (!theirs) continue
+          const w = plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, area: a, secondEmpireId: y.id, secondArea: theirs })
+          if (!w) return null
+          first ??= w
+        }
+        return first ?? (g.printedTreaty ? 'No other player’s empire in Range can sign it.' : 'No other empire to sign with.')
+      }
+      const ok: EmpireId[] = []
+      const off = new Map<EmpireId, string[]>()
+      for (const x of empires) {
+        const areas = map || isTreaty ? landAreasOf(ctx, x.id) : [undefined]
+        const tried: { area?: AreaId; why: string }[] = []
+        const fits = areas.some((area) => {
+          const w = why(x, area)
+          if (w) tried.push({ area, why: w })
+          return !w
         })
-      })).map((x) => x.id))
+        if (fits) ok.push(x.id)
+        else off.set(x.id, tried.length ? blockedReasons(tried, name) : [`${d.name} goes on a land area, and the ${x.name} have none.`])
+      }
+      targets.set(c, ok)
+      blocked.set(c, off)
     }
-    return out
+    return { targets, blocked }
     // The plan's check is a function of its preview; `held` and `empires` are read from it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx, plan.preview, held.join(','), effects])
@@ -358,7 +403,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       ? sortAreas(landAreasOf(ctx, target.id), (a) => {
           let first: string | null = 'No other empire to sign with.'
           for (const y of Object.values(g.empires)) {
-            const b = y.id === target.id ? undefined : landAreasOf(ctx, y.id)[0]
+            const b = y.id === target.id ? undefined : landAreasOf(ctx, y.id).find((x) => !treatyProblem(ctx, target, y, x))
             if (!b) continue
             const w = treatyTry(a, y.id, b)
             if (!w) return null
@@ -400,11 +445,21 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       {card && <ArtefactEffect id={card.artefact} lines={0} className="pl-3 text-[11px]" />}
       {card && (
         <PickStep key={`on-${card.id}`} n={2} question={`On which empire? (${def!.name})`} answer={target ? target.name : undefined} onChange={changeEmpire}>
-          {empires.filter((x) => targets.get(card.id)?.includes(x.id)).map((x) => (
-            <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => chooseEmpire(x.id)}>
-              {x.name}
-            </button>
-          ))}
+          <EmpireSides
+            t={t}
+            empires={empires}
+            harmful={def!.colour === 'red'}
+            can={(x) => Boolean(targets.get(card.id)?.includes(x.id))}
+            button={(x) =>
+              targets.get(card.id)?.includes(x.id) ? (
+                <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => chooseEmpire(x.id)}>
+                  {x.name}
+                </button>
+              ) : (
+                <WhyNotButton key={x.id} name={x.name} cant={`can’t take ${def!.name} now`} reasons={blocked.get(card.id)?.get(x.id) ?? []} {...empireBtn(x)} />
+              )
+            }
+          />
         </PickStep>
       )}
       {card && target && !onMap && !treaty && (
@@ -438,12 +493,16 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           {pick.area && (
             <PickStep key={`with-${pick.area}`} n={4} question="With which empire?" answer={pick.second ? g.empires[pick.second]?.name : undefined} onChange={() => setPick({ ...pick, second: null })}>
               {Object.values(g.empires)
-                .filter((x) => x.id !== target.id)
+                .filter((x) => x.id !== target.id && !treatyProblem(ctx, target, x))
                 .map((x) => (
                   <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => setPick({ ...pick, second: x.id })}>
                     {x.name}
                   </button>
                 ))}
+              {Object.values(g.empires).map((x) => {
+                const why = x.id === target.id ? null : treatyProblem(ctx, target, x)
+                return why && <span key={x.id} className="w-full text-[11px] text-rose-300">not the {x.name}: {why}</span>
+              })}
             </PickStep>
           )}
           {pick.area && pick.second && (

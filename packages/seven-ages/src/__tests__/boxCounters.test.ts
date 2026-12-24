@@ -1,18 +1,19 @@
-// Rules versions 33 to 36 (GameData.boxCounters, greenCounters and oneRedCounter, RULES.md AMBIG-2; spentArtefacts, AMBIG-45): one counter of
+// Rules versions 33 to 37 (GameData.boxCounters, greenCounters and oneRedCounter, RULES.md AMBIG-2; spentArtefacts, AMBIG-45; printedTreaty, AMBIG-46): one counter of
 // each blue artefact, and governments and religions without a limit,
 // and the green artefacts' counters of the VASSAL module.
 
 import { createRandom, registerGame, replayActions } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
 import { ARTEFACT_BY_ID, ARTEFACTS, GREEN_COUNTERS } from '../data/artefacts.ts'
+import { COLOURS, COUNTER_MIX, SHADES } from '../data/units.ts'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById } from '../data/cards/index.ts'
 import { firstLevelOf, isDark } from '../data/progress.ts'
 import { artefactCounters, artefactProblem, playArtefact } from '../engine/civilise.ts'
-import { setLevel } from '../engine/query.ts'
+import { poolSize, setLevel } from '../engine/query.ts'
 import { takeOnRules } from '../engine/rulesUpdates.ts'
 import { discardEmpire, endOfAction } from '../engine/upkeep.ts'
-import { answerReaction, contextFor, gameDefinitionV32, gameDefinitionV33, gameDefinitionV34, gameDefinitionV35 } from '../rules.ts'
+import { answerReaction, contextFor, gameDefinitionV32, gameDefinitionV33, gameDefinitionV34, gameDefinitionV35, gameDefinitionV36 } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
@@ -20,6 +21,7 @@ registerGame(gameDefinitionV32)
 registerGame(gameDefinitionV33)
 registerGame(gameDefinitionV34)
 registerGame(gameDefinitionV35)
+registerGame(gameDefinitionV36)
 
 const ROADS = ARTEFACT_BY_ID.pavedRoads
 const ROADS_CARD = CE_CARDS.find((c) => c.artefact === 'pavedRoads')!.id
@@ -204,6 +206,7 @@ describe('artefacts that are over leave the map (rules version 36)', () => {
   const treaty = (v?: number) => {
     const w = world(v)
     w.ctx.g.areas.syria.artefacts = [{ id: 'peaceTreaty', empireId: 'e1' }]
+    if (w.ctx.g.printedTreaty) w.ctx.g.areas.egypt.artefacts = [{ id: 'peaceTreaty', empireId: 'e2' }]
     w.ctx.g.peaceTreaties = [{ a: 'e1', b: 'e2', areaA: 'syria', areaB: 'egypt' }]
     return w
   }
@@ -223,6 +226,7 @@ describe('artefacts that are over leave the map (rules version 36)', () => {
     endOfAction(ctx)
     expect(ctx.g.peaceTreaties).toEqual([])
     expect(on(ctx, 'syria')).toEqual([])
+    expect(on(ctx, 'egypt')).toEqual([])
     expect(on(ctx, 'palestine')).toEqual(['pavedRoads'])
     const old = treaty(35)
     setLevel(old.ctx, old.theirs, firstLevelOf(4), 'test')
@@ -256,5 +260,80 @@ describe('artefacts that are over leave the map (rules version 36)', () => {
     Object.assign(ctx.g.areas.palestine, { greatTemple: 'islam', artefacts: [{ id: 'greatTemple', empireId: 'e1' }] })
     takeOnRules(ctx, 35, 36)
     expect(['syria', 'egypt', 'palestine'].map((a) => on(ctx, a))).toEqual([['peaceTreaty'], [], []])
+  })
+})
+
+describe('a Peace treaty as printed (rules version 37)', () => {
+  const TREATY = CE_CARDS.find((c) => c.artefact === 'peaceTreaty')!.id
+  const on = (ctx: ReturnType<typeof world>['ctx'], area: string) => ctx.g.areas[area].artefacts.map((m) => `${m.id} ${m.empireId}`)
+  const sign = (v?: number, before: (w: ReturnType<typeof world>) => void = () => {}) => {
+    const w = world(v)
+    w.ctx.g.players.p1.hand = [TREATY]
+    before(w)
+    playArtefact(w.ctx, 'p1', TREATY, 'e1', 'syria', 'e2', 'egypt')
+    return w
+  }
+
+  it('puts a marker in both empires, each an artefact with its glory', () => {
+    const { ctx } = sign()
+    expect(on(ctx, 'syria')).toEqual(['peaceTreaty e1'])
+    expect(on(ctx, 'egypt')).toEqual(['peaceTreaty e2'])
+    const old = sign(36).ctx
+    expect(on(old, 'egypt')).toEqual([])
+    expect(ctx.g.players.p1.glory).toBe(old.g.players.p1.glory)
+    expect(ctx.g.players.p2.glory).toBe(old.g.players.p2.glory + 1)
+    endOfAction(ctx)
+    expect(ctx.g.peaceTreaties).toHaveLength(1)
+  })
+
+  it('is signed with another player’s empire, within Range, in an area free for it', () => {
+    expect(() => sign(undefined, (w) => (w.theirs.owner = 'p1'))).toThrow(/another player/)
+    expect(() => sign(undefined, ({ ctx }) => (ctx.g.areas.egypt.artefacts = [{ id: 'colossus', empireId: 'e2' }]))).toThrow(/Egypt already has an artefact/)
+    const far = (w: ReturnType<typeof world>) => {
+      w.ctx.g.areas.egypt.heldBy = null
+      w.ctx.g.units['e2-egypt'].area = 'mexico'
+      w.ctx.g.areas.mexico.heldBy = 'e2'
+    }
+    expect(() => {
+      const w = world()
+      w.ctx.g.players.p1.hand = [TREATY]
+      far(w)
+      playArtefact(w.ctx, 'p1', TREATY, 'e1', 'syria', 'e2', 'mexico')
+    }).toThrow(/out of the .* Range/)
+    expect(() => sign(36, (w) => (w.theirs.owner = 'p1'))).not.toThrow()
+  })
+
+  it('ends when either marker is destroyed', () => {
+    const { ctx } = sign()
+    ctx.g.areas.egypt.artefacts = []
+    endOfAction(ctx)
+    expect(ctx.g.peaceTreaties).toEqual([])
+    expect(on(ctx, 'syria')).toEqual([])
+  })
+
+  it('gives a treaty in force its second marker when a running game takes the rule on', () => {
+    const { ctx } = sign(36)
+    const glory = ctx.g.players.p2.glory
+    takeOnRules(ctx, 36, 37)
+    expect(on(ctx, 'egypt')).toEqual(['peaceTreaty e2'])
+    expect(ctx.g.peaceTreaties).toHaveLength(1)
+    expect(ctx.g.players.p2.glory).toBe(glory)
+  })
+})
+
+describe('the unit counters of the manifest (rules version 37)', () => {
+  it('are the same for every colour', () => {
+    const { g } = world().ctx
+    for (const shade of SHADES) for (const colour of COLOURS) for (const [line, n] of Object.entries(COUNTER_MIX[shade])) expect([colour, shade, line, poolSize(g, `${colour}-${shade}`, line)]).toEqual([colour, shade, line, n])
+    // Countersheets 1 to 5, 9 and 10: 103 units in the three sets of a colour.
+    expect(SHADES.flatMap((s) => Object.values(COUNTER_MIX[s])).reduce((a, b) => a + b)).toBe(103)
+  })
+
+  it('come to a running game with its rules change', () => {
+    const { ctx } = world(36)
+    const two = () => [poolSize(ctx.g, 'red-light', 'spear'), poolSize(ctx.g, 'brown-light', 'ltHorse')]
+    expect(two()).toEqual([5, 2])
+    takeOnRules(ctx, 36, 37)
+    expect(two()).toEqual([6, 3])
   })
 })

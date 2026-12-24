@@ -127,6 +127,9 @@ are structured data from rules version 2, and more of them run from version 8
   A red artefact has one counter, as in the module (Lior, same day; rules
   version 35, `GameData.oneRedCounter`): it can't be played on another empire
   while one has it. The module has no counts for governments and religions.
+  The printed manifest (153 artefact counters in all, temples apart) leaves
+  about 60 for the eleven of them; they are double-sided and may be swapped
+  at any time (08.015), so they don't run out.
 - **AMBIG-3 (sample cards).** The `sample` card set is invented and placed on
   the sample map, so the game is playable without the real map. The real deck
   is the `ce` set.
@@ -728,9 +731,25 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   - *Great Temple* (p.21): when fewer than two empires have its religion,
     dominant or not, as when it is played.
 
-  Markers left over from before go when a running game takes this on. Not as
-  printed: a treaty puts only its first marker on the map, in the first
-  empire's area; the second empire's area is remembered without one.
+  Markers left over from before go when a running game takes this on.
+- **AMBIG-46 (a Peace treaty's second marker, rules version 37).** With option
+  16 a treaty is played as printed (p.22, Lior 2026-12-24,
+  `GameData.printedTreaty`): the second empire is another player's than the
+  first one's, within the first empire's Range, and gets a marker of its own.
+  Before, any other empire could sign and only the first got a marker.
+  - The second marker is an artefact arriving on that empire like any other:
+    +1 glory, an Artist in Range is paid (08.016), it needs an area without
+    an artefact or with an Artist (08.019), and it counts for the artefacts
+    glory category.
+  - The treaty lasts while both markers are on the map: an event that destroys
+    one ends it, and the other goes too.
+  - A treaty in force when a running game takes this on gets its second marker,
+    without the glory; one whose first marker was destroyed ends.
+- **AMBIG-47 (two unit counters, rules version 37).** The CE counter manifest
+  (3 March 2026) gives every colour the unit counts of Pink/Red. The game had
+  Pink (light red) at 5 Spear/Rifle counters and light Brown at 2 Light
+  horse/Tank; they now have 6 and 3 (Lior 2026-12-24,
+  `GameData.manifestUnits`).
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

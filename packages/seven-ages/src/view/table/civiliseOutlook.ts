@@ -12,7 +12,7 @@ import { createRandom } from '@game-platform/sdk'
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
-import { artefactOnMap, artefactProblem, leaderOutlook } from '../../engine/civilise.ts'
+import { artefactOnMap, artefactProblem, leaderOutlook, treatyProblem } from '../../engine/civilise.ts'
 import { areasOf, isDowngrade, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { contextFor, gameDefinition, type GameState } from '../../rules.ts'
 import type { AreaId, CivilisePart, Empire, EmpireId, PlayerId } from '../../types.ts'
@@ -105,7 +105,7 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
     const onMap = artefactOnMap(ctx, def)
     const treaty = def.id === 'peaceTreaty' && state.options.artefactEffects
     const fits = (x: Empire) =>
-      (onMap || treaty ? landAreasOf(ctx, x.id) : [undefined]).some((a) => !artefactProblem(ctx, def, x, { area: a }) && (treaty || ok({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) })))
+      (onMap || treaty ? landAreasOf(ctx, x.id) : [undefined]).some((a) => !artefactProblem(ctx, def, x, { area: a }) && (treaty ? Object.values(g.empires).some((y) => y.id !== x.id && !treatyProblem(ctx, x, y)) : ok({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) })))
     if (fits(e)) ownArtefacts.push(def.name)
     else if (others.some(fits)) artefacts.push(def.name)
   }

@@ -201,7 +201,7 @@ export function scalePath(d: string, scale: number): string {
   return d.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (_, x: string, y: string) => `${+(Number(x) * scale).toFixed(2)} ${+(Number(y) * scale).toFixed(2)}`)
 }
 
-type Seg = [number, number, number, number]
+export type Seg = [number, number, number, number]
 
 /** The corners of each ring of a shape path ("Mx,y x,y …Z"). */
 function ringsOf(d: string): Point[][] {

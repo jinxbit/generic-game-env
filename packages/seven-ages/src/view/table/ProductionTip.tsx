@@ -48,7 +48,7 @@ export function ProductionCard({ t, empires }: { t: Table; empires: Empire[] }) 
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 /** Area incomes are unrounded (a Drought halves one): whole numbers stay whole. */
-const coins = (v: number) => (Number.isInteger(v) ? `${v}` : v.toFixed(1))
+export const coins = (v: number) => (Number.isInteger(v) ? `${v}` : v.toFixed(1))
 
 /**
  * An empire's income and what a Production does with it, line by line: the

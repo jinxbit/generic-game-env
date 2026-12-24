@@ -9,6 +9,7 @@ import type { SeatInfo } from '@game-platform/sdk/ui'
 import { contextFor, type GameState } from '../../rules.ts'
 import type { Ctx } from '../../engine/context.ts'
 import type { ActionKind, AreaId, EmpireId, GameAction, GameData, PlayerId } from '../../types.ts'
+import { hasGrid } from '../grid/gridLayout.ts'
 import type { BuildOptions } from '../buildOptions.ts'
 import type { MovePlan } from '../useMovePlan.ts'
 import type { CivilisePlan } from './useCivilisePlan.ts'
@@ -26,6 +27,9 @@ export interface EventAreaPick {
 }
 
 export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'contents' | 'history'
+
+/** The mode a map opens on: Contents, what each area holds, wherever the map has a grid to write it on (Lior, 24 Dec 2026). */
+export const defaultMode = (mapId: string): MapMode => (hasGrid(mapId) ? 'contents' : 'terrain')
 
 /** An action without its playerId — Table.act fills it in. */
 export type ActionBody = GameAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never

@@ -105,7 +105,7 @@ export function AmbitionTipCard({ t, peek }: { t: Table; peek: AmbitionPeek }) {
         <strong className="text-sm text-amber-200">{a.label}</strong>
         {now && <Dots a={a} s={now} />}
         <div className="text-neutral-400">{a.pays}</div>
-        {from.length > 0 && <div className="text-amber-300/90">✚ {from.includes('Heimat') ? 'Added by Heimat' : `+1 place from ${from.join(', ')}`}</div>}
+        {from.length > 0 && <div className="text-amber-300/90">✚ {from.includes('Heimat') ? 'Added by Heimat' : `+${from.length} place${from.length === 1 ? '' : 's'} from ${from.join(', ')}`}</div>}
         {now && <div className={STATUS_TEXT[now.status]}>{standingText(now, a)}</div>}
       </div>
       {c && (

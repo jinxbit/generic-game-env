@@ -760,6 +760,15 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   (`LATE_BORDERS`) and a running one when it moves to these rules: Tasman
   Sea-Great Australian Bight, -Murray, -Tasmania and -New Zealand, and New
   Zealand-Pacific Islands.
+- **AMBIG-49 (an Artist's artefact glory, rules version 39).** Each Artist
+  "increases its empire's artefact glory category by 1" (p.12, 11.009): the
+  number on the icon, not the count of artefacts, as the rulebook's example
+  shows (the Huns, whose card has no artefacts icon, score 1 with one Artist
+  and the most artefacts; the Qin, with a 2, score 3). An empire without the
+  icon gets one of 1 (`GameData.artistCategory`). It still needs more than 0
+  artefacts, red ones subtracted, to score. No maximum is printed, so a 3 can
+  become a 4, which pays 4, 3, 2 and 1. A Golden Age (c161) is an Artist here
+  too. Before, an Artist added 1 to the count.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

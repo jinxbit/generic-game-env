@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest'
 import { CE_CARDS } from '../data/cards/ce/index.ts'
 import { firstLevelOf } from '../data/progress.ts'
 import { playArtefact } from '../engine/civilise.ts'
+import { gloryCategoriesOf, gloryCategorySources, scoreEmpire } from '../engine/harvest.ts'
+import { takeOnRules } from '../engine/rulesUpdates.ts'
 import type { Ctx } from '../engine/context.ts'
 import { contextFor } from '../rules.ts'
 import { newGame } from '../testing.ts'
@@ -66,5 +68,44 @@ describe('Artist glory for a placed artefact', () => {
     play(ctx, 'greatLibrary', e, 'greece')
     expect(ctx.g.areas.greece.artefacts.map((m) => m.id)).toEqual(['greatLibrary'])
     expect(artistGlory(ctx)).toHaveLength(1)
+  })
+})
+
+// The rulebook's example (p.12): "the Huns (card 68) would gain 1 glory, while
+// the Qin (card 100) would gain 3, if they have 1 artist and the most artefacts".
+describe('Artist raises the artefacts glory category (rules version 39)', () => {
+  function harvest(no: number, artefacts: string[], opts: { old?: boolean; artists?: number; red?: boolean } = {}) {
+    const ctx = world()
+    if (opts.old) delete ctx.g.artistCategory
+    const e = raise(ctx, 'mine', 'p1', ['thracia', 'greece'])
+    e.cardId = CE_CARDS.find((c) => c.id === 1000 + no)!.id
+    ctx.g.areas.greece.artefacts = artefacts.map((id) => ({ id, empireId: e.id }))
+    if (opts.red) e.cardArtefacts.push('revolution')
+    for (let i = 0; i < (opts.artists ?? 1); i++) ctx.g.leaders[`l${i}`] = { id: `l${i}`, counter: 'Ar', name: 'Artist', types: ['artist'], named: false, empireId: e.id, area: 'thracia' }
+    return { ctx, e, line: () => scoreEmpire(ctx, e).find((l) => l.contest?.includes('artefact')) }
+  }
+
+  it('gives an empire without the icon (Huns, Syracusans) one of 1', () => {
+    for (const no of [68, 56]) expect(harvest(no, ['greatLibrary']).line()).toMatchObject({ glory: 1, value: 1, places: 1 })
+    expect(harvest(68, ['greatLibrary'], { artists: 0 }).line()).toBeUndefined()
+  })
+
+  it('makes the Qin’s 2 a 3, and names the Artist as the reason', () => {
+    const { ctx, e, line } = harvest(100, ['greatLibrary'])
+    expect(line()).toMatchObject({ glory: 3, value: 1, places: 3 })
+    expect(gloryCategorySources(ctx, e)[gloryCategoriesOf(ctx, e).findIndex((c) => c.kind === 'artefacts')]).toEqual(['Artist'])
+  })
+
+  it('pays nothing without artefacts, or when red ones cancel them', () => {
+    expect(harvest(56, []).line()).toMatchObject({ glory: 0, value: 0 })
+    expect(harvest(56, ['greatLibrary'], { red: true }).line()).toMatchObject({ glory: 0, value: 0 })
+  })
+
+  it('counted as an artefact before, until a running game takes the new rules on', () => {
+    expect(harvest(56, ['greatLibrary'], { old: true }).line()).toBeUndefined()
+    const { ctx, line } = harvest(100, ['greatLibrary'], { old: true })
+    expect(line()).toMatchObject({ glory: 2, value: 2 })
+    takeOnRules(ctx, 38, 39)
+    expect(line()).toMatchObject({ glory: 3, value: 1 })
   })
 })

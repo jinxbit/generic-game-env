@@ -9,6 +9,7 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { GameState } from '../rules.ts'
+import { KINGDOM_FILL, unitColour } from '../view/Board.tsx'
 import { GameView } from '../view/GameView.tsx'
 import { reachers } from '../view/movePlanner.ts'
 import { destinationGroup } from '../view/destinationOrder.ts'
@@ -66,6 +67,29 @@ describe('Manoeuvre planning order', () => {
     const sorted = [...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
     expect(keys).toEqual(sorted)
     expect(rank[destinationGroup(s.game, st.empireId, shown[shown.length - 1])]).toBe(2)
+  })
+
+  it('each destination wears the colour of whoever holds it now, a plain button where nobody does', () => {
+    const s = manoeuvre()
+    // A neutral kingdom among them, whatever the bots played.
+    const st = s.game.step
+    if (st.kind !== 'move') throw new Error('not moving')
+    const other = [...reachers(s, st.player, []).keys()].find((a) => !s.game.areas[a]?.heldBy)!
+    s.game.areas[other].heldBy = 'kingdom'
+    view(s)
+    const byName = new Map(s.game.map.areas.map((a) => [a.name, a.id]))
+    const seen = new Set<string>()
+    for (const b of within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')) {
+      const holder = s.game.areas[byName.get(label(b))!]?.heldBy
+      const fill = !holder ? '' : holder === 'kingdom' ? KINGDOM_FILL : unitColour(s.game.empires[holder].counterSet)
+      const want = document.createElement('i')
+      want.style.background = fill
+      expect(b.style.background, label(b)).toBe(want.style.background)
+      expect(/held by/.test(b.getAttribute('aria-label')!)).toBe(Boolean(holder))
+      seen.add(!holder ? 'nobody' : holder === 'kingdom' ? 'kingdom' : 'empire')
+    }
+    expect(seen).toContain('empire')
+    expect(seen).toContain('kingdom')
   })
 
   const open = (n: string) => {

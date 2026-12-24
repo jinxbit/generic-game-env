@@ -5,7 +5,9 @@
 //    or a button here: every area some movable unit can reach
 //    (../movePlanner.ts reachers, the engine's move() for each kind of unit in
 //    each area), grouped: a conflict (another empire stands there), elsewhere,
-//    your areas last (../destinationOrder.ts).
+//    your areas last (../destinationOrder.ts). Each button is filled with the
+//    colour of whoever holds the area now, as on the map; plain where nobody
+//    does (../empireButton.ts ownerButton).
 // 2. Origins: the areas with units that can get there, as buttons and outlined
 //    on the map. Each one picked adds a box with its own units, and can be
 //    taken out again with the units it sends.
@@ -24,6 +26,7 @@
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
 import { orderDestinations } from '../destinationOrder.ts'
+import { ownerButton } from '../empireButton.ts'
 import { LeaderTags } from '../LeaderTags.tsx'
 import { movesLeft, sendAll, sendOneMore, sentTo, setSent } from '../movePlanner.ts'
 import { areaHover } from './areaHover.ts'
@@ -56,11 +59,17 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
             <div key={title}>
               <div className="mb-1 text-[11px] text-neutral-400">{title}</div>
               <div className="flex flex-wrap gap-1.5">
-                {areas.map((a) => (
-                  <button key={a} type="button" {...areaHover(t, a)} className={chip(false)} onClick={() => p.setTarget(a)} aria-label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it`}>
-                    {t.areaName(a)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
-                  </button>
-                ))}
+                {areas.map((a) => {
+                  // As the map shows it: the current holder, not the one after the planned moves.
+                  const look = ownerButton(t.g, a)
+                  const holder = t.g.areas[a]?.heldBy
+                  const heldBy = !look || !holder ? '' : `, held by ${holder === 'kingdom' ? 'a neutral kingdom' : t.empireName(holder)}`
+                  return (
+                    <button key={a} type="button" {...areaHover(t, a)} className={look ? `${look.className} px-2 py-1 text-xs` : chip(false)} style={look?.style} onClick={() => p.setTarget(a)} aria-label={`Move to ${t.areaName(a)}: ${count(a)} unit${count(a) === 1 ? '' : 's'} can reach it${heldBy}`}>
+                      {t.areaName(a)} <span className="ml-0.5 rounded bg-neutral-800 px-1 text-[10px] tabular-nums text-neutral-300">{count(a)}</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
           ))}

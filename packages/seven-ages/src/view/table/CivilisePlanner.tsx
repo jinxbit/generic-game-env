@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
-import { artefactEndsGame, artefactOnMap, artefactProblem, describeStage, leaderOutlook } from '../../engine/civilise.ts'
+import { artefactEndsGame, artefactOnMap, artefactProblem, describeStage, leaderOutlook, treatyProblem } from '../../engine/civilise.ts'
 import { contextFor } from '../../rules.ts'
 import { religiousValue } from '../../engine/harvest.ts'
 import { areasOf, isDowngrade, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
@@ -316,7 +316,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
         if (artefactProblem(ctx, d, x, { area: a })) return false
         if (!isTreaty) return !plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, ...(a ? { area: a } : {}) })
         return Object.values(g.empires).some((y) => {
-          const theirs = y.id === x.id ? undefined : landAreasOf(ctx, y.id)[0]
+          const theirs = y.id === x.id ? undefined : landAreasOf(ctx, y.id).find((b) => !treatyProblem(ctx, x, y, b))
           return Boolean(theirs) && !plan.check({ type: 'PLAY_ARTEFACT', cardId: c, empireId: x.id, area: a, secondEmpireId: y.id, secondArea: theirs })
         })
       })).map((x) => x.id))
@@ -358,7 +358,7 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
       ? sortAreas(landAreasOf(ctx, target.id), (a) => {
           let first: string | null = 'No other empire to sign with.'
           for (const y of Object.values(g.empires)) {
-            const b = y.id === target.id ? undefined : landAreasOf(ctx, y.id)[0]
+            const b = y.id === target.id ? undefined : landAreasOf(ctx, y.id).find((x) => !treatyProblem(ctx, target, y, x))
             if (!b) continue
             const w = treatyTry(a, y.id, b)
             if (!w) return null
@@ -438,12 +438,16 @@ function ArtefactPicker({ t, e }: { t: Table; e: Empire }) {
           {pick.area && (
             <PickStep key={`with-${pick.area}`} n={4} question="With which empire?" answer={pick.second ? g.empires[pick.second]?.name : undefined} onChange={() => setPick({ ...pick, second: null })}>
               {Object.values(g.empires)
-                .filter((x) => x.id !== target.id)
+                .filter((x) => x.id !== target.id && !treatyProblem(ctx, target, x))
                 .map((x) => (
                   <button key={x.id} type="button" {...empireHover(t, x.id)} {...empireBtn(x)} onClick={() => setPick({ ...pick, second: x.id })}>
                     {x.name}
                   </button>
                 ))}
+              {Object.values(g.empires).map((x) => {
+                const why = x.id === target.id ? null : treatyProblem(ctx, target, x)
+                return why && <span key={x.id} className="w-full text-[11px] text-rose-300">not the {x.name}: {why}</span>
+              })}
             </PickStep>
           )}
           {pick.area && pick.second && (

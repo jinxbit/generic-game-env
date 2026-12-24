@@ -5,7 +5,7 @@
 
 import { ARTEFACT_BY_ID, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { KINGDOM_MIX } from '../data/units.ts'
-import type { AreaId, Empire, Unit } from '../types.ts'
+import type { AreaId, Empire, EmpireId, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
 import { areasOf, controller, hasLeaderIn, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
@@ -72,18 +72,24 @@ export function endOfAction(ctx: Ctx): void {
  * treaty has ended, a Great Temple's when fewer than two empires have its
  * religion. Run after every action as well as at the end of a marker's, since
  * a treaty ends with an empire's age and a religion can be given up in the
- * middle of one.
+ * middle of one. From rules version 37 a treaty has a marker in each empire,
+ * and lasts while both are on the map.
  */
 export function discardSpentArtefacts(ctx: Ctx): void {
   const g = ctx.g
   if (!g.spentArtefacts || !ctx.opts.artefactEffects) return
-  const treaties = [...g.peaceTreaties]
+  if (g.printedTreaty) {
+    const signed = (area: AreaId, e: EmpireId) => g.areas[area].artefacts.some((mk) => mk.id === 'peaceTreaty' && mk.empireId === e)
+    g.peaceTreaties = g.peaceTreaties.filter((t) => signed(t.areaA, t.a) && signed(t.areaB, t.b))
+  }
+  // Where the markers of the treaties in force are.
+  const treaties = g.peaceTreaties.flatMap((t) => [{ area: t.areaA, e: t.a }, ...(g.printedTreaty ? [{ area: t.areaB, e: t.b }] : [])])
   for (const [id, a] of Object.entries(g.areas)) {
     if (!a.artefacts.length) continue
     a.artefacts = a.artefacts.filter((mk) => {
       let why: string
       if (mk.id === 'peaceTreaty') {
-        const i = treaties.findIndex((t) => t.areaA === id && t.a === mk.empireId)
+        const i = treaties.findIndex((t) => t.area === id && t.e === mk.empireId)
         if (i >= 0) {
           treaties.splice(i, 1)
           return true

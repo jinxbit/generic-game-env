@@ -12,8 +12,10 @@
 //     ones have +1 support (or +1 front for missile units) over dark, light
 //     ones are 1 weaker than dark.
 //   - Colours differ in their MIX: "some have more units while others have
-//     better quality units" (03.007). That's `COUNTER_MIX[shade]`, with
-//     per-colour overrides in `COLOUR_MIX_OVERRIDES`.
+//     better quality units" (03.007). That's `COUNTER_MIX[shade]`: the CE
+//     counter manifest has the same mix for every colour. Two sets were
+//     transcribed one counter short (`COLOUR_MIX_OVERRIDES`), which counts
+//     only before rules version 37 (RULES.md AMBIG-47).
 //   - Each counter is double-sided (rules, Modernising): spear/rifle,
 //     sword/motorised, archer/cannon, catapult/artillery, chariot/knight,
 //     lt horse/tank, hs archer/horse artillery, galley/cruiser,
@@ -133,7 +135,7 @@ export const COUNTER_MIX: Record<Shade, Record<string, number>> = {
   dark: { spear: 5, sword: 5, archer: 3, catapult: 2, chariot: 3, ltHorse: 3, hsArcher: 3, galley: 4, shipOfTheLine: 3, fighter: 3 },
 }
 
-/** Per-set tweaks to the mix, keyed by counter set id (colour-shade). */
+/** Two counter sets (colour-shade) that were a counter short before rules version 37 (`GameData.manifestUnits`). */
 export const COLOUR_MIX_OVERRIDES: Record<string, Partial<Record<string, number>>> = {
   'red-light': { spear: 5 },
   'brown-light': { ltHorse: 2 },

@@ -621,7 +621,7 @@ describe('map table', () => {
       render(<GameView state={s} players={s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={s.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)
       fireEvent.click(screen.getByRole('tab', { name: 'Religions' }))
       const islam = screen.getByRole('region', { name: 'Islam' })
-      expect(islam).toHaveTextContent('1 of 4 markers in play')
+      expect(islam).toHaveTextContent('1 marker in play')
       const row = within(islam).getByRole('button', { name: e.name }).closest('tr')!
       expect(row).toHaveTextContent('Defender of the faith')
       expect(within(row).getAllByRole('cell')[1]).toHaveTextContent(String(score))

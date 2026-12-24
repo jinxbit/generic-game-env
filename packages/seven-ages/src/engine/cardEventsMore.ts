@@ -13,7 +13,7 @@ import { LEADER_CUP } from '../data/leaders.ts'
 import { CE_EVENT_FAMILY_V9 } from '../data/cards/ce/events.ts'
 import { CE_ID_BASE } from '../data/cards/ce/index.ts'
 import type { AreaId, Empire, EmpireId, PlayerId, Unit } from '../types.ts'
-import { cupContents, markersInPlay, promoteRoom } from './civilise.ts'
+import { countersProblem, cupContents, promoteRoom } from './civilise.ts'
 import {
   addActionEffect,
   areaEmpire,
@@ -716,7 +716,8 @@ const LATE_EFFECTS: Record<string, CeEventEffect> = {
       if (step.kind !== 'civilise' || step.stage > 0) fail('Hidden Treasure: play it while playing cards in Civilise.')
       const def = ARTEFACT_BY_ID[cardOf(x).artefact]
       if (!def) fail(`The ${x.name}’ card has no artefact.`)
-      if (def.colour !== 'black' && markersInPlay(ctx, def.id) >= def.markers) fail(`Hidden Treasure: every ${def.name} marker is in play.`)
+      const counters = countersProblem(ctx, def)
+      if (counters) fail(`Hidden Treasure: ${counters}`)
       step.used.push(`borrow:${x.cardId}`)
       say(ctx, `Hidden Treasure: ${playerName(ctx, play.player)} may play ${def.name} from the ${x.name}’ card.`)
     },

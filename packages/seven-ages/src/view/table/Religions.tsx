@@ -14,7 +14,7 @@
 // which the Empires cards show. All of it is open information.
 
 import { ARTEFACT_BY_ID, RELIGION_ARTEFACT, templeGlory } from '../../data/artefacts.ts'
-import { markersInPlay } from '../../engine/civilise.ts'
+import { artefactCounters, markersInPlay } from '../../engine/civilise.ts'
 import type { Ctx } from '../../engine/context.ts'
 import { ambitionExtras, categoryValue, ordinal } from '../../engine/harvest.ts'
 import { siteReligions } from '../../engine/map.ts'
@@ -97,6 +97,7 @@ function Places({ t, label, areas }: { t: Table; label: string; areas: AreaId[] 
 
 function Faith({ t, religion, followers, temples, sites, inPlay }: { t: Table; religion: Religion; followers: Follower[]; temples: AreaId[]; sites: AreaId[]; inPlay: number }) {
   const def = ARTEFACT_BY_ID[RELIGION_ARTEFACT[religion]]
+  const counters = artefactCounters(t.ctx, def)
   const war = t.g.holyWars.find((h) => h.religion === religion)
   return (
     <section aria-label={religionName(religion)} className="flex flex-col gap-1 rounded border border-neutral-800 bg-neutral-900/60 px-2 py-1.5">
@@ -104,7 +105,7 @@ function Faith({ t, religion, followers, temples, sites, inPlay }: { t: Table; r
         <Disc religion={religion} />
         <span title={artefactTitle(def.id)}>{religionName(religion)}</span>
         <span className="ml-auto text-[11px] font-normal text-neutral-500" title="Each empire that follows it has one of its markers">
-          {inPlay} of {def.markers} markers in play
+          {Number.isFinite(counters) ? `${inPlay} of ${counters}` : inPlay} {inPlay === 1 && !Number.isFinite(counters) ? 'marker' : 'markers'} in play
         </span>
       </h3>
       {t.ctx.opts.artefactEffects && def.effect && <p className="text-neutral-400">{def.effect}</p>}

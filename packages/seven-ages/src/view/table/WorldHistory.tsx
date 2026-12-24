@@ -10,14 +10,18 @@
 // each empire held, or the glory each has gained in all (./GloryGraph.tsx;
 // Lior, 23 Dec 2026).
 //
+// A moment that happened out of view is shown in two beats: the map glides
+// there, rests a moment (../grid/whenStill.ts), and only then changes (Lior,
+// 23 Dec 2026). That is for playing and stepping; the slider jumps at once.
+//
 // Different from the platform's history review, which steps through the log
 // move by move and turns the whole screen back: here only the map goes back,
 // the Orders and the other panels stay in the present.
 
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { AreaId } from '../../types.ts'
-import { unitColour } from '../Board.tsx'
+import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { GloryGraph } from './GloryGraph.tsx'
@@ -41,6 +45,10 @@ export interface History {
   /** The moment shown; the last is now. */
   at: number
   go: (at: number) => void
+  /** One moment on (1) or back (-1), gliding to it first if it is out of view. */
+  step: (by: number) => void
+  /** The map's way to glide to an area, filled by the map drawn. */
+  reach: RefObject<Reach | null>
   playing: boolean
   toggle: () => void
   speed: number
@@ -95,21 +103,41 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
       gone = true
     }
   }, [on, log, tries, load])
+  const reach = useRef<Reach | null>(null)
+  // The moment the map is gliding to, not shown yet.
+  const coming = useRef<{ at: number; cancel: () => void } | null>(null)
+  const callOff = () => {
+    coming.current?.cancel()
+    coming.current = null
+  }
   useEffect(() => {
     if (on) return
+    callOff()
     setPlaying(false)
     setArea(null)
   }, [on])
   const end = Math.max(0, moments.length - 1)
   const at = Math.min(index ?? end, end)
   const go = (i: number) => setIndex(i >= end ? null : Math.max(0, i))
+  /** Show moment `i`, after gliding to where it happened if that is out of view (with an area selected the map stays on it). */
+  const show = (i: number) => {
+    callOff()
+    const where = area ? undefined : moments[i]?.changed[0]
+    const cancel = where && reach.current?.(where, () => {
+      coming.current = null
+      go(i)
+    })
+    if (cancel) coming.current = { at: i, cancel }
+    else go(i)
+  }
+  const showLatest = useLatest(show)
   // One moment at a time, each timed from when it was drawn, so a slow map never falls behind.
   useEffect(() => {
     if (!playing) return
     if (at >= end) return setPlaying(false)
-    const id = setTimeout(() => setIndex(at + 1 >= end ? null : at + 1), SPEEDS[speed].ms)
+    const id = setTimeout(() => showLatest(at + 1), SPEEDS[speed].ms)
     return () => clearTimeout(id)
-  }, [playing, at, end, speed])
+  }, [playing, at, end, speed, showLatest])
   const annals = t.g.annals
   const years = useMemo(() => yearsOf(moments, annals ?? []), [moments, annals])
   const shown = on ? moments[at] : undefined
@@ -121,11 +149,18 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     years,
     at,
     go: (i) => {
+      callOff()
       setPlaying(false)
       go(i)
     },
+    step: (by) => {
+      setPlaying(false)
+      show(Math.min(end, Math.max(0, (coming.current?.at ?? at) + by)))
+    },
+    reach,
     playing,
     toggle: () => {
+      callOff()
       if (!playing && at >= end) setIndex(0)
       setPlaying(!playing)
     },
@@ -270,13 +305,13 @@ export function HistoryTimeline({ h, compact = false }: { h: History; compact?: 
         <button type="button" className={button} disabled={at === 0} onClick={() => h.go(0)} aria-label="To the beginning" title="To the beginning">
           <PlayerIcon kind="first" className="h-3.5 w-3.5" />
         </button>
-        <button type="button" className={button} disabled={at === 0} onClick={() => h.go(at - 1)} aria-label="One moment back" title="One moment back">
+        <button type="button" className={button} disabled={at === 0} onClick={() => h.step(-1)} aria-label="One moment back" title="One moment back">
           <PlayerIcon kind="back" className="h-3.5 w-3.5" />
         </button>
         <button type="button" className={`${button} w-10! border-amber-500! bg-amber-700 text-white`} disabled={end === 0} onClick={h.toggle} aria-label={h.playing ? 'Pause' : 'Play'} title={h.playing ? 'Pause' : now ? 'Play from the beginning' : 'Play'}>
           <PlayerIcon kind={h.playing ? 'pause' : 'play'} className="h-3.5 w-3.5" />
         </button>
-        <button type="button" className={button} disabled={now} onClick={() => h.go(at + 1)} aria-label="One moment on" title="One moment on">
+        <button type="button" className={button} disabled={now} onClick={() => h.step(1)} aria-label="One moment on" title="One moment on">
           <PlayerIcon kind="next" className="h-3.5 w-3.5" />
         </button>
         <button type="button" className={button} disabled={now} onClick={() => h.go(end)} aria-label="To now" title="To now">

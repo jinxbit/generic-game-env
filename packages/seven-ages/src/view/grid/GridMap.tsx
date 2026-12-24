@@ -23,7 +23,7 @@
 //
 // It zooms like the map: see GridScroller.
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
+import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import type { AreaId, GameData, MapArea } from '../../types.ts'
 import { HIDDEN_UNIT, UNIT_TYPE } from '../../engine/query.ts'
 import { LATE_BORDERS } from '../../engine/map.ts'
@@ -34,6 +34,7 @@ import { leaderAbbr, leaderTypesText } from '../LeaderTags.tsx'
 import { dx, gridDistance, gridFor, insetShape, nearestLine, outerEdges, scalePath, sharedEdges, topBand, type Cell, type GridLayout, type Room } from './gridLayout.ts'
 import { realmGroups, realmLabels, type Box } from '../realmLabels.ts'
 import { pinchZoom } from '../pinch.ts'
+import { whenStill } from './whenStill.ts'
 import { UNIT_ICONS, UnitIcon } from '../unitIcons.tsx'
 
 /** A square, in drawing units. */
@@ -430,19 +431,24 @@ function GridScroller(props: MapProps & { grid: GridLayout }) {
     const start = [actHere, mine?.area].find((a) => a && g.rooms.has(a))
     centreOn(start ? middleOf(g, start) : [g.w / 2, g.h / 2], false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // A new place to act that is out of view: glide there.
-  useEffect(() => {
+  /** Glide to an area that is out of view; false when there is nothing to do. */
+  const glideTo = (area: AreaId | null): boolean => {
     const el = box.current
     const inn = inner.current
-    const c = actHere && g.rooms.has(actHere) ? middleOf(g, actHere) : undefined
-    if (!el || !inn || !c) return
+    const c = area && g.rooms.has(area) ? middleOf(g, area) : undefined
+    if (!el || !inn || !c) return false
     const t = tileW()
     const s = t / g.w
     const x = inn.offsetLeft + c[0] * s
     const y = inn.offsetTop + c[1] * s
     const inView = (left: number) => x + left >= el.scrollLeft && x + left <= el.scrollLeft + el.clientWidth
-    if (!(inView(0) || inView(t) || inView(2 * t)) || y < el.scrollTop || y > el.scrollTop + el.clientHeight) centreOn(c, true)
-  }, [actHere]) // eslint-disable-line react-hooks/exhaustive-deps
+    if ((inView(0) || inView(t) || inView(2 * t)) && y >= el.scrollTop && y <= el.scrollTop + el.clientHeight) return false
+    centreOn(c, true)
+    return true
+  }
+  // A new place to act that is out of view: glide there.
+  useEffect(() => void glideTo(actHere), [actHere]) // eslint-disable-line react-hooks/exhaustive-deps
+  useImperativeHandle(props.reach, () => (area, then) => (glideTo(area) && box.current ? whenStill(box.current, then) : null))
   // The focus areas (a hand card's start areas, the empire whose turn it is): centred, zooming out to fit them all, never in.
   useEffect(() => {
     const cells = (props.focus ?? []).map((a) => g.anchor.get(a)).filter((c): c is Cell => Boolean(c))

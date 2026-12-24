@@ -2,7 +2,7 @@
 // platform hands over (view/table/worldHistory.ts), and the timeline that
 // steps the map through them (view/table/WorldHistory.tsx).
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { applyLoggedAction, applyUndoAction, resolveHistory, type GameState as PlatformState } from '@game-platform/sdk'
 import type { PastStates, PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,10 @@ import type { GameState } from '../rules.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { AnnalEntry, GameData } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
+import { REST, whenStill } from '../view/grid/whenStill.ts'
 import { GloryGraph } from '../view/table/GloryGraph.tsx'
+import type { Table } from '../view/table/context.ts'
+import { useWorldHistory } from '../view/table/WorldHistory.tsx'
 import { changesText, eventLine, worldHistory, yearsOf, type WorldMoment } from '../view/table/worldHistory.ts'
 
 if (!('ResizeObserver' in globalThis)) {
@@ -195,6 +198,55 @@ describe('the History map', { timeout: 30000 }, () => {
     expect(screen.getByText(/^1 of /)).toBeTruthy()
     await waitFor(() => expect(screen.getByText(/^2 of /)).toBeTruthy(), { timeout: 10000 })
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+  })
+
+  it('glides to a moment out of view first, and shows it once the map is there', async () => {
+    const platform = slots(async () => pastOf(live))
+    const table = { mode: 'history', state: live, players: [], g: live.game } as unknown as Table
+    const { result } = renderHook(() => useWorldHistory(table, platform))
+    await waitFor(() => expect(result.current.moments.length).toBeGreaterThan(0), SLOW)
+    const to = result.current.moments.findIndex((m) => m.changed.length)
+    act(() => result.current.go(to - 1))
+    // In view: shown at once.
+    const reach = vi.fn((_area: string, _then: () => void): (() => void) | null => null)
+    result.current.reach.current = reach
+    act(() => result.current.step(1))
+    expect(result.current.at).toBe(to)
+    act(() => result.current.go(to - 1))
+    const cancel = vi.fn()
+    let arrived = () => {}
+    reach.mockImplementation((_, then) => ((arrived = then), cancel))
+    act(() => result.current.step(1))
+    expect(reach.mock.lastCall![0]).toBe(result.current.moments[to].changed[0])
+    expect(result.current.at).toBe(to - 1)
+    act(() => arrived())
+    expect(result.current.at).toBe(to)
+    // The slider calls a glide off.
+    act(() => result.current.go(to - 1))
+    act(() => result.current.step(1))
+    act(() => result.current.go(0))
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(result.current.at).toBe(0)
+  })
+
+  it('counts the map as still once it has rested a moment', () => {
+    vi.useFakeTimers()
+    try {
+      const el = document.createElement('div')
+      const then = vi.fn()
+      whenStill(el, then)
+      vi.advanceTimersByTime(REST - 1)
+      el.dispatchEvent(new Event('scroll'))
+      vi.advanceTimersByTime(REST - 1)
+      expect(then).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(then).toHaveBeenCalledTimes(1)
+      whenStill(el, then)()
+      vi.advanceTimersByTime(REST * 2)
+      expect(then).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says so when the past could not be read, and tries again', async () => {

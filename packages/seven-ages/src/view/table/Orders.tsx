@@ -49,6 +49,7 @@ import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
+import { UnitChoice, unitChoiceTitle } from './UnitChoice.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventSummary } from '../eventSummaries.ts'
@@ -2111,6 +2112,7 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
             const picked = same.filter((u) => p.units.includes(u.id))
             const free = same.filter((u) => !p.units.includes(u.id))
             const name = UNIT_TYPE[unit.type]?.name ?? unit.type
+            const kind = { type: unit.type, set: unit.set, left: unit.move }
             return (
               <button
                 key={unit.id}
@@ -2119,10 +2121,9 @@ function MoveSteps({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
                 aria-pressed={picked.length > 0}
                 aria-label={`${name}: ${picked.length} of ${same.length} chosen${unit.planned ? ', redirect' : ''}`}
                 onClick={() => p.setUnits(free.length ? [...p.units, free[0].id] : p.units.filter((x) => !picked.some((u) => u.id === x)))}
-                title={free.length ? 'One more' : 'All chosen — click for none'}
+                title={`${unitChoiceTitle(kind)}. ${free.length ? 'Click for one more' : 'All chosen: click for none'}`}
               >
-                {name}
-                {same.length > 1 && <span className="ml-1 opacity-70">{picked.length ? `${picked.length}/${same.length}` : `×${same.length}`}</span>}
+                <UnitChoice {...kind} going={picked.length} of={same.length} />
                 {unit.planned && <span className="ml-1 rounded bg-sky-900/60 px-1 text-[10px] text-sky-200">redirect</span>}
               </button>
             )

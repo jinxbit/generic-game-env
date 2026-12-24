@@ -1,6 +1,7 @@
 // A unit's printed values as the build picker and the area card show them
 // (Lior 2026-12-20: "In the area pop-up, show also the unit values").
 import { describe, expect, it } from 'vitest'
+import { unitChoiceTitle } from '../view/table/UnitChoice.tsx'
 import { unitValues } from '../view/UnitValues.tsx'
 
 describe('unitValues', () => {
@@ -16,5 +17,9 @@ describe('unitValues', () => {
     expect(unitValues('nuke', 'blue-dark')?.front).toBe('U')
     expect(unitValues('starwars', 'blue-dark')?.move).toBe('U')
     expect(unitValues('nope', 'blue-dark')).toBeNull()
+  })
+  it('names a unit to send with its values, and the movement left once some is spent', () => {
+    expect(unitChoiceTitle({ type: 'knight', set: 'red-light', left: 3 })).toBe('Knight: front 5, support 4, movement 3')
+    expect(unitChoiceTitle({ type: 'knight', set: 'red-light', left: 1 })).toBe('Knight: front 5, support 4, movement 3 (1 left)')
   })
 })

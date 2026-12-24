@@ -38,7 +38,7 @@
 
 import { BoltIcon } from './icons.tsx'
 import type { HTMLAttributes } from 'react'
-import { ordinal, type AmbitionExtra, type AmbitionStanding } from '../engine/harvest.ts'
+import type { AmbitionExtra, AmbitionStanding } from '../engine/harvest.ts'
 import type { Card, GloryCategory, ImmediateGlory, MapData, Religion } from '../types.ts'
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)

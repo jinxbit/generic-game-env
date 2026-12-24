@@ -44,6 +44,12 @@ export function religiousValue(ctx: Ctx, e: Empire, religion: Religion): number 
   return v
 }
 
+/** The empire's Artists by name, a Golden Age (c161, rules version 12: an artist too) among them: each adds 1 to its artefact glory (11.009). */
+function artistsOf(ctx: Ctx, e: Empire): string[] {
+  const names = leadersOf(ctx, e.id).filter((l) => l.types.includes('artist')).map((l) => (l.name.startsWith('Artist') ? l.name : `Artist ${l.name}`))
+  return goldenAgeArea(ctx, e.id) ? [...names, 'Golden Age'] : names
+}
+
 /** An empire's value in a glory category, compared with every other empire (11.002-11.016). null = can't compete. */
 export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number | null {
   const g = ctx.g
@@ -59,7 +65,8 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
     case 'landUnits':
       return unitsOf(ctx, e.id).filter((u) => !['ship', 'aircraft', 'nuke', 'starwars'].includes(unitType(u.type).cls)).length
     case 'artefacts': {
-      // 11.009: green − red; double blue with a Scientist / other green with an Artist there; +1 per Artist.
+      // 11.009: green − red; double blue with a Scientist / other green with an Artist there; before
+      // rules version 39 also +1 per Artist, which now raises the category instead (gloryCategoriesOf).
       let v = 0
       for (const a of areas) {
         for (const mk of g.areas[a].artefacts) {
@@ -74,10 +81,7 @@ export function categoryValue(ctx: Ctx, e: Empire, cat: GloryCategory): number |
         if (def?.colour === 'red') v -= 1
         else if (def?.colour === 'green') v += 1
       }
-      v += leadersOf(ctx, e.id).filter((l) => l.types.includes('artist')).length
-      // Golden Age (c161, rules version 12): an artist too.
-      if (goldenAgeArea(ctx, e.id)) v += 1
-      return v
+      return g.artistCategory ? v : v + artistsOf(ctx, e).length
     }
     case 'progress':
       return e.level
@@ -172,8 +176,7 @@ export function valueParts(ctx: Ctx, e: Empire, cat: GloryCategory): ValuePart[]
         if (def?.colour === 'red') out.push({ what: `${def.name} (red)`, n: -1 })
         else if (def?.colour === 'green') out.push({ what: `${def.name} (green)`, n: 1 })
       }
-      for (const l of leadersOf(ctx, e.id)) if (l.types.includes('artist')) out.push({ what: `Artist ${l.name}`, n: 1 })
-      if (goldenAgeArea(ctx, e.id)) out.push({ what: 'Golden Age', n: 1 })
+      if (!g.artistCategory) for (const what of artistsOf(ctx, e)) out.push({ what, n: 1 })
       return out
     }
     case 'religion': {
@@ -275,8 +278,9 @@ export function gloryIconsOf(ctx: Ctx, card: Card): GloryCategory[] {
 
 /**
  * The glory categories an empire scores at Harvest — its ambitions: the icons
- * on its card, plus Heimat's homeland (c157) and the +1 categories of the
- * wonders it holds (11.020). The view shows these (view/ambitions.tsx).
+ * on its card, plus Heimat's homeland (c157), the +1 categories of the wonders
+ * it holds (11.020) and, from rules version 39, +1 artefacts for each of its
+ * Artists (11.009, RULES.md AMBIG-49). The view shows these (view/ambitions.tsx).
  */
 export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
   const cats = [...gloryIconsOf(ctx, gloryCardOf(ctx, e))]
@@ -291,12 +295,20 @@ export function gloryCategoriesOf(ctx: Ctx, e: Empire): GloryCategory[] {
       else cats.push({ kind: kind as GloryKind, n: 1 })
     }
   }
+  // 11.009: each Artist adds 1 to the artefacts category, a new one where the
+  // card has none (the rulebook's example: the Huns score 1 with an Artist).
+  const artists = ctx.g.artistCategory ? artistsOf(ctx, e).length : 0
+  if (artists) {
+    const i = cats.findIndex((c) => c.kind === 'artefacts')
+    if (i >= 0) cats[i] = { ...cats[i], n: (cats[i].n ?? 1) + artists }
+    else cats.push({ kind: 'artefacts', n: artists })
+  }
   return cats
 }
 
 /**
  * What added each of `gloryCategoriesOf(ctx, e)` to the card's printed icons,
- * in the same order: the wonders whose +1 (11.020) made or raised it, and
+ * in the same order: the wonders (11.020) and Artists (11.009) whose +1 made or raised it, and
  * Heimat (c157) for its homeland; empty for an icon as printed, untouched.
  */
 export function gloryCategorySources(ctx: Ctx, e: Empire): string[][] {
@@ -306,6 +318,7 @@ export function gloryCategorySources(ctx: Ctx, e: Empire): string[][] {
     const out: string[] = []
     const art = BONUS[c.kind]
     if (ctx.opts.artefactEffects && art && hasEffect(ctx, e.id, art)) out.push(ARTEFACT_BY_ID[art]?.name ?? art)
+    if (ctx.g.artistCategory && c.kind === 'artefacts') out.push(...artistsOf(ctx, e))
     return out
   })
 }

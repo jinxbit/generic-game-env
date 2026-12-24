@@ -162,8 +162,8 @@ export type GloryKind = 'cities' | 'ships' | 'cavalry' | 'landUnits' | 'artefact
 
 export interface GloryCategory {
   kind: GloryKind
-  /** 1, 2 or 3 (11.003). Resources ignore it (1 glory per resource, 11.011). Homeland ignores it (+1/-1, 11.015). */
-  n?: 1 | 2 | 3
+  /** 1, 2 or 3 as printed (11.003); an Artist can raise artefacts past 3 (11.009). Resources ignore it (1 glory per resource, 11.011). Homeland ignores it (+1/-1, 11.015). */
+  n?: number
   resource?: Resource
   /** For 'areas': which region (or continent, or 'world'). */
   region?: string
@@ -1540,6 +1540,8 @@ export interface GameData {
    * (RULES.md AMBIG-46).
    */
   printedTreaty?: boolean
+  /** Each Artist raises its empire's artefacts glory category by 1 (one of 1 if its card has none) instead of adding 1 to its count of artefacts (rules version 39, RULES.md AMBIG-49). */
+  artistCategory?: boolean
   /**
    * Rules version 37: every colour has the unit counters of the CE counter
    * manifest, so Pink has a 6th Spear/Rifle and light Brown a 3rd Light

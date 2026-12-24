@@ -12,7 +12,7 @@
 //
 // For a card the categories are as printed. For an empire on the map they are
 // what the engine scores (`gloryCategoriesOf`): Heimat's homeland and a
-// wonder's +1 category (11.020) included, and an unnamed religion icon reads
+// wonder's or an Artist's +1 category (11.020, 11.009) included, and an unnamed religion icon reads
 // as the empire's own religion.
 //
 // `hover` (the Empires dock) makes each chip a hover target: there it opens
@@ -28,8 +28,8 @@
 // read as gold, and the dots are all hollow.
 //
 // An empire on the map also shows what was added to its card: `sources`
-// (engine/harvest.ts gloryCategorySources) marks a category a wonder made or
-// raised, or Heimat's homeland, with a small ✚ and names it; `extras`
+// (engine/harvest.ts gloryCategorySources) marks a category a wonder or an
+// Artist made or raised, or Heimat's homeland, with a small ✚ and names it; `extras`
 // (ambitionExtras) are the glory it would take beyond its categories — its
 // religion's sites and temples, Hinduism's ±1 — as chips after them. Sites and
 // temples have dots too, filled for the glory they'd pay now out of the most
@@ -38,7 +38,7 @@
 
 import { BoltIcon } from './icons.tsx'
 import type { HTMLAttributes } from 'react'
-import type { AmbitionExtra, AmbitionStanding } from '../engine/harvest.ts'
+import { ordinal, type AmbitionExtra, type AmbitionStanding } from '../engine/harvest.ts'
 import type { Card, GloryCategory, ImmediateGlory, MapData, Religion } from '../types.ts'
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
@@ -59,10 +59,8 @@ function regionName(map: MapData | null, id: string | undefined): string {
   return map?.regions.find((r) => r.id === id)?.name ?? cap(id)
 }
 
-const ORD = ['1st', '2nd', '3rd']
-
 function ranked(n: number): string {
-  return Array.from({ length: n }, (_, i) => `${ORD[i]} +${n - i}`).join(' · ')
+  return Array.from({ length: n }, (_, i) => `${ordinal(i + 1)} +${n - i}`).join(' · ')
 }
 
 /** One glory category in words. `ownReligion`: the empire's religion, for an icon that names none. */

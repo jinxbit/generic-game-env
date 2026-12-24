@@ -14,19 +14,22 @@
 // there, rests a moment (../grid/whenStill.ts), and only then changes (Lior,
 // 23 Dec 2026). That is for playing and stepping; the slider jumps at once.
 //
+// The same reading of the past gives the Empires cards their income and
+// spending (`ledger`), so it also runs while one of those is open.
+//
 // Different from the platform's history review, which steps through the log
 // move by move and turns the whole screen back: here only the map goes back,
 // the Orders and the other panels stay in the present.
 
 import type { PlatformSlots } from '@game-platform/sdk/ui'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { AreaId } from '../../types.ts'
 import { unitColour, type Reach } from '../Board.tsx'
 import { PlayerIcon } from '../icons.tsx'
 import { useLatest } from '../useStable.ts'
 import { GloryByTurn } from './GloryByTurn.tsx'
 import { GloryGraph } from './GloryGraph.tsx'
-import { makeQueries, type Table } from './context.ts'
+import { makeQueries, type LedgerReader, type Table } from './context.ts'
 import { changesText, eventLine, glorySecret, worldHistory, yearsOf, type WorldMoment } from './worldHistory.ts'
 
 /** How long each moment stays while playing, in ms, by speed. */
@@ -70,6 +73,8 @@ export interface History {
   /** The area tapped on the past map: apart from the table's own selection, which the Orders act on. */
   area: AreaId | null
   setArea: (a: AreaId | null) => void
+  /** Every empire's income and spending, read along the way. */
+  ledger: LedgerReader
 }
 
 /** The table at a past moment: the game as it was then, and nothing being planned or asked. */
@@ -77,6 +82,12 @@ export function pastTable(t: Table, m: WorldMoment): Table {
   const state = { ...t.state, game: m.game }
   const q = makeQueries(state, t.players)
   return { ...t, state, g: m.game, view: m.game, ctx: q.ctx, viewCtx: q.ctx, areaName: q.areaName, empireName: q.empireName, past: true, myTurn: false, moving: null, building: null, civilising: null, buildPlan: null, placing: null, eventPick: null }
+}
+
+/** Changes whenever the income and spending may have. */
+function moneyKey(t: Table): string {
+  const undos = t.state.actionHistory.filter((x) => x.action.type === 'UNDO_ACTION' || x.action.type === 'REDO_ACTION').length
+  return [t.g.turn, undos, ...Object.values(t.g.empires).map((e) => `${e.id}:${e.money}`)].join('|')
 }
 
 export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): History {
@@ -94,8 +105,16 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
   const [area, setArea] = useState<AreaId | null>(null)
   const load = useLatest(() => platform?.pastStates?.() ?? Promise.resolve(null))
   const log = t.state.actionHistory
+  const [watchers, setWatchers] = useState(0)
+  const watch = useCallback(() => {
+    setWatchers((n) => n + 1)
+    return () => setWatchers((n) => n - 1)
+  }, [])
+  // What a new reading waits for: every move on the History map; for the income and spending alone only a
+  // move that touched a treasury, a new turn or an Undo, since a reading may fetch the past again.
+  const due = on ? log : watchers ? moneyKey(t) : null
   useEffect(() => {
-    if (!on) return
+    if (due === null) return
     let gone = false
     setFailed(false)
     const read = async () => {
@@ -113,7 +132,7 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     return () => {
       gone = true
     }
-  }, [on, log, tries, load])
+  }, [due, tries, load])
   const reach = useRef<Reach | null>(null)
   // The moment the map is gliding to, not shown yet.
   const coming = useRef<{ at: number; cancel: () => void } | null>(null)
@@ -184,6 +203,7 @@ export function useWorldHistory(t: Table, platform: PlatformSlots | undefined): 
     retry: () => setTries((n) => n + 1),
     area,
     setArea,
+    ledger: { book: moments.at(-1)?.ledger ?? null, progress, failed, retry: () => setTries((n) => n + 1), watch },
   }
 }
 

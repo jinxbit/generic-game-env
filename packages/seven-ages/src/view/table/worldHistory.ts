@@ -12,12 +12,16 @@
 // Kept between calls: a new move adds to the walk, and an Undo goes back to
 // the start of the turn it falls in rather than to the beginning.
 //
+// The same walk keeps every empire's income and spending (./moneyLedger.ts).
+//
 // No React, no I/O.
 
 import type { GameState as PlatformState } from '@game-platform/sdk'
 import type { PastStates, PastStep } from '@game-platform/sdk/ui'
 import { ageOf } from '../../data/progress.ts'
 import type { HarvestLine } from '../../engine/harvest.ts'
+import type { GameState } from '../../rules.ts'
+import { ledgerAfter, type Ledger } from './moneyLedger.ts'
 import type { AnnalEntry, AreaId, ChronicleEvent, EmpireId, GameData } from '../../types.ts'
 
 /** What each empire gained (or lost) in each turn, bought glory included, by turn; only turns and empires with something. */
@@ -40,6 +44,8 @@ export interface WorldMoment {
   glory: Record<EmpireId, number>
   /** The same glory by the turn it was earned in (earnedAfter). */
   earned: EarnedGlory
+  /** What every empire earned and spent by then, by turn. */
+  ledger: Ledger
   /** The last chronicle event by then, to date the moment from the annals (yearsOf). */
   seq: number
 }
@@ -60,6 +66,7 @@ interface Mark {
   pending: ChronicleEvent[]
   glory: Record<EmpireId, number>
   earned: EarnedGlory
+  ledger: Ledger
   seq: number
 }
 
@@ -144,7 +151,7 @@ function gloryGains(events: ChronicleEvent[]): { id: EmpireId; n: number; turn: 
   })
 }
 
-function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, earned: EarnedGlory, seq: number): WorldMoment {
+function moment(g: GameData, before: GameData | undefined, events: ChronicleEvent[], glory: Record<EmpireId, number>, earned: EarnedGlory, ledger: Ledger, seq: number): WorldMoment {
   return {
     turn: g.turn,
     age: Math.max(1, ...Object.values(g.empires).map((e) => ageOf(e.level))),
@@ -155,6 +162,7 @@ function moment(g: GameData, before: GameData | undefined, events: ChronicleEven
     held: heldLand(g),
     glory,
     earned,
+    ledger,
     seq,
   }
 }
@@ -218,6 +226,8 @@ export function worldHistory(): WorldHistory {
   let glory: Record<EmpireId, number> = {}
   /** The same by turn. */
   let earned: EarnedGlory = {}
+  /** Each empire's income and spending so far. */
+  let ledger: Ledger = {}
   /** The last chronicle event seen. */
   let seq = -1
   let marks: Mark[] = []
@@ -229,8 +239,9 @@ export function worldHistory(): WorldHistory {
     state = past.start
     glory = {}
     earned = {}
+    ledger = {}
     seq = gameOf(state).chronicle.at(-1)?.seq ?? -1
-    moments = [moment(gameOf(state), undefined, [], glory, earned, seq)]
+    moments = [moment(gameOf(state), undefined, [], glory, earned, ledger, seq)]
     pending = []
     marks = []
   }
@@ -249,6 +260,7 @@ export function worldHistory(): WorldHistory {
     pending = [...mark.pending]
     glory = mark.glory
     earned = mark.earned
+    ledger = mark.ledger
     seq = mark.seq
   }
 
@@ -265,12 +277,13 @@ export function worldHistory(): WorldHistory {
     seq = fresh.at(-1)?.seq ?? seq
     glory = gloryAfter(glory, fresh)
     earned = earnedAfter(earned, fresh)
+    ledger = ledgerAfter(ledger, before as GameState, g, step.entry.action.type, fresh)
     pending.push(...fresh.filter((e) => TOLD.has(e.kind)))
     if (fresh.some((e) => HEADLINES.has(e.kind)) || changedAreas(last.game, g).length) {
-      moments.push(moment(g, last.game, pending, glory, earned, seq))
+      moments.push(moment(g, last.game, pending, glory, earned, ledger, seq))
       pending = []
     }
-    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, earned, seq })
+    if (g.turn !== gameOf(before).turn) marks.push({ done: done.length, state: after, moments: moments.length, pending: [...pending], glory, earned, ledger, seq })
   }
 
   return {
@@ -286,7 +299,7 @@ export function worldHistory(): WorldHistory {
         since = performance.now()
       }
       const last = moments[moments.length - 1]
-      return [...moments, moment(gameOf(state!), last.game, pending, glory, earned, seq)]
+      return [...moments, moment(gameOf(state!), last.game, pending, glory, earned, ledger, seq)]
     },
   }
 }

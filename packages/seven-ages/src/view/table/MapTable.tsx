@@ -904,14 +904,16 @@ function hasDock(api: TableLayoutApi, dock: 'left' | 'right' | 'bottom'): boolea
 }
 
 export function MapTable(props: Props) {
-  const t = useTable(props)
+  const table = useTable(props)
   const api = useTableLayout(GAME_TYPE)
   // Every request to Claude goes out with the table's settings for its step (chronicleClaude.ts).
-  const askClaude = useTableClaude(t.state, props.platform?.askClaude ?? null)
+  const askClaude = useTableClaude(table.state, props.platform?.askClaude ?? null)
   const platform = props.platform && { ...props.platform, askClaude }
-  useAutoChapter(t.state, t.me, askClaude, platform?.chatLines ?? null)
+  useAutoChapter(table.state, table.me, askClaude, platform?.chatLines ?? null)
+  const history = useWorldHistory(table, platform)
+  // Not while reviewing: the past handed over is always the whole game's.
+  const t = { ...table, ledger: platform?.pastStates && !platform.reviewBanner ? history.ledger : null }
   const render = usePanelRenderer(t, platform)
-  const history = useWorldHistory(t, platform)
   // Right after a Harvest the Orders keep one line; its details are the Harvest panel's (./HarvestReport.tsx): a • on its tab, and a docked one comes to the front once.
   const harvestNew = harvestJustHappened(t)?.seq ?? null
   const badges = { chat: platform?.chatUnread ?? 0, harvest: harvestNew !== null ? 1 : 0, events: playsThisTurn(t.g) }

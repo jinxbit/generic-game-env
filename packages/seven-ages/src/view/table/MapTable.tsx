@@ -741,7 +741,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
   const dimmed = useStable(marks.dimmed)
   const badges = useStable(marks.badges)
   const rings = useStable(t.mode === 'history' ? undefined : t.moving?.target ? undefined : t.moving?.starts.map((x) => x.area))
-  // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026); planning moves, every area units are sent from.
+  // Every area picked to build in, outlined like the last one (Lior, 23 Dec 2026); planning moves, every area units are sent from (where they are sent has its own colour: `destination`).
   const picked = useStable(t.mode === 'history' ? undefined : t.building ? t.buildPicks : t.moving?.origins)
   const arrows = useStable(t.mode === 'history' ? undefined : t.moving?.arrows)
   const onArrowClick = useLatest((i: number) => t.moving?.pickMove(i))
@@ -839,6 +839,7 @@ function MapStage({ t, history, api, platform, render, focus, compact = false, o
           highlight={highlight}
           mergeHighlight={mergeHighlight}
           picked={picked}
+          destination={t.mode === 'history' ? undefined : (t.moving?.target ?? undefined)}
           rings={rings}
           dimmed={dimmed}
           badges={badges}

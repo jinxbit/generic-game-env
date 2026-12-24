@@ -2,6 +2,7 @@
 // then the areas units go there from, then the units of each.
 //
 // 1. Destination: any area pressed on the map (../useMovePlan.ts `tapArea`),
+//    outlined there in its own colour (../Board.tsx DESTINATION_COLOUR),
 //    or a button here: every area some movable unit can reach
 //    (../movePlanner.ts reachers, the engine's move() for each kind of unit in
 //    each area), grouped: a conflict (another empire stands there), elsewhere,
@@ -23,6 +24,7 @@
 
 import { UNIT_TYPE } from '../../engine/query.ts'
 import type { AreaId } from '../../types.ts'
+import { DESTINATION_COLOUR } from '../Board.tsx'
 import { orderDestinations } from '../destinationOrder.ts'
 import { LeaderTags } from '../LeaderTags.tsx'
 import { movesLeft, sendAll, sendOneMore, sentTo, setSent } from '../movePlanner.ts'
@@ -81,7 +83,7 @@ export function MoveTo({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) 
     <div className="mb-2 flex flex-col gap-2" role="group" aria-label={`Units that can reach ${t.areaName(target)}`}>
       <div className="flex flex-wrap items-center gap-x-2 text-xs">
         <span className="text-neutral-400">To</span>
-        <strong {...areaHover(t, target)}>{t.areaName(target)}</strong>
+        <strong {...areaHover(t, target)} style={{ color: DESTINATION_COLOUR }}>{t.areaName(target)}</strong>
         {going > 0 && <span className="text-neutral-400">{going} going</span>}
         {conflictAt(target) && <span className="text-rose-300">⚔ another empire is there</span>}
         <button type="button" className="ml-auto text-sky-300 hover:underline" onClick={() => p.setTarget(null)}>

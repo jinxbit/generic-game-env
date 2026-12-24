@@ -828,6 +828,8 @@ describe('Uprising and Lateral Thought (rules version 12)', () => {
     if (s3.kind === 'civilise' && s3.assassination) s3.assassination.target.card = card(PRINTED_CARDS.find((c) => c.value === 5)!.no)
     if (s3.kind === 'civilise' && s3.assassination && !s3.assassination.target.done) assassinPick(ctx, 'p2', true)
     expect(['palestine', 'nubia'].filter((a) => ctx.g.areas[a].disordered)).toHaveLength(2)
+    // The outcome goes on the card’s record, which the Events panel shows.
+    expect(ctx.g.playedEvents!.at(-1)!.did!.join(' ')).toMatch(/2 areas in disorder \(6 against 5\)/)
   })
 
   it('Lateral Thought: draw 4, keep 2 of them', () => {
@@ -914,6 +916,7 @@ describe('Plague as printed (c102)', () => {
     expect(() => choosePlagueArea(ctx, 'p3', 'egypt')).toThrow(/unchosen/)
     choosePlagueArea(ctx, 'p3', beyond)
     expect(ctx.g.areas[beyond].disordered).toBe(true)
+    expect(ctx.g.playedEvents!.at(-1)!.did!.filter((x) => x.startsWith('Plague in '))).toHaveLength(3)
   })
 
   it('stops when the card doesn’t beat the leaders', () => {

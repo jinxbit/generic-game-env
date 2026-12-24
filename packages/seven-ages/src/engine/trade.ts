@@ -10,7 +10,7 @@
 import { cardById } from '../data/cards/index.ts'
 import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
 import type { ActionMarker, Empire, EmpireId, LevelPart, PlayerId, TradeState, UnitId } from '../types.ts'
-import { chronicle, fail, newId, playerName, power, say, type Ctx } from './context.ts'
+import { chronicle, fail, laterDid, list, newId, playerName, power, say, type Ctx } from './context.ts'
 import { closePrompt, openPrompt } from './setup.ts'
 import {
   actionEffect,
@@ -376,6 +376,7 @@ function reveal(ctx: Ctx): void {
     const more = Math.min(3, advanced[winner])
     advanced[winner] += more
     why[winner] = [...(why[winner] ?? []), { n: more, why: 'Crack Trader doubles it (3 more at most)' }]
+    laterDid(ctx, 'Crack Trader:', [`The ${g.empires[winner].name} win the trade and advance ${more} more level${more === 1 ? '' : 's'}.`])
   }
   // Rules version 22: played on one trade, so a second trade (Venetians, Minoans) doesn't double too.
   if (g.crackTraderAtTrade && e.eventEffects) e.eventEffects = e.eventEffects.filter((x) => x.effect !== 'crackTrader')
@@ -385,6 +386,7 @@ function reveal(ctx: Ctx): void {
       if (x && (advanced[x.id] ?? 0) < 3) {
         advanced[x.id] = (advanced[x.id] ?? 0) + 1
         why[x.id] = [...(why[x.id] ?? []), { n: 1, why: 'Joint Venture' }]
+        laterDid(ctx, 'Joint Venture:', [`The ${x.name} advance 1 more level.`])
       }
   const income: Record<string, number> = {}
   const lowest = (cards: number[]) => (cards.length ? Math.min(...cards.map((c) => cardById(c).value)) : 0)
@@ -521,12 +523,18 @@ function completeTrade(ctx: Ctx): void {
       const pick = drawCheck(ctx)
       const mineL = leadersOf(ctx, w.id).length
       const both = mineL + (partner ? leadersOf(ctx, (w.id === e.id ? partner : e).id).length : 0)
-      if (pick > mineL) r.advanced[w.id] = (r.advanced[w.id] ?? 0) - 1
-      if (pick >= both + 4) {
-        const back = how === 'partner' && partner ? (w.id === e.id ? partner : e) : w
-        r.advanced[back.id] = (r.advanced[back.id] ?? 0) - 1
+      const costs: string[] = []
+      const goBack = (x: Empire) => {
+        r.advanced[x.id] = (r.advanced[x.id] ?? 0) - 1
+        costs.push(`the ${x.name} 1 level`)
       }
-      say(ctx, `Blind Alley: picked ${pick} against ${mineL} leader${mineL === 1 ? '' : 's'}.`)
+      if (pick > mineL) goBack(w)
+      if (pick >= both + 4) {
+        goBack(how === 'partner' && partner ? (w.id === e.id ? partner : e) : w)
+      }
+      const line = `Blind Alley: picked ${pick} against ${mineL} leader${mineL === 1 ? '' : 's'}.`
+      say(ctx, line)
+      laterDid(ctx, 'Blind Alley:', [line, costs.length ? `It costs ${list(costs)}, taken off what the trade brings.` : 'It costs no progress.'])
     }
   }
   for (const [id, n] of Object.entries(r.advanced)) {
@@ -602,7 +610,9 @@ function completeTrade(ctx: Ctx): void {
     if (best !== undefined) {
       g.players[x.owner].hand = g.players[x.owner].hand.filter((c) => c !== best)
       g.players[thief].hand.push(best)
-      say(ctx, `Cyberthief: ${playerName(ctx, thief)} steals a traded card from the ${x.name}.`)
+      const line = `Cyberthief: ${playerName(ctx, thief)} steals a traded card from the ${x.name}.`
+      say(ctx, line)
+      laterDid(ctx, 'Cyberthief:', [line])
     }
   }
   // The cards each side put up (face up since the reveal): an empire, an event or an artefact that may matter later (Lior, 11 Dec 2026).

@@ -9,12 +9,13 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { simplestMove } from '../bots.ts'
 import { availablePreActions, christianityTargets } from '../engine/powers.ts'
-import { UNIT_TYPE } from '../engine/query.ts'
+import { isLand } from '../engine/map.ts'
+import { ix, UNIT_TYPE } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { newGame, play, rejection } from '../testing.ts'
 import type { GameAction } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
-import { convertMoves } from '../view/christianityPlan.ts'
+import { convertAction, convertMoves } from '../view/christianityPlan.ts'
 import { useMovePlan } from '../view/useMovePlan.ts'
 
 const platform: PlatformSlots = { title: 'Test game', menu: null, nextGame: null, history: null, reviewBanner: null, notices: null, chat: null, chatUnread: 0, log: <p>the log</p> }
@@ -106,6 +107,22 @@ describe('Christianity’s conversion through the Manoeuvre planner', () => {
     expect(a).toMatchObject({ type: 'PRE_ACTION', power: 'christianityConvert', area: to, playerId: me })
     expect(byUnit.get(a.unitId!)).toContain(to)
     expect(rejection(s, a)).toBeNull()
+  }, 60000)
+
+  it('accepts every move it offers when several of the empire’s areas border the same neutral one', () => {
+    const s = structuredClone(convertMoment())
+    const { me, byUnit } = legal(s)
+    const [unit, [to]] = [...byUnit][0]
+    const u = s.game.units[unit]
+    // A second area of the empire next to the same neutral one, with units to spare.
+    const m = ix(contextFor(s, null))
+    const second = [...m.neighbours.get(to)!].find((a) => a !== u.area && isLand(m, a))!
+    for (const x of Object.values(s.game.units)) if (x.area === second) delete s.game.units[x.id]
+    for (const id of ['extra1', 'extra2']) s.game.units[id] = { ...u, id, area: second }
+    s.game.areas[second].heldBy = u.empireId
+    const from = [...legal(s).byUnit].filter(([, areas]) => areas.includes(to)).map(([id]) => id)
+    expect(from).toEqual(expect.arrayContaining([unit, 'extra1', 'extra2']))
+    for (const [id, areas] of legal(s).byUnit) for (const area of areas) expect(rejection(s, { ...convertAction(id, area), playerId: me })).toBeNull()
   }, 60000)
 
   it('“none” unpicks the units and the leaders together', () => {

@@ -122,6 +122,24 @@ describe('cards from the Orders panel', () => {
     expect(gold.empires).toContain(sentPlan.parts.at(-1)!.target)
   }, 30000)
 
+  it('Civilise: an event’s details open right under it, not under the whole list (Lior, 24 Dec 2026)', () => {
+    let s = until('civilise')
+    const st = s.game.step
+    if (st.kind !== 'civilise') throw new Error('not Civilise')
+    s = withHand(s, st.player, [GOLD_MINE, PLAGUE])
+    render(view(s, st.player, []))
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    for (const id of [GOLD_MINE, PLAGUE]) {
+      const name = cardById(id).event.name
+      const button = within(events).getByRole('button', { name: `${name} (the ${cardById(id).empire.name} card)` })
+      fireEvent.click(button)
+      const details = within(events).getAllByRole('group', { name: /: details$/ })
+      expect(details).toHaveLength(1)
+      expect(details[0]).toHaveAccessibleName(`${name}: details`)
+      expect(details[0].previousElementSibling).toBe(button)
+    }
+  }, 30000)
+
   it('Civilise: an event’s areas can be picked from the map, filtered, and are grouped by continent when many (Lior, 19 Dec 2026)', () => {
     let s = until('civilise')
     const st = s.game.step

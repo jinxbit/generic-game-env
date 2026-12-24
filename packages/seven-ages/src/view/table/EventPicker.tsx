@@ -13,7 +13,9 @@
 //
 // Each event is listed with its one-line summary (../eventSummaries.ts) under
 // its name, so what it does shows without hovering or holding the card (Lior,
-// 23 Dec 2026); the full printed text follows once it is picked. A Vizier's
+// 23 Dec 2026); picking it opens its full printed text and its targets right
+// under it, not under the whole list (Lior, 24 Dec 2026): across the full
+// width, below its row when two events stand side by side. A Vizier's
 // buttons name the card it would take instead (Lior, 24 Dec 2026): in the list
 // in place of the summary, and on the button that plays it, which shows that
 // card when hovered or held.
@@ -37,7 +39,7 @@
 // In a reaction window ("Play a card?") a right-click on a card stops you
 // being asked about it (`mute`, ./muteReaction.ts).
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { cardById } from '../../data/cards/index.ts'
 import { ceEventEffect } from '../../engine/events.ts'
 import type { ActionBody, Table } from './context.ts'
@@ -131,6 +133,14 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     setEventPick({ areas: mapAreas, picked: tickedNow, label: cardById(chosen).event.name, pick: (a) => handler.current(a) })
     return () => setEventPick(null)
   }, [mapKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Picking an event closes the one open before, which can move the new one off the panel: keep its details, and above all its button, in view.
+  const chosenRef = useRef<HTMLButtonElement>(null)
+  const detailsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (chosen === null) return
+    detailsRef.current?.scrollIntoView?.({ block: 'nearest' })
+    chosenRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [chosen])
   if (!me) return null
   if (!cards.length) return <span className="text-xs text-neutral-500">No {TIMING_LABEL[timing]}event in your hand can be played now.</span>
   const send = (target?: string, choice?: string) => {
@@ -194,107 +204,110 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
       </button>
     )
   }
+  const details = ev && targets && (
+    <div ref={detailsRef} className="col-span-full flex flex-col gap-1.5 rounded border border-amber-400/60 p-1.5" role="group" aria-label={`${ev.name}: details`}>
+      <p className="text-xs text-neutral-300">
+        <strong>{ev.name}</strong>: {ev.text}
+        {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
+        {plan && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(a card decides it: it is played at once, and your plan stays)' : answerable ? '(joins your plan; if another player can answer it, it is played at once and your plan stays)' : '(joins your plan)') : random ? (answerable ? '(another player could cancel it: playing it sends your plan so far with it)' : opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
+      </p>
+      {targets.free && (
+        <button type="button" className={`${chip(false)} self-start text-left`} disabled={t.submitting} onClick={() => play()} {...cardHover(t, takes)}>
+          {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
+          {takes && <>: take <TakenCard id={takes} /></>}
+        </button>
+      )}
+      {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
+      {on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id), eventTargetSide(cardById(chosen!)))}
+      {targets.areas.length > 0 && (
+        <AreaButtons t={t} label="On an area" ids={targets.areas} name={t.areaName} on={(id) => aim === id} disabled={() => t.submitting} onClick={(id) => play(id)} aria={(id) => `Play ${ev!.name} on ${t.areaName(id)}`} />
+      )}
+      {on('On a player', targets.players, (id) => t.state.players.find((p) => p.id === id)?.displayName ?? id, () => ({}))}
+      {aim !== null && choiceAreas && pickCount === 1 && (
+        <AreaButtons t={t} label="Then" ids={choices.map((c) => c.id)} name={(id) => choices.find((c) => c.id === id)?.label ?? t.areaName(id)} on={() => false} disabled={() => t.submitting} onClick={(id) => send(aim, id)} aria={(id) => `Play ${ev!.name}: ${choices.find((c) => c.id === id)?.label ?? id}`} />
+      )}
+      {aim !== null && !choiceAreas && choices.length > 0 && pickCount === 1 && (
+        <div>
+          <div className="mb-1 text-[11px] text-neutral-400">{choices.every((c) => c.sum) ? 'Take money from' : 'Then'}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {choiceSide && offers.every((c) => c.sum) ? (
+              <EmpireSides
+                key={`${chosen}|${aim}`}
+                t={t}
+                empires={offers.map((c) => state.game.empires[c.sum!.empire])}
+                harmful={choiceSide === 'bad'}
+                button={(e) => offers.filter((c) => c.sum!.empire === e.id).map(offerButton)}
+              />
+            ) : (
+              offers.map(offerButton)
+            )}
+          </div>
+          {offer && (
+            <SumPicker
+              max={offer.max}
+              sum={Math.min(sum ?? offer.max, offer.max)}
+              saved={offer.saved}
+              from={t.empireName(offer.empire)}
+              to={state.game.empires[aim] ? { name: t.empireName(aim), money: state.game.empires[aim].money } : null}
+              disabled={t.submitting}
+              label={plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
+              onPick={setSum}
+              onPlay={(n) => send(aim, `${offer.prefix}${n}`)}
+            />
+          )}
+        </div>
+      )}
+      {aim !== null && choices.length > 0 && pickCount > 1 && (
+        <div>
+          {choiceAreas ? (
+            <AreaButtons t={t} label={`Then choose up to ${pickCount}`} ids={choices.map((c) => c.id)} name={(id) => choices.find((c) => c.id === id)?.label ?? t.areaName(id)} on={(id) => tickedNow.includes(id)} disabled={(id) => t.submitting || (!tickedNow.includes(id) && tickedNow.length >= pickCount)} onClick={tick} aria={(id) => `${ev.name}: ${choices.find((c) => c.id === id)?.label ?? id}`} />
+          ) : (
+            <>
+              <div className="mb-1 text-[11px] text-neutral-400">Then choose up to {pickCount}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {choices.map((c) => (
+                  <button key={c.id} type="button" {...pickLook(t, c.id, tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <button type="button" className={chip(false)} disabled={t.submitting || !tickedNow.length || Boolean(tickedProblem)} onClick={() => send(aim, tickedNow.join('|'))}>
+              {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}{tickedNow.length ? ` (${tickedNow.length})` : ''}
+            </button>
+            {tickedProblem && <span className="text-xs text-rose-300">{tickedProblem}</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Play an event">
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1.5">
+      <div className="grid grid-flow-row-dense grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1.5">
         {cards.map((id) => {
           const c = cardById(id)
           const taken = vizierTakes(state, id)
           const summary = taken ? `Take the ${cardById(taken).empire.name} card (${cardById(taken).event.name}) from the discard pile` : eventSummary(c)
           const off = mute?.muted(id) ?? false
           return (
-            <button key={id} type="button" className={`${chip(chosen === id)} text-left ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
-              setCard(chosen === id ? null : id)
-              setAim(null)
-              setTicked([])
-              setFrom(null)
-              setSum(null)
-            }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
-              <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
-              {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
-            </button>
+            <Fragment key={id}>
+              <button ref={chosen === id ? chosenRef : undefined} type="button" className={`${chip(chosen === id)} text-left ${off ? 'line-through opacity-60' : ''}`} aria-pressed={chosen === id} onClick={() => {
+                setCard(chosen === id ? null : id)
+                setAim(null)
+                setTicked([])
+                setFrom(null)
+                setSum(null)
+              }} {...cardHover(t, id)} {...(mute ? rightClick(() => mute.toggle(id, cards.filter((x) => x !== id && !mute.muted(x)).length), off ? 'You won’t be asked about this card again. Right-click to be asked again.' : 'Right-click: don’t ask me about this card again') : {})} aria-label={`${c.event.name} (the ${c.empire.name} card)${off ? ', muted' : ''}`} aria-description={summary}>
+                <span className="font-semibold">{c.event.name}</span> <span className="text-[10px] text-neutral-400">· {c.empire.name} · </span><ArtefactBadge id={c.artefact} className="text-[10px]" />
+                {taken ? <span className="block text-[11px] text-neutral-300">Take <TakenCard id={taken} /></span> : summary && <span className="block text-[11px] text-neutral-300">{summary}</span>}
+              </button>
+              {chosen === id && details}
+            </Fragment>
           )
         })}
       </div>
-      {ev && targets && (
-        <div className="flex flex-col gap-1.5 rounded border border-neutral-800 p-1.5">
-          <p className="text-xs text-neutral-300">
-            <strong>{ev.name}</strong>: {ev.text}
-            {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
-            {plan && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(a card decides it: it is played at once, and your plan stays)' : answerable ? '(joins your plan; if another player can answer it, it is played at once and your plan stays)' : '(joins your plan)') : random ? (answerable ? '(another player could cancel it: playing it sends your plan so far with it)' : opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
-          </p>
-          {targets.free && (
-            <button type="button" className={`${chip(false)} self-start text-left`} disabled={t.submitting} onClick={() => play()} {...cardHover(t, takes)}>
-              {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
-              {takes && <>: take <TakenCard id={takes} /></>}
-            </button>
-          )}
-          {targets.why && <span className="text-xs text-rose-300">{targets.why}</span>}
-          {on('On an empire', targets.empires, t.empireName, (id) => empireHover(t, id), eventTargetSide(cardById(chosen!)))}
-          {targets.areas.length > 0 && (
-            <AreaButtons t={t} label="On an area" ids={targets.areas} name={t.areaName} on={(id) => aim === id} disabled={() => t.submitting} onClick={(id) => play(id)} aria={(id) => `Play ${ev!.name} on ${t.areaName(id)}`} />
-          )}
-          {on('On a player', targets.players, (id) => t.state.players.find((p) => p.id === id)?.displayName ?? id, () => ({}))}
-          {aim !== null && choiceAreas && pickCount === 1 && (
-            <AreaButtons t={t} label="Then" ids={choices.map((c) => c.id)} name={(id) => choices.find((c) => c.id === id)?.label ?? t.areaName(id)} on={() => false} disabled={() => t.submitting} onClick={(id) => send(aim, id)} aria={(id) => `Play ${ev!.name}: ${choices.find((c) => c.id === id)?.label ?? id}`} />
-          )}
-          {aim !== null && !choiceAreas && choices.length > 0 && pickCount === 1 && (
-            <div>
-              <div className="mb-1 text-[11px] text-neutral-400">{choices.every((c) => c.sum) ? 'Take money from' : 'Then'}</div>
-              <div className="flex flex-wrap gap-1.5">
-                {choiceSide && offers.every((c) => c.sum) ? (
-                  <EmpireSides
-                    key={`${chosen}|${aim}`}
-                    t={t}
-                    empires={offers.map((c) => state.game.empires[c.sum!.empire])}
-                    harmful={choiceSide === 'bad'}
-                    button={(e) => offers.filter((c) => c.sum!.empire === e.id).map(offerButton)}
-                  />
-                ) : (
-                  offers.map(offerButton)
-                )}
-              </div>
-              {offer && (
-                <SumPicker
-                  max={offer.max}
-                  sum={Math.min(sum ?? offer.max, offer.max)}
-                  saved={offer.saved}
-                  from={t.empireName(offer.empire)}
-                  to={state.game.empires[aim] ? { name: t.empireName(aim), money: state.game.empires[aim].money } : null}
-                  disabled={t.submitting}
-                  label={plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}
-                  onPick={setSum}
-                  onPlay={(n) => send(aim, `${offer.prefix}${n}`)}
-                />
-              )}
-            </div>
-          )}
-          {aim !== null && choices.length > 0 && pickCount > 1 && (
-            <div>
-              {choiceAreas ? (
-                <AreaButtons t={t} label={`Then choose up to ${pickCount}`} ids={choices.map((c) => c.id)} name={(id) => choices.find((c) => c.id === id)?.label ?? t.areaName(id)} on={(id) => tickedNow.includes(id)} disabled={(id) => t.submitting || (!tickedNow.includes(id) && tickedNow.length >= pickCount)} onClick={tick} aria={(id) => `${ev.name}: ${choices.find((c) => c.id === id)?.label ?? id}`} />
-              ) : (
-                <>
-                  <div className="mb-1 text-[11px] text-neutral-400">Then choose up to {pickCount}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {choices.map((c) => (
-                      <button key={c.id} type="button" {...pickLook(t, c.id, tickedNow.includes(c.id))} aria-pressed={tickedNow.includes(c.id)} disabled={t.submitting || (!tickedNow.includes(c.id) && tickedNow.length >= pickCount)} onClick={() => tick(c.id)} aria-label={`${ev.name}: ${c.label}`}>
-                        {c.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <button type="button" className={chip(false)} disabled={t.submitting || !tickedNow.length || Boolean(tickedProblem)} onClick={() => send(aim, tickedNow.join('|'))}>
-                  {plan && !random ? `Add ${ev.name} to the plan` : `Play ${ev.name}`}{tickedNow.length ? ` (${tickedNow.length})` : ''}
-                </button>
-                {tickedProblem && <span className="text-xs text-rose-300">{tickedProblem}</span>}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   )
 }

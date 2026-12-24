@@ -15,7 +15,7 @@
 // A Civilise marker not on an empire (the non-empire marker, or a discarded
 // empire's, 02.003) can only play cards.
 
-import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { ARTEFACT_BY_ID, GREEN_COUNTERS, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { cardById } from '../data/cards/index.ts'
 import { LEADER_CUP } from '../data/leaders.ts'
 import { DISORDER_MIN_COST, isDark, maxCityValue, nextCityValue } from '../data/progress.ts'
@@ -119,24 +119,58 @@ export function markersInPlay(ctx: Ctx, id: string): number {
 }
 
 /**
- * How many counters of an artefact there are in this game (08.015): from rules
- * version 33 one of each blue artefact, and more governments and religions than
- * can run out (RULES.md AMBIG-2). A corrected count for
- * another artefact goes here too, behind a rules version of its own: changing
- * `markers` itself would change what games under way allow.
+ * How many counters of an artefact there are in this game (08.015, RULES.md
+ * AMBIG-2): from rules version 33 one of each blue artefact, and more
+ * governments and religions than can run out; from 34 the green counts of the
+ * box (`GREEN_COUNTERS`). A corrected count for another artefact goes here too,
+ * behind a rules version of its own: changing `markers` itself would change
+ * what games under way allow.
  */
 export function artefactCounters(ctx: Pick<Ctx, 'g'>, def: ArtefactDef): number {
+  if (ctx.g.greenCounters && GREEN_COUNTERS[def.id] !== undefined) return GREEN_COUNTERS[def.id]
   if (!ctx.g.boxCounters) return def.markers
   return def.colour === 'blue' ? 1 : def.kind ? Infinity : def.markers
 }
 
-/** Why no counter of an artefact is free (08.015), or null. Black artefacts have none to run out of (08.018). */
-export function countersProblem(ctx: Ctx, def: ArtefactDef): string | null {
+/** The canals beside an area. */
+function canalsBeside(ctx: Ctx, area: AreaId): string[] {
+  const m = ix(ctx)
+  const near = m.neighbours.get(area)!
+  return m.map.borders.filter((b) => b.canal && near.some((n) => b.a === n || b.b === n)).map((b) => b.canal!)
+}
+
+/** Whether a canal's own counter is on the map (each canal has one). */
+function canalTaken(ctx: Ctx, canal: string): boolean {
+  return ctx.g.canals.some((c) => c.canal === canal && ctx.g.areas[c.area].artefacts.some((m) => m.id === 'greatCanal'))
+}
+
+/**
+ * Why no counter of an artefact is free (08.015) for this empire and area, or
+ * null. Black artefacts have none to run out of (08.018). From rules version 34
+ * a Peace treaty takes two counters, one for each empire, and each religion's
+ * Great Temple and each canal has a counter of its own.
+ */
+export function countersProblem(ctx: Ctx, def: ArtefactDef, e?: Empire, area?: AreaId): string | null {
+  if (def.colour === 'black') return null
   const all = artefactCounters(ctx, def)
-  if (def.colour === 'black' || markersInPlay(ctx, def.id) < all) return null
-  if (all > 1) return `All ${def.name} markers are in play (08.015).`
-  const at = Object.keys(ctx.g.areas).find((a) => ctx.g.areas[a].artefacts.some((m) => m.id === def.id))
-  return `The only ${def.name} marker is in play${at ? `, in ${areaName(ctx, at)}` : ''} (08.015).`
+  const own = ctx.g.greenCounters && ctx.opts.artefactEffects
+  // The treaties in force, not the markers: a treaty that ended at a new age has given its counters back.
+  const [used, takes] = own && def.id === 'peaceTreaty' ? [2 * ctx.g.peaceTreaties.length, 2] : [markersInPlay(ctx, def.id), 1]
+  if (used + takes > all) {
+    if (all > 1) return `All ${def.name} markers are in play (08.015).`
+    const at = Object.keys(ctx.g.areas).find((a) => ctx.g.areas[a].artefacts.some((m) => m.id === def.id))
+    return `The only ${def.name} marker is in play${at ? `, in ${areaName(ctx, at)}` : ''} (08.015).`
+  }
+  if (own && def.id === 'greatTemple' && e) {
+    const r = religionsOf(e)[0]
+    const at = r && Object.keys(ctx.g.areas).find((a) => ctx.g.areas[a].greatTemple === r && ctx.g.areas[a].artefacts.some((m) => m.id === 'greatTemple'))
+    if (at) return `The Great Temple of ${ARTEFACT_BY_ID[RELIGION_ARTEFACT[r]].name} is already in ${areaName(ctx, at)} (08.015).`
+  }
+  if (own && def.id === 'greatCanal' && area) {
+    const beside = canalsBeside(ctx, area)
+    if (beside.length && beside.every((c) => canalTaken(ctx, c))) return 'That canal is already open (08.015).'
+  }
+  return null
 }
 
 /** Whether the empire's age allows the artefact (08.010); '†' artefacts may come early with option 16. */
@@ -268,7 +302,7 @@ export function artefactProblem(ctx: Ctx, def: ArtefactDef, e: Empire, opts: { a
   if (!ageAllows(ctx, def, e)) return `${def.name} can only be played on an empire in age ${def.ages!.join('/')} (08.010).`
   // Without option 16 black artefacts (and the rules that need option 16) aren't used (08.021).
   if (!ctx.opts.artefactEffects && (def.colour === 'black' || def.id === 'unitedNations' || def.id === 'worldWar')) return `${def.name} is only used with option 16.`
-  const counters = opts.counterTaken ? null : countersProblem(ctx, def)
+  const counters = opts.counterTaken ? null : countersProblem(ctx, def, e, opts.area)
   if (counters) return counters
   if (ctx.opts.artefactEffects && def.requires?.some((r) => !holds(ctx, e.id, r))) return `${def.name} needs ${def.requires.map((r) => ARTEFACT_BY_ID[r]?.name ?? r).join(' and ')} first (08.022).`
   if (def.kind === 'religion') {
@@ -320,9 +354,9 @@ function placeArtefact(ctx: Ctx, def: ArtefactDef, e: Empire, area: AreaId | und
       if (other) g.irrigatedRivers.push({ a: area, b: other })
     }
     if (def.id === 'greatCanal' && area) {
-      const m = ix(ctx)
-      const canal = m.map.borders.find((b) => b.canal && m.neighbours.get(area)!.some((n) => b.a === n || b.b === n))
-      if (canal?.canal) g.canals.push({ canal: canal.canal, area, empireId: e.id })
+      const beside = canalsBeside(ctx, area)
+      const canal = (g.greenCounters && beside.find((c) => !canalTaken(ctx, c))) || beside[0]
+      if (canal) g.canals.push({ canal, area, empireId: e.id })
     }
     if (def.id === 'environmentalSustainability' && g.climateClock === null && !g.climateCollapsed) g.climateClock = 5
   }

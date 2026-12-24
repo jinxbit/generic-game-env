@@ -1,19 +1,21 @@
-// Rules version 33 (GameData.boxCounters, RULES.md AMBIG-2): one counter of
-// each blue artefact, and governments and religions without a limit.
+// Rules versions 33 and 34 (GameData.boxCounters and greenCounters, RULES.md AMBIG-2): one counter of
+// each blue artefact, and governments and religions without a limit,
+// and the green artefacts' counters of the VASSAL module.
 
 import { createRandom, registerGame, replayActions } from '@game-platform/sdk'
 import { describe, expect, it } from 'vitest'
-import { ARTEFACT_BY_ID, ARTEFACTS } from '../data/artefacts.ts'
+import { ARTEFACT_BY_ID, ARTEFACTS, GREEN_COUNTERS } from '../data/artefacts.ts'
 import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById } from '../data/cards/index.ts'
 import { firstLevelOf, isDark } from '../data/progress.ts'
 import { artefactCounters, artefactProblem, playArtefact } from '../engine/civilise.ts'
 import { takeOnRules } from '../engine/rulesUpdates.ts'
-import { answerReaction, contextFor, gameDefinitionV32 } from '../rules.ts'
+import { answerReaction, contextFor, gameDefinitionV32, gameDefinitionV33 } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
 registerGame(gameDefinitionV32)
+registerGame(gameDefinitionV33)
 
 const ROADS = ARTEFACT_BY_ID.pavedRoads
 const ROADS_CARD = CE_CARDS.find((c) => c.artefact === 'pavedRoads')!.id
@@ -57,7 +59,7 @@ describe('one counter of each blue artefact', () => {
   })
 
   it('never runs out of governments and religions, and leaves the other counts alone', () => {
-    const { ctx } = world()
+    const { ctx } = world(33)
     for (const a of ARTEFACTS) expect([a.id, artefactCounters(ctx, a)]).toEqual([a.id, a.colour === 'blue' ? 1 : a.kind ? Infinity : a.markers])
     const old = world(32).ctx
     for (const a of ARTEFACTS) expect(artefactCounters(old, a)).toBe(a.markers)
@@ -105,5 +107,68 @@ describe('a running game that takes the rule on', () => {
     const after = play(old, { type: 'CHANGE_RULES', playerId: null, rulesVersion: 33 } as never)
     expect(after.game.boxCounters).toBe(true)
     expect(replayActions(old, after.actionHistory).game).toEqual(after.game)
+  })
+})
+
+describe('the green artefacts’ counters (rules version 34)', () => {
+  const why = (ctx: ReturnType<typeof world>['ctx'], id: string, e: Empire, area?: string) => artefactProblem(ctx, ARTEFACT_BY_ID[id], e, { area })
+
+  it('are those of the box, and as before in older games', () => {
+    const { ctx } = world()
+    const old = world(33).ctx
+    for (const [id, n] of Object.entries(GREEN_COUNTERS)) {
+      expect(ARTEFACT_BY_ID[id].colour).toBe('green')
+      expect(artefactCounters(ctx, ARTEFACT_BY_ID[id])).toBe(n)
+      expect(artefactCounters(old, ARTEFACT_BY_ID[id])).toBe(ARTEFACT_BY_ID[id].markers)
+    }
+  })
+
+  it('allow one Forum', () => {
+    const forum = (v?: number) => {
+      const { ctx, theirs } = world(v)
+      Object.assign(ctx.g.areas.egypt, { city: 1, disordered: false })
+      ctx.g.areas.palestine.artefacts = [{ id: 'forum', empireId: 'e1' }]
+      return why(ctx, 'forum', theirs, 'egypt')
+    }
+    expect(forum()).toMatch(/only Forum marker is in play, in Palestine/)
+    expect(forum(33)).toBeNull()
+  })
+
+  it('allow two Peace treaties in force, whatever markers ended ones left', () => {
+    const { ctx, mine } = world()
+    const treaty = { a: 'e1', b: 'e2', areaA: 'palestine', areaB: 'egypt' }
+    ctx.g.areas.palestine.artefacts = Array.from({ length: 5 }, () => ({ id: 'peaceTreaty', empireId: 'e1' }))
+    ctx.g.peaceTreaties = [treaty]
+    expect(why(ctx, 'peaceTreaty', mine, 'syria')).toBeNull()
+    ctx.g.peaceTreaties = [treaty, treaty]
+    expect(why(ctx, 'peaceTreaty', mine, 'syria')).toMatch(/All Peace treaty markers/)
+  })
+
+  it('give each religion one Great Temple', () => {
+    const temple = (v: number | undefined, there: 'islam' | 'hinduism') => {
+      const { ctx, mine, theirs } = world(v)
+      mine.cardArtefacts = ['islam']
+      theirs.cardArtefacts = ['islam']
+      Object.assign(ctx.g.areas.egypt, { greatTemple: there, artefacts: [{ id: 'greatTemple', empireId: 'e2' }] })
+      return why(ctx, 'greatTemple', mine, 'syria')
+    }
+    expect(temple(undefined, 'islam')).toMatch(/Great Temple of Islam is already in Egypt/)
+    expect(temple(undefined, 'hinduism')).toBeNull()
+    expect(temple(33, 'islam')).toBeNull()
+  })
+
+  it('give each canal one Great Canal', () => {
+    const canal = (v?: number) => {
+      const { ctx, theirs } = world(v)
+      theirs.level = firstLevelOf(6)
+      ctx.g.blueMarkers.industrialRevolution = 1
+      expect(why(ctx, 'greatCanal', theirs, 'egypt')).toBeNull()
+      ctx.g.canals = [{ canal: 'suez', area: 'palestine', empireId: 'e1' }]
+      expect(why(ctx, 'greatCanal', theirs, 'egypt')).toBeNull() // the canal's marker is gone
+      ctx.g.areas.palestine.artefacts = [{ id: 'greatCanal', empireId: 'e1' }]
+      return why(ctx, 'greatCanal', theirs, 'egypt')
+    }
+    expect(canal()).toMatch(/canal is already open/)
+    expect(canal(33)).toBeNull()
   })
 })

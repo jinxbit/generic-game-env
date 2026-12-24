@@ -1520,6 +1520,12 @@ export interface GameData {
    * out (RULES.md AMBIG-2).
    */
   boxCounters?: boolean
+  /**
+   * Rules version 34: the green artefacts have the counters of the box; a
+   * Peace treaty takes two, and each religion's Great Temple and each canal
+   * has its own (RULES.md AMBIG-2).
+   */
+  greenCounters?: boolean
   /** An event waiting for reactions: the event, then each cancel played on the one below it; `asked` = who is still to answer the top play, in order (engine/reactions.ts). */
   reaction?: { plays: ReactionPlay[]; involved: PlayerId[]; asked: PlayerId[] }
   /** Intervention (c138, rules version 12): while the event below runs, the card its next pick takes instead of one from the deck (from `player`'s hand, or Intervention itself). */

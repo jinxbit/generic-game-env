@@ -65,6 +65,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
   { version: 31, note: 'With Deus Vult!, an undisordered holy site of an empire’s religion pays its 1 glory without a temple too.', takeOn: ({ g }) => void (g.sitesWithoutTemple = true) },
   { version: 32, note: 'You play your own cards while planning a Production, Manoeuvre or Destiny, with no question before it.', takeOn: ({ g }) => void (g.cardsInPlan = true) },
   { version: 33, note: 'There is one counter of each blue artefact: it can’t be played while it is on the map. Governments and religions never run out.', takeOn: ({ g }) => void (g.boxCounters = true) },
+  { version: 34, note: 'Green artefacts are limited to the counters in the box: one Forum, two Peace treaties at a time, one Great Temple for each religion, one Great Canal for each canal.', takeOn: ({ g }) => void (g.greenCounters = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

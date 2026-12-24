@@ -2,7 +2,8 @@
 // prerequisites follow the rulebook; marker counts are invented (RULES.md
 // AMBIG-2). From rules version 33 `artefactCounters` (engine/civilise.ts) gives
 // a blue artefact one, and governments and religions no limit (Lior, 24 Dec
-// 2026); their `markers` below are what older versions play with. The effects are implemented where each rule bites — grep the
+// 2026); from version 34 the other green ones have `GREEN_COUNTERS`. The
+// `markers` below are what older versions play with. The effects are implemented where each rule bites — grep the
 // engine for the artefact id (`hasArtefact(game, e, 'printing')`), and see
 // RULES.md "Option 16" for the full map. With option 16 off, artefacts only
 // give glory (08.021). Each `effect` says in a sentence or two what the
@@ -79,6 +80,13 @@ export const ARTEFACTS: ArtefactDef[] = [
 ]
 
 export const ARTEFACT_BY_ID: Record<string, ArtefactDef> = Object.fromEntries(ARTEFACTS.map((a) => [a.id, a]))
+
+/**
+ * The green artefacts whose count in the box differs from `markers` (rules
+ * version 34): the counters of the 7 Ages CE VASSAL module, v1.0.8, one piece
+ * each in its Artifacts window (Lior, 24 Dec 2026).
+ */
+export const GREEN_COUNTERS: Record<string, number> = { forum: 1, irrigation: 4, greatUniversity: 4, greatShipyard: 4, defenderOfFaith: 4, moonLanding: 5, marsLanding: 3 }
 
 export const RELIGION_ARTEFACT: Record<string, string> = Object.fromEntries(ARTEFACTS.filter((a) => a.religion).map((a) => [a.religion!, a.id]))
 

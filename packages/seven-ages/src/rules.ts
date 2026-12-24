@@ -1419,12 +1419,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * Manoeuvre or Destiny: they play it while planning the action
  * (`GameData.cardsInPlan`, RULES.md AMBIG-44). Version 33 has one counter of
  * each blue artefact, and governments and religions that never run out
- * (`GameData.boxCounters`, RULES.md AMBIG-2). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V32`), so a game replays exactly as it was played.
+ * (`GameData.boxCounters`, RULES.md AMBIG-2). Version 34 limits the green
+ * artefacts to the box's counters (`GameData.greenCounters`, RULES.md
+ * AMBIG-2). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V33`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 33,
+  rulesVersion: 34,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1477,6 +1479,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 31) game.sitesWithoutTemple = true
     if (lobby.rulesVersion >= 32) game.cardsInPlan = true
     if (lobby.rulesVersion >= 33) game.boxCounters = true
+    if (lobby.rulesVersion >= 34) game.greenCounters = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1629,3 +1632,6 @@ export const gameDefinitionV31: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 32 — a blue artefact had three markers, a government or religion three or four. Kept registered so games started under it still replay. */
 export const gameDefinitionV32: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 32 }
+
+/** Rules version 33 — the green artefacts' counts were invented. Kept registered so games started under it still replay. */
+export const gameDefinitionV33: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 33 }

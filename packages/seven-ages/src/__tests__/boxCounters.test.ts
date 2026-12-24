@@ -1,4 +1,4 @@
-// Rules versions 33 and 34 (GameData.boxCounters and greenCounters, RULES.md AMBIG-2): one counter of
+// Rules versions 33 to 35 (GameData.boxCounters, greenCounters and oneRedCounter, RULES.md AMBIG-2): one counter of
 // each blue artefact, and governments and religions without a limit,
 // and the green artefacts' counters of the VASSAL module.
 
@@ -10,12 +10,13 @@ import { cardById } from '../data/cards/index.ts'
 import { firstLevelOf, isDark } from '../data/progress.ts'
 import { artefactCounters, artefactProblem, playArtefact } from '../engine/civilise.ts'
 import { takeOnRules } from '../engine/rulesUpdates.ts'
-import { answerReaction, contextFor, gameDefinitionV32, gameDefinitionV33 } from '../rules.ts'
+import { answerReaction, contextFor, gameDefinitionV32, gameDefinitionV33, gameDefinitionV34 } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
 registerGame(gameDefinitionV32)
 registerGame(gameDefinitionV33)
+registerGame(gameDefinitionV34)
 
 const ROADS = ARTEFACT_BY_ID.pavedRoads
 const ROADS_CARD = CE_CARDS.find((c) => c.artefact === 'pavedRoads')!.id
@@ -170,5 +171,27 @@ describe('the green artefacts’ counters (rules version 34)', () => {
     }
     expect(canal()).toMatch(/canal is already open/)
     expect(canal(33)).toBeNull()
+  })
+})
+
+describe('one counter of each red artefact (rules version 35)', () => {
+  const heresy = (v?: number) => {
+    const { ctx, mine, theirs } = world(v)
+    mine.cardArtefacts = ['islam', 'heresy']
+    theirs.cardArtefacts = ['islam']
+    return { ctx, mine, why: () => artefactProblem(ctx, ARTEFACT_BY_ID.heresy, theirs) }
+  }
+
+  it('keeps it from a second empire until the first is rid of it, and says who has it', () => {
+    const { mine, why } = heresy()
+    expect(why()).toBe(`The only Heresy marker is in play, on the ${mine.name} (08.015).`)
+    mine.cardArtefacts = ['islam']
+    expect(why()).toBeNull()
+    expect(heresy(34).why()).toBeNull()
+  })
+
+  it('counts for every red one', () => {
+    const { ctx } = world()
+    for (const a of ARTEFACTS) if (a.colour === 'red') expect([a.id, artefactCounters(ctx, a)]).toEqual([a.id, 1])
   })
 })

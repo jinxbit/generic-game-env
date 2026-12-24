@@ -122,12 +122,13 @@ export function markersInPlay(ctx: Ctx, id: string): number {
  * How many counters of an artefact there are in this game (08.015, RULES.md
  * AMBIG-2): from rules version 33 one of each blue artefact, and more
  * governments and religions than can run out; from 34 the green counts of the
- * box (`GREEN_COUNTERS`). A corrected count for another artefact goes here too,
+ * box (`GREEN_COUNTERS`), and from 35 one of each red artefact. A corrected count for another artefact goes here too,
  * behind a rules version of its own: changing `markers` itself would change
  * what games under way allow.
  */
 export function artefactCounters(ctx: Pick<Ctx, 'g'>, def: ArtefactDef): number {
   if (ctx.g.greenCounters && GREEN_COUNTERS[def.id] !== undefined) return GREEN_COUNTERS[def.id]
+  if (ctx.g.oneRedCounter && def.colour === 'red') return 1
   if (!ctx.g.boxCounters) return def.markers
   return def.colour === 'blue' ? 1 : def.kind ? Infinity : def.markers
 }
@@ -159,7 +160,8 @@ export function countersProblem(ctx: Ctx, def: ArtefactDef, e?: Empire, area?: A
   if (used + takes > all) {
     if (all > 1) return `All ${def.name} markers are in play (08.015).`
     const at = Object.keys(ctx.g.areas).find((a) => ctx.g.areas[a].artefacts.some((m) => m.id === def.id))
-    return `The only ${def.name} marker is in play${at ? `, in ${areaName(ctx, at)}` : ''} (08.015).`
+    const on = ctx.g.oneRedCounter && Object.values(ctx.g.empires).find((x) => x.cardArtefacts.includes(def.id))
+    return `The only ${def.name} marker is in play${at ? `, in ${areaName(ctx, at)}` : on ? `, on the ${on.name}` : ''} (08.015).`
   }
   if (own && def.id === 'greatTemple' && e) {
     const r = religionsOf(e)[0]

@@ -2,7 +2,7 @@
 // square and drawn shape, the room in it for its name and pieces, and how far
 // apart two areas are on the grid, east-west wrap included.
 
-import { CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_ROOMS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
+import { CE_GRID_BARRIERS, CE_GRID_CELLS, CE_GRID_CONNECTORS, CE_GRID_H, CE_GRID_ISLANDS, CE_GRID_ROOMS, CE_GRID_SHAPES, CE_GRID_W } from '../../data/maps/ceGrid.ts'
 import { CE_GRID_OLD_CONNECTORS, CE_GRID_OLD_SHAPES } from '../../data/maps/ceGridOld.ts'
 
 export type Cell = readonly [number, number]
@@ -31,6 +31,8 @@ export interface GridLayout {
   shapes: Map<string, string>
   /** Borders whose areas share no edge on the grid, drawn as a dashed connector. */
   connectors: [string, string][]
+  /** Areas that share an edge but don't border: a barrier line runs along it. */
+  barriers: [string, string][]
   /** The earlier shapes (data/maps/ceGridOld.ts), drawn round the squares themselves: rooms and links go by the squares, and the tiles have no gap between them. */
   old: boolean
 }
@@ -46,7 +48,7 @@ export function hasGrid(mapId: string): boolean {
 export function gridFor(mapId: string, old = false): GridLayout | null {
   if (mapId !== 'ce-world') return null
   if (old) return (CE_OLD ??= oldGrid(gridFor(mapId)!))
-  return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_ROOMS, CE_GRID_CONNECTORS))
+  return (CE ??= build(CE_GRID_W, CE_GRID_H, CE_GRID_CELLS, CE_GRID_ISLANDS, CE_GRID_SHAPES, CE_GRID_ROOMS, CE_GRID_CONNECTORS, CE_GRID_BARRIERS))
 }
 let CE: GridLayout | null = null
 let CE_OLD: GridLayout | null = null
@@ -60,12 +62,12 @@ function oldGrid(g: GridLayout): GridLayout {
     const by = g.islands.has(id) ? OLD_ISLAND_INSET : 0
     return [id, { x: x + by, y: y + by, w: 1 - 2 * by, h: 1 - 2 * by }]
   }))
-  return { ...g, shapes: new Map(Object.entries(CE_GRID_OLD_SHAPES)), rooms, connectors: parsePairs(CE_GRID_OLD_CONNECTORS), old: true }
+  return { ...g, shapes: new Map(Object.entries(CE_GRID_OLD_SHAPES)), rooms, connectors: parsePairs(CE_GRID_OLD_CONNECTORS), barriers: [], old: true }
 }
 
 const parsePairs = (raw: string) => raw.split(' ').filter(Boolean).map((p) => p.split('|') as [string, string])
 
-function build(w: number, h: number, raw: Record<string, string>, rawIslands: Record<string, string>, rawShapes: Record<string, string>, rawRooms: Record<string, string>, rawConnectors: string): GridLayout {
+function build(w: number, h: number, raw: Record<string, string>, rawIslands: Record<string, string>, rawShapes: Record<string, string>, rawRooms: Record<string, string>, rawConnectors: string, rawBarriers: string): GridLayout {
   const cells = new Map(Object.entries(raw).map(([id, s]) => [id, parse(s)]))
   const islands = new Map(Object.entries(rawIslands).map(([id, s]) => [id, parse(s)[0]]))
   const anchor = new Map<string, Cell>()
@@ -74,7 +76,7 @@ function build(w: number, h: number, raw: Record<string, string>, rawIslands: Re
   for (const [id, c] of islands) anchor.set(id, c)
   const shapes = new Map(Object.entries(rawShapes))
   const rooms = new Map([...shapes].map(([id, d]) => [id, id in rawRooms ? roomOf(rawRooms[id]) : boundsOf(d)]))
-  return { w, h, cells, islands, anchor, rooms, shapes, connectors: parsePairs(rawConnectors), old: false }
+  return { w, h, cells, islands, anchor, rooms, shapes, connectors: parsePairs(rawConnectors), barriers: parsePairs(rawBarriers), old: false }
 }
 
 /**

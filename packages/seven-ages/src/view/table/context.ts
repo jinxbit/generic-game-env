@@ -16,7 +16,6 @@ import type { BuildPlan } from './useBuildPlan.ts'
 import type { Placing } from './leaderPlacing.ts'
 import type { TurnNote } from './TurnNote.tsx'
 import type { Stances } from './Stances.tsx'
-import type { Ledger } from './moneyLedger.ts'
 
 /** An event's areas to choose from on the map: `picked` are those ticked so far (an event that takes several), `label` the map badge. */
 export interface EventAreaPick {
@@ -27,18 +26,6 @@ export interface EventAreaPick {
 }
 
 export type MapMode = 'terrain' | 'political' | 'range' | 'religion' | 'contents' | 'history'
-
-/** What every empire earned and spent (./moneyLedger.ts), read from the game's past while something watches it (./WorldHistory.tsx useWorldHistory). */
-export interface LedgerReader {
-  /** Null until it has been read once. */
-  book: Ledger | null
-  /** How far the first reading is, 0 to 1. */
-  progress: number
-  failed: boolean
-  retry: () => void
-  /** Keep it read, until the returned function is called. */
-  watch: () => () => void
-}
 
 /** An action without its playerId — Table.act fills it in. */
 export type ActionBody = GameAction extends infer A ? (A extends unknown ? Omit<A, 'playerId'> : never) : never
@@ -138,8 +125,6 @@ export interface Table {
   /** The Harvest report expanded over the map (./HarvestReport.tsx): the 'harvest' chronicle event's seq, or null. */
   harvestView: number | null
   setHarvestView: (seq: number | null) => void
-  /** Every empire's income and spending (./IncomeSpending.tsx); null where the past can't be read: an older platform, or a history review. */
-  ledger?: LedgerReader | null
   name: (player: PlayerId) => string
   areaName: (area: AreaId) => string
   empireName: (id: EmpireId | 'kingdom') => string

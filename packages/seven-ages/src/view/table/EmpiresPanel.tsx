@@ -31,8 +31,6 @@
 // right-click on a card or chip centres the map on the empire's oldest area
 // (oldestArea); hovering a name or chip shows the empire tooltip
 // (./EmpireTip.tsx), and a player's name the player tooltip (./PlayerTip.tsx).
-// Under the areas, folded: what the empire earned and spent, turn by turn
-// (./IncomeSpending.tsx; Lior, 24 Dec 2026).
 // At the foot of every card (on a phone, under "More"): the rest of its card
 // as printed — number, value, ages, starting money, start areas, named
 // leaders, its artefact and its event (./EmpireCardDetails.tsx), folded under
@@ -64,7 +62,6 @@ import { DarkAgeBadge, darkAgeOf } from '../DarkAge.tsx'
 import { areaPays, productionOutlook } from '../../engine/production.ts'
 import { productionTitle } from './ProductionTip.tsx'
 import { EmpireCardDetails } from './EmpireCardDetails.tsx'
-import { IncomeSpending } from './IncomeSpending.tsx'
 import { ArtefactBadge } from '../ArtefactBadge.tsx'
 import type { Table } from './context.ts'
 
@@ -414,7 +411,6 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
             <LeaderLine t={t} e={e} />
             <ArtefactLine t={t} e={e} />
             <AreaList t={t} e={e} />
-            <IncomeSpending t={t} e={was} />
             <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1" />
           </div>
         )}
@@ -486,7 +482,6 @@ export function EmpireCard({ t, e, was, acting, compact = false }: { t: Table; e
       <ArtefactLine t={t} e={e} />
       <div className="mt-1 text-[11px] text-neutral-500">{markerText(t, e)}</div>
       <AreaList t={t} e={e} />
-      <IncomeSpending t={t} e={was} />
       <EmpireCardDetails t={t} cardId={e.cardId} artefact collapsible className="mt-1 border-t border-neutral-800 pt-1 text-[11px]" />
     </div>
   )

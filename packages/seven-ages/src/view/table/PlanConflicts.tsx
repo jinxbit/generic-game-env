@@ -2,7 +2,9 @@
 // (Lior, 24 Dec 2026): for each area where the moving empire will stand with
 // someone else once movement ends — by the plan or by moves already sent —
 // both sides next to each other: the units, the leaders there, every modifier
-// known now, and what they add up to before the cards.
+// known now, and what they add up to before the cards. A rule that hangs on
+// what is committed or hidden counts only when it is certain; otherwise it is
+// a reminder under the numbers.
 //
 // The same boxes head each choice of "Which conflict first?" once movement is over
 // (./Orders.tsx ConflictOrders).
@@ -40,7 +42,7 @@ export function PlanConflicts({ t, p }: { t: Table; p: MovePlan }) {
   return (
     <section className="mt-1.5 border-t border-neutral-800 pt-1.5" aria-label="Combat to come">
       <div className="mb-1 text-[11px] text-neutral-400">
-        <strong className="text-rose-200">Combat to come</strong>, first round, if every unit shown is committed. Each side also adds a card.
+        <strong className="text-rose-200">Combat to come</strong>, first round, if every unit shown is committed. Each side also adds a card. Rules that may apply are listed, not counted.
       </div>
       <div className="flex flex-col gap-1.5">
         {fights.map((area) => (
@@ -147,6 +149,16 @@ function Side({ t, side, role }: { t: Table; side: ConflictPreviewSide; role: st
           {n}
         </p>
       ))}
+      {side.reminders.length > 0 && (
+        <div className="mt-1 border-l-2 border-sky-700 pl-1.5 text-[10px] text-sky-200/90">
+          <div className="font-semibold">May apply</div>
+          <ul className="flex flex-col gap-0.5" aria-label="May apply">
+            {side.reminders.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

@@ -13,7 +13,7 @@ import { ARTEFACT_BY_ID } from '../../data/artefacts.ts'
 import { cardById } from '../../data/cards/index.ts'
 import { UNIT_TYPES } from '../../data/units.ts'
 import { artefactOnMap, artefactProblem, leaderOutlook } from '../../engine/civilise.ts'
-import { areasOf, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
+import { areasOf, isDowngrade, landAreasOf, religionsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { contextFor, gameDefinition, type GameState } from '../../rules.ts'
 import type { AreaId, CivilisePart, Empire, EmpireId, PlayerId } from '../../types.ts'
 import { eventTargets, playableEventCards } from '../eventTargets.ts'
@@ -26,6 +26,8 @@ export interface OutlookPart {
   items: string[]
   /** The items that can go on the civilising empire itself (part 0's cards). */
   own?: string[]
+  /** The items that are a step back (part 4's downgrades), shown in red. */
+  down?: string[]
 }
 
 export interface CiviliseOutlook {
@@ -72,11 +74,11 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
   const ok = (part: CivilisePart) => run(part) !== null
   const parts: OutlookPart[] = []
   // One entry per part and title (adopting and a holy war share one), so the popup can key rows by them.
-  const add = (stage: number, items: string[], title?: string, own?: string[]) => {
+  const add = (stage: number, items: string[], title?: string, own?: string[], down?: string[]) => {
     if (!items.length) return
     const at = parts.find((p) => p.stage === stage && p.title === title)
     if (at) at.items.push(...items)
-    else parts.push({ stage, items, ...(title ? { title } : {}), ...(own?.length ? { own } : {}) })
+    else parts.push({ stage, items, ...(title ? { title } : {}), ...(own?.length ? { own } : {}), ...(down?.length ? { down } : {}) })
   }
   const hand = [...new Set((g.players[me]?.hand ?? []).filter((c): c is number => Boolean(c)))]
 
@@ -152,13 +154,21 @@ function outlookOf(state: GameState, me: PlayerId, empireId: EmpireId, names: { 
 
   // 4 modernise: per kind of unit, what all of them could become.
   const units = Object.values(g.units).filter((u) => u.empireId === e.id)
+  // One line each for what's newer and what's older, so the downgrade can be marked.
+  const downgrades: string[] = []
   add(
     4,
     [...new Set(units.map((u) => u.type))].flatMap((type) => {
       const of = units.filter((u) => u.type === type).map((u) => u.id)
       const into = UNIT_TYPES.filter((x) => x.line === UNIT_TYPE[type]?.line && x.id !== type && ok({ type: 'MODERNISE', unitIds: of, toType: x.id }))
-      return into.length ? [`${of.length} ${UNIT_TYPE[type]?.name} → ${into.map((x) => x.name).join(' or ')}`] : []
+      const line = (to: typeof into) => (to.length ? [`${of.length} ${UNIT_TYPE[type]?.name} → ${to.map((x) => x.name).join(' or ')}`] : [])
+      const down = line(into.filter((x) => isDowngrade(type, x.id)))
+      downgrades.push(...down)
+      return [...line(into.filter((x) => !isDowngrade(type, x.id))), ...down]
     }),
+    undefined,
+    undefined,
+    downgrades,
   )
 
   // 5 disorder: pay it off area by area (at its price), or a wonder's free calm.

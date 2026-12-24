@@ -541,8 +541,7 @@ function dispatch(ctx: Ctx, a: GameAction): void {
     case 'MOVE':
       return chronicleMoves(ctx, [move(ctx, p, a.unitIds, a.leaderIds ?? [], a.path)])
     case 'MOVES':
-      if (!Array.isArray(a.moves) || !a.moves.length) fail('Give at least one move.')
-      return chronicleMoves(ctx, a.moves.map((mv) => move(ctx, p, mv.unitIds, mv.leaderIds ?? [], mv.path)))
+      return movesPlan(ctx, p, a.moves, a.events ?? [])
     case 'REMOVE_DISORDER':
       return removeDisorder(ctx, p, a.area)
     case 'END_MOVEMENT':
@@ -691,6 +690,17 @@ function buildPlan(ctx: Ctx, p: PlayerId, parts: BuildPlanPart[], end: boolean):
     dispatch(ctx, { ...part, playerId: p } as GameAction)
   }
   if (end && !waitingOnOthers(ctx.g)) endAction(ctx, p)
+}
+
+/** A Manoeuvre's movement planned on the map: the cards played on it (rules version 32), then every move in order. */
+function movesPlan(ctx: Ctx, p: PlayerId, moves: Extract<GameAction, { type: 'MOVES' }>['moves'], events: NonNullable<Extract<GameAction, { type: 'MOVES' }>['events']>): void {
+  if (!Array.isArray(moves) || !Array.isArray(events) || (!moves.length && !events.length)) fail('Give at least one move.')
+  if (events.length && ctx.g.step.kind !== 'move') fail('Cards are played with the moves of a Manoeuvre only.')
+  for (const x of events) {
+    playEvent(ctx, p, x.cardId, x.target, x.choice)
+    if (waitingOnOthers(ctx.g)) fail('Another player may answer that card: play it on its own first, then send your moves.')
+  }
+  if (moves.length) chronicleMoves(ctx, moves.map((mv) => move(ctx, p, mv.unitIds, mv.leaderIds ?? [], mv.path)))
 }
 
 /** END_ACTION finishes whichever open-ended part of an action the player is in. */
@@ -1405,12 +1415,14 @@ function describe(action: GameAction, before: GameState, after: GameState): Acti
  * vote on a card of 0 without asking (`GameData.zeroHeresyPasses`, RULES.md
  * AMBIG-42). Version 31 pays an undisordered holy site also to an empire
  * without a temple that counts (`GameData.sitesWithoutTemple`, RULES.md
- * AMBIG-43). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
- * `V6`-`V30`), so a game replays exactly as it was played.
+ * AMBIG-43). Version 32 asks nobody for a card before their own Production,
+ * Manoeuvre or Destiny: they play it while planning the action
+ * (`GameData.cardsInPlan`, RULES.md AMBIG-44). All run from this one code path and all stay registered (`gameDefinitionV1`-`V4`,
+ * `V6`-`V31`), so a game replays exactly as it was played.
  */
 export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> = {
   id: 'seven-ages',
-  rulesVersion: 31,
+  rulesVersion: 32,
   rulesUpdates: { from: UPDATES_FROM, notes: RULES_NOTES, adopt: adoptRules },
   title: '7 Ages',
   turnLabel: 'Turn',
@@ -1461,6 +1473,7 @@ export const gameDefinition: GameDefinition<GameData, GameOptions, GameAction> =
     if (lobby.rulesVersion >= 29) game.lastArtefacts = true
     if (lobby.rulesVersion >= 30) game.zeroHeresyPasses = true
     if (lobby.rulesVersion >= 31) game.sitesWithoutTemple = true
+    if (lobby.rulesVersion >= 32) game.cardsInPlan = true
     const state = { ...lobby, options, status: 'active', game } as GameState
     const ctx = contextFor(state, random)
     if (options.scenario) applyScenario(ctx, options.scenario)
@@ -1607,3 +1620,6 @@ export const gameDefinitionV29: GameDefinition<GameData, GameOptions, GameAction
 
 /** Rules version 30 — with Deus Vult! a holy site paid only an empire with a temple that counted. Kept registered so games started under it still replay. */
 export const gameDefinitionV30: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 30 }
+
+/** Rules version 31 — a player was asked for a card before their own Production, Manoeuvre and Destiny. Kept registered so games started under it still replay. */
+export const gameDefinitionV31: GameDefinition<GameData, GameOptions, GameAction> = { ...gameDefinition, rulesVersion: 31 }

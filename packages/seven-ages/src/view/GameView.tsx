@@ -161,7 +161,7 @@ function PageView({ state, myPlayerId, submitting, onAction }: GameViewProps<Gam
               </div>
             )}
             {myPlayerId && s.status === 'active' && <>
-              {moving && <MovePanel me={myPlayerId} plan={moving} submitting={submitting} onAction={onAction} />}
+              {moving && <MovePanel plan={moving} submitting={submitting} onAction={onAction} />}
               <ActionPanel state={s} me={myPlayerId} submitting={submitting} onAction={onAction} selected={selected} onSelect={setSelected} hide={moving ? (moving.plan.length ? ['MOVE', 'END_MOVEMENT', 'REMOVE_DISORDER'] : ['MOVE']) : []} />
             </>}
 

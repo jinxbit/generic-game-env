@@ -853,8 +853,9 @@ describe('Kismet, Phoenix and Golden Age (rules version 12)', () => {
     ctx.g.markers.push(marker)
     ctx.g.players.p1.hand.push(card(7))
     runAction(ctx, marker, 'destiny')
+    // Rules version 32: played in the Destiny itself, with no question before it.
+    expect(ctx.g.window).toBeUndefined()
     playEvent(ctx, 'p1', card(7), 'p1')
-    passWindow(ctx, 'p1', (c, w) => resumeWindow(c, w))
     destiny(ctx, 'p1', [])
     const st = ctx.g.step
     if (st.kind !== 'destiny' || !st.kismet) throw new Error('no Kismet draw')
@@ -1087,9 +1088,7 @@ describe('Secret Mobilisation (rules version 13)', () => {
     ctx.g.markers.push(mp)
     ctx.g.players.p1.hand.push(card(79))
     runAction(ctx, mp, 'production')
-    expect(pendingOf(ctx.g)).toEqual(['p1'])
     playEvent(ctx, 'p1', card(79), e.id)
-    passWindow(ctx, 'p1', resumeWindow)
     expect(ctx.g.step.kind).toBe('build')
     const before = Object.keys(ctx.g.units).length
     build(ctx, 'p1', 'spear', 'egypt', 1)
@@ -1121,7 +1120,6 @@ describe('La Belle Alliance (rules version 13)', () => {
     ctx.g.players.p1.hand.push(card(77))
     runAction(ctx, mv, 'manoeuvre')
     playEvent(ctx, 'p1', card(77), e.id, x.id)
-    passWindow(ctx, 'p1', resumeWindow)
     expect(ctx.g.step.kind).toBe('move')
     expect(ctx.g.lastEvents.join(' ')).toMatch(/face-up/)
     const ids = Object.values(ctx.g.units).filter((u) => u.empireId === e.id).map((u) => u.id)

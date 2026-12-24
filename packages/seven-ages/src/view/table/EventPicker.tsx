@@ -58,6 +58,12 @@ export interface EventPlan {
   probe: EventProbe
   add: (play: EventPlay) => void
   sendWith: (play: EventPlay) => void
+  /**
+   * A Manoeuvre's plan: whether this play, on its target, stops for another
+   * player's answer. Then (or when a card decides it) `sendWith` plays it on
+   * its own and the plan stays; any other joins the plan.
+   */
+  answered?: (play: EventPlay) => boolean
 }
 
 /** A window's right-click mute (./muteReaction.ts): whether a card is muted, and toggle it (`others`: the other unmuted cards listed). */
@@ -94,7 +100,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
   const choices = useMemo(() => (chosen !== null && me && aim !== null ? eventChoices(state, me, chosen, aim, undefined, probe) : []), [state, me, chosen, aim, probe])
   // Hotseat (rules version 11): another player could cancel it, so it can't be planned past either.
   const answerable = chosen !== null && me ? reactionPossible(state.game, me, chosen) : false
-  const random = (chosen !== null && eventRandom(state, chosen)) || answerable
+  const random = (chosen !== null && eventRandom(state, chosen)) || (answerable && !plan?.answered)
   const opens = chosen !== null && Boolean(ceEventEffect(state.game, chosen)?.sends)
   const pickCount = chosen !== null ? eventPickCount(state, chosen) : 1
   const tickedNow = ticked.filter((id) => choices.some((c) => c.id === id))
@@ -122,7 +128,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
     if (chosen === null) return
     const action: EventPlay = { type: 'PLAY_EVENT', cardId: chosen, ...(target ? { target } : {}), ...(choice ? { choice } : {}) }
     if (!plan) t.act(action as ActionBody)
-    else if (random) plan.sendWith(action)
+    else if (random || plan.answered?.(action)) plan.sendWith(action)
     else plan.add(action)
     setCard(null)
     setAim(null)
@@ -183,7 +189,7 @@ export function EventPicker({ t, timing, plan, mute }: { t: Table; timing: 'dest
           <p className="text-xs text-neutral-300">
             <strong>{ev.name}</strong>: {ev.text}
             {chosen !== null && !eventImplemented(t.state, chosen) && <span className="ml-1 text-neutral-500">(no effect in this version yet)</span>}
-            {plan && <span className="ml-1 text-neutral-500">{random ? (answerable ? '(another player could cancel it: playing it sends your plan so far with it)' : opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
+            {plan && <span className="ml-1 text-neutral-500">{plan.answered ? (random ? '(a card decides it: it is played at once, and your plan stays)' : answerable ? '(joins your plan; if another player can answer it, it is played at once and your plan stays)' : '(joins your plan)') : random ? (answerable ? '(another player could cancel it: playing it sends your plan so far with it)' : opens ? '(it opens a step of its own: playing it sends your plan so far with it)' : '(a card decides it: playing it sends your plan so far with it)') : '(joins your plan)'}</span>}
           </p>
           {takes !== undefined && (
             <p className="text-xs text-neutral-300" aria-label="The card it takes">

@@ -43,13 +43,14 @@ export function windowCards(ctx: Ctx, player: PlayerId, moment: WindowMoment): n
 /**
  * Open a window at this moment if an involved player could play a card in
  * it. Returns whether it opened: the caller then stops, and `resumeWindow`
- * carries on once everyone has passed.
+ * carries on once everyone has passed. `planner`: the player who plays their
+ * cards while planning the action instead, so is not asked (rules version 32).
  */
-export function openWindow(ctx: Ctx, moment: WindowMoment, marker: ActionMarker | null, e: Empire | null, involved: PlayerId[]): boolean {
+export function openWindow(ctx: Ctx, moment: WindowMoment, marker: ActionMarker | null, e: Empire | null, involved: PlayerId[], planner: PlayerId | null = null): boolean {
   const g = ctx.g
   if (!g.moreReactions) return false
   // Secret Mobilisation (rules version 13): whoever has units in reserve is asked at the start of every Manoeuvre.
-  const holders = moment === 'manoeuvreStart' && g.deepReactions ? reserveHolders(ctx) : []
+  const holders = moment === 'manoeuvreStart' && g.deepReactions ? reserveHolders(ctx).filter((p) => p !== planner) : []
   const everyone = holders.length ? playerOrder(ctx).filter((p) => involved.includes(p) || holders.includes(p)) : involved
   const asked = everyone.filter((p) => windowCards(ctx, p, moment).length > 0 || holders.includes(p))
   if (!asked.length) return false

@@ -145,6 +145,15 @@ describe('card reaction play-test cases', () => {
     expect(empire(s, 'Pharaonic Egyptians').eventEffects?.map((x) => x.effect)).toContain('crackTrader')
   })
 
+  it('R14 only the Celts are asked before the Romans’ Manoeuvre, who play their card while planning it', () => {
+    const f = flipped('R14')
+    const celts = empire(f.s, 'Celts, Gauls').owner
+    expect(f.s.game.window?.asked).toEqual([celts])
+    const s = play(f.s, { type: 'PASS_WINDOW', playerId: celts } as GameAction)
+    expect(s.game.step.kind).toBe('move')
+    expect(empire(ev(s, f.me, 76, empire(s, 'Romans').id), 'Romans').eventEffects?.map((x) => x.effect)).toEqual(['forcedMarch'])
+  })
+
   it('G10 the Romans’ player is asked about Kamikaze before the only round', () => {
     const s = passOthers(built('G10'), 'p1')
     expect(s.game.window?.moment).toBe('conflict')

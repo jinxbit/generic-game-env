@@ -3,6 +3,7 @@
 // of the app — open it from the dev server (npm run dev):
 //
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
+//   (&cards=76,46 puts those CE cards in the acting player's hand and turns on the hotseat card rules)
 //   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
 //
 // Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, stacks,
@@ -134,6 +135,11 @@ if (scene === 'limits') {
   if (mine) Object.assign(mine, { cardId: CE_FINNS, name: 'Early Finns' })
   // And a hand card that shows them on its tooltip: the Toltecs (c10, no cavalry, no ships).
   state.game.players[viewer]?.hand.unshift(CE_ID_BASE + 10)
+}
+const cards = (params.get('cards') ?? '').split(',').filter(Boolean).map((n) => CE_ID_BASE + Number(n))
+if (cards.length) {
+  Object.assign(state.game, { reactions: true, moreReactions: true, deepReactions: true, cardsInPlan: true })
+  state.game.players[state.pendingPlayerIds[0]]?.hand.push(...cards)
 }
 // Move scene: the moving empire also stands in the areas round it, two units in each (one must stay), so a destination can be reached from several.
 if (scene === 'move' && state.game.step.kind === 'move') {

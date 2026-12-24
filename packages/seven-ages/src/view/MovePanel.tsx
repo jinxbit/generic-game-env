@@ -13,7 +13,7 @@
 // units can go.
 
 import { statsOf } from '../engine/query.ts'
-import type { GameAction, GameData, PlayerId } from '../types.ts'
+import type { GameAction, GameData } from '../types.ts'
 import { groupUnits } from './groupUnits.ts'
 import { movesLeft } from './movePlanner.ts'
 import type { MovePlan } from './useMovePlan.ts'
@@ -102,10 +102,10 @@ export function RadialUnits({ game, plan, k }: { game: GameData; plan: MovePlan;
   )
 }
 
-export function MovePanel({ me, plan, submitting, onAction }: { me: PlayerId; plan: MovePlan; submitting: boolean; onAction: (a: GameAction) => void }) {
+export function MovePanel({ plan, submitting, onAction }: { plan: MovePlan; submitting: boolean; onAction: (a: GameAction) => void }) {
   const g = plan.preview
   const name = (id: string) => g.map.areas.find((a) => a.id === id)?.name ?? id
-  const submit = () => onAction({ type: 'MOVES', playerId: me, moves: plan.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) })
+  const submit = () => onAction(plan.action())
   const small = 'rounded border border-neutral-600 px-2 py-0.5 text-xs'
   return (
     <fieldset className="rounded border border-sky-700 p-2 text-sm">

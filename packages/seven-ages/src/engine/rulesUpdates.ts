@@ -62,6 +62,7 @@ const LATER_RULES: { version: number; note: string; takeOn: (ctx: Ctx) => void }
     },
   },
   { version: 31, note: 'With Deus Vult!, an undisordered holy site of an empire’s religion pays its 1 glory without a temple too.', takeOn: ({ g }) => void (g.sitesWithoutTemple = true) },
+  { version: 32, note: 'You play your own cards while planning a Production, Manoeuvre or Destiny, with no question before it.', takeOn: ({ g }) => void (g.cardsInPlan = true) },
 ]
 
 export const RULES_NOTES: Record<number, string> = Object.fromEntries(LATER_RULES.map((r) => [r.version, r.note]))

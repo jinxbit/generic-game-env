@@ -33,21 +33,32 @@
 // when the move ends where another empire stands, and `narration` is what
 // the rules say the plan will do — the Orders panel's consequences box.
 //
+// Cards join the plan too (rules version 32; Lior, 24 Dec 2026): `events` are
+// played before the first move, so everything here — who reaches what, the
+// preview, the conflicts — is worked out on the game as those cards leave it
+// (`base`). A card another player could answer is sent on its own instead,
+// and the moves planned so far stay (./planStore.ts planStamps).
+//
 // The same planner serves a second source of moves: Christianity's
 // conversion before an action (source 'christianity', ./christianityPlan.ts).
 // Then only the units the power may send can be picked, only to the neutral
 // areas it allows, and the plan is a single move sent as one PRE_ACTION.
 
+import { createRandom } from '@game-platform/sdk'
 import { useMemo, useState } from 'react'
-import type { GameState } from '../rules.ts'
-import type { AreaId, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
+import { gameDefinition, type GameState } from '../rules.ts'
+import type { AreaId, GameAction, GameData, LeaderId, PlayerId, UnitId } from '../types.ts'
 import { convertMoves, convertPreview } from './christianityPlan.ts'
 import { applyPlan, canMove, destinations, movesLeft, reachers, routes, sentTo, setSent, without, type Leg, type PlannedMove, type Reacher } from './movePlanner.ts'
+import type { EventPlay } from './eventTargets.ts'
+import { problem } from './probe.ts'
 import { undone } from './undone.ts'
-import { loadPlan, planKey, planStamp, savePlan } from './planStore.ts'
+import { loadPlan, planKey, planStamp, planStamps, savePlan } from './planStore.ts'
 
 interface Draft {
   at: number
+  /** Cards played before the moves. */
+  events: EventPlay[]
   plan: PlannedMove[]
   origin: AreaId | null
   target: AreaId | null
@@ -57,6 +68,21 @@ interface Draft {
   leaders: LeaderId[]
   /** Why the last press did nothing, or less than asked. Gone with the next one. */
   note: string | null
+}
+
+/** The plan as kept in the browser; a list alone is one saved before cards could join it. */
+type Kept = { events: EventPlay[]; moves: PlannedMove[] }
+const EMPTY: Kept = { events: [], moves: [] }
+
+/** The game after the planned cards, or the first one the rules refuse (with why). */
+function playEvents(state: GameState, me: PlayerId | null, events: EventPlay[]): { state: GameState; error: string | null } {
+  let at = state
+  for (const x of events) {
+    const r = me ? gameDefinition.applyAction(at, { ...x, playerId: me } as GameAction, createRandom('move-plan', state.actionHistory.length)) : null
+    if (!r?.ok) return { state: at, error: r?.error ?? 'That card can’t be played now.' }
+    at = r.state
+  }
+  return { state: at, error: null }
 }
 
 const NOTHING = { origin: null, target: null, origins: [], units: [], leaders: [], note: null }
@@ -75,6 +101,18 @@ export interface MovePlan {
   /** The plan is the one an Undo just took back (nothing changed since). */
   restored: boolean
   plan: PlannedMove[]
+  /** The cards played before the first move, in order. */
+  events: EventPlay[]
+  /** The game with those cards played and nothing moved: what the next card is tried on. */
+  base: GameState
+  /** Why the rules refuse this card after those already planned, or null. */
+  checkEvent: (play: EventPlay) => string | null
+  /** Whether playing it now would stop for another player's answer, so it can't be planned past. */
+  answered: (play: EventPlay) => boolean
+  addEvent: (play: EventPlay) => void
+  removeEvent: (index: number) => void
+  /** The MOVES that sends the plan. */
+  action: () => Extract<GameAction, { type: 'MOVES' }>
   error: string | null
   origin: AreaId | null
   /** Destination first: where units are being sent. */
@@ -134,26 +172,35 @@ export interface MovePlan {
   replacePlan: (plan: PlannedMove[], note?: string | null, origins?: AreaId[]) => void
 }
 
-export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveSource = 'manoeuvre'): MovePlan | null {
-  const g = state.game
-  const s = g.step
-  const convert = useMemo(() => (source === 'christianity' ? convertMoves(state, me) : null), [source, state, me])
-  const manoeuvring = source === 'manoeuvre' && Boolean(me) && state.status === 'active' && s.kind === 'move' && s.player === me && !g.disorderRemovedThisPass && state.pendingPlayerIds.includes(me!)
+export function useMovePlan(live: GameState, me: PlayerId | null, source: MoveSource = 'manoeuvre'): MovePlan | null {
+  const s = live.game.step
+  const convert = useMemo(() => (source === 'christianity' ? convertMoves(live, me) : null), [source, live, me])
+  const manoeuvring = source === 'manoeuvre' && Boolean(me) && live.status === 'active' && s.kind === 'move' && s.player === me && !live.game.disorderRemovedThisPass && live.pendingPlayerIds.includes(me!)
   const active = manoeuvring || Boolean(convert)
-  const at = state.actionHistory.length
-  // The moves saved in this browser on this very game (./planStore.ts: a reload), if the rules still take them; else, after an Undo of this manoeuvre's MOVES, the moves undone.
-  const key = manoeuvring && me && s.kind === 'move' ? planKey(state, me, s.empireId, `move:${s.pass}`) : null
-  const { seed, saved } = useMemo(() => {
-    const kept = key ? loadPlan<PlannedMove[]>(key, [planStamp(state)]) : null
-    if (kept && me && !applyPlan(state, me, kept).error) return { seed: kept, saved: true }
-    return { seed: manoeuvring ? (undone(state, me, 'MOVES')?.moves ?? []).map((mv) => ({ unitIds: mv.unitIds, leaderIds: mv.leaderIds ?? [], path: mv.path })) : [], saved: false }
-  }, [manoeuvring, state, me, key])
-  const [raw, setRaw] = useState<Draft>({ at, plan: seed, ...NOTHING })
-  const draft: Draft = raw.at === at ? raw : { at, plan: seed, ...NOTHING }
+  const at = live.actionHistory.length
+  // The plan saved in this browser on this very game (./planStore.ts: a reload, or a card played meanwhile), if the rules still take it; else, after an Undo of this manoeuvre's MOVES, what was undone.
+  const key = manoeuvring && me && s.kind === 'move' ? planKey(live, me, s.empireId, `move:${s.pass}`) : null
+  const { seed, saved } = useMemo((): { seed: Kept; saved: boolean } => {
+    const stored = key ? loadPlan<Kept | PlannedMove[]>(key, planStamps(live)) : null
+    const kept = Array.isArray(stored) ? { events: [], moves: stored } : stored
+    if (kept && me) {
+      const after = playEvents(live, me, kept.events)
+      if (!after.error && !applyPlan(after.state, me, kept.moves).error) return { seed: kept, saved: true }
+    }
+    const back = manoeuvring ? undone(live, me, 'MOVES') : null
+    if (!back) return { seed: EMPTY, saved: false }
+    return { seed: { events: (back.events ?? []).map((x) => ({ type: 'PLAY_EVENT', ...x })), moves: back.moves.map((mv) => ({ unitIds: mv.unitIds, leaderIds: mv.leaderIds ?? [], path: mv.path })) }, saved: false }
+  }, [manoeuvring, live, me, key])
+  const [raw, setRaw] = useState<Draft>({ at, events: seed.events, plan: seed.moves, ...NOTHING })
+  const draft: Draft = raw.at === at ? raw : { at, events: seed.events, plan: seed.moves, ...NOTHING }
   const update = (patch: Partial<Draft>) => {
-    setRaw({ ...draft, note: null, ...patch })
-    if (key && patch.plan && patch.plan !== draft.plan) savePlan(key, planStamp(state), patch.plan)
+    const next = { ...draft, note: null, ...patch }
+    setRaw(next)
+    if (key && (next.plan !== draft.plan || next.events !== draft.events)) savePlan<Kept>(key, planStamp(live), { events: next.events, moves: next.plan })
   }
+  // Everything below plans on the game as the planned cards leave it.
+  const { state, error: eventError } = useMemo(() => (manoeuvring ? playEvents(live, me, draft.events) : { state: live, error: null }), [manoeuvring, live, me, draft.events])
+  const g = state.game
   const applied = useMemo(() => {
     if (!active || !me) return null
     if (convert) {
@@ -240,9 +287,24 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
     empireId,
     movable: convert ? new Set(convert.byUnit.keys()) : null,
     preview,
-    restored: !saved && seed.length > 0 && draft.plan === seed,
+    restored: !saved && seed.moves.length + seed.events.length > 0 && draft.plan === seed.moves && draft.events === seed.events,
     plan: draft.plan,
-    error: applied.error,
+    events: draft.events,
+    base: state,
+    checkEvent: (play) => eventError ?? problem(state, { ...play, playerId: me } as GameAction),
+    answered: (play) => {
+      const after = playEvents(state, me, [play]).state.game
+      return Boolean(after.reaction || after.plague || after.nineLives)
+    },
+    addEvent: (play) => update({ events: [...draft.events, play] }),
+    removeEvent: (i) => update({ events: draft.events.filter((_, j) => j !== i) }),
+    action: () => ({
+      type: 'MOVES',
+      playerId: me,
+      moves: draft.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })),
+      ...(draft.events.length ? { events: draft.events.map(({ cardId, target, choice }) => ({ cardId, ...(target ? { target } : {}), ...(choice ? { choice } : {}) })) } : {}),
+    }),
+    error: eventError ?? applied.error,
     origin: draft.origin,
     target: draft.target,
     setTarget,
@@ -313,7 +375,7 @@ export function useMovePlan(state: GameState, me: PlayerId | null, source: MoveS
       return true
     },
     cancel: () => update({ ...NOTHING }),
-    clear: () => update({ plan: [], ...NOTHING }),
+    clear: () => update({ events: [], plan: [], ...NOTHING }),
     replacePlan: (plan, note = null, origins = draft.origins) => update({ plan, note, origins }),
   }
 }

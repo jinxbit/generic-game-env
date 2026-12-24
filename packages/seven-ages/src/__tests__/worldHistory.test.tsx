@@ -11,7 +11,7 @@ import { newGame, play, simplestMove } from '../testing.ts'
 import type { AnnalEntry, GameData } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
 import { CE_MAP } from '../data/maps/ce.ts'
-import { REST, whenStill } from '../view/grid/whenStill.ts'
+import { offMiddle, REST, whenStill } from '../view/grid/whenStill.ts'
 import { MapSvg, type Reach } from '../view/Board.tsx'
 import { earnedTurn, GloryByTurn } from '../view/table/GloryByTurn.tsx'
 import { GloryGraph } from '../view/table/GloryGraph.tsx'
@@ -288,14 +288,14 @@ describe('the History map', { timeout: 30000 }, () => {
     expect(result.current.at).toBe(0)
   })
 
-  it('glides on the outlined map only to an area out of view', () => {
+  it('glides on the outlined map only to an area far from the middle of the view', () => {
     const reach: { current: Reach | null } = { current: null }
     const map = CE_MAP
     const { container } = render(<MapSvg map={map} fill reach={reach} />)
     const el = container.querySelector<HTMLElement>('.overflow-auto')!
     // jsdom lays nothing out: a view of a tenth of the map, at its top left corner.
     const [w, h] = [map.width!, map.height!]
-    Object.defineProperties(el, { clientWidth: { value: w / 10 }, clientHeight: { value: h / 10 } })
+    Object.defineProperties(el, { clientWidth: { value: w / 10 }, clientHeight: { value: h / 10 }, scrollWidth: { value: w }, scrollHeight: { value: h } })
     const rect = (width: number, height: number) => () => ({ left: 0, top: 0, right: width, bottom: height, width, height }) as DOMRect
     el.getBoundingClientRect = rect(w / 10, h / 10)
     ;(el.firstElementChild as HTMLElement).getBoundingClientRect = rect(w, h)
@@ -307,6 +307,15 @@ describe('the History map', { timeout: 30000 }, () => {
     expect(el.scrollTo).toHaveBeenCalledWith({ left: far.x - w / 20, top: expect.closeTo(far.y - h / 20), behavior: 'smooth' })
     ;(el.firstElementChild as HTMLElement).getBoundingClientRect = rect(w / 10, h / 10)
     expect(reach.current!(far.id, () => {})).toBeNull()
+  })
+
+  it('leaves a moment near the middle where it is, and one the map cannot centre', () => {
+    const el = { clientWidth: 400, clientHeight: 600, scrollLeft: 0, scrollTop: 500, scrollWidth: 2000, scrollHeight: 2000 } as HTMLElement
+    expect(offMiddle(el, { left: 90, top: 640 })).toBe(false)
+    expect(offMiddle(el, { left: 110, top: 500 })).toBe(true)
+    expect(offMiddle(el, { left: 0, top: 660 })).toBe(true)
+    // At the map's left edge already: nowhere to go.
+    expect(offMiddle(el, { left: -150, top: 500 })).toBe(false)
   })
 
   it('counts the map as still once it has rested a moment', () => {

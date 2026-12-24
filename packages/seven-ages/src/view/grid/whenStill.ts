@@ -19,3 +19,18 @@ export function whenStill(el: HTMLElement, then: () => void): () => void {
   el.addEventListener('scroll', again, { passive: true })
   return stop
 }
+
+/**
+ * Whether a point is far enough from the middle of the view to glide to it:
+ * more than a quarter of the view away, across or up and down, so steps
+ * between neighbours don't move the map. `to` is the scroll position that
+ * would put it in the middle; an edge of the map that keeps `el` from getting
+ * any closer doesn't count.
+ */
+export function offMiddle(el: HTMLElement, to: { left: number; top: number }): boolean {
+  const off = (want: number, now: number, view: number, whole: number) => {
+    const reached = Math.max(0, Math.min(whole - view, want))
+    return Math.abs(want - now) > view / 4 && Math.abs(reached - now) > 16
+  }
+  return off(to.left, el.scrollLeft, el.clientWidth, el.scrollWidth) || off(to.top, el.scrollTop, el.clientHeight, el.scrollHeight)
+}

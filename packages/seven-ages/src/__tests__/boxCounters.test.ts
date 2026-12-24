@@ -1,4 +1,4 @@
-// Rules versions 33 to 35 (GameData.boxCounters, greenCounters and oneRedCounter, RULES.md AMBIG-2): one counter of
+// Rules versions 33 to 36 (GameData.boxCounters, greenCounters and oneRedCounter, RULES.md AMBIG-2; spentArtefacts, AMBIG-45): one counter of
 // each blue artefact, and governments and religions without a limit,
 // and the green artefacts' counters of the VASSAL module.
 
@@ -9,14 +9,17 @@ import { CE_CARDS, CE_ID_BASE } from '../data/cards/ce/index.ts'
 import { cardById } from '../data/cards/index.ts'
 import { firstLevelOf, isDark } from '../data/progress.ts'
 import { artefactCounters, artefactProblem, playArtefact } from '../engine/civilise.ts'
+import { setLevel } from '../engine/query.ts'
 import { takeOnRules } from '../engine/rulesUpdates.ts'
-import { answerReaction, contextFor, gameDefinitionV32, gameDefinitionV33, gameDefinitionV34 } from '../rules.ts'
+import { discardEmpire, endOfAction } from '../engine/upkeep.ts'
+import { answerReaction, contextFor, gameDefinitionV32, gameDefinitionV33, gameDefinitionV34, gameDefinitionV35 } from '../rules.ts'
 import { newGame, play } from '../testing.ts'
 import type { Empire } from '../types.ts'
 
 registerGame(gameDefinitionV32)
 registerGame(gameDefinitionV33)
 registerGame(gameDefinitionV34)
+registerGame(gameDefinitionV35)
 
 const ROADS = ARTEFACT_BY_ID.pavedRoads
 const ROADS_CARD = CE_CARDS.find((c) => c.artefact === 'pavedRoads')!.id
@@ -193,5 +196,65 @@ describe('one counter of each red artefact (rules version 35)', () => {
   it('counts for every red one', () => {
     const { ctx } = world()
     for (const a of ARTEFACTS) if (a.colour === 'red') expect([a.id, artefactCounters(ctx, a)]).toEqual([a.id, 1])
+  })
+})
+
+describe('artefacts that are over leave the map (rules version 36)', () => {
+  const on = (ctx: ReturnType<typeof world>['ctx'], area: string) => ctx.g.areas[area].artefacts.map((m) => m.id)
+  const treaty = (v?: number) => {
+    const w = world(v)
+    w.ctx.g.areas.syria.artefacts = [{ id: 'peaceTreaty', empireId: 'e1' }]
+    w.ctx.g.peaceTreaties = [{ a: 'e1', b: 'e2', areaA: 'syria', areaB: 'egypt' }]
+    return w
+  }
+  const temple = (v?: number) => {
+    const w = world(v)
+    w.mine.cardArtefacts = ['islam']
+    w.theirs.cardArtefacts = ['islam']
+    Object.assign(w.ctx.g.areas.syria, { greatTemple: 'islam', artefacts: [{ id: 'greatTemple', empireId: 'e1' }] })
+    return w
+  }
+
+  it('takes a Peace treaty off when either empire enters another age', () => {
+    const { ctx, theirs } = treaty()
+    endOfAction(ctx)
+    expect(on(ctx, 'syria')).toEqual(['peaceTreaty'])
+    setLevel(ctx, theirs, firstLevelOf(4), 'test')
+    endOfAction(ctx)
+    expect(ctx.g.peaceTreaties).toEqual([])
+    expect(on(ctx, 'syria')).toEqual([])
+    expect(on(ctx, 'palestine')).toEqual(['pavedRoads'])
+    const old = treaty(35)
+    setLevel(old.ctx, old.theirs, firstLevelOf(4), 'test')
+    endOfAction(old.ctx)
+    expect(on(old.ctx, 'syria')).toEqual(['peaceTreaty'])
+  })
+
+  it('takes a Peace treaty off when the second empire is gone', () => {
+    const { ctx, theirs } = treaty()
+    discardEmpire(ctx, theirs, 'test')
+    endOfAction(ctx)
+    expect(on(ctx, 'syria')).toEqual([])
+  })
+
+  it('takes a Great Temple off when one empire is left with its religion', () => {
+    const { ctx, theirs } = temple()
+    endOfAction(ctx)
+    expect(on(ctx, 'syria')).toEqual(['greatTemple'])
+    theirs.cardArtefacts = ['hinduism']
+    endOfAction(ctx)
+    expect(on(ctx, 'syria')).toEqual([])
+    const old = temple(35)
+    old.theirs.cardArtefacts = []
+    endOfAction(old.ctx)
+    expect(on(old.ctx, 'syria')).toEqual(['greatTemple'])
+  })
+
+  it('clears what a running game has left over when it takes the rule on', () => {
+    const { ctx } = treaty(35)
+    ctx.g.areas.egypt.artefacts = [{ id: 'peaceTreaty', empireId: 'e2' }]
+    Object.assign(ctx.g.areas.palestine, { greatTemple: 'islam', artefacts: [{ id: 'greatTemple', empireId: 'e1' }] })
+    takeOnRules(ctx, 35, 36)
+    expect(['syria', 'egypt', 'palestine'].map((a) => on(ctx, a))).toEqual([['peaceTreaty'], [], []])
   })
 })

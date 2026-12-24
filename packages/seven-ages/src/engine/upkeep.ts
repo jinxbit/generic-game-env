@@ -3,12 +3,12 @@
 // wiped out, artefacts whose area changed hands. Plus discarding an empire
 // (09.001-09.003), which a wiped-out empire shares.
 
-import { ARTEFACT_BY_ID } from '../data/artefacts.ts'
+import { ARTEFACT_BY_ID, RELIGION_ARTEFACT } from '../data/artefacts.ts'
 import { KINGDOM_MIX } from '../data/units.ts'
 import type { AreaId, Empire, Unit } from '../types.ts'
 import { areaName, chronicle, list, newId, playerName, power, unitsLost, type Ctx } from './context.ts'
 import { isLand, isWater } from './map.ts'
-import { areasOf, controller, hasLeaderIn, immediateGlory, ix, kingdomPoolLeft, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
+import { areasOf, controller, hasLeaderIn, immediateGlory, ix, kingdomPoolLeft, religionsOf, removeLoneLeaders, removeUnit, specialsOf, unitsIn, unitsOf, UNIT_TYPE } from './query.ts'
 import { cardById } from '../data/cards/index.ts'
 
 /** Run after every action and after every step that can move or remove units. */
@@ -63,6 +63,42 @@ export function endOfAction(ctx: Ctx): void {
     if (unitsOf(ctx, e.id).length === 0) discardEmpire(ctx, e, 'wiped out')
   }
   ctx.g.peaceTreaties = ctx.g.peaceTreaties.filter((t) => controller(ctx, t.areaA) === t.a && controller(ctx, t.areaB) === t.b)
+  discardSpentArtefacts(ctx)
+}
+
+/**
+ * Markers whose artefact is over leave the map (rules version 36,
+ * `GameData.spentArtefacts`, RULES.md AMBIG-45): a Peace treaty's when the
+ * treaty has ended, a Great Temple's when fewer than two empires have its
+ * religion. Run after every action as well as at the end of a marker's, since
+ * a treaty ends with an empire's age and a religion can be given up in the
+ * middle of one.
+ */
+export function discardSpentArtefacts(ctx: Ctx): void {
+  const g = ctx.g
+  if (!g.spentArtefacts || !ctx.opts.artefactEffects) return
+  const treaties = [...g.peaceTreaties]
+  for (const [id, a] of Object.entries(g.areas)) {
+    if (!a.artefacts.length) continue
+    a.artefacts = a.artefacts.filter((mk) => {
+      let why: string
+      if (mk.id === 'peaceTreaty') {
+        const i = treaties.findIndex((t) => t.areaA === id && t.a === mk.empireId)
+        if (i >= 0) {
+          treaties.splice(i, 1)
+          return true
+        }
+        why = 'the treaty is over'
+      } else if (mk.id === 'greatTemple' && a.greatTemple) {
+        const faith = a.greatTemple
+        if (Object.values(g.empires).filter((e) => religionsOf(e).includes(faith)).length >= 2) return true
+        why = `fewer than two empires follow ${ARTEFACT_BY_ID[RELIGION_ARTEFACT[faith]].name}`
+      } else return true
+      const owner = g.empires[mk.empireId]
+      chronicle(ctx, { kind: 'artefactLost', text: `${ARTEFACT_BY_ID[mk.id].name} in ${areaName(ctx, id)} is discarded: ${why}.`, empires: owner ? [owner.id] : undefined, areas: [id], data: { artefact: mk.id } })
+      return false
+    })
+  }
 }
 
 /** Vacant areas lose leaders, artefacts, fort and disorder; a capital becomes a city (02.014). */

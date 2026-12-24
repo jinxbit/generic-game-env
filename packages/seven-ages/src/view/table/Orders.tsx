@@ -49,7 +49,7 @@ import { areaHover } from './areaHover.ts'
 import { byMapPosition } from './areaOrder.ts'
 import { WhyNot } from './WhyNot.tsx'
 import { MoveTo } from './MoveTo.tsx'
-import { PlanConflicts } from './PlanConflicts.tsx'
+import { ConflictBox, PlanConflicts } from './PlanConflicts.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventSummary } from '../eventSummaries.ts'
@@ -2167,12 +2167,14 @@ function ConflictOrders({ t }: { t: Table }) {
   if (!c) {
     return (
       <div>
-        <Question sub="Contested areas are outlined in red on the map.">Which conflict first?</Question>
-        <div className="flex flex-wrap gap-1.5">
+        <Question sub="Contested areas are outlined in red on the map. The sums are for the first round, if every unit shown is committed; each side also adds a card.">Which conflict first?</Question>
+        <div className="flex flex-col gap-1.5">
           {s.areas.map((a) => (
-            <Act key={a} t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'RESOLVE_CONFLICT', area: a }}>
-              {t.areaName(a)}
-            </Act>
+            <ConflictBox key={a} t={t} ctx={t.ctx} area={a}>
+              <Act t={t} area={a} kind={t.selected === a ? 'primary' : 'chip'} action={{ type: 'RESOLVE_CONFLICT', area: a }}>
+                {t.areaName(a)}
+              </Act>
+            </ConflictBox>
           ))}
         </div>
       </div>

@@ -4,16 +4,21 @@
 // both sides next to each other: the units, the leaders there, every modifier
 // known now, and what they add up to before the cards.
 //
+// The same boxes head each choice of "Which conflict first?" once movement is over
+// (./Orders.tsx ConflictOrders).
+//
 // All of it is the engine's own arithmetic (previewConflict,
 // ../../engine/conflict.ts) on the planner's preview. Of another player's
-// stack only the top counter shows, as on the map, and the rest as a number;
+// stack only the top counter shows, as on the map, and the rest as a number
+// with the range of strength they could add (../../engine/strengthRange.ts);
 // nothing here reads more, whatever the client happens to hold (hotseat).
 
+import type { ReactNode } from 'react'
 import { statsOf, UNIT_TYPE } from '../../engine/query.ts'
 import { previewConflict, type ConflictPreviewSide } from '../../engine/conflict.ts'
 import { areasWithConflict } from '../../engine/manoeuvre.ts'
 import type { Ctx } from '../../engine/context.ts'
-import type { Unit } from '../../types.ts'
+import type { AreaId, Unit } from '../../types.ts'
 import { unitColour } from '../Board.tsx'
 import { LeaderChip, LeaderTags } from '../LeaderTags.tsx'
 import { ink } from '../MapPieces.tsx'
@@ -22,16 +27,15 @@ import { UnitIcon } from '../unitIcons.tsx'
 import { areaHover } from './areaHover.ts'
 import type { Table } from './context.ts'
 
+/** "8 to 18", or one figure when both ends are the same. */
+const span = (low: string | number, high: string | number) => (low === high ? String(low) : `${low} to ${high}`)
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '')
 
 export function PlanConflicts({ t, p }: { t: Table; p: MovePlan }) {
   const ctx: Ctx = { ...t.ctx, g: p.preview }
   const e = p.preview.empires[p.empireId]
   if (p.source !== 'manoeuvre' || !e) return null
-  const fights = areasWithConflict(ctx, e).flatMap((area) => {
-    const c = previewConflict(ctx, area, t.me)
-    return c ? [{ area, ...c }] : []
-  })
+  const fights = areasWithConflict(ctx, e)
   if (!fights.length) return null
   return (
     <section className="mt-1.5 border-t border-neutral-800 pt-1.5" aria-label="Combat to come">
@@ -39,19 +43,31 @@ export function PlanConflicts({ t, p }: { t: Table; p: MovePlan }) {
         <strong className="text-rose-200">Combat to come</strong>, first round, if every unit shown is committed. Each side also adds a card.
       </div>
       <div className="flex flex-col gap-1.5">
-        {fights.map((f) => (
-          <div key={f.area} role="group" aria-label={`Combat in ${t.areaName(f.area)}`} className="rounded border border-rose-900/70 bg-rose-950/20 p-1.5">
-            <div className="mb-1 font-semibold text-neutral-100" {...areaHover(t, f.area)}>
-              {t.areaName(f.area)}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Side t={t} side={f.active} role="Attacker" />
-              <Side t={t} side={f.defender} role="Defender" />
-            </div>
-          </div>
+        {fights.map((area) => (
+          <ConflictBox key={area} t={t} ctx={ctx} area={area}>
+            <span className="font-semibold text-neutral-100" {...areaHover(t, area)}>
+              {t.areaName(area)}
+            </span>
+          </ConflictBox>
         ))}
       </div>
     </section>
+  )
+}
+
+/** One contested area under its heading (`children`: its name, or the button that fights it first), both sides next to each other. */
+export function ConflictBox({ t, ctx, area, children }: { t: Table; ctx: Ctx; area: AreaId; children: ReactNode }) {
+  const c = previewConflict(ctx, area, t.me)
+  return (
+    <div role="group" aria-label={`Combat in ${t.areaName(area)}`} className="rounded border border-rose-900/70 bg-rose-950/20 p-1.5">
+      <div className="mb-1 text-xs">{children}</div>
+      {c && (
+        <div className="grid grid-cols-2 gap-2">
+          <Side t={t} side={c.active} role="Attacker" />
+          <Side t={t} side={c.defender} role="Defender" />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -116,14 +132,16 @@ function Side({ t, side, role }: { t: Table; side: ConflictPreviewSide; role: st
         {d.modifiers.map((m) => (
           <Row key={m.label} label={m.label} value={signed(m.value)} />
         ))}
+        {side.range && <Row label={side.hidden === 1 ? 'hidden unit' : 'hidden units'} value={span(signed(side.range.low - d.total) || '0', signed(side.range.high - d.total) || '0')} />}
         <div className="flex justify-between gap-2 border-t border-neutral-800 font-semibold text-neutral-50">
           <dt>Before the card</dt>
           <dd className="tabular-nums">
-            {d.total}
-            {side.hidden > 0 && <span className="text-neutral-400"> + ?</span>}
+            {side.range ? span(side.range.low, side.range.high) : d.total}
+            {side.hidden > 0 && !side.range && <span className="text-neutral-400"> + ?</span>}
           </dd>
         </div>
       </dl>
+      {side.range && <p className="mt-0.5 text-[10px] text-neutral-500">Hidden: from the weakest to the strongest units the {t.empireName(side.who)} can build by now.</p>}
       {side.notes.map((n) => (
         <p key={n} className="mt-0.5 text-[10px] text-amber-200/80">
           {n}

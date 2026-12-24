@@ -22,6 +22,7 @@ import { RIVER_DEFENCE, ROUGH_TERRAIN, terrainRow, effectiveTerrain } from '../d
 import type { AreaId, BattleCard, Conflict, ConflictBreakdown, ConflictSide, Empire, EmpireId, Leader, PlayerId, Unit, UnitId } from '../types.ts'
 import { chronicle, fail, halve, list, newId, nextPlayer, playerOrder, power, say, unitsLost, unitWords, type Ctx } from './context.ts'
 import { battleCardDid } from './battleCards.ts'
+import { hiddenCounters, hiddenKinds, strengthRange, type Candidate } from './strengthRange.ts'
 import { openWindow } from './windows.ts'
 import { isLand, isWater, siteReligions } from './map.ts'
 import { afterConflicts } from './manoeuvre.ts'
@@ -1022,14 +1023,17 @@ export interface ConflictPreviewSide {
   detail: ConflictBreakdown
   /** Counters in the stack the viewer can't see (counted, not in `detail`). */
   hidden: number
+  /** With hidden units: the least and the most the side could total before its card, from what the viewer may know (./strengthRange.ts). */
+  range: { low: number; high: number } | null
   leaders: Leader[]
   notes: string[]
 }
 
 /**
- * For the move plan: the first round of the conflict the manoeuvring empire
- * would fight in an area if its movement ended with the game as it stands here
- * (the planner's preview), as far as the viewer may know it. Of another
+ * For the move plan and the choice of which conflict to fight first: the first
+ * round of the conflict the manoeuvring empire has (or would have, if its
+ * movement ended with the game as it stands here, the planner's preview) in an
+ * area, as far as the viewer may know it. Of another
  * player's stack that is its top counter and its height, whatever the state
  * holds; a kingdom's units are open to all (as `redact` in ../rules.ts has
  * it). The cards to be picked, conflict cards and what each side will really
@@ -1038,7 +1042,7 @@ export interface ConflictPreviewSide {
  */
 export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null): { active: ConflictPreviewSide; defender: ConflictPreviewSide } | null {
   const step = ctx.g.step
-  if (step.kind !== 'move') return null
+  if (step.kind !== 'move' && !(step.kind === 'conflicts' && !step.conflict)) return null
   const e = ctx.g.empires[step.empireId]
   const who = defenderIn(ctx, area, e)
   if (!who || !unitsIn(ctx, area, e.id).length) return null
@@ -1050,29 +1054,44 @@ export function previewConflict(ctx: Ctx, area: AreaId, viewer: PlayerId | null)
   const [mine, theirs] = [known(e.id), known(who)]
   const active: ConflictSide = { ...newSide(e.id, e.owner), committed: mine.ids }
   const defender: ConflictSide = { ...newSide(who, e.owner), committed: theirs.ids }
-  const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: false, controllerBefore: ctx.g.areas[area].heldBy }
+  const c: Conflict = { area, round: 1, active, defender, sub: 'commit', prompt: 0, retreatAsked: { active: false, defender: false }, log: [], duringStart: step.kind === 'conflicts' && step.after === 'setup', controllerBefore: ctx.g.areas[area].heldBy }
   // The state END_MOVEMENT would leave (./manoeuvre.ts endMovement): what the defence reads of the movement.
-  const { pass, strategistOnly, specialLeft, invaded, crossed, startControl } = step
+  const moved = (s: Extract<Ctx['g']['step'], { kind: 'move' }>) => ({ pass: s.pass, strategistOnly: s.strategistOnly, specialLeft: s.specialLeft, invaded: s.invaded, crossed: s.crossed, startControl: s.startControl })
   const at: Ctx = {
     ...ctx,
     g: {
       ...ctx.g,
-      step: { kind: 'conflicts', marker: step.marker, player: step.player, empireId: e.id, areas: [area], conflict: c, after: 'move' },
-      moveMemory: { pass, strategistOnly, specialLeft, invaded, crossed, startControl },
+      step: { kind: 'conflicts', marker: step.marker, player: step.player, empireId: e.id, areas: [area], conflict: c, after: step.kind === 'conflicts' ? step.after : 'move' },
+      moveMemory: step.kind === 'move' ? moved(step) : ctx.g.moveMemory,
     },
   }
   const unseen = mine.hidden + theirs.hidden > 0
-  const view = (side: ConflictSide, other: ConflictSide, hidden: number): ConflictPreviewSide => ({
-    who: side.empireId,
+  // What the side could total with its hidden units, each kind worth what it would count here.
+  const range = (side: ConflictSide, other: ConflictSide, hidden: number, modifiers: number): { low: number; high: number } | null => {
+    if (!hidden || side.empireId === 'kingdom') return null
+    const x = ctx.g.empires[side.empireId]
+    const enemies = other.committed.map((id) => ctx.g.units[id])
+    const worth = (u: Unit): Candidate => ({ ...modified(at, c, side, u, enemies), line: UNIT_TYPE[u.type].line, foot: ['infantry', 'missile'].includes(UNIT_TYPE[u.type].cls) })
+    const kinds = hiddenKinds(ctx, x, area).map((k) => worth({ id: '', empireId: x.id, type: k.id, set: k.cls === 'elephant' || k.cls === 'starwars' ? 'common' : x.counterSet, area, mp: 0 }))
+    const halved = enemies.length > 0 && enemies.every((u) => ['aircraft', 'cavalry'].includes(UNIT_TYPE[u.type].cls))
+    const r = strengthRange(side.committed.map((id) => worth(ctx.g.units[id])), kinds, hiddenCounters(ctx, x), hidden, halved)
+    return r && { low: r.low + modifiers, high: r.high + modifiers }
+  }
+  const view = (side: ConflictSide, other: ConflictSide, hidden: number): ConflictPreviewSide => {
     // The reserve would list the units the viewer can't see: only their number is told.
-    detail: { ...breakdown(at, c, side, other, side === defender, unseen), reserve: [] },
-    hidden,
-    leaders: side.empireId === 'kingdom' ? [] : leadersIn(ctx, area, side.empireId),
-    notes: [
-      ...valueNotes(at, c, side, side.committed),
-      ...(side.committed.some((id) => UNIT_TYPE[ctx.g.units[id].type].cls === 'nuke') ? ['A nuke, once committed, destroys every unit here unless Star Wars meet it (06.045).'] : []),
-    ],
-  })
+    const detail = { ...breakdown(at, c, side, other, side === defender, unseen), reserve: [] }
+    return {
+      who: side.empireId,
+      detail,
+      hidden,
+      range: range(side, other, hidden, detail.total - detail.cardValue - detail.unitTotal),
+      leaders: side.empireId === 'kingdom' ? [] : leadersIn(ctx, area, side.empireId),
+      notes: [
+        ...valueNotes(at, c, side, side.committed),
+        ...(side.committed.some((id) => UNIT_TYPE[ctx.g.units[id].type].cls === 'nuke') ? ['A nuke, once committed, destroys every unit here unless Star Wars meet it (06.045).'] : []),
+      ],
+    }
+  }
   return { active: view(active, defender, mine.hidden), defender: view(defender, active, theirs.hidden) }
 }
 

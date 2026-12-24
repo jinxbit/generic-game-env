@@ -5,7 +5,7 @@
 //   http://localhost:5173/packages/seven-ages/ux/harness.html?scene=build
 //   (&view=grid, &view=oldGrid or &view=map picks the grid map, its earlier shapes or the outlined map; left out, as the device would)
 //
-// Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), combat, trade, tradePartner, upkeep, civilise, stacks,
+// Scenes: table, markers, build, setup, move, attack (a move into another player's stack, its combat in the plan), first-conflict (which conflict first?), combat, trade, tradePartner, upkeep, civilise, stacks,
 // leaders, limits, realms, busy, busy-far, history (seven turns on the History map). The bot prefers starting empires, building and moving, so
 // the map fills up. A few scenes then click their way into a plan (a
 // manoeuvre, a commit) the way a player would. `?seat=` picks the viewer.
@@ -21,7 +21,6 @@ import { contextFor, gameDefinition, redact, type GameState } from '../src/rules
 import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { AreaId, GameAction } from '../src/types.ts'
-import { reachers } from '../src/view/movePlanner.ts'
 import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
 import { cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
@@ -85,6 +84,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   setup: (s) => s.game.step.kind === 'setup' && s.game.step.stage === 'build',
   move: (s) => s.game.turn >= 2 && s.game.step.kind === 'move',
   attack: (s) => attackable(s) !== null,
+  'first-conflict': (s) => attackable(s) !== null,
   combat: (s) => s.game.step.kind === 'conflicts' && s.game.step.conflict?.sub === 'commit',
   trade: (s) => s.game.step.kind === 'trade' && s.game.step.trade.waiting.length > 0,
   upkeep: (s) => s.game.turn >= 2 && s.game.step.kind === 'build' && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId: string }).empireId).length >= 2,
@@ -194,7 +194,7 @@ if (scene === 'leaders') {
   if (empty) put('hl4', [empty.id, g.areas[empty.id].heldBy as string], true, 'Sargon', ['strategist', 'tactician', 'populist'])
 }
 // Attack scene: the defender's stack two counters higher, with a leader, behind a fort and a city; the attacker has a leader too.
-const attackOn = scene === 'attack' ? attackable(state) : null
+const attackOn = scene === 'attack' || scene === 'first-conflict' ? attackable(state) : null
 if (attackOn && state.game.step.kind === 'move') {
   const g = state.game
   const held = g.areas[attackOn].heldBy!
@@ -204,6 +204,16 @@ if (attackOn && state.game.step.kind === 'move') {
   g.areas[attackOn] = { ...g.areas[attackOn], fort: true, city: Math.max(2, g.areas[attackOn].city) }
   g.leaders.ha0 = { id: 'ha0', counter: 'ha0', name: 'Hammurabi', types: ['administrator', 'tactician'], named: true, empireId: held, area: attackOn } as (typeof g.leaders)[string]
   g.empires[mover].elites = 1
+  if (scene === 'first-conflict') {
+    // The move made and movement over; a second area contested by a kingdom's unit.
+    const st = state.game.step
+    const mine = Object.values(g.units).filter((u) => u.empireId === mover)
+    mine[0].area = attackOn
+    const home = mine.find((u) => u.area !== attackOn)?.area
+    if (home) g.units.hk0 = { ...mine[0], id: 'hk0', empireId: 'kingdom', set: 'kingdom', type: 'sword', area: home }
+    g.moveMemory = { pass: 1, strategistOnly: false, specialLeft: 0, invaded: [], crossed: [attackOn], startControl: [] }
+    g.step = { kind: 'conflicts', marker: st.marker, player: st.player, empireId: mover, areas: home ? [attackOn, home] : [attackOn], conflict: null, after: 'move' }
+  }
 }
 // Upkeep scene: the bots rarely run short, so turn the Production into one whose
 // treasury can't pay upkeep, with a few alike units to leave unpaid.
@@ -335,7 +345,7 @@ async function script() {
       click(document.querySelector('button[aria-label*=" going"]'))
     }
   }
-  if (attackOn) {
+  if (attackOn && scene === 'attack') {
     const press = async (label: RegExp) => {
       const b = [...document.querySelectorAll('button')].filter((x) => label.test(x.getAttribute('aria-label') ?? ''))
       for (const x of b) (click(x), await wait(300))

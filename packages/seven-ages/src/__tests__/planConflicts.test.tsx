@@ -7,7 +7,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { previewConflict } from '../engine/conflict.ts'
-import { stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
+import { strengthRange, type Candidate } from '../engine/strengthRange.ts'
+import { stackKey, stackOf, statsOf, UNIT_TYPE } from '../engine/query.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, play, scenarioGame, simplestMove } from '../testing.ts'
 import type { AreaId, ConflictRound, GameAction } from '../types.ts'
@@ -42,6 +43,7 @@ function attack(stack: number): { s: GameState; me: string; mover: string; area:
           if (!first) continue
           const at = arrange(s, (g) => {
             for (const u of Object.values(g.units)) if (u.area === area && u.id !== first.id) delete g.units[u.id]
+            g.stackTops = { ...g.stackTops, [stackKey(area, enemy)]: first.id }
             for (let n = 1; n < stack; n++) g.units[`extra${n}`] = { ...g.units[first.id], id: `extra${n}`, type: 'elephant' }
           })
           for (const id of row.unitIds) {
@@ -99,6 +101,71 @@ describe('combat to come, in the move plan', () => {
     expect(previewConflict(ctx, area, s.game.empires[enemy].owner)!.defender.hidden).toBe(0)
   })
 
+  it('gives the range the hidden units could add, and the real stack is within it', () => {
+    const { s, me, area, plan, enemy } = attack(3)
+    const { g } = applyPlan(s, me, plan)
+    // The hidden two are of the kind on top, which the empire can build.
+    const top = stackOf(g, area, enemy)[0]
+    const units = Object.fromEntries(Object.entries(g.units).map(([id, u]) => [id, id.startsWith('extra') ? { ...u, type: top.type } : u]))
+    const ctx = { ...contextFor(s, null), g: { ...g, units } }
+    const { range } = previewConflict(ctx, area, me)!.defender
+    const real = previewConflict(ctx, area, s.game.empires[enemy].owner)!.defender
+    expect(real.range).toBeNull()
+    expect(range!.low).toBeLessThanOrEqual(real.detail.total)
+    expect(range!.high).toBeGreaterThanOrEqual(real.detail.total)
+    expect(range!.low).toBeLessThan(range!.high)
+  })
+
+  it('finds the weakest and the strongest stack, as trying every mix does', () => {
+    const kinds: Candidate[] = [
+      { front: 2, support: 3, line: 'a', foot: true },
+      { front: 6, support: 4, line: 'a', foot: true },
+      { front: 1, support: 4, line: 'b', foot: true },
+      { front: 3, support: 2, line: 'c', foot: false },
+      { front: 3, support: 5, line: 'd', foot: false },
+    ]
+    const left = (line: string) => ({ a: 2, b: 1, c: 3, d: 2 })[line] ?? 0
+    const worth = (units: Candidate[], halved: boolean) => {
+      const half = halved && units.every((u) => u.foot) ? 0.5 : 1
+      const gains = units.map((u) => u.front * half - u.support).sort((x, y) => y - x)
+      const total = units.reduce((sum, u) => sum + u.support, 0) + gains.slice(0, Math.ceil(units.length / 2)).reduce((sum, x) => sum + x, 0)
+      return Math.floor(total + 0.5)
+    }
+    const mixes = (n: number, from = 0): Candidate[][] => (n === 0 ? [[]] : kinds.flatMap((k, i) => (i < from ? [] : mixes(n - 1, i).map((rest) => [k, ...rest]))))
+    for (const halved of [false, true])
+      for (const known of [[kinds[0]], [kinds[3]], [kinds[1], kinds[2]]])
+        for (const n of [1, 2, 3, 4]) {
+          const all = mixes(n)
+            .filter((mix) => ['a', 'b', 'c', 'd'].every((l) => mix.filter((u) => u.line === l).length <= left(l)))
+            .map((mix) => worth([...known, ...mix], halved))
+          expect(strengthRange(known, kinds, left, n, halved)).toEqual({ low: Math.min(...all), high: Math.max(...all) })
+        }
+  })
+
+  it('says the same when choosing which conflict to fight first', () => {
+    const { s, me, area, plan } = attack(3)
+    const { g } = applyPlan(s, me, plan)
+    const planned = previewConflict({ ...contextFor(s, null), g }, area, me)
+    const moved = play(s, { type: 'MOVES', playerId: me, moves: plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) })
+    const step = moved.game.step
+    if (step.kind !== 'move') throw new Error('not moving')
+    const x = arrange(moved, (game) => {
+      const { pass, strategistOnly, specialLeft, invaded, crossed, startControl } = step
+      game.moveMemory = { pass, strategistOnly, specialLeft, invaded, crossed, startControl }
+      // A second contested area, so there is a choice to make.
+      game.step = { kind: 'conflicts', marker: step.marker, player: me, empireId: step.empireId, areas: [area, plan[0].from ?? s.game.units[plan[0].unitIds[0]].area], conflict: null, after: 'move' }
+    })
+    expect(previewConflict(contextFor(x, null), area, me)).toEqual(planned)
+    const sent: GameAction[] = []
+    render(<GameView state={x} players={x.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={me} submitting={false} onAction={(a) => sent.push(a)} platform={platform} />)
+    const name = x.game.map.areas.find((a) => a.id === area)!.name
+    const box = screen.getByRole('group', { name: `Combat in ${name}` })
+    expect(box.textContent).toMatch(/Before the card\d+ to \d+/)
+    expect(box.textContent).not.toMatch(/elephant/i)
+    fireEvent.click(within(box).getByRole('button', { name: new RegExp(name) }))
+    expect(sent[0]).toMatchObject({ type: 'RESOLVE_CONFLICT', area })
+  })
+
   it('shows both sides under the planned moves', () => {
     const { s, me, area, enemy, mover, plan } = attack(3)
     const name = s.game.map.areas.find((a) => a.id === area)!.name
@@ -118,6 +185,7 @@ describe('combat to come, in the move plan', () => {
     expect(defender.textContent).toContain(UNIT_TYPE[top.type].name)
     expect(defender.textContent).toContain(String(statsOf(top).front))
     expect(defender.textContent).toContain('2 hidden units')
+    expect(defender.textContent).toMatch(/Before the card\d+ to \d+/)
     expect(defender.textContent).not.toMatch(/elephant/i)
     // Dropping the move takes it away.
     fireEvent.click(screen.getByRole('button', { name: 'Drop move 1' }))

@@ -12,17 +12,22 @@ const game = structuredClone(newGame({ players: 2, options: { map: 'ce', cardSet
 describe.each([
   ['the grid map', GridMap],
   ['the outlined map', MapSvg],
-])('rivers on %s', (_, Map) => {
+])('rivers on %s', (_, MapView) => {
   it('are light lines, each on a dark bed drawn before any of them', () => {
-    const { container } = render(<Map map={game.map} game={game} />)
+    const { container } = render(<MapView map={game.map} game={game} />)
     const rivers = [...container.querySelectorAll('[data-river]')]
+    const beds = new Map([...container.querySelectorAll('path')].filter((p) => p.getAttribute('stroke') === RIVER_EDGE).map((p) => [p.getAttribute('d'), p]))
     expect(rivers.length).toBeGreaterThan(10)
     for (const r of rivers) {
       expect(r.getAttribute('stroke')).toBe(RIVER_COLOUR)
-      const bed = [...container.querySelectorAll(`path[stroke="${RIVER_EDGE}"]`)].find((p) => p.getAttribute('d') === r.getAttribute('d'))!
+      const bed = beds.get(r.getAttribute('d'))!
       expect(Number(bed.getAttribute('stroke-width'))).toBeGreaterThan(Number(r.getAttribute('stroke-width')))
-      expect(bed.compareDocumentPosition(rivers[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
+    // In each copy of the world, every bed comes before the first river.
+    const copy = [...rivers[0].parentElement!.children]
+    const first = copy.indexOf(rivers[0])
+    expect(copy.slice(first).filter((p) => p.getAttribute('stroke') === RIVER_EDGE)).toEqual([])
+    expect(first).toBeGreaterThan(10)
   })
 })
 

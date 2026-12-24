@@ -1,8 +1,8 @@
 // What the viewer could build right now, area by area — for the build panel
 // and the map highlights. Legality comes from the rules themselves
 // (`nextBuild` / `nextFort` in engine/production.ts, and a dry run of
-// `setupLeader` on a copy), so the panel offers exactly what the rules would
-// accept, never a choice that would be rejected.
+// `setupLeader` on a copy), so the panel never offers a choice that would be
+// rejected.
 //
 // Each area also lists what the empire could build there in principle but
 // can't right now — short of money, no counters left, the area's placement
@@ -10,7 +10,8 @@
 // `fortCheck`, which `nextBuild` / `nextFort` are made of, so a choice is in
 // exactly one of the two lists). The panels show those as disabled buttons
 // whose tooltip says why. Types beyond the empire's progress level, or that
-// can't stand in the area at all, are in neither.
+// can't stand in the area at all, are in neither. Nor is the older side of a
+// counter whose modern side is offered there (./modernUnits.ts).
 
 import { cardById } from '../data/cards/index.ts'
 import { FORT_COST } from '../data/progress.ts'
@@ -20,6 +21,7 @@ import { ageOfEmpire, areasOf, startsOf } from '../engine/query.ts'
 import { setupLeader } from '../engine/start.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import type { AreaId, PlayerId } from '../types.ts'
+import { modernOnly } from './modernUnits.ts'
 
 export interface BuildChoice {
   /** BUILD unit type, or 'fort' / a named leader. */
@@ -66,11 +68,14 @@ export function buildOptions(state: GameState, me: PlayerId | null): BuildOption
     if (!a) continue
     const choices: BuildChoice[] = []
     const unavailable: BuildArea['unavailable'] = []
+    const units: BuildArea['unavailable'] = []
     for (const t of UNIT_TYPES) {
       const check = buildCheck(ctx, t.id, id)
       if (check.never || check.cost === null) continue
-      const choice: BuildChoice = { kind: 'unit', id: t.id, name: t.name, cost: check.cost, pool: counterPool(ctx, e, t) }
-      if (check.blocked.length) unavailable.push({ ...choice, reasons: check.blocked })
+      units.push({ kind: 'unit', id: t.id, name: t.name, cost: check.cost, pool: counterPool(ctx, e, t), reasons: check.blocked })
+    }
+    for (const { reasons, ...choice } of modernOnly(units, (u) => !u.reasons.length)) {
+      if (reasons.length) unavailable.push({ ...choice, reasons })
       else choices.push(choice)
     }
     const fort = fortCheck(ctx, id)

@@ -2,7 +2,8 @@
 // prerequisites follow the rulebook; marker counts are invented (RULES.md
 // AMBIG-2). From rules version 33 `artefactCounters` (engine/civilise.ts) gives
 // a blue artefact one, and governments and religions no limit (Lior, 24 Dec
-// 2026); from version 34 the other green ones have `GREEN_COUNTERS`. The
+// 2026); from version 34 the other green ones have `GREEN_COUNTERS`, and
+// from version 35 there is one of each red one. The
 // `markers` below are what older versions play with. The effects are implemented where each rule bites — grep the
 // engine for the artefact id (`hasArtefact(game, e, 'printing')`), and see
 // RULES.md "Option 16" for the full map. With option 16 off, artefacts only

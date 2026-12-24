@@ -124,8 +124,9 @@ are structured data from rules version 2, and more of them run from version 8
     two treaties can be in force at once.
   - *Great Temple*: 7, one for each religion (p.21).
   - *Great Canal*: 3, one each for Kiel, Panama and Suez (p.20).
-  The module has 1 of each red artefact; those counts are still the invented
-  ones. It has none for governments and religions.
+  A red artefact has one counter, as in the module (Lior, same day; rules
+  version 35, `GameData.oneRedCounter`): it can't be played on another empire
+  while one has it. The module has no counts for governments and religions.
 - **AMBIG-3 (sample cards).** The `sample` card set is invented and placed on
   the sample map, so the game is playable without the real map. The real deck
   is the `ce` set.

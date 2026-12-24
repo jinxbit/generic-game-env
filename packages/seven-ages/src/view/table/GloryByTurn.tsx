@@ -7,12 +7,9 @@
 // shown, in the same order.
 //
 // As in the other graph the empires wear their counter colours, some of them
-// alike, so the list names them all
-// on buttons of their colour, and pointing at a piece or a name lights
-// that empire in every turn. Pointing at a column lists its turn.
-//
-// Glory bought at a Harvest is not earned and belongs to no empire, so it is
-// only in the other graph.
+// alike, so the list names them all on buttons of their colour, and pointing
+// at a piece or a name lights that empire in every turn. Pointing at a column
+// lists its turn. Bought glory counts for the empire that paid, there too.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EmpireId } from '../../types.ts'

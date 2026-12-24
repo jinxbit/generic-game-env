@@ -7,9 +7,8 @@
 // and the timeline.
 //
 // Over the slider is one of three charts, which share its line of time: the
-// land each empire held; the glory each has gained in all, with what each
-// player bought beside it (./GloryGraph.tsx; Lior, 23 Dec 2026); or the glory
-// each earned in each turn (./GloryByTurn.tsx; Lior, the same day).
+// land each empire held; the glory each has gained in all (./GloryGraph.tsx;
+// Lior, 23 Dec 2026); or the glory each earned in each turn (./GloryByTurn.tsx; Lior, the same day).
 //
 // Different from the platform's history review, which steps through the log
 // move by move and turns the whole screen back: here only the map goes back,
@@ -35,7 +34,7 @@ const SPEEDS = [
 /** The charts over the slider. */
 const CHARTS = [
   { id: 'land', label: 'Land', title: 'The land each empire held' },
-  { id: 'glory', label: 'Glory', title: 'All the glory each empire has gained, and each player has bought' },
+  { id: 'glory', label: 'Glory', title: 'All the glory each empire has gained' },
   { id: 'turns', label: 'Per turn', title: 'The glory each empire earned in each turn' },
 ] as const
 /** How many of a moment's events the timeline tells before "and n more". */
@@ -193,7 +192,6 @@ function turnMarks(moments: WorldMoment[], most: number): { at: number; turn: nu
  */
 export function HistoryTimeline({ h, compact = false, hidden = false }: { h: History; compact?: boolean; hidden?: boolean }) {
   const { moments, at } = h
-  const players = h.past?.players ?? []
   const [chart, setChart] = useState<(typeof CHARTS)[number]['id']>('land')
   const bands = useMemo(() => realmBands(moments), [moments])
   const marks = useMemo(() => turnMarks(moments, compact ? 6 : 14), [moments, compact])
@@ -252,13 +250,12 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
       {!h.small && (
         <>
           <div className="flex items-baseline gap-2">
-            <strong className="text-sm text-amber-200">{year ?? when}</strong>
-            {year && <span className="text-neutral-400">{when}</span>}
-            {now && <span className="rounded bg-neutral-800 px-1.5 text-neutral-300">Now</span>}
-            <span className="ml-auto text-neutral-500">
-              {at + 1} of {moments.length}
-            </span>
-            <div className="flex overflow-hidden rounded border border-neutral-700" role="group" aria-label="Chart">
+            <strong className="shrink-0 text-sm whitespace-nowrap text-amber-200">{year ?? when}</strong>
+            {year && <span className="min-w-0 truncate text-neutral-400">{when}</span>}
+            {now && <span className="shrink-0 rounded bg-neutral-800 px-1.5 text-neutral-300">Now</span>}
+            {/* A phone has no room for the count beside a dated moment and the charts' names. */}
+            <span className="ml-auto shrink-0 text-neutral-500">{compact ? null : `${at + 1} of ${moments.length}`}</span>
+            <div className="flex shrink-0 overflow-hidden rounded border border-neutral-700" role="group" aria-label="Chart">
               {CHARTS.map((c) => (
                 <button key={c.id} type="button" aria-pressed={chart === c.id} onClick={() => setChart(c.id)} title={c.title} className={`px-2 py-0.5 whitespace-nowrap ${chart === c.id ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'}`}>
                   {c.label}
@@ -275,7 +272,7 @@ export function HistoryTimeline({ h, compact = false, hidden = false }: { h: His
             {at === 0 && <li className="text-neutral-500">The world before the first empires. Press play to watch it unfold.</li>}
           </ul>
           {chart === 'glory' ? (
-            <GloryGraph moments={moments} players={players} at={at} compact={compact} axis={turns}>
+            <GloryGraph moments={moments} at={at} compact={compact} axis={turns}>
               {slider}
             </GloryGraph>
           ) : chart === 'turns' ? (

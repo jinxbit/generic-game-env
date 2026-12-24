@@ -191,33 +191,28 @@ describe('the History map', { timeout: 30000 }, () => {
   it('keeps secret glory back until the game is over, then shows all of its past', async () => {
     const past = await worldHistory().read(pastOf(live))
     const secret = (ended: GameData['ended']) => past!.map((m, i) => ({ ...m, game: { ...m.game, gloryBank: 50, ended: i === past!.length - 1 ? ended : null } }))
-    const graph = (moments: WorldMoment[]) => <GloryGraph moments={moments} players={[]} at={moments.length - 3} axis={null}>{null}</GloryGraph>
+    const graph = (moments: WorldMoment[]) => <GloryGraph moments={moments} at={moments.length - 3} axis={null}>{null}</GloryGraph>
     const { rerender } = render(graph(secret(null)))
     expect(screen.getByText('Glory is secret in this game.')).toBeTruthy()
     rerender(graph(secret({ reason: 'Over.' })))
     expect(screen.getByRole('list', { name: 'Glory gained by then' })).toBeTruthy()
   })
 
-  it('draws the glory a player bought as their own line, from the Harvest they bought it in', async () => {
-    // The harness's players bought none: put a purchase in the last Harvest.
-    const last = live.game.chronicle.filter((e) => e.kind === 'harvest').at(-1)!
+  it('counts bought glory for the empire that paid for it', async () => {
+    // The harness's players bought none: put a purchase before the last Harvest.
+    const last = live.game.chronicle.findLast((e) => e.kind === 'harvest')!
+    const buyer = last.empires![0]
+    const plain = (await worldHistory().read(pastOf(live)))!.at(-1)!
     const past = pastOf(live)
     const next = past.next
     past.next = (s, step) => {
       const g = next(s, step) as GameState
-      return { ...g, game: { ...g.game, chronicle: g.game.chronicle.map((e) => (e.kind === 'harvest' && e.seq === last.seq ? { ...e, data: { ...e.data, bought: { p2: 3 } } } : e)) } }
+      const chronicle = g.game.chronicle.flatMap((e) => (e.seq === last.seq && e.kind === 'harvest' ? [{ ...e, seq: e.seq - 0.5, kind: 'gloryBought', text: '', empires: [buyer], data: { glory: 3, cost: 150 } }, e] : [e]))
+      return { ...g, game: { ...g.game, chronicle } }
     }
-    const moments = (await worldHistory().read(past))!
-    const at = moments.findIndex((m) => m.bought.p2)
-    expect(moments[at].events.some((e) => e.seq === last.seq)).toBe(true)
-    expect(moments.at(-1)!.bought).toEqual({ p2: 3 })
-    const graph = (i: number) => <GloryGraph moments={moments} players={[{ id: 'p1', display_name: 'Ann' }, { id: 'p2', display_name: 'Ben' }]} at={i} axis={null}>{null}</GloryGraph>
-    const { rerender } = render(graph(at))
-    expect(screen.getByRole('button', { name: 'Bought by Ben3' })).toBeTruthy()
-    expect(screen.queryByText(/Bought by Ann/)).toBeNull()
-    expect(document.querySelector('[data-glory-line="bought:p2"]')).toBeTruthy()
-    rerender(graph(at - 1))
-    expect(screen.queryByText(/Bought by Ben/)).toBeNull()
+    const now = (await worldHistory().read(past))!.at(-1)!
+    expect(now.glory[buyer]).toBe((plain.glory[buyer] ?? 0) + 3)
+    expect(now.earned[last.turn][buyer]).toBe((plain.earned[last.turn]?.[buyer] ?? 0) + 3)
   })
 
   it('shows the glory each empire earned in the turn shown', async () => {

@@ -24,7 +24,7 @@ import { tradePartners } from '../src/engine/trade.ts'
 import { newGame, play } from '../src/testing.ts'
 import type { AreaId, GameAction } from '../src/types.ts'
 import { ARTEFACT_BY_ID } from '../src/data/artefacts.ts'
-import { cardById } from '../src/data/cards/index.ts'
+import { ALL_CARDS, cardById } from '../src/data/cards/index.ts'
 import { CE_ID_BASE } from '../src/data/cards/ce/index.ts'
 import { GameView } from '../src/view/GameView.tsx'
 import { reachers } from '../src/view/movePlanner.ts'
@@ -103,6 +103,7 @@ const STOPS: Record<string, (s: GameState) => boolean> = {
   civilise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise',
   'adopt-autocracy': civilisingNear,
   'discard-autocracy': civilisingNear,
+  'blocked-artefact': civilisingNear,
   modernise: (s) => s.game.turn >= 2 && s.game.step.kind === 'civilise' && Boolean(s.game.step.empireId) && Object.values(s.game.units).filter((u) => u.empireId === (s.game.step as { empireId?: string }).empireId).length >= 2,
   realms: busy,
   stacks: busy,
@@ -193,6 +194,16 @@ if (scene === 'modernise' && state.game.step.kind === 'civilise' && state.game.s
   const e = state.game.empires[state.game.step.empireId]
   e.level = 30
   Object.values(state.game.units).filter((u) => u.empireId === e.id).forEach((u, i) => (u.type = i % 2 ? 'spear' : 'cannon'))
+}
+// Blocked artefact scene: Paved roads in hand, and every other empire (the civilising one too) in a Dark age without a Scientist, so it is greyed with a reason.
+if (scene === 'blocked-artefact' && state.game.step.kind === 'civilise') {
+  const { player, empireId } = state.game.step
+  state.options = { ...state.options, artefactEffects: true, takeThat: 'off' }
+  state.game.leaders = {}
+  state.game.players[player].hand = [ALL_CARDS.find((c) => c.artefact === 'pavedRoads')!.id]
+  Object.values(state.game.empires)
+    .sort((a, b) => Number(b.id === empireId) - Number(a.id === empireId))
+    .forEach((e, i) => (e.level = i % 2 === 0 ? 13 : 10))
 }
 // Dark scene: every other empire on a Dark age space (src/view/DarkAge.tsx).
 if (scene === 'dark') {

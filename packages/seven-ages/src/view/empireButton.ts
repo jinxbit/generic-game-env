@@ -45,9 +45,12 @@ export function ownerButton(g: GameData, area: AreaId, on = false): ReturnType<t
   return set ? filled(unitColour(set), on) : null
 }
 
+/** Not pressable: `disabled`, or `aria-disabled` for one that still opens its reason on a tap (table/WhyNot.tsx WhyNotButton). */
+const OFF = 'disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-40 disabled:grayscale aria-disabled:cursor-not-allowed aria-disabled:border-dashed aria-disabled:opacity-60 aria-disabled:grayscale'
+
 function filled(fill: string, on: boolean): { className: string; style: { background: string; color: string } } {
   return {
-    className: `rounded border border-white/40 font-semibold enabled:hover:brightness-110 ${on ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950' : ''} disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-40 disabled:grayscale`,
+    className: `rounded border border-white/40 font-semibold enabled:not-aria-disabled:hover:brightness-110 ${on ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-neutral-950' : ''} ${OFF}`,
     style: { background: fill, color: inkOn(fill) },
   }
 }

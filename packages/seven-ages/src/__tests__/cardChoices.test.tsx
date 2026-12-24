@@ -9,11 +9,13 @@ import type { PlatformSlots } from '@game-platform/sdk/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { areasOf } from '../engine/query.ts'
 import { startAge } from '../engine/start.ts'
-import { cardById } from '../data/cards/index.ts'
+import { CE_ID_BASE } from '../data/cards/ce/index.ts'
+import { ALL_CARDS, cardById } from '../data/cards/index.ts'
 import { contextFor, type GameState } from '../rules.ts'
 import { arrange, newGame, play, simplestMove } from '../testing.ts'
 import type { CivilisePart, GameAction } from '../types.ts'
 import { groupAreasByContinent } from '../view/areaGroups.ts'
+import { EVENT_CHOICE_SIDE, EVENT_TARGET_SIDE } from '../view/eventSides.ts'
 import { eventTargets } from '../view/eventTargets.ts'
 import { GameView } from '../view/GameView.tsx'
 import { problem } from '../view/probe.ts'
@@ -184,6 +186,35 @@ describe('cards from the Orders panel', () => {
     if (seen) expect(seen).toContain(`"choice":"${ph.id}:3"`)
     else expect(document.body.textContent).toContain('take $3 from the Phoenicians, who keep $3')
   }, 30000)
+
+  it('an event good for its empire folds the other players’ empires, a harmful one the player’s own (Lior, 24 Dec 2026)', () => {
+    let s = buildCase(CASES.find((c) => c.id === 'Q1')!).genesis
+    const st = s.game.step
+    if (st.kind !== 'flip') throw new Error('not a flip')
+    const me = st.player
+    s = play(s, { type: 'FLIP', playerId: me, markerId: s.game.markers.find((m) => m.owner === me && !m.flipped && (m.face === 'civilise' || m.face === 'wild'))!.id })
+    for (let i = 0; i < 20 && (s.game.window || s.game.reaction); i++) s = play(s, simplestMove(s, i))
+    const [goldMine, barracksRevolt] = [CE_ID_BASE + 93, CE_ID_BASE + 11]
+    s = withHand(s, me, [goldMine, barracksRevolt])
+    render(view(s, me, []))
+    const events = screen.getByRole('group', { name: 'Play an event' })
+    const sides = (event: string, id: number) => {
+      const on = eventTargets(s, me, id).empires
+      fireEvent.click(within(events).getByRole('button', { name: new RegExp(`^${event} \\(`) }))
+      return on.map((e) => ({ mine: s.game.empires[e].owner === me, folded: within(events).getByRole('button', { hidden: true, name: `Play ${event} on ${s.game.empires[e].name}` }).closest('details') !== null }))
+    }
+    const gold = sides('Gold Mine', goldMine)
+    expect(new Set(gold.map((x) => x.mine))).toEqual(new Set([true, false]))
+    for (const x of gold) expect(x.folded).toBe(!x.mine)
+    const revolt = sides('Barracks Revolt', barracksRevolt)
+    expect(new Set(revolt.map((x) => x.mine))).toEqual(new Set([true, false]))
+    for (const x of revolt) expect(x.folded).toBe(x.mine)
+  }, 30000)
+
+  it('every event sorted into good or bad is a printed one', () => {
+    const names = new Set(ALL_CARDS.map((c) => c.event.name))
+    for (const name of [...Object.keys(EVENT_TARGET_SIDE), ...Object.keys(EVENT_CHOICE_SIDE)]) expect(names, name).toContain(name)
+  })
 
   it('Civilise: an event played meanwhile keeps the plan so far', () => {
     let s = until('civilise')

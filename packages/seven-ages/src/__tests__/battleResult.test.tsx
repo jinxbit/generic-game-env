@@ -63,6 +63,24 @@ describe('battle result', () => {
     expect(screen.queryByText(/— over/)).toBeNull()
   })
 
+  it('on a phone, holds back the next player\'s Orders until the result is closed', () => {
+    const wide = window.innerWidth
+    window.innerWidth = 390
+    try {
+      const [before, after] = aroundBattle()
+      const [one, two] = before.players.map((p) => p.id)
+      const props = (s: GameState, me: string) => ({ state: { ...s, gameId: 'result-handover', pendingPlayerIds: [me] }, players: s.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' })), myPlayerId: me, submitting: false, onAction: () => {}, platform })
+      const r = render(<GameView {...props(before, one)} />)
+      act(() => r.rerender(<GameView {...props(after, two)} />))
+      expect(screen.getByText(/Battle of .* — over/)).toBeTruthy()
+      expect(screen.queryByRole('tab', { name: 'Orders' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(screen.getByRole('tab', { name: 'Orders' }).getAttribute('aria-selected')).toBe('true')
+    } finally {
+      window.innerWidth = wide
+    }
+  })
+
   it('shows nothing for a battle fought before the game was opened', () => {
     const [, after] = aroundBattle()
     render(<GameView state={after} players={after.players.map((p) => ({ id: p.id, display_name: p.displayName, color: '#e11d48' }))} myPlayerId={after.players[0].id} submitting={false} onAction={() => {}} platform={platform} />)

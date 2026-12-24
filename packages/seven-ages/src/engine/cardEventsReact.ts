@@ -6,7 +6,7 @@
 import type { AreaId, Conflict, Empire, StartPick } from '../types.ts'
 import { defenderCanRetreat, reservesForward, scorchedEarth, treachery } from './conflict.ts'
 import { battleCardText } from './battleCards.ts'
-import { addActionEffect, ownActing, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
+import { addActionEffect, beforeBuilding, ownActing, playedAt, targetEmpire, WRONG_TARGET, type CeEventEffect, type CeEventPlay, type EventChoice } from './cardEvents.ts'
 import { chronicle, fail, playerName, RuleError, type Ctx } from './context.ts'
 import { addMoney, arrived, controller as controllerOf, drawCard, inRangeOfEmpire, ix, startsOf, unitsIn } from './query.ts'
 import { nativesAreas } from './start.ts'
@@ -294,7 +294,7 @@ function infiltrable(ctx: Ctx, moment: EventMoment): Empire[] {
     const card = cardById(e.cardId)
     if (card.event.name === 'Infiltration') return false
     const effect = ceEventEffect(ctx.g, e.cardId)
-    if (!effect || effect.pick || !effect.at.includes(moment)) return false
+    if (!effect || effect.pick || !playedAt(ctx.g, effect, moment)) return false
     // A Start empire card moved to once the empire is chosen (rules versions 16, 18) isn't played early through Infiltration either.
     // From rules version 25 no card is offered here that couldn't be played from the hand now, such as Crack Trader before the partner is chosen (RULES.md AMBIG-37).
     const asks = ctx.g.exactCards || moment === 'startStart' || moment === 'startPicked' || moment === 'startChosen'
@@ -534,10 +534,11 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
     },
   },
   // c135 Ride to Glory (∞): until the end of the turn every glory category (immediate too) is doubled. Offered at the windows (AMBIG-22).
-  rideToGlory: { at: ['harvest', 'productionStart', 'manoeuvreStart', 'tradeStart'], run(ctx, play) { untargeted(play, 'Ride to Glory'); gloryMods(ctx).ride = true; announce(ctx, 'Ride to Glory: all glory is doubled until the end of the turn.') } },
+  rideToGlory: { at: ['harvest', 'productionStart', 'manoeuvreStart', 'tradeStart'], inPlan: true, run(ctx, play) { untargeted(play, 'Ride to Glory'); gloryMods(ctx).ride = true; announce(ctx, 'Ride to Glory: all glory is doubled until the end of the turn.') } },
   // c136 Glory Now! (∞): until the end of the turn an empire's immediate glory is doubled (×3 with Ride to Glory).
   gloryNow: {
     at: ['productionStart', 'manoeuvreStart', 'tradeStart'],
+    inPlan: true,
     run(ctx, play) {
       const e = anyEmpire(ctx, play)
       const m = gloryMods(ctx)
@@ -833,6 +834,7 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // c7 Kismet: on the player drawing in Destiny; one card at a time, up to 3 thrown back (engine/destiny.ts).
   kismet: {
     at: ['destinyStart'],
+    inPlan: true,
     run(ctx, play) {
       const p = markerOwnerTarget(ctx, play, 'Kismet')
       markerEffect(ctx, play, 'kismet')
@@ -1045,7 +1047,9 @@ export const CE_EVENT_EFFECTS_V12: Record<string, CeEventEffect> = {
   // c79 Secret Mobilisation: on an empire starting Production; what it builds this action is kept in reserve on its card.
   secretMobilisation: {
     at: ['productionStart'],
+    inPlan: true,
     run(ctx, play) {
+      beforeBuilding(ctx)
       const e = actingTarget(ctx, play)
       addActionEffect(e, 'secretMobilisation', play.marker)
       announce(ctx, `Secret Mobilisation: the ${e.name} build in secret this Production.`, e)

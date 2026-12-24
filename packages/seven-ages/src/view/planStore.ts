@@ -8,7 +8,8 @@
 // as it was when the plan was made: the length of the action log and the
 // time of its last entry. Once the game moves on (any action, an Undo
 // included), the stamp no longer matches and the plan is stale: it is
-// dropped, not offered. A plan that matches is still tried by the rules
+// dropped, not offered (a Manoeuvre's outlives a card played meanwhile:
+// planStamps). A plan that matches is still tried by the rules
 // before it is used (each planner does that), so nothing illegal comes back.
 
 import type { GameState } from '../rules.ts'
@@ -26,6 +27,17 @@ interface Saved<T> {
 /** The game as it stands, for telling a saved plan made on it from a stale one. */
 export function planStamp(state: GameState, at = state.actionHistory.length): string {
   return `${at}@${state.actionHistory[at - 1]?.timestamp ?? ''}`
+}
+
+/** What may happen in the middle of planning without ending it: a card played on its own (and the others' answers to it), a reserve placed, a note. */
+const KEEPS_PLAN = new Set<string>(['PLAY_EVENT', 'REACT', 'PLACE_RESERVE', 'ASK_REACTION', 'NOTE', 'STANCE'])
+
+/** The stamps a plan may still have been made on: the game now, and before each such action just taken. */
+export function planStamps(state: GameState): string[] {
+  let at = state.actionHistory.length
+  const out = [planStamp(state)]
+  while (at > 0 && KEEPS_PLAN.has(state.actionHistory[at - 1].action.type)) out.push(planStamp(state, --at))
+  return out
 }
 
 export function planKey(state: GameState, player: string, empire: string | null, kind: string): string {

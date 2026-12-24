@@ -405,8 +405,10 @@ export function runAction(ctx: Ctx, marker: ActionMarker, action: ActionKind, wi
   const moment = START_WINDOW[action]
   // Destiny and Start empire (rules version 12) too; a marker with no empire involves every player.
   // Rules version 28: the trader isn't asked before a Trade; they play their trade cards while choosing the partner (events.ts eventMoment, RULES.md AMBIG-40).
-  const involved = (e ? involvedInAction(ctx, e) : playerOrder(ctx)).filter((p) => !(g.tradeCardsAtPartner && action === 'trade' && p === marker.owner))
-  if (!windowDone && moment && (e || action === 'start' || action === 'destiny') && openWindow(ctx, moment, marker, e, involved)) return
+  // Rules version 32: nor is anyone before their own Production, Manoeuvre or Destiny (AMBIG-44).
+  const planner = (g.tradeCardsAtPartner && action === 'trade') || (g.cardsInPlan && (action === 'production' || action === 'manoeuvre' || action === 'destiny')) ? marker.owner : null
+  const involved = (e ? involvedInAction(ctx, e) : playerOrder(ctx)).filter((p) => p !== planner)
+  if (!windowDone && moment && (e || action === 'start' || action === 'destiny') && openWindow(ctx, moment, marker, e, involved, planner)) return
   // A marker on an empire acts only for that empire (01.004); on a discarded empire only Destiny and Civilise's cards still do something (02.003).
   switch (action) {
     case 'start':

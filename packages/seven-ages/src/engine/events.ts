@@ -13,7 +13,7 @@ import { CE_EVENT_FAMILY, CE_EVENT_FAMILY_V12, CE_EVENT_FAMILY_V13, CE_EVENT_FAM
 import { cardById } from '../data/cards/index.ts'
 import { findEventHook, registerCoreEvent } from '../expansions.ts'
 import type { Empire, GameData, PlayedEvent, PlayerId, ReactionPlay } from '../types.ts'
-import { CE_EVENT_EFFECTS, chosenSum, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
+import { CE_EVENT_EFFECTS, chosenSum, playedAt, type CeEventEffect, type EventChoice, type EventMoment } from './cardEvents.ts'
 import { CE_EVENT_EFFECTS_V9, viziersLocked } from './cardEventsMore.ts'
 import { CE_EVENT_EFFECTS_V12 } from './cardEventsReact.ts'
 import { recordBattleCard } from './battleCards.ts'
@@ -59,7 +59,14 @@ export function eventMoment(ctx: Ctx, player: PlayerId): { moment: EventMoment; 
   if (step.kind === 'startEmpire') return { moment: 'startEmpire', acting: null, marker: step.marker }
   // Choosing whom to trade with still counts as the start of the Trade (rules version 12, hotseat): the trader may play its trade cards there too, with the partners in view (Lior, 2026-12-17).
   if (step.kind === 'tradePartner' && g.moreReactions && !step.again) return { moment: 'tradeStart', acting: g.empires[step.empireId] ?? null, marker: step.marker }
+  // Planning the movement is still the start of the Manoeuvre until a unit has moved (rules version 32, hotseat; Lior, 2026-12-24).
+  if (step.kind === 'move' && g.cardsInPlan && g.moreReactions && atManoeuvreStart(g, step)) return { moment: 'manoeuvreStart', acting: g.empires[step.empireId] ?? null, marker: step.marker }
   return null
+}
+
+/** A Manoeuvre action in its first movement, with nothing moved and no disorder removed yet. */
+function atManoeuvreStart(g: GameData, step: Extract<GameData['step'], { kind: 'move' }>): boolean {
+  return step.pass === 1 && !step.strategistOnly && step.specialLeft === 0 && !g.disorderRemovedThisPass && !Object.values(g.units).some((u) => u.empireId === step.empireId && (u.mp > 0 || u.landed))
 }
 
 /** The quick-guide letter (08.002) each moment counts as. */
@@ -116,7 +123,7 @@ export function playEvent(ctx: Ctx, player: PlayerId, cardId: number, target: st
   if (!at) fail(g.cardEvents ? `${NOT_YOUR_MOMENT} at your own moment: your Civilise, Destiny, Start empire or Production.` : `${NOT_YOUR_MOMENT} in your own Civilise (or a Destiny event in your Destiny).`)
   if (!timing.includes(MOMENT_TIMING[at.moment] as never) && !timing.includes('any')) fail(`${card.event.name} ${WRONG_MOMENT} ${MOMENT_LABEL[at.moment]}.`)
   const effect = ceEventEffect(g, cardId)
-  if (effect && !effect.at.includes(at.moment)) fail(`${card.event.name} ${WRONG_MOMENT} ${MOMENT_LABEL[at.moment]} yet (only its own moment is in this version).`)
+  if (effect && !playedAt(g, effect, at.moment)) fail(`${card.event.name} ${WRONG_MOMENT} ${MOMENT_LABEL[at.moment]} yet (only its own moment is in this version).`)
   if (!g.players[player].hand.includes(cardId)) fail('That card is not in your hand.')
   const acting = at.moment === 'civilise' ? at.acting : null
   // Option 8 (08.009): events in Civilise only on empires within Range of the acting empire.

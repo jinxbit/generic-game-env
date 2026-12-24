@@ -1126,7 +1126,7 @@ export const CASES: Case[] = [
   {
     id: 'R6', section: 'Reactions', title: 'Manoeuvre cards: Lost!', tag: 'R', rules: 'AMBIG-22',
     setup: { scenario: 'conflict-ce', options: { pursuit: true }, markers: [{ empire: 'Romans', face: 'manoeuvre' }], stop: { step: 'flip', action: 'manoeuvre', empire: 'Romans' }, arrange: (g) => give(g, 1, [120]) },
-    steps: ['Flip the Romans’ Manoeuvre. If the Romans’ own player is asked first, Pass. As the Celts’ player, play Lost! (c120) on the Romans and Pass.', 'As the Romans, look at how far a unit can move.'],
+    steps: ['Flip the Romans’ Manoeuvre. As the Celts’ player, play Lost! (c120) on the Romans and Pass.', 'As the Romans, look at how far a unit can move.'],
     expected: ['The window opens at the start of the Manoeuvre for the involved players holding a playable card, in seat order from the First player: the Celts (in Range) get Lost!.', 'Each area costs the Romans one more movement point to enter for this action.'],
   },
   {
@@ -1170,6 +1170,12 @@ export const CASES: Case[] = [
     setup: { scenario: 'production-trade-ce', markers: [{ empire: 'Pharaonic Egyptians', face: 'trade' }], stop: { step: 'flip', action: 'trade', empire: 'Pharaonic Egyptians' }, arrange: (g) => { give(g, 2, [104]); Object.values(g.empires).find((e) => e.name === 'Sumerians')!.cardId = 1098 } },
     steps: ['The Sumerians’ card is made Crack Trader’s (c98), and the Phoenicians’ player holds Infiltration (c104). Flip the Egyptians’ Trade.', 'Choose the Phoenicians as partner.', 'As the Phoenicians’ player, play Infiltration with Crack Trader and Pass.'],
     expected: ['Nobody is asked about Infiltration for Crack Trader before the partner is chosen.', 'Once the partner is chosen, the Phoenicians’ player is offered Infiltration, with Crack Trader as a choice. Games started before rules version 25 offer it at the start of the Trade too, and then refuse it.'],
+  },
+  {
+    id: 'R14', section: 'Reactions', title: 'Your own cards while planning a Manoeuvre', tag: 'R', rules: 'AMBIG-44',
+    setup: { scenario: 'conflict-ce', options: { pursuit: true }, markers: [{ empire: 'Romans', face: 'manoeuvre' }], stop: { step: 'flip', action: 'manoeuvre', empire: 'Romans' }, arrange: (g) => { give(g, 0, [76]); give(g, 1, [120]) } },
+    steps: ['The Romans’ player holds Forced March (c76), the Celts’ player Lost! (c120). Flip the Romans’ Manoeuvre; Pass as the Celts.', 'As the Romans, pick Forced March under “Your Manoeuvre events” and play it on the Romans.', 'Plan a move, drop the card with ✕, add it again, then submit.'],
+    expected: ['Only the Celts’ player is asked “Play a card?”; the Romans’ player goes straight to the move plan.', 'It joins “Your moves” and nothing is sent; units reach further at once.', 'Dropping the card takes the extra movement back. The button says “Submit 1 card and 1 move”, and both go in one log entry. The same holds for Production and Destiny cards. Games on rules version 31 or older still ask the Romans first.'],
   },
   // S. Story stances, room options and the platform (11 Dec)
   {

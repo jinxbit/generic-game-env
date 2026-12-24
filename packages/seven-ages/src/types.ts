@@ -1493,6 +1493,12 @@ export interface GameData {
    */
   tradeCardsAtPartner?: boolean
   /**
+   * Rules version 32: a player isn't asked for a card before their own
+   * Production, Manoeuvre or Destiny; they play it while planning the action
+   * (RULES.md AMBIG-44).
+   */
+  cardsInPlan?: boolean
+  /**
    * Rules version 29: General AI and Internet end the game as they are played,
    * and Social Media keeps the Internet from being played (RULES.md AMBIG-41).
    */
@@ -1706,8 +1712,8 @@ export type GameAction =
   | (Base & { type: 'TRADE_SETTLE'; gift: number; keep?: number; advance?: number; /** Rare Commodity (c42): this side decides the cards are not swapped. */ noSwap?: boolean; /** Numidians (c114): two of its cavalry to place in the partner's capital as the partner's units. */ cavalrySwap?: UnitId[] })
   // 4 manoeuvre
   | (Base & { type: 'MOVE'; unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] })
-  /** Several MOVEs submitted together, applied in order (all or none). */
-  | (Base & { type: 'MOVES'; moves: { unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] }[] })
+  /** Several MOVEs submitted together, applied in order (all or none). `events` (rules version 32): the cards planned with them, played before the first move; with any, `moves` may be empty. */
+  | (Base & { type: 'MOVES'; moves: { unitIds: UnitId[]; leaderIds?: LeaderId[]; path: AreaId[] }[]; events?: { cardId: number; target?: string; choice?: string }[] })
   | (Base & { type: 'REMOVE_DISORDER'; area: AreaId })
   | (Base & { type: 'END_MOVEMENT' })
   | (Base & { type: 'RESOLVE_CONFLICT'; area: AreaId })

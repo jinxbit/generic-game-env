@@ -54,7 +54,7 @@ import { UnitChoice, unitChoiceTitle } from './UnitChoice.tsx'
 import { HarvestGloryLine, lastHarvestGlory } from './HarvestReport.tsx'
 import { EventPicker, type EventMute, type EventPlan } from './EventPicker.tsx'
 import { eventSummary } from '../eventSummaries.ts'
-import { eventCards, playableEventCards } from '../eventTargets.ts'
+import { playableEventCards, type EventPlay } from '../eventTargets.ts'
 import { CardChoices } from './CardChoices.tsx'
 import { empireHover } from './EmpireTip.tsx'
 import { empireButton } from '../empireButton.ts'
@@ -1549,11 +1549,14 @@ function ChoiceIcon({ c, colour }: { c: BuildChoice; colour: string }) {
   return c.kind === 'leader' ? <span className="text-lg leading-6 text-amber-300">♛</span> : <UnitIcon type={c.kind === 'fort' ? 'fort' : c.id} x={0} y={0} size={24} fill={colour} ink={ink(colour)} />
 }
 
+/** A planned card and what it is played on: "Play Forced March on Poles". */
+function eventPartName(t: Table, p: EventPlay): string {
+  const target = p.target ? (t.g.empires[p.target] ? t.empireName(p.target) : t.g.players[p.target] ? (t.state.players.find((x) => x.id === p.target)?.displayName ?? p.target) : t.areaName(p.target)) : null
+  return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}`
+}
+
 function partName(t: Table, p: BuildPlanPart): string {
-  if (p.type === 'PLAY_EVENT') {
-    const target = p.target ? (t.g.empires[p.target] ? t.empireName(p.target) : t.g.players[p.target] ? (t.state.players.find((x) => x.id === p.target)?.displayName ?? p.target) : t.areaName(p.target)) : null
-    return `Play ${cardById(p.cardId).event.name}${target ? ` on ${target}` : ''}`
-  }
+  if (p.type === 'PLAY_EVENT') return eventPartName(t, p)
   const known = plannedPrice.get(p)?.what
   if (p.type === 'BUILD_ELITE') return known ?? 'Elite marker'
   if (p.type === 'DISBAND') return `${p.unitIds.length} unit(s) not maintained`
@@ -1744,6 +1747,7 @@ function BuildFlow({ t }: { t: Table }) {
     <PlanFlow dock={dock}>
       <Upkeep t={t} />
       <Question sub={picks.length ? `Click a unit to add it to the plan in ${picks.length > 1 ? `each of the ${picks.length} areas picked` : picks[0].name}. Click more areas to build in several at once.` : 'Click a pink area on the map, or pick one or more below. Nothing is sent until you finish.'}>{b.inSetup ? `Set up ${b.empireName}` : `Build with ${b.empireName}`}</Question>
+      <OwnMomentEvents t={t} timing={s.kind === 'setup' ? 'start' : 'production'} />
       <BuildPicker t={t} />
       {elite !== null && (
         <div className="mt-2">
@@ -1752,7 +1756,6 @@ function BuildFlow({ t }: { t: Table }) {
           </button>
         </div>
       )}
-      <OwnMomentEvents t={t} timing={s.kind === 'setup' ? 'start' : 'production'} />
     </PlanFlow>
   )
 }
@@ -1768,9 +1771,9 @@ function OwnMomentEvents({ t, timing }: { t: Table; timing: 'production' | 'star
   // to start) it is played at once.
   const bp = t.buildPlan
   const plan: EventPlan | undefined = bp ? { state: bp.preview, probe: (x) => bp.check(x), add: (x) => bp.add(x), sendWith: (x) => t.onAction(bp.action(false, x)) } : undefined
-  if (!t.g.cardEvents || !t.me || !eventCards(plan?.state ?? t.state, t.me, timing).length) return null
+  if (!t.g.cardEvents || !t.me || !playableEventCards(plan?.state ?? t.state, t.me, timing, plan?.probe).length) return null
   return (
-    <div className="mt-2 border-t border-neutral-800 pt-2">
+    <div className="mb-2 border-y border-neutral-800 py-2">
       <div className="mb-1 text-xs font-semibold text-neutral-300">Play {timing === 'production' ? 'a Production' : 'a Start empire'} event{timing === 'production' ? ' (before building anything)' : ''}</div>
       <EventPicker t={t} timing={timing} plan={plan} />
     </div>
@@ -1907,7 +1910,6 @@ function MoveFlow({ t }: { t: Table }) {
   }
   const g = p.preview
   const name = (id: string) => g.map.areas.find((a) => a.id === id)?.name ?? id
-  const submit: ActionBody = { type: 'MOVES', moves: p.plan.map(({ unitIds, leaderIds, path }) => ({ unitIds, leaderIds, path })) }
   const conflicts = p.arrows.filter((a) => a.danger).length
   // Conflicts already standing (moves submitted this pass): fought when movement ends, before any Strategist's movement (06.074).
   const mover = s.kind === 'move' ? s.empireId : ''
@@ -1917,7 +1919,11 @@ function MoveFlow({ t }: { t: Table }) {
     <PlanDock
       t={t}
       title="Your moves"
-      items={p.plan.map((mv, i) => ({
+      items={[...p.events.map((x, i) => ({
+        label: <span {...cardHover(t, x.cardId)}>{eventPartName(t, x)}</span>,
+        onDrop: () => p.removeEvent(i),
+        dropLabel: `Drop ${eventPartName(t, x)}`,
+      })), ...p.plan.map((mv, i) => ({
         label: (
           <>
             {i + 1}. {mv.unitIds.length} unit{mv.unitIds.length === 1 ? '' : 's'}
@@ -1930,16 +1936,16 @@ function MoveFlow({ t }: { t: Table }) {
         figure: p.arrows[i]?.danger ? <span className="text-rose-300">conflict</span> : null,
         onDrop: () => p.removeMove(i),
         dropLabel: `Drop move ${i + 1}`,
-      }))}
+      }))]}
       empty="No moves planned yet."
       restored={p.restored}
       onClear={p.clear}
       totals={conflicts ? <span className="text-rose-300">{conflicts} conflict{conflicts === 1 ? '' : 's'}</span> : undefined}
       error={p.error}
       actions={
-        p.plan.length > 0 ? (
-          <button type="button" className={primary} disabled={t.submitting || Boolean(p.error)} onClick={() => t.act(submit)}>
-            Submit {p.plan.length} move{p.plan.length === 1 ? '' : 's'}
+        p.plan.length + p.events.length > 0 ? (
+          <button type="button" className={primary} disabled={t.submitting || Boolean(p.error)} onClick={() => t.onAction(p.action())}>
+            Submit {[p.events.length ? `${p.events.length} card${p.events.length === 1 ? '' : 's'}` : '', p.plan.length ? `${p.plan.length} move${p.plan.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')}
           </button>
         ) : (
           <Act t={t} kind="primary" action={{ type: 'END_MOVEMENT' }}>
@@ -1974,9 +1980,30 @@ function MoveFlow({ t }: { t: Table }) {
       >
         {s.kind === 'setup' ? 'Move the starting units' : strategist ? `Strategist’s movement of ${t.empireName(s.empireId)}` : `Plan the manoeuvre of ${s.kind === 'move' ? t.empireName(s.empireId) : ''}`}
       </Question>
+      {/* With a destination open, its units come first. */}
+      {!p.target && <ManoeuvreEvents t={t} p={p} />}
       <MoveTo t={t} p={p} />
+      {p.target && <ManoeuvreEvents t={t} p={p} />}
+      <ReserveButtons t={t} />
       <DisorderButtons t={t} />
     </PlanFlow>
+  )
+}
+
+/**
+ * The manoeuvring player's own cards (rules version 32; Lior, 24 Dec 2026:
+ * "as part of their action planning, not as a selection before"): offered
+ * until a unit has moved, and only when the hand holds one the rules would
+ * take. A card joins the plan ahead of every move, so the map shows at once
+ * what it changes; one another player could answer is played on its own.
+ */
+function ManoeuvreEvents({ t, p }: { t: Table; p: NonNullable<Table['moving']> }) {
+  if (!t.g.cardsInPlan || !t.g.moreReactions || !t.me || !playableEventCards(p.base, t.me, 'manoeuvre', p.checkEvent).length) return null
+  return (
+    <div className="mb-2 border-y border-neutral-800 py-2">
+      <div className="mb-1 text-xs font-semibold text-neutral-300">Your Manoeuvre events: they count for the whole action</div>
+      <EventPicker t={t} timing="manoeuvre" plan={{ state: p.base, probe: p.checkEvent, add: p.addEvent, sendWith: (x) => t.act(x), answered: p.answered }} />
+    </div>
   )
 }
 
@@ -2051,13 +2078,13 @@ function DisorderButtons({ t }: { t: Table }) {
   if (s.kind !== 'move') return null
   const areas = s.startControl.filter((a) => t.g.areas[a]?.disordered)
   if (!areas.length) return null
-  const planned = Boolean(t.moving?.plan.length)
+  const planned = Boolean(t.moving && t.moving.plan.length + t.moving.events.length)
   return (
     <div className="mt-2 mb-2 border-t border-neutral-800 pt-2" role="group" aria-label="Remove disorder">
       <div className="mb-1 text-[11px] text-neutral-400">Remove disorder{t.g.disorderRemovedThisPass ? '' : ' — no more movement once you start'}</div>
       <div className="flex flex-col items-start gap-1">
         {areas.map((a) => {
-          const reason = planned ? 'Submit or clear your planned moves first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
+          const reason = planned ? 'Submit or clear your plan first.' : why(t, { type: 'REMOVE_DISORDER', area: a })
           return (
             <div key={a} className="flex flex-wrap items-center gap-2">
               {planned ? (

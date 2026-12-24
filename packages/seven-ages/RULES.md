@@ -683,6 +683,22 @@ only "N per trade won" (`IMMEDIATE` in `data/cards/ce/index.ts`).
   `GameData.sitesWithoutTemple`). Before, an empire whose religious value was
   0 (no undisordered temple area with an income) got nothing for its sites.
   Temple glory and the card's religion icon still need a value above 0.
+- **AMBIG-44 (your own cards while planning, rules version 32).** In a hotseat
+  room a player isn't asked "Play a card?" before their own Production,
+  Manoeuvre or Destiny: they play the card while planning the action (Lior
+  2026-12-24, `GameData.cardsInPlan`). The other players involved are still
+  asked first, as for a Trade (AMBIG-40).
+  - *Manoeuvre*: every card of the start of a Manoeuvre, until the first unit
+    has moved or disorder is removed. Cards sent with the moves (`MOVES`
+    `events`) are played before them. One another player could answer is
+    played on its own. Later movements of the same action (Strategist, World
+    war) and the free Manoeuvres after set-up take none.
+  - *Production*: Ride to Glory, Glory Now! and Secret Mobilisation, before
+    anything is built. The income is already in by then, so glory from the
+    income itself (Environmental sustainability) isn't doubled, and Drought
+    and Something's Fishy can't be played on your own Production.
+  - *Destiny*: Kismet, before drawing. Corrupt Administration can't be played
+    on your own Destiny.
 - **AMBIG-17 (empire specials).** Readings the engine chose:
   - *Initial* costs and "no initial cavalry" apply while the empire is in its
     starting age (as `initialCostModifier` already did). Elites and free

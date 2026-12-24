@@ -84,6 +84,8 @@ export function chosenSum(offer: EventChoice, choice: string | undefined): numbe
 
 export interface CeEventEffect {
   at: EventMoment[]
+  /** A card of the start of a Production or Destiny (`at`: 'productionStart', 'destinyStart') that its own player may also play while planning that action (rules version 32, RULES.md AMBIG-44). Not those that would change what came before the plan, such as Drought and the income. */
+  inPlan?: boolean
   /** The effect draws from the deck (a card pick, or a disorder that Just rule / Confucianism may check): the table can't preview it, so it isn't planned ahead. */
   random?: boolean
   /** The choices the player has for this target; empty or absent = none to make. */
@@ -222,6 +224,13 @@ function homeRegion(ctx: Ctx, area: AreaId): string | null {
   return def.regions.find((r) => !continents.has(r)) ?? def.regions[0] ?? null
 }
 
+/** Whether an effect is played at this moment: one of its own or, from rules version 32, while its player plans the action it starts (`inPlan`). */
+export function playedAt(g: { cardsInPlan?: boolean }, effect: CeEventEffect, moment: EventMoment): boolean {
+  if (effect.at.includes(moment)) return true
+  if (!g.cardsInPlan || !effect.inPlan) return false
+  return (moment === 'production' && effect.at.includes('productionStart')) || (moment === 'destiny' && effect.at.includes('destinyStart'))
+}
+
 /** Card effects in force for one action (`Empire.eventEffects`). */
 export function addActionEffect(e: Empire, effect: string, marker: string | null): void {
   if (!marker) return
@@ -229,7 +238,7 @@ export function addActionEffect(e: Empire, effect: string, marker: string | null
 }
 
 /** A Production income event must come first, before anything is built (it changes this action's income). */
-function beforeBuilding(ctx: Ctx): void {
+export function beforeBuilding(ctx: Ctx): void {
   const st = ctx.g.step
   if (st.kind === 'build' && (Object.keys(st.placed).length > 0 || st.eliteBuilt || st.commonBuilt > 0)) fail('Play this at the start of Production, before building anything.')
 }

@@ -29,7 +29,7 @@
 // conflict; clicking one picks its units again, and its head can be dragged
 // onto another area to send them there instead.
 
-import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
+import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { parseCounterSet, COLOUR_HEX } from '../data/units.ts'
 import type { AreaId, GameData, MapData, PlayerId } from '../types.ts'
 import { useShiftHeld } from './tooltip.tsx'
@@ -41,6 +41,7 @@ import { blockSpot } from './areaBlock.ts'
 import { realmLabels, type RealmLabel } from './realmLabels.ts'
 import { ReligionSign } from './religionSigns.tsx'
 import { pinchZoom } from './pinch.ts'
+import { whenStill } from './grid/whenStill.ts'
 
 export const TERRAIN_FILL: Record<string, string> = {
   fertile: '#4d7c0f',
@@ -116,7 +117,7 @@ export type MapProps = { map: MapData; game?: GameData; selected?: AreaId | null
   /** Areas to scroll into view; `focusKey` changes each time it should happen again. */
   focus?: AreaId[]
   focusKey?: number
-  /** Filled with a way to glide to an area before something is shown there (the History map). Grid map only. */
+  /** Filled with a way to glide to an area before something is shown there (the History map). */
   reach?: Ref<Reach>
   /** Planned moves, drawn as arrows from where each stack starts along its path; `danger` (red) = it ends in a conflict. */
   arrows?: { from: AreaId; path: AreaId[]; count: number; danger?: boolean }[]
@@ -435,6 +436,20 @@ function ScrollableMap(props: MapProps) {
     el.scrollTo?.({ left: el.scrollLeft + r.left - b.left + fx * r.width - el.clientWidth / 2, top: el.scrollTop + r.top - b.top + fy * r.height - el.clientHeight / 2, behavior: 'smooth' })
   }
 
+  useImperativeHandle(props.reach, () => (area, then) => {
+    const el = box.current
+    const inn = inner.current
+    const a = props.map.areas.find((x) => x.id === area)
+    if (!el || !inn || !a) return null
+    const b = el.getBoundingClientRect()
+    const r = inn.getBoundingClientRect()
+    const x = r.left - b.left + (a.x / W) * r.width
+    const y = r.top - b.top + (a.y / H) * r.height
+    if (x >= 0 && x <= el.clientWidth && y >= 0 && y <= el.clientHeight) return null
+    panTo(a.x / W, a.y / H)
+    return whenStill(el, then)
+  })
+
   useEffect(() => {
     try {
       localStorage.setItem(ZOOM_KEY, String(zoom))
@@ -513,7 +528,7 @@ function ScrollableMap(props: MapProps) {
       >
         {/* Auto margins centre a map smaller than the viewport, and give way when it is bigger. */}
         <div ref={inner} className="m-auto shrink-0" style={{ width: `${zoom * 100}%` }}>
-          <MemoDrawing {...props} focus={undefined} focusKey={undefined} detail={detailAt(zoom)} />
+          <MemoDrawing {...props} focus={undefined} focusKey={undefined} reach={undefined} detail={detailAt(zoom)} />
         </div>
       </div>
       <div hidden={props.noZoomButtons} className={`absolute ${props.fill ? 'top-2 right-2' : 'top-2 right-4'} flex items-center gap-1 rounded bg-neutral-900/80 p-1`}>

@@ -10,7 +10,9 @@ import type { GameState } from '../rules.ts'
 import { newGame, play, simplestMove } from '../testing.ts'
 import type { AnnalEntry, GameData } from '../types.ts'
 import { GameView } from '../view/GameView.tsx'
+import { CE_MAP } from '../data/maps/ce.ts'
 import { REST, whenStill } from '../view/grid/whenStill.ts'
+import { MapSvg, type Reach } from '../view/Board.tsx'
 import { GloryGraph } from '../view/table/GloryGraph.tsx'
 import type { Table } from '../view/table/context.ts'
 import { useWorldHistory } from '../view/table/WorldHistory.tsx'
@@ -227,6 +229,27 @@ describe('the History map', { timeout: 30000 }, () => {
     act(() => result.current.go(0))
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(result.current.at).toBe(0)
+  })
+
+  it('glides on the outlined map only to an area out of view', () => {
+    const reach: { current: Reach | null } = { current: null }
+    const map = CE_MAP
+    const { container } = render(<MapSvg map={map} fill reach={reach} />)
+    const el = container.querySelector<HTMLElement>('.overflow-auto')!
+    // jsdom lays nothing out: a view of a tenth of the map, at its top left corner.
+    const [w, h] = [map.width!, map.height!]
+    Object.defineProperties(el, { clientWidth: { value: w / 10 }, clientHeight: { value: h / 10 } })
+    const rect = (width: number, height: number) => () => ({ left: 0, top: 0, right: width, bottom: height, width, height }) as DOMRect
+    el.getBoundingClientRect = rect(w / 10, h / 10)
+    ;(el.firstElementChild as HTMLElement).getBoundingClientRect = rect(w, h)
+    el.scrollTo = vi.fn() as unknown as typeof el.scrollTo
+    const far = map.areas.find((a) => a.x > w / 5)!
+    const stop = reach.current!(far.id, () => {})
+    expect(stop).not.toBeNull()
+    stop!()
+    expect(el.scrollTo).toHaveBeenCalledWith({ left: far.x - w / 20, top: expect.closeTo(far.y - h / 20), behavior: 'smooth' })
+    ;(el.firstElementChild as HTMLElement).getBoundingClientRect = rect(w / 10, h / 10)
+    expect(reach.current!(far.id, () => {})).toBeNull()
   })
 
   it('counts the map as still once it has rested a moment', () => {
